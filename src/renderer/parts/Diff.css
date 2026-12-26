@@ -12,7 +12,7 @@
 .p-diff__press ~ button { pointer-events: auto; }
 @media (hover: hover) { .p-diff__press:hover::after { background-color: var(--hover); } .p-diff__press:hover > svg { color: var(--text); } }
 .p-diff__press:active::after { background-image: linear-gradient(var(--press), var(--press)); }
-.app-shell[data-input-modality='keyboard'] .p-diff__press:focus::after { box-shadow: var(--focus-halo-inset); }
+:root[data-input-modality='keyboard'] .p-diff__press:focus::after { box-shadow: var(--focus-halo-inset); }
 .p-diff__lines { overflow-x: auto; padding: 4px 0 8px; background-color: var(--well); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); user-select: text; }
 .p-diff__line { display: grid; grid-template-columns: 40px 40px 22px minmax(max-content, 1fr); padding-right: 12px; min-width: max-content; white-space: pre; }
 .p-diff__line > span { color: var(--muted); user-select: none; }
@@ -90,7 +90,7 @@ div.p-gap__words { padding-left: var(--p-code); }
 .p-gap__words > code { min-width: 0; overflow: hidden; font-family: var(--font-mono); text-overflow: ellipsis; }
 @media (hover: hover) { button.p-gap__words:hover { background-color: var(--hover); color: var(--text); } }
 button.p-gap__words:active { background-image: linear-gradient(var(--press), var(--press)); }
-.app-shell[data-input-modality='keyboard'] .p-gap__words:focus { box-shadow: var(--focus-halo-inset); }
+:root[data-input-modality='keyboard'] .p-gap__words:focus { box-shadow: var(--focus-halo-inset); }
 
 /* No box in the file: a ground across it and a hairline where it meets the code. Its words are at most 720 wide. */
 .p-band { --p-band-end: max(12px, round(down, 100% - var(--p-code) - 720px, 64px)); position: relative; display: flex; flex-direction: column; gap: 8px; padding: 6px var(--p-band-end) 8px var(--p-code); border-block: 1px solid var(--hair); outline: none; background-color: var(--card); color: var(--text); font-size: var(--t-body); }

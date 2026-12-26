@@ -154,7 +154,7 @@ function Stage({ name }: { name: string }) {
     if (name === 'Window') box.current?.querySelector(pieces('app'))?.removeAttribute('data-piece');
     setStands(true);
   }, [name, stands]);
-  return <div ref={box} className="p-window app-shell example__stage" style={{ height: STAGES[name] }} {...(name === 'Dialog' ? piece('app') : {})} data-input-modality="keyboard">{stands ? EXAMPLES[name]?.() : null}</div>;
+  return <div ref={box} className="p-window app-shell example__stage" style={{ height: STAGES[name] }} {...(name === 'Dialog' ? piece('app') : {})}>{stands ? EXAMPLES[name]?.() : null}</div>;
 }
 
 /** Each part with every state it has, from the real component. */
@@ -272,10 +272,10 @@ export function PartsPage() {
   const asked = new URLSearchParams(location.search);
   const [mode, setMode] = useState(asked.get('mode') ?? 'dark');
   const [theme, setTheme] = useState(asked.get('theme') ?? THEMES[0]);
-  useLayoutEffect(() => { Object.assign(document.documentElement.dataset, { mode, theme }); }, [mode, theme]);
+  useLayoutEffect(() => { Object.assign(document.documentElement.dataset, { mode, theme, inputModality: 'keyboard' }); }, [mode, theme]);
   useEffect(showStates, []);
   return (
-    <TooltipProvider><div className="p-window app-shell" data-input-modality="keyboard"><Page title="Parts" subtitle="Everything that a page is made of. A page puts these together and names no color, size or space." actions={<>
+    <TooltipProvider><div className="p-window app-shell"><Page title="Parts" subtitle="Everything that a page is made of. A page puts these together and names no color, size or space." actions={<>
       <Segmented label="Mode" value={mode} onChange={setMode} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} />
       <Segmented label="Theme" value={theme} onChange={setTheme} options={THEMES.map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1) }))} />
     </>}>

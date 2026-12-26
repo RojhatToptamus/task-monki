@@ -22,8 +22,8 @@
 /* Ink cannot take the shared overlay, so it presses with a ground of its own. */
 .p-button[data-look='main']:active:not(:disabled, [aria-disabled='true']) { background-color: var(--primary-press); background-image: none; }
 .p-button:is(:not(:disabled, [aria-disabled='true']):active, [aria-busy='true']) { transform: scale(0.97); }
-.app-shell[data-input-modality='keyboard'] .p-button[data-look='plain']:focus { box-shadow: var(--p-step-shadow), var(--focus-halo); }
+:root[data-input-modality='keyboard'] .p-button[data-look='plain']:focus { box-shadow: var(--p-step-shadow), var(--focus-halo); }
 .p-button[data-look='plain']:is(:disabled, [aria-disabled='true']) { background-color: var(--p-step-held); background-image: none; box-shadow: var(--p-step-held-shadow); color: var(--text-disabled); }
 .p-button[data-look]:not([data-look='plain']):is(:disabled, [aria-disabled='true']) { background-color: var(--field-disabled); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-disabled); }
 .p-button[data-look='main']:is(:disabled, [aria-disabled='true']) { background-color: var(--primary-disabled); }
-.app-shell[data-input-modality='keyboard'] .p-button[aria-disabled='true']:focus { box-shadow: var(--p-step-held-shadow), var(--focus-halo); }
+:root[data-input-modality='keyboard'] .p-button[aria-disabled='true']:focus { box-shadow: var(--p-step-held-shadow), var(--focus-halo); }

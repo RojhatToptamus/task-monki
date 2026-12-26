@@ -8,8 +8,8 @@ label:hover input:is([type='checkbox'], [type='radio']):not(.p-visually-hidden, 
 input[type='checkbox']:not(.p-visually-hidden):disabled { background-color: var(--field-disabled); }
 input[type='checkbox']:not(.p-visually-hidden):checked:disabled { background-color: var(--text-disabled); }
 input[type='radio']:not(.p-visually-hidden):checked:disabled { box-shadow: inset 0 0 0 4px var(--text-disabled); }
-.app-shell[data-input-modality='keyboard'] input:is([type='checkbox'], [type='radio']):not(.p-visually-hidden):focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-halo); }
-.app-shell[data-input-modality='keyboard'] input[type='radio']:not(.p-visually-hidden):checked:focus-visible { box-shadow: inset 0 0 0 4px var(--text), var(--focus-halo); }
+:root[data-input-modality='keyboard'] input:is([type='checkbox'], [type='radio']):not(.p-visually-hidden):focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-halo); }
+:root[data-input-modality='keyboard'] input[type='radio']:not(.p-visually-hidden):checked:focus-visible { box-shadow: inset 0 0 0 4px var(--text), var(--focus-halo); }
 
 .p-check { display: flex; align-items: flex-start; gap: 8px; min-width: 0; color: var(--text); font-size: var(--t-body); line-height: var(--lh-body); }
 .p-check.p-check > input[type='checkbox'] { margin-block: calc((var(--lh-body) - 16px) / 2); }

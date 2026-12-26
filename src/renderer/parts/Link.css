@@ -5,4 +5,4 @@
 
 .p-term { border-radius: var(--r-2xs); text-decoration: underline dotted var(--faint); text-decoration-thickness: 1px; text-underline-offset: 3px; outline: none; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
 @media (hover: hover) { .p-term:hover { background-color: var(--hover); box-shadow: 0 0 0 2px var(--hover); text-decoration-color: var(--muted); } }
-.app-shell[data-input-modality='keyboard'] .p-term:focus { box-shadow: var(--focus-halo); }
+:root[data-input-modality='keyboard'] .p-term:focus { box-shadow: var(--focus-halo); }

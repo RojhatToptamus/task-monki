@@ -1,44 +1,41 @@
-import { useEffect, useState } from 'react';
-
-export type InputModality = 'keyboard' | 'pointer';
+import { useEffect } from 'react';
 
 /**
- * Whether the person is moving through the app by keyboard, mirrored on the document so the
- * keyboard halo (`[data-input-modality='keyboard']`) shows only then.
+ * Marks on the document's root whether the person moves through the app by keyboard, so the halo of
+ * the focus (`:root[data-input-modality='keyboard']`) shows only then, in the page and in the
+ * menus and toasts beside it.
  */
-export function useInputModality(): InputModality {
-  const [inputModality, setInputModality] = useState<InputModality>('pointer');
-  // Keyboard modality is a property of the whole document: menus and popovers
-  // portal outside the shell, and the first Tab after launch targets <body>.
+export function useInputModality(): void {
   // Focus that moves because of a key is keyboard traversal — Tab, arrows in a
   // tab list, list or menu, Escape back to a trigger — while typing that moves
   // no focus leaves the modality alone.
   useEffect(() => {
+    const root = document.documentElement.dataset;
     let keyed = false;
     // What a key starts has no movement (foundation.css), so the root knows it before the app answers.
-    const last = (input: 'key' | 'pointer') => { document.documentElement.dataset.lastInput = input; };
     const onKeyDown = (event: KeyboardEvent) => {
-      last('key');
+      root.lastInput = 'key';
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       keyed = true;
-      if (event.key === 'Tab') setInputModality('keyboard');
+      if (event.key === 'Tab') root.inputModality = 'keyboard';
     };
     const onFocusIn = () => {
-      if (keyed) setInputModality('keyboard');
+      if (keyed) root.inputModality = 'keyboard';
+    };
+    const pointed = () => {
+      keyed = false;
+      root.inputModality = 'pointer';
     };
     const onPointerDown = () => {
-      last('pointer');
-      keyed = false;
-      setInputModality('pointer');
+      root.lastInput = 'pointer';
+      pointed();
     };
     // In a menu or list the highlight follows the pointer once it moves there.
     const onPointerMove = (event: PointerEvent) => {
       if (!event.movementX && !event.movementY) return;
-      if ((event.target as Element | null)?.closest?.('[role="menu"], [role="listbox"]')) {
-        keyed = false;
-        setInputModality('pointer');
-      }
+      if ((event.target as Element | null)?.closest?.('[role="menu"], [role="listbox"]')) pointed();
     };
+    pointed();
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -50,8 +47,4 @@ export function useInputModality(): InputModality {
       document.removeEventListener('pointermove', onPointerMove, true);
     };
   }, []);
-  useEffect(() => {
-    document.documentElement.dataset.inputModality = inputModality;
-  }, [inputModality]);
-  return inputModality;
 }

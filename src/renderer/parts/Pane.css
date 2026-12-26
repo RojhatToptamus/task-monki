@@ -33,8 +33,8 @@
 }
 
 .p-panel-resize:hover::before,
-.app-shell[data-input-modality='keyboard'] .p-panel-resize:focus::before { background-color: var(--edge); }
-.app-shell[data-input-modality='keyboard'] .p-panel-resize:focus span {
+:root[data-input-modality='keyboard'] .p-panel-resize:focus::before { background-color: var(--edge); }
+:root[data-input-modality='keyboard'] .p-panel-resize:focus span {
   background: var(--accent);
 }
 

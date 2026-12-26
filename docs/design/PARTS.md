@@ -13,7 +13,6 @@ The app's frame, the same on every platform: the window's top bar with Back, For
 | Property | Value | |
 | --- | --- | --- |
 | `rootRef` | `Ref<HTMLDivElement>` |  |
-| `inputModality` | `string` |  |
 | `windowChrome` | `WindowChromePlatform` | The desktop window's chrome: macOS keeps room for its traffic lights. A browser tab has none. |
 | `inert *` | `boolean` | A dialog lies over it, so it takes no input. |
 | `back *` | `{ shortcut?: string; disabled: boolean; onClick(): void }` |  |

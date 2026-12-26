@@ -16,7 +16,7 @@
 /* Its menu takes no height from the title, and shows when somebody comes to the card. */
 .p-card__line > :not(.p-card__title) { position: relative; z-index: var(--layer-sticky); align-self: flex-start; margin-block: calc((var(--lh-ui) - var(--h-toolbar)) / 2); }
 @media (hover: hover) { .p-card[data-opens]:not(:hover, :focus-within) > * > .p-card__line > [aria-haspopup]:not([aria-expanded='true']) { opacity: 0; } }
-.app-shell[data-input-modality='keyboard'] .p-card__open:focus { box-shadow: var(--focus-halo); }
+:root[data-input-modality='keyboard'] .p-card__open:focus { box-shadow: var(--focus-halo); }
 .p-card[data-reading] { background: none; box-shadow: none; }
 .p-card[data-reading]:not([data-opens]) { padding-block: 0; }
 /* The whole card is the press, and its steps stand over it. */
