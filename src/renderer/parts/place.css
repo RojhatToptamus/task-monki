@@ -4,6 +4,7 @@
   --p-row: var(--h-row-tall);
   --p-row-inset: 0px;
   --p-row-air: 4px;
+  --p-output: var(--well);
   --p-row-line: 1px;
   --p-row-gap: 0px;
   --p-row-under: 8px;

@@ -20,7 +20,7 @@
   --ground: #F1F1F2;
   --panel: #F1F1F2;
   --surface: #F8F8F9;
-  --reference: #FBFBFC;
+  --reference: #F1F1F2;
   --well: #F1F1F2;
   --card: #FFFFFF;
   --card-hover: #FBFBFC;
@@ -292,7 +292,7 @@
   --ground: #F3F0ED;
   --panel: #F3F0ED;
   --surface: #FBF8F5;
-  --reference: #FEFBF8;
+  --reference: #F3F0ED;
   --well: #F3F0ED;
   --card: #FFFFFE;
   --card-hover: #FEFBF8;
@@ -564,7 +564,7 @@
   --ground: #EEF1F7;
   --panel: #EEF1F7;
   --surface: #F5F8FE;
-  --reference: #FAFCFF;
+  --reference: #EEF1F7;
   --well: #EEF1F7;
   --card: #FFFFFF;
   --card-hover: #F9FBFF;
@@ -836,7 +836,7 @@
   --ground: #EDF1FB;
   --panel: #EDF1FB;
   --surface: #F5F8FF;
-  --reference: #FAFCFF;
+  --reference: #EDF1FB;
   --well: #EDF1FB;
   --card: #FFFFFF;
   --card-hover: #F9FBFF;

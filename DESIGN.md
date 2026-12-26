@@ -517,7 +517,7 @@ shadow token that holds its edge, its light and its shadow.
 | `--panel` | a side list inside a sheet, folded code; on pages without parts a recess for records | |
 | `--well` | code and read-only payloads | |
 | `--surface` | the content sheet and side panels; in dark mode a dialog too | a dialog: `--shadow-modal` |
-| `--reference` | facts beside the work (`Group`), half way between the sheet and an object, on a page and in a dialog; no edge, no shadow | |
+| `--reference` | facts beside the work (`Group`), on a page and in a dialog; between the sheet and an object in dark mode, below the sheet in light mode; no edge, no shadow | |
 | `--card` | an object on the sheet: a board card, a framed list, the Now panel, a message field; in light mode a dialog | `--shadow-card`; a dialog: `--shadow-modal` |
 | `--control` | what a person presses: a secondary button, a select in a settings row, the chosen segment | `--shadow-control` |
 | `--overlay` | what floats: a menu, a search, a tooltip, a toast, a control over a scrolling page | `--shadow-pop` |
