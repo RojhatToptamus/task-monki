@@ -1,4 +1,4 @@
-/* Badge: a short state word on a 12–14% tint of its tone (DESIGN.md A.6).
+/* Badge: a short state word on a 12–14% tint of its tone (DESIGN.md Appendix A).
    One size everywhere — 20 tall, 6 radius, no border and no dot; the tint and
    the ink are the whole signal. */
 .status-pill {

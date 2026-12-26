@@ -12,7 +12,7 @@ import { Quote } from '../parts/Quote';
 /**
  * Where a runner task runs, on the head's context line after the branch: the runner's glyph and
  * name, as the repository has its own, and while it is away its state word in the line's muted
- * ink (one vocabulary, DESIGN.md Appendix B), then Reconnecting… while this app's link is down.
+ * ink (one vocabulary, DESIGN.md §5), then Reconnecting… while this app's link is down.
  * The wheel and the preview are the page's steps, not the title row's: the Now panel, the Agent
  * tab's foot and the Preview tab hold them.
  */

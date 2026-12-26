@@ -114,7 +114,7 @@ export interface RunnerPlaceVM {
 
 /**
  * A Runner task's place in a list: named where the list mixes locations, and always while its runner
- * is away, with the state word after its name (one vocabulary, DESIGN.md Appendix B).
+ * is away, with the state word after its name (one vocabulary, DESIGN.md §5).
  */
 export function runnerPlace(task: Pick<TeamTaskSource, 'host'>, mixed: boolean, now = new Date()): RunnerPlaceVM | undefined {
   const away = task.host.state !== 'ONLINE';

@@ -441,7 +441,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   });
   const { capture: diff, scope, exactChanges, loading } = scoped;
   const stale = review?.status === 'STALE';
-  // One primary per surface (DESIGN.md App. B): an out-of-date review's run leads, in the bar or the
+  // One primary per surface (DESIGN.md §6.5): an out-of-date review's run leads, in the bar or the
   // Guide, until a request is written, whose sending in the foot then does; the foot's finish step
   // waits behind it. Otherwise the foot's step leads, and the Guide's run step only where it offers none.
   const editable = !props.historical && !props.readOnly;

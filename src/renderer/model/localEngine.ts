@@ -40,7 +40,7 @@ export function engineStopped(status: EngineStopped): { title: string; fact?: st
 
 /**
  * What the engine said as it stopped, once: its message is often its output's last line. Stopping
- * again and again is said by the title; behind Details stays only the output (DESIGN.md 10, wells).
+ * again and again is said by the title; behind Details stays only the output (DESIGN.md 6.6).
  */
 export function engineDetails(status: EngineStopped): string {
   if (status.reason === 'CRASHED') return status.details;
