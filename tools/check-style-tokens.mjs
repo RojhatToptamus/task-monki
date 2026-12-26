@@ -38,7 +38,7 @@ const rules = [
 // Rules read per rule block: the selector and its declarations.
 const blockRules = [
   { test: (selector, body) => /:disabled|\[aria-disabled|--disabled\b/.test(selector) && /opacity:\s*0?\.\d/.test(body), message: 'disabled as opacity; a disabled control is a fill and an ink (DESIGN.md §7.3)' },
-  { test: (selector) => /(?:textarea|\.tm-composer|\[contenteditable[^\]]*\]):hover/.test(selector), message: 'hover on a multi-line text surface (DESIGN.md §7.3)' },
+  { test: (selector) => /(?:textarea|\.p-composer|\[contenteditable[^\]]*\]):hover/.test(selector), message: 'hover on a multi-line text surface (DESIGN.md §7.3)' },
   { test: (selector, body) => /:hover/.test(selector) && /--shadow-(?:pop|modal)/.test(body), message: 'hover crossing shadow tiers (DESIGN.md §7.5)' },
   { test: (selector, body) => /:hover|:active|\[data-state=['"]open['"]\]|\[aria-expanded=['"]true['"]\]/.test(selector) && /(?:^|;)\s*background\s*:/.test(body), message: 'hover or press sets the background shorthand; set background-color so the press overlay survives (DESIGN.md §7.3)' }
 ];

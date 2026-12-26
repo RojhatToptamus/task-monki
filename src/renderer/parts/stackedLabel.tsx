@@ -4,7 +4,7 @@
  * sits centred in a control without one.
  */
 export function StackedLabel(props: { shown: string; labels: readonly string[]; centred?: boolean }) {
-  return <span className={`tm-stacked-label${props.centred ? ' tm-stacked-label--centred' : ''}`}>
+  return <span className={`p-stacked-label${props.centred ? ' p-stacked-label--centred' : ''}`}>
     {props.labels.map((label) => <span key={label} aria-hidden={label === props.shown ? undefined : true}>{label}</span>)}
   </span>;
 }

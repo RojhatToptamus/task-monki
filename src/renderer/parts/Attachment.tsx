@@ -28,7 +28,7 @@ export interface ComposerFiles {
 
 /** The files of one message, side by side. */
 export function Attachments({ label, children }: { label?: string | undefined; children: ReactNode }) {
-  return <ul className="task-attachments" aria-label={label}>{children}</ul>;
+  return <ul className="p-attachments" aria-label={label}>{children}</ul>;
 }
 
 /** Where files are chosen or dropped, where no message is written. `note` says how many there are, and what else can be done. */
@@ -92,18 +92,18 @@ function FileTile({ name, byteCount, kind, label, error, picture, preview, remov
 }) {
   const words = attachmentWords(name, byteCount);
   return (
-    <li className="task-attachment" data-picture={picture ? '' : undefined} data-failed={error ? '' : undefined}>
+    <li className="p-attachment" data-picture={picture ? '' : undefined} data-failed={error ? '' : undefined}>
       {picture && preview ? <AttachmentPreview {...preview} name={name} picture={picture} />
         : <>
           <Icon name={kind === 'image' ? 'picture' : 'file-text'} />
-          <span className="task-attachment__body">
-            {preview ? <AttachmentPreview {...preview} name={words.name} /> : <span className="task-attachment__name" title={name}>{words.name}</span>}
-            <span className="task-attachment__meta" {...(error ? { role: 'alert', 'aria-live': 'assertive' as const, 'aria-atomic': true } : {})}>
-              {error ?? <>{label ? <span className="task-attachment__label">{label}</span> : null}{words.facts}</>}
+          <span className="p-attachment__body">
+            {preview ? <AttachmentPreview {...preview} name={words.name} /> : <span className="p-attachment__name" title={name}>{words.name}</span>}
+            <span className="p-attachment__meta" {...(error ? { role: 'alert', 'aria-live': 'assertive' as const, 'aria-atomic': true } : {})}>
+              {error ?? <>{label ? <span className="p-attachment__label">{label}</span> : null}{words.facts}</>}
             </span>
           </span>
         </>}
-      {remove ? <span className="task-attachment__remove p-tight"><IconButton icon="close" label={remove.label} disabled={remove.disabled} onPress={remove.onClick} /></span> : null}
+      {remove ? <span className="p-attachment__remove p-tight"><IconButton icon="close" label={remove.label} disabled={remove.disabled} onPress={remove.onClick} /></span> : null}
     </li>
   );
 }
@@ -189,17 +189,17 @@ function AttachmentPreview({ name, picture, read, disabled, onOpenChange }: Prev
     }
   };
   return <>
-    {picture ? <Tooltip label={name}><button type="button" className="task-attachment__picture" aria-label={`Preview ${name}`} disabled={disabled} onClick={() => void open()}>{picture}</button></Tooltip>
-      : <Tooltip label={`Preview ${name}`}><button type="button" className="task-attachment__name task-attachment__open" disabled={disabled} onClick={(event) => {
+    {picture ? <Tooltip label={name}><button type="button" className="p-attachment__picture" aria-label={`Preview ${name}`} disabled={disabled} onClick={() => void open()}>{picture}</button></Tooltip>
+      : <Tooltip label={`Preview ${name}`}><button type="button" className="p-attachment__name p-attachment__open" disabled={disabled} onClick={(event) => {
         const selection = window.getSelection();
         if (event.detail && selection?.toString() && event.currentTarget.contains(selection.anchorNode)) return;
         void open();
       }}>{name}</button></Tooltip>}
-    <Presence>{preview ? <Dialog title={name} width="file" close={null} onClose={close} onOpenChange={onOpenChange}><div className="task-attachment-preview">
+    <Presence>{preview ? <Dialog title={name} width="file" close={null} onClose={close} onOpenChange={onOpenChange}><div className="p-attachment-preview">
       {preview.loading ? <Skeleton><Bone size="long" /><Bone size="medium" /></Skeleton> : null}
       <Notice>{preview.error}</Notice>
-      {preview.image ? <img className="task-attachment-preview__image" src={preview.image} alt={name} /> : null}
-      {preview.text !== undefined ? <pre className="task-attachment-preview__text">{preview.text}</pre> : null}
+      {preview.image ? <img className="p-attachment-preview__image" src={preview.image} alt={name} /> : null}
+      {preview.text !== undefined ? <pre className="p-attachment-preview__text">{preview.text}</pre> : null}
     </div></Dialog> : null}</Presence>
   </>;
 }

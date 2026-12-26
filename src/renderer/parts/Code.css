@@ -1,13 +1,13 @@
 /* Syntax colour (DESIGN.md §7.9): a run of code takes its kind's ink, from
    SyntaxCode; the text between runs keeps the line's own ink. Comments stay upright. */
-.tm-syn-keyword { color: var(--syn-keyword); }
-.tm-syn-string { color: var(--syn-string); }
-.tm-syn-number { color: var(--syn-number); }
-.tm-syn-comment { color: var(--syn-comment); }
-.tm-syn-function { color: var(--syn-function); }
-.tm-syn-type { color: var(--syn-type); }
-.tm-syn-tag { color: var(--syn-tag); }
-.tm-syn-attribute { color: var(--syn-attribute); }
+.p-syn-keyword { color: var(--syn-keyword); }
+.p-syn-string { color: var(--syn-string); }
+.p-syn-number { color: var(--syn-number); }
+.p-syn-comment { color: var(--syn-comment); }
+.p-syn-function { color: var(--syn-function); }
+.p-syn-type { color: var(--syn-type); }
+.p-syn-tag { color: var(--syn-tag); }
+.p-syn-attribute { color: var(--syn-attribute); }
 
 .p-code { display: flex; align-items: center; min-width: 0; border-radius: var(--r-sm); background-color: var(--p-output); }
 .p-code__text { flex: 1; min-width: 0; max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: inherit; color: var(--text-soft); font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }

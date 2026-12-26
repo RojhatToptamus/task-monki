@@ -2,7 +2,7 @@ import { createContext, useId, type ReactNode } from 'react';
 
 /** Why a field's value cannot be taken, under the field in place of its help. */
 export function FieldError({ id, children }: { id?: string; children: ReactNode }) {
-  return children ? <small id={id} className="tm-field-error" role="alert">{children}</small> : null;
+  return children ? <small id={id} className="p-field-error" role="alert">{children}</small> : null;
 }
 
 /** What ties a control to its field: the id it takes from there, the id of its name, of its help or its error, and whether what it holds cannot be taken. */

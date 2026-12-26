@@ -19,13 +19,13 @@ export function PageHead({ title, titleRef, subtitle, status, actions, children 
   children?: ReactNode;
 }) {
   return (
-    <header className="tm-pagehead">
-      <div className="tm-pagehead__line">
+    <header className="p-pagehead">
+      <div className="p-pagehead__line">
         <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h1>
-        {status ? <Pending><span className="tm-pagehead__note" role="status">{status}</span></Pending> : null}
-        {actions ? <div className="tm-pagehead__actions p-quiet">{actions}</div> : null}
+        {status ? <Pending><span className="p-pagehead__note" role="status">{status}</span></Pending> : null}
+        {actions ? <div className="p-pagehead__actions p-quiet">{actions}</div> : null}
       </div>
-      {subtitle ? <p className="tm-pagehead__note">{subtitle}</p> : null}
+      {subtitle ? <p className="p-pagehead__note">{subtitle}</p> : null}
       {children}
     </header>
   );

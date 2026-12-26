@@ -29,9 +29,9 @@
   --lh-title: 28px;
   --lh-prose: 1.55;
 
-  /* The page gutter: every page's title, tabs and content start here, and end at --tm-gutter-end. */
-  --tm-gutter: 32px;
-  --tm-gutter-end: var(--tm-gutter);
+  /* The page gutter: every page's title, tabs and content start here, and end at --p-gutter-end. */
+  --p-gutter: 32px;
+  --p-gutter-end: var(--p-gutter);
   --scrollbar: 9px;
 
   /* The line of every icon, in px at any size (DESIGN.md 8.3). */
@@ -88,9 +88,9 @@
      pending mark stays for the pending hold, so it never flashes (DESIGN.md 6.5). */
   --motion-wait: 300ms;
   --motion-hold: 500ms;
-  /* One pass of the live text sweep (.tm-shimmer). */
+  /* One pass of the live text sweep (.p-shimmer). */
   --motion-sweep: 1.2s;
-  /* One breath of a skeleton's bones (.tm-bone): slower than live work, so loading never reads as it. */
+  /* One breath of a skeleton's bones (.p-bone): slower than live work, so loading never reads as it. */
   --motion-pulse: 2s;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -117,7 +117,7 @@
 
 @media (max-width: 1279px) {
   :root {
-    --tm-gutter: 24px;
+    --p-gutter: 24px;
   }
 }
 
@@ -200,15 +200,15 @@ body {
 }
 
 /* What stands in for content still being read keeps its place from the first frame
-   and shows only once the read has lasted --motion-wait (.tm-wait, .tm-bone). */
-@keyframes tm-wait {
+   and shows only once the read has lasted --motion-wait (.p-wait, .p-bone). */
+@keyframes p-wait {
   from {
     visibility: hidden;
   }
 }
 
 /* A skeleton's bones fade to two thirds and back once per --motion-pulse. */
-@keyframes tm-bone-pulse {
+@keyframes p-bone-pulse {
   50% {
     opacity: 0.65;
   }
@@ -255,7 +255,7 @@ summary,
   input:not([type='checkbox']):not([type='radio']),
   textarea,
   select,
-  .tm-composer) {
+  .p-composer) {
   transition:
     background-color var(--motion-fast) var(--ease-out),
     box-shadow var(--motion-fast) var(--ease-out);
@@ -267,7 +267,7 @@ summary,
   color: var(--text-disabled);
 }
 
-.tm-visually-hidden {
+.p-visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -300,16 +300,16 @@ summary,
 
 /* Text entry is exempt from modality suppression: on a dark theme a caret alone
    does not show which field holds it. */
-.app-shell :where(input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input), textarea:not(.tm-composer textarea), .tm-select):is(:focus, [aria-expanded='true']) {
+.app-shell :where(input:not([type='checkbox'], [type='radio'], .p-menu__search, .p-search > input), textarea:not(.p-composer textarea), .p-select):is(:focus, [aria-expanded='true']) {
   outline: 0;
   background-color: var(--field-focus);
   box-shadow: inset 0 0 0 1px var(--field-edge-focus);
 }
 
 .app-shell[data-input-modality='keyboard'] :where(
-  input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input),
-  textarea:not(.tm-composer textarea),
-  .tm-select
+  input:not([type='checkbox'], [type='radio'], .p-menu__search, .p-search > input),
+  textarea:not(.p-composer textarea),
+  .p-select
 ):focus {
   outline: 0;
   background-color: var(--field-focus);
@@ -319,7 +319,7 @@ summary,
 }
 
 .app-shell[data-input-modality='keyboard'] :where(
-  button:not(.tm-select),
+  button:not(.p-select),
   a,
   summary,
   [role='menu'],
@@ -362,9 +362,9 @@ summary,
   }
 
   /* The wait is a delay, not a movement, so it stays. */
-  .tm-wait,
-  .tm-bone {
-    animation: tm-wait 0.01ms var(--motion-wait) backwards !important;
+  .p-wait,
+  .p-bone {
+    animation: p-wait 0.01ms var(--motion-wait) backwards !important;
   }
 }
 

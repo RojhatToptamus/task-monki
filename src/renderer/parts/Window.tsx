@@ -30,22 +30,22 @@ export function Window(props: {
   overlays?: ReactNode;
 }) {
   return (
-    <div ref={props.rootRef} className="tm-app app-shell" {...piece('app')} tabIndex={-1} data-input-modality={props.inputModality}
+    <div ref={props.rootRef} className="p-window app-shell" {...piece('app')} tabIndex={-1} data-input-modality={props.inputModality}
       data-window-chrome={props.windowChrome}>
-      <div className="tm-body" inert={props.inert ? true : undefined} aria-hidden={props.inert ? true : undefined}>
-        <header className="tm-titlebar p-low">
-          {props.windowChrome === 'macos' ? <div className="tm-titlebar__traffic-spacer" aria-hidden="true" /> : null}
-          <div className="tm-titlebar__nav">
+      <div className="p-body" inert={props.inert ? true : undefined} aria-hidden={props.inert ? true : undefined}>
+        <header className="p-titlebar p-low">
+          {props.windowChrome === 'macos' ? <div className="p-titlebar__traffic-spacer" aria-hidden="true" /> : null}
+          <div className="p-titlebar__nav">
             <IconButton icon="back" label="Back" {...(props.back.shortcut ? { shortcut: props.back.shortcut } : {})} disabled={props.back.disabled} onPress={props.back.onClick} />
             <IconButton icon="forward" label="Forward" {...(props.forward.shortcut ? { shortcut: props.forward.shortcut } : {})} disabled={props.forward.disabled} onPress={props.forward.onClick} />
           </div>
-          {props.titlebarSlot ? <div ref={props.titlebarSlot} className="tm-titlebar__slot" /> : <div className="tm-titlebar__spacer" />}
+          {props.titlebarSlot ? <div ref={props.titlebarSlot} className="p-titlebar__slot" /> : <div className="p-titlebar__spacer" />}
           {props.newTask}
         </header>
-        <div className="tm-canvas__content">
-          <nav id="app-navigation" aria-label="Primary" className="tm-rail">
+        <div className="p-canvas__content">
+          <nav id="app-navigation" aria-label="Primary" className="p-rail">
             {props.rail}
-            {props.railFoot ? <div className="tm-rail__foot">{props.railFoot}</div> : null}
+            {props.railFoot ? <div className="p-rail__foot">{props.railFoot}</div> : null}
           </nav>
           {props.children}
         </div>
@@ -99,16 +99,16 @@ export function RailItem({ icon, label, tooltip = label, note, current, dot, fai
   onPress?(): void;
 }) {
   const noteId = useId();
-  const drawing = <><Icon name={icon} size={18} />{dot ? <span className="tm-rail__dot" aria-hidden="true" /> : null}</>;
+  const drawing = <><Icon name={icon} size={18} />{dot ? <span className="p-rail__dot" aria-hidden="true" /> : null}</>;
   return (
     <Tooltip label={tooltip} side="right">
       {progress === undefined ? (
-        <button type="button" className="tm-rail__item" data-failed={failed || undefined} onClick={onPress} aria-label={label} aria-current={current ? 'page' : undefined} aria-describedby={note ? noteId : undefined}>
+        <button type="button" className="p-rail__item" data-failed={failed || undefined} onClick={onPress} aria-label={label} aria-current={current ? 'page' : undefined} aria-describedby={note ? noteId : undefined}>
           {drawing}
           {note ? <span id={noteId} {...unseen}>{note}</span> : null}
         </button>
       ) : (
-        <div className="tm-rail__item" tabIndex={0} aria-label={label}>
+        <div className="p-rail__item" tabIndex={0} aria-label={label}>
           {drawing}
           <Progress label={progressLabel ?? label} percent={progress} />
         </div>

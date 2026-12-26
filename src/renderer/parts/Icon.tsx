@@ -13,10 +13,10 @@ export function Icon({ name, size = 16, className, label, tone, mark }: { name: 
   const drawing: IconDrawing = small ?? LARGE_ICONS[name];
   const grid = small ? 16 : 20;
   const drawn = (
-    <svg className={className ? `tm-icon ${className}` : 'tm-icon'} width={size} height={size} viewBox={`0 0 ${grid} ${grid}`} data-mark={mark}
+    <svg className={className ? `p-icon ${className}` : 'p-icon'} width={size} height={size} viewBox={`0 0 ${grid} ${grid}`} data-mark={mark}
       style={{ '--icon-grid': grid / size } as CSSProperties} focusable="false" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
       {drawing.map(([kind, path]) => (
-        <path key={path} d={path} data-solid={kind.endsWith('s') || undefined} className={kind.startsWith('m') ? 'tm-icon__mark' : undefined} />
+        <path key={path} d={path} data-solid={kind.endsWith('s') || undefined} className={kind.startsWith('m') ? 'p-icon__mark' : undefined} />
       ))}
     </svg>
   );

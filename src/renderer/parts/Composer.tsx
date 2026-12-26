@@ -72,14 +72,14 @@ export function Composer({
       {...(message ? piece('chat-field') : {})}
       data-line={line || undefined}
       data-dragging={attachments?.isDragging || undefined}
-      className={`tm-composer ${className} ${compact ? 'tm-composer--paused' : ''}`.trim()}
+      className={`p-composer ${className} ${compact ? 'p-composer--paused' : ''}`.trim()}
       onDragEnter={attachments && bindDropTarget ? attachments.dragEnter : undefined}
       onDragOver={attachments && bindDropTarget ? attachments.dragOver : undefined}
       onDragLeave={attachments && bindDropTarget ? attachments.dragLeave : undefined}
       onDrop={attachments && bindDropTarget ? attachments.drop : undefined}
     >
-      {over ? <div className="tm-menu tm-composer__over" {...piece('menu')}>{over}</div> : null}
-      {top ? <div className="tm-composer__top">{top}</div> : null}
+      {over ? <div className="p-menu p-composer__over" {...piece('menu')}>{over}</div> : null}
+      {top ? <div className="p-composer__top">{top}</div> : null}
       {attachments && attachments.items.length > 0 ? (
         <Attachments label={attachmentLabel}>
           {attachments.items.map((item) => (
@@ -96,12 +96,12 @@ export function Composer({
       {children}
       {compact ? <span {...unseen}>{hint}</span> : null}
       {/* In a form its words have the name of the field, and its tools have their own. */}
-      {attachments || toolbarStart || toolbarAction || hint ? <FieldTie.Provider value={{}}><div className="tm-composer__toolbar p-quiet">
+      {attachments || toolbarStart || toolbarAction || hint ? <FieldTie.Provider value={{}}><div className="p-composer__toolbar p-quiet">
         {!compact ? <>
           {attachments && canAdd ? <>
             <input
               ref={attachments.inputRef}
-              className="task-attachment-input"
+              className="p-attachment-input"
               type="file"
               multiple
               disabled={attachments.interactionBlocked}
@@ -115,14 +115,14 @@ export function Composer({
             }} />
           </> : null}
           {toolbarStart}
-          <span className="tm-composer__hint" title={typeof hint === 'string' ? hint : undefined}>{hint}</span>
+          <span className="p-composer__hint" title={typeof hint === 'string' ? hint : undefined}>{hint}</span>
         </> : null}
         {toolbarAction}
       </div></FieldTie.Provider> : null}
-      {error ? <div className="tm-composer__note"><FieldError {...(errorId ? { id: errorId } : {})}>{error}</FieldError></div> : null}
-      {note ? <p className="tm-composer__note">{note}</p> : null}
+      {error ? <div className="p-composer__note"><FieldError {...(errorId ? { id: errorId } : {})}>{error}</FieldError></div> : null}
+      {note ? <p className="p-composer__note">{note}</p> : null}
       {attachments?.isDragging ? (
-        <div className="task-attachment-drop" aria-hidden="true">
+        <div className="p-attachment-drop" aria-hidden="true">
           <Icon name="plus" />
           <span>Drop to add</span>
         </div>
@@ -133,7 +133,7 @@ export function Composer({
 
 /** A composer with what waits over it, on one ground: `List`s of `Row`s. */
 export function ComposerStack({ waiting, children }: { waiting?: ReactNode; children: ReactNode }) {
-  return <div className="tm-composer-stack" {...piece('sheet-foot')}><div className="tm-composer-stack__waiting p-low">{waiting}</div>{children}</div>;
+  return <div className="p-composer-stack" {...piece('sheet-foot')}><div className="p-composer-stack__waiting p-low">{waiting}</div>{children}</div>;
 }
 
 /** What a composer's one control does now (DESIGN.md 6.5, one control per action). */
@@ -162,7 +162,7 @@ export function SendControl({ state, label, disabled = false, describedBy, short
   const keys = stop ? stopShortcut : shortcut;
   return (
     <Tooltip label={name} {...(keys ? { shortcut: keys } : {})} side="top">
-      <button type={stop || onSend ? 'button' : 'submit'} className="tm-send" data-stops={stop} aria-label={name} aria-busy={pending || undefined}
+      <button type={stop || onSend ? 'button' : 'submit'} className="p-send" data-stops={stop} aria-label={name} aria-busy={pending || undefined}
         aria-disabled={held || disabled || undefined} aria-describedby={describedBy}
         onClick={(event) => {
           if (held || disabled) event.preventDefault();
@@ -170,7 +170,7 @@ export function SendControl({ state, label, disabled = false, describedBy, short
           else onSend?.(event);
         }}>
         <Icon name="send" />
-        <span className="tm-send__stop" aria-hidden="true" />
+        <span className="p-send__stop" aria-hidden="true" />
       </button>
     </Tooltip>
   );

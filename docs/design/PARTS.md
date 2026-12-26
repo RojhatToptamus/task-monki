@@ -616,7 +616,7 @@ What a place says that holds nothing: one quiet fact where its first row would s
 
 ### Skeleton
 
-A region read for the first time: its own layout from the first frame, so it has its size and what is known stands for real, with bones where its content goes. The bones, and anything else that only stands in (`.tm-wait`), show once the read has lasted `--motion-wait`, when one polite "Loading" is said. The region sets `aria-busy` and hides the bones' parts.
+A region read for the first time: its own layout from the first frame, so it has its size and what is known stands for real, with bones where its content goes. The bones, and anything else that only stands in (`.p-wait`), show once the read has lasted `--motion-wait`, when one polite "Loading" is said. The region sets `aria-busy` and hides the bones' parts.
 
 | Property | Value | |
 | --- | --- | --- |

@@ -1,9 +1,9 @@
 /* The sign of a state, in its hue. */
-.tm-status-glyph { color: var(--muted); }
-.tm-status-glyph--working { color: var(--accent); }
-.tm-status-glyph--waiting { color: var(--waiting); }
-.tm-status-glyph--blocked { color: var(--blocked); }
-.tm-status-glyph--verified { color: var(--verified); }
+.p-status-glyph { color: var(--muted); }
+.p-status-glyph--working { color: var(--accent); }
+.p-status-glyph--waiting { color: var(--waiting); }
+.p-status-glyph--blocked { color: var(--blocked); }
+.p-status-glyph--verified { color: var(--verified); }
 
 .p-state { --p-state-tone: var(--field); display: inline-flex; flex: 0 1 auto; justify-self: start; align-items: center; gap: 6px; min-width: 0; min-height: var(--h-mark); padding: 0 var(--p-state-inset); border-radius: var(--r-xs); background-color: color-mix(in srgb, var(--p-state-tone) var(--p-state-ground, 0%), transparent); color: var(--muted); font-size: var(--t-body); font-weight: var(--p-state-weight); line-height: var(--lh-body); white-space: nowrap; }
 .p-state__word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -25,22 +25,22 @@
    The fill colour, not `color`, clears the glyphs, so a label's own ink or a
    hover ink never paints over the highlight. Reduced motion leaves the words
    still, in the label's own ink. */
-.tm-shimmer {
+.p-shimmer {
   background: linear-gradient(90deg, var(--text-soft) 35%, var(--text) 50%, var(--text-soft) 65%) 0 0 / 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: tm-shimmer var(--motion-sweep) linear infinite;
+  animation: p-shimmer var(--motion-sweep) linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tm-shimmer {
+  .p-shimmer {
     animation: none;
     background: none;
     -webkit-text-fill-color: currentcolor;
   }
 }
-@keyframes tm-shimmer {
+@keyframes p-shimmer {
   from {
     background-position: 100% 0;
   }

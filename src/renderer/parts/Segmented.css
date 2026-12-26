@@ -1,14 +1,14 @@
 /* One of a few: a track without a rim, words that change their ink on hover, and the chosen one raised. The
    weight never changes, so nothing moves. */
-.segmented { background-color: var(--field); display: inline-flex; flex: none; align-items: center; justify-self: start; gap: 2px; padding: 2px; border-radius: var(--r-sm); }
-.segmented__btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: calc(var(--p-control) - 4px); padding: 0 12px; border-radius: var(--r-xs); background: none; color: var(--muted); font-size: var(--p-segment); font-weight: var(--w-regular); white-space: nowrap; }
-.segmented__btn:has(> svg) { width: var(--h-toolbar); padding: 0; }
-.segmented[data-fills] { display: flex; justify-self: stretch; }
-.segmented[data-fills] > .segmented__btn { flex: 1; min-width: 0; padding: 0 8px; }
-.segmented__btn:not(:disabled, [aria-disabled='true'], [data-chosen]):hover { color: var(--text); }
-.segmented__btn[data-chosen]:not(:disabled) { color: var(--text); }
+.p-segmented { background-color: var(--field); display: inline-flex; flex: none; align-items: center; justify-self: start; gap: 2px; padding: 2px; border-radius: var(--r-sm); }
+.p-segmented__btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: calc(var(--p-control) - 4px); padding: 0 12px; border-radius: var(--r-xs); background: none; color: var(--muted); font-size: var(--p-segment); font-weight: var(--w-regular); white-space: nowrap; }
+.p-segmented__btn:has(> svg) { width: var(--h-toolbar); padding: 0; }
+.p-segmented[data-fills] { display: flex; justify-self: stretch; }
+.p-segmented[data-fills] > .p-segmented__btn { flex: 1; min-width: 0; padding: 0 8px; }
+.p-segmented__btn:not(:disabled, [aria-disabled='true'], [data-chosen]):hover { color: var(--text); }
+.p-segmented__btn[data-chosen]:not(:disabled) { color: var(--text); }
 /* Of a track it is the control. The halo of the keys is added to its height. */
-.segmented__btn[data-chosen] { background-color: var(--control); box-shadow: var(--shadow-control); }
-.app-shell[data-input-modality='keyboard'] .segmented__btn[data-chosen]:focus { background-color: var(--control); box-shadow: var(--shadow-control), var(--focus-halo); }
-.segmented__btn:is(:disabled, [aria-disabled='true']) { color: var(--text-disabled); }
-.segmented__count { color: var(--faint); font-variant-numeric: tabular-nums; }
+.p-segmented__btn[data-chosen] { background-color: var(--control); box-shadow: var(--shadow-control); }
+.app-shell[data-input-modality='keyboard'] .p-segmented__btn[data-chosen]:focus { background-color: var(--control); box-shadow: var(--shadow-control), var(--focus-halo); }
+.p-segmented__btn:is(:disabled, [aria-disabled='true']) { color: var(--text-disabled); }
+.p-segmented__count { color: var(--faint); font-variant-numeric: tabular-nums; }

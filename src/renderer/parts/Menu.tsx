@@ -7,7 +7,7 @@ import { Tooltip } from './Tooltip';
 import { piece, pieces } from './piece';
 
 /** What opens a menu: its value in a row of tools or in a form, or its words as a step. With no words it is a sign. */
-const LOOKS = { chip: 'tm-chip', field: 'tm-select', step: 'p-button', sign: 'p-iconbutton' } as const;
+const LOOKS = { chip: 'p-chip', field: 'p-select', step: 'p-button', sign: 'p-iconbutton' } as const;
 
 export interface MenuItem {
   id?: string;
@@ -47,7 +47,7 @@ interface MenuBodyOptions {
 }
 
 function MenuBody({ children }: { children: ReactNode }) {
-  return <div className="tm-menu__body"><div className="tm-menu__scroll">{children}</div></div>;
+  return <div className="p-menu__body"><div className="p-menu__scroll">{children}</div></div>;
 }
 
 /** Items, groups and submenus, shared by the button menu and the context menu. */
@@ -61,24 +61,24 @@ function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOpt
     const note = item.on === undefined ? item.meta ?? item.shortcut : item.on ? 'On' : 'Off';
     const describedBy = [item.meta ? `${key}-meta` : '', description ? key : ''].filter(Boolean).join(' ');
     const words = description
-      ? <span className="tm-menu__copy"><span>{item.label}</span><small id={key}>{description}</small></span>
-      : <span className="tm-menu__words">{item.label}</span>;
+      ? <span className="p-menu__copy"><span>{item.label}</span><small id={key}>{description}</small></span>
+      : <span className="p-menu__words">{item.label}</span>;
     const content = <>
-      {item.lead !== undefined ? <span className="tm-menu__lead" aria-hidden="true">{item.lead}</span> : null}
+      {item.lead !== undefined ? <span className="p-menu__lead" aria-hidden="true">{item.lead}</span> : null}
       {words}
-      {note ? <span className="tm-menu__note" id={`${key}-meta`} data-tone={item.metaTone} aria-hidden={item.meta ? undefined : true}>{note}</span> : null}
+      {note ? <span className="p-menu__note" id={`${key}-meta`} data-tone={item.metaTone} aria-hidden={item.meta ? undefined : true}>{note}</span> : null}
     </>;
-    const separator = item.separated && index > 0 ? <DropdownMenu.Separator className="tm-menu__line" /> : null;
+    const separator = item.separated && index > 0 ? <DropdownMenu.Separator className="p-menu__line" /> : null;
     if (item.items) {
       return <Fragment key={item.id ?? item.label}>
         {separator}
         <DropdownMenu.Sub>
-          <DropdownMenu.SubTrigger className="tm-menu__row" disabled={item.disabled} aria-describedby={describedBy || undefined} textValue={item.label}>
+          <DropdownMenu.SubTrigger className="p-menu__row" disabled={item.disabled} aria-describedby={describedBy || undefined} textValue={item.label}>
             {content}
-            <Icon name="chevron-right" className="tm-menu__more" size={13} />
+            <Icon name="chevron-right" className="p-menu__more" size={13} />
           </DropdownMenu.SubTrigger>
           <DropdownMenu.Portal container={options.container}>
-            <DropdownMenu.SubContent {...piece('menu')} className="tm-menu tm-menu--sub" sideOffset={4} alignOffset={-4} collisionPadding={8}>
+            <DropdownMenu.SubContent {...piece('menu')} className="p-menu p-menu--sub" sideOffset={4} alignOffset={-4} collisionPadding={8}>
               <MenuBody><MenuItems items={item.items} options={{ ...options, id: key }} /></MenuBody>
             </DropdownMenu.SubContent>
           </DropdownMenu.Portal>
@@ -86,7 +86,7 @@ function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOpt
       </Fragment>;
     }
     const props = {
-      className: 'tm-menu__row',
+      className: 'p-menu__row',
       'data-danger': item.danger ? true : undefined,
       disabled: item.disabled,
       'aria-label': item.label,
@@ -98,7 +98,7 @@ function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOpt
         item.onSelect?.();
       }
     };
-    const checked = <>{content}{item.pressed ? <Icon name="check" size={13} className="tm-menu__check" /> : null}</>;
+    const checked = <>{content}{item.pressed ? <Icon name="check" size={13} className="p-menu__check" /> : null}</>;
     const element = item.on !== undefined ? <DropdownMenu.CheckboxItem checked={item.on} {...props}>{content}</DropdownMenu.CheckboxItem>
       : item.pressed === undefined ? <DropdownMenu.Item {...props}>{content}</DropdownMenu.Item>
       : selection === 'single' ? <DropdownMenu.RadioItem value={item.id ?? item.label} {...props}>{checked}</DropdownMenu.RadioItem>
@@ -130,7 +130,7 @@ function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOpt
 
 /** A value among the tools of a field that cannot be changed there. */
 export function StillChip({ children }: { children: ReactNode }) {
-  return <span className="tm-chip tm-chip--still">{children}</span>;
+  return <span className="p-chip p-chip--still">{children}</span>;
 }
 
 /**
@@ -176,18 +176,18 @@ export function Menu({ className, look = 'chip', selection = 'multiple', choices
   const button = <DropdownMenu.Trigger asChild>
     <button ref={(element) => { control.current = element; anchor(element); }} type="button" className={className ? `${drawn} ${className}` : drawn} aria-label={label} disabled={disabled} data-fills={look === 'field' || undefined} data-look={look === 'step' ? 'plain' : undefined}>
       {trigger === undefined ? <><Icon name={icon ?? 'more'} /><Icon name={icon ?? 'more'} size={13} /></> : look === 'step' ? trigger
-        : <><span className="tm-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></>}
+        : <><span className="p-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></>}
     </button>
   </DropdownMenu.Trigger>;
   return <DropdownMenu.Root modal={false} open={shown} onOpenChange={(next) => { setOwnOpen(next); onOpenChange?.(next); }}>
     {tooltip ? <Tooltip label={tooltip}>{button}</Tooltip> : button}
     {presence.mounted ? <DropdownMenu.Portal forceMount container={container}>
       {/* 4px off the trigger, as a submenu is: the insets a trigger keeps in its bar (6, 8) would set the menu's edge on the bar's line. */}
-      <DropdownMenu.Content forceMount {...piece('menu')} className="tm-menu" data-width={wide ? 'wide' : undefined} aria-label={label}
+      <DropdownMenu.Content forceMount {...piece('menu')} className="p-menu" data-width={wide ? 'wide' : undefined} aria-label={label}
         aria-describedby={note ? `${id}-note` : undefined} align={align} {...menuPlace(control.current, side)} collisionPadding={8}
         {...presence.props}>
         <MenuBody><MenuItems items={items} options={{ id, selection, closeOnSelect, ...(choices ? { choices } : {}), ...(container ? { container } : {}) }} /></MenuBody>
-        {note ? <p className="tm-menu__foot" id={`${id}-note`}>{note}</p> : null}
+        {note ? <p className="p-menu__foot" id={`${id}-note`}>{note}</p> : null}
       </DropdownMenu.Content>
     </DropdownMenu.Portal> : null}
   </DropdownMenu.Root>;
@@ -219,10 +219,10 @@ export function ContextMenu({ label, position, items, onClose }: {
   }, [onClose]);
   return <DropdownMenu.Root modal={false} open={presence['data-state'] === 'open'} onOpenChange={(next) => { if (!next) onClose(); }}>
     <DropdownMenu.Trigger asChild>
-      <span className="tm-menu-anchor" aria-hidden="true" style={{ left: position.x, top: position.y }} />
+      <span className="p-menu-anchor" aria-hidden="true" style={{ left: position.x, top: position.y }} />
     </DropdownMenu.Trigger>
     <DropdownMenu.Portal forceMount>
-      <DropdownMenu.Content forceMount {...piece('menu')} className="tm-menu" data-at="pointer" aria-label={label} side="bottom" align="start" sideOffset={2} collisionPadding={8}
+      <DropdownMenu.Content forceMount {...piece('menu')} className="p-menu" data-at="pointer" aria-label={label} side="bottom" align="start" sideOffset={2} collisionPadding={8}
         {...presence}>
         <MenuBody><MenuItems items={items} options={{ id, selection: 'multiple', closeOnSelect: true }} /></MenuBody>
       </DropdownMenu.Content>

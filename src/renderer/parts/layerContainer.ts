@@ -30,5 +30,5 @@ export function menuPlace(trigger: Element | null | undefined, side: 'top' | 'bo
   const below = field.bottom - control.bottom + 4;
   if (side === 'bottom' || (list && field.top < TALL && window.innerHeight - field.bottom > field.top)) return { side: 'bottom', sideOffset: below };
   // The menu turns to the other side by itself where it finds no room above.
-  return { side, sideOffset: above, style: { '--tm-menu-below-field': `${below - above}px` } as CSSProperties };
+  return { side, sideOffset: above, style: { '--p-menu-below-field': `${below - above}px` } as CSSProperties };
 }

@@ -57,7 +57,7 @@
 /* A head, a bar, the tools of a field and a notice: a plain step has no ground there. The last control stands on the end
    of the line by its words or its sign, and its hover ground hangs over it (DESIGN.md §9.2). */
 .p-quiet,
-:is(.tm-panelhead) {
+:is(.p-panelhead) {
   --p-hang: 1;
   --p-control: var(--h-toolbar);
   --p-segment: var(--t-help);
@@ -83,7 +83,7 @@
 }
 /* A plain step that begins its line stands on it by its words. */
 /* These end before the end of their line. */
-:is(.tm-search, .tm-notifier__item) { --p-hang: 0; }
+:is(.p-search, .p-notifier__item) { --p-hang: 0; }
 
 /* A box over the page with a search in it is the field itself, and has its own way to close. */
 .p-float[data-at='top'] { --p-field: transparent; --p-field-hover: transparent; --p-field-focus: transparent; --p-search-start: -2px; --p-search-grow: 1; --p-search-clear: none; }

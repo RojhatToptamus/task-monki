@@ -8,7 +8,7 @@ import { personInitials } from '../model/formatting';
  */
 export function Avatar({ name }: { name: string | undefined }) {
   return (
-    <span className="tm-avatar" aria-hidden="true">
+    <span className="p-avatar" aria-hidden="true">
       {name?.trim() ? personInitials(name) : <Icon name="person" size={13} />}
     </span>
   );

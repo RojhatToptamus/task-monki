@@ -55,10 +55,10 @@ export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, on
   const nearer = box && width === 'field' && box.left + box.width / 2 > window.innerWidth / 2 ? 'end' : 'start';
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
-      <span ref={(element) => { place.current = element; anchor(element); }} className="tm-picker">{tooltip ? <Tooltip label={tooltip}>{control}</Tooltip> : control}</span>
+      <span ref={(element) => { place.current = element; anchor(element); }} className="p-picker">{tooltip ? <Tooltip label={tooltip}>{control}</Tooltip> : control}</span>
       {presence.mounted ? (
         <Popover.Portal forceMount container={container}>
-          <Popover.Content forceMount {...piece('menu')} className="tm-menu" data-width={width} aria-label={label} align={align ?? nearer} {...menuPlace(button, side, true)} collisionPadding={8} {...presence.props}
+          <Popover.Content forceMount {...piece('menu')} className="p-menu" data-width={width} aria-label={label} align={align ?? nearer} {...menuPlace(button, side, true)} collisionPadding={8} {...presence.props}
             onOpenAutoFocus={(event) => { event.preventDefault(); list.current?.focus(); }}
             onEscapeKeyDown={(event) => { event.preventDefault(); if (!list.current?.clear()) close(); }}
             // The surface around the control has its own Escape.
@@ -86,10 +86,10 @@ export function PickerControl({ look, label, value, lead, more, widest, blocked,
   blocked?: boolean;
 } & Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-expanded' | 'aria-busy' | 'disabled'>) {
   return (
-    <button type="button" {...control} className={look === 'chip' ? 'tm-chip' : 'tm-select'} aria-label={label} data-tone={blocked ? 'blocked' : undefined}>
+    <button type="button" {...control} className={look === 'chip' ? 'p-chip' : 'p-select'} aria-label={label} data-tone={blocked ? 'blocked' : undefined}>
       {lead}
-      <span className={look === 'chip' ? 'tm-chip__words' : 'tm-select__value'} data-widest={widest}><span>{value}</span></span>
-      {more ? <span className="tm-chip__more">{more}</span> : null}
+      <span className={look === 'chip' ? 'p-chip__words' : 'p-select__value'} data-widest={widest}><span>{value}</span></span>
+      {more ? <span className="p-chip__more">{more}</span> : null}
       <Icon name="chevron-down" size={13} />
     </button>
   );

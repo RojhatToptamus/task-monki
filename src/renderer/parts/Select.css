@@ -1,22 +1,22 @@
-.tm-picker { display: contents; }
-.tm-select { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--p-control); padding: 0 8px 0 var(--p-control-inset); text-align: start; white-space: nowrap; }
+.p-picker { display: contents; }
+.p-select { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--p-control); padding: 0 8px 0 var(--p-control-inset); text-align: start; white-space: nowrap; }
 /* The names in some are not known before: they are all as wide as the place says, so they stand under each other. */
-.tm-select:not([data-fills]):has(> .tm-select__value:not([data-widest])) { width: var(--p-select-width, 100%); }
-.tm-select[data-fills] { display: flex; width: 100%; }
-.tm-select[data-empty] { color: var(--muted); }
-.tm-select > svg { flex: none; margin-left: auto; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }
-.tm-select:not(:disabled):is(:hover, [aria-expanded='true']) > svg { color: var(--text); }
-.tm-select:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
-.tm-select__value { display: grid; min-width: 0; font-variant-numeric: tabular-nums; }
-.tm-select__note { text-align: start; }
-.tm-select__value > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.p-select:not([data-fills]):has(> .p-select__value:not([data-widest])) { width: var(--p-select-width, 100%); }
+.p-select[data-fills] { display: flex; width: 100%; }
+.p-select[data-empty] { color: var(--muted); }
+.p-select > svg { flex: none; margin-left: auto; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }
+.p-select:not(:disabled):is(:hover, [aria-expanded='true']) > svg { color: var(--text); }
+.p-select:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
+.p-select__value { display: grid; min-width: 0; font-variant-numeric: tabular-nums; }
+.p-select__note { text-align: start; }
+.p-select__value > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
 /* The widest option holds the width, so a choice moves nothing beside it. */
-.tm-select__value[data-widest]::after { height: 0; overflow: hidden; visibility: hidden; content: attr(data-widest); }
+.p-select__value[data-widest]::after { height: 0; overflow: hidden; visibility: hidden; content: attr(data-widest); }
 
 /* In a form it looks like the text fields beside it, and in a row it is a control: the place says it. */
-.tm-select { background-color: var(--p-select, var(--field)); box-shadow: var(--p-select-shadow, inset 0 0 0 1px var(--field-edge)); }
-.tm-select.tm-select:not(:disabled, :focus, [aria-expanded='true']):hover { background-color: var(--p-select-hover, var(--field-hover)); }
+.p-select { background-color: var(--p-select, var(--field)); box-shadow: var(--p-select-shadow, inset 0 0 0 1px var(--field-edge)); }
+.p-select.p-select:not(:disabled, :focus, [aria-expanded='true']):hover { background-color: var(--p-select-hover, var(--field-hover)); }
 
 /* The choices of a select in a form: one height, so the dialog stands still while they are read. */
 /* What tells two choices apart, such as a folder, stays on one line (--p-copy-wrap). */
-.tm-choices { --p-copy-wrap: nowrap; --p-choice: var(--h-row-tall); display: flex; flex-direction: column; height: 280px; overflow: hidden; border-radius: var(--r-md); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
+.p-choices { --p-copy-wrap: nowrap; --p-choice: var(--h-row-tall); display: flex; flex-direction: column; height: 280px; overflow: hidden; border-radius: var(--r-md); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }

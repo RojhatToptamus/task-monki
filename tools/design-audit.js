@@ -24,7 +24,7 @@
     return [el.tagName.toLowerCase(), ...classes].join('.');
   };
   const ownText = (el) => [...el.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent).join('').trim();
-  const decorative = (el) => Boolean(el.closest('[aria-hidden="true"], [hidden], .tm-visually-hidden'));
+  const decorative = (el) => Boolean(el.closest('[aria-hidden="true"], [hidden], .p-visually-hidden'));
 
   function run(root = document.body) {
     const items = [];

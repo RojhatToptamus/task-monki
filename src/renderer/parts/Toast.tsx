@@ -48,10 +48,10 @@ export function Toasts({ notifications, onAction, onHold }: {
       .filter((rect) => rect.height > 0 && rect.right > left && rect.left < left + width && rect.bottom > window.innerHeight - TOAST_INSET - TOAST_GAP)
       .map((rect) => rect.top);
     const bottom = tops.length ? Math.max(TOAST_INSET, window.innerHeight - Math.min(...tops) + TOAST_GAP) : TOAST_INSET;
-    notifier.style.setProperty('--tm-notifier-bottom', `${bottom}px`);
+    notifier.style.setProperty('--p-notifier-bottom', `${bottom}px`);
   }, [shown?.id]);
   return (
-    <div ref={ref} className="tm-notifier" aria-live="polite" aria-atomic="false">
+    <div ref={ref} className="p-notifier" aria-live="polite" aria-atomic="false">
       {notifications.map((notification) => (
         <Toast key={notification.id} notification={notification} onAction={onAction} onHold={onHold} />
       ))}
@@ -75,7 +75,7 @@ export function Toast({ notification, onAction, onHold }: {
   return (
     <div
       {...piece('toast')}
-      className={`tm-notifier__item p-quiet tm-notifier__item--${notification.tone}`}
+      className="p-notifier__item p-quiet"
       {...presence.props}
       onPointerEnter={() => hold('pointer', true)}
       onPointerLeave={() => hold('pointer', false)}

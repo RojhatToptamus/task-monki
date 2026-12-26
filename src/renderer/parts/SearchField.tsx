@@ -18,7 +18,7 @@ export const SearchField = forwardRef<HTMLInputElement, {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => input.current!);
   return (
-    <div className="tm-search p-tight">
+    <div className="p-search p-tight">
       <Icon name="search" />
       <input ref={input} type="search" aria-label={label} placeholder={label} value={value} disabled={disabled} autoFocus={starts} autoComplete="off" spellCheck={false}
         onChange={(event) => onChange(event.target.value)}

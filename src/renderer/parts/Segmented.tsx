@@ -42,17 +42,17 @@ export function Segmented<T extends string>({ label, labelledBy, value, options,
   const field = useContext(FieldTie);
   const stop = options.some((option) => option.value === value) ? value : options.find((option) => !option.held)?.value;
   return (
-    <div className="segmented" data-fills={fills || undefined} role={panel ? 'tablist' : 'radiogroup'} aria-label={label} aria-labelledby={labelledBy ?? (label ? undefined : field.name)} aria-describedby={field.help} onKeyDown={moveChoice}>
+    <div className="p-segmented" data-fills={fills || undefined} role={panel ? 'tablist' : 'radiogroup'} aria-label={label} aria-labelledby={labelledBy ?? (label ? undefined : field.name)} aria-describedby={field.help} onKeyDown={moveChoice}>
       {options.map((option) => {
         const chosen = option.value === value;
         const waits = held ?? option.held;
         const names = option.tip ?? (option.icon || shortcut ? option.label : undefined);
         return (
           <Tooltip key={option.value} label={waits ?? names} {...(shortcut && !waits ? { shortcut } : {})}>
-            <button type="button" className="segmented__btn" role={panel ? 'tab' : 'radio'} {...(panel ? { 'aria-selected': chosen, 'aria-controls': panel } : { 'aria-checked': chosen })} data-chosen={chosen || undefined}
+            <button type="button" className="p-segmented__btn" role={panel ? 'tab' : 'radio'} {...(panel ? { 'aria-selected': chosen, 'aria-controls': panel } : { 'aria-checked': chosen })} data-chosen={chosen || undefined}
               disabled={disabled} aria-disabled={waits ? true : undefined} tabIndex={option.value === stop ? 0 : -1} aria-label={option.icon ? option.label : undefined} aria-keyshortcuts={shortcut ? spokenKeys(shortcut) : undefined} aria-describedby={waits ? `${id}-${option.value}` : undefined}
               onClick={() => { if (!chosen && !waits) onChange(option.value); }}>
-              {option.icon ? <Icon name={option.icon} /> : option.label}{option.count !== undefined ? <span className="segmented__count">{option.count}</span> : null}
+              {option.icon ? <Icon name={option.icon} /> : option.label}{option.count !== undefined ? <span className="p-segmented__count">{option.count}</span> : null}
               {waits ? <span id={`${id}-${option.value}`} hidden>{waits}</span> : null}
             </button>
           </Tooltip>

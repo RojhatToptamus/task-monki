@@ -49,5 +49,5 @@
 .p-livelines > div { height: calc(5 * var(--lh-code)); overflow: hidden; color: var(--text-soft); font: var(--t-help)/var(--lh-code) var(--font-mono); white-space: pre; }
 
 /* Where the words of a search stand in it. */
-::highlight(tm-chat-find) { background-color: var(--accent-soft); }
-::highlight(tm-chat-find-now) { background-color: var(--accent); color: var(--on-primary); }
+::highlight(p-chat-find) { background-color: var(--accent-soft); }
+::highlight(p-chat-find-now) { background-color: var(--accent); color: var(--on-primary); }

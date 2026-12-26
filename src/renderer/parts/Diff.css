@@ -28,9 +28,9 @@
 .p-diff__band { padding: 12px 12px 12px var(--p-diff-code); background-color: var(--card); }
 
 /* Lines added and removed, as large as the words beside them say (--p-stat). */
-.tm-diffstat { display: inline-flex; flex: none; gap: 6px; color: var(--muted); font: var(--w-regular) var(--p-stat, var(--t-help))/var(--lh-ui) var(--font-ui); font-variant-numeric: tabular-nums; }
-.tm-diffstat__added { color: var(--verified-ink); }
-.tm-diffstat__removed { color: var(--blocked-ink); }
+.p-diffstat { display: inline-flex; flex: none; gap: 6px; color: var(--muted); font: var(--w-regular) var(--p-stat, var(--t-help))/var(--lh-ui) var(--font-ui); font-variant-numeric: tabular-nums; }
+.p-diffstat__added { color: var(--verified-ink); }
+.p-diffstat__removed { color: var(--blocked-ink); }
 
 .p-files { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 /* The code, what is said about it and the path start after the number and the sign. The edge is a border, so the grounds of the lines end at it. */
@@ -135,25 +135,25 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 .p-suggestion [data-kind='deletion'] > span { color: var(--blocked-ink); }
 
 /* The lines of one hunk, where no file is around them. Each row has both numbers and the mark of its change, so code stays in one column and a change never depends on its tint. */
-.tm-difflines { display: grid; width: max-content; min-width: 100%; }
-.tm-diffline { display: grid; grid-template-columns: 42px 42px 18px max-content; align-items: stretch; box-sizing: border-box; width: 100%; min-width: 100%; color: var(--text); font: var(--t-help)/var(--lh-body) var(--font-mono); }
-.tm-diffline__num { background-color: var(--well); box-shadow: inset -1px 0 var(--hair); padding-right: 8px; color: var(--muted); font-size: var(--t-meta); text-align: right; user-select: none; }
-.tm-diffline__marker { color: var(--muted); text-align: center; user-select: none; }
-.tm-diffline__change { user-select: none; }
-.tm-diffline--addition .tm-diffline__marker { color: var(--verified-ink); }
-.tm-diffline--deletion .tm-diffline__marker { color: var(--blocked-ink); }
-.tm-diffline code { min-width: max-content; padding-right: 24px; color: inherit; white-space: pre; }
-.tm-diffhunk { background-color: var(--field); box-sizing: border-box; width: 100%; min-width: 100%; padding: 5px 18px; color: var(--muted); font: var(--t-meta)/var(--lh-ui) var(--font-mono); white-space: pre; }
-.tm-diffline--addition { background: var(--diff-added-bg); }
-.tm-diffline--addition .tm-diffline__num { color: var(--verified-ink); }
-.tm-diffline--deletion { background: var(--diff-removed-bg); }
-.tm-diffline--deletion .tm-diffline__num { color: var(--blocked-ink); }
-.tm-diffline:is(.tm-diffline--hunk, .tm-diffline--meta), .tm-diffline:is(.tm-diffline--hunk, .tm-diffline--meta) code,
-.tm-diffline--meta .tm-diffline__num { background-color: var(--field); }
-.tm-diffline--annotated.tm-diffline--selected .tm-diffline__num { background-color: var(--sel); }
-.tm-diffline--hunk code { color: var(--muted); font-weight: var(--w-medium); }
-.tm-diffline--meta code,
-.tm-diffline--meta .tm-diffline__num { color: var(--muted); }
+.p-difflines { display: grid; width: max-content; min-width: 100%; }
+.p-diffline { display: grid; grid-template-columns: 42px 42px 18px max-content; align-items: stretch; box-sizing: border-box; width: 100%; min-width: 100%; color: var(--text); font: var(--t-help)/var(--lh-body) var(--font-mono); }
+.p-diffline__num { background-color: var(--well); box-shadow: inset -1px 0 var(--hair); padding-right: 8px; color: var(--muted); font-size: var(--t-meta); text-align: right; user-select: none; }
+.p-diffline__marker { color: var(--muted); text-align: center; user-select: none; }
+.p-diffline__change { user-select: none; }
+.p-diffline--addition .p-diffline__marker { color: var(--verified-ink); }
+.p-diffline--deletion .p-diffline__marker { color: var(--blocked-ink); }
+.p-diffline code { min-width: max-content; padding-right: 24px; color: inherit; white-space: pre; }
+.p-diffhunk { background-color: var(--field); box-sizing: border-box; width: 100%; min-width: 100%; padding: 5px 18px; color: var(--muted); font: var(--t-meta)/var(--lh-ui) var(--font-mono); white-space: pre; }
+.p-diffline--addition { background: var(--diff-added-bg); }
+.p-diffline--addition .p-diffline__num { color: var(--verified-ink); }
+.p-diffline--deletion { background: var(--diff-removed-bg); }
+.p-diffline--deletion .p-diffline__num { color: var(--blocked-ink); }
+.p-diffline:is(.p-diffline--hunk, .p-diffline--meta), .p-diffline:is(.p-diffline--hunk, .p-diffline--meta) code,
+.p-diffline--meta .p-diffline__num { background-color: var(--field); }
+.p-diffline--annotated.p-diffline--selected .p-diffline__num { background-color: var(--sel); }
+.p-diffline--hunk code { color: var(--muted); font-weight: var(--w-medium); }
+.p-diffline--meta code,
+.p-diffline--meta .p-diffline__num { color: var(--muted); }
 @media (max-width: 720px) {
-  .tm-diffline { grid-template-columns: 38px 38px 16px max-content; }
+  .p-diffline { grid-template-columns: 38px 38px 16px max-content; }
 }

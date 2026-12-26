@@ -34,7 +34,7 @@ function runs(text: string, tokens: TokenLine): ReactNode[] {
   let at = 0;
   for (const { from, to, kind } of tokens) {
     if (from > at) parts.push(text.slice(at, from));
-    parts.push(<span key={from} className={`tm-syn-${kind}`}>{text.slice(from, to)}</span>);
+    parts.push(<span key={from} className={`p-syn-${kind}`}>{text.slice(from, to)}</span>);
     at = to;
   }
   if (at < text.length) parts.push(text.slice(at));

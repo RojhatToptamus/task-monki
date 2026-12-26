@@ -1,34 +1,34 @@
 /* Dialogs. The panel ends inside the window, and its body scrolls between the head and the foot. */
-.tm-modal { position: fixed; inset: 0; z-index: var(--layer-modal); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.tm-modal[data-top] { align-items: flex-start; padding-block: max(48px, 10vh) 48px; }
-.tm-modal__scrim { position: absolute; inset: 0; background-color: var(--scrim); }
-@media (prefers-reduced-transparency: reduce) { .tm-modal__scrim { background-color: var(--ground); } }
-.tm-dialog { --p-copy-wrap: nowrap; background: var(--light-card) var(--dialog); box-shadow: var(--shadow-modal); position: relative; display: flex; flex-direction: column; width: min(640px, 100%); max-height: 100%; overflow: hidden; border-radius: var(--r-lg); outline: 0; font-size: var(--t-body); transition: transform var(--motion-modal) var(--ease-out); }
-.tm-dialog[data-width='question'] { width: min(440px, 100%); }
-.tm-dialog[data-width='file'] { width: min(880px, 100%); }
+.p-modal { position: fixed; inset: 0; z-index: var(--layer-modal); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.p-modal[data-top] { align-items: flex-start; padding-block: max(48px, 10vh) 48px; }
+.p-modal__scrim { position: absolute; inset: 0; background-color: var(--scrim); }
+@media (prefers-reduced-transparency: reduce) { .p-modal__scrim { background-color: var(--ground); } }
+.p-dialog { --p-copy-wrap: nowrap; background: var(--light-card) var(--dialog); box-shadow: var(--shadow-modal); position: relative; display: flex; flex-direction: column; width: min(640px, 100%); max-height: 100%; overflow: hidden; border-radius: var(--r-lg); outline: 0; font-size: var(--t-body); transition: transform var(--motion-modal) var(--ease-out); }
+.p-dialog[data-width='question'] { width: min(440px, 100%); }
+.p-dialog[data-width='file'] { width: min(880px, 100%); }
 /* It floats over the page as a menu does. */
-.tm-dialog[data-width='find'] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); width: min(520px, 100%); height: min(420px, 60vh); color: var(--text-soft); user-select: none; }
+.p-dialog[data-width='find'] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); width: min(520px, 100%); height: min(420px, 60vh); color: var(--text-soft); user-select: none; }
 /* As tall as the window lets it: the field for a long text takes what the others leave. */
-.tm-dialog[data-expanded] { height: 100%; }
-.tm-dialog[data-expanded] > .tm-dialog__body { --p-lines-grow: 1; --p-lines-max: none; display: flex; flex: 1 1 auto; flex-direction: column; }
+.p-dialog[data-expanded] { height: 100%; }
+.p-dialog[data-expanded] > .p-dialog__body { --p-lines-grow: 1; --p-lines-max: none; display: flex; flex: 1 1 auto; flex-direction: column; }
 /* The name takes the room, and what tells two of one name apart stands at the edge. */
-.tm-dialog[data-width='find'] .tm-menu__words { flex: 1 1 auto; }
-.tm-dialog[data-width='find'] .tm-menu__note { flex: none; max-width: 45%; }
-@starting-style { .tm-dialog { transform: scale(0.97); } }
-.tm-modal[data-state='closed'] > .tm-dialog { transform: scale(0.97); transition-duration: var(--motion-leave); }
+.p-dialog[data-width='find'] .p-menu__words { flex: 1 1 auto; }
+.p-dialog[data-width='find'] .p-menu__note { flex: none; max-width: 45%; }
+@starting-style { .p-dialog { transform: scale(0.97); } }
+.p-modal[data-state='closed'] > .p-dialog { transform: scale(0.97); transition-duration: var(--motion-leave); }
 /* A form inside the panel, where the panel itself is none. */
-.tm-dialog > form { display: contents; }
-.tm-dialog__head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 24px 0; }
-.tm-dialog__head > h2 { min-width: 0; margin: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); overflow-wrap: anywhere; }
-.tm-dialog__steps { display: flex; flex: none; align-items: center; gap: 2px; margin-block: calc((var(--lh-body) - var(--h-toolbar)) / 2); }
-.tm-dialog__body { display: grid; flex: 0 1 auto; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-height: 0; padding: 16px calc(24px - var(--scrollbar)) 0 24px; overflow-y: auto; scrollbar-gutter: stable; color: var(--text-soft); }
+.p-dialog > form { display: contents; }
+.p-dialog__head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 24px 0; }
+.p-dialog__head > h2 { min-width: 0; margin: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.p-dialog__steps { display: flex; flex: none; align-items: center; gap: 2px; margin-block: calc((var(--lh-body) - var(--h-toolbar)) / 2); }
+.p-dialog__body { display: grid; flex: 0 1 auto; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-height: 0; padding: 16px calc(24px - var(--scrollbar)) 0 24px; overflow-y: auto; scrollbar-gutter: stable; color: var(--text-soft); }
 /* What the title does not say belongs to it. */
-.tm-dialog__body[data-detail] { padding-top: 8px; }
+.p-dialog__body[data-detail] { padding-top: 8px; }
 /* Where there is more above or under what shows, it fades there, as in a menu. */
-.tm-dialog__body { mask-image: linear-gradient(to bottom, transparent, black var(--tm-menu-above), black calc(100% - var(--tm-menu-below)), transparent); animation: tm-menu-above linear both, tm-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
-.tm-dialog__body > :is(p, ul, fieldset) { margin: 0; line-height: var(--lh-body); }
+.p-dialog__body { mask-image: linear-gradient(to bottom, transparent, black var(--p-menu-above), black calc(100% - var(--p-menu-below)), transparent); animation: p-menu-above linear both, p-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
+.p-dialog__body > :is(p, ul, fieldset) { margin: 0; line-height: var(--lh-body); }
 /* What is good to know and changes nothing here. */
-.tm-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
-.tm-dialog__start { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; }
-.tm-dialog__reason { min-width: 0; margin: 0; color: var(--muted); font-size: var(--t-help); }
-@media (prefers-reduced-motion: reduce) { .tm-dialog { transform: none !important; } }
+.p-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
+.p-dialog__start { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; }
+.p-dialog__reason { min-width: 0; margin: 0; color: var(--muted); font-size: var(--t-help); }
+@media (prefers-reduced-motion: reduce) { .p-dialog { transform: none !important; } }

@@ -1,88 +1,88 @@
 /* A quiet control that shows its value in a row of tools and opens a menu. */
-.tm-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
-.tm-chip:first-child { margin-inline-start: calc(-8px * var(--p-hang-start)); }
-.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
-.tm-chip:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
-.tm-chip[data-tone='blocked'] { color: var(--blocked-ink); }
-.tm-chip > svg { flex: none; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }
-.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) > svg { color: inherit; }
-.tm-chip__words { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
-.tm-chip__more { flex: none; color: var(--muted); }
-.tm-chip.tm-chip--still:is(:hover, :active) { background-color: transparent; background-image: none; color: var(--text-soft); }
+.p-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
+.p-chip:first-child { margin-inline-start: calc(-8px * var(--p-hang-start)); }
+.p-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
+.p-chip:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
+.p-chip[data-tone='blocked'] { color: var(--blocked-ink); }
+.p-chip > svg { flex: none; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }
+.p-chip:is(:hover, [aria-expanded='true']):not(:disabled) > svg { color: inherit; }
+.p-chip__words { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.p-chip__more { flex: none; color: var(--muted); }
+.p-chip.p-chip--still:is(:hover, :active) { background-color: transparent; background-image: none; color: var(--text-soft); }
 
 /* Menus: one panel, one inset, one left edge for all words, one highlight. The highlight's corner is
    the panel's corner less the inset. */
-.tm-menu { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; --from-x: min(var(--radix-popper-anchor-width, 0px) / 2, 100%); transform-origin: var(--from-x) 0; --presence-from: scale(0.97); }
+.p-menu { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; --from-x: min(var(--radix-popper-anchor-width, 0px) / 2, 100%); transform-origin: var(--from-x) 0; --presence-from: scale(0.97); }
 /* It grows from the middle of its control, on the side where that stands. At the pointer it is there at once, as the system's is. */
-.tm-menu[data-side='top'] { transform-origin: var(--from-x) 100%; }
-.tm-menu[data-align='end'] { transform-origin: calc(100% - var(--from-x)) 0; }
-.tm-menu[data-side='top'][data-align='end'] { transform-origin: calc(100% - var(--from-x)) 100%; }
-.tm-menu[data-at='pointer'] { --presence-in: 0ms; }
-.tm-menu[data-width='wide'] { width: clamp(288px, var(--radix-popper-anchor-width, 288px), 360px); }
+.p-menu[data-side='top'] { transform-origin: var(--from-x) 100%; }
+.p-menu[data-align='end'] { transform-origin: calc(100% - var(--from-x)) 0; }
+.p-menu[data-side='top'][data-align='end'] { transform-origin: calc(100% - var(--from-x)) 100%; }
+.p-menu[data-at='pointer'] { --presence-in: 0ms; }
+.p-menu[data-width='wide'] { width: clamp(288px, var(--radix-popper-anchor-width, 288px), 360px); }
 /* Choices that say what they do are as wide as their longest line, so each keeps to one line. */
-.tm-menu:not([data-width]):has(.tm-menu__copy) { width: max-content; min-width: 240px; max-width: min(400px, calc(100vw - 16px)); }
+.p-menu:not([data-width]):has(.p-menu__copy) { width: max-content; min-width: 240px; max-width: min(400px, calc(100vw - 16px)); }
 /* Under a field: as wide as it or as its longest choice, its words on the field's words, eight rows at most. */
-.tm-menu[data-width='field'] { width: max-content; min-width: var(--radix-popper-anchor-width, 120px); max-width: max(var(--radix-popper-anchor-width, 0px), 360px); }
-.tm-menu[data-width='field'] .tm-menu__scroll { max-height: calc(8 * var(--h-row-dense) + 8px); }
-.tm-menu[data-width='field'] :is(.tm-menu__row, .tm-menu__label) { padding-inline: 8px; }
-.tm-menu[data-width='field'] .tm-menu__search { padding-inline: 12px; }
+.p-menu[data-width='field'] { width: max-content; min-width: var(--radix-popper-anchor-width, 120px); max-width: max(var(--radix-popper-anchor-width, 0px), 360px); }
+.p-menu[data-width='field'] .p-menu__scroll { max-height: calc(8 * var(--h-row-dense) + 8px); }
+.p-menu[data-width='field'] :is(.p-menu__row, .p-menu__label) { padding-inline: 8px; }
+.p-menu[data-width='field'] .p-menu__search { padding-inline: 12px; }
 /* The menu of a control in a message field stands clear of the field, above it or below it. */
-.tm-menu[data-side='bottom'] { margin-top: var(--tm-menu-below-field, 0); }
+.p-menu[data-side='bottom'] { margin-top: var(--p-menu-below-field, 0); }
 /* A submenu follows the pointer between rows: it fades in, and leaves at once so that two never overlap. */
-.tm-menu--sub { transition: opacity var(--motion-small) var(--ease-out); }
-@starting-style { .tm-menu--sub { opacity: 0; } }
+.p-menu--sub { transition: opacity var(--motion-small) var(--ease-out); }
+@starting-style { .p-menu--sub { opacity: 0; } }
 /* A list that goes on beyond an edge fades out there. Its bar lies over the inset and takes no room, so the
    insets stay equal and a line reaches both edges. It shows while the pointer is in the list. */
-.tm-menu__body { position: relative; display: flex; flex: 1; min-height: 0; timeline-scope: --tm-menu; }
-.tm-menu__scroll { flex: 1; min-width: 0; min-height: 0; padding: 4px; overflow-x: hidden; overflow-y: auto; scroll-timeline: --tm-menu block; scrollbar-width: none; outline: none; scroll-padding-block: 4px; overscroll-behavior: contain; mask-image: linear-gradient(to bottom, transparent, black var(--tm-menu-above), black calc(100% - var(--tm-menu-below)), transparent); animation: tm-menu-above linear both, tm-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
-.tm-menu__body::after { position: absolute; top: 6px; right: 3px; width: 2px; height: var(--h-bar); border-radius: var(--r-pill); background: var(--edge); content: ''; visibility: hidden; opacity: 0; pointer-events: none; animation: tm-menu-bar linear both; animation-timeline: --tm-menu; }
-.tm-menu__body:hover::after { visibility: visible; }
-@keyframes tm-menu-bar { from { top: 6px; opacity: 0.6; } to { top: calc(100% - 46px); opacity: 0.6; } }
-@property --tm-menu-above { syntax: '<length>'; inherits: false; initial-value: 0px; }
-@property --tm-menu-below { syntax: '<length>'; inherits: false; initial-value: 0px; }
-@keyframes tm-menu-above { from { --tm-menu-above: 0px; } to { --tm-menu-above: 20px; } }
-@keyframes tm-menu-below { from { --tm-menu-below: 20px; } to { --tm-menu-below: 0px; } }
+.p-menu__body { position: relative; display: flex; flex: 1; min-height: 0; timeline-scope: --p-menu; }
+.p-menu__scroll { flex: 1; min-width: 0; min-height: 0; padding: 4px; overflow-x: hidden; overflow-y: auto; scroll-timeline: --p-menu block; scrollbar-width: none; outline: none; scroll-padding-block: 4px; overscroll-behavior: contain; mask-image: linear-gradient(to bottom, transparent, black var(--p-menu-above), black calc(100% - var(--p-menu-below)), transparent); animation: p-menu-above linear both, p-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
+.p-menu__body::after { position: absolute; top: 6px; right: 3px; width: 2px; height: var(--h-bar); border-radius: var(--r-pill); background: var(--edge); content: ''; visibility: hidden; opacity: 0; pointer-events: none; animation: p-menu-bar linear both; animation-timeline: --p-menu; }
+.p-menu__body:hover::after { visibility: visible; }
+@keyframes p-menu-bar { from { top: 6px; opacity: 0.6; } to { top: calc(100% - 46px); opacity: 0.6; } }
+@property --p-menu-above { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --p-menu-below { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes p-menu-above { from { --p-menu-above: 0px; } to { --p-menu-above: 20px; } }
+@keyframes p-menu-below { from { --p-menu-below: 20px; } to { --p-menu-below: 0px; } }
 
-.tm-menu__row { display: flex; align-items: center; gap: 8px; min-height: var(--p-choice, var(--h-row-dense)); padding: 4px 10px; border-radius: var(--r-sm); outline: none; color: var(--text); cursor: default; }
+.p-menu__row { display: flex; align-items: center; gap: 8px; min-height: var(--p-choice, var(--h-row-dense)); padding: 4px 10px; border-radius: var(--r-sm); outline: none; color: var(--text); cursor: default; }
 /* One row in it is lit at a time, by the pointer or by a key, as the chosen one of a list is. */
-.tm-menu__row:is([data-active='true'], [data-highlighted], [data-state='open']) { background-color: var(--sel); }
-.tm-menu__row:not([aria-disabled='true'], [data-disabled]):active { background-image: linear-gradient(var(--press), var(--press)); }
-.tm-menu__row:is([data-highlighted], [data-state='open']) > .tm-menu__more { color: inherit; }
-.tm-menu__row:is([aria-disabled='true'], [data-disabled]) { color: var(--text-disabled); }
-.tm-menu__row[data-quiet='true'] { color: var(--muted); }
-.tm-menu__row[data-quiet='true'][data-active='true'] { color: var(--text); }
-.tm-menu__row[data-danger] { color: var(--blocked-ink); }
-.tm-menu__lead { display: grid; flex: none; place-items: center; min-width: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tm-menu__row:is([data-active='true'], [data-highlighted]) > .tm-menu__lead { color: inherit; }
-.tm-menu__words { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tm-menu__before { color: var(--muted); }
-.tm-menu__note { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); text-align: end; text-overflow: ellipsis; white-space: nowrap; }
-.tm-menu__note[data-tone='waiting'] { color: var(--waiting-ink); }
-.tm-menu__note[data-tone='blocked'] { color: var(--blocked-ink); }
-.tm-menu__note[data-tone='done'] { color: var(--verified-ink); }
-.tm-menu__row:is([aria-disabled='true'], [data-disabled]) .tm-menu__note { color: inherit; }
-.tm-menu__check { flex: none; margin-left: auto; color: var(--text); }
-.tm-menu__note ~ :is(.tm-menu__check, .tm-menu__more) { margin-left: 0; }
-svg.tm-menu__more { --air: 33%; }
-.tm-menu__more { flex: none; margin-left: auto; color: var(--muted); }
+.p-menu__row:is([data-active='true'], [data-highlighted], [data-state='open']) { background-color: var(--sel); }
+.p-menu__row:not([aria-disabled='true'], [data-disabled]):active { background-image: linear-gradient(var(--press), var(--press)); }
+.p-menu__row:is([data-highlighted], [data-state='open']) > .p-menu__more { color: inherit; }
+.p-menu__row:is([aria-disabled='true'], [data-disabled]) { color: var(--text-disabled); }
+.p-menu__row[data-quiet='true'] { color: var(--muted); }
+.p-menu__row[data-quiet='true'][data-active='true'] { color: var(--text); }
+.p-menu__row[data-danger] { color: var(--blocked-ink); }
+.p-menu__lead { display: grid; flex: none; place-items: center; min-width: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.p-menu__row:is([data-active='true'], [data-highlighted]) > .p-menu__lead { color: inherit; }
+.p-menu__words { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-menu__before { color: var(--muted); }
+.p-menu__note { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); text-align: end; text-overflow: ellipsis; white-space: nowrap; }
+.p-menu__note[data-tone='waiting'] { color: var(--waiting-ink); }
+.p-menu__note[data-tone='blocked'] { color: var(--blocked-ink); }
+.p-menu__note[data-tone='done'] { color: var(--verified-ink); }
+.p-menu__row:is([aria-disabled='true'], [data-disabled]) .p-menu__note { color: inherit; }
+.p-menu__check { flex: none; margin-left: auto; color: var(--text); }
+.p-menu__note ~ :is(.p-menu__check, .p-menu__more) { margin-left: 0; }
+svg.p-menu__more { --air: 33%; }
+.p-menu__more { flex: none; margin-left: auto; color: var(--muted); }
 /* A sentence under a row's words, where a step says what it does. */
-.tm-menu__copy { display: grid; flex: 1; min-width: 0; }
-.tm-menu__copy > small { overflow: hidden; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; text-overflow: ellipsis; white-space: var(--p-copy-wrap, normal); }
-.tm-menu__copy ~ .tm-menu__note { flex: none; }
+.p-menu__copy { display: grid; flex: 1; min-width: 0; }
+.p-menu__copy > small { overflow: hidden; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; text-overflow: ellipsis; white-space: var(--p-copy-wrap, normal); }
+.p-menu__copy ~ .p-menu__note { flex: none; }
 
-.tm-menu__label { display: flex; align-items: center; gap: 10px; min-height: var(--h-row-dense); margin: 0; padding: 0 10px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
-.tm-menu__group + .tm-menu__group { margin-top: 6px; }
+.p-menu__label { display: flex; align-items: center; gap: 10px; min-height: var(--h-row-dense); margin: 0; padding: 0 10px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.p-menu__group + .p-menu__group { margin-top: 6px; }
 /* One hairline, from edge to edge, between things of another kind. */
-.tm-menu__line,
-.tm-menu__group[data-apart]::before { display: block; height: 1px; margin: 4px -4px; background: var(--hair); content: ''; }
-.tm-menu__foot { flex: none; margin: 0; padding: 7px 14px 8px; border-top: 1px solid var(--hair); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.p-menu__line,
+.p-menu__group[data-apart]::before { display: block; height: 1px; margin: 4px -4px; background: var(--hair); content: ''; }
+.p-menu__foot { flex: none; margin: 0; padding: 7px 14px 8px; border-top: 1px solid var(--hair); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 /* The search of a menu: only words, on the edge of the rows' words, and a line under them. */
-.tm-menu__search { flex: none; width: 100%; height: var(--h-row); padding: 0 14px; border: 0; border-bottom: 1px solid var(--hair); outline: 0; background: none; color: var(--text); font: inherit; }
+.p-menu__search { flex: none; width: 100%; height: var(--h-row); padding: 0 14px; border: 0; border-bottom: 1px solid var(--hair); outline: 0; background: none; color: var(--text); font: inherit; }
 
 /* A setting that belongs to the choice is one row like the others, and stays in view under the list. */
-.tm-menu__step { flex: none; padding: 0 4px 4px; }
-.tm-menu__step::before { display: block; height: 1px; margin: 0 -4px 4px; background: var(--hair); content: ''; }
+.p-menu__step { flex: none; padding: 0 4px 4px; }
+.p-menu__step::before { display: block; height: 1px; margin: 0 -4px 4px; background: var(--hair); content: ''; }
 /* The point of a right click, that its menu opens from. */
-.tm-menu-anchor { position: fixed; width: 0; height: 0; pointer-events: none; }
+.p-menu-anchor { position: fixed; width: 0; height: 0; pointer-events: none; }
 /* A sign at the end of a row ends on its line by its drawing. */
-.tm-menu__row > svg:last-child { translate: var(--air); }
+.p-menu__row > svg:last-child { translate: var(--air); }

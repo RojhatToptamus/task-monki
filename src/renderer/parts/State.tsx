@@ -28,7 +28,7 @@ export function StatusGlyph({
   className?: string;
 }) {
   if (kind === 'idle') return null;
-  return <Icon name={GLYPHS[kind]} size={13} className={['tm-status-glyph', `tm-status-glyph--${kind}`, className].filter(Boolean).join(' ')} />;
+  return <Icon name={GLYPHS[kind]} size={13} className={['p-status-glyph', `p-status-glyph--${kind}`, className].filter(Boolean).join(' ')} />;
 }
 
 const SIGNS: Partial<Record<TextTone, StatusGlyphKind>> = { waiting: 'waiting', failed: 'blocked', done: 'verified', info: 'working' };
@@ -47,7 +47,7 @@ export function State({ ref, id, tone = 'quiet', sign, moving, live, title, chil
   children: ReactNode;
 }) {
   const kind = sign ? SIGNS[tone] : undefined;
-  return <span ref={ref} id={id} title={title} className="p-state" {...piece('state')} data-tone={tone} {...(live ? { role: 'status', tabIndex: -1 } : {})}>{kind ? <StatusGlyph kind={kind} /> : null}<span className={moving ? 'p-state__word tm-shimmer' : 'p-state__word'}><span className="p-small">{children}</span></span></span>;
+  return <span ref={ref} id={id} title={title} className="p-state" {...piece('state')} data-tone={tone} {...(live ? { role: 'status', tabIndex: -1 } : {})}>{kind ? <StatusGlyph kind={kind} /> : null}<span className={moving ? 'p-state__word p-shimmer' : 'p-state__word'}><span className="p-small">{children}</span></span></span>;
 }
 
 /** One stage on the way of a thing: behind it, where it stands, or still to come. */

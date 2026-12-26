@@ -18,4 +18,4 @@ export const piece = (name: Piece) => ({ 'data-piece': name }) as const;
 export const pieces = (...names: Piece[]) => names.map((name) => `[data-piece="${name}"]`).join(', ');
 
 /** Words that only a screen reader says. */
-export const unseen = { className: 'tm-visually-hidden', ...piece('unseen') } as const;
+export const unseen = { className: 'p-visually-hidden', ...piece('unseen') } as const;
