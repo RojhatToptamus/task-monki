@@ -80,10 +80,11 @@ function stepFor(cause: ChatWaitCause, { host, chatId, chosen, agentName, onSend
 export function GoingBackStrip({ going, restore, onRestore }: { going: GoingBack; restore: boolean; onRestore(restore: boolean): void }) {
   const [listed, setListed] = useState(false);
   const own = going.files.filter((file) => file.own);
+  const kept = going.files.filter((file) => file.kept);
   return (
     <div className="tm-chat-back">
       <p>{going.messages === 1 ? 'This message and its answer go to an older version' : `${going.messages} messages and their answers go to an older version`}</p>
-      {going.files.length ? <>
+      {going.files.length > kept.length ? <>
         <fieldset>
           <legend className="tm-visually-hidden">Files</legend>
           <label><input type="radio" name="going-back" checked={!restore} onChange={() => onRestore(false)} />Keep the files</label>
@@ -91,7 +92,8 @@ export function GoingBackStrip({ going, restore, onRestore }: { going: GoingBack
           {restore ? <button type="button" className="link-button" aria-expanded={listed} onClick={() => setListed(!listed)}>{going.files.length} {going.files.length === 1 ? 'file' : 'files'}</button> : null}
           <p className="tm-chat-back__warning" role="status">{restore && own.length ? `Takes back your own ${own.length === 1 ? `change in ${own[0]!.path}` : `changes in ${own.length} files`}` : ''}</p>
         </fieldset>
-        {restore && listed ? <ul className="tm-chat-back__files">{going.files.map((file) => <li key={file.path}><span className="tm-mono">{file.path}</span>{file.own ? <span className="tm-chat-needs">changed by you</span> : null}</li>)}</ul> : null}
+        {restore && kept.length ? <p>{kept.length === 1 ? `${kept[0]!.path} stays` : `${kept.length} files stay`} as {kept.length === 1 ? 'it is' : 'they are'}: no version could bring {kept.length === 1 ? 'it' : 'them'} back</p> : null}
+        {restore && listed ? <ul className="tm-chat-back__files">{going.files.map((file) => <li key={file.path}><span className="tm-mono">{file.path}</span>{file.own ? <span className="tm-chat-needs">changed by you</span> : file.kept ? <span>stays as it is</span> : null}</li>)}</ul> : null}
       </> : null}
     </div>
   );

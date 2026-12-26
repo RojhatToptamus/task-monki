@@ -87,6 +87,21 @@ describe('Going back in a chat', () => {
     expect(next.sessionId).toBe(second.sessionId);
   }, TIMEOUT);
 
+  it('says which files stay before the person chooses, because no version holds them', async () => {
+    const s = await scenario();
+    const chat = await s.worked('Write one.', 'a.txt', 'one\n');
+    await chat.write('.env', 'KEY=first\n');
+    const second = await chat.turn('Hide the keys.', ['.gitignore', '.env\n']);
+    await chat.write('.env', 'KEY=mine\n');
+    const old = (await chat.detail()).chatMessages.find((message) => message.runId === second.id)!;
+    const { files } = await s.service.previewGoingBack({ taskId: chat.task.id, messageId: old.id });
+    expect(files).toEqual(expect.arrayContaining([{ path: '.gitignore', own: false }, { path: '.env', own: false, kept: true }]));
+    const id = randomUUID();
+    await s.service.goBackInChat({ taskId: chat.task.id, messageId: old.id, id, text: 'Keep the keys.', restoreFiles: true });
+    await settledMessage(s.service, chat.task.id, id);
+    expect([await chat.read('.env'), await chat.read('.gitignore')]).toEqual(['KEY=mine\n', undefined]);
+  }, TIMEOUT);
+
   it('sends new files with the changed words', async () => {
     const s = await scenario();
     const chat = await s.worked('Write one.', 'a.txt', 'one\n');

@@ -390,8 +390,11 @@ export interface UpdateChatRequest extends ChatRequest {
 export interface GoingBackPreview {
   /** The person's messages from that one on. */
   messages: number;
-  /** Files that differ from what they were before that message; `own`: changed since the agent's last turn ended. */
-  files: Array<{ path: string; own: boolean }>;
+  /**
+   * Files that differ from what they were before that message. `own`: changed since the agent's last turn ended.
+   * `kept`: it stays as it is, because no version holds what stands there now, such as a file that Git ignores.
+   */
+  files: Array<{ path: string; own: boolean; kept?: true }>;
 }
 
 /** Sends changed words from the place of an old message. What stood from there on becomes an older version. */

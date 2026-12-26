@@ -12,7 +12,7 @@ export interface ChatVersionsOptions {
   chats: Pick<ChatService, 'stop'> & { send(input: SendChatMessageRequest): Promise<ChatMessage> };
   /** The first message that stands in the chat is what its task is about. */
   goal(taskId: string, words: string): Promise<void>;
-  trees: Pick<ReviewSnapshotStore, 'capture' | 'pinTurn' | 'filesBetween' | 'restore'>;
+  trees: Pick<ReviewSnapshotStore, 'capture' | 'pinTurn' | 'filesBetween' | 'restorePlan' | 'restore'>;
   /** Waits until no turn of the chat works. */
   quiet(taskId: string): Promise<void>;
   /** Runs `action` once nothing else changes the task. */
@@ -36,12 +36,16 @@ export class ChatVersions {
     if (!worktree || !run.changes) return { messages, files: [] };
     const now = await this.options.trees.capture(worktree.worktreePath);
     const last = chatRuns(detail, detail.task.id).at(-1);
-    const [files, byHand] = await Promise.all([
+    const [files, plan, byHand] = await Promise.all([
       this.options.trees.filesBetween(worktree.worktreePath, now, run.changes.before),
+      this.options.trees.restorePlan(worktree.worktreePath, now, run.changes.before),
       last?.changes?.after ? this.options.trees.filesBetween(worktree.worktreePath, last.changes.after, now) : []
     ]);
     const hand = new Set(byHand.flatMap((file) => [file.path, ...(file.previousPath ? [file.previousPath] : [])]));
-    return { messages, files: files.map((file) => ({ path: file.path, own: hand.has(file.path) || Boolean(file.previousPath && hand.has(file.previousPath)) })) };
+    const kept = new Set(plan.kept);
+    return { messages, files: files.flatMap(({ path, previousPath }) => (kept.has(path)
+      ? [...(previousPath ? [{ path: previousPath, own: hand.has(previousPath) }] : []), { path, own: false, kept: true as const }]
+      : [{ path, own: hand.has(path) || Boolean(previousPath && hand.has(previousPath)) }])) };
   }
 
   /** Sends the changed words from the place of the old message. The memory ends with the turn before it. */

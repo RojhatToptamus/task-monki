@@ -210,7 +210,7 @@ describe('going back to an earlier message', () => {
 
   it('says what goes, warns before it takes the person\'s own changes, and sends the words from that place', async () => {
     const { writing } = show(twoTurns);
-    writing.versions.preview.mockResolvedValue(going);
+    writing.versions.preview.mockResolvedValue({ ...going, files: [...going.files, { path: '.env', own: false, kept: true }] });
     await goBack();
     expect(field().value).toBe('Name it total.');
     expect(screen.getByText('This message and its answer go to an older version')).toBeTruthy();
@@ -221,6 +221,7 @@ describe('going back to an earlier message', () => {
     expect(screen.getByRole('status').textContent).toBe('');
     await click('Files go back too', 'radio');
     expect(screen.getByRole('status').textContent).toBe('Takes back your own change in README.md');
+    expect(screen.getByText('.env stays as it is: no version could bring it back')).toBeTruthy();
     write('Name it sum.');
     await press('Enter');
     expect(writing.versions.goBack).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messageId: 'second', text: 'Name it sum.', restoreFiles: true }));

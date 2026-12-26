@@ -679,7 +679,7 @@ function requireSegment(value: string, label: string): void {
   }
 }
 
-async function mapConcurrent<T, R>(
+export async function mapConcurrent<T, R>(
   items: readonly T[],
   map: (item: T) => Promise<R>
 ): Promise<R[]> {
