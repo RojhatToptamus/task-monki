@@ -11,7 +11,6 @@ import type {
   PreviewDescription,
   PreviewStatus
 } from 'previewhost';
-import { Icon } from '../../parts/Icon';
 import {
   appendLogBuffer,
   failureWord,
@@ -23,14 +22,14 @@ import {
   type ApplicationLogBuffer,
   type ApplicationLogLine
 } from '../../model/applicationPreviewLogs';
+import { IconButton } from '../../parts/IconButton';
+import { Button } from '../../parts/Button';
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { applicationAttempts, previewRunRows, runTime } from '../../model/applicationPreviewRuns';
-import { CopyGlyph, useCopied } from '../../parts/IconButton';
 import { ApplicationLogStream } from './ApplicationLogStream';
 import { PreviewLogUnavailable } from '../../api/previewReads';
 import { usePreviewData } from './previewData';
 import { PanelResizeHandle } from '../../parts/resizeHandle';
-import { Tooltip } from '../../parts/Tooltip';
 import { message } from './previewPresentation';
 import { SearchField } from '../../parts/SearchField';
 import { Notice } from '../../parts/Notice';
@@ -141,7 +140,6 @@ function RunLogs({
   const [query, setQuery] = useState('');
   const [matchesOnly, setMatchesOnly] = useState(false);
   const [matchIndex, setMatchIndex] = useState(-1);
-  const [copied, copy] = useCopied();
   const [markers, setMarkers] = useState<ApplicationLogLine[]>([]);
   const panel = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -490,14 +488,7 @@ function RunLogs({
   function toggleSideBySide() {
     if (sideBySideAvailable) setSideBySide(!side);
   }
-  function copyVisible() {
-    copy(
-      visible
-        .filter(keep)
-        .map((line) => `[${displayName(line.source)}] ${line.marker ? markerText(line) : line.text}`)
-        .join('\n')
-    );
-  }
+  const visibleText = () => visible.filter(keep).map((line) => `[${displayName(line.source)}] ${line.marker ? markerText(line) : line.text}`).join('\n');
   const more: MenuItem[] = [
     ...(!full && sources.length > 1
       ? [{
@@ -511,7 +502,7 @@ function RunLogs({
     ...(!full && query
       ? [{ label: 'Matches only', on: matchesOnly, onSelect: () => setMatchesOnly((value) => !value) }]
       : []),
-    ...(!full ? [{ label: 'Copy visible logs', onSelect: copyVisible }] : []),
+    ...(!full ? [{ label: 'Copy visible logs', onSelect: () => void navigator.clipboard.writeText(visibleText()) }] : []),
     ...(singleFailed && onTaskAgent
       ? [{
           label: 'Send last 40 lines to task agent',
@@ -614,79 +605,32 @@ function RunLogs({
                   ? `${matchIndex < 0 ? 0 : (matchIndex % matches.length) + 1} of ${matches.length}`
                   : 'No matches'}
               </span>
-              <Tooltip label="Previous match" shortcut="Shift+Enter"><button
-                type="button"
-                className="tm-iconbtn"
-                aria-label="Previous log match"
-                onClick={() => navigateMatch(-1)}
-                disabled={!matches.length}
-              >
-                <Icon name="chevron-up" />
-              </button></Tooltip>
-              <Tooltip label="Next match" shortcut="Enter"><button
-                type="button"
-                className="tm-iconbtn"
-                aria-label="Next log match"
-                onClick={() => navigateMatch(1)}
-                disabled={!matches.length}
-              >
-                <Icon name="chevron-down" />
-              </button></Tooltip>
+              <IconButton icon="chevron-up" label="Previous log match" shortcut="Shift+Enter" disabled={!matches.length} onPress={() => navigateMatch(-1)} />
+              <IconButton icon="chevron-down" label="Next log match" shortcut="Enter" disabled={!matches.length} onPress={() => navigateMatch(1)} />
               {full ? (
-                <button
-                  type="button"
-                  className="ghost-button button--sm"
-                  aria-pressed={matchesOnly}
-                  onClick={() => setMatchesOnly((value) => !value)}
-                >
-                  Matches only
-                </button>
+                <Button pressed={matchesOnly} onPress={() => setMatchesOnly((value) => !value)}>Matches only</Button>
               ) : null}
             </span>
           ) : null}
           {full && sources.length > 1 ? (
-            <Tooltip label={sideBySideAvailable ? 'Side by side' : SIDE_BY_SIDE_REASON}><button
-              type="button"
-              className="tm-iconbtn"
-              aria-pressed={side}
-              aria-disabled={!sideBySideAvailable || undefined}
-              aria-label="Side by side"
-              onClick={toggleSideBySide}
-            >
-              <Icon name="side-by-side" />
-            </button></Tooltip>
+            <IconButton icon="side-by-side" label="Side by side" pressed={side} held={sideBySideAvailable ? undefined : SIDE_BY_SIDE_REASON} onPress={toggleSideBySide} />
           ) : null}
-          <Tooltip label={followLabel}><button
-            type="button"
-            className="tm-iconbtn"
-            aria-label={followLabel}
-            onClick={() => followAll(followKeys, allPaused)}
-          >
-            {allPaused ? <Icon name="play" /> : <Icon name="pause" />}
-          </button></Tooltip>
+          <IconButton icon={allPaused ? 'play' : 'pause'} label={followLabel} onPress={() => followAll(followKeys, allPaused)} />
           {full ? (
-            <Tooltip label={copied ? 'Copied' : 'Copy visible logs'}><button
-              type="button"
-              className="tm-iconbtn"
-              aria-label="Copy visible logs"
-              onClick={copyVisible}
-            >
-              <CopyGlyph copied={copied} />
-            </button></Tooltip>
+            <IconButton copies={visibleText} label="Copy visible logs" />
           ) : null}
           {more.length ? (
             <Menu
               label="More log actions"
               tooltip="More actions"
               side="bottom"
-              trigger={<Icon name="more" />}
               items={more}
             />
           ) : null}
         </div>
       </div>
       {error ? (
-        <Notice action={error.retry ? <button type="button" className="ghost-button button--sm" disabled={!active} onClick={() => setRetry((value) => value + 1)}>Reconnect logs</button> : null}>{error.message}</Notice>
+        <Notice action={error.retry ? <Button disabled={!active} onPress={() => setRetry((value) => value + 1)}>Reconnect logs</Button> : null}>{error.message}</Notice>
       ) : null}
       <div
         ref={surface}
@@ -718,14 +662,7 @@ function RunLogs({
                   <header className="tm-preview-log-pane__head">
                     <span className="tm-preview-log-pane__name">{displayName(source)}</span>
                     <StateWord tone={sourceState(source) === 'failed' ? 'error' : undefined}>{stateWord(source)}</StateWord>
-                    <Tooltip label={paused.includes(source) ? 'Resume logs' : 'Pause logs'}><button
-                      type="button"
-                      className="tm-iconbtn"
-                      aria-label={`${paused.includes(source) ? 'Resume' : 'Pause'} ${displayName(source)} logs`}
-                      onClick={() => follow(source, paused.includes(source))}
-                    >
-                      {paused.includes(source) ? <Icon name="play" size={13} /> : <Icon name="pause" size={13} />}
-                    </button></Tooltip>
+                    <IconButton icon={paused.includes(source) ? 'play' : 'pause'} label={`${paused.includes(source) ? 'Resume' : 'Pause'} ${displayName(source)} logs`} onPress={() => follow(source, paused.includes(source))} />
                   </header>
                 ) : null}
                 <ApplicationLogStream

@@ -1,8 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PreviewButtons } from '../../model/teamPreview';
 import type { AttemptSummary } from 'previewhost';
-import { Icon } from '../../parts/Icon';
 import type { PreviewConfigurationFile } from '../../../shared/applicationPreview';
 import type { TaskPreviewState } from '../../../shared/collab/domain';
 import type { WorktreeRecord } from '../../../shared/contracts';
@@ -20,6 +19,8 @@ import { latestRunMeta, previewAddress, previewRunRows, primaryService, type Pre
 import { isTurnUnderWay } from '../../../shared/chat';
 import { DRAFT_REQUEST, investigationRequest, proposalSummary } from '../../model/previewAgentRequests';
 import { previewConfigurationChanges, type PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
+import { StepReasons, Steps, saidHere } from '../../parts/steps';
+import { Button } from '../../parts/Button';
 import { Tabs } from '../../parts/Tabs';
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { DecisionBlock } from '../DecisionBlock';
@@ -48,7 +49,6 @@ import { serves } from '../../api/hostClient';
 import { Notice } from '../../parts/Notice';
 import { Empty } from '../../parts/Empty';
 import { Fact, Facts } from '../../parts/Facts';
-import { Tooltip } from '../../parts/Tooltip';
 import { pieces } from '../../parts/piece';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
@@ -133,7 +133,6 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
   window?: PreviewButtons & { onOpen(): void; onPoint(): void };
 }) {
   const { ops } = useHost();
-  const reasonId = useId();
   const reads = runner ? runner.online && runner.state !== 'UNAVAILABLE' : true;
   const { reading, snapshot, error } = usePreviewReading(taskId, reads, runner?.state);
   const notify = useNotify();
@@ -168,23 +167,19 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
   // A runner's app opens in this client's window, as on its Preview tab; why it cannot is said beside it.
   const windowReason = previewWindow?.disabled ? previewWindow.reason : undefined;
   const windowSteps = previewWindow && serving ? (
-    <div className="tm-preview-overview__steps">
+    <Steps>
       {previewWindow.point ? (
-        <button type="button" className="outline-button button--sm" disabled={previewWindow.point.disabled} onClick={previewWindow.onPoint}>
-          <Icon name="point" size={13} />Point
-        </button>
+        <Button icon="point" disabled={previewWindow.point.disabled} onPress={previewWindow.onPoint}>Point</Button>
       ) : null}
-      <button type="button" className="outline-button button--sm" disabled={previewWindow.disabled}
-        aria-describedby={windowReason ? reasonId : undefined} onClick={previewWindow.onOpen}>Open app</button>
-      {windowReason ? <span id={reasonId} className="tm-preview-overview__line">{windowReason}</span> : null}
-    </div>
+      <Button held={windowReason} disabled={previewWindow.disabled} onPress={previewWindow.onOpen}>Open app</Button>
+    </Steps>
   ) : null;
   return (
       <OverviewSection
         title="Preview"
         inset
         className="tm-preview-overview"
-        aside={<button type="button" className="ghost-button button--sm" onClick={onOpen}>Open preview</button>}
+        aside={<Button onPress={onOpen}>Open preview</Button>}
       >
         <p className="tm-preview-overview__state">
           <span>{error ? 'Unavailable' : applicationPreviewStatus(status, !!snapshot?.approval, reachable).label}</span>
@@ -297,13 +292,9 @@ export function ApplicationPreviewPanel({
   const [running, setRunning] = useState(false);
   // A step the person may take keeps its place while its host is away, and waits: why is said once beside the steps (DESIGN.md §6.1).
   const held = runner && !runner.online ? runner.away : undefined;
-  const heldId = useId();
-  const heldBy = held ? heldId : undefined;
-  const windowReasonId = useId();
+  const leadStep = useRef<HTMLButtonElement>(null);
   const pointButton = previewWindow?.point ? (
-    <button type="button" className="outline-button button--sm" disabled={previewWindow.point.disabled} onClick={previewWindow.onPoint}>
-      <Icon name="point" />Point
-    </button>
+    <Button icon="point" disabled={previewWindow.point.disabled} onPress={previewWindow.onPoint}>Point</Button>
   ) : null;
   // A menu says a disabled item's reason inline, in the item (DESIGN.md §10).
   const heldItems = (items: MenuItem[]) => (held ? items.map((item) => (item.disabled ? { ...item, disabledReason: held } : item)) : items);
@@ -467,7 +458,7 @@ export function ApplicationPreviewPanel({
       setSection('Activity');
       await ops.startApplicationPreview({ taskId });
     }
-    root.current?.querySelector<HTMLButtonElement>('[data-preview-primary]')?.focus();
+    leadStep.current?.focus();
   }
   async function cancel() {
     if (reviewId) await ops.cancelApplicationPreview({ taskId, attemptId: reviewId });
@@ -686,13 +677,12 @@ export function ApplicationPreviewPanel({
         <ChatAsk role="status" title={proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`}>
           {proposalSummary(proposal.yaml) ? <p className="tm-chat-request__line">{proposalSummary(proposal.yaml)}</p> : null}
           <ChatAskSteps>
-            <button type="button" className="outline-button button--sm" onClick={() => {
+            <Button onPress={() => {
               showConfiguration('Changes');
               // Floating over the Preview, the panel steps aside for the review.
               if (!host.docked) closeAgent();
-            }}>View changes</button>
-            <Tooltip label={agentWorking ? 'Wait for the agent to finish before saving.' : undefined}><button type="button" className="primary-button button--sm" disabled={busy || !draft || draft.draftId !== proposal.id || agentWorking}
-              onClick={actions['save-and-review']}>Save and review</button></Tooltip>
+            }}>View changes</Button>
+            <Button look="main" held={agentWorking ? 'Wait for the agent to finish before saving.' : held} disabled={busy || !draft || draft.draftId !== proposal.id} onPress={actions['save-and-review']}>Save and review</Button>
           </ChatAskSteps>
         </ChatAsk>
       ) : undefined}
@@ -719,7 +709,7 @@ export function ApplicationPreviewPanel({
       requirements={requirements}
       status={status}
       busy={busy}
-      {...(heldBy ? { heldBy } : {})}
+      {...(held ? { held } : {})}
       run={run}
       onEditFile={() => void run(() => loadFile())}
       secretReferences={secretReferences}
@@ -732,7 +722,7 @@ export function ApplicationPreviewPanel({
       restart={!!snapshot?.restartReview}
       projectDirectory={projectDirectory}
       busy={busy}
-      {...(heldBy ? { heldBy } : {})}
+      {...(held ? { held } : {})}
       changes={restartChanges?.id === snapshot?.restartReview?.id ? restartChanges?.changes : undefined}
       onViewChanges={() => void run(() => loadFile('Changes'))}
     />
@@ -743,7 +733,7 @@ export function ApplicationPreviewPanel({
       kind="preview.yaml has an error"
       tone="error"
       summary={snapshot.configurationError}
-      actions={<button className="outline-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('YAML'))}>Open preview.yaml</button>}
+      actions={<Button held={held} disabled={busy} onPress={() => void run(() => loadFile('YAML'))}>Open preview.yaml</Button>}
     />
   ) : diagnosis && !dirty ? (
     <PreviewDiagnosisBlock
@@ -761,7 +751,7 @@ export function ApplicationPreviewPanel({
         { label: 'Open in Logs', onSelect: () => showLogs(diagnosis.attemptId, diagnosis.service, true) },
         ...(serving ? [{ label: 'Dismiss', onSelect: () => setDismissed(diagnosis.attemptId) }] : [])
       ])}
-      {...(heldBy ? { heldBy } : {})}
+      {...(held ? { held } : {})}
       onOpenLogs={() => showLogs(diagnosis.attemptId, diagnosis.service, true)}
     />
   ) : snapshot && !snapshot.hasConfigurationFile && latest && !dirty ? (
@@ -769,15 +759,10 @@ export function ApplicationPreviewPanel({
       kind="preview.yaml is missing"
       summary="The last run’s configuration can run again."
       actions={
-        <button
-          className="ghost-button button--sm"
-          onClick={() => {
+        <Button onPress={() => {
             setAsRun(latest);
             setSection('Configuration');
-          }}
-        >
-          View last run’s configuration
-        </button>
+          }}>View last run’s configuration</Button>
       }
     />
   ) : snapshot?.configurationChanged && serving ? (
@@ -786,8 +771,8 @@ export function ApplicationPreviewPanel({
       summary="The app still runs the earlier version."
       actions={
         <>
-          <button className="outline-button button--sm" disabled={busy || !editable} aria-describedby={heldBy} onClick={() => void start()}>Restart with changes</button>
-          <button className="ghost-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('Changes'))}>View changes</button>
+          <Button held={held} disabled={busy || !editable} onPress={() => void start()}>Restart with changes</Button>
+          <Button held={held} disabled={busy} onPress={() => void run(() => loadFile('Changes'))}>View changes</Button>
         </>
       }
     />
@@ -812,7 +797,7 @@ export function ApplicationPreviewPanel({
         event.preventDefault();
         void run(async () => {
           await ops.cancelApplicationPreview({ taskId, attemptId: reviewId });
-          root.current?.querySelector<HTMLButtonElement>('[data-preview-primary]')?.focus();
+          leadStep.current?.focus();
         });
       }}
     >
@@ -832,46 +817,31 @@ export function ApplicationPreviewPanel({
                 </span>
               ) : null}
             </div>
+            <StepReasons.Provider value={held || (!controls && windowReason) ? saidHere : undefined}>
             {controls ? <div className="tm-preview-statusrow__actions">
-              {held ? <span id={heldId} className="tm-preview-statusrow__held">{held}</span> : null}
+              {held ? <span className="tm-preview-statusrow__held">{held}</span> : null}
               {row.secondary.map((item) => (
-                <button key={item.action} className={item.action === 'discard' || item.action === 'revert' ? 'ghost-button button--sm' : 'outline-button button--sm'} aria-describedby={heldBy} disabled={busy || (item.action === 'save' && !editable) || (item.action === 'draft' && agentWorking)} onClick={actions[item.action]}>
-                  {item.label}
-                </button>
+                <Button key={item.action} held={held} disabled={busy || (item.action === 'save' && !editable) || (item.action === 'draft' && agentWorking)} onPress={actions[item.action]}>{item.label}</Button>
               ))}
               {row.reason ? (
-                <Tooltip label={row.primary?.disabledReason}><button type="button" className="ghost-button button--sm tm-preview-reason" onClick={showAttention}>
-                  {row.reason}
-                </button></Tooltip>
+                <Button onPress={showAttention}>{row.reason}</Button>
               ) : null}
               {pointButton}
               {primaryStep ? (
-                <Tooltip label={waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryStep.disabledReason}><button
-                  data-preview-primary
-                  className="primary-button button--sm"
-                  disabled={primaryDisabled}
-                  aria-describedby={heldBy}
-                  onClick={actions[primaryStep.action]}
-                >
-                  {primaryStep.label}
-                </button></Tooltip>
+                <Button ref={leadStep} look="main" disabled={primaryDisabled} onPress={actions[primaryStep.action]}
+                  held={held ?? (waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryDisabled ? primaryStep.disabledReason : undefined)}>{primaryStep.label}</Button>
               ) : null}
               {agent && !agentHost ? (
-                <button ref={ownAgentToggle} type="button" className="ghost-button button--sm tm-detail__assistant" aria-pressed={agentOpen}
-                  onClick={() => (agentOpen ? closeAgent() : openAgent(true))}>
-                  <Icon name="side-chat" />
-                  Preview agent
-                </button>
+                <Button ref={ownAgentToggle} icon="side-chat" pressed={agentOpen} onPress={() => (agentOpen ? closeAgent() : openAgent(true))}>Preview agent</Button>
               ) : null}
-              {menu.length ? <Menu label="More preview actions" tooltip="More actions" trigger={<Icon name="more" />} items={heldItems(menu)} /> : null}
+              {menu.length ? <Menu label="More preview actions" tooltip="More actions" items={heldItems(menu)} /> : null}
             </div> : readerWindow ? <div className="tm-preview-statusrow__actions">
               {/* Someone who does not run the preview opens it, and points at it, as its driver does. */}
-              {held ? <span id={heldId} className="tm-preview-statusrow__held">{held}</span>
-                : windowReason ? <span id={windowReasonId} className="tm-preview-statusrow__held">{windowReason}</span> : null}
+              {held ?? windowReason ? <span className="tm-preview-statusrow__held">{held ?? windowReason}</span> : null}
               {pointButton}
-              <button type="button" className="primary-button button--sm" disabled={readerWindow.disabled}
-                aria-describedby={held ? heldId : windowReason ? windowReasonId : undefined} onClick={readerWindow.onOpen}>Open app</button>
+              <Button look="main" held={held ?? windowReason} disabled={readerWindow.disabled} onPress={readerWindow.onOpen}>Open app</Button>
             </div> : null}
+            </StepReasons.Provider>
           </div>
           {tabs.length ? (
             <Tabs label="Preview sections" value={section} options={tabs.map((item) => ({ value: item, label: item, id: `preview-tab-${item}`, panelId: `preview-panel-${item}` }))}
@@ -937,17 +907,12 @@ export function ApplicationPreviewPanel({
                         <section key={file.name}>
                           <h3>{file.name}</h3>
                           <pre>{file.text}</pre>
-                          <button
-                            className="outline-button button--sm"
-                            onClick={() =>
+                          <Button onPress={() =>
                               void run(async () => {
                                 await ops.chooseApplicationPreviewFile({ taskId, keep: file.name, files: conflicts });
                                 await loadFile();
                               })
-                            }
-                          >
-                            Keep {file.name}
-                          </button>
+                            }>{`Keep ${file.name}`}</Button>
                         </section>
                       ))}
                     </div>
@@ -959,18 +924,13 @@ export function ApplicationPreviewPanel({
                         <p>Values for {reconciliation.concealedKeys.join(', ')} cannot be restored. Enter them again.</p>
                       ) : null}
                       {reconciliation.changes.length ? (
-                        <button
-                          className="outline-button button--sm"
-                          onClick={() => {
+                        <Button onPress={() => {
                             if (draft) setDraft({ ...draft, text: reconciliation.text });
                             setReconciliation(undefined);
                             setView('Changes');
-                          }}
-                        >
-                          See the last run’s settings
-                        </button>
+                          }}>See the last run’s settings</Button>
                       ) : null}
-                      <button className="ghost-button button--sm" onClick={() => setReconciliation(undefined)}>Not now</button>
+                      <Button onPress={() => setReconciliation(undefined)}>Not now</Button>
                     </div>
                   ) : null}
                   {!asRun && draft && !conflicts ? (

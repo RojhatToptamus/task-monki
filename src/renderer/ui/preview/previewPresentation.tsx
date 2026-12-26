@@ -13,6 +13,7 @@ import { FactLine } from '../FactLine';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useNotify } from '../NotifyContext';
 import { failureMessage } from '../../model/failureMessage';
+import { Button } from '../../parts/Button';
 import { StateWord } from '../../parts/State';
 
 /** What failed, in the person's words: a runner's refusal of a step by that step, else the error's own. */
@@ -95,18 +96,12 @@ export function folderName(directory: string, projectDirectory?: string): string
 export function CopyPath({ path }: { path: string }) {
   const notify = useNotify();
   return (
-    <button
-      type="button"
-      className="ghost-button button--sm"
-      onClick={() =>
+    <Button onPress={() =>
         void navigator.clipboard.writeText(path).then(
           () => notify('Path copied', 'success'),
           () => notify('The path could not be copied.', 'error')
         )
-      }
-    >
-      Copy path
-    </button>
+      }>Copy path</Button>
   );
 }
 

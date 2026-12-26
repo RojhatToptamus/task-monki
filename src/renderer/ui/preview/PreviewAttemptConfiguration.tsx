@@ -7,6 +7,7 @@ import { ConfigurationGroups, EntryRow } from './ApplicationConfiguration';
 import { message, ServiceState } from './previewPresentation';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useHost } from '../hostContext';
+import { Button } from '../../parts/Button';
 import { Notice } from '../../parts/Notice';
 
 /** The configuration one run started with, read-only, in the same groups and rows as the file view. */
@@ -52,7 +53,7 @@ export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDi
           <span>{run ? `${run.time}, ${run.outcome.toLowerCase()}, read-only` : 'read-only'}</span>
         </span>
         <div className="tm-preview-configuration__views">
-          <button type="button" className="ghost-button button--sm" onClick={onBack}>Back to preview.yaml</button>
+          <Button onPress={onBack}>Back to preview.yaml</Button>
         </div>
       </div>
       <Notice>{error}</Notice>

@@ -1,9 +1,7 @@
-import { Icon } from '../../parts/Icon';
 import type { PreviewAddress } from '../../model/applicationPreviewRuns';
-import { CopyIconButton } from '../../parts/IconButton';
-import { Tooltip } from '../../parts/Tooltip';
 import { useNotify } from '../NotifyContext';
 import type { RendererOperations } from '../../../shared/host/operations';
+import { IconButton } from '../../parts/IconButton';
 
 /**
  * Opens a serving address through the runtime, which checks it is this preview's own address.
@@ -33,24 +31,9 @@ export function PreviewAddressActions({ name, address, label, onOpen }: {
     <span className="tm-preview-address">
       <span className="tm-preview-address__label" title={address.url}>{label ?? address.text}</span>
       {onOpen ? (
-        <Tooltip label={`Open ${address.url}`}>
-          <button
-            type="button"
-            className="tm-iconbtn tm-preview-address__action"
-            aria-label={`Open ${name}`}
-            onClick={() => onOpen(address)}
-          >
-            <Icon name="outside" size={13} />
-          </button>
-        </Tooltip>
+        <IconButton icon="outside" label={`Open ${name}`} onPress={() => onOpen(address)} />
       ) : null}
-      <CopyIconButton
-        value={address.url}
-        label={`Copy address of ${name}`}
-        size={13}
-        className="tm-iconbtn tm-preview-address__action"
-        onError={() => notify('The address could not be copied.', 'error')}
-      />
+      <IconButton copies={address.url} label={`Copy address of ${name}`} onFail={() => notify('The address could not be copied.', 'error')} />
     </span>
   );
 }

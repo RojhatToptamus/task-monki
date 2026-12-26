@@ -45,9 +45,8 @@
 .tm-preview-log-marker i { color: var(--faint); font-style: normal; }
 .tm-preview-stream mark { border-radius: var(--r-pill); color: var(--text); }
 .tm-preview-stream mark[data-current-match='true'] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent); }
-.tm-preview-follow { position: absolute; right: 12px; bottom: 12px; height: var(--h-compact); padding: 0 10px; border-radius: var(--r-pill); color: var(--text-soft); }
-.tm-preview-follow:not(:disabled):hover { background-image: linear-gradient(var(--hover), var(--hover)); }
-.tm-preview-follow:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)), linear-gradient(var(--hover), var(--hover)); }
+/* Back to the last line, over the log, with how many are new. */
+.tm-preview-follow { --p-control-corner: var(--r-pill); --p-control-inset: 10px; position: absolute; right: 12px; bottom: 12px; border-radius: var(--r-pill); }
 
 /* Seams between split panes are resize handles; the panes draw the hairline. */
 .tm-preview-log-surface > .tm-preview-log-resize { position: absolute; top: 0; bottom: 0; height: auto; margin: 0; transform: translateX(-50%); }

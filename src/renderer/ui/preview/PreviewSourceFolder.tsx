@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Icon } from '../../parts/Icon';
 import type { OpenTargetRef } from '../../../shared/contracts';
 import { repositoryName } from '../../model/repositories';
+import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
 import { useOpenTargetMenuItems } from '../OpenTargetMenu';
 import { useHost } from '../hostContext';
@@ -33,17 +33,13 @@ export function SourceFolderActions({ source, target }: { source: string; target
   return (
     <>
       <FieldError>{error}</FieldError>
-      <button type="button" className="ghost-button button--sm" disabled={opening}
-        aria-label={`Open folder ${name}`} aria-busy={opening} onClick={() => void openFolder()}>
-        Open folder
-      </button>
+      <Button label={`Open folder ${name}`} state={{ busy: opening, pending: false }} onPress={() => void openFolder()}>Open folder</Button>
       <Menu
         label={`Folder actions for ${name}`}
         tooltip="Folder actions"
         side="bottom"
         open={menuOpen}
         onOpenChange={setMenuOpen}
-        trigger={<Icon name="more" />}
         items={items}
       />
     </>

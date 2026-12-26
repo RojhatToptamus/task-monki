@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { Icon } from '../parts/Icon';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { applicationPreviewStatus } from '../model/applicationPreviewStatus';
 import { visiblePreviewInstances, type PreviewInstanceFilter } from '../model/previewInstances';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { Tabs } from '../parts/Tabs';
 import { Chip } from '../parts/State';
-import { Tooltip } from '../parts/Tooltip';
 import { message } from './preview/previewPresentation';
 import { useHost } from './hostContext';
 import { useKept } from './kept';
@@ -113,23 +113,21 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   return (
     <main className="tm-main tm-previews">
       <PageHead title="Previews" actions={(
-        <Tooltip label="Refresh">
-          <button type="button" className="tm-iconbtn" aria-label="Refresh previews" disabled={reading} onClick={() => refresh.current()}><Icon name="again" /></button>
-        </Tooltip>
+        <IconButton icon="again" label="Refresh previews" disabled={reading} onPress={() => refresh.current()} />
       )} />
       <div className="tm-previews__toolbar">
         <Tabs label="Filter previews" value={state.filter} onChange={(filter) => onStateChange({ ...state, filter })}
           options={filters.map(([value, label]) => ({ value, label, id: `previews-${value}`, panelId: 'previews-list' }))} />
         <SearchField ref={search} label="Search previews" value={state.query} onChange={(query) => onStateChange({ ...state, query })} />
       </div>
-      {readError ? <Notice place="page" action={<button type="button" className="ghost-button button--sm" disabled={reading} onClick={() => refresh.current()}>Retry</button>}>
+      {readError ? <Notice place="page" action={<Button disabled={reading} onPress={() => refresh.current()}>Retry</Button>}>
         {readError}{instances?.length ? ' This was the last known state.' : ''}
       </Notice> : null}
       <div ref={scroll} className="tm-previews__list" id="previews-list" role="tabpanel" aria-busy={!loaded && !readError ? true : undefined}
         aria-labelledby={`previews-${state.filter}`}
         onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
         {!loaded && !readError ? <Skeleton><RowsSkeleton lines={2} /></Skeleton>
-          : !instances?.length && !readError ? <Empty>No previews</Empty> : !visible.length && loaded ? <Empty action={<button type="button" className="outline-button button--sm" onClick={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</button>}>No previews match</Empty> : visible.length ? <div className="tm-table tm-previews__table"><table>
+          : !instances?.length && !readError ? <Empty>No previews</Empty> : !visible.length && loaded ? <Empty action={<Button onPress={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</Button>}>No previews match</Empty> : visible.length ? <div className="tm-table tm-previews__table"><table>
             <thead><tr><th scope="col">Project</th><th scope="col" className="tm-previews__status-col">Status</th><th scope="col" className="tm-table__actions"><span {...unseen}>Actions</span></th></tr></thead>
             <tbody>{visible.map((instance) => {
               const status = applicationPreviewStatus(instance.status, instance.approvalPending);
@@ -145,12 +143,8 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
                 <td><div className="tm-previews__status"><Chip label={status.label} tone={status.tone} />
                   {status.note ? <span>{status.note}</span> : null}</div></td>
                 <td className="tm-table__actions"><div className="tm-previews__actions">
-                  {instance.status.active && instance.status.url ? <button type="button" className="outline-button button--sm"
-                    disabled={Boolean(openingId)} onClick={() => void openApp(instance)}>Open app</button> : null}
-                  <Tooltip label={`View ${owner}`}>
-                    <button type="button" className="tm-iconbtn" aria-label={`View ${owner}: ${context}`}
-                      onClick={(event) => openOwner(instance, event.currentTarget)}><Icon name="chevron-right" /></button>
-                  </Tooltip>
+                  {instance.status.active && instance.status.url ? <Button disabled={Boolean(openingId)} onPress={() => void openApp(instance)}>Open app</Button> : null}
+                  <IconButton icon="chevron-right" label={`View ${owner}: ${context}`} onPress={(event) => openOwner(instance, event.currentTarget)} />
                 </div><Notice>{actionError?.worktreeId === instance.worktreeId ? actionError.message : null}</Notice></td>
               </tr>;
             })}</tbody>

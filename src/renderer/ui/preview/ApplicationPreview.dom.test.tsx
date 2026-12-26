@@ -33,7 +33,7 @@ import { makeChatMessage, makeChatRecords, makeQuestionRequest, makeRunRecord, m
 import type { PreviewRecipeGenerationSnapshot, RunRecord, WorktreeRecord } from '../../../shared/contracts';
 import type { ChatRecords } from '../../model/chat/chatThread';
 import type { ChatHost } from '../chat/chatHost';
-import { rankOf } from '../../test/rank';
+import { rankOf, waits } from '../../test/rank';
 
 const api = {
   getApplicationPreview: vi.fn(),
@@ -687,7 +687,7 @@ it('blocks startup until the backend connection is present in the file', async (
     requirements: { sources: [], secrets: [], connections: ['api'] } });
   api.readApplicationPreviewFile.mockResolvedValue({ file: { name: 'preview.yaml', text: 'name: fixture\ntype: environment\nprimary: api\nservices:\n  api: {type: attach}\n' } });
   render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} />);
-  expect((await screen.findByRole('button', { name: 'Start preview' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(waits(await screen.findByRole('button', { name: 'Start preview' }))).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Set address' }));
   // The service without an address opens straight to its Address field.
   expect(await screen.findByRole('textbox', { name: 'Address' })).toBeTruthy();
@@ -862,7 +862,7 @@ it('names the model that the agent goes on with before its catalog loads, and le
   const view = render(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={agent} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Preview agent' }));
   const model = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Model: Scenario Model in Codex' });
-  expect(model().disabled).toBe(false);
+  expect(waits(model())).toBe(false);
   const agents = { ...chatAgents(), runtimes: [codexState('Connection unavailable.'), chatAgents().runtimes[1]!] };
   view.rerender(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={{ ...agent, host: { ...agent.host, agents } }} />);
   fireEvent.click(model());
