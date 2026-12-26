@@ -13,12 +13,14 @@ import { AppEventBus } from '../../runner/AppEventBus';
 import { ApplicationPersistence } from '../../storage/sqlite/ApplicationPersistence';
 import { OPENCODE_CONFIG } from './AcpOpenCodeLaunch';
 import { AcpRuntimeAdapter } from './AcpRuntimeAdapter';
+import { AcpStdioSupervisor } from './AcpStdioSupervisor';
 import programs from '../../programs/programs.json';
 import { OPENCODE_ACP_PROFILE } from './AcpRuntimeProfiles';
-import { sendTurn, settledMessage } from '../../../testSupport/chatTurn';
+import { sendTurn } from '../../../testSupport/chatTurn';
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
@@ -48,10 +50,10 @@ interface LogEntry {
 /**
  * The app's OpenCode over a stand-in for its program, which answers its version and its help and is the
  * deterministic agent as `opencode acp`. `on`: where the program is, the person's own on their PATH, or the
- * app's download beside an own one that updated itself to another protocol. `startMs`: how long it sets itself up
- * before it reads anything, as OpenCode does in a new home.
+ * app's download beside an own one that updated itself to another protocol. `held`: each process reads nothing
+ * before the test lets it go or ends it.
  */
-async function openCodeHost(on: 'PATH' | 'DOWNLOAD' = 'PATH', { startMs = 0 } = {}) {
+async function openCodeHost(on: 'PATH' | 'DOWNLOAD' = 'PATH', { held = false } = {}) {
   let downloaded = false;
   const environment = await deterministicAcpEnvironment();
   const { root } = environment;
@@ -63,8 +65,15 @@ if (said === '--version') console.log('opencode v${version}');
 else if (said === 'acp --help') console.log('DESCRIPTION\\n  Start an Agent Client Protocol server\\n\\nUSAGE\\n  opencode acp [flags]');
 else { ${acp} }`);
   const executable = await program('bin', programs.opencode.version, `
-  require('node:fs').appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ event: 'launched', pid: process.pid }) + '\\n');
-  setTimeout(() => require(${JSON.stringify(environment.providerScriptPath)}), ${startMs});`);
+  const fs = require('node:fs');
+  fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ event: 'launched', pid: process.pid }) + '\\n');
+  const word = ${JSON.stringify(path.join(root, 'runtime', 'word-'))} + process.pid;
+  const go = () => {
+    if (${held} && !fs.existsSync(word)) return setTimeout(go, 5);
+    if (${held} && fs.readFileSync(word, 'utf8') === 'end') process.exit(1);
+    require(${JSON.stringify(environment.providerScriptPath)});
+  };
+  go();`);
   const own = on === 'PATH' ? executable : await program('own', '99.0.0', `
   require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
     const { id, method } = JSON.parse(line);
@@ -119,6 +128,12 @@ else { ${acp} }`);
   return {
     open,
     createTask,
+    /** Lets a held process read, or ends it. */
+    say: async (pid: number, word: 'go' | 'end') => {
+      const file = path.join(root, 'runtime', `word-${pid}`);
+      await fs.writeFile(`${file}.new`, word);
+      await fs.rename(`${file}.new`, file);
+    },
     download: () => { downloaded = true; },
     log: async () => (await lines(logPath)).map((line) => JSON.parse(line) as LogEntry)
   };
@@ -209,19 +224,38 @@ describe('OpenCode through its ACP server', () => {
   }, 90_000);
 
   // In a new home, OpenCode sets itself up at its first start. Where two do so at once, one ends and never answers.
-  it('starts its two processes one after the other, whatever a person asks for at once', async () => {
-    const host = await openCodeHost('PATH', { startMs: 700 });
-    const { service, adapter } = await host.open();
-    const task = await host.createTask(service, 'Work.');
-    const id = randomUUID();
-    const [, , talk] = await Promise.all([
-      adapter.discoverModels(),
-      service.sendChatMessage({ taskId: task.id, id: randomUUID(), text: '[agent-test:answer] Work.' }),
-      service.startTalk({ repositoryId: task.repositoryId, id, text: '[agent-test:answer] What is here?', settings: SETTINGS })
-    ]);
-    expect((await settledMessage(service, talk.taskId, id)).state).toBe('READ');
-    const starts = (await host.log()).filter((entry) => entry.event === 'launched' || (entry.event === 'received' && entry.method === 'initialize'));
-    expect(starts.map((entry) => entry.event)).toEqual(['launched', 'received', 'launched', 'received']);
+  it.each(['answered', 'failed', 'was stopped'] as const)('starts the process of its other lane only once the first start %s', async (end) => {
+    const host = await openCodeHost('PATH', { held: true });
+    const { adapter } = await host.open();
+    type Lane = { ensureClient(): Promise<unknown>; startInTurn(): Promise<unknown>; supervisor?: { shutdown(): Promise<void> } };
+    const work = adapter as unknown as Lane;
+    const reading = (adapter as unknown as { readOnlyLane: Lane }).readOnlyLane;
+    const launched = async (count: number) => vi.waitFor(async () => {
+      const pids = (await host.log()).filter((entry) => entry.event === 'launched').map((entry) => entry.pid!);
+      expect(pids).toHaveLength(count);
+      return pids;
+    }, { timeout: 20_000, interval: 10 });
+    const asked = vi.spyOn(reading, 'startInTurn');
+    const starts = vi.spyOn(AcpStdioSupervisor.prototype, 'start');
+
+    const first = work.ensureClient().then(() => 'answered', () => 'did not');
+    const [one] = await launched(1);
+    const second = reading.ensureClient();
+    // The other lane asked for its start, and only the test decides when the first one ends.
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled(), { timeout: 20_000, interval: 10 });
+    await new Promise((resolve) => { setImmediate(resolve); });
+    expect(starts.mock.contexts).toEqual([work.supervisor]);
+    if (end === 'answered') await host.say(one!, 'go');
+    else if (end === 'failed') await host.say(one!, 'end');
+    else await work.supervisor!.shutdown();
+    expect(await first).toBe(end === 'answered' ? 'answered' : 'did not');
+    const [, two] = await launched(2);
+    await host.say(two!, 'go');
+    await second;
+
+    const said = (await host.log()).flatMap(({ event, method, pid }) =>
+      event === 'launched' ? [`${pid === one ? 'first' : 'second'} launched`] : method === 'initialize' ? [`${pid === one ? 'first' : 'second'} asked`] : []);
+    expect(said).toEqual(['first launched', ...end === 'answered' ? ['first asked'] : [], 'second launched', 'second asked']);
   }, 60_000);
 
   it('stops a turn that waits for the person, and offers no choice that OpenCode would remember', async () => {
