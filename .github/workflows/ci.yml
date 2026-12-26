@@ -63,6 +63,13 @@ jobs:
         run: |
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - name: Keep test files in memory on Linux
+        if: runner.os == 'Linux'
+        # The stores write through to the disk on each commit, and this disk stops for seconds at a time.
+        run: |
+          mkdir /tmp/tests
+          sudo mount -t tmpfs -o mode=1777 tmpfs /tmp/tests
+          echo "TMPDIR=/tmp/tests" >> "$GITHUB_ENV"
       - name: Run focused tests
         run: npm run test:focused -- src/core src/dev src/electron src/host src/testSupport scripts
       - name: Run integration tests
