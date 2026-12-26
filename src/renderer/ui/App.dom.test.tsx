@@ -301,13 +301,14 @@ function renderCommits(platform: Platform, shows: () => unknown) {
 it('shows the page the rail asks for in the first commit, with no pass of the page it left', async () => {
   const designs = vi.fn(async () => []);
   const { since } = renderCommits(localTestPlatform(localHost({ listDesigns: designs, getDesignDraft: async () => null })),
-    () => ({ designs: Boolean(document.querySelector('[aria-label="Designs workspace"]')), board: [...document.querySelectorAll('h2')].some((title) => title.textContent === 'In Progress') }));
+    () => ({ page: Boolean(document.querySelector('main')), board: [...document.querySelectorAll('h2')].some((title) => title.textContent === 'In Progress') }));
   await screen.findByRole('button', { name: `Open ${task.title}` });
   await waitFor(() => expect(designs).toHaveBeenCalledOnce());
 
   const afterRail = since();
   fireEvent.click(screen.getByRole('button', { name: 'Designs' }));
-  expect(afterRail()[0]).toEqual({ designs: true, board: false });
+  expect(afterRail()[0]).toEqual({ page: true, board: false });
+  expect(afterRail().every((commit) => !(commit as { board: boolean }).board)).toBe(true);
   // Designs opens the one way it opens: its list read again, as the rail's Designs asks.
   await waitFor(() => expect(designs).toHaveBeenCalledTimes(2));
 });
@@ -335,7 +336,7 @@ it('opens Designs asked for while This computer\'s engine is stopped the one way
     for (const listener of heard) listener();
   });
   await waitFor(() => expect(designs).toHaveBeenCalledTimes(2));
-  expect(screen.queryByRole('main', { name: 'Designs workspace' })).not.toBeNull();
+  expect(screen.queryByRole('textbox', { name: 'New Design' })).not.toBeNull();
 });
 
 it('keeps a task New task created on This computer open on its page, though its board is read in the same pass', async () => {

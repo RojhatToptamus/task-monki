@@ -8,22 +8,10 @@
 .tm-main,
 .tm-detail,
 .tm-detail__chrome,
-.tm-detail__nav,
-.tm-designs-main,
-.tm-design-canvas,
-.tm-design-canvas__toolbar,
-.tm-design-canvas__revision-actions,
-.tm-design-canvas__native-host,
-.tm-design-canvas__frame { background-color: var(--surface); }
-
-/* Beside or below the page: a list, a panel, a record, what is set aside. */
-.tm-design-files,
-.tm-design-canvas__stage { background-color: var(--panel); }
+.tm-detail__nav { background-color: var(--surface); }
 
 /* Rests on the page: an object of its own, a framed list, a message field. */
 .tm-drivebar { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
-/* It shows another page, and on a plane that large the light would show as a gradient. */
-.tm-design-canvas__viewport { background-color: var(--card); box-shadow: var(--shadow-card); }
 
 /* What a program wrote, or a string to copy. */
 .tm-disclosure__body > pre,
@@ -35,37 +23,18 @@
 
 /* Takes words, or a choice. */
 .segmented { background-color: var(--field); }
-.tm-design-reference-add { border-color: var(--edge); }
 
 /* Is pressed: one step out of its host. A select in a row of settings is one of these; in a form it looks
    like the text fields beside it. */
 .segmented__btn[data-chosen] { background-color: var(--control); box-shadow: var(--shadow-control); }
 .app-shell[data-input-modality='keyboard'] .segmented__btn[data-chosen]:focus { background-color: var(--control); box-shadow: var(--shadow-control), var(--focus-halo); }
 
-/* A row that is pressed (DESIGN.md §7.3). The ground comes by one step and the ink goes to full, words and signs
-   together, and both come and go at once: a fade would leave a trail behind the pointer. Pressed, it goes one step
-   further. A chosen one keeps its own ground. The parts say the same for themselves. */
-:is(.tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button) {
-  transition: none;
-  &:not(:disabled, [aria-disabled='true']):is(button, a, label, :has(> button, > a, > label)) {
-    @media (hover: hover) {
-      &:hover:not([aria-current], [aria-pressed='true']) { background-color: var(--hover); }
-      &:hover { color: var(--text); }
-      &:hover > svg:not(.tm-status-glyph) { color: inherit; }
-    }
-    &:is(button, a, label):active { background-image: linear-gradient(var(--press), var(--press)); color: var(--text); }
-  }
-}
-
 /* The one that is chosen among others: two steps from its host, and no object of its own. */
-.tm-design-reference-row--selected,
-.tm-design-canvas__versions [aria-current='true'],
 .tm-diffline--annotated.tm-diffline--selected .tm-diffline__num { background-color: var(--sel); }
 
 /* A small mark: a state, a name, a picture's place, a line that is no code. */
 .status-pill,
 .tm-avatar,
-.tm-design-reference-row__preview,
 .tm-diffhunk,
 .tm-diffline--hunk,
 .tm-diffline--hunk code,

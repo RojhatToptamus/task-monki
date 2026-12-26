@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
@@ -113,6 +113,13 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   const access = catalog && props.withAccess ? accessOf(catalog, settings) : undefined;
   const { write } = place;
 
+  // As it shows it takes the focus, but not from a dialog or from words written elsewhere: a page can show only once it is read.
+  const takesFocus = useRef(props.autoFocus);
+  useLayoutEffect(() => {
+    if (takesFocus.current && !document.activeElement?.matches('input, textarea, [contenteditable="true"], [aria-modal="true"] *')) area.current?.focus({ preventScroll: true });
+    takesFocus.current = false;
+  }, []);
+
   useImperativeHandle(ref, () => ({
     focus: ({ atEnd } = {}) => {
       area.current?.focus({ preventScroll: true });
@@ -196,7 +203,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
             area.current?.focus({ preventScroll: true });
           }} />
       </>}>
-      <TextField ref={area} lines={props.starts ? 3 : 1} starts={props.autoFocus} value={text} label={props.label} placeholder={props.placeholder} spellCheck maxLength={CHAT_MESSAGE_MAX_LENGTH}
+      <TextField ref={area} lines={props.starts ? 3 : 1} value={text} label={props.label} placeholder={props.placeholder} spellCheck maxLength={CHAT_MESSAGE_MAX_LENGTH}
         {...(word && !emptyMenu ? { role: 'combobox', 'aria-expanded': true, 'aria-controls': menuId, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': option } : {})}
         describedBy={problem ? errorId : undefined}
         onFocus={() => host.writing?.warm?.()}

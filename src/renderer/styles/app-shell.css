@@ -98,32 +98,3 @@
 .tm-detail:has(> .tm-side-sheet--floating[data-expanded]:not([data-expand-motion])) > :is(.tm-detail__chrome, .tm-detail__body) { visibility: hidden; }
 
 .tm-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-
-/* An open row's one line: what leads it (the ways), its state, and its steps at the right, wrapping
-   only where the column is too narrow for them. */
-.tm-settings__open-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  min-height: var(--h-control);
-}
-
-.tm-settings__line {
-  flex: 1 1 160px;
-  min-width: 0;
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-}
-
-/* An identifier the line names (a token's scopes) in the app's mono, in the line's own ink. */
-.tm-settings__line code {
-  color: inherit;
-  font-size: var(--t-meta);
-}
-
-.tm-settings__line--blocked {
-  color: var(--blocked-ink);
-}

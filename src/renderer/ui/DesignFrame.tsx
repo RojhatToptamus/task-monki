@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { designFrameLink } from '../model/runnerDesigns';
+import { FramePage } from '../parts/Frame';
 
 /**
  * How the browser frames a runner's Design: a fresh entry to its preview origin for the
@@ -16,10 +17,12 @@ export interface DesignFrameSource {
  * permissions). Each revision gets a new frame through a new entry, so nothing the last one
  * stored reaches it. The page takes a message only from this frame's window and its origin.
  */
-export function DesignFrame({ revision, title, source, onFailed }: {
+export function DesignFrame({ revision, title, source, held, onFailed }: {
   revision: string;
   title: string;
   source: DesignFrameSource;
+  /** Something of the page lies over it. */
+  held?: boolean;
   onFailed(): void;
 }) {
   const [entry, setEntry] = useState<{ revision: string; origin: string; url: string }>();
@@ -52,16 +55,5 @@ export function DesignFrame({ revision, title, source, onFailed }: {
     return () => window.removeEventListener('message', listen);
   }, [onLink, shown]);
 
-  return shown ? (
-    <iframe
-      key={shown.revision}
-      ref={frameRef}
-      className="tm-design-canvas__frame"
-      title={title}
-      src={shown.url}
-      sandbox="allow-scripts allow-same-origin allow-forms"
-      allow=""
-      referrerPolicy="no-referrer"
-    />
-  ) : <div className="tm-design-canvas__frame" aria-busy="true" />;
+  return <FramePage ref={frameRef} title={title} address={shown?.url} held={Boolean(held)} />;
 }

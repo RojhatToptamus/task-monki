@@ -52,8 +52,14 @@ import { DesignFilesDrawer } from './DesignFilesDrawer';
 import { NewDesign, type CreateDesignInput, type RunnerDesignPlaces } from './designs/NewDesign';
 import { ChatSkeleton } from './ChatSkeleton';
 import { Skeleton } from '../parts/Skeleton';
+import { Columns } from '../parts/Columns';
+import { Empty } from '../parts/Empty';
+import { Frame } from '../parts/Frame';
+import { Line } from '../parts/Line';
+import { Notice } from '../parts/Notice';
+import { Page } from '../parts/Page';
+import { Pane } from '../parts/Pane';
 import type { ListFrame } from './chat/listFrame';
-import { PanelResizeHandle } from '../parts/resizeHandle';
 import { Segmented } from '../parts/Segmented';
 import {
   focusedPanelWidth,
@@ -332,267 +338,207 @@ export function DesignsWorkspace({
     return () => observer.disconnect();
   }, []);
 
-  useLayoutEffect(() => {
-    const workspace = workspaceRef.current;
-    if (!workspace) return;
-    workspace.style.setProperty('--design-conversation-width', `${renderedConversationWidth}px`);
-    workspace.style.setProperty('--design-files-width', `${filesWidth}px`);
-  }, [renderedConversationWidth, filesWidth]);
-
   // Only where the page may create: This computer's form, or a runner's.
   const showCreate = Boolean(onCreateDesign || runnerDesigns) &&
     (creating || (!loading && !error && !hasDesigns && !project));
   // The page stands as its skeleton while it is read, and says so.
   const reading = !showCreate && !error && loading && !project;
 
+  const bare = (said: ReactNode, notice?: ReactNode) => <Page ref={workspaceRef} notice={notice}>{bar({ name: '' })}{said}</Page>;
+  if (showCreate) {
+    const done = () => onCreating(false);
+    // A composer shown for an empty list stays while it sends: a Design listed meanwhile, such as
+    // the place the hub reserves for it, does not take its place (DESIGN.md §6.3).
+    const hold = () => onCreating(true);
+    const sent = async (create: () => Promise<void>) => {
+      hold();
+      await create();
+      done();
+    };
+    return (
+      <Page ref={workspaceRef} fills>
+        <NewDesign
+          head={(busy) => bar({ name: 'New Design', end: hasDesigns ? (
+            <IconButton icon="close" label="Close new Design" disabled={busy} onPress={done} />
+          ) : null })}
+          {...(onCreateDesign ? { local: {
+            repositories, ...(onInspectRepository ? { onInspectRepository } : {}), agentProfiles, models, runtimes, agentsReading,
+            ...(defaultAgentSettings ? { defaultAgentSettings } : {}),
+            ...(onDiscoverAgentRuntimeModels ? { onDiscoverAgentRuntimeModels } : {}),
+            onStageAttachmentBatch, onDiscardAttachmentDraft, ...(onReadClipboardImage ? { onReadClipboardImage } : {}),
+            onCreate: (input, shows) => sent(() => onCreateDesign(input, shows))
+          } } : {})}
+          {...(runnerDesigns ? { runners: { ...runnerDesigns, onCreate: (input, shows) => sent(() => runnerDesigns.onCreate(input, shows)) } } : {})}
+        />
+      </Page>
+    );
+  }
+  if (stranded) return bare(null, <Notice action={stranded.action ? <Button onPress={stranded.action.onClick}>{stranded.action.label}</Button> : null}>Its runner was removed, so this Design cannot continue.</Notice>);
+  if (error) return bare(null, <Notice action={onRetryLoad ? <Button onPress={onRetryLoad}>Try again</Button> : null}>{error}</Notice>);
+  if (reading) {
+    return (
+      <Page ref={workspaceRef} fills busy>
+        {bar({ name: '', end: activeDesignId ? <DesignLayouts layout={renderedLayout} available={contentLayout.availableModes} filesOpen={filesOpen} /> : null })}
+        <Skeleton>{activeDesignId ? <DesignContentSkeleton layout={renderedLayout} width={renderedConversationWidth} /> : null}</Skeleton>
+      </Page>
+    );
+  }
+  if (!project) return bare(<Empty>Choose a Design from the list, or make a new one.</Empty>);
   return (
-    <main ref={workspaceRef} className="tm-detail tm-designs" aria-label="Designs workspace">
-      <section className="tm-designs-main" aria-busy={reading || undefined}>
-        {showCreate ? (() => {
-          const done = () => onCreating(false);
-          // A composer shown for an empty list stays while it sends: a Design listed meanwhile, such as
-          // the place the hub reserves for it, does not take its place (DESIGN.md §6.3).
-          const hold = () => onCreating(true);
-          const sent = async (create: () => Promise<void>) => {
-            hold();
-            await create();
-            done();
-          };
-          return (
-            <NewDesign
-              starts={creating}
-              head={(busy) => <>
-                {bar({ name: 'New Design', end: hasDesigns ? (
-                  <IconButton icon="close" label="Close new Design" disabled={busy} onPress={done} />
-                ) : null })}
-              </>}
-              {...(onCreateDesign ? { local: {
-                repositories, ...(onInspectRepository ? { onInspectRepository } : {}), agentProfiles, models, runtimes, agentsReading,
-                ...(defaultAgentSettings ? { defaultAgentSettings } : {}),
-                ...(onDiscoverAgentRuntimeModels ? { onDiscoverAgentRuntimeModels } : {}),
-                onStageAttachmentBatch, onDiscardAttachmentDraft, ...(onReadClipboardImage ? { onReadClipboardImage } : {}),
-                onCreate: (input, shows) => sent(() => onCreateDesign(input, shows))
-              } } : {})}
-              {...(runnerDesigns ? { runners: { ...runnerDesigns, onCreate: (input, shows) => sent(() => runnerDesigns.onCreate(input, shows)) } } : {})}
+    <Page ref={workspaceRef} fills>
+      {bar({
+        name: project.design.title, ...(isWorkRepository(project.repository) ? { repository: project.repository.name } : {}),
+        more: [
+          ...(onOpenDesignLocation ? [{ id: 'folder', label: 'Open in Finder', disabled: project.currentWorktree?.status !== 'PRESENT', onSelect: () => {
+            if (project.currentWorktree) void onOpenDesignLocation(project.design.id, project.currentWorktree.id).catch(() => undefined);
+          } }] : []),
+          { id: 'duplicate', label: 'Duplicate this version', disabled: !project.actions.canDuplicate, onSelect: () => {
+            const revision = project.revisions.at(-1);
+            if (revision) void onDuplicateDesign(project.design.id, revision.id).catch(() => undefined);
+          } }
+        ],
+        end: <>
+          {headerExtra}
+          <DesignLayouts layout={renderedLayout} available={contentLayout.availableModes} filesOpen={filesOpen}
+            references={project.references.filter((reference) => reference.state === 'ACTIVE').length}
+            onLayout={(next) => {
+              setLayout(next);
+              persistDesignLayout(next);
+            }}
+            onFiles={() => setFilesOpen((open) => !open)} />
+        </>
+      })}
+      <Columns kind="panes">
+        <Columns kind={renderedLayout === 'split' ? {
+          label: 'Resize Design conversation', width: renderedConversationWidth, min: 320, max: maxConversationWidth, usual: 380,
+          onWidth: (width) => {
+            setConversationWidth(width);
+            persistFocusedPanelWidth('design-conversation', width);
+          }
+        } : 'panes'}>
+          {renderedLayout !== 'canvas' ? (
+            <DesignChat
+              key={project.design.id}
+              project={project}
+              place={place}
+              model={projectModel}
+              refineUnavailableReason={refineUnavailableReason}
+              held={agentsReading}
+              onSubmit={(id, message, referenceIds, attachmentDraftId) =>
+                onSubmitRefinement(
+                  project.design.id,
+                  id,
+                  message,
+                  referenceIds,
+                  attachmentDraftId
+                )
+              }
+              onStageAttachmentBatch={onStageAttachmentBatch}
+              onDiscardAttachmentDraft={(draftId) =>
+                onDiscardAttachmentDraft({ draftId })
+              }
+              onReadClipboardImage={onReadClipboardImage}
+              onReadAttachment={onReadAttachment}
+              onPreviewOpenChange={setAttachmentPreviewOpen}
+              onReadDraftAttachment={(attachmentId) =>
+                onReadDesignDraftAttachment(project.design.id, attachmentId)
+              }
+              onStop={(turnId) => onStopTurn(project.design.id, turnId)}
+              onLoadEarlier={() => onLoadEarlier(project.design.id)}
+              onRespond={onRespondToInteraction}
+              onRestore={(revisionId) =>
+                onRestoreRevision(project.design.id, revisionId)
+              }
+              onDuplicate={(revisionId) =>
+                onDuplicateDesign(project.design.id, revisionId)
+              }
+              onOpenReferences={() => setFilesOpen(true)}
+              {...(onReadTurnDiff ? { onReadTurnDiff: (runId) => onReadTurnDiff(project.design.id, runId) } : {})}
+              {...(onSeen ? { onSeen: () => onSeen(project.design.id) } : {})}
             />
-          );
-        })() : stranded ? (
-          <WorkspaceState
-            title="Runner removed"
-            detail="This Design cannot continue"
-            bar={bar}
-            action={stranded.action}
+          ) : null}
+          {renderedLayout !== 'chat' ? (
+            <DesignCanvas
+              key={`canvas:${project.design.id}`}
+              project={project}
+              setup={isWorkRepository(project.repository) && project.task.workflowPhase !== 'ARCHIVED' && onUpdateProject ? (
+                <DesignRepositorySetup project={project} previewSetup={previewSetup} onUpdate={onUpdateProject} agent={previewAgent} proposals={previewProposals}
+                  {...(onOpenDesignLocation ? { onOpenLocation: () => project.currentWorktree ? onOpenDesignLocation(project.design.id, project.currentWorktree.id) : Promise.resolve() } : {})}
+                  onModalOpenChange={setPreviewSetupModalOpen} />
+              ) : undefined}
+              conversationVisible={renderedLayout === 'split'}
+              setupRequired={Boolean(project.repositorySetup?.blocker) || (project.revisions.length === 0 && project.turns.some((turn) => !turn.runId && !turn.outcome))}
+              desktopAvailable={desktopCanvasAvailable}
+              {...(frame ? { frame } : {})}
+              occluded={canvasOccluded || previewSetupModalOpen || attachmentPreviewOpen}
+              onShowCanvas={onShowCanvas}
+              onHideCanvas={onHideCanvas}
+              onPictureCanvas={onPictureCanvas}
+              onCoverCanvas={onCoverCanvas}
+              onRefresh={onRefreshCanvas}
+              onRestart={onRestartCanvas}
+              onRetryUpdate={retryEntry ? () => place.desk.once(`${place.key}:again`, retryEntry.turn.id, () => retryEntry.userMessage, (id, message) => onSubmitRefinement(
+                project.design.id,
+                id,
+                message,
+                retryEntry.turn.referenceIds.filter((referenceId) =>
+                  project.references.some((reference) =>
+                    reference.id === referenceId && reference.state === 'ACTIVE'
+                  )
+                )
+              )) : undefined}
+              onSelectRevision={(revisionId) =>
+                onSelectRevision(project.design.id, revisionId)
+              }
+              onRestore={(revisionId) =>
+                onRestoreRevision(project.design.id, revisionId)
+              }
+              onOpen={onOpenCanvas}
+            />
+          ) : null}
+        </Columns>
+        {filesOpen ? (
+          <DesignFilesDrawer
+            project={project}
+            models={models}
+            selectedReferenceIds={selectedReferenceIds}
+            onSelectionChange={setSelectedReferenceIds}
+            onClose={() => setFilesOpen(false)}
+            onPreviewOpenChange={setAttachmentPreviewOpen}
+            onStageAttachmentBatch={onStageAttachmentBatch}
+            onDiscardAttachmentDraft={onDiscardAttachmentDraft}
+            onReadClipboardImage={onReadClipboardImage}
+            onAddReferences={async (draftId) => {
+              const referenceIds = await onAddReferences(project.design.id, draftId);
+              setSelectedReferenceIds((current) => [
+                ...current,
+                ...referenceIds.filter((referenceId) => !current.includes(referenceId))
+              ]);
+            }}
+            onRemoveReference={(referenceId) =>
+              onRemoveReference(project.design.id, referenceId)
+            }
+            onImportReferenceAsset={(referenceId) =>
+              onImportReferenceAsset(project.design.id, referenceId)
+            }
           />
-        ) : error ? (
-          <WorkspaceState
-            title="Could not load this Design"
-            detail={error}
-            bar={bar}
-            action={onRetryLoad ? { label: 'Try again', onClick: onRetryLoad } : undefined}
-          />
-        ) : reading ? (
-          <>
-            {bar({ name: '', end: activeDesignId ? <DesignLayouts layout={renderedLayout} available={contentLayout.availableModes} filesOpen={filesOpen} /> : null })}
-            <Skeleton>{activeDesignId ? <DesignContentSkeleton layout={renderedLayout} /> : null}</Skeleton>
-          </>
-        ) : !project ? (
-          <WorkspaceState
-            title="Select a Design"
-            detail="Choose a Design from the list or create a blank Design."
-            bar={bar}
-          />
-        ) : (
-          <>
-            {bar({
-              name: project.design.title, ...(isWorkRepository(project.repository) ? { repository: project.repository.name } : {}),
-              more: [
-                ...(onOpenDesignLocation ? [{ id: 'folder', label: 'Open in Finder', disabled: project.currentWorktree?.status !== 'PRESENT', onSelect: () => {
-                  if (project.currentWorktree) void onOpenDesignLocation(project.design.id, project.currentWorktree.id).catch(() => undefined);
-                } }] : []),
-                { id: 'duplicate', label: 'Duplicate this version', disabled: !project.actions.canDuplicate, onSelect: () => {
-                  const revision = project.revisions.at(-1);
-                  if (revision) void onDuplicateDesign(project.design.id, revision.id).catch(() => undefined);
-                } }
-              ],
-              end: <>
-                {headerExtra}
-                <DesignLayouts layout={renderedLayout} available={contentLayout.availableModes} filesOpen={filesOpen}
-                  references={project.references.filter((reference) => reference.state === 'ACTIVE').length}
-                  onLayout={(next) => {
-                    setLayout(next);
-                    persistDesignLayout(next);
-                  }}
-                  onFiles={() => setFilesOpen((open) => !open)} />
-              </>
-            })}
-            <div className="tm-designs-content">
-            <div
-              className={`tm-designs-split tm-designs-split--${renderedLayout}`}
-            >
-              {renderedLayout !== 'canvas' ? (
-                <div
-                  className="tm-designs-split__conversation"
-                  id="design-conversation-panel"
-                >
-                  <DesignChat
-                    key={project.design.id}
-                    project={project}
-                    place={place}
-                    model={projectModel}
-                    refineUnavailableReason={refineUnavailableReason}
-                    held={agentsReading}
-                    onSubmit={(id, message, referenceIds, attachmentDraftId) =>
-                      onSubmitRefinement(
-                        project.design.id,
-                        id,
-                        message,
-                        referenceIds,
-                        attachmentDraftId
-                      )
-                    }
-                    onStageAttachmentBatch={onStageAttachmentBatch}
-                    onDiscardAttachmentDraft={(draftId) =>
-                      onDiscardAttachmentDraft({ draftId })
-                    }
-                    onReadClipboardImage={onReadClipboardImage}
-                    onReadAttachment={onReadAttachment}
-                    onPreviewOpenChange={setAttachmentPreviewOpen}
-                    onReadDraftAttachment={(attachmentId) =>
-                      onReadDesignDraftAttachment(project.design.id, attachmentId)
-                    }
-                    onStop={(turnId) => onStopTurn(project.design.id, turnId)}
-                    onLoadEarlier={() => onLoadEarlier(project.design.id)}
-                    onRespond={onRespondToInteraction}
-                    onRestore={(revisionId) =>
-                      onRestoreRevision(project.design.id, revisionId)
-                    }
-                    onDuplicate={(revisionId) =>
-                      onDuplicateDesign(project.design.id, revisionId)
-                    }
-                    onOpenReferences={() => setFilesOpen(true)}
-                    {...(onReadTurnDiff ? { onReadTurnDiff: (runId) => onReadTurnDiff(project.design.id, runId) } : {})}
-                    {...(onSeen ? { onSeen: () => onSeen(project.design.id) } : {})}
-                  />
-                </div>
-              ) : null}
-              {renderedLayout === 'split' ? (
-                <PanelResizeHandle
-                  label="Resize Design conversation"
-                  value={renderedConversationWidth}
-                  min={320}
-                  max={maxConversationWidth}
-                  defaultValue={380}
-                  controls="design-conversation-panel design-canvas-panel"
-                  onChange={(width) => {
-                    setConversationWidth(width);
-                    persistFocusedPanelWidth('design-conversation', width);
-                  }}
-                />
-              ) : null}
-              {renderedLayout !== 'chat' ? (
-                <div
-                  className="tm-designs-split__canvas"
-                  id="design-canvas-panel"
-                >
-                  <DesignCanvas
-                    key={project.design.id}
-                    project={project}
-                    setup={isWorkRepository(project.repository) && project.task.workflowPhase !== 'ARCHIVED' && onUpdateProject ? (
-                      <DesignRepositorySetup project={project} previewSetup={previewSetup} onUpdate={onUpdateProject} agent={previewAgent} proposals={previewProposals}
-                        {...(onOpenDesignLocation ? { onOpenLocation: () => project.currentWorktree ? onOpenDesignLocation(project.design.id, project.currentWorktree.id) : Promise.resolve() } : {})}
-                        onModalOpenChange={setPreviewSetupModalOpen} />
-                    ) : undefined}
-                    conversationVisible={renderedLayout === 'split'}
-                    setupRequired={Boolean(project.repositorySetup?.blocker) || (project.revisions.length === 0 && project.turns.some((turn) => !turn.runId && !turn.outcome))}
-                    desktopAvailable={desktopCanvasAvailable}
-                    {...(frame ? { frame } : {})}
-                    occluded={canvasOccluded || previewSetupModalOpen || attachmentPreviewOpen}
-                    onShowCanvas={onShowCanvas}
-                    onHideCanvas={onHideCanvas}
-                    onPictureCanvas={onPictureCanvas}
-                    onCoverCanvas={onCoverCanvas}
-                    onRefresh={onRefreshCanvas}
-                    onRestart={onRestartCanvas}
-                    onRetryUpdate={retryEntry ? () => place.desk.once(`${place.key}:again`, retryEntry.turn.id, () => retryEntry.userMessage, (id, message) => onSubmitRefinement(
-                      project.design.id,
-                      id,
-                      message,
-                      retryEntry.turn.referenceIds.filter((referenceId) =>
-                        project.references.some((reference) =>
-                          reference.id === referenceId && reference.state === 'ACTIVE'
-                        )
-                      )
-                    )) : undefined}
-                    onSelectRevision={(revisionId) =>
-                      onSelectRevision(project.design.id, revisionId)
-                    }
-                    onRestore={(revisionId) =>
-                      onRestoreRevision(project.design.id, revisionId)
-                    }
-                    onOpen={onOpenCanvas}
-                  />
-                </div>
-              ) : null}
-            </div>
-            {filesOpen ? (
-              <DesignFilesDrawer
-                project={project}
-                models={models}
-                selectedReferenceIds={selectedReferenceIds}
-                onSelectionChange={setSelectedReferenceIds}
-                onClose={() => setFilesOpen(false)}
-                onPreviewOpenChange={setAttachmentPreviewOpen}
-                onStageAttachmentBatch={onStageAttachmentBatch}
-                onDiscardAttachmentDraft={onDiscardAttachmentDraft}
-                onReadClipboardImage={onReadClipboardImage}
-                onAddReferences={async (draftId) => {
-                  const referenceIds = await onAddReferences(project.design.id, draftId);
-                  setSelectedReferenceIds((current) => [
-                    ...current,
-                    ...referenceIds.filter((referenceId) => !current.includes(referenceId))
-                  ]);
-                }}
-                onRemoveReference={(referenceId) =>
-                  onRemoveReference(project.design.id, referenceId)
-                }
-                onImportReferenceAsset={(referenceId) =>
-                  onImportReferenceAsset(project.design.id, referenceId)
-                }
-              />
-            ) : null}
-            </div>
-          </>
-        )}
-      </section>
-
-    </main>
+        ) : null}
+      </Columns>
+    </Page>
   );
 }
 
 /** A Design's panes while it is read, in its own split: its conversation and composer, and its canvas's frame. */
-function DesignContentSkeleton({ layout }: { layout: DesignWorkspaceLayoutMode }) {
+function DesignContentSkeleton({ layout, width }: { layout: DesignWorkspaceLayoutMode; width: number }) {
   return (
-    <div className="tm-designs-content" aria-hidden="true">
-      <div className={`tm-designs-split tm-designs-split--${layout}`}>
-        {layout !== 'canvas' ? (
-          <div className="tm-designs-split__conversation">
-            <section className="tm-design-chat"><ChatSkeleton placeholder="Describe the next change" /></section>
-          </div>
-        ) : null}
-        {layout === 'split' ? <span /> : null}
+    <Columns kind="panes">
+      <Columns kind={layout === 'split' ? { label: 'Resize Design conversation', width, min: width, max: width, usual: width, onWidth: () => undefined } : 'panes'}>
+        {layout !== 'canvas' ? <Pane label="Design conversation" fills><ChatSkeleton placeholder="Describe the next change" /></Pane> : null}
         {layout !== 'chat' ? (
-          <div className="tm-designs-split__canvas">
-            <section className="tm-design-canvas">
-              <div className="tm-design-canvas__toolbar">
-                <span />
-                <div className="tm-design-canvas__tools" inert><DesignCanvasViewTools device="desktop" onDevice={() => undefined} /></div>
-              </div>
-              <div className="tm-design-canvas__stage"><div className="tm-design-canvas__viewport" /></div>
-            </section>
-          </div>
+          <Pane label="Design canvas" fills views={<></>} steps={<DesignCanvasViewTools device="desktop" />}><Frame label="Preview" device="desktop" /></Pane>
         ) : null}
-      </div>
-    </div>
+      </Columns>
+    </Columns>
   );
 }
 
@@ -606,21 +552,10 @@ function DesignLayouts({ layout, available, filesOpen, references, onLayout, onF
   onFiles?(): void;
 }) {
   return (
-    <div className="tm-designs-tools" inert={onLayout ? undefined : true}>
-      <Segmented label="Design layout" value={layout} onChange={(option) => onLayout?.(option)} options={available.map((option) => ({ value: option, ...LAYOUTS[option] }))} />
-      <Button opens={filesOpen} controls="design-files-drawer" onPress={onFiles}>{references ? `References ${references}` : 'References'}</Button>
-    </div>
-  );
-}
-
-function WorkspaceState({ title, detail, action, bar }: { title: string; detail: string; action?: { label: string; onClick(): void }; bar: ListFrame['bar'] }) {
-  return (
-    <div className="tm-designs-state">
-      {bar({ name: '' })}
-      <strong>{title}</strong>
-      <p>{detail}</p>
-      {action ? <Button onPress={action.onClick}>{action.label}</Button> : null}
-    </div>
+    <Line>
+      <Segmented label="Design layout" value={layout} disabled={!onLayout} onChange={(option) => onLayout?.(option)} options={available.map((option) => ({ value: option, ...LAYOUTS[option] }))} />
+      <Button opens={filesOpen} controls="design-files-drawer" disabled={!onFiles} onPress={onFiles}>{references ? `References ${references}` : 'References'}</Button>
+    </Line>
   );
 }
 

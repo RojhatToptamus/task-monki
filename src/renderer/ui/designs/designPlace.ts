@@ -57,6 +57,7 @@ class DesignDraftKeeper {
     const work = this.tail.catch(() => undefined).then(async () => {
       const { body, referenceIds, files, host } = this;
       const now = signature(body, referenceIds, files);
+      if (now === this.saved) this.say(undefined);
       if (now === this.saved || !host) return;
       this.busy = true;
       try {

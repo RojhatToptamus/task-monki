@@ -1402,6 +1402,55 @@ readyPath: /ready
     await expect(scenario.service.getDesignDraft(detail.design.id)).resolves.toBeNull();
   }, 30_000);
 
+  it('keeps the unsent words of a Design while its message is on its way, and takes the next message while it keeps them', async () => {
+    const scenario = await createTaskMonkiScenario({ name: 'task-monki-design-draft-order', previewEnabled: true, designMode: true });
+    const detail = await scenario.service.createDesign({
+      brief: 'Create a compact reporting page.', creationToken: 'design-draft-order-create', runtimeId: 'codex'
+    });
+    const designId = detail.design.id;
+    const held = deferred<void>();
+    const takeTurn = scenario.store.createInlineDesignTurn.bind(scenario.store);
+    const taking = vi.spyOn(scenario.store, 'createInlineDesignTurn').mockImplementationOnce(async (input) => {
+      await held.promise;
+      return takeTurn(input);
+    });
+
+    const sent = scenario.service.submitDesignTurn({ designId, clientMessageId: 'design-draft-order-1', message: 'Use larger headings.', referenceIds: [] });
+    await vi.waitFor(() => expect(taking).toHaveBeenCalled());
+    const kept = scenario.service.saveDesignDraft({ designId, expectedRevision: 0, body: 'Then the footer.', referenceIds: [] });
+    held.resolve();
+    await sent;
+    await expect(kept).resolves.toMatchObject({ body: 'Then the footer.', recordRevision: 1 });
+
+    const next = scenario.service.saveDesignDraft({ designId, expectedRevision: 1, body: 'Then the footer, too.', referenceIds: [] });
+    const second = scenario.service.submitDesignTurn({ designId, clientMessageId: 'design-draft-order-2', message: 'Then the footer, too.', referenceIds: [] });
+    await expect(Promise.all([next, second])).resolves.toHaveLength(2);
+  }, 30_000);
+
+  it('goes on keeping the unsent words of a Design after a reference that they name is removed', async () => {
+    const scenario = await createTaskMonkiScenario({ name: 'task-monki-design-draft-reference', previewEnabled: true, designMode: true });
+    let detail = await scenario.service.createDesign({
+      brief: 'Create a small editorial page.', creationToken: 'design-draft-reference-create', runtimeId: 'codex'
+    });
+    const designId = detail.design.id;
+    const files = await scenario.service.stageTaskAttachmentBatch({ attachments: [{
+      clientToken: 'design-draft-reference-client', displayName: 'brand.css', declaredMediaType: 'text/css',
+      bytes: new TextEncoder().encode(':root { --brand-accent: #765447; }').buffer
+    }] });
+    detail = await scenario.service.addDesignReferences({ designId, attachmentDraftId: files.id });
+    const referenceIds = [detail.references[0]!.id];
+    const kept = await scenario.service.saveDesignDraft({ designId, expectedRevision: 0, body: 'Use its accent', referenceIds });
+    expect(kept.referenceIds).toEqual(referenceIds);
+
+    await scenario.service.removeDesignReference({ designId, referenceId: referenceIds[0]! });
+
+    // The page still names it until it reads the Design again.
+    await expect(scenario.service.saveDesignDraft({ designId, expectedRevision: kept.recordRevision, body: 'Use its accent color', referenceIds }))
+      .resolves.toMatchObject({ body: 'Use its accent color', referenceIds: [] });
+    await expect(scenario.service.saveDesignDraft({ designId, expectedRevision: kept.recordRevision + 1, body: 'x', referenceIds: ['another'] }))
+      .rejects.toThrow('does not belong to this Design');
+  }, 30_000);
+
   it('restores and copies exact Ready states while sharing only the managed repository', async () => {
     const scenario = await createTaskMonkiScenario({
       name: 'task-monki-design-ready-actions',

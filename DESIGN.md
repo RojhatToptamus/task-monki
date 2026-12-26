@@ -2384,8 +2384,9 @@ own step at the end of the bar is **Make it a task** or **Open task**.
 **The chat of a Design is the same chat.** The canvas stands beside it, and the bar has
 the layouts and the references. A turn that made a version ends in "Version 3" with its
 menu at the right end of the turn's last row; one that made none says why there. The versions
-stand above the canvas, each with its time and file in its tooltip, and what the canvas waits
-for stands after them. While something of the page lies over the canvas, its last picture
+stand above the canvas as one choice, each with its time and file in its tooltip, and what the
+canvas waits for stands after them. While an earlier one is chosen, **Restore as new** stands at the
+end of that line. A canvas without a page says why where the page would begin. While something of the page lies over the canvas, its last picture
 stands in its place, so nothing changes behind a menu.
 
 **A new chat is one field** in the middle of the sheet, with the repository and the

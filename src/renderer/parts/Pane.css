@@ -60,7 +60,12 @@
 /* The head of a panel: as high as the page's tabs beside it, so the lines under the two meet. */
 .tm-panelhead { display: flex; flex: none; align-items: center; gap: 12px; height: var(--h-bar); padding: 0 16px; border-bottom: 1px solid var(--hair); }
 .tm-panelhead > h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
+/* A choice that is longer than its place scrolls, and nothing beside it moves. */
+.tm-panelhead__views { display: flex; flex: 0 1 auto; align-items: center; gap: 12px; min-width: 0; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+.tm-panelhead__views > * { flex: none; }
 .tm-panelhead__actions { --p-hang: 1; display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; }
+/* Signs stand near each other. A step in words and a choice stand apart from what follows. */
+.tm-panelhead__actions > :is([data-look], [role='radiogroup']):not(:last-child) { margin-inline-end: 6px; }
 
 /* The sheet clips its overflow, so the handle lies along its inside edge; the sheet's own seam is the line. */
 .tm-side-sheet__resize { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; margin: 0; z-index: var(--layer-handle); }

@@ -393,6 +393,9 @@ export interface GitHostTarget {
 
 /** The label of a task's agent warm-up ahead of the person's next message: background work, like an observation. */
 const TASK_WARM = 'Agent warm-up';
+/** The labels of what keeps a Design's unsent words: the page does it by itself, so it waits for a person's step, and their next step waits for it. */
+const DRAFT_SAVE = 'Design draft save';
+const DRAFT_DELETE = 'Design draft deletion';
 
 export class TaskManagerService {
   private readonly previewOpenHost?: PreviewUrlHost;
@@ -2580,15 +2583,15 @@ export class TaskManagerService {
   }
 
   saveDesignDraft(input: SaveDesignDraftRequest): Promise<DesignDraftRecord> {
-    return this.withTaskAction(input.designId, 'Design draft save', async () => {
-      const task = await this.requireDesignTask(input.designId, 'Design draft save');
+    return this.withQueuedTaskAction(input.designId, DRAFT_SAVE, async () => {
+      const task = await this.requireDesignTask(input.designId, DRAFT_SAVE);
       const save = async () => {
-        await this.validateDesignDraftSelection(input.designId, input.referenceIds);
+        const referenceIds = await this.designDraftSelection(input.designId, input.referenceIds);
         if (input.attachmentDraftId) {
           await this.validateDesignAttachmentDraft(task, input.attachmentDraftId);
         }
         const previous = await this.requireDesignDrafts().get(input.designId);
-        const saved = await this.requireDesignDrafts().save(input);
+        const saved = await this.requireDesignDrafts().save({ ...input, referenceIds });
         if (
           previous?.attachmentDraftId &&
           previous.attachmentDraftId !== saved.attachmentDraftId
@@ -2606,8 +2609,8 @@ export class TaskManagerService {
   }
 
   deleteDesignDraft(input: DeleteDesignDraftRequest): Promise<void> {
-    return this.withTaskAction(input.designId, 'Design draft deletion', async () => {
-      await this.requireDesignTask(input.designId, 'Design draft deletion');
+    return this.withQueuedTaskAction(input.designId, DRAFT_DELETE, async () => {
+      await this.requireDesignTask(input.designId, DRAFT_DELETE);
       const draft = await this.requireDesignDrafts().get(input.designId);
       await this.requireDesignDrafts().delete(input);
       if (draft?.attachmentDraftId) {
@@ -2786,18 +2789,6 @@ export class TaskManagerService {
     return this.withTaskAction(input.designId, 'Reference removal', async () => {
       await this.requireDesignTask(input.designId, 'Reference removal');
       await this.store.removeDesignReference(input);
-      const draft = await this.requireDesignDrafts().get(input.designId);
-      if (draft?.referenceIds.includes(input.referenceId)) {
-        await this.requireDesignDrafts().save({
-          designId: input.designId,
-          expectedRevision: draft.recordRevision,
-          body: draft.body,
-          referenceIds: draft.referenceIds.filter(
-            (referenceId) => referenceId !== input.referenceId
-          ),
-          attachmentDraftId: draft.attachmentDraftId
-        });
-      }
       this.emitDesignUpdate(input.designId, {
         reason: 'reference-removed',
         referenceId: input.referenceId
@@ -6391,10 +6382,14 @@ export class TaskManagerService {
     }
   }
 
-  private async validateDesignDraftSelection(
+  /**
+   * The references that a draft can still name. One that was removed since it was chosen is left out:
+   * the draft belongs to the page that writes it, so nothing else changes it or its revision.
+   */
+  private async designDraftSelection(
     designId: string,
     referenceIds: readonly string[]
-  ): Promise<void> {
+  ): Promise<string[]> {
     if (
       !Array.isArray(referenceIds) ||
       new Set(referenceIds).size !== referenceIds.length
@@ -6402,14 +6397,11 @@ export class TaskManagerService {
       throw new Error('Design draft reference selection is invalid.');
     }
     const detail = await this.store.getDesignDetail(designId);
-    const activeReferenceIds = new Set(
-      detail.references
-        .filter((reference) => reference.state === 'ACTIVE')
-        .map((reference) => reference.id)
-    );
-    if (referenceIds.some((referenceId) => !activeReferenceIds.has(referenceId))) {
-      throw new Error('A selected Design draft reference is not active.');
+    const states = new Map(detail.references.map((reference) => [reference.id, reference.state]));
+    if (referenceIds.some((referenceId) => !states.has(referenceId))) {
+      throw new Error('A selected Design draft reference does not belong to this Design.');
     }
+    return referenceIds.filter((referenceId) => states.get(referenceId) === 'ACTIVE');
   }
 
   private async validateDesignAttachmentDraft(
@@ -6642,9 +6634,10 @@ export class TaskManagerService {
   ): Promise<T> {
     this.assertAcceptingWork();
     const observation = this.taskActionLocks.get(taskId);
-    if (observation && ['Git observation', 'Preview agent completion', START_LABEL, TASK_WARM].includes(observation.label) && label !== observation.label) {
+    if (observation && ['Git observation', 'Preview agent completion', START_LABEL, TASK_WARM, DRAFT_SAVE, DRAFT_DELETE].includes(observation.label) && label !== observation.label) {
       // Background work must finish before the next user action, which revalidates its inputs
-      // against its result: evidence checks, and the start of a turn whose message the host holds.
+      // against its result: evidence checks, the start of a turn whose message the host holds, and
+      // the unsent words that a page keeps.
       await observation.work.catch(() => undefined);
       this.assertAcceptingWork();
     }

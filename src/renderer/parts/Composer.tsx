@@ -1,27 +1,11 @@
-import type { ChangeEvent, DragEvent, MouseEvent, ReactNode, Ref, RefObject } from 'react';
-import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
+import type { MouseEvent, ReactNode } from 'react';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
-import { Attachment, Attachments } from './Attachment';
+import { Attachment, Attachments, type ComposerFiles } from './Attachment';
 import { FieldError, FieldTie } from './Field';
 import { usePending } from './pending';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { piece, unseen } from './piece';
-
-/** The files of a message that is being written, and how they come and go. */
-export interface ComposerFiles {
-  items: readonly AttachmentComposerItem[];
-  isDragging: boolean;
-  interactionBlocked: boolean;
-  removeBlocked: boolean;
-  inputRef: RefObject<HTMLInputElement | null>;
-  selectFiles(event: ChangeEvent<HTMLInputElement>): void;
-  dragEnter(event: DragEvent<HTMLElement>): void;
-  dragOver(event: DragEvent<HTMLElement>): void;
-  dragLeave(event: DragEvent<HTMLElement>): void;
-  drop(event: DragEvent<HTMLElement>): void;
-  remove(clientId: string): unknown;
-}
 
 /**
  * Where a person writes to an agent: the files, the words in a `TextField`, and one row of tools with its button at the end. On

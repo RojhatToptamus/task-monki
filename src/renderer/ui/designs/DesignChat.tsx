@@ -9,6 +9,7 @@ import { isTurnUnderWay } from '../../../shared/chat';
 import { designChatRecords, designTurnMark, type DesignProjectDetail, type DesignTurnMark } from '../../model/designs';
 import { Menu } from '../../parts/Menu';
 import { Attachments, StoredAttachment } from '../../parts/Attachment';
+import { Pane } from '../../parts/Pane';
 import { Text } from '../../parts/Text';
 import type { ChatHost } from '../chat/chatHost';
 import { ChatView } from '../chat/ChatView';
@@ -117,7 +118,7 @@ export function DesignChat(props: DesignChatProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
   return (
-    <section className="tm-design-chat" aria-label="Design conversation">
+    <Pane label="Design conversation" fills>
       <ChatView detail={records} chatId={designId} host={host} label="Messages" seen turnMark={mark} {...(earlier ? { earlier } : {})} {...(blocker ? { blocker } : {})}
         empty={<EmptyDesign project={project} />}
         field={{
@@ -132,7 +133,7 @@ export function DesignChat(props: DesignChatProps) {
             </Attachments>
           ) } : {})
         }} />
-    </section>
+    </Pane>
   );
 }
 

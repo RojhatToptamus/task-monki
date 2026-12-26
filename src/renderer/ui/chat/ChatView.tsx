@@ -455,8 +455,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                   onOwnCommand={ownCommand} />
               ) : props.foot ?? null}
             </ComposerStack>
-            {chat.fresh ? <Note step={writing ? <Link onPress={() => act(host.update({ chatId, fresh: false }))}>Keep them</Link> : null}>The next message starts without the earlier words.</Note> : null}
-          </>}>
+          </>}
+          under={chat.fresh ? <Note step={writing ? <Link onPress={() => act(host.update({ chatId, fresh: false }))}>Keep them</Link> : null}>The next message starts without the earlier words.</Note> : null}>
           {/* It keeps its line while there are earlier messages, so nothing moves as they are read. */}
           {props.earlier ? <Note>{props.earlier.loading ? 'Reading earlier messages' : '\u00a0'}</Note> : null}
           {props.cameFrom && !props.earlier ? <Note step={props.cameFrom.onOpen ? <Link onPress={props.cameFrom.onOpen}>Open</Link> : null}>This chat goes on from an answer in {props.cameFrom.title}</Note> : null}

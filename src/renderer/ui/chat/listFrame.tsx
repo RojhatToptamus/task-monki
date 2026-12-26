@@ -84,6 +84,12 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
   const live = steps.rows?.filter((row) => !row.archived) ?? [];
   const openRow = steps.rows?.find((row) => row.id === open);
 
+  // A new one is a field to write in, also where it shows already.
+  const begin = host.begin && (() => {
+    host.begin!();
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`main ${pieces('chat-field')} textarea`)?.focus({ preventScroll: true }));
+  });
+
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
     const groups = () => chatGroups(live, { order: view.order, now: new Date() });
@@ -94,7 +100,7 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
     };
     const around = event.key === 'Tab' && event.ctrlKey && !event.metaKey && !event.altKey;
     if (keysPressed(event, LIST_KEYS.toggle)) turn();
-    else if (host.begin && keysPressed(event, LIST_KEYS.begin)) host.begin();
+    else if (begin && keysPressed(event, LIST_KEYS.begin)) begin();
     else if (host.find && keysPressed(event, LIST_KEYS.find)) host.find();
     else if (around || keysPressed(event, LIST_KEYS.next) || keysPressed(event, LIST_KEYS.previous)) {
       go(groups().filter((group) => !view.folded.includes(group.label)).flatMap((group) => group.rows), (around ? event.shiftKey : event.code === LIST_KEYS.previous.code) ? -1 : 1);
@@ -137,7 +143,7 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
           <ListBar ref={head} width={view.width} beside={shown && !floats} name={openRow?.title ?? name} said={!open} place={within} {...(mayRename(openRow) ? { onRename: renameTitle } : {})} steps={end}
             tools={<>
               <IconButton ref={toggle} icon="list" label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} shortcut={keysName(LIST_KEYS.toggle)} opens={shown} onPress={turn} />
-              {host.begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={host.begin} /> : null}
+              {begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={begin} /> : null}
               {host.find ? <IconButton icon="search" label="Find" shortcut={keysName(LIST_KEYS.find)} onPress={host.find} /> : null}
             </>}
             field={renamingTitle && openRow ? <NameField name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} /> : null}

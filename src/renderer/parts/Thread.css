@@ -19,6 +19,10 @@
 .p-thread__foot > .p-thread__column > p { padding-inline: 16px; }
 /* One main step at a time: while something above the field asks, it is the card's. */
 .p-thread__foot[data-asks] { --p-send: var(--edge-raised); --p-send-ink: var(--text); }
+/* What is said under the field. Where nothing is said yet the field alone stands in the middle, so what comes under it moves nothing. */
+.p-thread__under { display: grid; gap: 4px; padding-inline: 16px; }
+.p-thread__under:empty { display: none; }
+.p-thread[data-starts] .p-thread__under { position: absolute; top: calc(100% - 8px); right: 0; left: 0; width: min(var(--w-read), 100% - 32px); margin-inline: auto; }
 /* Nothing is said yet. */
 .p-thread[data-starts] { --p-over: 36vh; justify-content: center; padding-bottom: 15.6vh; }
 

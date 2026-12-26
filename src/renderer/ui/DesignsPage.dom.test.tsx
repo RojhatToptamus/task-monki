@@ -87,6 +87,16 @@ it('pins, renames, archives with Undo, and shows New Design where the open one w
   await waitFor(() => expect(open).toHaveBeenLastCalledWith('a'));
 });
 
+it('puts the caret into the field for a new Design with each press on New, also where the page shows it already', async () => {
+  show([design('a', 'Kitchen timer')]);
+  const add = screen.getByRole('button', { name: 'New Design' });
+  for (const _press of ['opens it', 'shows it already']) {
+    add.focus();
+    fireEvent.click(add);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'New Design' })));
+  }
+});
+
 it('deletes a Design of its own with its files, and leaves those in a repository', async () => {
   const { ops } = show([design('a', 'Kitchen timer'), design('b', 'Checkout', { repositoryId: 'repository-1' })]);
   for (const [name, id, removeWorktree] of [['Kitchen timer', 'a', true], ['Checkout', 'b', false]] as const) {

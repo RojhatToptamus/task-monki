@@ -8,7 +8,7 @@ import { StepSide } from './steps';
  * What was said, from the first words to the newest, in one column that scrolls, and at its foot what waits, what is asked and
  * the field. Out of sight of its end it offers the way back. One that `starts` has nothing said yet: its foot stands in the middle.
  */
-export function Thread({ label, scroller, column, atEnd = true, starts, asks, over, foot, inert, onToEnd, onKeyDown, children }: {
+export function Thread({ label, scroller, column, atEnd = true, starts, asks, over, foot, under, inert, onToEnd, onKeyDown, children }: {
   label?: string;
   /** The box that scrolls, and the column in it. */
   scroller?: Ref<HTMLDivElement>;
@@ -20,6 +20,8 @@ export function Thread({ label, scroller, column, atEnd = true, starts, asks, ov
   /** Over its top, such as the search in it. */
   over?: ReactNode;
   foot?: ReactNode;
+  /** What is said under the field, on the edge of its words. The field stands at one place with it and without. */
+  under?: ReactNode;
   /** It only stands in for one that is still read. */
   inert?: boolean;
   onToEnd?(): void;
@@ -37,7 +39,7 @@ export function Thread({ label, scroller, column, atEnd = true, starts, asks, ov
           {onToEnd ? <Float at="end" shown={!atEnd} label="End of the chat"><IconButton icon="down" label="Go to the end" onPress={onToEnd} /></Float> : null}
         </div>
       )}
-      <div className="p-thread__foot" data-asks={asks || undefined}><StepSide.Provider value="end"><div className="p-thread__column">{foot}</div></StepSide.Provider></div>
+      <div className="p-thread__foot" data-asks={asks || undefined}><StepSide.Provider value="end"><div className="p-thread__column">{foot}<div className="p-thread__under">{under}</div></div></StepSide.Provider></div>
     </div>
   );
 }
