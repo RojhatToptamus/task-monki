@@ -96,7 +96,8 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
       <Tooltip label={verb} shortcut={SUBMIT_SHORTCUT} side="top">
         <button
           type="button"
-          className="primary-button"
+          // The open sheet has the same step at its foot, and one of the two leads.
+          className={props.sheetOpen ? 'outline-button' : 'primary-button'}
           disabled={Boolean(request.disabledReason) && !request.state?.busy}
           aria-busy={request.state?.busy || undefined}
           aria-describedby={request.disabledReason ? reasonId : undefined}
