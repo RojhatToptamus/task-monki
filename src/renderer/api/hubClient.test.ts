@@ -57,8 +57,8 @@ describe('the app\'s hub connection', () => {
     first.deliver(event(6));
     first.deliver({ type: 'resync', taskId });
     first.deliver({ type: 'directory' });
-    // An event of the person's own conversation, with the runner it is on.
-    const own = { type: 'discourse.summary.updated', conversationId: '27a4b756-bfc2-4d46-9e8d-8bd48b67cd70', at: '2026-11-06T12:00:00.000Z' };
+    // An event of the person's own connection, with the runner it is on.
+    const own = { type: 'connection.updated', connectionId: '27a4b756-bfc2-4d46-9e8d-8bd48b67cd70', at: '2026-11-06T12:00:00.000Z' };
     first.deliver({ type: 'personEvent', hostId: 'linux-runner', event: own });
     // A turn's words as they stream, which move no cursor.
     const words = { taskId, runId: '4c1d7e2a-9b3f-4a6e-8d5c-2f7b9e1a3c6d', itemId: 'msg_1', text: 'Rounding down.' };

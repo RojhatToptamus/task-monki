@@ -25,7 +25,7 @@ The runner creates and owns:
 - one private temporary root;
 - one local bare Git remote;
 - one source repository with a known initial commit and local upstream;
-- ephemeral settings, task, agent-runtime, and discourse stores plus a
+- ephemeral settings, task, and agent-runtime stores plus a
   worktree root;
 - one deterministic ACP child and its protocol journal; and
 - in UI mode only, one loopback API listener, one short-lived token lease, and
@@ -148,7 +148,7 @@ npm run test:agent-workflow -- --stress
 ```
 
 The defaults exercise 24 accumulated completed tasks, two concurrent
-1,500-chunk output streams (the supported concurrency limit), a repository
+1,500-chunk output streams, a repository
 with 120 commits, an 8 MiB working-tree diff, four native Preview start/stop
 cycles on macOS, exact provider disappearance and replacement, and a
 30-second mixed complete/cancel soak. Sizing is explicit:

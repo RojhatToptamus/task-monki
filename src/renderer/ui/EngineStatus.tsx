@@ -1,5 +1,5 @@
 import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { CircleX } from 'lucide-react';
+import { Icon } from './Icon';
 import type { LocalEngine } from '../api/platform/platform';
 import type { HostStatus } from '../../shared/host/desktopHost';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
@@ -91,7 +91,7 @@ export function StoppedNotice({ title, step, details }: { title: string; step: R
   return (
     <>
       <div role="alert" className="tm-error tm-error--page tm-engine-notice">
-        <CircleX size={16} aria-hidden="true" />
+        <Icon name="failed" />
         <span>{title}</span>
         <span className="tm-engine-notice__actions">
           {/* The page block's disclosure, in the notice's ink. */}
@@ -114,15 +114,16 @@ function EngineStepButton({ step, steps, place }: { step: EngineStep; steps: Eng
   const [restarting, setRestarting] = useState(false);
   const restartShown = usePending(restarting);
   const quiet = place === 'notice' ? 'ghost-button button--sm' : undefined;
-  if (step === 'restart') {
+  if (step === 'restart' || step === 'fresh') {
     const { engine } = steps;
+    const [label, busyLabel] = step === 'fresh' ? ['Start fresh', 'Starting…'] : ['Restart', 'Restarting…'];
     if (!engine) return null;
     return (
-      <BusyButton className={quiet ?? 'primary-button'} state={{ busy: restarting, pending: restartShown }} label="Restart" busyLabel="Restarting…"
+      <BusyButton className={quiet ?? 'primary-button'} state={{ busy: restarting, pending: restartShown }} label={label!} busyLabel={busyLabel!}
         onClick={() => {
           if (restarting) return;
           setRestarting(true);
-          void engine.restart().catch(() => setRestarting(false));
+          void (step === 'fresh' ? engine.startFresh() : engine.restart()).catch(() => setRestarting(false));
         }} />
     );
   }

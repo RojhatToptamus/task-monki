@@ -1,8 +1,8 @@
 # Attachment Lifecycle
 
-Date: 2026-08-29
+Date: 2026-12-25
 
-Attachments are immutable inputs for tasks, Design turns, and Discourse messages.
+Attachments are immutable inputs for chats and Design turns.
 They are neither provider artifacts nor repository files. They never live in a Git worktree.
 
 This document describes current implemented behavior.
@@ -11,20 +11,20 @@ Each provider adapter owns its wire format.
 
 ## Supported input
 
-Task Monki accepts:
+Task Monki accepts any file, as one of three kinds:
 
-- PNG, JPEG, and still WebP images;
-- UTF-8 text, Markdown, JSON, CSV, SQL, YAML, TOML, and XML; and
-- allowlisted source-code and plaintext configuration extensions.
+- `image`: PNG, JPEG, and still WebP;
+- `text`: UTF-8 text without control bytes, up to 2 MiB, with a known extension or
+  name of text, data, configuration, or source code. SVG is text;
+- `file`: every other file, such as a PDF, an archive, or a long log.
 
-The filename allowlist rejects `.env` variants and common credential, private
-key, package-registry credential, and service-account filenames even when their
-contents are text. SVG is accepted only as UTF-8 text, not as an image input.
+Task Monki never looks into a `file`: it shows no preview and extracts nothing. The
+agent gets the path of the read-only copy and reads what it needs with its own
+tools.
 
-PDFs, Office documents, video, audio, archives, databases, and arbitrary
-binaries are unsupported. Runtime-native generic file parts do not make an
-unsupported format safe to parse; those formats still require a separately
-secured extraction or rendering pipeline.
+It refuses `.env` variants and common credential, private key,
+package-registry credential, and service-account filenames, whatever their
+contents.
 
 The renderer performs inexpensive filename and size checks. Before submission,
 Chromium's native image decoder bounds dimensions and re-encodes images so
@@ -37,8 +37,8 @@ native-decoder-normalized image bytes before core admission.
 
 Limits are:
 
-- 10 files and 20 MiB per delivered selection, including the initial task files, or per Design reference collection;
-- 10 MiB per image and 2 MiB per text file;
+- 10 files and 20 MiB per message, or per Design reference collection;
+- 10 MiB per image and 2 MiB per text file, above which text is a `file`;
 - 16 megapixels per selected image and 12 megapixels per native clipboard image;
 - 32 staging batches and 100 MiB of staged bytes;
 - 1 GiB of managed attachment storage; and
@@ -91,13 +91,13 @@ adopts it.
 ## Design messages and drafts
 
 The same attachment composer is available for every Design message. This
-includes later refinements, queued messages, and reopened conversations.
+includes later refinements, waiting messages, and reopened conversations.
 
 An unsent Design draft stores its text, selected existing reference ids, and
 one attachment staging id. File bytes remain in the existing staging store.
 The draft file does not copy attachment metadata or file bytes.
 
-Task Monki retains staging owned by a saved Agent, Design, or Discourse draft during startup.
+Task Monki retains staging owned by a chat's or a Design's saved draft during startup.
 It verifies the retained manifest and each file. It removes all other staging.
 One staging id cannot belong to two Design drafts.
 
@@ -116,27 +116,30 @@ Each send uses one stable message id and the same staging id for an unchanged
 retry. A confirmed retry returns the stored turn. A failed publication keeps
 the private staging data and does not publish partial message state.
 
-## Agent and Discourse messages
+## Chat messages
 
-The Agent composer stores unsent text and a staging id on the task.
-Saving an initial prompt adopts new files with the prompt in one transaction.
-Preparation and execution require an explicit save of pending prompt changes.
-The first run makes the initial prompt read-only. File saves validate ownership and
-limits locally; execution validates the selected model’s input capabilities.
+A chat stores its unsent words, what they point at and the id of its staged files
+(`Chat.draft`, `Chat.draftReferences`, `Chat.draftAttachmentId`). Sending checks the number and size of the files first. Then
+one transaction adopts them to the task, stores the message, and empties the draft. A
+failed publication retains the staged files.
 
-Queued instructions and follow-ups store their selected attachment ids.
-A queue edit retains existing files unless the user removes them from that message.
-New files and the instruction publish together. Failed publication retains staged files.
-After publication, the instruction owns its files even if runtime admission fails.
-An explicit retry reuses that instruction only when no runtime turn was admitted.
-Live steering does not support files. A message with files uses the queue instead.
+In the page, the files are an `AttachmentSelection` that belongs to the unsent message, not
+to the view. A message that leaves takes its selection along. Files that the person adds
+meanwhile are in a new one, which the host keeps once it has the message before.
 
-Discourse drafts use the same staging store and shared composer controls.
-Accepting a message transfers its managed-file ownership and publishes its descriptors in one transaction.
-Discourse responses receive files from the latest user message in their bounded transcript.
-Older message files remain available for preview but are not automatically sent again.
-Deleting a conversation or draft releases its files only when no saved draft still
-uses them. Database references are removed together; byte cleanup runs after commit.
+A message carries its own files and no others. The first message of a task carries the
+files that the task was created with. A waiting message keeps its files until the
+person removes or changes it, and a message that was not sent keeps them for **Send
+again**.
+
+A message with files never joins a running turn; it opens one. Its turn checks the
+model's input capabilities as it starts. A model that does not take a file leaves the
+message not sent, with the reason.
+
+Where a chat's next message starts a new session with another agent or another account,
+that session also gets the files of the chat's earlier messages, the newest
+first, up to 10 files in all. Pictures are left out, because the new model may not
+read them.
 
 ## Storage
 
@@ -187,7 +190,8 @@ The attachment store validates the complete draft or task selection against
 SQLite size, digest, ownership, order, and storage-key metadata before exposing
 verified paths or bytes.
 
-Fork alternatives receive independent task-owned copies. This intentionally
+A task branched from an answer receives independent task-owned copies of the files that
+the answer's turn carried. This intentionally
 avoids shared-reference accounting and garbage collection at the small bounded
 attachment sizes. Archiving retains attachments. Deleting a task publishes the
 record deletion first, then removes only that task's directory; startup removes
@@ -195,8 +199,9 @@ an orphan left by interrupted cleanup. Deletion is not secure erasure.
 
 ## Run, reload, review, and debugging
 
-Normal task runs use the initial files and the files selected for the current instruction.
-Queued files do not enter an earlier run. Each Design turn uses only its stored reference selection.
+A chat's turn uses the files of the message that opened it. Files of a waiting message
+do not enter an earlier run. A review uses the files that the task was created with.
+Each Design turn uses only its stored reference selection.
 The first Design turn selects the references adopted during creation.
 
 A task records its initial selection when it is created.
@@ -206,7 +211,7 @@ A restricted Codex session binds its first exact file grant before its first
 provider prompt. At that point, the local session has no provider history.
 After materialization, the access identity is immutable. A changed grant uses
 the existing replacement or fork path. An unchanged grant reuses the session.
-This rule does not apply to turn-local OpenCode or ACP content.
+This rule does not apply to turn-local ACP content.
 
 Core reopens files with no-follow semantics immediately before provider
 delivery. It verifies managed-root containment, regular-file and non-symlink
@@ -218,16 +223,17 @@ described above. No run cache or second physical representation exists.
 
 Delivery is selected by the owning runtime:
 
-- Codex uses `localImage` for images and exact managed paths for text.
+- Codex uses `localImage` for images and exact managed paths for the others.
   Runtime discovery rejects App Servers that cannot apply the required
   permission profile.
-- OpenCode uses bounded native file parts with verified `data:` URLs. It uses
-  `text/plain` for admitted text and the admitted media type for images.
-- Grok ACP and Claude Agent ACP use an embedded text resource. They send admitted images as
-  native ACP image blocks when the connected agent advertises image input.
+- Every ACP agent gets an embedded text resource. Admitted images go as
+  native ACP image blocks when the connected agent advertises image input. A
+  `file` goes as a block of the app's words that names its path. When the agent
+  asks to read or search files that the person gave to its task, and nothing
+  else, Task Monki allows it once without a question (`readsTaskFile`).
 
-The selected model and runtime must have effective image support. Codex and
-OpenCode report this per model. ACP v1 reports it for the agent, so catalog
+The selected model and runtime must have effective image support. Codex
+reports this per model. ACP v1 reports it for the agent, so catalog
 models use that negotiated fact.
 
 Before submission, the run stores the exact ordered path-free selection.
@@ -247,7 +253,8 @@ Codex restricted profiles grant exact selected files, not their parent
 directory. Codex full access keeps its normal meaning. The user's network and
 external-tool choices also keep their normal meaning.
 
-OpenCode and ACP receive verified bytes through their native prompt protocols.
+ACP agents receive verified bytes through their native prompt protocol, and the
+path of a `file`.
 Their processes run as the current OS user and use provider network access.
 Task Monki does not describe their native tool policies as OS sandboxes.
 
@@ -279,7 +286,7 @@ Managed copies make tasks independent of their selected source files. Use the
 complete backup service. A copy of only the SQLite file or attachment directory
 is not a valid backup. A verified backup takes one SQLite snapshot and includes
 every live managed attachment that snapshot references. It also preserves
-saved Agent, Design, and Discourse drafts and their retained staged files. Other
+saved drafts of chats and Designs and their retained staged files. Other
 staging is disposable and is removed on restart. Task attachments last for the
 task lifetime.
 

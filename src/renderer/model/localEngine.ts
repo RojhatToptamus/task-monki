@@ -19,12 +19,15 @@ export function engineWait(status: EngineWaiting): { line: string; mixed: string
 }
 
 /** The one step that helps: a restart, unless what stops it is the data a restart reads again. */
-export type EngineStep = 'restart' | 'update' | 'reveal';
+export type EngineStep = 'restart' | 'fresh' | 'update' | 'reveal';
 
 const STOPPED: Record<EngineStopped['reason'], { title: string; fact?: string; step: EngineStep }> = {
   STARTUP: { title: 'Task Monki could not start on this computer', step: 'restart' },
   CRASHED: { title: 'Task Monki keeps stopping on this computer', step: 'restart' },
   PROFILE_LOCKED: { title: 'Another Task Monki is using this computer\'s data', fact: 'It is open in another window or process.', step: 'restart' },
+  PROFILE_OLDER_VERSION: {
+    title: 'An older version of Task Monki saved this computer\'s data', fact: 'This version cannot read it. It stays in a folder of its own when you start fresh.', step: 'fresh'
+  },
   // Only the version that saved it reads it; nothing in this one can repair data it cannot read (PERSISTENCE_ARCHITECTURE.md).
   PROFILE_OTHER_VERSION: { title: 'Another version of Task Monki saved this computer\'s data', step: 'update' },
   PROFILE_CORRUPT: { title: 'Task Monki could not read this computer\'s data', step: 'reveal' }

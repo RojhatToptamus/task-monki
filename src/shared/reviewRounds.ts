@@ -59,18 +59,24 @@ export interface ReviewRequestRecord {
   note?: string;
 }
 
-/** A message that reached the agent, or is on its way; a failed or held one did not. */
-const SENT_MESSAGE_STATUSES: readonly string[] = ['SENDING', 'SUBMITTED', 'UNCERTAIN'];
+/** Whether the message with the request reached its agent, or goes to it by itself; one that is held or was not sent did not. */
+export function reviewRequestSent(message: ReviewRequestMessage): boolean {
+  return Boolean(message.reviewRequest) && message.state !== 'NOT_SENT' && !message.held && !message.setAside;
+}
 
-export function reviewRequestSent(message: { reviewRequest?: ReviewRequestRecord; status: string }): boolean {
-  return Boolean(message.reviewRequest) && SENT_MESSAGE_STATUSES.includes(message.status);
+/** What a chat's message says of a request it carries. */
+interface ReviewRequestMessage {
+  reviewRequest?: ReviewRequestRecord;
+  state: string;
+  held?: unknown;
+  setAside?: unknown;
 }
 
 /**
  * The person's latest request after a review, among the task's messages: the
  * round whose answers take the person's decisions and the next review reads.
  */
-export function latestReviewRequest<T extends { reviewRequest?: ReviewRequestRecord; status: string; order: number }>(
+export function latestReviewRequest<T extends ReviewRequestMessage & { order: number }>(
   messages: readonly T[],
   reviewRunId: string
 ): T | undefined {

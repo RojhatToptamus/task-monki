@@ -33,7 +33,6 @@ Task Monki reads Git and GitHub itself. What an agent reports about its own work
 There is more when you need it:
 
 - **Preview** starts the app from a task's worktree, with its services and databases. You approve the commands first. See the [Preview guide](docs/PREVIEW_GUIDE.md).
-- **Discourse** is a conversation outside your tasks. Choose the agent that answers, or **No agent** to keep a note. You can ask another agent to review an answer.
 - **Design** builds an interface from a brief, on a canvas. It needs macOS and downloads its own browser.
 
 ## Install

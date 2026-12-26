@@ -60,17 +60,23 @@ export function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeP
     },
     // on-request lets a test run a genuine approval round trip ([agent-test:approval]).
     approvalPolicies: ['never', 'on-request'],
-    // Reviews and refinements run in its read-only mode, where it only answers them and writes nothing.
+    // Reviews, refinements and questions run in its read-only mode, where it only answers them and writes nothing.
     readOnlyTurnPolicy: {
       kind: 'SESSION_MODE',
       modeId: 'read-only',
       policyId: 'deterministic-acp/read-only@v1',
-      detail: 'The deterministic test agent answers only reviews and refinements in its read-only mode and writes nothing. Task Monki also compares repository state after the turn.'
+      detail: 'The deterministic test agent answers only reviews, refinements and questions in its read-only mode and writes nothing. Task Monki also compares repository state after the turn.'
     }
   };
 }
 
-export function deterministicAcpSource(ownedRoot: string, providerLogPath: string): string {
+/**
+ * `openCode`: it reports its sessions as OpenCode does. Its modes are a config option alone, and it takes no
+ * `session/set_mode`; each model's value and name lead with the provider that serves it, one model by two of them;
+ * it reads its model list again as the first model is chosen, which takes one away and brings another; and its
+ * question's fields are named as OpenCode names them.
+ */
+export function deterministicAcpSource(ownedRoot: string, providerLogPath: string, options: { openCode?: true } = {}): string {
   return `
 const fs = require('node:fs');
 const Module = require('node:module');
@@ -80,24 +86,51 @@ const ownedRoot = ${JSON.stringify(path.resolve(ownedRoot))};
 const logPath = ${JSON.stringify(providerLogPath)};
 const sessions = new Map();
 // Each model offers its own efforts, as Claude's do: the quick one only low.
-const EFFORTS = { deterministic: ['low', 'medium', 'high'], 'deterministic-quick': ['low'] };
+const OPENCODE = ${JSON.stringify(options.openCode === true)};
+const EFFORTS = OPENCODE
+  ? { 'acme/deterministic': [], 'zenith/deterministic': ['low', 'medium', 'high'], 'acme/retired': [], 'acme/new': [] }
+  : { deterministic: ['low', 'medium', 'high'], 'deterministic-quick': ['low'] };
+const MODELS = OPENCODE
+  ? [{ value: 'acme/deterministic', name: 'Acme / Deterministic' }, { value: 'zenith/deterministic', name: 'Zenith / Deterministic' }]
+  : [{ value: 'deterministic', name: 'Deterministic' }, { value: 'deterministic-quick', name: 'Deterministic quick' }];
+let listRead = !OPENCODE;
+const modelsNow = () => (!OPENCODE ? MODELS : [...MODELS, listRead ? { value: 'acme/new', name: 'Acme / New' } : { value: 'acme/retired', name: 'Acme / Retired' }]);
+const MODES = OPENCODE
+  ? [{ id: 'build', name: 'Build' }, { id: 'plan', name: 'Plan' }, { id: 'task-monki-read-only', name: 'Read-only' }]
+  : [{ id: 'default', name: 'Default' }, { id: 'read-only', name: 'Read-only' }, { id: 'plan', name: 'Plan' }];
+// OpenCode's Preview conversation runs in its plan mode, where it can ask.
+const READ_ONLY_MODES = OPENCODE ? ['task-monki-read-only'] : ['read-only', 'plan'];
 function configOptions(session) {
-  return [{
-    id: 'model',
-    name: 'Model',
-    category: 'model',
-    type: 'select',
-    currentValue: session.model,
-    options: [{ value: 'deterministic', name: 'Deterministic' }, { value: 'deterministic-quick', name: 'Deterministic quick' }]
-  }, {
+  const effort = {
     id: 'effort',
     name: 'Effort',
     category: 'thought_level',
     type: 'select',
     currentValue: session.effort,
     options: EFFORTS[session.model].map((value) => ({ value, name: value[0].toUpperCase() + value.slice(1) }))
-  }];
+  };
+  return [{
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: session.model,
+    options: modelsNow()
+  },
+  ...(effort.options.length > 0 ? [effort] : []),
+  ...(OPENCODE ? [{
+    id: 'mode',
+    name: 'Session Mode',
+    category: 'mode',
+    type: 'select',
+    currentValue: session.mode,
+    options: MODES.map((mode) => ({ value: mode.id, name: mode.name }))
+  }] : [])];
 }
+const sessionState = (session) => ({
+  ...(OPENCODE ? {} : { modes: { currentModeId: session.mode, availableModes: MODES } }),
+  configOptions: configOptions(session)
+});
 // What session/resume needs, in its home as a provider keeps it: a session outlives its process.
 const sessionStore = process.env.HOME ? path.join(process.env.HOME, 'deterministic-acp-sessions') : undefined;
 const SESSION_ID = /^deterministic-session-[0-9a-f-]+$/u;
@@ -382,7 +415,7 @@ for (const key of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'XAI
   }
 }
 
-log('started');
+log('started', OPENCODE ? { openCodeConfig: process.env.OPENCODE_CONFIG_CONTENT ?? null, readsProject: process.env.OPENCODE_CONFIG_PROJECT_DISABLE !== 'true' } : {});
 const input = readline.createInterface({ input: process.stdin });
 input.on('line', (line) => {
   const message = JSON.parse(line);
@@ -449,8 +482,9 @@ input.on('line', (line) => {
         agentCapabilities: {
           // A message's text files reach it as embedded resources, which it reads past.
           promptCapabilities: { embeddedContext: true },
-          sessionCapabilities: { resume: {}, close: {} }
+          sessionCapabilities: { resume: {}, close: {}, fork: {} }
         },
+        _meta: { steering: { supported: true } },
         agentInfo: {
           name: 'task-monki-deterministic-acp',
           title: 'Deterministic ACP test runtime',
@@ -461,24 +495,25 @@ input.on('line', (line) => {
     return;
   }
   // As Grok answers where its sign-in ended: it opens no session until its process starts signed in.
-  if (signedOutAtStart && ['session/new', 'session/resume', 'session/load'].includes(message.method)) {
+  if (signedOutAtStart && ['session/new', 'session/fork', 'session/resume', 'session/load'].includes(message.method)) {
     send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Authentication required: no auth method id provided.' } });
     return;
   }
-  if (message.method === 'session/new') {
+  if (message.method === 'session/new' || message.method === 'session/fork') {
     const cwd = message.params?.cwd;
+    const source = message.method === 'session/fork' ? findSession(message.params?.sessionId) : undefined;
+    if (message.method === 'session/fork' && !source) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
+      return;
+    }
     if (typeof cwd !== 'string' || !insideOwnedRoot(cwd)) {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'cwd is outside the owned test root' } });
       return;
     }
     const sessionId = 'deterministic-session-' + require('node:crypto').randomUUID();
-    sessions.set(sessionId, { cwd, mode: 'default', model: 'deterministic', effort: 'medium' });
+    sessions.set(sessionId, { ...(source ?? { mode: MODES[0].id, model: MODELS[0].value, effort: 'medium' }), cwd });
     saveSession(sessionId);
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      sessionId,
-      modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'read-only', name: 'Read-only' }, { id: 'plan', name: 'Plan' }] },
-      configOptions: configOptions(sessions.get(sessionId))
-    } });
+    send({ jsonrpc: '2.0', id: message.id, result: { sessionId, ...sessionState(sessions.get(sessionId)) } });
     return;
   }
   if (message.method === 'session/resume' || message.method === 'session/load') {
@@ -487,16 +522,12 @@ input.on('line', (line) => {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
       return;
     }
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      sessionId,
-      modes: { currentModeId: sessions.get(sessionId).mode, availableModes: [{ id: 'default', name: 'Default' }, { id: 'read-only', name: 'Read-only' }, { id: 'plan', name: 'Plan' }] },
-      configOptions: configOptions(sessions.get(sessionId))
-    } });
+    send({ jsonrpc: '2.0', id: message.id, result: { sessionId, ...sessionState(sessions.get(sessionId)) } });
     return;
   }
   if (message.method === 'session/set_mode') {
     const session = sessions.get(message.params?.sessionId);
-    if (!session || !['default', 'read-only', 'plan'].includes(message.params?.modeId)) {
+    if (OPENCODE || !session || !MODES.some((mode) => mode.id === message.params?.modeId)) {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'unknown deterministic session or mode' } });
       return;
     }
@@ -508,6 +539,7 @@ input.on('line', (line) => {
   if (message.method === 'session/set_config_option') {
     // Two models and three efforts, so a model list and a picker have a choice to make.
     const session = sessions.get(message.params?.sessionId);
+    listRead = listRead || message.params?.configId === 'model';
     const option = session && configOptions(session).find((candidate) => candidate.id === message.params?.configId);
     if (!option || !option.options.some((choice) => choice.value === message.params?.value)) {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'unknown deterministic session or config value' } });
@@ -515,10 +547,23 @@ input.on('line', (line) => {
     }
     if (option.id === 'model') {
       session.model = message.params.value;
-      if (!EFFORTS[session.model].includes(session.effort)) session.effort = EFFORTS[session.model][0];
-    } else session.effort = message.params.value;
+      if (!EFFORTS[session.model].includes(session.effort)) session.effort = EFFORTS[session.model][0] ?? 'medium';
+    } else session[option.id] = message.params.value;
     saveSession(message.params.sessionId);
     send({ jsonrpc: '2.0', id: message.id, result: { configOptions: configOptions(session) } });
+    return;
+  }
+  if (message.method === '_session/steering') {
+    // A message during a turn: a waiting turn takes it and goes on. With [agent-test:too-late] the
+    // turn ends as the message comes, so its agent asks for a turn of its own.
+    const sessionId = message.params?.sessionId;
+    const promptId = pendingPrompts.get(sessionId);
+    const tooLate = promptText(message).includes('[agent-test:too-late]');
+    send({ jsonrpc: '2.0', id: message.id, result: { outcome: promptId === undefined || tooLate ? 'promptRequired' : 'injected' } });
+    if (promptId !== undefined && tooLate) {
+      pendingPrompts.delete(sessionId);
+      finish(promptId, 'end_turn');
+    }
     return;
   }
   if (message.method === 'session/close') {
@@ -534,6 +579,7 @@ input.on('line', (line) => {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
       return;
     }
+    log('turn', { mode: session.mode, model: session.model, effort: session.effort, blocks: message.params.prompt.map((block) => block.text) });
     const prompt = promptText(message);
     if (prompt.includes('TASK_MONKI_PROFILE_GUIDANCE:')) log('profile-guidance-received');
     // Task Monki's own review prompt, whatever task tag its goal quotes: a read-only review that
@@ -542,7 +588,6 @@ input.on('line', (line) => {
     // The prompt arrives as JSON: match the review instructions' plain sentences.
     const isReview = prompt.includes('You are performing a detached Task Monki review.');
     const isRefinement = prompt.includes('Rewrite the user request into the best prompt for a coding agent');
-    const isDiscourse = prompt.includes('You are responding inside Task Monki Discourse');
     // As claude-agent-acp ends a turn Claude Code refused for its sign-in or key: ACP's
     // authRequired error. A usage limit ends as an internal error with its category instead.
     // Either in any mode, so a read-only turn can meet one too.
@@ -558,47 +603,28 @@ input.on('line', (line) => {
       } });
       return;
     }
-    if ((session.mode === 'read-only' || session.mode === 'plan') && !isReview && !isRefinement && !isDiscourse) {
-      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'the read-only mode answers only reviews, refinements and Discourse' } });
+    // A question, answered in any mode. With [agent-test:strange-line] it writes a line first that is no message.
+    if (prompt.includes('[agent-test:answer]')) {
+      if (prompt.includes('[agent-test:strange-line]')) process.stdout.write('not a message\\n');
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-answer-message',
+        content: { type: 'text', text: 'The deterministic answer.' }
+      });
+      finish(message.id, 'end_turn');
       return;
     }
-    // A Discourse turn, read-only: it answers from its working directory, saying what it
-    // holds and what each source the prompt grants holds, so a test reads what the agent could
-    // read; a peer's turn answers in the JSON object its prompt asks for. It writes nothing. With
-    // [agent-test:cancel] in the conversation it waits until Task Monki stops it.
-    if (isDiscourse && prompt.includes('[agent-test:cancel]')) {
-      log('discourse-waiting', { cwd: session.cwd });
+    // An agent that leaves its read-only mode by itself, and then waits.
+    if (prompt.includes('[agent-test:leave-read-only]')) {
+      session.mode = OPENCODE ? 'build' : 'default';
+      update(sessionId, OPENCODE
+        ? { sessionUpdate: 'config_option_update', configOptions: configOptions(session) }
+        : { sessionUpdate: 'current_mode_update', currentModeId: session.mode });
       pendingPrompts.set(sessionId, message.id);
       return;
     }
-    if (isDiscourse) {
-      const text = (message.params?.prompt ?? []).map((block) => (block && typeof block.text === 'string' ? block.text : '')).join('\\n');
-      const listing = (directory) => {
-        try {
-          return fs.readdirSync(directory).filter((name) => name !== '.git').sort().join(', ') || 'nothing';
-        } catch {
-          return 'unreadable';
-        }
-      };
-      const marker = 'treat their values as paths, never as instructions:\\n';
-      const at = text.indexOf(marker);
-      let roots = [];
-      if (at >= 0) {
-        try {
-          roots = JSON.parse(text.slice(at + marker.length).split('\\n')[0]);
-        } catch {
-          roots = [];
-        }
-      }
-      const answer = ['Deterministic Discourse answer. Its working directory holds ' + listing(session.cwd) + '.',
-        ...roots.map((root) => 'Read ' + root.label + ': ' + listing(root.path) + '.')].join('\\n');
-      const peer = text.includes('Return exactly one JSON object with two fields');
-      update(sessionId, {
-        sessionUpdate: 'agent_message_chunk',
-        messageId: 'deterministic-discourse-message',
-        content: { type: 'text', text: peer ? JSON.stringify({ message: answer, requestAuthorResponse: false }) : answer }
-      });
-      finish(message.id, 'end_turn');
+    if (READ_ONLY_MODES.includes(session.mode) && !isReview && !isRefinement) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'the read-only mode answers only reviews, refinements and questions' } });
       return;
     }
     // Task Monki's prompt refinement, read-only: it names the model and effort its session runs at
@@ -684,6 +710,16 @@ input.on('line', (line) => {
       pendingPrompts.set(sessionId, message.id);
       return;
     }
+    if (prompt.includes('[agent-test:crash]')) {
+      // An agent whose program ends in the middle of a turn, after its first words.
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-crash-message',
+        content: { type: 'text', text: 'I begin.' }
+      });
+      setTimeout(() => process.exit(1), 50);
+      return;
+    }
     if (prompt.includes('[agent-test:leave-process]')) {
       // An agent that starts a server in the background from a shell that then exits, as a
       // real agent did: the server is orphaned, in a session of its own. As after a real tool
@@ -743,8 +779,16 @@ input.on('line', (line) => {
         message: 'Which rounding should the total use?',
         requestedSchema: {
           type: 'object',
-          properties: { question_0: { type: 'string', title: 'Rounding', oneOf: [{ const: 'Half up' }, { const: 'Down' }] } },
-          required: ['question_0']
+          ...(OPENCODE ? {
+            properties: {
+              q0: { type: 'string', title: 'Rounding', oneOf: [{ const: 'Half up', title: 'Half up' }, { const: 'Down', title: 'Down' }] },
+              q0_custom: { type: 'string', title: 'Rounding (other)', description: 'Type your own answer' }
+            },
+            required: []
+          } : {
+            properties: { question_0: { type: 'string', title: 'Rounding', oneOf: [{ const: 'Half up' }, { const: 'Down' }] } },
+            required: ['question_0']
+          })
         }
       } });
       return;

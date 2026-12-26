@@ -3,6 +3,7 @@ import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorktreePreparationCreateInspection } from '../../shared/contracts';
 import { PrepareWorktreeModal } from './AppOverlays';
+import { pick } from '../../testSupport/pick';
 
 const inspection: WorktreePreparationCreateInspection = {
   mode: 'CREATE', taskId: 'task-1', repositoryName: 'Backend',
@@ -26,7 +27,7 @@ describe('Worktree preparation confirmation', () => {
     expect(screen.getByText('Backend').closest('.tm-prepare-worktree__repo')?.querySelector('svg')).not.toBeNull();
     const select = screen.getByRole('combobox', { name: 'Base branch' });
     await waitFor(() => expect(document.activeElement).toBe(select));
-    fireEvent.change(select, { target: { value: 'refs/heads/feature' } });
+    await pick(select, /^feature/u);
     expect(onSelectBase).toHaveBeenCalledWith('refs/heads/feature');
     expect(onConfirm).not.toHaveBeenCalled();
     view.rerender(<PrepareWorktreeModal {...props} selectedBaseRef="refs/heads/feature" />);
@@ -67,7 +68,7 @@ describe('Worktree preparation confirmation', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onConfirm).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();
-    expect((screen.getByRole('combobox') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByRole('combobox') as HTMLButtonElement).disabled).toBe(true);
     view.rerender(<PrepareWorktreeModal {...props} busy={false} error="Selected branch moved. Review the new commit." />);
     expect(screen.getByRole('alert').textContent).toContain('Selected branch moved');
     fireEvent.click(screen.getByRole('button', { name: 'Prepare worktree' }));

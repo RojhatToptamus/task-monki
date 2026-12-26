@@ -8,6 +8,7 @@ import {
   type PreviewRecipeGenerationDraft,
   type TaskDetailSnapshot
 } from '../../shared/contracts';
+import { mainChat } from '../../shared/chat';
 import type { TaskDetailPage } from '../../shared/taskDetailPage';
 import type { HostStatus } from '../../shared/host/desktopHost';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
@@ -38,13 +39,13 @@ const worktree = {
   createdAt: TEST_NOW, updatedAt: TEST_NOW
 };
 const board: BoardSnapshot = { schemaVersion: TASK_STORE_SCHEMA_VERSION, repositories: [repository], boards: [], tasks: [task], interactionRequests: [] } as unknown as BoardSnapshot;
-const none = Object.fromEntries(['taskInstructions', 'iterations', 'gitSnapshots', 'githubRepositories', 'branchPublications', 'pullRequests', 'ciRollups',
+const none = Object.fromEntries(['chatMessages', 'iterations', 'gitSnapshots', 'githubRepositories', 'branchPublications', 'pullRequests', 'ciRollups',
   'reviewRollups', 'mergeSnapshots', 'runs', 'agentServers', 'agentSessions', 'agentItems', 'agentPlanRevisions', 'agentUsageSnapshots',
   'agentSettingsObservations', 'agentSubagentObservations', 'interactionRequests', 'previewGenerations', 'events', 'artifacts', 'attachments', 'textExcerpts']
   .map((key) => [key, []]));
 const page: TaskDetailPage = {
   kind: 'FULL',
-  detail: { ...none, schemaVersion: TASK_STORE_SCHEMA_VERSION, task, repository, worktrees: [worktree] } as unknown as TaskDetailSnapshot,
+  detail: { ...none, chats: [mainChat(task)], chatDrafts: {}, schemaVersion: TASK_STORE_SCHEMA_VERSION, task, repository, worktrees: [worktree] } as unknown as TaskDetailSnapshot,
   paging: { totalRuns: 0, includedRuns: 0, olderBeforeRunId: null, omittedAgentItems: 0, omittedTaskEvents: 0, bytes: 1 }
 };
 
@@ -55,7 +56,6 @@ function localHost(ops: Record<string, unknown> = {}) {
     getAppSettings: async () => ({ ...DEFAULT_TASK_MANAGER_APP_SETTINGS, firstLaunchSetupCompleted: true, selectedRepositoryId: repository.id }),
     getExternalToolStatus: async () => ({ tools: {}, refreshedAt: TEST_NOW }),
     getBoardSnapshot: async () => board,
-    listDiscourseConversations: async () => ({ conversations: [] }),
     listDesigns: async () => [],
     getTaskDetail: vi.fn(async () => page),
     getApplicationPreview: async () => ({ name: 'billing', hasConfigurationFile: true }),
@@ -161,7 +161,7 @@ it('shows a notice the task page raises in the toast region', async () => {
 
 it('offers data it cannot read only its folder, and keeps New task in place saying why it waits', async () => {
   const stopped: HostStatus = { state: 'stopped', reason: 'PROFILE_CORRUPT', message: 'The database disk image is malformed.', details: '' };
-  const engine = { status: () => stopped, onStatus: () => () => undefined, restart: vi.fn(async () => undefined), revealData: vi.fn(async () => undefined) };
+  const engine = { status: () => stopped, onStatus: () => () => undefined, restart: vi.fn(async () => undefined), startFresh: vi.fn(async () => undefined), revealData: vi.fn(async () => undefined) };
   // A host that never started answers nothing.
   const offline = () => vi.fn(async () => { throw new HostRequestError('This computer\'s host is not running.', 'HOST_OFFLINE', true, 503); });
   const getAppSettings = offline();
@@ -215,6 +215,7 @@ it('opens Designs asked for while This computer\'s engine is stopped the one way
     status: () => status,
     onStatus: (listener) => { heard.add(() => listener(status)); return () => heard.clear(); },
     restart: async () => undefined,
+    startFresh: async () => undefined,
     revealData: async () => undefined
   };
   const designs = vi.fn(async () => []);
@@ -255,7 +256,7 @@ it('keeps a task New task created on This computer open on its page, though its 
     updateAppSettings: async (patch: object) => ({ ...settings, ...patch }),
     getBoardSnapshot: async () => ({ ...board, tasks }),
     createTask,
-    getTaskDetail: vi.fn(async () => ({ ...page, detail: { ...page.detail, task: created, worktrees: [] } })),
+    getTaskDetail: vi.fn(async () => ({ ...page, detail: { ...page.detail, task: created, chats: [mainChat(created)], worktrees: [] } })),
     getPreviewRecipeGeneration: async () => ({ taskId: created.id, status: 'EMPTY' })
   });
   renderApp(localTestPlatform(host));
@@ -311,7 +312,7 @@ it('opens New task on Implementation\'s agent while it is off, holding Create wi
   expect(document.getElementById(create.getAttribute('aria-describedby')!)?.textContent).toBe('Codex is off');
 
   fireEvent.click(model);
-  fireEvent.click(screen.getByRole('option', { name: 'Sonnet via Claude' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Sonnet in Claude' }));
   await waitFor(() => expect(create.disabled).toBe(false));
   fireEvent.click(create);
   await waitFor(() => expect(createTask).toHaveBeenCalledOnce());

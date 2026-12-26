@@ -1,22 +1,15 @@
-import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   EMPTY_REVIEW_DRAFT,
   remoteWorkNoun,
-  type AgentExecutionSettings,
-  type AgentInteractionDecision,
-  type AgentRetryStrategy,
   type DecideReviewFindingRequest,
   type DecideReviewRequestItemRequest,
-  type InstructionAttachments,
-  type InteractionRequestRecord,
   type PrepareWorktreeResult,
   type WorktreeBaseOption,
   type PullRequestMergeMethod,
   type PullRequestReply,
   type RemoteProvider,
-  type ReviewRequestRecord,
-  type SideQuestionModelChoice,
   type TaskDetailSnapshot,
   type UpdateAgentNativeSessionRequest,
   type WorkflowPhase,
@@ -28,21 +21,26 @@ import type { TaskReviewDraft } from '../../shared/reviewDraft';
 import type { ConnectionsState } from '../api/connections';
 import { serves, type HostClient } from '../api/hostClient';
 import { HostRequestError, isHostOffline } from '../api/hostTransports';
-import { attachmentBatchCall, readRemoteAttachment, type HubHostClient } from '../api/hubHost';
-import { resolveModelExecutionSettings, selectModel } from '../model/agentExecutionSettings';
+import { type HubHostClient } from '../api/hubHost';
+import { resolveModelExecutionSettings } from '../model/agentExecutionSettings';
 import { deliveryProvider } from '../model/deliveryWords';
 import { pushYourself } from '../model/pushYourself';
 import { useGitHostLinks } from './gitHostLinks';
+import { projectAgentExecutionSupport } from '../../shared/agentExecutionSupport';
 import { selectConfiguredRuntimeForOperation } from '../model/runtimeReadiness';
 import { runsPreview } from '../model/applicationPreviewPanel';
-import { appendToDraft } from '../model/sideQuestions';
 import { runnerAwayWords } from '../model/team';
 import type { taskDetailRecords } from '../model/taskDetailRecords';
 import { FILES_GONE, commandRejection, firstTurnChoice } from '../model/teamDriving';
 import { PrepareWorktreeModal, RecoverWorktreeModal } from './AppOverlays';
 import { failureMessage, failureNotice } from './ErrorDetail';
 import { useNotify } from './NotifyContext';
-import { hubPreviewAgentConversation, previewAgentConversation, type PreviewAgentSource } from './previewAgentBindings';
+import { draftChat, hubChatHost, localChatAgents, localChatHost, useStableChatHost, type KeptWords } from './chat/chatHostBinding';
+import { useWritingDesk } from './chat/writing';
+import type { ChatHost } from './chat/chatHost';
+import { openChatFile } from './chat/openedFile';
+import { useOpenConnections } from './useConnections';
+import { personName } from '../model/formatting';
 import type { TaskDetailProps, TaskDriveActions } from './TaskDetail';
 import { namedConnection, runtimesOnConnection, withConnectionModels } from '../model/connections';
 import { runnerPicker } from '../model/runnerConnections';
@@ -54,7 +52,7 @@ import { useCommitIdentity } from './useCommitIdentity';
 import { useExternalCheckoutObservation } from './useExternalCheckoutObservation';
 import type { HostTask } from './useHostTask';
 import { useTaskDeletion } from './useTaskDeletion';
-import { useTaskDraftStore, type KeptDraft } from './useTaskDraftStore';
+import { useTaskDraftStore, type KeptDrafts } from './useTaskDraftStore';
 
 /** A task, by its host and its id. */
 export interface TaskRef {
@@ -70,7 +68,7 @@ export type TaskPageEffect =
   /** The task changed in a way the lists show: the root reads its board again. */
   | { kind: 'changed' }
   /** Another task to show in place of `from`: an alternative a fork started. */
-  | ({ kind: 'open'; from: TaskRef } & TaskRef)
+  | ({ kind: 'open'; from: TaskRef; tab?: 'agent' } & TaskRef)
   /** The task is gone: deleted from its page, or no longer listed. The root goes back to its lists. */
   | ({ kind: 'closed'; deleted: boolean } & TaskRef)
   /** A dialog over the task opened or closed: the root holds the rest of the window still. */
@@ -92,12 +90,20 @@ function warmEvery(key: string, warm: () => Promise<unknown>): () => void {
     void warm().catch(() => undefined);
   };
 }
-/** Why a runner task's steps wait while its runner is away: said once, on each. */
+/** The value of before, for as long as it says the same. */
+function useSame<T>(value: T): T {
+  const kept = useRef({ value, seen: value });
+  if (kept.current.seen !== value) {
+    const { value: before } = kept.current;
+    kept.current = { value: JSON.stringify(before) === JSON.stringify(value) ? before : value, seen: value };
+  }
+  return kept.current.value;
+}
 
 type Records = ReturnType<typeof taskDetailRecords>;
 
 /** What `useTaskActions` gives the page: its steps and reads for `TaskDetail`, its dialog, and what last failed. */
-export type TaskActions = Partial<TaskDetailProps> & Pick<TaskDetailProps, 'agentDraft' | 'onAgentDraftChange' | 'onFlushAgentDraft' | 'reviewDraft' | 'onReviewDraftChange'>;
+export type TaskActions = Partial<TaskDetailProps> & Pick<TaskDetailProps, 'reviewDraft' | 'onReviewDraftChange'>;
 
 /**
  * A runner's refusal as the person reads it: its outcome by its reason for the operation, the hub's
@@ -120,11 +126,6 @@ function refusedForGood(caught: unknown): boolean {
   return caught instanceof HostRequestError && (caught.code === 'NOT_FOUND' || caught.code === 'NOT_AUTHORIZED');
 }
 
-/** A message's own id as its command id, where the composer gave one. */
-function sentAs(id: string | undefined): [] | [{ commandId: string }] {
-  return id ? [{ commandId: id }] : [];
-}
-
 /**
  * A task's steps on its host, bound to its client: This computer's owner's operations, with
  * their notices, refreshes and dialogs; or a runner's operations through the hub for its driver.
@@ -144,30 +145,30 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const { read, detail, records, team, onEffect } = context;
   const notify = useNotify();
   const workspace = useLocalWorkspace();
-  const { ops, native } = client;
+  const { ops } = client;
   // The task's checkout and the host's own set-up are its owner's, where the page opens the checkout itself.
   const owner = serves(client.facts, 'inspectOpenTarget');
   // A runner task's drafts are the person's own on its host, written once they pause.
   const { remote } = client as Partial<HubHostClient>;
-  const writeAgentDraft = useCallback((id: string, text: string) => remote!.saveTaskAgentDraft({ taskId: id, text }), [remote]);
+  const writeAgentDraft = useCallback((key: string, { text }: KeptWords) => remote!.updateChat({ ...draftChat(key), draft: text }), [remote]);
   const writeReviewDraft = useCallback((id: string, draft: TaskReviewDraft) => remote!.saveTaskReviewDraft({ taskId: id, draft }), [remote]);
   // While the runner is away its drafts wait as written, and nothing is said of them; the
-  // session keeps this task's, for this page alone, until the runner takes them.
+  // session keeps those of this task's chats, for this page alone, until the runner takes them.
   const hubSession = useContext(HubSessionContext)?.session;
   const waiting = hubSession?.drafts.waiting;
   // A runner task's picker offers the person's own source there and says what it bills.
   const runnerConnections = useRunnerConnections(owner ? undefined : hubSession, client.facts.hostId);
-  const keptFor = <T,>(drafts: Map<string, T> | undefined): KeptDraft<T> | undefined => {
+  const keptFor = <T,>(drafts: Map<string, T> | undefined): KeptDrafts<T> | undefined => {
     if (!drafts || !remote) return undefined;
-    const key = `${client.facts.hostId}/${taskId}`;
+    const host = `${client.facts.hostId}/`;
     return {
-      taskId,
-      value: () => drafts.get(key),
-      keep: (value) => drafts.set(key, value),
-      written: (value) => {
-        if (drafts.get(key) === value) drafts.delete(key);
+      all: () => [...drafts].flatMap(([key, value]) => (
+        key === `${host}${taskId}` || key.startsWith(`${host}${taskId}/`) ? [[key.slice(host.length), value] as const] : [])),
+      keep: (key, value) => drafts.set(`${host}${key}`, value),
+      written: (key, value) => {
+        if (drafts.get(`${host}${key}`) === value) drafts.delete(`${host}${key}`);
       },
-      drop: () => drafts.delete(key)
+      drop: (key) => drafts.delete(`${host}${key}`)
     };
   };
   const draftOptions = { delayMs: RUNNER_DRAFT_DELAY_MS, held: client.facts.presence.state !== 'ONLINE', waits: runnerAway, refused: refusedForGood };
@@ -400,13 +401,59 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     />
   ) : commitIdentity.dialog(context.fallbackFocus) ?? deletion.dialog(context.fallbackFocus);
 
+  const localCatalog = workspace?.catalog;
+  const { connections, connectionCatalogs, activeConnections, discoverModels: discover, usualAgent: usual } = workspace ?? {};
+  const localAgents = useMemo<ChatHost['agents']>(() => (owner ? localChatAgents({ catalog: localCatalog, connections, connectionCatalogs, activeConnections, discover, usual }) : undefined),
+    [owner, localCatalog, connections, connectionCatalogs, activeConnections, discover, usual]);
+  // Each read of the task brings them anew: the same ones are the same, so nothing of the chat starts again.
+  const runnerAgents = useSame(read.content?.kind === 'FULL' ? read.content.agents : undefined);
+  const hubAgents = useMemo<ChatHost['agents']>(() => {
+    if (owner || !runnerAgents) return undefined;
+    const picker = runnerPicker(runnerAgents, runnerConnections);
+    return { models: picker.models ?? [], runtimes: picker.runtimes ?? [], ...(picker.connections ? { connections: picker.connections } : {}),
+      ...(picker.connectionCatalogs ? { connectionCatalogs: picker.connectionCatalogs } : {}), ...(picker.activeConnections ? { activeConnections: picker.activeConnections } : {}) };
+  }, [owner, runnerAgents, runnerConnections]);
+  const appDesk = useWritingDesk();
+  const words = owner ? workspace?.agentDrafts : runnerDrafts.agent;
+  // What is written for a runner goes with the session it was written in.
+  const writes = { desk: owner ? appDesk : hubSession?.drafts.desk ?? appDesk, hostId: client.facts.hostId, ...(words ? { words } : {}) };
+  const openConnections = useOpenConnections();
+  const keptMessages = useSame(team?.kept.messages);
+  const awayWords = owner ? undefined : runnerAwayWords({ name: client.facts.name, ...client.facts.presence });
+  const chatHost = !detail ? undefined : owner ? localChatHost({
+    client, taskId, detail, writes, agents: localAgents, refresh, track,
+    warm: warmEvery(`${client.facts.hostId}:${taskId}`, () => ops.warmTask({ taskId })),
+    openChat: (id) => void effects.current({ kind: 'open', from: { hostId: client.facts.hostId, taskId }, hostId: client.facts.hostId, taskId: id, tab: 'agent' }),
+    ...(worktree?.status === 'PRESENT' ? {
+      openFile: (file) => void openChatFile(client, { taskId, worktreeId: worktree.id, folder: worktree.worktreePath }, file)
+        .catch((caught: unknown) => reportActionError(caught, 'The file could not be opened.'))
+    } : {}),
+    ...(openConnections ? { signIn: () => openConnections(detail.chats.find((chat) => chat.id === taskId)?.settings?.runtimeId ?? detail.task.runtimeId) } : {})
+  }) : read.content?.kind === 'FULL' ? hubChatHost({
+    client: client as HubHostClient, taskId, detail, driving: Boolean(team?.driving), writes, agents: hubAgents, refresh: read.refresh,
+    ...(awayWords ? { away: awayWords } : {}),
+    ...(team?.entry.driver && !team.driving ? { answersWith: `Waiting for ${personName(team.entry.driver.displayName)}` } : {}),
+    ...(team ? { mayChange: team.mayChange } : {}),
+    ...(team?.driving ? { kept: { keeps: `Sends when ${client.facts.name} is back`, ...(keptMessages?.length ? { kept: keptMessages } : {}), onDismissKept: team.kept.onDismiss } } : {}),
+    choice: (chosen) => (chosen ? firstTurnChoice(chosen, detail.task.runtimeId) : undefined),
+    warm: warmEvery(`${client.facts.hostId}:${taskId}`, () => (client as HubHostClient).remote.warmTask({ taskId })),
+    command: async (op, step, carriesFiles) => {
+      try {
+        return await step();
+      } catch (caught) {
+        throw refusal(caught, op as OperationName, Boolean(carriesFiles));
+      }
+    }
+  }) : undefined;
+  const chat = useStableChatHost(chatHost);
+
   const error = read.error;
   if (!owner) {
     return runnerActions(client as HubHostClient, taskId, {
       read, team, error, notify, reportActionError, drafts: runnerDrafts, onEffect: (effect) => effects.current(effect),
       ...(runnerConnections ? { connections: runnerConnections } : {}),
       preparation: { modal, pending: preparing, onPrepare: prepareWorktree, onRestore: restoreWorktree },
-      ...(records ? { records } : {}), ...(previewSteps ? { previews: true } : {}), ...(detail ? { detail } : {})
+      ...(records ? { records } : {}), ...(previewSteps ? { previews: true } : {}), ...(chat ? { chat } : {})
     });
   }
 
@@ -426,6 +473,8 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const reviewSelection = selectConfiguredRuntimeForOperation(runtimesOnConnection(enabledRuntimes, sessionConnection, workspace?.connectionCatalogs),
     settings.reviewRuntimeId ?? task?.runtimeId, 'REVIEW');
   const reviewRuntime = reviewSelection.runtime;
+  const taskAgent = settings.reviewRuntimeId ? undefined : enabledRuntimes.find((runtime) => runtime.preflight.runtime.id === task?.runtimeId);
+  const cannotReview = taskAgent && !projectAgentExecutionSupport(taskAgent.preflight.capabilities, 'REVIEW').supported;
   // The review runs on the model chosen in Settings › Review, else on the task's own
   // model when it reviews on the task's runtime.
   const reviewRuntimeId = reviewRuntime?.preflight.runtime.id ?? settings.reviewRuntimeId ?? task?.runtimeId ?? settings.defaultRuntimeId;
@@ -437,59 +486,10 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     reviewRuntimeId,
     settings.reviewModelProvider ?? reviewTaskModel?.modelProvider
   );
-  // Ask starts on its own default from Settings, else the implementation default.
-  const sideQuestionDefault: SideQuestionModelChoice = settings.sideQuestionRuntimeId
-    ? { runtimeId: settings.sideQuestionRuntimeId, model: settings.sideQuestionModel, modelProvider: settings.sideQuestionModelProvider, reasoningEffort: settings.sideQuestionReasoningEffort }
-    : { runtimeId: settings.defaultRuntimeId, model: settings.defaultModel, modelProvider: settings.defaultModelProvider, reasoningEffort: settings.defaultReasoningEffort };
-  const discoverModels = async (runtimeId: string) => { await workspace?.discoverModels(runtimeId); };
-
   const findRun = (runId: string) => {
     const found = runs.find((candidate) => candidate.id === runId);
     if (!found) throw new Error('Run not found.');
     return found;
-  };
-
-  const startRun = async (id: string, instruction?: string, chosen?: AgentExecutionSettings, reviewRequest?: ReviewRequestRecord) => {
-    try {
-      await track(() => ops.startRun({ taskId: id, instruction, mode: 'IMPLEMENTATION', settings: chosen, ...(reviewRequest ? { reviewRequest } : {}) }));
-      await refresh();
-    } catch (caught) {
-      await refresh();
-      // The control that started it says why (DESIGN.md 6.5).
-      throw caught;
-    }
-  };
-
-  const continueRun = async (runId: string, instruction?: string, clientMessageId?: string, files?: InstructionAttachments, reviewRequest?: ReviewRequestRecord) => {
-    const found = findRun(runId);
-    await track(() => ops.continueRun({ taskId: found.taskId, runId, instruction, clientMessageId, ...files, ...(reviewRequest ? { reviewRequest } : {}) }));
-    await refresh();
-  };
-
-  const retryRun = async (runId: string, strategy: AgentRetryStrategy, instruction?: string, clientMessageId?: string, files?: InstructionAttachments) => {
-    try {
-      const found = findRun(runId);
-      const retry = await track(() => ops.retryRun({ taskId: found.taskId, runId, strategy, instruction, clientMessageId, ...files }));
-      const here = { hostId: client.facts.hostId, taskId };
-      if (strategy === 'FORK') {
-        await effects.current({ kind: 'open', from: here, hostId: here.hostId, taskId: retry.taskId });
-        notify('Fork started.', 'success');
-      } else await refresh();
-    } catch (caught) {
-      if (strategy === 'FORK') {
-        try {
-          await refresh();
-        } catch {
-          // Keep the original retry failure as the user-facing error.
-        }
-      }
-      throw caught;
-    }
-  };
-
-  const respondToInteraction = async (interaction: InteractionRequestRecord, decision: AgentInteractionDecision) => {
-    await ops.respondToInteraction({ taskId: interaction.taskId, runId: interaction.runId, interactionRequestId: interaction.id, decision });
-    await refresh();
   };
 
   const transitionTask = async (id: string, toPhase: WorkflowPhase) => {
@@ -515,42 +515,12 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
 
   const readArtifact = (artifactId: string) => ops.readArtifact({ artifactId, taskId });
 
-  const previewSource: PreviewAgentSource = {
-    ops, track, refresh, settings, ...(catalog ? { catalog } : {}), discoverModels, readArtifact,
-    ...(workspace?.connections ? { connections: workspace.connections } : {}),
-    ...(workspace?.connectionCatalogs ? { connectionCatalogs: workspace.connectionCatalogs } : {}),
-    ...(workspace?.activeConnections ? { activeConnections: workspace.activeConnections } : {})
-  };
-
-  const agentDraft = workspace?.agentDrafts;
   const reviewDrafts = workspace?.reviewDrafts;
   const drive: TaskDriveActions = {
-    onWarm: warmEvery(`${client.facts.hostId}:${taskId}`, () => ops.warmTask({ taskId })),
-    onQueueInstruction: async (runId, instruction, id, files) => {
-      await track(() => ops.queueTaskInstruction({ taskId, runId, instruction, id, ...files }));
-      await refresh();
-    },
-    onEditInstruction: async (id, instruction, files) => {
-      await track(() => ops.editTaskInstruction({ taskId, id, instruction, ...files }));
-      await refresh();
-    },
-    onSendInstruction: async (id, runId) => {
-      await track(() => ops.sendTaskInstruction({ taskId, id, runId }));
-      await refresh();
-    },
-    onStart: startRun,
     onCancel: async (runId) => {
       await track(() => ops.cancelRun({ runId }));
       await refresh();
     },
-    onSteer: async (runId, instruction, clientMessageId) => {
-      const found = findRun(runId);
-      await track(() => ops.steerRun({ taskId: found.taskId, runId, instruction, clientMessageId }));
-      await refresh();
-    },
-    onContinue: continueRun,
-    onSendReviewRequest: (runId, instruction, request) => continueRun(runId, instruction, undefined, undefined, request),
-    onRetry: retryRun,
     onReview: async (runId) => {
       const found = runId ? findRun(runId) : undefined;
       if (!task) throw new Error('Run not found.');
@@ -562,7 +532,6 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       await ops.decideReviewFinding(input);
       await refresh();
     },
-    onRespondToInteraction: respondToInteraction,
     ...delivery.drive,
     onTransition: transitionTask,
     onReopen: reopenTask
@@ -573,40 +542,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     ...(read.earlier ? { earlier: read.earlier } : {}),
     ...(error ? { error } : {}),
     ...(modal ? { modal } : {}),
-    attachmentOptions: {
-      enabled: true,
-      model: task ? selectModel(runtimeModels, run?.requestedSettings.model ?? task.agentSettings.model, task.runtimeId, task.agentSettings.modelProvider) : undefined,
-      initialDraft: detail?.agentAttachmentDraft,
-      onStageBatch: ops.stageTaskAttachmentBatch,
-      onDiscard: (draftId) => ops.discardTaskAttachmentDraft({ draftId }),
-      onReadClipboardImage: native.readClipboardImage,
-      onReadDraftAttachment: (attachmentId) => ops.readTaskAttachment({ attachmentId, draftId: detail?.agentAttachmentDraft?.id }),
-      onPersistDraft: async (attachmentDraftId) => {
-        await ops.saveTaskAgentDraft({ taskId, attachmentDraftId: attachmentDraftId ?? null });
-        await refresh();
-      }
-    },
-    onReadAttachment: (attachmentId) => ops.readTaskAttachment({ attachmentId }),
-    onPrepareTaskAgent: async (text) => {
-      if (!task) return;
-      if (runs.length) {
-        const draft = agentDraft?.values[taskId] ?? task.agentDraft ?? '';
-        agentDraft?.save(taskId, appendToDraft(draft, text));
-        await agentDraft?.flush(taskId);
-      } else {
-        const prompt = task.promptDraft ?? task.prompt;
-        await ops.saveTaskPrompt({ taskId, prompt: appendToDraft(prompt, text), draftOnly: true });
-        await refresh();
-      }
-    },
-    onSavePrompt: async (prompt, draftOnly, files) => {
-      await ops.saveTaskPrompt({ taskId, prompt, draftOnly, ...files });
-      if (!draftOnly) await refresh();
-    },
-    agentDraft: agentDraft?.values[taskId] ?? task?.agentDraft ?? '',
-    ...(agentDraft?.errors[taskId] ? { agentDraftError: agentDraft.errors[taskId] } : {}),
-    onAgentDraftChange: (text) => agentDraft?.save(taskId, text),
-    onFlushAgentDraft: async () => { await agentDraft?.flush(taskId); },
+    ...(chat ? { chat } : {}),
     reviewDraft: reviewDrafts?.values[taskId] ?? task?.reviewDraft ?? EMPTY_REVIEW_DRAFT,
     ...(reviewDrafts?.errors[taskId] ? { reviewDraftError: reviewDrafts.errors[taskId] } : {}),
     onReviewDraftChange: (draft) => reviewDrafts?.save(taskId, draft),
@@ -617,29 +553,10 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     ...(workspace?.connections ? { connections: workspace.connections } : {}),
     ...(workspace?.connectionCatalogs ? { connectionCatalogs: workspace.connectionCatalogs } : {}),
     ...(workspace?.activeConnections ? { activeConnections: workspace.activeConnections } : {}),
-    onDiscoverAgentRuntimeModels: discoverModels,
-    ...(task && !reviewRuntime ? { reviewDisabledReason: reviewSelection.unavailableReason } : {}),
+    ...(task && !reviewRuntime ? { reviewDisabledReason: cannotReview ? 'This task\'s agent cannot review. Choose one for reviews in Settings › Models.' : reviewSelection.unavailableReason } : {}),
     server: detail?.agentServers.find((candidate) => candidate.id === run?.serverInstanceId),
     postRunEvidencePendingRunIds: detail?.postRunEvidencePendingRunIds,
-    ...(records ? {
-      previewAgent: previewAgentConversation(previewSource, taskId, records.conversations.preview, respondToInteraction),
-      ask: {
-        records: records.conversations.side,
-        defaultModel: sideQuestionDefault,
-        ask: async (input) => {
-          await track(() => ops.askSideQuestion({ taskId, ...input }));
-        },
-        stop: async (runId) => {
-          await track(() => ops.stopSideQuestion({ taskId, runId }));
-        },
-        // Bound to this task, so a thread ended after leaving it still reaches its snapshot.
-        end: async (threadId) => {
-          await ops.endSideThread({ taskId, threadId });
-        },
-        readArtifact
-      }
-    } : {}),
-    previewProposals: previewSource,
+    previewProposals: { ops, track, refresh },
     worktreePreparationPending: preparing,
     onPrepareWorktree: prepareWorktree,
     onRestoreWorktree: restoreWorktree,
@@ -679,8 +596,8 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
 function runnerActions(
   client: HubHostClient, taskId: string,
   context: {
-    read: HostTask; team?: TeamTaskState; error?: string; notify: ReturnType<typeof useNotify>; records?: Records; detail?: TaskDetailSnapshot;
-    previews?: boolean; drafts: { agent: ReturnType<typeof useTaskDraftStore<string>>; review: ReturnType<typeof useTaskDraftStore<TaskReviewDraft>> };
+    read: HostTask; team?: TeamTaskState; error?: string; notify: ReturnType<typeof useNotify>; records?: Records; chat?: ChatHost;
+    previews?: boolean; drafts: { review: ReturnType<typeof useTaskDraftStore<TaskReviewDraft>> };
     /** The person's own connections on the runner, with the team's account beside them; undefined until read. */
     connections?: ConnectionsState;
     /** Preparing the worktree from a branch of the remote, through the page's own dialog. */
@@ -688,18 +605,17 @@ function runnerActions(
     onEffect(effect: TaskPageEffect): void | Promise<void>; reportActionError(caught: unknown, fallback: string): void;
   }
 ): TaskActions {
-  const { read, team, notify, records, detail, drafts } = context;
+  const { read, team, notify, records, drafts } = context;
   const { remote } = client;
   const full = read.content?.kind === 'FULL' ? read.content : undefined;
   const task = records?.task;
-  const run = records?.run;
   const held = runnerAwayWords({ name: client.facts.name, ...client.facts.presence });
   /** One of the person's steps, as the runner's operation: what it did not apply is the step's error. */
-  const command = async <T,>(op: OperationName, step: () => Promise<T>, selection?: InstructionAttachments): Promise<T> => {
+  const command = async <T,>(op: OperationName, step: () => Promise<T>): Promise<T> => {
     try {
       return await step();
     } catch (caught) {
-      throw refusal(caught, op, Boolean(selection?.attachmentDraftId));
+      throw refusal(caught, op);
     }
   };
   // Delivery is This computer's flow on the runner's operations: the same steps, notices and dialogs.
@@ -711,54 +627,9 @@ function runnerActions(
     await command(op, step);
     await read.refresh();
   };
-  /** The files a message carries: the sender's own staged draft. */
-  const files = (selection?: InstructionAttachments) => (selection?.attachmentDraftId ? { attachmentDraftId: selection.attachmentDraftId } : {});
-  const here = { hostId: client.facts.hostId, taskId };
   const reopen = () => commandAndRead('reopenTask', () => remote.reopenTask({ taskId }));
   const drive: TaskDriveActions | undefined = team?.driving ? {
-    // Only the driver warms the runner's agent; a reader's page asks nothing of it.
-    onWarm: warmEvery(`${client.facts.hostId}:${taskId}`, () => remote.warmTask({ taskId })),
-    // Where the runner offers a picker, its choice goes as the driver's, with its runtime where it is
-    // not the task's current one; untouched, the runtime's default. The first turn starts on the worktree its driver
-    // prepared, as on This computer.
-    onStart: (_task, instruction, chosen, reviewRequest) => {
-      const choice = full?.agents && task ? firstTurnChoice(chosen, task.runtimeId) : undefined;
-      return commandAndRead('startRun', () => remote.startRun({
-        taskId,
-        ...(instruction?.trim() ? { instruction } : {}),
-        ...(reviewRequest ? { reviewRequest } : {}),
-        ...(choice ? { choice } : {})
-      }));
-    },
     onCancel: (runId) => command('cancelRun', () => remote.cancelRun({ taskId, runId })),
-    // A message goes under the composer's own id: sent again, it is the same message; another with the same words is another.
-    onSteer: (runId, instruction, id) => command('steerRun', () => remote.steerRun({ taskId, runId, instruction }, ...sentAs(id))),
-    onContinue: (runId, instruction, id, selection) => command('continueRun',
-      () => remote.continueRun({ taskId, runId, ...(instruction ? { instruction } : {}), ...files(selection) }, ...sentAs(id)), selection),
-    onSendReviewRequest: (runId, instruction, reviewRequest) =>
-      command('continueRun', () => remote.continueRun({ taskId, runId, instruction, reviewRequest })),
-    // An alternative is a task of its own on the same runner, which its driver opens.
-    onRetry: async (runId, strategy, instruction, id, selection) => {
-      const retried = await command('retryRun', () => remote.retryRun({
-        taskId, runId, ...(instruction ? { instruction } : {}), ...(strategy === 'FORK' ? { strategy } : files(selection))
-      }, ...sentAs(id)), strategy === 'FORK' ? undefined : selection);
-      if (strategy !== 'FORK') return;
-      await context.onEffect({ kind: 'open', from: here, hostId: here.hostId, taskId: retried.taskId });
-      notify('Fork started.', 'success');
-    },
-    onRespondToInteraction: (interaction, decision) => command('respondToInteraction',
-      () => remote.respondToInteraction({ taskId, runId: interaction.runId, interactionRequestId: interaction.id, decision })),
-    onQueueInstruction: (runId, instruction, id, selection) => command('queueTaskInstruction',
-      () => remote.queueTaskInstruction({ taskId, runId, instruction, ...files(selection) }, ...sentAs(id)), selection),
-    // Without words, the message is withdrawn; either only while its words are those read. Another
-    // person's, read without its words, is withdrawn as the row it is.
-    onEditInstruction: (id, instruction, change) => (change
-      ? command('editTaskInstruction', () => remote.editTaskInstruction({
-        taskId, id, ...(change.expected ? { expected: change.expected } : {}), ...(instruction === undefined ? {} : { instruction }), ...files(change),
-        ...(instruction !== undefined && change.attachmentIds ? { attachmentIds: change.attachmentIds } : {})
-      }), change)
-      : Promise.reject(new Error('That message is no longer queued.'))),
-    onSendInstruction: (id, runId) => command('sendTaskInstruction', () => remote.sendTaskInstruction({ taskId, id, runId })),
     // A live step that resolved was applied, so it is confirmed as This computer confirms it.
     onReview: () => commandAndRead('startReview', () => remote.startReview({ taskId })),
     onDecideReviewFinding: ({ taskId: _task, ...decision }) => commandAndRead('decideReviewFinding', () => remote.decideReviewFinding({ taskId, ...decision })),
@@ -773,54 +644,18 @@ function runnerActions(
     ...delivery!.drive
   } : undefined;
   const readArtifact = (artifactId: string) => client.ops.readArtifact({ taskId, artifactId });
-  /** A file of the task, or of the person's own staged draft, read a page at a time. */
-  const readFile = (attachmentId: string, draftId?: string) => readRemoteAttachment(
-    (input) => client.ops.readTaskAttachment(input as never), { taskId, attachmentId, ...(draftId ? { draftId } : {}) }
-  );
-  const agentDraft = drafts.agent.values[taskId] ?? task?.agentDraft ?? '';
   return {
     ...(team ? { team } : {}),
     safe: read.content?.kind === 'SAFE',
     ...(context.error ? { error: context.error } : {}),
     ...(drive ? { drive } : {}),
     ...(read.earlier ? { earlier: read.earlier } : {}),
-    agentDraft,
-    ...(drafts.agent.errors[taskId] ? { agentDraftError: drafts.agent.errors[taskId] } : {}),
-    onAgentDraftChange: (text) => drafts.agent.save(taskId, text),
-    // A message goes with its own words: a draft the runner could not take now does not hold it
-    // back, and says it was not saved.
-    onFlushAgentDraft: () => drafts.agent.flush(taskId).catch(() => undefined),
+    ...(context.chat ? { chat: context.chat } : {}),
     reviewDraft: drafts.review.values[taskId] ?? task?.reviewDraft ?? EMPTY_REVIEW_DRAFT,
     ...(drafts.review.errors[taskId] ? { reviewDraftError: drafts.review.errors[taskId] } : {}),
     onReviewDraftChange: (draft) => drafts.review.save(taskId, draft),
     onReadArtifact: readArtifact,
-    ...(full ? { onReadAttachment: (attachmentId: string) => readFile(attachmentId) } : {}),
     ...(drive ? {
-      attachmentOptions: {
-        enabled: !held,
-        // The model the next message goes to: of the task's runtime, from the person's source's catalog.
-        model: task ? selectModel(withConnectionModels([], context.connections?.catalogs),
-          run?.requestedSettings.model ?? task.agentSettings.model, task.runtimeId, task.agentSettings.modelProvider) : undefined,
-        initialDraft: detail?.agentAttachmentDraft,
-        // The files go with the call, in parts, from the person's own machine.
-        onStageBatch: async (request) => {
-          const { input, bytes } = await attachmentBatchCall(taskId, request);
-          return command('stageTaskAttachmentBatch', () => remote.stageTaskAttachmentBatch(input, { bytes }));
-        },
-        onDiscard: (draftId) => command('discardTaskAttachmentDraft', () => remote.discardTaskAttachmentDraft({ taskId, draftId })),
-        onReadClipboardImage: client.native.readClipboardImage,
-        onReadDraftAttachment: (attachmentId) => readFile(attachmentId, detail?.agentAttachmentDraft?.id),
-        // Kept on the driver's own draft where the runner takes it; a message carries its files whatever.
-        onPersistDraft: async (attachmentDraftId) => {
-          await remote.saveTaskAgentDraft({ taskId, attachmentDraftId: attachmentDraftId ?? null }).then(() => read.refresh(), () => undefined);
-        }
-      },
-      // Before the first turn the prompt is the driver's to change, on the runner.
-      onSavePrompt: async (prompt, draftOnly, selection) => {
-        await command('saveTaskPrompt', () => remote.saveTaskPrompt({ taskId, prompt, ...(draftOnly ? { draftOnly } : {}), ...(draftOnly ? {} : files(selection)) }),
-          draftOnly ? undefined : selection);
-        if (!draftOnly) await read.refresh();
-      },
       ...(context.preparation.modal ? { modal: context.preparation.modal } : {}),
       worktreePreparationPending: context.preparation.pending,
       onPrepareWorktree: context.preparation.onPrepare,
@@ -829,31 +664,7 @@ function runnerActions(
       onUpdateAgentNativeSession: (input: UpdateAgentNativeSessionRequest) => commandAndRead('updateAgentNativeSession',
         () => remote.updateAgentNativeSession({ taskId, sessionId: input.sessionId, controlId: input.controlId, value: input.value, revision: input.revision }))
     } : {}),
-    ...(records && full ? {
-      // Ask is each reader's own, on the task's runtime and the runner's default model.
-      ask: {
-        records: records.conversations.side,
-        hostChooses: true,
-        ...(held ? { held } : {}),
-        ask: async (input) => {
-          await command('askSideQuestion', () => remote.askSideQuestion({
-            taskId, threadId: input.threadId, messageId: input.messageId, text: input.text, ...(input.subject ? { subject: input.subject } : {})
-          }));
-        },
-        stop: (runId) => command('stopSideQuestion', () => remote.stopSideQuestion({ taskId, runId })),
-        end: (threadId) => command('endSideThread', () => remote.endSideThread({ taskId, threadId })),
-        readArtifact
-      }
-    } : {}),
-    ...(records && context.previews ? {
-      previewAgent: hubPreviewAgentConversation({
-        remote, taskId, records: records.conversations.preview, ...(full?.agents?.[0] ? { runtime: full.agents[0] } : {}), readArtifact,
-        ...(held ? { held } : {})
-      }),
-      previewProposals: { ops: client.ops, refresh: read.refresh },
-      // What the preview asks of the task's agent goes into the driver's message, as on This computer.
-      onPrepareTaskAgent: async (text: string) => drafts.agent.save(taskId, appendToDraft(agentDraft, text))
-    } : {}),
+    ...(records && context.previews ? { previewProposals: { ops: client.ops, refresh: read.refresh } } : {}),
     // The runner's picker, as New task builds it from the runner's catalog.
     ...(full?.agents ? runnerPicker(full.agents, context.connections) : {}),
     ...(full?.summaryRunIds ? { summaryRunIds: full.summaryRunIds } : {}),

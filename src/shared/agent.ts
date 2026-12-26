@@ -44,7 +44,7 @@ export interface AgentRuntimeCapabilities {
   runtimeId: AgentRuntimeId;
   /** Truthful Task Monki execution presets supplied by this runtime adapter. */
   executionPolicy: AgentExecutionPolicyCapability;
-  /** Shared provider-neutral read-only turns used by refinement, review, and Discourse. */
+  /** Shared provider-neutral read-only turns used by refinement, review, and side questions. */
   readOnlyTurns: AgentCapability;
   modelCatalog: AgentModelCatalogCapability;
   activeTurnSteering: AgentCapability;
@@ -83,6 +83,18 @@ export interface AgentOption {
   browserDev: boolean;
 }
 
+/** Each agent's name. A page without a list of the agents, such as a task on a runner, reads it here too. */
+export const AGENT_NAMES = {
+  codex: 'Codex', 'claude-agent-acp': 'Claude', opencode: 'OpenCode', 'grok-acp': 'Grok', 'antigravity-acp': 'Antigravity'
+} as const;
+
+/** The agents that Task Monki runs. */
+export type AgentId = keyof typeof AGENT_NAMES;
+
+export function isAgentId(id: AgentRuntimeId | undefined): id is AgentId {
+  return id !== undefined && Object.hasOwn(AGENT_NAMES, id);
+}
+
 export interface AgentRuntimeDescriptor {
   id: AgentRuntimeId;
   /** The agent's name, the only one a person reads: "Codex", "Claude". */
@@ -92,10 +104,7 @@ export interface AgentRuntimeDescriptor {
   lifecycleScope: AgentRuntimeLifecycleScope;
   /** EAGER runtimes are prepared at app startup; ON_DEMAND runtimes only perform passive discovery until selected or recovered. */
   startupPolicy?: AgentRuntimeStartupPolicy;
-  /**
-   * Who bills its plan and its keys, named in billing lines alone: "OpenAI", its plan "ChatGPT".
-   * The provider also picks the official mark beside the agent's name (`ProviderMark`).
-   */
+  /** Who bills its plan and its keys, named in billing lines alone: "OpenAI", its plan "ChatGPT". */
   billing?: { provider: string; plan?: string };
   /** Its ways of connecting, in the card's order. */
   ways: AgentWay[];
@@ -105,6 +114,16 @@ export interface AgentRuntimeDescriptor {
 /** Why the executable a person named for an agent does not run: any other is replaced by the download. */
 export function unsupportedAgentWords(displayName: string, age: 'older' | 'newer'): string {
   return `This ${displayName} is ${age} than Task Monki supports. Choose another executable in Settings › Agents.`;
+}
+
+/** Why the person's own agent does not run, where the download that replaces it is missing. */
+export function replacedAgentWords(displayName: string, version: string): string {
+  return `Your ${displayName} ${version} does not work with Task Monki.`;
+}
+
+/** An agent that this computer still has to download. `ownVersion`: the person's own, which does not run. */
+export function notDownloadedAgentWords(displayName: string, ownVersion?: string): string {
+  return ownVersion ? `${replacedAgentWords(displayName, ownVersion)} Download ${displayName} in Settings › Agents.` : `${displayName} is not downloaded yet.`;
 }
 
 /** An agent's options as stored: each declared option's value, its default where unset. */
@@ -132,12 +151,8 @@ export type AgentRunMode =
   | 'ANALYSIS'
   | 'IMPLEMENTATION'
   | 'FOLLOW_UP'
-  | 'RETRY'
   | 'REVIEW'
-  /**
-   * A person's side question to the task's implementation agent, answered read-only in a
-   * fresh session on the task's runtime and model. It never joins the main conversation.
-   */
+  /** A question in a side chat, answered read-only beside the main chat with its memory. */
   | 'SIDE_QUESTION'
   | 'DESIGN'
   | 'PREVIEW'
@@ -145,7 +160,7 @@ export type AgentRunMode =
   | 'SUBAGENT';
 
 /** Stable Task Monki instruction sets that adapters map to a high-priority provider role. */
-export type AgentInstructionProfile = 'DESIGN' | 'PREVIEW';
+export type AgentInstructionProfile = 'DESIGN';
 
 /** Modes that run beside the task's work and never bind or advance its workflow. */
 export function isDetachedRunMode(mode: AgentRunMode): boolean {
@@ -159,7 +174,7 @@ export function isDetachedSessionRole(role: AgentSessionRole): boolean {
 
 /** Modes whose successful completion produces implementation work for review. */
 export function isImplementationRunMode(mode: AgentRunMode): boolean {
-  return mode === 'IMPLEMENTATION' || mode === 'FOLLOW_UP' || mode === 'RETRY';
+  return mode === 'IMPLEMENTATION' || mode === 'FOLLOW_UP';
 }
 
 export type AgentRunOrigin = 'TASK_MONKI' | 'PROVIDER_SUBAGENT';
@@ -283,6 +298,9 @@ export function isTaskManagerThemePreset(value: unknown): value is TaskManagerTh
 
 export const TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION = 1 as const;
 
+/** The most agents a person may let work at once. */
+export const MAX_CONCURRENT_AGENTS = 20;
+
 export interface TaskManagerAppSettings {
   schemaVersion: typeof TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION;
   theme: TaskManagerThemePreference;
@@ -292,8 +310,6 @@ export interface TaskManagerAppSettings {
   disabledRuntimeIds: AgentRuntimeId[];
   defaultRuntimeId: AgentRuntimeId;
   agentProfiles: import('./agentProfiles').CustomAgentProfile[];
-  /** Absent until the person sets Discourse defaults. */
-  discourseDefaults?: import('./discourseSettings').DiscourseDefaults;
   defaultModel?: string;
   defaultModelProvider?: AgentModelProviderId;
   defaultReasoningEffort?: string;
@@ -307,11 +323,13 @@ export interface TaskManagerAppSettings {
   reviewRuntimeId?: AgentRuntimeId;
   reviewModelProvider?: AgentModelProviderId;
   reviewReasoningEffort?: string;
-  /** The side questions' default model and effort; unset follows the implementation default. */
-  sideQuestionModel?: string;
-  sideQuestionRuntimeId?: AgentRuntimeId;
-  sideQuestionModelProvider?: AgentModelProviderId;
-  sideQuestionReasoningEffort?: string;
+  /** Agents that work at once on this computer, 1 to 20. One that waits for the person takes no place. */
+  concurrentAgents: number;
+  /** Whether agents may find, read and ask other chats of their repository. */
+  agentsUseChats: boolean;
+  /** Whether the computer tells the person when a chat out of sight needs them, failed or finished. */
+  chatNotifications: boolean;
+  /** The side chats' default model and effort; unset follows the main chat. */
   externalExecutables: ExternalExecutablePathSettings;
   /** Each agent's named executable; null where none is named. */
   runtimeExecutablePaths: Record<AgentRuntimeId, string | null>;
@@ -344,6 +362,9 @@ export const DEFAULT_TASK_MANAGER_APP_SETTINGS: TaskManagerAppSettings = {
   theme: 'dark',
   themePreset: 'graphite',
   autoInstallUpdatesOnQuit: true,
+  concurrentAgents: 6,
+  agentsUseChats: true,
+  chatNotifications: true,
   firstLaunchSetupCompleted: false,
   disabledRuntimeIds: [],
   agentProfiles: [],
@@ -423,8 +444,6 @@ export type AgentReviewTarget =
   | { type: 'BASE_BRANCH'; branch: string }
   | { type: 'COMMIT'; sha: string; title?: string }
   | { type: 'CUSTOM'; instructions: string };
-
-export type AgentRetryStrategy = 'SAME_SESSION' | 'FORK';
 
 export type AgentJsonValue =
   | null
@@ -509,6 +528,8 @@ export interface AgentSessionRecord {
   connectionId?: string;
   /** The account it started with, opaque. */
   accountHash?: string;
+  /** The rules it started with, which its agent holds apart from the messages. */
+  standingRules?: string;
   ownership: 'TASK_MONKI';
   createdAt: string;
   updatedAt: string;

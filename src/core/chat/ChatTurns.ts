@@ -1,0 +1,456 @@
+import { randomUUID } from 'node:crypto';
+import type { AgentExecutionSettings } from '../../shared/agent';
+import { carriedSettings, choiceMoved, isTurnUnderWay, type Chat, type ChatBlocker, type ChatMessage, type ChatPause } from '../../shared/chat';
+import type { TurnChanges, TurnHandover } from '../../shared/turnFacts';
+import type {
+  GitSnapshotRecord,
+  RunRecord,
+  Task,
+  TaskDetailSnapshot,
+  TaskIteration,
+  WorktreeRecord
+} from '../../shared/contracts';
+import type { AskSubject } from '../../shared/chat';
+import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_TOTAL_BYTES } from '../../shared/attachments';
+import { buildRemoteWorkContext, taskGoal, type AskSubjectContext } from '../../shared/promptTemplates';
+import { parseRemoteWorkSnapshot } from '../../shared/remoteWork';
+import { UserFacingError } from '../../shared/userFacingError';
+import { HostError } from '../../shared/host/errors';
+import { AgentMutationAmbiguousError, AgentRuntimeDeliveryError } from '../agent/AgentRuntimeAdapter';
+import {
+  CONCURRENT_SIDE_TURNS,
+  TurnCapacityError,
+  type AgentOrchestrator,
+  type StartOrchestratedTurn
+} from '../agent/AgentOrchestrator';
+import { ConnectionRefusedError } from '../agent/AgentConnectionRefusal';
+import { mergeRunSettings, withoutConnection } from '../app/AgentRunSettingsPolicy';
+import type { ReadOnlySnapshotService } from '../git/ReadOnlySnapshotService';
+import type { ReviewSnapshotStore } from '../git/ReviewSnapshotStore';
+import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
+import { chatRuns, readChatConversation, readHandoverFacts } from './chatConversation';
+import {
+  appBlock,
+  handoverBlock,
+  messageText,
+  referenceBlock,
+  senderBlock,
+  sideStandingRules,
+  subjectBlock,
+  talkStandingRules,
+  taskStandingRules,
+  type HandoverConversation
+} from './chatPrompts';
+import { ChatDeliveryUnknown, ChatJoinRefused, ChatStartDeferred, reasonOf, type ChatTurnPort, type ChatTurnState } from './ChatService';
+
+/** What a side chat adds of its own: the Preview's rules, its defaults and the state its agent begins from. */
+export interface SideChatKind {
+  standingRules(folder: string): string;
+  defaultSettings?(): AgentExecutionSettings;
+  /** The app's own block after a message. */
+  state?(worktree: WorktreeRecord): Promise<string>;
+}
+
+export interface ChatTurnsOptions {
+  store: SqliteTaskStore;
+  agents: Pick<AgentOrchestrator, 'startTurn' | 'steerRun' | 'takesNextStep' | 'interruptRun' | 'endRun' | 'chatsBeside' | 'resolveRecoveryRunForReplacement' | 'workingTurns' | 'concurrentTurns'>;
+  copies: Pick<ReadOnlySnapshotService, 'prepare'>;
+  trees: Pick<ReviewSnapshotStore, 'capture' | 'pinTurn'>;
+  readArtifact(artifactId: string): Promise<string>;
+  /** Runs `action` once nothing else changes the task, and never while the agents' programs change. */
+  withTask<T>(taskId: string, label: string, action: () => Promise<T>): Promise<T>;
+  /** Waits for an agent's program that is still being downloaded. */
+  awaitProgram(runtimeId: string, connectionId: string | undefined): Promise<void>;
+  /** Refuses an agent that is turned off, cannot run here, or cannot do what a chat that only reads is for. */
+  assertAgent(runtimeId: string, reads?: ReadingChat): Promise<void>;
+  /** The agent that answers in place of one that cannot do it; none where that one can, or no agent can. */
+  agentInstead(runtimeId: string, reads: ReadingChat): Promise<AgentExecutionSettings | undefined>;
+  /** Takes the task out of the archive, to the state it was archived from. */
+  reopen(task: Task): Promise<Task>;
+  /** The task's worktree, made or restored where it is missing. */
+  prepareWorktree(task: Task): Promise<{ iteration: TaskIteration; worktree: WorktreeRecord }>;
+  /** The files of a chat without a task: the repository as it is. */
+  prepareRepository(task: Task): Promise<{ iteration: TaskIteration; worktree: WorktreeRecord }>;
+  refreshEvidence(taskId: string): Promise<GitSnapshotRecord>;
+  /** The last turn's own evidence, which the next one starts from. */
+  settleLastTurn(runId: string): Promise<void>;
+  leavesSession(sessionId: string, settings: AgentExecutionSettings): Promise<boolean>;
+  subject(detail: TaskDetailSnapshot, subject: AskSubject): Promise<AskSubjectContext>;
+  chatFacts(chatId: string): Promise<string | undefined>;
+  preview: SideChatKind;
+  /** Whether this agent may find, read and ask other chats; one that only `reads` here can be without the tools. */
+  chatTools(runtimeId: string, reads: boolean): Promise<boolean>;
+  /** When the last turn's agent said its limit ends, and whether it has to sign in again. */
+  pauseAfter(run: RunRecord): Omit<ChatPause, 'at'>;
+}
+
+/** What a chat that never changes files asks of its agent. */
+type ReadingChat = 'READING_CHAT' | 'PREVIEW_AGENT';
+
+/** How a session begins that is not the one of the chat's last turn. */
+type Beginning = 'NEW' | 'WENT_BACK' | 'BECAME_TASK' | 'BRANCHED' | 'BRANCH_ALONE';
+
+const WHY: Readonly<Record<Beginning, string>> = {
+  NEW: 'This chat goes on in a new session. You had it before, without its memory now.',
+  WENT_BACK: 'The person went back to this place in the chat. You go on from here, without what came after it.',
+  BECAME_TASK: 'This chat has a task now, with a branch and files of its own. You go on from here.',
+  BRANCHED: 'This chat was branched from another one and goes on by itself, with its own branch and files.',
+  BRANCH_ALONE: 'This chat was branched from another one, which is gone with its words. It goes on by itself, with its own branch and files.'
+};
+
+/** What an agent whose memory was copied cannot know: where it works now, and that the files moved on without it. */
+function copyPlace(worktree: Pick<WorktreeRecord, 'worktreePath' | 'branchName'>, beginning: Beginning): string {
+  if (beginning === 'WENT_BACK') {
+    return appBlock('The person went back to this place in the chat, and what came after it is gone. Files can differ from what you saw: read a file again before you change it.');
+  }
+  const folder = `Your folder is now ${worktree.worktreePath}, on the branch ${worktree.branchName}.`;
+  return beginning === 'BECAME_TASK' ? appBlock(
+    'This chat has a task now, so you can change files.', folder,
+    'Read and change files only there. The folder that you read before is the person\'s own.'
+  ) : appBlock(
+    'This chat was branched from the one that you remember, and goes on by itself.',
+    `${folder} It holds the files as they were at your last answer.`,
+    'Read and change files only there. The folder that you worked in before belongs to the other chat.'
+  );
+}
+
+const STOP_WAIT_MS = 30_000;
+const STOP_RETRY_MS = 250;
+/** A task's action while a turn starts: background work, because the host holds the message. */
+export const START_LABEL = 'Starting the agent';
+
+/**
+ * Starts, joins and stops the turns of every chat. A main chat works in its task's worktree, which
+ * is made at its first message. A side chat reads a copy of it, so neither waits for the other. A
+ * chat without a task reads the repository. The words go to the agent as the person wrote them.
+ */
+export class ChatTurns implements ChatTurnPort {
+  /** Chats the person started past the limit of agents at once. */
+  private readonly beyondLimit = new Set<string>();
+
+  constructor(private readonly options: ChatTurnsOptions) {}
+
+  startBeyondLimit(chatId: string): void {
+    this.beyondLimit.add(chatId);
+  }
+
+  async state(chat: Chat): Promise<ChatTurnState> {
+    const work = await this.options.store.readChatWork(chat.taskId, chat.id);
+    const { turn, ended } = work;
+    return {
+      ...(turn ? { turn } : {}),
+      ...(ended ? { ended } : {}),
+      asks: work.asks,
+      takesNextStep: Boolean(turn) && chat.kind !== 'PREVIEW' && await this.options.agents.takesNextStep(turn!) &&
+        !choiceMoved(chat.settings, turn!, await this.openedWith(turn!, chat)),
+      ...await this.blocker(chat, work.review)
+    };
+  }
+
+  private async openedWith(turn: RunRecord, chat: Chat): Promise<AgentExecutionSettings | undefined> {
+    if (!chat.settings) return undefined;
+    return (await this.options.store.listChatMessages(chat.id)).find((message) => message.runId === turn.id && !message.joined)?.settings;
+  }
+
+  private async blocker(chat: Chat, review: boolean): Promise<{ blocker?: ChatBlocker }> {
+    if (chat.kind === 'MAIN' && review) return { blocker: { kind: 'REVIEW' } };
+    if (this.beyondLimit.has(chat.id)) return {};
+    const side = chat.kind !== 'MAIN';
+    const working = await this.options.agents.workingTurns(side);
+    const limit = side ? CONCURRENT_SIDE_TURNS : this.options.agents.concurrentTurns();
+    return working >= limit ? { blocker: { kind: 'CAPACITY', working } } : {};
+  }
+
+  async assertFiles(chat: Chat, message: Pick<ChatMessage, 'attachmentDraftId' | 'attachmentIds'>): Promise<void> {
+    if (!message.attachmentDraftId && !message.attachmentIds?.length) return;
+    const owned = message.attachmentIds?.length ? await this.options.store.getTaskAttachments(chat.taskId) : [];
+    const chosen = owned.filter((file) => message.attachmentIds!.includes(file.id));
+    if (chosen.length !== (message.attachmentIds?.length ?? 0)) throw new Error('A chosen file does not belong to this chat.');
+    const draft = message.attachmentDraftId ? await this.options.store.listAttachmentDraft(message.attachmentDraftId) : undefined;
+    const files = [...chosen, ...(draft?.attachments ?? [])];
+    if (files.length > ATTACHMENT_MAX_COUNT || files.reduce((sum, file) => sum + file.byteCount, 0) > ATTACHMENT_MAX_TOTAL_BYTES) {
+      throw new UserFacingError('A message can carry 10 files, 20 MB in all.');
+    }
+  }
+
+  async start(chat: Chat, message: ChatMessage, stopped: () => boolean): Promise<RunRecord> {
+    let runtimeId: string | undefined;
+    try {
+      const chosen = chat.settings;
+      const known = await this.requireTask(chat.taskId);
+      runtimeId = chosen?.runtimeId ?? known.runtimeId;
+      // Outside the task's lock: the program's own start needs the lock that the turn takes next.
+      await this.options.awaitProgram(runtimeId, chosen?.connectionId ?? known.agentSettings?.connectionId);
+      const beyondLimit = this.beyondLimit.has(chat.id);
+      const run = await this.options.withTask(chat.taskId, START_LABEL, async () => {
+        if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
+        const task = await this.requireTask(chat.taskId);
+        if (chat.kind !== 'MAIN') return this.startSide(task, chat, message, beyondLimit, stopped);
+        return this.startMain(task, chat, message, beyondLimit, stopped);
+      });
+      this.beyondLimit.delete(chat.id);
+      return run;
+    } catch (error) {
+      if (error instanceof ChatStartDeferred || error instanceof ChatDeliveryUnknown) throw error;
+      // Its place was taken meanwhile: the message keeps waiting for the next one.
+      if (error instanceof TurnCapacityError) throw new ChatStartDeferred();
+      if (error instanceof ConnectionRefusedError) throw new ChatStartDeferred({ cause: 'SIGNED_OUT', detail: reasonOf(error), ...(runtimeId ? { runtimeId } : {}) });
+      if (error instanceof AgentMutationAmbiguousError || (error instanceof AgentRuntimeDeliveryError && error.delivery === 'AMBIGUOUS')) {
+        throw new ChatDeliveryUnknown(error.message);
+      }
+      throw error;
+    }
+  }
+
+  async join(run: RunRecord, message: ChatMessage): Promise<void> {
+    const text = messageText(message.text, (message.references ?? []).map((reference) => referenceBlock(reference)));
+    try {
+      await this.options.agents.steerRun(run.id, text, message.id);
+    } catch (error) {
+      if (error instanceof AgentMutationAmbiguousError || (error instanceof AgentRuntimeDeliveryError && error.delivery === 'AMBIGUOUS')) {
+        throw new ChatDeliveryUnknown(error.message);
+      }
+      throw new ChatJoinRefused(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** How many other chats end with the turn where the person ends its agent. */
+  chatsBeside(run: RunRecord): Promise<number> {
+    return this.options.agents.chatsBeside(run.id);
+  }
+
+  /** Stops the turn. One that is still starting is stopped as soon as its agent can hear it. */
+  async stop(run: RunRecord, force: boolean): Promise<void> {
+    if (force) return this.options.agents.endRun(run.id);
+    const until = Date.now() + STOP_WAIT_MS;
+    for (;;) {
+      try {
+        await this.options.agents.interruptRun(run.id);
+        return;
+      } catch (error) {
+        if (!(error instanceof HostError && error.code === 'BUSY') || Date.now() > until) throw error;
+        await new Promise((resolve) => { setTimeout(resolve, STOP_RETRY_MS); });
+      }
+    }
+  }
+
+  pauseAfter(run: RunRecord): Omit<ChatPause, 'at'> {
+    return this.options.pauseAfter(run);
+  }
+
+  private async startMain(known: Task, asked: Chat, message: ChatMessage, beyondLimit: boolean, stopped: () => boolean): Promise<RunRecord> {
+    let task = known;
+    const talk = task.kind === 'TALK';
+    if (task.currentRunId) await this.options.settleLastTurn(task.currentRunId);
+    if (task.workflowPhase === 'ARCHIVED') task = await this.options.reopen(task);
+    const before = await this.options.store.getTaskDetail(task.id);
+    const last = chatRuns(before, asked.id).at(-1);
+    const chat = talk ? await this.withAbleAgent(asked, this.settings(task, asked, last, talk).runtimeId, 'READING_CHAT') : asked;
+    const settings = this.settings(task, chat, last, talk);
+    const runtimeId = settings.runtimeId!;
+    await this.options.assertAgent(runtimeId, talk ? 'READING_CHAT' : undefined);
+    const { iteration, worktree } = talk ? await this.options.prepareRepository(task) : await this.options.prepareWorktree(task);
+    if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
+    // The agent of the last turn: a start that failed can have named the new one on the task already.
+    const formerRuntimeId = last?.runtimeId ?? task.runtimeId;
+    // The task's agent is the one its chat is with; reviews and the board read it from the task.
+    // A chat without a task only reads; what it may do once it is a task stays the person's choice.
+    task = await this.options.store.setTaskAgent(task.id, runtimeId, withoutConnection(talk ? this.settings(task, chat, last, false) : settings));
+    const git = await this.options.refreshEvidence(task.id);
+    const chatTools = await this.options.chatTools(runtimeId, talk);
+    const detail = await this.options.store.getTaskDetail(task.id);
+    const session = task.currentAgentSessionId ? detail.agentSessions.find((item) => item.id === task.currentAgentSessionId) : undefined;
+    const start = chat.startsFrom;
+    // The task that a branch came from can be gone, and its words and its memory with it.
+    const source = start && start.chatId !== chat.id ? await this.options.store.getTaskDetail(start.taskId).catch(() => undefined) : detail;
+    const beginning: Beginning = !start ? 'NEW' : !source ? 'BRANCH_ALONE' : start.chatId !== chat.id ? 'BRANCHED'
+      : source.agentSessions.find((item) => item.id === start.sessionId)?.worktreePath === worktree.worktreePath ? 'WENT_BACK' : 'BECAME_TASK';
+    const goesOn = session && !chat.fresh && !start && last && session.id === last.sessionId && session.runtimeId === runtimeId && session.worktreePath === worktree.worktreePath &&
+      session.worktreeId === worktree.id && !await this.options.leavesSession(session.id, settings);
+    const blocks = await this.blocks(detail, message);
+    const words = message.text.trim() || taskGoal(task);
+    const story = async (why: string): Promise<{ prompt: string; handover: TurnHandover }> => {
+      // A branch goes on from the words of the chat it left.
+      const conversation = beginning === 'BRANCH_ALONE' ? { messages: [], answers: [] }
+        : start && beginning === 'BRANCHED' ? await readChatConversation(source!, start.chatId, this.options.readArtifact, { throughRunId: start.runId })
+          : await readChatConversation(detail, chat.id, this.options.readArtifact, { beforeMessageId: message.id });
+      const handover = handoverBlock({
+        task, git, facts: await readHandoverFacts(detail, worktree.worktreePath, git), conversation,
+        ...(chatTools ? { chatId: chat.id } : {}), why
+      });
+      return {
+        prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, handover.text]),
+        handover: { ...(formerRuntimeId !== runtimeId ? { fromRuntimeId: formerRuntimeId } : {}), ...handover.extent }
+      };
+    };
+    // A first turn has no story yet, and after /clear the agent gets the facts and no old words.
+    const why = WHY[beginning];
+    const copyOf = start && source && !chat.fresh ? { sessionId: start.sessionId, throughRunId: start.runId, withoutCopy: () => story(why) } : undefined;
+    const opening = goesOn ? { prompt: messageText(words, blocks) }
+      : copyOf ? { prompt: messageText(words, [copyPlace(worktree, beginning), ...blocks]), copyOf }
+      : !last && !start ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks]) }
+      : chat.fresh ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, this.factsOnly(task, git)]) }
+      : await story(formerRuntimeId !== runtimeId
+        ? 'You take over this chat from another agent.'
+        : why);
+    if (last?.status === 'RECOVERY_REQUIRED') await this.options.agents.resolveRecoveryRunForReplacement(last.id);
+    const changes = await this.filesBefore(worktree, task.id, message.runId!);
+    if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
+    const standingRules = talk
+      ? talkStandingRules({ folder: worktree.worktreePath, chatTools })
+      : taskStandingRules({ task, worktree, chatTools });
+    return this.options.agents.startTurn({
+      runId: message.runId!,
+      chatId: chat.id,
+      ...(beyondLimit ? { beyondLimit } : {}),
+      task, iteration, worktree,
+      mode: talk ? 'ANALYSIS' : last ? 'FOLLOW_UP' : 'IMPLEMENTATION',
+      settings,
+      generationKey: git.dirtyFingerprint,
+      beforeGitSnapshotId: git.id,
+      standingRules,
+      ...(changes ? { changes } : {}),
+      ...(last ? { continuedFromRunId: last.id } : {}),
+      ...opening,
+      ...(goesOn ? { sessionId: session.id } : { freshSession: true, createSessionId: randomUUID() }),
+      afterLoss: () => story('This chat goes on in a new session, because the old one was lost.')
+    });
+  }
+
+  private async startSide(task: Task, asked: Chat, message: ChatMessage, beyondLimit: boolean, stopped: () => boolean): Promise<RunRecord> {
+    const { iteration, worktree } = task.kind === 'TALK' ? await this.options.prepareRepository(task) : await this.sideWorktree(task);
+    const detail = await this.options.store.getTaskDetail(task.id);
+    const last = chatRuns(detail, asked.id).at(-1);
+    const kind = asked.kind === 'PREVIEW' ? this.options.preview : undefined;
+    const reads = kind ? 'PREVIEW_AGENT' : 'READING_CHAT';
+    const before = last ?? chatRuns(detail, task.id).at(-1);
+    const chat = await this.withAbleAgent(asked, this.settings(task, asked, before, true, kind?.defaultSettings?.()).runtimeId, reads);
+    const settings = {
+      ...this.settings(task, chat, before, true, kind?.defaultSettings?.()),
+      // The Preview's agent asks the person before it reads a folder outside its copy.
+      ...(kind ? { approvalPolicy: 'on-request' } : {})
+    };
+    const runtimeId = settings.runtimeId!;
+    await this.options.assertAgent(runtimeId, reads);
+    // Another side chat of the task can be at work in its own copy.
+    const reading = new Set(detail.runs.filter((run) => isTurnUnderWay(run.status) && run.chatId).map((run) => run.chatId!));
+    const copy = await this.options.copies.prepare(task.id, chat.id, worktree, reading);
+    const session = chat.sessionId ? detail.agentSessions.find((item) => item.id === chat.sessionId) : undefined;
+    const goesOn = session && !chat.fresh && session.runtimeId === runtimeId && session.worktreePath === copy.path &&
+      !await this.options.leavesSession(session.id, settings);
+    const blocks = await this.blocks(detail, message);
+    if (kind?.state) blocks.push(await kind.state(worktree));
+    const plain = messageText(message.text, blocks);
+    const main = task.currentAgentSessionId ? detail.agentSessions.find((item) => item.id === task.currentAgentSessionId) : undefined;
+    // What the side chat knows without a copy: the main chat until now, and what was said here.
+    const story = async (): Promise<{ prompt: string; handover: TurnHandover }> => {
+      const [mainChat, own] = await Promise.all([
+        readChatConversation(detail, task.id, this.options.readArtifact),
+        readChatConversation(detail, chat.id, this.options.readArtifact, { beforeMessageId: message.id })
+      ]);
+      const handover = handoverBlock({
+        task, conversation: joined(mainChat, own),
+        why: 'Below is the main chat until now, so you know what the person asks about.'
+      });
+      return { prompt: messageText(message.text, [...blocks, handover.text]), handover: handover.extent };
+    };
+    const opening = goesOn ? { prompt: plain } : chat.fresh || (!last && !chatRuns(detail, task.id).length) ? { prompt: plain } : undefined;
+    // Only a finished turn can be copied: what the main agent does right now is not part of its memory yet.
+    const through = main ? chatRuns(detail, task.id).filter((run) => run.sessionId === main.id && run.status === 'COMPLETED').at(-1) : undefined;
+    const copyOf = !goesOn && !opening && !last && main && through && chat.kind === 'SIDE'
+      ? { sessionId: main.id, throughRunId: through.id, withoutCopy: story } : undefined;
+    const turn: StartOrchestratedTurn = {
+      runId: message.runId!,
+      chatId: chat.id,
+      ...(beyondLimit ? { beyondLimit } : {}),
+      task, iteration, worktree,
+      copyPath: copy.path,
+      role: chat.kind === 'PREVIEW' ? 'PREVIEW' : 'SIDE',
+      mode: chat.kind === 'PREVIEW' ? 'PREVIEW' : 'SIDE_QUESTION',
+      settings,
+      standingRules: kind ? kind.standingRules(copy.path) : sideStandingRules({ task, folder: copy.path }),
+      ...(opening ?? (copyOf ? { prompt: plain } : await story())),
+      ...(copyOf ? { copyOf } : {}),
+      ...(goesOn ? { sessionId: session.id } : { createSessionId: randomUUID() }),
+      afterLoss: story
+    };
+    // The copy of the files can take a while, and the person can close the chat meanwhile.
+    if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
+    return this.options.agents.startTurn(turn);
+  }
+
+  /** The chat with another agent where its own cannot do what it is for, so nobody meets a chat that cannot answer. */
+  private async withAbleAgent(chat: Chat, runtimeId: string, reads: ReadingChat): Promise<Chat> {
+    const settings = await this.options.agentInstead(runtimeId, reads);
+    return settings ? { ...chat, settings } : chat;
+  }
+
+  /** A side chat needs files to read, but it never makes or restores a worktree. */
+  private async sideWorktree(task: Task): Promise<{ iteration: TaskIteration; worktree: WorktreeRecord }> {
+    const [iteration, worktree] = await Promise.all([
+      this.options.store.getCurrentIteration(task.id), this.options.store.getCurrentWorktree(task.id)
+    ]);
+    if (iteration && worktree && worktree.iterationId === iteration.id && worktree.status === 'PRESENT') return { iteration, worktree };
+    return this.options.prepareWorktree(task);
+  }
+
+  private settings(
+    task: Task, chat: Chat, last: RunRecord | undefined, readOnly: boolean, defaults?: AgentExecutionSettings
+  ): AgentExecutionSettings & { runtimeId: string } {
+    const choice = chat.settings;
+    const runtimeId = choice?.runtimeId ?? defaults?.runtimeId ?? (chat.kind === 'MAIN' ? task.runtimeId : last?.runtimeId ?? task.runtimeId);
+    // Another agent's model means nothing to this one, so only its own last choice carries over.
+    const own = last?.runtimeId === runtimeId ? withoutConnection(readOnly ? last.requestedSettings : carriedSettings(last)) : undefined;
+    const ofTask = task.runtimeId === runtimeId ? task.agentSettings : undefined;
+    return {
+      ...mergeRunSettings({ readOnly, settings: [ofTask, own, defaults, choice].filter(Boolean) as AgentExecutionSettings[] }),
+      runtimeId
+    };
+  }
+
+  /** What a session has to know about its task besides the words. */
+  private async sessionBlocks(task: Task): Promise<string[]> {
+    const source = task.remoteSource;
+    if (!source) return [];
+    const snapshot = await this.options.readArtifact(source.snapshotArtifactId)
+      .then((text) => parseRemoteWorkSnapshot(text, source.number), () => undefined);
+    return [appBlock(buildRemoteWorkContext(source, snapshot))];
+  }
+
+  /** The app's blocks after a message: who else wrote it, what it points at and what it is about. */
+  private async blocks(detail: TaskDetailSnapshot, message: ChatMessage): Promise<string[]> {
+    return [
+      ...(message.sender ? [senderBlock(message.sender)] : []),
+      ...await Promise.all((message.references ?? []).map(async (reference) =>
+        referenceBlock(reference, reference.kind === 'CHAT' ? await this.options.chatFacts(reference.chatId) : undefined))),
+      ...(message.subject ? [subjectBlock(await this.options.subject(detail, message.subject))] : [])
+    ];
+  }
+
+  private factsOnly(task: Task, git: GitSnapshotRecord): string {
+    return handoverBlock({ task, git, conversation: { messages: [], answers: [] }, why: 'The person cleared this chat. You start without its earlier words.' }).text;
+  }
+
+  /** The files as they are before the turn, kept so its changes can be counted, shown and undone. */
+  private async filesBefore(worktree: WorktreeRecord, taskId: string, runId: string): Promise<TurnChanges | undefined> {
+    try {
+      const before = await this.options.trees.capture(worktree.worktreePath);
+      await this.options.trees.pinTurn(worktree.worktreePath, taskId, runId, 'before', before);
+      return { before, files: 0, additions: 0, deletions: 0, at: new Date().toISOString() };
+    } catch {
+      // A repository whose files cannot be read now still takes the turn; its changes are not known.
+      return undefined;
+    }
+  }
+
+  private async requireTask(taskId: string): Promise<Task> {
+    const task = await this.options.store.getTask(taskId);
+    if (!task) throw new UserFacingError('This task is gone.');
+    return task;
+  }
+}
+
+function joined(main: HandoverConversation, side: HandoverConversation): HandoverConversation {
+  const mark = (entries: HandoverConversation['messages']) => entries.map((entry) => ({ ...entry, text: `(In this side chat) ${entry.text}` }));
+  return { messages: [...main.messages, ...mark(side.messages)], answers: [...main.answers, ...mark(side.answers)] };
+}

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import os from 'node:os';
@@ -9,6 +10,7 @@ import { acpCapabilities } from '../agent/acp/AcpRuntimeProfiles';
 import { TEST_ACP_PROFILE } from '../../testSupport/acpRuntimeProfile';
 import { openScriptedTaskManagerPersistence } from '../../testSupport/taskMonkiScenario';
 import { TaskManagerService } from './TaskManagerService';
+import { settledMessage } from '../../testSupport/chatTurn';
 
 const temporaryProfiles: Array<{
   directory: string;
@@ -57,6 +59,7 @@ describe('TaskManagerService provider-native session configuration', () => {
     adapter.applySessionControl = applySessionControl;
     const service = new TaskManagerService(store, directory, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
+      worktreeRoot: path.join(directory, 'worktrees'),
       agentRuntimeAdapters: [adapter]
     });
     const settings = {
@@ -237,11 +240,13 @@ describe('TaskManagerService provider-native session configuration', () => {
       controlId: 'model', value: 'grok-build', revision: 'revision-1'
     });
     await modelUpdateStarted;
-    await expect(service.startRun({ taskId: task.id })).rejects.toThrow(
-      'Provider session update is already running for this task.'
-    );
+    // A message sent meanwhile is kept, and no turn starts with half-changed settings.
+    const waiting = await service.sendChatMessage({ taskId: task.id, id: randomUUID(), text: 'Go on.' });
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(await store.snapshot()).toMatchObject({ runs: [{ id: run.id }], chatMessages: [{ id: waiting.id, state: 'WAITING' }] });
     releaseModelUpdate();
     await pendingModelUpdate;
+    await settledMessage(service, task.id, waiting.id);
 
     vi.spyOn(adapter, 'capabilities').mockResolvedValue(
       acpCapabilities(TEST_ACP_PROFILE)

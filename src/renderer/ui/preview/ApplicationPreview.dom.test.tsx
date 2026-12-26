@@ -23,14 +23,16 @@ import { PreviewSecretsSettings } from './PreviewSecretsSettings';
 import { ApplicationPreviewPanel } from './ApplicationPreviewPanel';
 import { NotifyProvider } from '../NotifyContext';
 import { useRef, useState, type ComponentProps } from 'react';
-import type { PreviewAgentConversation, PreviewProposalActions } from './PreviewAgentProps';
-import { createRuntimeReadiness } from '../../../core/agent/AgentRuntimeReadiness';
-import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../../core/agent/codex/codexCapabilities';
+import type { PreviewAgentChat, PreviewProposalActions } from './PreviewAgentProps';
 import type { PreviewSecretsMethods } from '../../../shared/host/operations';
+import { mainChat } from '../../../shared/chat';
+import { codexState } from '../../../testSupport/agentCatalog';
+import { chatAgents, ChatPageHost, testChatHost, type TestChatHost } from '../../../testSupport/chatTestKit';
 import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
-import type {
-  AgentModel, AgentRuntimeState, InteractionRequestRecord, PreviewRecipeGenerationSnapshot, RunRecord, TaskInstruction, WorktreeRecord
-} from '../../../shared/contracts';
+import { makeChatMessage, makeChatRecords, makeQuestionRequest, makeRunRecord, makeTaskRecord } from '../../../testSupport/rendererRecords';
+import type { PreviewRecipeGenerationSnapshot, RunRecord, WorktreeRecord } from '../../../shared/contracts';
+import type { ChatRecords } from '../../model/chat/chatThread';
+import type { ChatHost } from '../chat/chatHost';
 
 const api = {
   getApplicationPreview: vi.fn(),
@@ -112,33 +114,23 @@ function proposalActions(state: PreviewRecipeGenerationSnapshot): PreviewProposa
     accept: vi.fn(async () => ({ recipePath: 'preview.yaml' as const })),
     discard: vi.fn(async () => ({ taskId: 'task', status: 'EMPTY' as const })) };
 }
-const scenarioModel: AgentModel = {
-  id: 'codex:openai/scenario-model', runtimeId: 'codex', modelProvider: 'openai', model: 'scenario-model', displayName: 'Scenario model',
-  hidden: false, supportedReasoningEfforts: ['low', 'high'], defaultReasoningEffort: 'low', serviceTiers: [], inputModalities: ['text'], isDefault: true
-};
-const codexRuntime: AgentRuntimeState = {
-  preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'), capabilities: codexCapabilities() },
-  models: [scenarioModel],
-  refreshedAt: '2026-10-09T10:00:00Z'
-};
-const previewRun = (status: RunRecord['status'], id = 'preview-run'): RunRecord => ({
-  id, runtimeId: 'codex', taskId: 'task', iterationId: 'it', worktreeId: 'wt', sessionId: 'preview-session', mode: 'PREVIEW', origin: 'USER',
-  status, recoveryState: 'NONE', requestedSettings: { runtimeId: 'codex', model: 'scenario-model', modelProvider: 'openai' },
-  promptArtifactId: 'p', outputArtifactId: 'o', diagnosticArtifactId: 'd', providerTurnId: 'turn', startedAt: '2026-10-09T10:00:00Z', eventCount: 1,
-  attachmentSelection: []
-} as unknown as RunRecord);
-const previewMessage = (id: string, text: string, status: TaskInstruction['status'], runId?: string): TaskInstruction => ({
-  id, taskId: 'task', iterationId: 'it', worktreeId: 'wt', sourceRunId: 'preview-run', sessionId: 'preview-session', order: 1, text,
-  mode: runId ? 'FOLLOW_UP' : 'QUEUE', status, role: 'PREVIEW', runId, createdAt: '2026-10-09T10:00:00Z', updatedAt: '2026-10-09T10:00:00Z'
-});
-function agentConversation(overrides: Partial<PreviewAgentConversation> = {}): PreviewAgentConversation {
+const agentTask = makeTaskRecord({ id: 'task' });
+const previewRun = (status: RunRecord['status'], overrides: Partial<RunRecord> = {}): RunRecord =>
+  makeRunRecord({ id: 'preview-run', taskId: 'task', chatId: 'preview-chat', mode: 'PREVIEW', status, providerTurnId: 'turn', ...overrides });
+/** The task's chat with the Preview agent, and what the person does there. */
+function agentChat(records: Partial<ChatRecords> = {}, host: Partial<ChatHost> = {}): PreviewAgentChat & { host: TestChatHost } {
   return {
-    runs: [], items: [], instructions: [], interactions: [], sessions: [], plans: [],
-    models: [scenarioModel], runtimes: [codexRuntime], defaults: { runtimeId: 'codex', model: scenarioModel.model, modelProvider: scenarioModel.modelProvider, reasoningEffort: 'low' },
-    send: vi.fn(async () => undefined), stop: vi.fn(async () => undefined), editQueued: vi.fn(async () => undefined), respond: vi.fn(async () => undefined),
-    ...overrides
+    host: testChatHost({ taskId: 'task', ...host }),
+    detail: makeChatRecords({ task: agentTask, chats: [mainChat(agentTask), { ...mainChat(agentTask), id: 'preview-chat', kind: 'PREVIEW' }], ...records })
   };
 }
+const said = (overrides: Parameters<typeof makeChatMessage>[0]) => makeChatMessage({ taskId: 'task', chatId: 'preview-chat', ...overrides });
+/** The panel on a page that keeps what is written in the agent's field. */
+function AgentPreview({ agent, hosted, ...props }: ComponentProps<typeof HostedPreview> & { agent: PreviewAgentChat; hosted?: boolean }) {
+  const Panel = hosted ? HostedPreview : ApplicationPreviewPanel;
+  return <ChatPageHost host={agent.host}>{(host) => <Panel {...props} agent={{ ...agent, host }} />}</ChatPageHost>;
+}
+const agentPanel = () => screen.findByRole('complementary', { name: 'Preview agent' });
 /** The task page's side sheet, as TaskDetail provides it: a toggle, open state and the slot the Preview renders into. */
 function HostedPreview({ initiallyOpen = false, ...props }: ComponentProps<typeof ApplicationPreviewPanel> & { initiallyOpen?: boolean }) {
   const [state, setState] = useState({ open: initiallyOpen, focus: false });
@@ -159,31 +151,26 @@ const proposal: PreviewRecipeGenerationSnapshot = { taskId: 'task', status: 'REA
   report: { summary: 'Serve the static site.', notes: [] }
 } };
 
-it('opens the conversation for a pending question, answers it in place, and never starts or approves a run from an answer', async () => {
+it('opens the agent for a pending question, answers it in place, and never starts or approves a run from an answer', async () => {
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: false });
-  const question: InteractionRequestRecord = {
-    id: 'question', taskId: 'task', iterationId: 'it', worktreeId: 'wt', runId: 'preview-run', sessionId: 'preview-session', runtimeId: 'codex',
-    type: 'USER_INPUT', status: 'PENDING', requestedAt: '2026-10-09T10:01:00Z', allowedActions: ['ANSWER'], policyWarnings: [],
-    request: { questions: [{ id: 'app', header: 'Application', question: 'Which application should run: Alpha or Beta?', isOther: true, isSecret: false, options: [] }] }
-  } as unknown as InteractionRequestRecord;
-  const agent = agentConversation({
+  const question = makeQuestionRequest([{ question: 'Which application should run: Alpha or Beta?' }], { taskId: 'task', runId: 'preview-run' });
+  const agent = agentChat({
     runs: [previewRun('AWAITING_USER_INPUT')],
-    instructions: [previewMessage('m1', 'Draft a preview configuration for this project.', 'SUBMITTED', 'preview-run')],
-    interactions: [question]
+    chatMessages: [said({ runId: 'preview-run', text: 'Draft a preview configuration for this project.' })],
+    interactionRequests: [question]
   });
-  render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} agent={agent} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
-  const panel = await screen.findByRole('complementary', { name: 'Preview agent conversation' });
+  render(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={agent} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
+  const panel = await agentPanel();
   expect(panel.textContent).toContain('Draft a preview configuration for this project.');
-  expect(panel.textContent).toContain('Which application should run: Alpha or Beta?');
+  expect(within(panel).getByRole('region', { name: 'Which application should run: Alpha or Beta?' })).toBeTruthy();
   expect((screen.getByRole('button', { name: 'Preview agent' }) as HTMLButtonElement).getAttribute('aria-pressed')).toBe('true');
-  // Nothing can be queued while the question waits: the one control is Stop.
-  expect(screen.queryByRole('button', { name: 'Queue' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Which application should run: Alpha or Beta?' }), { target: { value: 'Alpha' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Submit answers' }));
-  await waitFor(() => expect(agent.respond).toHaveBeenCalledWith(question, {
-    interactionType: 'USER_INPUT', action: 'ANSWER', answers: { app: ['Alpha'] }
-  }));
+  const field = within(panel).getByRole('textbox');
+  fireEvent.change(field, { target: { value: 'Alpha' } });
+  await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }); });
+  expect(agent.host.writing.answer).toHaveBeenCalledExactlyOnceWith(question, {
+    interactionType: 'USER_INPUT', action: 'ANSWER', answers: { 'question-1': ['Alpha'] }
+  });
+  expect(agent.host.writing.send).not.toHaveBeenCalled();
   expect(api.startApplicationPreview).not.toHaveBeenCalled();
   expect(api.approveApplicationPreview).not.toHaveBeenCalled();
   expect(screen.queryByRole('tab', { name: 'Configuration' })).toBeNull();
@@ -193,7 +180,7 @@ it.each(['header', 'chat'] as const)('preserves edits across a stale-save reject
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: false });
   const proposals = proposalActions(proposal);
   vi.mocked(proposals.accept).mockRejectedValueOnce(new Error('Configuration changed. Reload before replacing it.'));
-  render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} agent={agentConversation()} proposals={proposals} />);
+  render(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={agentChat()} proposals={proposals} />);
   expect(await screen.findByLabelText('Configuration changes')).toBeTruthy();
   expect(screen.getByText('Proposal ready')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'YAML' }));
@@ -216,7 +203,7 @@ it.each(['header', 'chat'] as const)('preserves edits across a stale-save reject
 it('returns to first-time setup after discarding an unsaved proposal', async () => {
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: false });
   const proposals = proposalActions(proposal);
-  render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} agent={agentConversation()} proposals={proposals} />);
+  render(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={agentChat()} proposals={proposals} />);
   await screen.findByLabelText('Configuration changes');
   fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(proposals.discard).toHaveBeenCalled());
@@ -754,7 +741,7 @@ it('saves and replaces a concealed value under the required reference without st
   fireEvent.keyDown(screen.getByRole('button', { name: 'More preview actions' }), { key: 'ArrowDown' });
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Manage required secrets' }));
   await screen.findByRole('form', { name: 'Replace secret' });
-  expect(screen.getByLabelText('Name')).toHaveProperty('value', reference);
+  expect(screen.getByRole('combobox', { name: 'Name' }).textContent).toBe(reference);
   const update = vi.fn(async () => true);
   keystore.current!.update = update;
   fireEvent.change(screen.getByLabelText('TOKEN'), { target: { value: 'SYNTHETIC_replacement_with_at_least_32_characters' } });
@@ -806,54 +793,47 @@ it('opens a past run’s configuration read-only from the runs list and returns 
 it('restores a docked Preview agent the person left open without taking focus from the page', async () => {
   const stopped: PreviewStatus = { name: 'fixture', busy: false, latest: { ...initial.active!, type: 'environment', state: 'stopped' } };
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true, status: stopped });
-  render(<HostedPreview initiallyOpen taskId="task" worktree={worktree('PRESENT')} agent={agentConversation()} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
-  const panel = await screen.findByRole('complementary', { name: 'Preview agent conversation' });
+  render(<AgentPreview hosted initiallyOpen taskId="task" worktree={worktree('PRESENT')} agent={agentChat()} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
+  const panel = await agentPanel();
   await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
   expect(panel.contains(document.activeElement)).toBe(false);
 });
 
-it('opens the Preview agent from its own button, sends with the selected model, queues behind a turn, and stops it', async () => {
+it('opens the Preview agent from its own button, begins its chat, holds a message until it is done, and stops it', async () => {
   const stopped: PreviewStatus = { name: 'fixture', busy: false, latest: { ...initial.active!, type: 'environment', state: 'stopped' } };
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true, status: stopped });
-  const agent = agentConversation();
-  const view = render(<HostedPreview taskId="task" worktree={worktree('PRESENT')} agent={agent} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
+  const agent = agentChat({ chats: [mainChat(agentTask)] });
+  const page = (chat: PreviewAgentChat) => <AgentPreview hosted taskId="task" worktree={worktree('PRESENT')} agent={chat} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />;
+  const view = render(page(agent));
   const toggle = await screen.findByRole('button', { name: 'Preview agent' });
   expect(toggle.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(toggle);
-  const panel = await screen.findByRole('complementary', { name: 'Preview agent conversation' });
-  expect(panel.textContent).toContain('Scenario model');
-  // Opened by the person, the docked panel takes focus in its composer.
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ask about the preview' })));
+  const field = () => within(screen.getByRole('complementary', { name: 'Preview agent' })).getByRole('textbox');
+  // Opened by the person, the docked panel takes the focus in its field.
+  await waitFor(() => expect(document.activeElement).toBe(field()));
   fireEvent.click(screen.getByRole('tab', { name: 'Logs' }));
-  expect(screen.getByRole('complementary', { name: 'Preview agent conversation' })).toBeTruthy();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Ask about the preview' }), { target: { value: 'Add a Redis service' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-  await waitFor(() => expect(agent.send).toHaveBeenCalledWith('Add a Redis service', expect.any(String), { runtimeId: 'codex', model: 'scenario-model', modelProvider: 'openai', reasoningEffort: 'low' }));
+  fireEvent.change(field(), { target: { value: 'Add a Redis service' } });
+  await act(async () => { fireEvent.keyDown(field(), { key: 'Enter' }); });
+  expect(agent.host.writing.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ side: 'PREVIEW', text: 'Add a Redis service' }));
   expect(api.startApplicationPreview).not.toHaveBeenCalled();
 
-  // While the agent works, the composer queues and Stop interrupts; the model cannot change mid-turn.
-  const working = agentConversation({
+  // Its chat takes no message during a turn: the next one waits, though this agent could take it.
+  const working = { ...agent, detail: agentChat({
     runs: [previewRun('RUNNING')],
-    instructions: [previewMessage('m1', 'Add a Redis service', 'SUBMITTED', 'preview-run'), previewMessage('m2', 'Also a worker', 'QUEUED')]
-  });
-  view.rerender(<HostedPreview taskId="task" worktree={worktree('PRESENT')} agent={working} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
-  expect(screen.getByRole('list', { name: 'Pending messages' }).textContent).toContain('Also a worker');
-  // One control: Queue once something is written, Stop while nothing is.
-  fireEvent.change(screen.getByRole('textbox', { name: 'Queue a message for after this response' }), { target: { value: 'And a cache' } });
-  expect(screen.getByRole('button', { name: 'Queue' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Queue a message for after this response' }), { target: { value: '' } });
-  expect((screen.getByRole('button', { name: /^Preview agent model:/ }) as HTMLButtonElement).disabled).toBe(true);
+    chatMessages: [said({ runId: 'preview-run', text: 'Add a Redis service' }), said({ order: 2, text: 'Also a worker', state: 'WAITING' })]
+  }).detail };
+  view.rerender(page(working));
+  expect(screen.getByText('When Codex is done')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  expect(agent.host.writing.edit).toHaveBeenCalledExactlyOnceWith({ id: 'message-2' });
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
-  await waitFor(() => expect(working.stop).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole('button', { name: 'Remove message 1' }));
-  await waitFor(() => expect(working.editQueued).toHaveBeenCalledWith('m2'));
+  expect(agent.host.writing.stop).toHaveBeenCalledExactlyOnceWith('preview-chat');
 
   // Docked beside the Preview it is part of the page: Escape elsewhere leaves it open, Escape inside closes it.
+  view.rerender(page({ ...agent, detail: agentChat({ runs: [previewRun('COMPLETED')] }).detail }));
   fireEvent.keyDown(window, { key: 'Escape' });
-  expect(screen.getByRole('complementary', { name: 'Preview agent conversation' })).toBeTruthy();
-  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Queue a message for after this response' }), { key: 'Escape' });
-  await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Preview agent conversation' })).toBeNull());
+  fireEvent.keyDown(field(), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Preview agent' })).toBeNull());
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Preview agent' }));
   expect(screen.getByRole('button', { name: 'Preview agent' }).getAttribute('aria-pressed')).toBe('false');
   expect(api.cancelApplicationPreview).not.toHaveBeenCalled();
@@ -863,7 +843,7 @@ it('offers the retained run as the primary when the file is gone and shows its c
   const stopped: PreviewStatus = { name: 'fixture', busy: false, latest: { ...initial.active!, type: 'environment', state: 'stopped', services: { web: { type: 'command', state: 'stopped' } } } };
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: false, status: stopped });
   api.startRetainedApplicationPreview.mockResolvedValue(undefined);
-  render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} agent={agentConversation()} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
+  render(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={agentChat()} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
   const block = await screen.findByRole('region', { name: 'preview.yaml is missing' });
   expect(screen.getByRole('button', { name: 'Start from last run' }).className).toContain('primary-button');
   expect(screen.getByRole('button', { name: 'Draft with Preview agent' }).className).not.toContain('primary-button');
@@ -874,17 +854,19 @@ it('offers the retained run as the primary when the file is gone and shows its c
   expect(api.approveApplicationPreview).not.toHaveBeenCalled();
 });
 
-it('continues the saved Preview model before its catalog loads and leaves provider selection usable when that runtime is unavailable', async () => {
+it('names the model that the agent goes on with before its catalog loads, and leaves another to choose while that one cannot run', async () => {
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: false });
-  const agent = agentConversation({ runs: [previewRun('COMPLETED')], models: [] });
-  const view = render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} agent={agent} />);
+  const agent = agentChat({ runs: [previewRun('COMPLETED', { requestedSettings: { runtimeId: 'codex', model: 'scenario-model', modelProvider: 'openai' } })] },
+    { agents: { ...chatAgents(), models: [] } });
+  const view = render(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={agent} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Preview agent' }));
-  expect(screen.getByRole('button', { name: /Preview agent model:.*scenario-model/ })).toBeTruthy();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Ask for a change or an explanation' }), { target: { value: 'Continue our previous conversation.' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-  await waitFor(() => expect(agent.send).toHaveBeenCalledWith('Continue our previous conversation.', expect.any(String), expect.objectContaining({ model: 'scenario-model', modelProvider: 'openai' })));
-  view.rerender(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} agent={{ ...agent, runtimes: [{ ...codexRuntime, preflight: { ...codexRuntime.preflight, readiness: createRuntimeReadiness('DISABLED', 'Connection unavailable.') } }] }} />);
-  expect((screen.getByRole('button', { name: /Preview agent model:/ }) as HTMLButtonElement).disabled).toBe(false);
+  const model = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Model: Scenario Model in Codex' });
+  expect(model().disabled).toBe(false);
+  const agents = { ...chatAgents(), runtimes: [codexState('Connection unavailable.'), chatAgents().runtimes[1]!] };
+  view.rerender(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={{ ...agent, host: { ...agent.host, agents } }} />);
+  fireEvent.click(model());
+  expect(screen.getByText('Connection unavailable.')).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Opus in Claude' })).toBeTruthy();
 });
 
 it('selects the exact log run when two attempts have the same displayed time', async () => {
@@ -945,14 +927,14 @@ it('enters every missing value in one form, one reference after another', async 
 it('without a task page, opens the agent as a floating sheet and returns focus to its entry on Escape', async () => {
   const stopped: PreviewStatus = { name: 'fixture', busy: false, latest: { ...initial.active!, type: 'environment', state: 'stopped' } };
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true, status: stopped });
-  render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} agent={agentConversation()} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
+  render(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={agentChat()} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
   const toggle = await screen.findByRole('button', { name: 'Preview agent' });
   toggle.focus();
   fireEvent.click(toggle);
-  const panel = await screen.findByRole('complementary', { name: 'Preview agent conversation' });
+  const panel = await screen.findByRole('complementary', { name: 'Preview agent' });
   expect(panel.closest('.tm-side-sheet--floating')).toBeTruthy();
   fireEvent.keyDown(window, { key: 'Escape' });
-  await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Preview agent conversation' })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Preview agent' })).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(toggle));
   expect(toggle.getAttribute('aria-pressed')).toBe('false');
 });

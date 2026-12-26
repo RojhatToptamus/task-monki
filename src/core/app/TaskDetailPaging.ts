@@ -14,7 +14,7 @@ export interface TaskDetailPageOptions {
   taskEvents?: number;
 }
 
-const DEFAULT_RUNS = 5;
+const DEFAULT_RUNS = 12;
 const DEFAULT_MAX_BYTES = 1024 * 1024;
 const DEFAULT_TASK_EVENTS = 200;
 /** Task-level events the task page reads its state from, kept on every page whatever their age. */
@@ -84,6 +84,7 @@ function windowDetail(
   const pinned = [currentRun, reviewRun, previousReview].filter((run): run is TaskDetailSnapshot['runs'][number] => Boolean(run));
   const runs = [...window, ...pinned.filter((run, index) => !window.includes(run) && pinned.indexOf(run) === index)];
   const runIds = new Set(runs.map((run) => run.id));
+  const allRunIds = new Set(snapshot.runs.map((run) => run.id));
   const sessionIds = new Set(runs.map((run) => run.sessionId).filter(Boolean));
   const snapshotIds = new Set([
     ...runs.flatMap((run) => [run.beforeGitSnapshotId, run.afterGitSnapshotId]),
@@ -116,10 +117,10 @@ function windowDetail(
     agentSubagentObservations: ofSession(snapshot.agentSubagentObservations),
     interactionRequests: ofRun(snapshot.interactionRequests),
     artifacts: ofRun(snapshot.artifacts),
-    // An instruction belongs to the run it started. One not started yet is the task's queue, and
-    // one that answered a review is a round of it: every page holds both.
-    taskInstructions: snapshot.taskInstructions.filter((instruction) =>
-      !instruction.runId || runIds.has(instruction.runId) || instruction.reviewRequest !== undefined
+    // A message belongs to the turn that carries it. One that no turn on record carries, because it
+    // waits, was not sent or its start was refused, stands on every page, and so does a review's request.
+    chatMessages: snapshot.chatMessages.filter((message) =>
+      !message.runId || runIds.has(message.runId) || !allRunIds.has(message.runId) || message.reviewRequest !== undefined
     ),
     gitSnapshots: snapshot.gitSnapshots.filter((git) => snapshotIds.has(git.id) || git === latestGitSnapshot),
     events

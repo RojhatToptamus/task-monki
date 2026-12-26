@@ -98,6 +98,7 @@ export interface AcpSessionCapabilities {
   additionalDirectories?: Record<string, unknown> | null;
   resume?: Record<string, unknown> | null;
   close?: Record<string, unknown> | null;
+  fork?: Record<string, unknown> | null;
   _meta?: Record<string, unknown> | null;
 }
 
@@ -415,7 +416,8 @@ function parseAgentCapabilities(value: unknown): AcpAgentCapabilities {
       'delete',
       'additionalDirectories',
       'resume',
-      'close'
+      'close',
+      'fork'
     ]) {
       validateOpaqueCapability(sessions[member], `sessionCapabilities.${member}`);
     }

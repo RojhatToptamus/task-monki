@@ -9,6 +9,7 @@ import {
 } from './AppDatabase';
 import { SqliteTaskArtifactStore } from './SqliteTaskArtifactStore';
 import type { ManagedFileStore } from './ManagedFileStore';
+import { sameRecord } from './sameRecord';
 
 const TASK_RUNTIME_COLLECTIONS = [
   'runs',
@@ -150,10 +151,17 @@ const COLLECTIONS: readonly CollectionCodec[] = [
     })
   },
   {
-    key: 'taskInstructions', table: 'task_instructions', orderBy: 'instruction_order, id',
+    key: 'chats', table: 'chats', orderBy: 'created_at, id',
     values: (r) => ({
-      id: field(r, 'id'), task_id: field(r, 'taskId'), instruction_order: field(r, 'order'),
-      payload_json: json(r)
+      id: field(r, 'id'), task_id: field(r, 'taskId'), kind: field(r, 'kind'), payload_json: json(r),
+      created_at: field(r, 'createdAt'), updated_at: field(r, 'updatedAt')
+    })
+  },
+  {
+    key: 'chatMessages', table: 'chat_messages', orderBy: 'message_order, id',
+    values: (r) => ({
+      id: field(r, 'id'), chat_id: field(r, 'chatId'), task_id: field(r, 'taskId'), message_order: field(r, 'order'),
+      state: field(r, 'state'), run_id: field(r, 'runId'), payload_json: json(r)
     })
   },
   {
@@ -500,7 +508,7 @@ export class TaskStateMapper {
     const previousById = new Map(previous.map((record) => [record.id, record]));
     for (const record of next) {
       const prior = previousById.get(record.id);
-      if (prior && json(prior) === json(record)) continue;
+      if (prior && sameRecord(prior, record)) continue;
       const file = this.artifactFiles.reference(record);
       const managedFileId = artifactManagedFileId(record.id);
       upsertManagedFile(transaction, {
@@ -528,7 +536,7 @@ export class TaskStateMapper {
     const previousById = new Map(previous.map((record) => [record.id, record]));
     for (const record of next) {
       const prior = previousById.get(record.id);
-      if (prior && json(prior) === json(record)) continue;
+      if (prior && sameRecord(prior, record)) continue;
       const managedFileId = attachmentManagedFileId(record.id);
       upsertManagedFile(transaction, {
         id: managedFileId,
@@ -570,7 +578,7 @@ export class TaskStateMapper {
 function emptyPersistedTaskState(): PersistedTaskState {
   return {
     schemaVersion: TASK_STORE_SCHEMA_VERSION,
-    repositories: [], boards: [], tasks: [], taskInstructions: [], designTurns: [], designReferences: [],
+    repositories: [], boards: [], tasks: [], chats: [], chatMessages: [], designTurns: [], designReferences: [],
     designRevisions: [], designSourceActions: [], iterations: [], worktrees: [], gitSnapshots: [],
     githubRepositories: [], branchPublications: [], pullRequests: [], ciRollups: [], reviewRollups: [],
     mergeSnapshots: [],
@@ -637,7 +645,7 @@ function upsertChanged(
   const previousById = new Map(previous.map((record) => [record.id, record]));
   for (const record of next) {
     const prior = previousById.get(record.id);
-    if (prior && json(prior) === json(record)) continue;
+    if (prior && sameRecord(prior, record)) continue;
     upsertRow(transaction, codec.table, codec.values(record), codec.recordRevision === true);
   }
 }
@@ -669,7 +677,7 @@ function syncBoardAndTaskJoins(
 ): void {
   const previousBoards = new Map(previous.boards.map((board) => [board.id, board]));
   for (const board of next.boards) {
-    if (json(previousBoards.get(board.id)) === json(board)) continue;
+    if (sameRecord(previousBoards.get(board.id), board)) continue;
     transaction.run('DELETE FROM board_repositories WHERE board_id = ?', [board.id]);
     transaction.run('DELETE FROM board_workflow_phases WHERE board_id = ?', [board.id]);
     board.repositoryIds.forEach((repositoryId, ordinal) =>
@@ -682,7 +690,7 @@ function syncBoardAndTaskJoins(
 
   const previousTasks = new Map(previous.tasks.map((task) => [task.id, task]));
   for (const task of next.tasks) {
-    if (json(previousTasks.get(task.id)?.forkedAlternativeTaskIds) === json(task.forkedAlternativeTaskIds)) continue;
+    if (sameRecord(previousTasks.get(task.id)?.forkedAlternativeTaskIds, task.forkedAlternativeTaskIds)) continue;
     transaction.run('DELETE FROM task_alternatives WHERE task_id = ?', [task.id]);
     task.forkedAlternativeTaskIds.forEach((alternativeId, ordinal) =>
       transaction.run('INSERT INTO task_alternatives (task_id, alternative_task_id, ordinal) VALUES (?, ?, ?)', [task.id, alternativeId, ordinal])

@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHost, type Host, type HostConfig } from '../composeHost';
 import { nodeHostExecutables } from '../nodeExecutables';
-import { hostFailureReason } from './main';
+import { hostFailureReason, openHost } from './main';
 
 const roots: string[] = [];
 const hosts: Host[] = [];
@@ -32,8 +32,7 @@ async function profile(): Promise<{ root: string; config: HostConfig; database: 
         agentCwd: root,
         agentProviderStartupDisabledReason: 'The host failure test runs no provider.',
         allowAgentNetworkAccess: false,
-        previewRoot: path.join(root, 'preview'),
-        discourseWorkspaceRoot: path.join(root, 'discourse')
+        previewRoot: path.join(root, 'preview')
       })
     }
   };
@@ -71,5 +70,21 @@ describe('a desktop host that cannot open its profile', () => {
     expect(hostFailureReason(await refusal(corrupt.config))).toBe('PROFILE_CORRUPT');
 
     expect(hostFailureReason(new Error('The design skill root is missing.'))).toBe('STARTUP');
+  }, 60_000);
+
+  it('leaves the data of an older version alone until the person starts fresh, and then keeps it whole beside the new one', async () => {
+    const older = await profile();
+    await (await createHost(older.config)).shutdown();
+    const database = new DatabaseSync(older.database);
+    database.exec('PRAGMA user_version = 1');
+    database.close();
+    const saved = await fs.readFile(older.database);
+    expect(hostFailureReason(await openHost(older.config).catch((error: unknown) => error))).toBe('PROFILE_OLDER_VERSION');
+    expect((await fs.readFile(older.database)).equals(saved)).toBe(true);
+
+    hosts.push(await openHost(older.config, true));
+    const kept = (await fs.readdir(older.config.profileRoot)).filter((name) => name.startsWith('storage.older-'));
+    expect(kept).toHaveLength(1);
+    expect((await fs.readFile(path.join(older.config.profileRoot, kept[0]!, 'task-monki.sqlite3'))).equals(saved)).toBe(true);
   }, 60_000);
 });

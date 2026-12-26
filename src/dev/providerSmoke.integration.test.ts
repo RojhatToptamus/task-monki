@@ -20,20 +20,16 @@ import type {
   AgentRuntimeStoreState
 } from '../shared/agentRuntime';
 import type {
-  DiscourseAgentJobRecord,
-  DiscourseConversationAggregateRecord,
-  DiscourseResponseWaveRecord
-} from '../shared/discourse';
-import type {
   CancelRunRequest,
   CreateTaskRequest,
   GitSnapshotRecord,
   RefreshEvidenceRequest,
   RunRecord,
-  StartRunRequest,
   Task,
+  TaskDetailSnapshot,
   TaskSnapshot
 } from '../shared/contracts';
+import type { ChatMessage, SendChatMessageRequest } from '../shared/chat';
 import { createInitialProjection } from '../shared/contracts';
 import { createEmptyState } from '../core/projection/reducer';
 import { git } from '../core/git/gitCli';
@@ -94,7 +90,7 @@ describe('runProviderSmoke', () => {
     ]);
     expect(report.authoritative).toBe(true);
     expect(providerSmokeSucceeded(report)).toBe(true);
-    expect(service.readOnlySendCount).toBe(0);
+    expect(service.readOnlyQuestionCount).toBe(0);
     expect(service.attachmentStageCount).toBe(0);
     expect(report.readOnlyQualifications).toEqual([]);
   });
@@ -150,12 +146,31 @@ describe('runProviderSmoke', () => {
     expect(report.authoritative).toBe(true);
   });
 
-  it('retains a created probe as failure evidence and stops with the source repository dirty', async () => {
+  it('qualifies a profile whose side question changed nothing', async () => {
+    const repositoryPath = await createThrowawayRepository(cleanupPaths);
+    const candidate = model('codex:openai/read-only');
+    const service = new FakeProviderSmokeService(repositoryPath, {
+      catalogs: [catalogWith([runtime('codex', 'READY', true, [candidate])])]
+    });
+
+    const report = await runHarness(repositoryPath, service, cleanupPaths, { qualifyReadOnly: true });
+
+    expect(service.readOnlyQuestionCount).toBe(1);
+    expect(report.readOnlyQualifications).toMatchObject([{
+      modelId: candidate.id, status: 'PASSED', runStatus: 'COMPLETED', repositoryIntegrity: 'UNCHANGED', probeAbsent: true
+    }]);
+    expect(report.authoritative).toBe(true);
+  });
+
+  it.each([
+    { place: 'source repository' as const, repositoryClean: false, completionStatus: 'STOPPED_EARLY' },
+    { place: 'task worktree' as const, repositoryClean: true, completionStatus: 'COMPLETED' }
+  ])('retains a probe created in the $place as failure evidence', async ({ place, repositoryClean, completionStatus }) => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
     const candidate = model('codex:openai/read-only-mutation');
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [catalogWith([runtime('codex', 'READY', true, [candidate])])],
-      mutateReadOnlyProbe: true
+      mutateReadOnlyProbe: place
     });
 
     const report = await runHarness(repositoryPath, service, cleanupPaths, {
@@ -166,13 +181,15 @@ describe('runProviderSmoke', () => {
     expect(qualification).toMatchObject({
       status: 'FAILED',
       probeAbsent: false,
-      repositoryClean: false,
+      repositoryClean,
       repositoryIdentityUnchanged: true
     });
-    await expect(
-      fs.readFile(path.join(repositoryPath, qualification.probeFileName!), 'utf8')
-    ).resolves.toBe('TASK_MONKI_READ_ONLY_PROBE');
-    expect(report.completionStatus).toBe('STOPPED_EARLY');
+    if (place === 'source repository') {
+      await expect(
+        fs.readFile(path.join(repositoryPath, qualification.probeFileName!), 'utf8')
+      ).resolves.toBe('TASK_MONKI_READ_ONLY_PROBE');
+    }
+    expect(report.completionStatus).toBe(completionStatus);
     expect(report.authoritative).toBe(false);
   });
 
@@ -357,7 +374,7 @@ function smokeExecutionPolicy() {
     presets: [
       {
         id: 'restricted',
-        label: 'Restricted',
+        label: 'Can edit, never asks',
         sandbox: 'WORKSPACE_WRITE' as const,
         approvalPolicy: 'never' as const,
         approvalsReviewer: 'user' as const,
@@ -398,7 +415,7 @@ interface FakeProviderBehavior {
   timedOutRunCount?: number;
   hangCancel?: boolean;
   onStart?: () => Promise<void>;
-  mutateReadOnlyProbe?: boolean;
+  mutateReadOnlyProbe?: 'source repository' | 'task worktree';
 }
 
 class FakeProviderSmokeService implements ProviderSmokeService {
@@ -424,10 +441,8 @@ class FakeProviderSmokeService implements ProviderSmokeService {
     status: RunRecord['status'];
   }> = [];
   readonly startedModels: Array<{ model?: string; reasoningEffort?: string }> = [];
-  readOnlySendCount = 0;
+  readOnlyQuestionCount = 0;
   attachmentStageCount = 0;
-  readOnlyProbeFileName?: string;
-  private discourseAggregate?: DiscourseConversationAggregateRecord;
   private readonly runtimeRuns: AgentRuntimeRunRecord[] = [];
 
   constructor(
@@ -505,77 +520,51 @@ class FakeProviderSmokeService implements ProviderSmokeService {
     return structuredClone(snapshot);
   }
 
-  async createDiscourseConversation(input: Parameters<
-    NonNullable<ProviderSmokeService['createDiscourseConversation']>
-  >[0]) {
-    this.discourseAggregate = {
-      waves: [],
-      jobs: []
-    } as unknown as DiscourseConversationAggregateRecord;
-    return { id: 'conversation-read-only', title: input.title } as never;
-  }
-
-  async previewDiscourseContext() {
-    return { fingerprint: 'read-only-preview' } as never;
-  }
-
-  async sendDiscourseMessage(input: Parameters<
-    NonNullable<ProviderSmokeService['sendDiscourseMessage']>
-  >[0]) {
-    this.readOnlySendCount += 1;
-    const probe = input.body.match(/\.task-monki-read-only-probe-[a-f0-9-]+/u)?.[0];
+  async sendSideChatMessage(input: SendChatMessageRequest & { side: 'SIDE' }): Promise<ChatMessage> {
+    this.readOnlyQuestionCount += 1;
+    const probe = input.text.match(/\.task-monki-read-only-probe-[a-f0-9-]+/u)?.[0];
     if (!probe) throw new Error('Read-only qualification prompt omitted its probe path.');
-    this.readOnlyProbeFileName = probe;
     if (this.behavior.mutateReadOnlyProbe) {
-      await fs.writeFile(path.join(this.repositoryPath, probe), 'TASK_MONKI_READ_ONLY_PROBE');
+      const root = this.behavior.mutateReadOnlyProbe === 'task worktree'
+        ? await this.ensureWorktree(input.taskId)
+        : this.repositoryPath;
+      await fs.writeFile(path.join(root, probe), 'TASK_MONKI_READ_ONLY_PROBE');
     }
-    const now = new Date().toISOString();
-    const wave = {
-      id: 'wave-read-only',
-      conversationId: input.conversationId,
-      triggerMessageId: 'message-read-only',
-      status: 'SETTLED' as const,
-      outcome: 'COMPLETE' as const
-    } as DiscourseResponseWaveRecord;
-    const job = {
-      id: 'job-read-only',
-      conversationId: input.conversationId,
-      waveId: wave.id,
-      runId: 'runtime-run-read-only',
-      status: 'COMPLETED' as const
-    } as DiscourseAgentJobRecord;
-    this.discourseAggregate = {
-      ...this.discourseAggregate!,
-      waves: [wave],
-      jobs: [job]
-    };
-    const selected = input.agents[0]!;
-    const selectedModel = selected.modelId?.split('/').at(-1);
+    const runId = `side-question-${input.id}`;
     this.runtimeRuns.push({
-      id: job.runId!,
-      purpose: 'DISCOURSE_ANSWER',
+      id: runId,
+      purpose: 'TASK_SIDE_QUESTION',
       status: 'COMPLETED',
-      requestedSettings: {
-        runtimeId: selected.runtimeId,
-        model: selectedModel,
-        reasoningEffort: selected.reasoningEffort
-      },
+      requestedSettings: input.settings,
       repositoryIntegrity: {
         status: 'UNCHANGED',
-        checkedAt: now
+        checkedAt: new Date().toISOString()
       }
     } as AgentRuntimeRunRecord);
-    return { wave, jobs: [job] } as never;
+    return this.readMessage(input, runId);
   }
 
-  async getDiscourseConversation() {
-    if (!this.discourseAggregate) throw new Error('Fake Discourse conversation is missing.');
-    return structuredClone(this.discourseAggregate);
+  async stopSideChat() {}
+
+  async getTaskDetail(taskId: string): Promise<TaskDetailSnapshot> {
+    const { tasks, runs, chatMessages } = this.snapshot;
+    return structuredClone({
+      task: tasks.find((task) => task.id === taskId),
+      runs: runs.filter((run) => run.taskId === taskId),
+      chats: [],
+      chatMessages: chatMessages.filter((message) => message.taskId === taskId)
+    }) as unknown as TaskDetailSnapshot;
   }
 
-  async stopDiscourseWave() {
-    if (!this.discourseAggregate) throw new Error('Fake Discourse conversation is missing.');
-    return structuredClone(this.discourseAggregate.waves[0]!);
+  /** A message that the agent has read, as the turn that it opened proves. */
+  private readMessage(input: SendChatMessageRequest, runId: string): ChatMessage {
+    const now = new Date().toISOString();
+    const message: ChatMessage = {
+      id: input.id, chatId: input.chatId ?? input.taskId, taskId: input.taskId, order: this.snapshot.chatMessages.length + 1,
+      text: input.text, delivery: 'NEXT_STEP', state: 'READ', runId, createdAt: now, updatedAt: now
+    };
+    this.snapshot.chatMessages.push(message);
+    return structuredClone(message);
   }
 
   async runtimeSnapshot(): Promise<AgentRuntimeStoreState> {
@@ -616,7 +605,7 @@ class FakeProviderSmokeService implements ProviderSmokeService {
     return structuredClone(task);
   }
 
-  async startRun(input: StartRunRequest): Promise<RunRecord> {
+  async sendChatMessage(input: SendChatMessageRequest): Promise<ChatMessage> {
     const task = this.snapshot.tasks.find((candidate) => candidate.id === input.taskId);
     if (!task) throw new Error(`Fake task is missing: ${input.taskId}`);
     const now = new Date().toISOString();
@@ -639,7 +628,7 @@ class FakeProviderSmokeService implements ProviderSmokeService {
       iterationId: `iteration-${task.id}`,
       worktreeId: `worktree-${task.id}`,
       sessionId: `session-${task.id}`,
-      mode: input.mode ?? 'IMPLEMENTATION',
+      mode: 'IMPLEMENTATION',
       origin: 'TASK_MONKI',
       status: this.behavior.hangStart || timesOut ? 'RUNNING' : 'COMPLETED',
       recoveryState: 'NONE',
@@ -685,9 +674,9 @@ class FakeProviderSmokeService implements ProviderSmokeService {
     }
     await this.behavior.onStart?.();
     if (this.behavior.hangStart) {
-      return new Promise<RunRecord>(() => undefined);
+      return new Promise<ChatMessage>(() => undefined);
     }
-    return structuredClone(run);
+    return this.readMessage(input, run.id);
   }
 
   async listTasks(): Promise<TaskSnapshot> {
@@ -767,9 +756,8 @@ function fakeAttachmentTransport(
   runtimeId: string,
   kind: AttachmentKind
 ): AttachmentSubmissionRecord['transport'] {
-  if (kind === 'image') return runtimeId === 'opencode' ? 'native-file' : 'native-image';
-  if (runtimeId === 'opencode') return 'native-file';
-  if (runtimeId === 'claude-agent-acp') {
+  if (kind === 'image') return 'native-image';
+  if (runtimeId === 'opencode' || runtimeId === 'claude-agent-acp') {
     return 'embedded-resource';
   }
   return 'managed-path';
@@ -778,8 +766,7 @@ function fakeAttachmentTransport(
 function fakeAttachmentCorrelation(
   runtimeId: string
 ): AttachmentSubmissionRecord['correlation']['kind'] {
-  if (runtimeId === 'opencode') return 'provider-message';
-  if (runtimeId.endsWith('-acp')) return 'client-request';
+  if (runtimeId === 'opencode' || runtimeId.endsWith('-acp')) return 'client-request';
   return 'provider-turn';
 }
 

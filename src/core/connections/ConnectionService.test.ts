@@ -3,11 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppUpdateEvent } from '../../shared/contracts';
-import type { AgentPreflight, AgentRuntimeDescriptor } from '../../shared/agent';
+import type { AgentPreflight, AgentRuntimeDescriptor, AgentRuntimeReadiness } from '../../shared/agent';
 import { type ConnectionAccount, type ConnectionSignInStep, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
 import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
+import { tooOldReadiness } from '../agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR } from '../agent/codex/codexCapabilities';
-import { OPENCODE_RUNTIME_DESCRIPTOR } from '../agent/opencode/opencodeCapabilities';
+import { OPENCODE_ACP_PROFILE } from '../agent/acp/AcpRuntimeProfiles';
 import type {
   AgentConnectionLaunch,
   AgentConnectionSignIn,
@@ -179,7 +180,7 @@ function adapter(descriptor: AgentRuntimeDescriptor, connections?: AgentRuntimeC
 /** OpenCode's own login, as its runtime's last start found it: ready on its version, or signed out. */
 function openCodePreflight(ready: boolean): AgentPreflight {
   return {
-    runtime: OPENCODE_RUNTIME_DESCRIPTOR,
+    runtime: OPENCODE_ACP_PROFILE.descriptor,
     runtimeVersion: '1.2.3',
     readiness: { status: ready ? 'READY' : 'AUTHENTICATION_REQUIRED', canStart: ready, summary: '', detail: '', diagnostics: [],
       checks: { discovery: 'FOUND', compatibility: 'COMPATIBLE', initialization: 'INITIALIZED', authentication: 'PROVIDER_MANAGED', modelCatalog: 'AVAILABLE' } }
@@ -206,11 +207,11 @@ async function harness(options: HarnessOptions = {}) {
   const order: string[] = [];
   const codex = new FakeSupport(order);
   const claude = new FakeSupport(order);
-  const openCode = { ready: true };
+  const openCode: { ready: boolean; readiness?: AgentRuntimeReadiness } = { ready: true };
   const adapters = [
     adapter(options.codex ?? CODEX_RUNTIME_DESCRIPTOR, codex),
     adapter(CLAUDE_WITH_EVERY_WAY.descriptor, claude),
-    adapter(OPENCODE_RUNTIME_DESCRIPTOR, undefined, () => openCodePreflight(openCode.ready))
+    adapter(OPENCODE_ACP_PROFILE.descriptor, undefined, () => ({ ...openCodePreflight(openCode.ready), ...(openCode.readiness ? { readiness: openCode.readiness } : {}) }))
   ];
   const timers: Array<{ ms: number; run: () => void; cleared: boolean }> = [];
   const events: AppUpdateEvent[] = [];
@@ -503,6 +504,13 @@ describe('ConnectionService', () => {
     expect((await service.list()).filter((summary) => summary.own).map((summary) => summary.id).sort()).toEqual(['system:codex', 'system:opencode']);
   });
 
+  it('says why the own login of an agent that signs in nowhere else does not run', async () => {
+    const { service, openCode } = await harness();
+    openCode.readiness = tooOldReadiness(OPENCODE_ACP_PROFILE.descriptor);
+    await service.list({ check: true });
+    expect(await service.get('system:opencode')).toMatchObject({ state: 'error', error: { code: 'RUNTIME_TOO_OLD' }, own: { found: true, usable: false, reason: 'TOO_OLD' } });
+  });
+
   it('downloads the agent a sign-in needs first, then signs in, and Cancel stops either', async () => {
     const downloads = new FakeDownloads();
     const { service, codex, byKind } = await harness({ downloads });
@@ -736,7 +744,7 @@ describe('ConnectionService', () => {
     endTurns = rest.endTurns;
     claudePlanId = (await byKind('claude-plan')).id;
     await signedIn(service, claude, claudePlanId);
-    usage.set(claudePlanId, { runningTurns: 1, recoveringTurns: 0, runningRuns: [{ runId: 'run-1', ownerKind: 'DISCOURSE' }], unarchivedTasks: 0 });
+    usage.set(claudePlanId, { runningTurns: 1, recoveringTurns: 0, runningRuns: [{ runId: 'run-1', ownerKind: 'PROMPT_REFINEMENT' }], unarchivedTasks: 0 });
     expect((await service.disconnect(claudePlanId)).state).toBe('disconnected');
     // Its first Stop did not end it: the turn was asked again.
     expect(rest.stoppedRuns).toEqual(['run-1', 'run-1']);

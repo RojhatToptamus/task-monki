@@ -4,9 +4,10 @@ import {
   ATTACHMENT_MAX_IMAGE_MEGAPIXELS,
   ATTACHMENT_MAX_IMAGE_PIXELS,
   ATTACHMENT_MAX_TOTAL_BYTES,
-  attachmentKindForFileName,
-  attachmentMaxBytesForKind,
+  attachmentKind,
+  attachmentMaxBytes,
   isAttachmentClientToken,
+  isSecretFileName,
   type AttachmentKind
 } from '../../shared/attachments';
 
@@ -60,20 +61,20 @@ export function admitAttachmentFiles(
   let byteCount = context.byteCount;
 
   for (const file of files) {
-    const kind = attachmentKindForFileName(file.name);
-    if (!kind) {
-      rejected.push({ file, reason: 'This file type is not supported.' });
+    if (isSecretFileName(file.name)) {
+      rejected.push({ file, reason: 'This file can hold secrets, so it is not attached.' });
       continue;
     }
+    const kind = attachmentKind(file.name, file.size);
     if (count >= ATTACHMENT_MAX_COUNT) {
       rejected.push({ file, reason: `You can attach up to ${ATTACHMENT_MAX_COUNT} files.` });
       continue;
     }
-    const maximumBytes = attachmentMaxBytesForKind(kind);
+    const maximumBytes = attachmentMaxBytes(kind);
     if (file.size <= 0 || file.size > maximumBytes) {
       rejected.push({
         file,
-        reason: `${kind === 'image' ? 'Images' : 'Text files'} must be ${formatAttachmentBytes(maximumBytes)} or smaller.`
+        reason: `${kind === 'image' ? 'Images' : 'Files'} must be ${formatAttachmentBytes(maximumBytes)} or smaller.`
       });
       continue;
     }
@@ -121,7 +122,7 @@ export async function prepareImageAttachment(
   decode: AttachmentImageDecoder = decodeBrowserImage
 ): Promise<PreparedImageAttachment> {
   const mediaType = imageMediaType(file.name);
-  const maximumBytes = attachmentMaxBytesForKind('image');
+  const maximumBytes = attachmentMaxBytes('image');
   if (file.size <= 0 || file.size > maximumBytes) {
     throw new AttachmentValidationError(`Images must be ${formatAttachmentBytes(maximumBytes)} or smaller.`);
   }

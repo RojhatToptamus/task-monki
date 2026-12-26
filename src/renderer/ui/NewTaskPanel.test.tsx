@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentModel, Repository } from '../../shared/contracts';
-import { ATTACHMENT_FILE_INPUT_ACCEPT } from '../../shared/attachments';
 import {
   CODEX_RUNTIME_DESCRIPTOR,
   codexCapabilities
@@ -12,7 +11,6 @@ import {
   creationRequiresUnchangedRetry,
   getOrCreateTaskCreationToken,
   imageAttachmentModelError,
-  reserveClipboardAttachmentRead,
   shouldPreventDefaultAttachmentPaste
 } from '../model/taskAttachmentComposer';
 import { AttachmentChip } from './AttachmentChip';
@@ -106,14 +104,6 @@ describe('NewTaskPanel', () => {
     ]);
   });
 
-  it('reserves native clipboard reads synchronously and publishes no late previews', () => {
-    const pending = { current: false };
-
-    expect(reserveClipboardAttachmentRead(pending, false)).toBe(true);
-    expect(pending.current).toBe(true);
-    expect(reserveClipboardAttachmentRead(pending, false)).toBe(false);
-  });
-
   it('announces attachment validation errors with the file', () => {
     const failedAttachment = renderToStaticMarkup(
       <AttachmentChip
@@ -136,7 +126,7 @@ describe('NewTaskPanel', () => {
     expect(failedAttachment).toContain('aria-label="Remove query.sql"');
   });
 
-  it('offers retry for an explicitly activated catalog that already failed', () => {
+  it('does not start an agent for its models while it only renders', () => {
     const discoverModels = vi.fn(async () => undefined);
     const capabilities = codexCapabilities();
     const html = renderToStaticMarkup(
@@ -204,8 +194,7 @@ describe('NewTaskPanel', () => {
     );
 
     expect(discoverModels).not.toHaveBeenCalled();
-    expect(html).toContain('Load models again');
-    expect(html).not.toContain('>Load models<');
+    expect(html).toContain('aria-label="Model: ');
   });
 
   it('shows task-level controls and the attachment composer without raw Codex fields', () => {
@@ -348,13 +337,9 @@ describe('NewTaskPanel', () => {
     // With no choice in its head, the dialog is named by its visible title.
     expect(html).toContain('aria-labelledby="new-task-heading"');
     expect(html).toContain('<strong id="new-task-heading">New task</strong>');
-    expect(html).toContain('aria-label="Access: Auto review"');
+    expect(html).toContain('aria-label="Access: Can edit, a reviewer approves"');
     expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain('aria-label="Repository: project, /tmp/project"');
-    expect(html).toContain('<strong>project</strong>');
-    expect(html).toContain('title="/tmp/project"');
-    expect(html).not.toContain('aria-label="Search repositories"');
-    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toMatch(/role="combobox"[^>]*aria-label="Repository"/u);
     expect(html).not.toContain('type="radio"');
     expect(html).not.toContain('role="radiogroup"');
     expect(html).toContain('aria-label="Create task in project"');
@@ -363,13 +348,8 @@ describe('NewTaskPanel', () => {
     expect(html).toContain('aria-label="Add files"');
     expect(html).not.toContain('Paste or drop files');
     expect(html).not.toContain('After validation, Task Monki stores');
-    expect(html).toContain(`accept="${ATTACHMENT_FILE_INPUT_ACCEPT}"`);
     // Model and access are chips in the description's toolbar, not a settings section.
     expect(html).not.toContain('<details');
-    expect(html).toContain('aria-label="Search models"');
-    expect(html).toContain('aria-label="Models by provider"');
-    expect(html).toContain('OpenCode');
-    expect(html).toContain('OpenCode-only model');
     // New Task is a focused modal: a dialog over the app, not a resizable side panel.
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
@@ -420,9 +400,6 @@ describe('NewTaskPanel', () => {
         }
       ]
     });
-    expect(fallbackHtml).toContain(
-      'aria-label="Repository: available-project, /tmp/available-project"'
-    );
     expect(fallbackHtml).toContain('aria-label="Create task in available-project"');
     expect(fallbackHtml).not.toContain('Create task in old-project');
   });

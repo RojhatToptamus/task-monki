@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+
+/** Within this distance of the end, new words keep the view at the end. */
+const AT_END = 24;
+const REST_SPACE = 12;
+
+/**
+ * The scroll of a thread. It follows new words while the reader is at the end, and stays where they
+ * read otherwise. What opens or closes keeps its place under the pointer: at the end of the thread,
+ * where nothing is left to scroll, the space stays until new words fill it.
+ */
+export function useThreadScroll(options: { onNearTop?(): void; startAt?: string }): {
+  scroller: RefObject<HTMLDivElement | null>;
+  content: RefObject<HTMLDivElement | null>;
+  atEnd: boolean;
+  toEnd(): void;
+  hold(element: HTMLElement): () => void;
+} {
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const [atEnd, setAtEnd] = useState(true);
+  const nearTop = useRef(options.onNearTop);
+  nearTop.current = options.onNearTop;
+  const height = useRef(0);
+
+  const toEnd = useCallback(() => {
+    const view = scroller.current;
+    if (!view) return;
+    pinned.current = true;
+    view.scrollTop = view.scrollHeight;
+    setAtEnd(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    const view = scroller.current;
+    const inner = content.current;
+    if (!view || !inner) return undefined;
+    const start = options.startAt ? inner.querySelector<HTMLElement>(`[data-run="${CSS.escape(options.startAt)}"]`) : null;
+    if (start) {
+      view.scrollTop = Math.max(0, start.offsetTop - view.clientHeight / 4);
+      pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < AT_END;
+    } else view.scrollTop = view.scrollHeight;
+    height.current = inner.offsetHeight;
+    const settle = () => {
+      const grown = inner.offsetHeight - height.current;
+      const kept = Number.parseFloat(inner.style.paddingBottom) || 0;
+      // New words take the space that something closed left behind.
+      if (grown > 0 && kept > REST_SPACE) inner.style.paddingBottom = `${Math.max(REST_SPACE, kept - grown)}px`;
+      height.current = inner.offsetHeight;
+      if (pinned.current) view.scrollTop = view.scrollHeight;
+      // Nothing can be scrolled to ask for what came before, so the next page is read as well.
+      if (view.scrollHeight <= view.clientHeight) nearTop.current?.();
+    };
+    const observer = new ResizeObserver(settle);
+    observer.observe(inner);
+    observer.observe(view);
+    const onScroll = () => {
+      pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < AT_END;
+      setAtEnd(pinned.current);
+      if (view.scrollTop < view.clientHeight) nearTop.current?.();
+    };
+    view.addEventListener('scroll', onScroll, { passive: true });
+    if (view.scrollHeight <= view.clientHeight) nearTop.current?.();
+    return () => {
+      observer.disconnect();
+      view.removeEventListener('scroll', onScroll);
+    };
+    // A chat's view is made for one chat; where it starts is read once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A hidden window gets no resize events for the words that arrived meanwhile.
+  useEffect(() => {
+    const back = () => { if (!document.hidden && pinned.current) toEnd(); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [toEnd]);
+
+  const hold = useCallback((element: HTMLElement) => {
+    const view = scroller.current;
+    const inner = content.current;
+    if (!view?.contains(element) || !inner) return () => undefined;
+    const top = element.getBoundingClientRect().top;
+    const zoom = view.getBoundingClientRect().height / view.offsetHeight || 1;
+    pinned.current = false;
+    return () => {
+      const off = () => (element.getBoundingClientRect().top - top) / zoom;
+      view.scrollTop += off();
+      const missing = off();
+      if (missing > 0.5) {
+        inner.style.paddingBottom = `${(Number.parseFloat(getComputedStyle(inner).paddingBottom) || 0) + missing}px`;
+        view.scrollTop += missing;
+      }
+      height.current = inner.offsetHeight;
+      pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < AT_END;
+      setAtEnd(pinned.current);
+    };
+  }, []);
+  return { scroller, content, atEnd, toEnd, hold };
+}

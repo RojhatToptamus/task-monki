@@ -5,9 +5,10 @@ import {
   redactCredentialText,
   shouldRedactCredentialRecordEntry
 } from '../AgentCredentialRedaction';
-import type {
-  AcpInitializeResponse,
-  AcpSessionConfigOption
+import {
+  flattenSelectOptions,
+  type AcpInitializeResponse,
+  type AcpSessionConfigOption
 } from './AcpProtocol';
 import type { AcpNativeSessionState } from './AcpNativeSession';
 
@@ -82,22 +83,37 @@ export function sanitizeAcpNativeSession(
   };
 }
 
+/** The modes of an agent that reports none beside its config options, from its one `mode` option. */
+function modesOfConfigOption(state: AcpNativeSessionState): Pick<AcpNativeSessionState, 'modes' | 'modeOptionId'> | undefined {
+  if (state.modes && state.modeOptionId === undefined) return undefined;
+  const options = state.configOptions.flatMap((option) => (option.type === 'select' && option.category === 'mode' ? [option] : []));
+  const option = options.length === 1 ? options[0] : undefined;
+  return option && {
+    modes: {
+      currentModeId: option.currentValue,
+      availableModes: flattenSelectOptions(option).map((choice) => ({ id: choice.value, name: choice.name, description: choice.description ?? null }))
+    },
+    modeOptionId: option.id
+  };
+}
+
 /** Exact operational identifiers/values, with opaque `_meta` removed. */
 export function normalizeAcpOperationalSession(
   state: AcpNativeSessionState
 ): AcpNativeSessionState {
+  const modes = state.modes
+    ? {
+        currentModeId: state.modes.currentModeId,
+        availableModes: state.modes.availableModes.map((mode) => ({
+          id: mode.id,
+          name: mode.name,
+          description: mode.description ?? null
+        }))
+      }
+    : null;
   return {
     sessionId: state.sessionId,
-    modes: state.modes
-      ? {
-          currentModeId: state.modes.currentModeId,
-          availableModes: state.modes.availableModes.map((mode) => ({
-            id: mode.id,
-            name: mode.name,
-            description: mode.description ?? null
-          }))
-        }
-      : null,
+    ...(modesOfConfigOption(state) ?? { modes }),
     configOptions: state.configOptions.map((option) =>
       option.type === 'boolean'
         ? {
@@ -170,11 +186,20 @@ export function acpInitializeNativeView(
           capabilities.sessionCapabilities?.additionalDirectories
         ),
         resume: Boolean(capabilities.sessionCapabilities?.resume),
-        close: Boolean(capabilities.sessionCapabilities?.close)
+        close: Boolean(capabilities.sessionCapabilities?.close),
+        fork: Boolean(capabilities.sessionCapabilities?.fork)
       }
     },
+    // Announced outside the standard's own fields: a message can reach the running turn.
+    steering: announcesSteering(initialize),
     authMethods: initialize.authMethods.map(schemaSelectedAuthMethod)
   }, sensitiveValues);
+}
+
+/** An agent that takes a message during a turn says so in its `_meta`, of which nothing else is kept. */
+function announcesSteering(initialize: AcpInitializeResponse): boolean {
+  const steering = initialize._meta?.steering;
+  return typeof steering === 'object' && steering !== null && (steering as Record<string, unknown>).supported === true;
 }
 
 export function sanitizeAcpInitializeResponse(
@@ -190,6 +215,7 @@ export function sanitizeAcpInitializeResponse(
       mcpCapabilities: { http: boolean; sse: boolean };
       sessionCapabilities: Record<string, boolean>;
     };
+    steering: boolean;
     authMethods: unknown[];
   };
   const sessions = view.agentCapabilities.sessionCapabilities;
@@ -206,10 +232,12 @@ export function sanitizeAcpInitializeResponse(
         ...(sessions.delete ? { delete: {} } : {}),
         ...(sessions.additionalDirectories ? { additionalDirectories: {} } : {}),
         ...(sessions.resume ? { resume: {} } : {}),
-        ...(sessions.close ? { close: {} } : {})
+        ...(sessions.close ? { close: {} } : {}),
+        ...(sessions.fork ? { fork: {} } : {})
       },
       auth: {}
-    }
+    },
+    ...(view.steering ? { _meta: { steering: { supported: true } } } : {})
   };
 }
 

@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Check, MessageSquare } from 'lucide-react';
+import { Icon } from './Icon';
 import type { DiffFile } from '../model/diffEvidence';
 import { DiffStat } from './DiffStat';
 import { FileMark } from './FileMark';
@@ -83,11 +83,11 @@ export const ReviewFileRow = memo(function ReviewFileRow({ file, current, viewed
       </span>
       {feedback ? (
         <span className="tm-review__index-feedback" data-tone={blocking ? 'blocked' : undefined}>
-          <MessageSquare size={13} aria-hidden="true" />{feedback}
+          <Icon name="comment" size={13} />{feedback}
           <span className="tm-visually-hidden"> {feedback === 1 ? 'note' : 'notes'}</span>
         </span>
       ) : null}
-      {viewed ? <Check size={13} className="tm-review__index-viewed" aria-label="Viewed" /> : <DiffStat additions={file.additions} deletions={file.deletions} />}
+      {viewed ? <Icon name="check" size={13} className="tm-review__index-viewed" label="Viewed" /> : <DiffStat additions={file.additions} deletions={file.deletions} />}
     </button>
   );
 });

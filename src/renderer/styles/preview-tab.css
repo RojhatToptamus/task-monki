@@ -27,8 +27,6 @@
 .tm-preview-head { position: sticky; top: 0; z-index: var(--layer-sticky); padding: var(--preview-head-top) var(--tm-gutter) 0; background: var(--surface); box-shadow: inset 0 -1px 0 var(--hair); }
 .tm-preview-statusrow { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: var(--preview-statusrow); min-width: 0; }
 .tm-preview-statusrow__actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
-.tm-preview-statusrow__actions :is(.primary-button, .outline-button) { height: var(--h-toolbar); padding: 0 12px; }
-.tm-preview-statusrow__actions .tm-action-menu__trigger { width: var(--h-toolbar); }
 /* Why the steps wait, such as an offline runner: said once, before them. */
 .tm-preview-statusrow__held { margin-right: 4px; color: var(--muted); font-size: var(--t-meta); white-space: nowrap; }
 /* The tabs fill the bar, so the selected underline lies on the head's hairline. */
@@ -169,8 +167,6 @@
 .tm-decision__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
 .tm-decision__actions .tm-preview-disclosure { margin: 0; }
 .tm-decision__actions .tm-preview-disclosure[open] { flex-basis: 100%; }
-.tm-decision__actions .tm-action-menu__trigger { padding: 0 8px; color: var(--text-soft); font-weight: var(--w-medium); }
-.tm-decision__actions .tm-action-menu__trigger svg { color: var(--muted); }
 
 /* Group labels and rows (DESIGN §3 group label, §5 settings row): no cards inside the block. */
 .tm-preview-group { margin: 4px 0 0; color: var(--muted); font-size: var(--t-group); font-weight: var(--w-medium); }
@@ -217,8 +213,6 @@
 .tm-preview-requirement-group + .tm-preview-requirement-group { margin-top: 8px; }
 .tm-preview-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--h-compact); }
 .tm-preview-group-head .tm-preview-group { margin: 0; }
-.tm-preview-row-button.outline-button,
-.tm-preview-row-button.ghost-button { height: var(--h-compact); padding: 0 10px; font-size: var(--t-help); }
 .tm-preview-source-rows .tm-preview-row { align-items: center; }
 .tm-preview-source-rows .tm-preview-row__name code { color: var(--text); }
 .tm-preview-source-rows .tm-preview-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -235,15 +229,11 @@
 .tm-preview-secret-form__progress code { color: var(--text); font-size: var(--t-help); }
 /* Inline, the row or the progress line names what the form is for; the heading only names the form. */
 .tm-preview-secret-form > h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.tm-preview-secret-form :is(.outline-button, .ghost-button) { height: var(--h-toolbar); }
 
 .tm-preview-agent__proposal { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--well); }
 .tm-preview-agent__proposal strong { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); }
 .tm-preview-agent__proposal span { color: var(--muted); font: var(--t-meta) var(--font-mono); }
 .tm-preview-agent__proposal .ghost-button { margin-left: auto; }
-/* The model chip keeps its width; the hint takes what is left. */
-.tm-side-conversation__tools { display: inline-flex; flex: 0 1 auto; min-width: 0; }
-.tm-side-conversation .tm-agent-session__editing { margin: 0; padding: 6px 12px; }
 
 /* Narrow Preview tabs drop the least needed service column and stack rows. */
 @container application-preview (max-width: 760px) {
@@ -260,6 +250,3 @@
 @container application-preview (max-width: 500px) {
   .tm-application-preview__services tr > :nth-child(2) { display: none; }
 }
-
-/* One height per action row inside Preview's decision blocks. */
-.tm-application-preview .tm-decision__actions :is(.primary-button, .outline-button) { height: var(--h-toolbar); padding: 0 12px; }

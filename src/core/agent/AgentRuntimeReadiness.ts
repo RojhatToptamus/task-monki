@@ -1,4 +1,6 @@
 import {
+  notDownloadedAgentWords,
+  replacedAgentWords,
   unsupportedAgentWords,
   type AgentPreflight,
   type AgentRuntimeDescriptor,
@@ -66,12 +68,15 @@ export function tooOldReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeRead
   });
 }
 
-/** An agent that this computer still has to download: nothing starts until the person asks for it. */
-export function notDownloadedReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeReadiness {
-  const words = `${agent.displayName} is not downloaded yet.`;
+/** An agent that this computer still has to download: nothing starts until the person asks for it. `ownVersion`: their own, which does not run. */
+export function notDownloadedReadiness(agent: AgentRuntimeDescriptor, ownVersion?: string): AgentRuntimeReadiness {
+  const words = notDownloadedAgentWords(agent.displayName, ownVersion);
   return createRuntimeReadiness('NOT_INSTALLED', words, {
     checks: { discovery: 'NOT_FOUND', initialization: 'NOT_STARTED' },
-    diagnostics: [errorDiagnostic('RUNTIME_NOT_DOWNLOADED', 'DISCOVERY', words)],
+    diagnostics: [
+      errorDiagnostic('RUNTIME_NOT_DOWNLOADED', 'DISCOVERY', words),
+      ...(ownVersion ? [errorDiagnostic('RUNTIME_REPLACED', 'COMPATIBILITY', replacedAgentWords(agent.displayName, ownVersion))] : [])
+    ],
     nextAction: { kind: 'DOWNLOAD', label: `Download ${agent.displayName}` }
   });
 }

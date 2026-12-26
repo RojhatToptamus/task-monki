@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { RendererOperations } from '../../../shared/host/operations';
 import { message, PreviewDialog } from './previewPresentation';
+import { Select } from '../Select';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 
@@ -192,14 +193,14 @@ export function PreviewSecretDialog({
         <>
           <button
             type="button"
-            className={inline ? 'ghost-button' : 'outline-button'}
+            className={inline ? 'ghost-button button--sm' : 'outline-button button--sm'}
             disabled={busy}
             onClick={onClose}
           >
             {inline ? 'Cancel' : inPreview ? 'Back to Preview' : 'Cancel'}
           </button>
           <button
-            className={inline ? 'outline-button' : 'primary-button'}
+            className={inline ? 'outline-button button--sm' : 'primary-button button--sm'}
             disabled={
               busy ||
               !status ||
@@ -249,18 +250,17 @@ export function PreviewSecretDialog({
         <label className="field">
           <span>Name</span>
           {references!.length > 1 ? (
-            <select
+            <Select
+              label="Name"
+              fills
               value={reference}
               disabled={busy}
-              onChange={(event) => {
+              options={references!.map((id) => ({ value: id, label: id }))}
+              onChange={(next) => {
                 clearValue();
-                setReference(event.target.value);
+                setReference(next);
               }}
-            >
-              {references!.map((id) => (
-                <option key={id}>{id}</option>
-              ))}
-            </select>
+            />
           ) : (
             <input value={reference} readOnly autoComplete="off" />
           )}
@@ -356,7 +356,7 @@ export function PreviewSecretDialog({
           {multiline ? (
             <button
               type="button"
-              className="outline-button"
+              className="outline-button button--sm"
               onClick={() => {
                 clearValue();
                 value.current?.focus();
@@ -373,7 +373,7 @@ export function PreviewSecretDialog({
             {error}
           </p>
           <button
-            className="outline-button"
+            className="outline-button button--sm"
             type="button"
             disabled={busy}
             onClick={() => {

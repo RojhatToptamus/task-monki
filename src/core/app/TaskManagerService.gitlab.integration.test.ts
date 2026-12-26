@@ -8,6 +8,7 @@ import { serveDesktopGitLab, type DesktopGitLab, type FakeGitLab } from '../../t
 import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 const cleanups: Array<() => Promise<void>> = [];
@@ -197,9 +198,9 @@ describe('TaskManagerService GitLab work', () => {
       .toMatchObject({ code: 'WRONG_KIND' });
 
     const worktree = await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id });
+    const run = await sendTurn(scenario.service, { taskId: task.id, text: 'Resolve this issue.' });
     const prompt = scenario.agent.startedTurns.at(-1)!.prompt;
-    expect(prompt).toContain('Resolve GitLab issue group/sub/widgets#3. The issue is quoted in the linked context.');
+    expect(prompt.startsWith('Resolve this issue.\n\n[From Task Monki: Linked GitLab issue group/sub/widgets#3')).toBe(true);
     expect(prompt).toContain('@reporter at 2026-10-02T10:00:00Z:\nStill happens.');
     expect(prompt).not.toContain('changed the description');
     await fs.writeFile(path.join(worktree.worktreePath, 'fix.txt'), 'fixed\n');
@@ -282,7 +283,7 @@ describe('TaskManagerService GitLab work', () => {
       creationToken: 'gitlab-fork-delivery-0001', agentSettings: { model: 'scenario-model', reasoningEffort: 'low' }
     });
     const worktree = await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id });
+    const run = await sendTurn(scenario.service, { taskId: task.id });
     await fs.writeFile(path.join(worktree.worktreePath, 'fix.txt'), 'fixed\n');
     await scenario.completeRun(run.id, 'Fixed it.');
     const headBefore = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
@@ -312,7 +313,7 @@ describe('TaskManagerService GitLab work', () => {
 async function finishedTask(scenario: TaskMonkiScenario) {
   const task = await scenario.createTask();
   const worktree = await prepareTestWorktree(scenario.service, task.id);
-  const run = await scenario.service.startRun({ taskId: task.id });
+  const run = await sendTurn(scenario.service, { taskId: task.id });
   await fs.writeFile(path.join(worktree.worktreePath, 'fix.txt'), 'fixed\n');
   await scenario.completeRun(run.id, 'Fixed it.');
   return { task, worktree };

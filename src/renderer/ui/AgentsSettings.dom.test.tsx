@@ -1,10 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ANTIGRAVITY_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
+import { ANTIGRAVITY_ACP_PROFILE, OPENCODE_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
 import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
-import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
+import { createRuntimeReadiness, notDownloadedReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../../core/agent/codex/codexCapabilities';
-import { OPENCODE_RUNTIME_DESCRIPTOR } from '../../core/agent/opencode/opencodeCapabilities';
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type AgentRuntimeDescriptor } from '../../shared/agent';
 import { type ConnectionSummary } from '../../shared/connections';
 import type { AgentRuntimeState, AppUpdateEvent, TaskManagerAppSettings, UpdateAppSettingsRequest } from '../../shared/contracts';
@@ -14,6 +13,7 @@ import type { TeamRunner } from '../api/hubClient';
 import type { ProgramDownload, ProgramDownloadStates } from '../../shared/programs';
 import { RUNNER_CLAUDE, RUNNER_CODEX } from '../test/runnerIdentity';
 import { AgentsSettings } from './AgentsSettings';
+import { pick } from '../../testSupport/pick';
 
 const THIS_COMPUTER = { kind: 'THIS_COMPUTER' } as const;
 
@@ -143,7 +143,7 @@ describe('Settings › Agents', () => {
     expect(ways(card('Codex'))).toEqual([['ChatGPT plan', true], ['API key', false], ['Codex on this computer', false]]);
     // Not connected, the chosen plan's one step, with the code sign-in its runtime declares beside it as a quiet one.
     expect(card('Codex').getByRole('button', { name: 'Sign in' }).className).toBe('primary-button');
-    expect(card('Codex').getByRole('button', { name: 'Use a code instead' }).className).toBe('ghost-button');
+    expect(card('Codex').getByRole('button', { name: 'Use a code instead' }).className).toBe('ghost-button button--sm');
     expect(card('Codex').getByRole('switch', { name: 'Codex' }).getAttribute('aria-checked')).toBe('true');
     expect(ways(card('Claude')).map(([name]) => name)).toEqual(['Claude plan', 'API key', 'Claude on this computer']);
     expect(card('Claude').getByRole('button', { name: 'Sign in' })).toBeTruthy();
@@ -216,17 +216,28 @@ describe('Settings › Agents', () => {
     expect(host.downloadOps.startProgramDownload).toHaveBeenCalledWith({ id: 'codex' });
   });
 
+  it('says why the person\'s own agent does not run, beside the download that replaces it', async () => {
+    const descriptor = OPENCODE_ACP_PROFILE.descriptor;
+    const waiting = summary({ id: 'system:opencode', kind: 'system', runtimeId: 'opencode', state: 'expired', forgettable: false, own: { found: true, usable: false, reason: 'SIGNED_OUT' } });
+    const host = thisComputer([waiting]);
+    render(<AgentsSettings local={host.local({ runtimes: [runtime(descriptor, notDownloadedReadiness(descriptor, '1.18.34'))] })} />);
+    await screen.findByRole('group', { name: 'OpenCode' });
+    await host.downloading('opencode', { bytes: 114_000_000, diskBytes: 349_000_000 });
+    expect(card('OpenCode').getByText('Your OpenCode 1.18.34 does not work with Task Monki.')).toBeTruthy();
+    expect(card('OpenCode').getByRole('button', { name: 'Download OpenCode' })).toBeTruthy();
+  });
+
   it('shows an agent with one way by its state alone, one not found as such with its Options, and one off with its switch', async () => {
     const openCode = summary({ id: 'system:opencode', kind: 'system', runtimeId: 'opencode', state: 'connected', forgettable: false,
       own: { found: true, version: '1.2.3', usable: true } });
-    const grok: AgentRuntimeDescriptor = { ...OPENCODE_RUNTIME_DESCRIPTOR, id: 'grok-acp', displayName: 'Grok' };
+    const grok: AgentRuntimeDescriptor = { ...OPENCODE_ACP_PROFILE.descriptor, id: 'grok-acp', displayName: 'Grok' };
     const missing = summary({ id: 'system:grok-acp', kind: 'system', runtimeId: 'grok-acp', state: 'error', forgettable: false,
       error: { code: 'RUNTIME_UNAVAILABLE', message: '' }, own: { found: false, usable: false, reason: 'NOT_FOUND' } });
     const antigravity = ANTIGRAVITY_ACP_PROFILE.descriptor;
     const signedOut = summary({ id: `system:${antigravity.id}`, kind: 'system', runtimeId: antigravity.id, state: 'expired', forgettable: false,
       own: { found: true, version: '1.6.4', usable: false, reason: 'SIGNED_OUT', signInCommand: 'agy login' } });
     const host = thisComputer([CODEX_LOGIN, OPENAI_KEY, CHATGPT, openCode, missing, signedOut]);
-    render(<AgentsSettings local={host.local({ runtimes: [runtime(grok, createRuntimeReadiness('NOT_INSTALLED', 'Grok was not found.')), RUNTIMES[0]!, runtime(OPENCODE_RUNTIME_DESCRIPTOR), runtime(antigravity)],
+    render(<AgentsSettings local={host.local({ runtimes: [runtime(grok, createRuntimeReadiness('NOT_INSTALLED', 'Grok was not found.')), RUNTIMES[0]!, runtime(OPENCODE_ACP_PROFILE.descriptor), runtime(antigravity)],
       settings: { disabledRuntimeIds: ['codex'] } })} />);
     await screen.findByRole('group', { name: 'OpenCode' });
     expect(screen.getAllByRole('group').map((row) => row.getAttribute('aria-label')).filter(Boolean)).toEqual(['Grok', 'Codex', 'OpenCode', 'Antigravity']);
@@ -298,8 +309,8 @@ describe('Settings › Agents', () => {
     const host = thisComputer([CODEX_LOGIN, OPENAI_KEY, CHATGPT]);
     render(<AgentsSettings local={host.local({ runtimes: [restarting], settings: { runtimeOptions: { codex: { webSearch: 'cached' } } } })} />);
     const codex = await cardShown('Codex');
-    expect((codex.getByRole('combobox', { name: 'Internet access' }) as HTMLSelectElement).value).toBe('cached');
-    fireEvent.change(codex.getByRole('combobox', { name: 'Internet access' }), { target: { value: 'live' } });
+    expect(codex.getByRole('combobox', { name: 'Internet access' }).textContent).toBe('Cached search');
+    await pick(codex.getByRole('combobox', { name: 'Internet access' }), /^Live/u);
     fireEvent.click(codex.getByRole('switch', { name: 'MCP servers' }));
     await waitFor(() => expect(host.onSetAppSettings.mock.calls).toEqual([
       [{ runtimeOptions: { codex: { webSearch: 'live' } } }], [{ runtimeOptions: { codex: { mcpServers: 'on' } } }]

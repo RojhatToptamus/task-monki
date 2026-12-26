@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ChevronDown, Plus, X } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { PreviewConfigurationFile } from '../../../shared/applicationPreview';
 import {
   configurationDiff,
@@ -26,6 +26,7 @@ import { DiffLines } from '../DiffLines';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { Tooltip } from '../Tooltip';
 import { commandText, GroupLabel, serviceTypeLabel, shortenPath } from './previewPresentation';
+import { Select } from '../Select';
 
 export interface PreviewEditorDraft {
   original?: PreviewConfigurationFile;
@@ -72,11 +73,11 @@ export function ApplicationConfiguration({ draft, previous, view, onView, onChan
         </span>
         <div className="tm-preview-configuration__views">
           {changed || view === 'Changes' ? (
-            <button type="button" className="ghost-button" aria-pressed={view === 'Changes'} onClick={() => toggle('Changes')}>
+            <button type="button" className="ghost-button button--sm" aria-pressed={view === 'Changes'} onClick={() => toggle('Changes')}>
               Changes
             </button>
           ) : null}
-          <button type="button" className="ghost-button" aria-pressed={view === 'YAML'} onClick={() => toggle('YAML')}>
+          <button type="button" className="ghost-button button--sm" aria-pressed={view === 'YAML'} onClick={() => toggle('YAML')}>
             YAML
           </button>
         </div>
@@ -339,17 +340,12 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
       {fields.dependsOn ? (
         <EditorField label="Starts after" labelId={`${id}-depends`}>
           <ActionMenu
-            className="tm-action-menu tm-preview-entry-editor__menu"
+            look="field"
             align="start"
             closeOnSelect={false}
             disabled={busy || !others.length}
             label={`Starts after: ${entry.dependsOn.join(', ') || 'nothing'}`}
-            trigger={
-              <>
-                <span className={entry.dependsOn.length ? undefined : 'tm-preview-entry-editor__none'}>{entry.dependsOn.join(', ') || 'Nothing'}</span>
-                <ChevronDown size={13} aria-hidden="true" />
-              </>
-            }
+            trigger={entry.dependsOn.join(', ') || 'Nothing'}
             items={others.map((other) => ({
               id: other.id,
               label: other.id,
@@ -449,13 +445,13 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
                 </div>
               ))}
             </dl>
-            <button type="button" className="ghost-button" onClick={onYaml}>Edit in YAML</button>
+            <button type="button" className="ghost-button button--sm" onClick={onYaml}>Edit in YAML</button>
           </div>
         </EditorField>
       ) : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="tm-preview-entry-editor__actions">
-        <button type="button" className="outline-button" onClick={onDone}>Done</button>
+        <button type="button" className="outline-button button--sm" onClick={onDone}>Done</button>
       </div>
     </div>
   );
@@ -499,21 +495,16 @@ function AddressField({ id, address, secrets, placeholder, busy, onValue }: {
   if (!secrets) return input;
   return (
     <div className="tm-preview-entry-editor__address">
-      <span className="field">
-        <select
-          aria-label="Address kind"
-          disabled={busy}
-          value={kind}
-          onChange={(event) => {
-            const next = event.target.value as 'text' | 'secret';
-            setChosen(next);
-            if (address?.value) onValue(next, address.value);
-          }}
-        >
-          <option value="secret">{KIND_LABELS.secret}</option>
-          <option value="text">{KIND_LABELS.text}</option>
-        </select>
-      </span>
+      <Select
+        label="Address kind"
+        disabled={busy}
+        value={kind}
+        options={(['secret', 'text'] as const).map((value) => ({ value, label: KIND_LABELS[value] }))}
+        onChange={(next) => {
+          setChosen(next);
+          if (address?.value) onValue(next, address.value);
+        }}
+      />
       {input}
     </div>
   );
@@ -621,20 +612,23 @@ function EnvironmentTable({ labelId, entry, entries, text, busy, write }: {
                 }}
               />
             </span>
-            <span role="cell" className="field">
-              <select
-                aria-label={`${name} kind`}
+            <span role="cell">
+              <Select<EnvironmentKind>
+                label={`${name} kind`}
+                size="sm"
+                fills
                 disabled={busy}
                 value={binding.kind}
-                onChange={(event) => {
-                  const kind = event.target.value as Exclude<EnvironmentKind, 'other'>;
+                options={[
+                  ...(['text', 'secret', 'service'] as const).map((value) => ({ value, label: KIND_LABELS[value] })),
+                  ...(binding.kind === 'other' ? [{ value: 'other' as const, label: KIND_LABELS.other }] : [])
+                ]}
+                onChange={(kind) => {
+                  if (kind === 'other') return;
                   if (added) setPending({ kind, value: valueFor(kind) });
                   else set(binding.key, kind, valueFor(kind));
                 }}
-              >
-                {(['text', 'secret', 'service'] as const).map((kind) => <option key={kind} value={kind}>{KIND_LABELS[kind]}</option>)}
-                {binding.kind === 'other' ? <option value="other" disabled>{KIND_LABELS.other}</option> : null}
-              </select>
+              />
             </span>
             <span role="cell">
               <BindingValue
@@ -656,15 +650,15 @@ function EnvironmentTable({ labelId, entry, entries, text, busy, write }: {
                 disabled={busy}
                 onClick={() => (added ? setPending(undefined) : write(() => removeEnvironmentBinding(text, entry.path, binding.key)))}
               >
-                <X size={16} aria-hidden="true" />
+                <Icon name="close" />
               </button></Tooltip>
             </span>
           </div>
         );
       })}
       <div className="tm-preview-env__add">
-        <button type="button" className="ghost-button" disabled={busy || !!pending} onClick={() => setPending({ kind: 'text', value: '' })}>
-          <Plus size={16} aria-hidden="true" />
+        <button type="button" className="ghost-button button--sm" disabled={busy || !!pending} onClick={() => setPending({ kind: 'text', value: '' })}>
+          <Icon name="plus" />
           Add variable
         </button>
       </div>
@@ -732,11 +726,7 @@ function BindingValue({ name, binding, entries, busy, onValue }: { name: string;
   if (binding.kind === 'service') {
     const options = entries.some((entry) => entry.id === binding.value) || !binding.value ? entries.map((entry) => entry.id) : [binding.value, ...entries.map((entry) => entry.id)];
     return (
-      <span className="field">
-        <select aria-label={`${name} service`} disabled={busy} value={binding.value} onChange={(event) => onValue(event.target.value)}>
-          {options.map((option) => <option key={option} value={option}>{option}</option>)}
-        </select>
-      </span>
+      <Select label={`${name} service`} size="sm" fills disabled={busy} value={binding.value} options={options.map((option) => ({ value: option, label: option }))} onChange={onValue} />
     );
   }
   return (

@@ -11,7 +11,7 @@ function page(runIds: string[], olderBeforeRunId: string | null, title = 'Round 
     agentSessions: [{ id: 'session-1' }],
     agentItems: records('item'), agentPlanRevisions: [], agentUsageSnapshots: [],
     agentSettingsObservations: [], agentSubagentObservations: [], interactionRequests: [], artifacts: [],
-    taskInstructions: records('instruction'), gitSnapshots: [], events: records('event'), attachments: [],
+    chatMessages: records('message'), gitSnapshots: [], events: records('event'), attachments: [],
     textExcerpts: runIds.map((runId) => ({ collection: 'agentItems', recordId: `item-${runId}`, fieldPath: 'payload.text' }))
   } as unknown as TaskDetailSnapshot;
   return { kind: 'FULL', detail, paging: { totalRuns: 6, includedRuns: runIds.length, olderBeforeRunId, omittedAgentItems: 0, omittedTaskEvents: 0, bytes: 1 } };
@@ -25,6 +25,7 @@ describe('pages of a task\'s detail', () => {
     expect(merged.task.title).toBe('Round the coupon (renamed)');
     expect(merged.runs.map((run) => run.id)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
     expect(merged.agentItems.map((item) => item.id)).toEqual(['item-r1', 'item-r2', 'item-r3', 'item-r4', 'item-r5', 'item-r6']);
+    expect(merged.chatMessages.map((message) => message.id)).toEqual(['message-r1', 'message-r2', 'message-r3', 'message-r4', 'message-r5', 'message-r6']);
     expect(merged.agentSessions).toHaveLength(1);
     expect(merged.textExcerpts).toHaveLength(6);
   });
@@ -33,7 +34,7 @@ describe('pages of a task\'s detail', () => {
     const page = (status: string, endedAt?: string) => ({
       detail: { task: { id: 't' }, runs: [{ id: 'review-1', status, ...(endedAt ? { endedAt } : {}) }], textExcerpts: [],
         ...Object.fromEntries(['agentSessions', 'agentItems', 'agentPlanRevisions', 'agentUsageSnapshots', 'agentSettingsObservations',
-          'agentSubagentObservations', 'interactionRequests', 'artifacts', 'taskInstructions', 'gitSnapshots', 'events', 'attachments'].map((key) => [key, []])) },
+          'agentSubagentObservations', 'interactionRequests', 'artifacts', 'chatMessages', 'gitSnapshots', 'events', 'attachments'].map((key) => [key, []])) },
       paging: { totalRuns: 1, includedRuns: 1, olderBeforeRunId: null, omittedAgentItems: 0, omittedTaskEvents: 0, bytes: 1 }
     }) as unknown as TaskDetailPage;
     const merged = mergeTaskPages([page('COMPLETED', '2026-10-28T10:06:00.000Z'), page('RUNNING')]);

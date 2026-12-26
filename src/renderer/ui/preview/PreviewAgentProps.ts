@@ -1,16 +1,7 @@
 import type { RefObject } from 'react';
-import type {
-  AcceptPreviewRecipeDraftResult,
-  AgentExecutionSettings,
-  AgentInteractionDecision,
-  AgentModel,
-  AgentRuntimeState,
-  InteractionRequestRecord,
-  PreviewRecipeGenerationSnapshot,
-  PreviewRecipeValidation
-} from '../../../shared/contracts';
-import type { AgentConversationRecords } from '../../model/agentRecords';
-import type { PreviewAgentDefaults } from '../../model/previewAgentSelection';
+import type { AcceptPreviewRecipeDraftResult, PreviewRecipeGenerationSnapshot, PreviewRecipeValidation } from '../../../shared/contracts';
+import type { ChatRecords } from '../../model/chat/chatThread';
+import type { ChatHost } from '../chat/chatHost';
 
 /** The proposal the Preview agent left for review: validate, save, or discard it. */
 export interface PreviewProposalActions {
@@ -20,26 +11,10 @@ export interface PreviewProposalActions {
   discard(taskId: string): Promise<PreviewRecipeGenerationSnapshot>;
 }
 
-/** The task's Preview conversation: its records and the actions the panel can take on it. */
-export interface PreviewAgentConversation extends AgentConversationRecords {
-  models: AgentModel[];
-  runtimes: AgentRuntimeState[];
-  defaults: PreviewAgentDefaults;
-  /** Why no message can be sent, such as an unavailable configured runtime. */
-  disabledReason?: string;
-  /**
-   * The host runs the agent on the runtime and model its operator chose, as a runner does:
-   * the conversation offers no choice, and the host says when it cannot run one.
-   */
-  hostChooses?: true;
-  onDiscoverModels?(runtimeId: string): Promise<void>;
-  /** Sends now or queues behind the active turn; the same id resends a held message. */
-  send(text: string, id: string, settings?: AgentExecutionSettings): Promise<void>;
-  stop(): Promise<void>;
-  /** Changes a pending message's text, or removes it when text is omitted. */
-  editQueued(id: string, text?: string): Promise<void>;
-  respond(interaction: InteractionRequestRecord, decision: AgentInteractionDecision): Promise<void>;
-  readArtifact?(id: string): Promise<string>;
+/** The chat of a task in which the Preview agent answers, and its records. */
+export interface PreviewAgentChat {
+  host: ChatHost;
+  detail: ChatRecords;
 }
 
 /**

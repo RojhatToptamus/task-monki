@@ -6,7 +6,7 @@ import { acceptedRequestItems, type ReviewRequestRecord, type TaskSnapshot } fro
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
-import { startedTurn } from '../../testSupport/startedTurn';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 
@@ -25,7 +25,7 @@ describe('TaskManagerService review rounds', () => {
     const s = await scenarios.create({ name: 'task-monki-review-snapshot' });
     const task = await s.createTask({ title: 'Review snapshots', prompt: 'Add the feature module.' });
     const worktree = await prepareTestWorktree(s.service, task.id);
-    const implementation = await s.service.startRun({ taskId: task.id });
+    const implementation = await sendTurn(s.service, { taskId: task.id });
     await fs.writeFile(path.join(worktree.worktreePath, 'feature.ts'), 'export const value = 1;\n');
     await s.completeRun(implementation.id, 'Implemented the feature module.');
     s.agent.nextRuntimeTurnResult = { output: review({ verdict: 'PASSED', summary: 'Fine.', findings: [] }) };
@@ -46,7 +46,7 @@ describe('TaskManagerService review rounds', () => {
     const s = await scenarios.create({ name: 'task-monki-review-round' });
     const task = await s.createTask({ title: 'Review rounds', prompt: 'Add the feature module.' });
     const worktree = await prepareTestWorktree(s.service, task.id);
-    const implementation = await s.service.startRun({ taskId: task.id });
+    const implementation = await sendTurn(s.service, { taskId: task.id });
     await fs.writeFile(path.join(worktree.worktreePath, 'feature.ts'), 'window.addEventListener("x", () => {});\n');
     await s.completeRun(implementation.id, 'Implemented the feature module.');
     s.agent.nextRuntimeTurnResult = {
@@ -67,13 +67,11 @@ describe('TaskManagerService review rounds', () => {
         { number: 2, kind: 'COMMENT', path: 'feature.ts', side: 'NEW', line: 1, text: 'Should this be a named handler?' }
       ]
     };
-    await expect(startedTurn(s.service, s.service.continueRun({
-      taskId: task.id, runId: implementation.id, instruction: 'Address the review.', reviewRequest: { ...request, items: [] }
-    }))).rejects.toThrow('The review request is not valid.');
-    const followUp = await startedTurn(s.service, s.service.continueRun({
-      taskId: task.id, runId: implementation.id, clientMessageId: randomUUID(), instruction: 'Address the review.', reviewRequest: request
-    }));
-    const sent = (await s.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.runId === followUp.id);
+    await expect(sendTurn(s.service, {
+      taskId: task.id, text: 'Address the review.', reviewRequest: { ...request, items: [] }
+    })).rejects.toThrow('The review request is not valid.');
+    const followUp = await sendTurn(s.service, { taskId: task.id, text: 'Address the review.', reviewRequest: request });
+    const sent = (await s.store.getTaskDetail(task.id)).chatMessages.find((item) => item.runId === followUp.id);
     expect(sent?.reviewRequest).toEqual(request);
 
     await fs.writeFile(path.join(worktree.worktreePath, 'feature.ts'), 'const onX = () => {};\nwindow.addEventListener("x", onX);\n');
@@ -94,7 +92,7 @@ describe('TaskManagerService review rounds', () => {
       .toMatchObject({ requestAnswered: { awaitingDecision: true } });
 
     // The person's reply starts a turn, so the answer no longer waits on them.
-    const reply = await startedTurn(s.service, s.service.continueRun({ taskId: task.id, runId: followUp.id, instruction: 'Call it onX.' }));
+    const reply = await sendTurn(s.service, { taskId: task.id, text: 'Call it onX.' });
     expect(reviewOf(await s.store.snapshot(), task.id)?.requestAnswer).toBeUndefined();
     await s.completeRun(reply.id, 'Named it onX.');
 
@@ -123,7 +121,7 @@ describe('TaskManagerService review rounds', () => {
     await s.persistence.close();
     const reopened = await openTestPersistence(path.join(s.rootDir, 'profile'));
     const restored = await reopened.tasks.snapshot();
-    expect(restored.taskInstructions.find((item) => item.runId === followUp.id)?.reviewRequest).toEqual(request);
+    expect(restored.chatMessages.find((item) => item.runId === followUp.id)?.reviewRequest).toEqual(request);
     expect(reviewOf(restored, task.id)?.result?.resolvedFindings).toHaveLength(1);
     await reopened.close();
   }, 30_000);
@@ -132,7 +130,7 @@ describe('TaskManagerService review rounds', () => {
     const s = await scenarios.create({ name: 'task-monki-review-answer-decisions' });
     const task = await s.createTask({ title: 'Answer decisions', prompt: 'Add the feature module.' });
     const worktree = await prepareTestWorktree(s.service, task.id);
-    const implementation = await s.service.startRun({ taskId: task.id });
+    const implementation = await sendTurn(s.service, { taskId: task.id });
     await fs.writeFile(path.join(worktree.worktreePath, 'feature.ts'), 'window.addEventListener("x", () => {});\n');
     await s.completeRun(implementation.id, 'Implemented the feature module.');
     s.agent.nextRuntimeTurnResult = {
@@ -146,25 +144,25 @@ describe('TaskManagerService review rounds', () => {
     await s.waitForSnapshot((state) => reviewOf(state, task.id)?.status === 'NEEDS_CHANGES' &&
       Boolean(state.runs.find((run) => run.id === reviewed.id)?.afterGitSnapshotId));
 
-    const send = async (from: string, comment: string) => {
-      const run = await startedTurn(s.service, s.service.continueRun({
-        taskId: task.id, runId: from, clientMessageId: randomUUID(), instruction: 'Address the review.',
+    const send = async (comment: string) => {
+      const run = await sendTurn(s.service, {
+        taskId: task.id, text: 'Address the review.',
         reviewRequest: { reviewRunId: reviewed.id, items: [
           { number: 1, kind: 'FINDING', findingId: 'leak', severity: 'MAJOR', title: 'Listener leaks', path: 'feature.ts', line: 1 },
           { number: 2, kind: 'COMMENT', path: 'feature.ts', side: 'NEW', line: 1, text: comment }
         ] }
-      }));
-      return { run, message: (await s.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.runId === run.id)! };
+      });
+      return { run, message: (await s.store.getTaskDetail(task.id)).chatMessages.find((item) => item.runId === run.id)! };
     };
     const answer = async (runId: string) => {
       await s.completeRun(runId, ['Done.', '```task-monki-review-response',
         JSON.stringify([{ item: 1, outcome: 'FIXED', note: 'Removed on close.' }, { item: 2, outcome: 'NOT_CHANGED', note: 'The name is fine.' }]), '```'].join('\n'));
       await s.waitForSnapshot((state) => Boolean(reviewOf(state, task.id)?.requestAnswer));
     };
-    const decide = (instructionId: string, item: number, kind: 'ACCEPT' | 'REOPEN', reviewRunId = reviewed.id) =>
-      s.service.decideReviewRequestItem({ taskId: task.id, reviewRunId, instructionId, item, kind });
+    const decide = (messageId: string, item: number, kind: 'ACCEPT' | 'REOPEN', reviewRunId = reviewed.id) =>
+      s.service.decideReviewRequestItem({ taskId: task.id, reviewRunId, messageId, item, kind });
 
-    const first = await send(implementation.id, 'Name the handler?');
+    const first = await send('Name the handler?');
     await expect(decide(first.message.id, 1, 'ACCEPT')).rejects.toThrow('Wait for the agent to answer the request.');
     await fs.writeFile(path.join(worktree.worktreePath, 'feature.ts'), 'const onX = () => {};\nwindow.addEventListener("x", onX);\n');
     await answer(first.run.id);
@@ -181,7 +179,7 @@ describe('TaskManagerService review rounds', () => {
     expect(acceptedRequestItems(reviewOf(await s.store.snapshot(), task.id)?.requestItemDecisions ?? [], first.message.id)).toEqual(new Set([2]));
 
     // A later request after the same review takes the decisions from then on.
-    const second = await send(first.run.id, 'Name it onX.');
+    const second = await send('Name it onX.');
     await answer(second.run.id);
     await expect(decide(first.message.id, 1, 'ACCEPT')).rejects.toThrow('Only the latest request after the review takes decisions.');
     await decide(second.message.id, 1, 'ACCEPT');
@@ -191,7 +189,7 @@ describe('TaskManagerService review rounds', () => {
     await s.persistence.close();
     const reopened = await openTestPersistence(path.join(s.rootDir, 'profile'));
     const restored = reviewOf(await reopened.tasks.snapshot(), task.id)?.requestItemDecisions ?? [];
-    expect(restored.map((decision) => [decision.instructionId === first.message.id ? 'first' : 'second', decision.item, decision.kind])).toEqual([
+    expect(restored.map((decision) => [decision.messageId === first.message.id ? 'first' : 'second', decision.item, decision.kind])).toEqual([
       ['first', 1, 'ACCEPT'], ['first', 1, 'REOPEN'], ['first', 2, 'ACCEPT'], ['second', 1, 'ACCEPT']
     ]);
     expect(acceptedRequestItems(restored, second.message.id)).toEqual(new Set([1]));

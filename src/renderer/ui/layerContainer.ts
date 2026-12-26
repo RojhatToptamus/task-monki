@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
 
 /**
  * Where a floating layer (a menu, a tooltip) is drawn: inside the modal its trigger sits in, so it
@@ -12,4 +12,22 @@ export function useLayerContainer(): [HTMLElement | undefined, (trigger: Element
     if (trigger) setContainer(trigger.closest<HTMLElement>('.tm-modal') ?? undefined);
   }, []);
   return [container, anchor];
+}
+
+/** The most that a menu of choices takes. */
+const TALL = 420;
+
+/**
+ * Where a menu stands beside its control. One in a message field stands clear of the whole field, so
+ * it never covers the words. A list of choices goes below the field where it has more room there.
+ */
+export function menuPlace(trigger: Element | null | undefined, side: 'top' | 'bottom', list = false): { side: 'top' | 'bottom'; sideOffset: number; style?: CSSProperties } {
+  const field = trigger?.closest('.tm-chat-field')?.getBoundingClientRect();
+  if (!field || !trigger) return { side, sideOffset: 4 };
+  const control = trigger.getBoundingClientRect();
+  const above = control.top - field.top + 6;
+  const below = field.bottom - control.bottom + 4;
+  if (side === 'bottom' || (list && field.top < TALL && window.innerHeight - field.bottom > field.top)) return { side: 'bottom', sideOffset: below };
+  // The menu turns to the other side by itself where it finds no room above.
+  return { side, sideOffset: above, style: { '--tm-menu-below-field': `${below - above}px` } as CSSProperties };
 }

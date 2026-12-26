@@ -40,25 +40,31 @@ negotiated capabilities, never from a CLI name or guessed version.
 
 Models and reasoning efforts come only from the schema's session configuration
 options. Task Monki ignores the `models` field and the model metadata that an
-agent sends beside them.
+agent sends beside them. Modes come from the session's `modes`, or from its one
+`category=mode` option where an agent reports only that, as OpenCode does; that
+option then sets them too.
 
 ## Provider profiles
 
 | Runtime ID | Native launch form | Non-mutating discovery proof | Default model provider | Child environment contract |
 | --- | --- | --- | --- | --- |
+| `opencode` | `opencode acp` | `opencode acp --help` names the ACP server | each model names its own | `task-monki/opencode-environment@v2` |
 | `grok-acp` | `grok --no-auto-update --permission-mode default agent stdio` | the matching process-scoped `agent stdio --help` command identifies Grok's stdio agent | `xai` | `task-monki/grok-acp-environment@v1` |
 | `antigravity-acp` | `agy acp --cli_dir_name task-monki` | `agy acp --help` names the ACP server and the settings folder | `google` | `task-monki/antigravity-acp-environment@v1` |
 | `claude-agent-acp` | `claude-agent-acp`, or the bundled adapter through its loader | bridge-specific `--cli --help` delegation identifies the Claude bridge; the bundled one is not probed | `anthropic` | `task-monki/claude-agent-acp-environment@v3` |
 
 Task Monki does not run `npx`, self-update providers, or silently fall back to
-another runtime. It downloads Grok and Claude's programs on request
+another runtime. It downloads the agents' programs on request
 (`docs/architecture/AGENT_RUNTIME_ARCHITECTURE.md`, Downloads). Each profile owns a versioned, exact environment-variable contract for
 its credentials and supported cloud configuration. Authentication itself
 remains provider-owned. The profile also owns its `TASK_MONKI_*_ACP_BIN`
 executable-override key, so adding a runtime does not require a second central
-runtime-to-environment mapping. A profile can name the oldest version that runs
-(`oldestVersion`); an older executable starts nothing, and its one sentence names
-the maker's update command. Catalog discovery, preflight, and execution
+runtime-to-environment mapping. The version in `programs.json` is the oldest that
+runs: an older executable starts nothing, and its words name the step: download
+the agent, or choose another executable. A newer one is never refused for its
+version. Where one of the person's own speaks another protocol as it starts,
+the download runs in its place until the runtime is checked again
+(`replaceOwnExecutable`). Catalog discovery, preflight, and execution
 resolution first probe and cache the installed executable. The long-lived ACP
 child starts lazily when the first session is created or attached, or when its
 models are requested. A persisted per-runtime executable override is
@@ -205,8 +211,9 @@ Stable ACP agents may advertise a `category=model` config selector, which
 remains a native configuration path. Task Monki lists an agent's models from one
 temporary session, and selects each model in it when the
 session also advertises a `category=thought_level` selector, and records the
-efforts each model then offers, without the provider's `default` sentinel. The
-adapter keeps that catalog for the current process, and clears it on shutdown, process loss, executable
+efforts each model then offers, without the provider's `default` sentinel. An
+agent can change its list meanwhile: a model that it no longer takes is left out,
+and one that it adds is read too. The adapter keeps that catalog for the current process, and clears it on shutdown, process loss, executable
 reconfiguration, or an observed authentication or account failure. Task Monki does
 not poll, discover at startup, discover merely because New Task or Settings
 opened, or persist the catalog as a task-owned settings observation.
@@ -238,6 +245,11 @@ Stable session features are negotiated independently:
 - The stable `category=model` config selector is the only model path. An
   explicit model or reasoning effort fails clearly when the agent did not offer
   that exact value.
+- A profile without a `defaultModelProvider` serves many providers' models. The
+  selector's value then names the provider first (`anthropic/claude-sonnet-5-5`),
+  and the model is kept as provider and model apart, with the agent's own name for
+  it, which leads with the provider. One model from two providers is two rows. The
+  only default is the model that a new session of the agent starts on.
 
 Session setup preserves evidence at the boundary where it was observed.
 `session/new` is recorded as the provider-selected pre-configuration state
@@ -283,15 +295,15 @@ owns the remembered choice's scope and lifetime. Remembered rejection remains
 available when offered. Reserved Git/GitHub delivery commands,
 outside-worktree file scope, disabled-network requests, and execution requests
 that remain opaque after correlation fail closed. The user chooses among exact
-native choices under Ask for approval; no access mode ever automatically
+native choices where the access mode asks; no access mode ever automatically
 selects a remembered option. Task Monki never implements a provider grant by
 writing repository files or silently changing global configuration.
 Only `end_turn` completes a prompt successfully. `cancelled` interrupts it;
 `refusal`, `max_tokens`, and `max_turn_requests` fail it with a bounded provider
 diagnostic. Other empty, read-only, and no-change `end_turn`
 responses remain valid completions. Each provider message is its own item, and
-a turn's final message is its last one with text, as Codex and OpenCode
-record theirs: a draft pull request's description, a Design turn's reply and
+a turn's final message is its last one with text, as Codex records
+its own: a draft pull request's description, a Design turn's reply and
 the run's reply quote it. The earlier messages stay in the task's transcript;
 the Design screen shows only the reply. A provider that sends no message id
 streams the whole turn into one message.
@@ -299,13 +311,14 @@ streams the whole turn into one message.
 ## Security and execution policy
 
 ACP does not attest an OS filesystem or network sandbox for the provider
-process. Claude therefore exposes **Ask for approval** and
-**Full access**. Grok exposes **Ask for approval**, **Auto-accept edits**, and
-**Full access**. All run with `DANGER_FULL_ACCESS`, required network, and the user
-as reviewer. These policies control only responses to permission requests the
-provider sends: Ask for approval asks the user, Auto-accept edits chooses an
-exact `allow_once` only for verified in-worktree mutations, and Full access
-automatically chooses only an exact `allow_once`. Remembered options always
+process. Claude and OpenCode therefore expose `on-request` and `never`, which the
+app names **Can edit** and **Full access**. Grok exposes `on-request`,
+`auto-accept-edits` and `never`: **Asks first**, **Can edit** and **Full access**.
+All run with `DANGER_FULL_ACCESS`, required network, and the user as reviewer.
+These policies control only responses to permission requests the provider sends:
+`on-request` asks the user, `auto-accept-edits` chooses an exact `allow_once` only
+for verified in-worktree mutations, and `never` automatically chooses only an exact
+`allow_once`. Remembered options always
 require an explicit user choice and remain provider-owned. These modes do not
 claim process confinement.
 
@@ -316,11 +329,40 @@ and a turn does not start where that fails. A mode that the person chooses in th
 session's own controls stays, also after a restart. Grok gets the same by
 `--permission-mode default`.
 
+OpenCode asks for nothing by itself. Task Monki starts it with rules that ask
+(`AcpOpenCodeLaunch.ts`), as `OPENCODE_CONFIG_CONTENT`, which OpenCode reads after
+the person's and the repository's configuration:
+
+- Every turn runs in OpenCode's `build` agent, which asks before commands, edits
+  and folders outside the worktree. The person's own `deny` rules become
+  questions there, and their own default agent is used only where they choose it
+  in the session's controls.
+- Subagents are off. OpenCode runs each in the background and ends the turn
+  without waiting for it, so the worktree would change after the turn's end. The
+  tools that manage OpenCode itself are off too: other sessions, worktrees and
+  schedules.
+- Everything that only reads runs in a process of its own (`ownProcess`), which loads
+  nothing of the repository's OpenCode configuration: a plugin of the repository is
+  code, and it would run as the session opens. Claude has a switch for each session in
+  its place (`claudeCodeOptions`). Both leave out the project's instructions too, so
+  the first message points the agent to them (`unloadedInstructionsNote`).
+- Reviews, prompt refinement, side chats and chats without a task run in
+  `task-monki-read-only`, an agent that Task Monki adds and that only reads in the
+  worktree, except `.env` files. It asks for nothing,
+  because OpenCode ends a turn when a request is declined. The Preview
+  conversation, whose person can answer, runs in OpenCode's `plan` agent
+  (`previewModeId`).
+- **Always allow** is not offered: OpenCode saves it for the project, where the
+  person's own OpenCode would follow it.
+- A message that starts with a slash is sent as plain words. OpenCode
+  answers a prompt that starts one of its commands at once, while the command
+  still works.
+
 Antigravity's own settings can turn its questions off in every mode
 (`toolPermission`, allow rules). `--cli_dir_name task-monki` gives its ACP server a
 settings folder without them, below the person's own, whose login and
 conversations it keeps. The person's deny rules are not read there either, so
-Antigravity offers **Ask for approval** alone. It runs tasks alone, on the login
+Antigravity offers `on-request` alone, as **Can edit**. It only works on tasks, on the login
 that the person made in `agy`: `agy login --status` says whether there is one, and
 Task Monki starts no sign-in. It runs with
 `AGY_CLI_DISABLE_AUTO_UPDATE`, as Grok runs with `--no-auto-update`, and Settings shows
@@ -333,10 +375,12 @@ allow/deny rules still apply before ACP requests reach Task Monki. The current
 Grok ACP may offer only `allow_once` and `reject_once`; Task Monki displays those
 exact choices and does not manufacture `allow_always` or a rule scope.
 
-Grok Build on macOS uses a second, adapter-owned ACP process for review,
-prompt refinement, and Discourse. That process starts with Grok's native
+Grok Build on macOS uses a second, adapter-owned ACP process (the `READ_ONLY` lane)
+for reviews, prompt refinement, side chats and chats without a task: every session
+whose settings only read (`ownsTaskSession`). That process starts with Grok's native
 read-only sandbox. It denies edit, write, and MCP tools and refuses shared
-leader routing. Normal Task and Design sessions stay on the writable process.
+leader routing. Sessions of a task's main chat and of a Design stay on the writable
+process.
 Both processes use the same adapter, registry, runtime store, cancellation,
 recovery, and cleanup paths.
 
@@ -347,14 +391,47 @@ Grok reports that the sandbox was not applied. The real mutation test runs
 outside these writable locations and still requires Task Monki's independent
 repository comparison.
 
-Normal Task settings that request a restricted workspace, read-only access,
+Settings of a task's main chat that request a restricted workspace, read-only access,
 network-disabled access, or an automated reviewer are rejected. Task Monki
 does not silently downgrade these settings.
+
+A turn that only reads gets the profile's read-only policy. A permission request that
+such a turn makes is refused without a question to the person, except in the
+Preview's chat. A profile without a `readOnlyTurnPolicy` (Antigravity) refuses the
+turn.
 
 Task Monki sends managed text attachments as embedded resources, once the agent
 advertises embedded context. Negotiated ACP image support enables native ACP image blocks.
 An unsupported media type fails before prompt submission.
 Task Monki keeps attachment bytes and paths out of durable protocol records.
+
+## Chats
+
+`docs/workflows/CHAT.md` describes chats for every runtime. Three fields of a profile
+say what its agent can do for them:
+
+- `standingRulesMeta` puts a session's standing rules into its `_meta`, on create,
+  load, resume and fork: Claude's as an addition to the system prompt, Grok's as
+  `rules`. A profile without it (OpenCode, Antigravity) gets them as a block before
+  the words of the session's first turn.
+- `confirmsSteering` lets a message join the running turn through
+  `_session/steering`, once the agent announces it. The message counts as taken only
+  when the agent answers `injected`; any other answer opens the next turn with it.
+  Claude's alone: OpenCode also offers the method, but can report a message as taken
+  that the agent then does not read.
+- `copiesSessions` makes a side chat or a branch a native copy through
+  `session/fork`, with its own folder and rules. ACP copies a session to its end
+  alone, so a copy needs the source's last turn, ended. Claude's alone; the other ACP
+  agents get the chat's story.
+
+Commands and skills come from the agent's `available_commands_update` and are offered
+behind `/`. A main chat's session gets the MCP server `task-monki-chat-tools` while
+the person lets agents use other chats.
+
+An agent can cancel its own turn after a refused request. Nobody stopped it, so what
+it said is its answer; without a word the turn fails as ended without an answer.
+**End it** in the chat ends the process of the session's lane, and the other turns on
+that process end with it.
 
 ## Recovery semantics
 
@@ -366,10 +443,12 @@ not enter recovery merely because it outlives the control-request deadline.
 
 If the process disconnects, Task Monki cannot durably acknowledge a submitted
 prompt, an interrupt deadline expires, or Task Monki restarts mid-turn, the run
-becomes `RECOVERY_REQUIRED`. Task Monki may resume/load the provider session
-when that capability exists, but it never automatically replays the ambiguous
-prompt. Pending interactions are made stale or aborted on terminal/runtime
-loss. Once an interrupt deadline or runtime loss makes a prompt ambiguous, late
+becomes `RECOVERY_REQUIRED`. Once its process is gone, nothing can find a chat's turn
+again: the adapter emits `TURN_LOST_EVENT`, and the run ends as failed, with "The agent
+stopped unexpectedly." or "Task Monki closed during this turn." The next turn resumes
+or loads the provider session when that capability exists. Task Monki never
+automatically replays the ambiguous prompt. Pending interactions are made stale or
+aborted on terminal/runtime loss. Once an interrupt deadline or runtime loss makes a prompt ambiguous, late
 prompt responses, stream updates, and permission requests cannot silently
 reverse the recovery decision.
 
@@ -380,7 +459,7 @@ process lanes. Several sessions can use one process lane. Stable ACP session upd
 do not identify a Task Monki prompt or run. Consequently, an ambiguous prompt,
 cancellation, permission response, or session-control update quarantines its
 process lane. Task Monki invalidates that client generation before shutdown.
-It unloads attached sessions, marks affected work for explicit recovery, and
+It unloads attached sessions, ends the chat turns that ran there as lost, and
 never resends the uncertain mutation. Idle sessions can attach through a new
 process. This lane-wide recovery scope is an ACP compatibility limitation.
 
@@ -391,29 +470,31 @@ ignored even after a new process starts. They cannot append output, complete a
 run, change a plan, or create an interaction on the replacement generation.
 Process exit and orderly shutdown first drain every complete frame already
 accepted from stdout. A failed drain safety-fences the runtime instead of
-publishing a clean shutdown or allowing a replacement process to start. After
+publishing a clean shutdown or allowing a replacement process to start. A line that
+is no message, or an answer to nothing that was asked, is kept with the process's
+diagnostics and changes nothing. A broken connection ends the process, and the next
+turn starts a new one once that end is confirmed. After
 an unexpected exit, a replacement process also waits for the exact prior
 client's already-accepted adapter callbacks and loss reconciliation to settle.
 
 Application startup passively reconciles persisted ACP runs independently of
-executable discovery. Stale process records become lost and ambiguous runs
-advance to a user-actionable recovery state even when the configured CLI is no
-longer installed, without starting an ACP process, attaching the provider
-session, or submitting any prompt.
+executable discovery. Stale process records become lost, and the chat turns that ran
+on them end as failed even when the configured CLI is no longer installed, without
+starting an ACP process, attaching the provider session, or submitting any prompt.
 
 ## Deliberately unsupported today
 
-- Active-turn steering, true pause, session fork, provider goals, general user
-  input, and standardized subagent lifecycle (not in stable ACP v1).
+- True pause, provider goals, general user input, and standardized subagent lifecycle
+  (not in stable ACP v1).
 - A provider-native detached review primitive. Higher-level review uses the
   shared prompt, repository comparison, and provider-native restrictions that
   are available.
 - Full token input/output/cache breakdown: stable ACP reports current context
   `used`/`size` and optional cost, not the richer common breakdown.
 - Automatic authentication flows and session list/delete/close UI. Task Monki
-  supplies no general ACP MCP management surface. Qualified Design sessions
-  receive only the narrow app-owned `inspect_design` bridge. Runtime cleanup
-  uses stable `session/close` when the connected agent advertises it. Release
+  supplies no general ACP MCP management surface. Sessions receive only the narrow
+  app-owned bridge of their kind: a Design's, the Preview's or a main chat's. Runtime
+  cleanup uses stable `session/close` when the connected agent advertises it. Release
   never starts a process only to close a session. It never closes a session
   with active or ambiguous work.
 

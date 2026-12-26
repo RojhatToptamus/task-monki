@@ -29,19 +29,17 @@ export type ClientToolContent =
  * the grant for the exact tool.
  */
 export interface ClientToolSet {
-  id: 'design' | 'preview';
+  id: 'design' | 'preview' | 'chats';
   /** The product surface the set serves, for messages. */
-  label: 'Design' | 'Preview';
-  mode: AgentRunMode;
-  purpose: AgentRuntimePurpose;
+  label: 'Design' | 'Preview' | 'Chat';
+  modes: readonly AgentRunMode[];
+  purposes: readonly AgentRuntimePurpose[];
   sessionRole: AgentSessionRole;
   definitions: readonly ClientToolDefinition[];
   /** The definitions' names: what runs are granted and what the bridge admits. */
   tools: readonly string[];
   /** The MCP server name ACP agents register; provider tool titles derive from it. */
   mcpServerName: string;
-  /** The MCP server name OpenCode registers; it allows only word characters. */
-  openCodeServerName: string;
 }
 
 export function clientToolContent(result: ClientToolResult): ClientToolContent[] {

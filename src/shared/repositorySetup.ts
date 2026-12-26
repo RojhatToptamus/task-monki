@@ -148,22 +148,3 @@ export function worktreeSetupHold(setup: WorktreeSetup | undefined): string | un
   if (setup?.status === 'FAILED') return 'Setup failed. Run it again, or start without setup.';
   return undefined;
 }
-
-/**
- * Why `personId`'s start that waited for the worktree's setup did not go, as the host
- * recorded it, until that setup runs again. `events` in the order they were received.
- */
-export function droppedStartReason(
-  events: readonly Pick<DomainEvent, 'type' | 'worktreeId' | 'actor' | 'payload'>[], worktreeId: string, personId: string | undefined
-): string | undefined {
-  let reason: string | undefined;
-  for (const event of events) {
-    if (event.worktreeId !== worktreeId) continue;
-    if (event.type === 'WORKTREE_SETUP_STARTED') reason = undefined;
-    if (event.type === 'START_DROPPED' && event.actor?.kind === 'PERSON' && event.actor.personId === personId) {
-      const said = (event.payload as { reason?: unknown }).reason;
-      reason = typeof said === 'string' ? said : undefined;
-    }
-  }
-  return reason;
-}

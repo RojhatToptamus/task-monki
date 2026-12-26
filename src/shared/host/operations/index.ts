@@ -1,9 +1,9 @@
 import { ATTACHMENTS_OPERATIONS } from './attachments';
+import { CHATS_OPERATIONS } from './chats';
 import { CONNECTIONS_OPERATIONS } from './connections';
 import { DEBUG_OPERATIONS } from './debug';
 import { DELIVERY_OPERATIONS } from './delivery';
 import { DESIGN_OPERATIONS } from './design';
-import { DISCOURSE_OPERATIONS } from './discourse';
 import { PREVIEW_AGENT_OPERATIONS } from './previewAgent';
 import { PREVIEWS_OPERATIONS } from './previews';
 import { PROGRAMS_OPERATIONS } from './programs';
@@ -15,7 +15,6 @@ import { SECRETS_OPERATIONS, type PREVIEW_SECRETS_METHODS } from './secrets';
 import { SETTINGS_OPERATIONS } from './settings';
 import { SHARED_TASK_OPERATIONS } from './sharedTasks';
 import { SHELL_OPERATIONS } from './shell';
-import { SIDE_QUESTIONS_OPERATIONS } from './sideQuestions';
 import type { OperationSpec } from './spec';
 import { TASKS_OPERATIONS } from './tasks';
 import { WORKTREES_OPERATIONS } from './worktrees';
@@ -23,11 +22,11 @@ import { WORKTREES_OPERATIONS } from './worktrees';
 /** Every operation a host serves, by name: one catalogue for every transport. */
 export const HOST_OPERATIONS = {
   ...ATTACHMENTS_OPERATIONS,
+  ...CHATS_OPERATIONS,
   ...CONNECTIONS_OPERATIONS,
   ...DEBUG_OPERATIONS,
   ...DELIVERY_OPERATIONS,
   ...DESIGN_OPERATIONS,
-  ...DISCOURSE_OPERATIONS,
   ...PREVIEW_AGENT_OPERATIONS,
   ...PREVIEWS_OPERATIONS,
   ...PROGRAMS_OPERATIONS,
@@ -39,7 +38,6 @@ export const HOST_OPERATIONS = {
   ...SETTINGS_OPERATIONS,
   ...SHARED_TASK_OPERATIONS,
   ...SHELL_OPERATIONS,
-  ...SIDE_QUESTIONS_OPERATIONS,
   ...TASKS_OPERATIONS,
   ...WORKTREES_OPERATIONS
 } as const;
@@ -110,5 +108,4 @@ export { SHELL_OPERATIONS } from './shell';
 export { SHARED_TASK_OPERATIONS } from './sharedTasks';
 export { PREVIEW_SECRETS_METHODS, SECRETS_OPERATIONS } from './secrets';
 export { carriesCommandId, hostCallAccess, isHostCall, scopeOfInput, taskIdOf } from './spec';
-export { isDiscourseOperation } from './discourse';
 export type { Access, OperationSpec } from './spec';

@@ -2,8 +2,6 @@ import type { RequestStatus } from '../../shared/collab/domain';
 import { isImplementationRunMode, type TaskDetailSnapshot } from '../../shared/contracts';
 import { isActiveRunStatus } from './agentSession';
 import { pluralize } from './formatting';
-import { implementationRetryCause } from './nextAction';
-import { sendModes } from './postRunActions';
 import { isClosedPhase } from './taskPhase';
 import type { Tone } from './viewTypes';
 
@@ -85,11 +83,9 @@ export function requestDelivery(detail: Pick<TaskDetailSnapshot, 'task' | 'runs'
   const run = turns.find((candidate) => candidate.id === detail.task.currentRunId) ?? latest;
   if (!run) return { reason: 'The agent has not started' };
   const reviewActive = detail.runs.some((candidate) => candidate.mode === 'REVIEW' && isActiveRunStatus(candidate.status));
-  const mode = sendModes({ run, reviewActive, retryCause: implementationRetryCause(detail.task, run), steeringSupported: false })
-    .find((candidate): candidate is 'QUEUE' | 'CONTINUE' => candidate === 'QUEUE' || candidate === 'CONTINUE');
-  if (mode === 'QUEUE') return { mode, runId: run.id, label: 'Queue for agent' };
-  if (mode === 'CONTINUE') return { mode, runId: run.id, label: 'Send to agent' };
-  return { reason: reviewActive ? 'Wait for the review to finish' : 'The agent cannot take a message now' };
+  if (isActiveRunStatus(run.status)) return { mode: 'QUEUE', runId: run.id, label: 'Queue for agent' };
+  if (!reviewActive) return { mode: 'CONTINUE', runId: run.id, label: 'Send to agent' };
+  return { mode: 'QUEUE', runId: run.id, label: 'Send after the review' };
 }
 
 /** What waits on a person in a task: requests waiting for them as driver, and their own to check. */

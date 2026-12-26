@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Icon } from './Icon';
 import type { DiffFile } from '../model/diffEvidence';
 import { pluralize } from '../model/formatting';
 import { stageProgress, type GuideFile, type GuideRun, type GuideStage } from '../model/reviewWalkthrough';
@@ -10,7 +10,6 @@ import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { ReviewFileUnit, fileUnitProps, type ReviewFileSegment } from './ReviewFileUnit';
 import { GuideAttentionList, GuideByline, GuideExplanation, GuideInlines, GuideRunLabel } from './ReviewGuideParts';
 import { Tooltip } from './Tooltip';
-import { AgentMark } from './UiIcons';
 import type { ReviewModel } from './useReviewModel';
 
 /** A stage lists this many files at most; the rest are one row, "N more files", which never grows the column. */
@@ -53,8 +52,7 @@ export function GuideStageSection({ scope, stage, count }: { scope: GuideScope; 
               <h2 id={titleId} className="tm-review-guide__title">{stage.title}</h2>
               {model.props.onAskAboutStage ? (
                 <Tooltip label="Ask about this intent">
-                  <button type="button" className="tm-iconbtn tm-review__mini tm-review-guide__ask" aria-label="Ask about this intent" onClick={() => actions.askAboutStage(stage.section)}>
-                    <AgentMark />
+                  <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-guide__ask" aria-label="Ask about this intent" onClick={() => actions.askAboutStage(stage.section)}>
                   </button>
                 </Tooltip>
               ) : null}
@@ -99,12 +97,12 @@ function StageMenu({ model, stage, count }: { model: ReviewModel; stage: GuideSt
   ];
   return (
     <ActionMenu
-      className="tm-review-guide__stages"
+      look="chip"
       label={`Intent ${stage.section + 1} of ${count}`}
       side="bottom"
       align="start"
       wide
-      trigger={<><span>{stage.section + 1}/{count}</span><ChevronDown size={13} aria-hidden="true" /></>}
+      trigger={`${stage.section + 1}/${count}`}
       items={items}
     />
   );
@@ -121,11 +119,11 @@ function FilesMenu({ model, stage }: { model: ReviewModel; stage: GuideStage }) 
   });
   return (
     <ActionMenu
-      className="tm-review-guide__files-menu"
+      look="chip"
       label={label}
       side="bottom"
       align="start"
-      trigger={<><span>{label}</span><ChevronDown size={13} aria-hidden="true" /></>}
+      trigger={label}
       items={items}
     />
   );
@@ -227,7 +225,7 @@ function GuideStageFiles({ scope, stage }: { scope: GuideScope; stage: GuideStag
               model.actions.toggleStageFiles(stage.section);
             }}
           >
-            <ChevronRight size={13} aria-hidden="true" />
+            <Icon name="chevron-right" size={13} />
             <span>{pluralize(stage.folded.length, 'more file')}</span>
           </button>
           {open ? (

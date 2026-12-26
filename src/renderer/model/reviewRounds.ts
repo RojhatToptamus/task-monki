@@ -1,3 +1,4 @@
+import type { ChatMessage } from '../../shared/chat';
 import {
   acceptedRequestItems,
   discussionSummary,
@@ -9,8 +10,7 @@ import {
   type ReviewRequestItem,
   type ReviewResponseAnswer,
   type ReviewResponseOutcome,
-  type RunRecord,
-  type TaskInstruction
+  type RunRecord
 } from '../../shared/contracts';
 import { sessionTurn, type SessionTurn } from './agentSession';
 import { formatCommentLocation } from './formatting';
@@ -66,7 +66,7 @@ function turnAnswers(turn: SessionTurn): ReviewResponseAnswer[] {
  * change to its run, through `cache`.
  */
 export function reviewRequestRounds(
-  instructions: readonly TaskInstruction[],
+  instructions: readonly ChatMessage[],
   runs: readonly RunRecord[],
   items: AgentItemRecord[],
   cache: Map<string, { fingerprint: string; answers: ReviewResponseAnswer[] }> = new Map()
@@ -76,14 +76,14 @@ export function reviewRequestRounds(
     if (!instruction.reviewRequest || !reviewRequestSent(instruction)) return [];
     const run = instruction.runId ? runs.find((candidate) => candidate.id === instruction.runId) : undefined;
     if (run?.status !== 'COMPLETED') {
-      return [{ instructionId: instruction.id, at: instruction.createdAt, request: instruction.reviewRequest, answers: [] }];
+      return [{ messageId: instruction.id, at: instruction.createdAt, request: instruction.reviewRequest, answers: [] }];
     }
     const fingerprint = `${run.endedAt}:${run.lastEventAt}:${run.eventCount}:${instruction.updatedAt}`;
     const cached = cache.get(instruction.id);
     const answers = cached?.fingerprint === fingerprint ? cached.answers : turnAnswers(sessionTurn(run, items, all));
     cache.set(instruction.id, { fingerprint, answers });
     return [{
-      instructionId: instruction.id,
+      messageId: instruction.id,
       at: instruction.createdAt,
       request: instruction.reviewRequest,
       answers,
@@ -105,19 +105,19 @@ export interface ReviewRoundView extends ReviewRequestRound {
 }
 
 export function currentReviewRound(
-  messages: readonly Pick<TaskInstruction, 'id' | 'reviewRequest' | 'status' | 'order'>[],
+  messages: readonly Pick<ChatMessage, 'id' | 'reviewRequest' | 'state' | 'held' | 'setAside' | 'order'>[],
   rounds: readonly ReviewRequestRound[],
   gate: Pick<AgentReviewGateProjection, 'runId' | 'requestItemDecisions'> | undefined
 ): ReviewRoundView | undefined {
   if (!gate?.runId) return undefined;
   const latest = latestReviewRequest(messages, gate.runId);
-  const round = latest ? rounds.find((candidate) => candidate.instructionId === latest.id) : undefined;
+  const round = latest ? rounds.find((candidate) => candidate.messageId === latest.id) : undefined;
   if (!round?.answeredAt) return undefined;
   return {
     ...round,
     reviewRunId: gate.runId,
     answeredAt: round.answeredAt,
-    accepted: acceptedRequestItems(gate.requestItemDecisions ?? [], round.instructionId)
+    accepted: acceptedRequestItems(gate.requestItemDecisions ?? [], round.messageId)
   };
 }
 
@@ -160,7 +160,7 @@ export function reviewBandAnswers(round: ReviewRoundView): ReviewBandAnswers {
     else if (item.kind === 'DISCUSSION') discussions.set(item.discussionId, band);
     else {
       // The comment as it was sent, on the lines it is about.
-      const id = `request:${round.instructionId}:${item.number}`;
+      const id = `request:${round.messageId}:${item.number}`;
       const { path, side, line, endLine, text } = item;
       comments.set(id, { ...band, comment: { id, path, side, ...(line ? { line } : {}), ...(line && endLine && endLine > line ? { endLine } : {}), text } });
     }

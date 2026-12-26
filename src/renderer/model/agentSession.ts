@@ -1,8 +1,8 @@
-import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord, type AgentReviewGateProjection, type ReviewRequestRecord, type ReviewResponseAnswer, type RunRecord, type Task, type TaskInstruction, type InteractionRequestRecord, type DomainEvent } from '../../shared/contracts';
+import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord, type ReviewRequestRecord, type ReviewResponseAnswer, type RunRecord, type Task, type InteractionRequestRecord, type DomainEvent } from '../../shared/contracts';
+import type { ChatMessage } from '../../shared/chat';
 import { openSessionPerson, startersOf } from '../../shared/turnOwners';
 import { buildRunActivityProjection } from './runActivity';
 import { buildOverviewRunActivityRows, type OverviewActivityRow } from './overviewRunActivity';
-import { pluralize } from './formatting';
 
 export type SessionStep =
   | { key: string; at: string; kind: 'tool'; row: OverviewActivityRow }
@@ -14,6 +14,8 @@ export type SessionEntry =
     key: string; at: string; kind: 'message'; author: 'You' | 'Agent'; text: string; status?: string; answers?: ReviewResponseAnswer[];
     /** The verified person whose words a message is, when not this profile's own user (a teammate's request, a driver through the hub). */
     from?: string;
+    /** The message, where nobody knows whether its agent got it: the person can send it again. */
+    resendId?: string;
   }
   | { key: string; at: string; kind: 'steps'; steps: SessionStep[] }
   | { key: string; at: string; kind: 'interaction'; interaction: InteractionRequestRecord }
@@ -63,7 +65,7 @@ export function isActiveRunStatus(status: RunRecord['status']): boolean {
  * plans and tool steps in the order they were observed. Provider user-message
  * echoes contain generated prompts; authored text has its own owner.
  */
-export function sessionTurn(run: RunRecord, items: AgentItemRecord[], instructions: TaskInstruction[], options: {
+export function sessionTurn(run: RunRecord, items: AgentItemRecord[], messages: readonly ChatMessage[], options: {
   prompt?: string;
   /** Who wrote `prompt`, where that is another person: a shared task's creator. */
   promptFrom?: string;
@@ -83,8 +85,8 @@ export function sessionTurn(run: RunRecord, items: AgentItemRecord[], instructio
     return { key: run.id, run, entries: [], state, durationMs: end ? workedMs(run.startedAt, Date.parse(end)) : undefined,
       summary: options.startedBy ? { from: options.startedBy } : {} };
   }
-  const runInstructions = instructions.filter((item) => item.runId === run.id);
-  const authored = runInstructions.find((item) => item.mode !== 'STEER');
+  const own = messages.filter((item) => item.runId === run.id && !item.setAside);
+  const authored = own.find((item) => !item.joined);
   const opener: SessionTurnOpener | undefined = authored
     ? {
       kind: 'prompt', key: authored.id, text: authored.text, at: run.startedAt,
@@ -92,12 +94,11 @@ export function sessionTurn(run: RunRecord, items: AgentItemRecord[], instructio
     }
     : options.openedFrom && !options.prompt?.trim() ? { kind: 'marker', key: `${run.id}:marker`, label: options.openedFrom, at: run.startedAt }
     : options.prompt !== undefined ? { kind: 'prompt', key: `${run.id}:prompt`, text: options.prompt, at: run.startedAt, ...(options.promptFrom ? { from: options.promptFrom } : {}) }
-    : run.mode === 'RETRY' ? { kind: 'marker', key: `${run.id}:marker`, label: 'Retried', at: run.startedAt, ...(options.startedBy ? { from: options.startedBy } : {}) }
     : run.mode === 'FOLLOW_UP' ? { kind: 'marker', key: `${run.id}:marker`, label: 'Continued', at: run.startedAt, ...(options.startedBy ? { from: options.startedBy } : {}) }
     : undefined;
   // A review is a detached gate; its findings belong to the review surface.
   const steps = run.mode === 'REVIEW' ? []
-    : sessionEntries(run, items, runInstructions.filter((item) => item.mode === 'STEER'), options.cwd, options.plans, options.interactions, options.live);
+    : sessionEntries(run, items, own.filter((item) => item.joined), options.cwd, options.plans, options.interactions, options.live);
   const entries = authored?.reviewRequest ? withReviewAnswers(steps, authored.reviewRequest) : steps;
   const state = turnState(run);
   const end = run.endedAt ?? (state === 'active' ? undefined : run.lastEventAt);
@@ -150,6 +151,12 @@ function withReviewAnswers(entries: SessionEntry[], request: ReviewRequestRecord
   });
 }
 
+/** What a message still says of its delivery: nothing once its agent read it. */
+export function messageStatus(message: Pick<ChatMessage, 'state' | 'joined'>): string | undefined {
+  if (message.state === 'HANDED_OVER' && message.joined) return 'Waiting to be read';
+  return message.state === 'NOT_SENT' ? 'Not sent' : message.state === 'NOT_KNOWN' ? 'Perhaps not received' : undefined;
+}
+
 /** An agent message item's text; empty for any other item. */
 export function agentMessageText(item: AgentItemRecord | undefined): string {
   const text = item?.type === 'AGENT_MESSAGE' ? (item.payload as { text?: unknown } | null)?.text : undefined;
@@ -160,14 +167,14 @@ export function agentMessageText(item: AgentItemRecord | undefined): string {
  * A run's entries in the order observed. Words streamed since the last read (`streamed`) continue the
  * stored message they belong to, or stand after everything else until it is stored.
  */
-export function sessionEntries(run: RunRecord, items: AgentItemRecord[], steers: TaskInstruction[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = []): SessionEntry[] {
+export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined: readonly ChatMessage[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = []): SessionEntry[] {
   const questions = interactions.filter((interaction) => interaction.runId === run.id && interaction.type === 'USER_INPUT');
   const questionItemIds = new Set(questions.flatMap((interaction) => interaction.providerItemId ? [interaction.providerItemId] : []));
   const runItems = items.filter((item) => item.runId === run.id && !questionItemIds.has(item.providerItemId));
   const live = isActiveRunStatus(run.status);
-  const entries: Array<SessionEntry | SessionStep> = steers.map((item) => ({
+  const entries: Array<SessionEntry | SessionStep> = joined.map((item) => ({
     key: item.id, at: item.createdAt, kind: 'message', author: 'You', text: item.text, ...(item.author ? { from: item.author.displayName } : {}),
-    status: ({ SENDING: 'Sending now…', SUBMITTED: undefined, FAILED: 'Not delivered', UNCERTAIN: 'Not confirmed', QUEUED: 'Queued', HELD: 'Held' } as const)[item.status]
+    ...(messageStatus(item) ? { status: messageStatus(item) } : {}), ...(item.state === 'NOT_KNOWN' ? { resendId: item.id } : {})
   }));
   for (const interaction of questions) {
     if (interaction.status === 'PENDING' || interaction.status === 'RESPONDING') continue;
@@ -199,6 +206,11 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], steers:
   }
   const activity = buildRunActivityProjection({ run,
     items: runItems.filter((item) => item.type !== 'AGENT_MESSAGE' && item.type !== 'REASONING_SUMMARY'), groupContext: false, cwd }).rows.flatMap((row) => buildOverviewRunActivityRows([row]));
+  // A step the person declined neither ran nor failed: what its agent says of an outcome is left out.
+  const declined = new Set(runItems.filter((item) => item.status === 'DECLINED').map((item) => item.id));
+  for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) {
+    Object.assign(row, { label: 'Declined', status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
+  }
   if (!live) {
     // A terminal run cannot leave a step looking active; the provider record is unchanged.
     for (const row of activity) for (const leaf of [row, ...(row.children ?? [])]) {
@@ -226,73 +238,6 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], steers:
     grouped.push({ key: `live:${message.itemId}`, at: message.at, kind: 'message', author: 'Agent', text: message.text });
   }
   return grouped;
-}
-
-export const HISTORY_PAGE = 80;
-
-/** The loaded history: whole turns from `first`, minus `clip` leading entries of that turn. */
-export interface HistoryWindow { first: number; clip: number }
-
-/**
- * Reveals about one page of earlier blocks, finishing a clipped turn before
- * reaching into the one before it. A turn's opener and outcome count as blocks,
- * and an outcome is never shown without at least the turn's last entry.
- */
-export function earlierHistory(turns: SessionTurn[], window: HistoryWindow, page = HISTORY_PAGE): HistoryWindow {
-  let { first, clip } = window;
-  let budget = page;
-  while (budget > 0) {
-    if (clip > 0) {
-      const shown = Math.min(clip, budget);
-      clip -= shown;
-      budget -= shown;
-      continue;
-    }
-    if (first === 0) break;
-    first -= 1;
-    budget -= 2;
-    clip = turns[first]!.entries.length;
-  }
-  return { first, clip: clampClip(turns[first], clip) };
-}
-
-export function clampClip(turn: SessionTurn | undefined, clip: number): number {
-  return Math.max(0, Math.min(clip, (turn?.entries.length ?? 0) - 1));
-}
-
-/** Names what a group of steps did, by kind, in the order the kinds first appeared. */
-export function stepsSummary(steps: SessionStep[]): string {
-  const counts = new Map<string, Set<string> | number>();
-  const add = (kind: string, id?: string) => {
-    if (id === undefined) counts.set(kind, ((counts.get(kind) as number | undefined) ?? 0) + 1);
-    else counts.set(kind, ((counts.get(kind) as Set<string> | undefined) ?? new Set<string>()).add(id));
-  };
-  for (const step of steps) {
-    if (step.kind === 'reasoning') { add('reasoning'); continue; }
-    const { row } = step;
-    if (row.kind === 'context') add(row.category);
-    else if (row.kind === 'file') add('file', row.detail ?? row.key);
-    else if (row.kind === 'command') add('command');
-    else if (row.kind === 'request') add(row.category);
-    else add('tool');
-  }
-  const size = (value: Set<string> | number) => typeof value === 'number' ? value : value.size;
-  const phrases = [...counts].filter(([kind]) => kind !== 'reasoning' || counts.size === 1).map(([kind, value]) => {
-    const count = size(value);
-    switch (kind) {
-      case 'read': return `read ${pluralize(count, 'file')}`;
-      case 'search': return count === 1 ? 'searched the code' : `searched ${count} times`;
-      case 'list': return count === 1 ? 'listed files' : `listed ${count} directories`;
-      case 'file': return `edited ${pluralize(count, 'file')}`;
-      case 'command': return `ran ${pluralize(count, 'command')}`;
-      case 'permission': return count === 1 ? 'requested approval' : `requested ${count} approvals`;
-      case 'question': return `asked ${pluralize(count, 'question')}`;
-      case 'reasoning': return reasoningLabel(steps.reduce((total, step) => total + (step.kind === 'reasoning' ? step.seconds ?? 0 : 0), 0) || undefined, false).toLowerCase();
-      default: return `used ${pluralize(count, 'tool')}`;
-    }
-  });
-  const text = phrases.join(', ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function reasoningLabel(seconds: number | undefined, active: boolean): string {
@@ -331,48 +276,6 @@ function plainProse(text: string): string {
       .trim())
     .filter(Boolean)
     .join('\n');
-}
-
-export function turnOutcomeLabel(turn: Pick<SessionTurn, 'state' | 'durationMs'>): string | undefined {
-  // Under a second says nothing about the work; the outcome alone does, and a
-  // finished answer needs no word at all.
-  const elapsed = turn.durationMs === undefined || turn.durationMs < 1000 ? undefined : formatElapsed(turn.durationMs);
-  switch (turn.state) {
-    case 'completed': return elapsed ? `Worked for ${elapsed}` : undefined;
-    case 'stopped': return elapsed ? `Stopped after ${elapsed}` : 'Stopped';
-    case 'failed': return elapsed ? `Failed after ${elapsed}` : 'Failed';
-    case 'interrupted': return elapsed ? `Interrupted after ${elapsed}` : 'Interrupted';
-    default: return 'Working';
-  }
-}
-
-/**
- * How an agent review turn ended, as the conversation states it. The latest
- * review names its verdict; an earlier one only how its run ended, because
- * its verdict is no longer recorded. A live review has no word here: the
- * working line beneath already says it.
- */
-export function reviewTurnOutcome(
-  turn: Pick<SessionTurn, 'state'> & { run: Pick<RunRecord, 'id'> },
-  review: Pick<AgentReviewGateProjection, 'runId' | 'status' | 'result'> | undefined
-): string | undefined {
-  if (turn.state === 'active') return undefined;
-  const latest = review?.runId === turn.run.id;
-  // The latest review's verdict, or its status when it recorded none (a review with no structured result).
-  switch (latest ? review.result?.verdict ?? review.status : undefined) {
-    case 'PASSED': return 'Passed';
-    case 'NEEDS_CHANGES': return 'Needs changes';
-    case 'INCONCLUSIVE': return 'Inconclusive';
-    case 'FAILED': return 'Failed';
-  }
-  switch (turn.state) {
-    case 'stopped': return 'Stopped';
-    case 'failed': return 'Failed';
-    case 'interrupted': return 'Interrupted';
-    // A later review replaced this one; its verdict is no longer recorded, so it says that much.
-    case 'completed': return review?.runId && !latest ? 'Earlier review' : undefined;
-    default: return undefined;
-  }
 }
 
 /**

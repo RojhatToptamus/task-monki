@@ -9,13 +9,13 @@ import {
   actionLabel,
   activeSource,
   chosenSource,
-  catalogOnActiveSources,
   connectionRuntimeState,
   disconnectWarning,
   modelConnectionId,
   namedConnection,
   nothingToRun,
   promptRefinementSelection,
+  runtimesOnActiveSources,
   sourceBilling,
   sourceName,
   sourceOptions,
@@ -195,7 +195,7 @@ describe('work on an active source', () => {
     expect(modelConnectionId({ id: 'codex:gpt-5', runtimeId: 'codex' } as AgentModel)).toBe('system:codex');
   });
 
-  it('refines and runs Discourse on each runtime\'s active source', () => {
+  it('runs what names no connection on each runtime\'s active source', () => {
     const signedOut = runtime('codex', false);
     const on = { defaultRuntimeId: 'codex', disabledRuntimeIds: [] };
     expect(promptRefinementSelection([signedOut], on, [plan, own], { codex: plan.id }, catalogs).unavailableReason).toBeUndefined();
@@ -203,9 +203,8 @@ describe('work on an active source', () => {
     // Its agent off holds it in roleReadiness's words, whatever its source.
     expect(promptRefinementSelection([signedOut], { ...on, disabledRuntimeIds: ['codex'] }, [plan, own], { codex: plan.id }, catalogs).unavailableReason)
       .toBe('Codex is off');
-    const scoped = catalogOnActiveSources({ runtimeCatalog: { runtimes: [signedOut, runtime('opencode', false)], models: [], defaultRuntimeId: 'codex', refreshedAt: '' } },
-      [plan, own], { codex: plan.id }, catalogs);
-    expect(scoped.runtimeCatalog.runtimes.map((entry) => entry.preflight.readiness.canStart)).toEqual([true, false]);
+    const scoped = runtimesOnActiveSources([signedOut, runtime('opencode', false)], [plan, own], { codex: plan.id }, catalogs);
+    expect(scoped.map((entry) => entry.preflight.readiness.canStart)).toEqual([true, false]);
   });
 
   it('runs nothing when no provider\'s active source can start and no other agent can', () => {

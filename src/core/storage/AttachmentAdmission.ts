@@ -2,8 +2,9 @@ import path from 'node:path';
 import {
   ATTACHMENT_MAX_IMAGE_MEGAPIXELS,
   ATTACHMENT_MAX_IMAGE_PIXELS,
-  attachmentKindForFileName,
-  attachmentMaxBytesForKind,
+  attachmentKind,
+  attachmentMaxBytes,
+  isSecretFileName,
   type AttachmentKind
 } from '../../shared/attachments';
 import { AttachmentStoreError } from './AttachmentErrors';
@@ -28,15 +29,12 @@ export function admitAttachment(
 ): AdmittedAttachment {
   const displayName = validateAttachmentDisplayName(rawDisplayName);
   const bytes = Buffer.from(input);
-  const kind = attachmentKindForFileName(displayName);
-  if (!kind) {
-    throw new AttachmentStoreError(
-      'ATTACHMENT_UNSUPPORTED_TYPE',
-      'This file type is not supported. Attach a common image, text, data, config, or source-code file.',
-      400
-    );
+  if (isSecretFileName(displayName)) {
+    throw new AttachmentStoreError('ATTACHMENT_UNSUPPORTED_TYPE', 'This file can hold secrets, so it is not attached.', 400);
   }
-  if (bytes.byteLength > attachmentMaxBytesForKind(kind)) {
+  const named = attachmentKind(displayName, bytes.byteLength);
+  const kind = named === 'text' && !isPlainText(bytes) ? 'file' : named;
+  if (bytes.byteLength > attachmentMaxBytes(kind)) {
     throw new AttachmentStoreError(
       'ATTACHMENT_TOO_LARGE',
       'This attachment is too large.',
@@ -44,10 +42,8 @@ export function admitAttachment(
     );
   }
 
-  if (kind === 'text') {
-    validateUtf8Text(bytes);
-    return { displayName, kind, mediaType: textMediaType(displayName) };
-  }
+  if (kind === 'text') return { displayName, kind, mediaType: textMediaType(displayName) };
+  if (kind === 'file') return { displayName, kind, mediaType: /\.pdf$/iu.test(displayName) ? 'application/pdf' : 'application/octet-stream' };
 
   const image = inspectImage(bytes);
   assertImageExtension(displayName, image.mediaType);
@@ -73,18 +69,12 @@ export function validateAttachmentDisplayName(value: string): string {
   return normalized;
 }
 
-function validateUtf8Text(bytes: Buffer): void {
+/** UTF-8 without control bytes. */
+function isPlainText(bytes: Buffer): boolean {
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text)) {
-      throw new Error('binary');
-    }
+    return !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
-    throw new AttachmentStoreError(
-      'ATTACHMENT_INVALID_CONTENT',
-      'Text attachments must contain valid UTF-8 text and no binary control bytes.',
-      400
-    );
+    return false;
   }
 }
 

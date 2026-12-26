@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FOCUSED_WORKSPACE_COMPACT_VIEWPORT_WIDTH,
   focusedPanelWidth,
-  focusedWorkspaceHistoryCollapsed,
-  focusedWorkspaceUsesCompactHistory,
+  LIST_WIDTH,
   persistDesignLayout,
   persistFocusedPanelWidth,
-  persistFocusedWorkspaceHistoryCollapsed,
-  savedDesignLayout
+  persistListView,
+  savedDesignLayout,
+  savedListView
 } from './workspaceLayout';
 
 function memoryStorage(initial?: string) {
@@ -20,53 +19,31 @@ function memoryStorage(initial?: string) {
   };
 }
 
-describe('focused workspace layout preferences', () => {
-  it('accounts for the compact app rail when deciding history behavior', () => {
-    expect(focusedWorkspaceUsesCompactHistory(
-      FOCUSED_WORKSPACE_COMPACT_VIEWPORT_WIDTH - 1
-    )).toBe(true);
-    expect(focusedWorkspaceUsesCompactHistory(
-      FOCUSED_WORKSPACE_COMPACT_VIEWPORT_WIDTH
-    )).toBe(false);
-    expect(focusedWorkspaceUsesCompactHistory(Number.NaN)).toBe(false);
-  });
-
-  it('keeps Design and Discourse history choices independent', () => {
+describe('what a window keeps of its layout', () => {
+  it('keeps how each list stands, apart from the other one and from the panels', () => {
     const storage = memoryStorage();
-    persistFocusedWorkspaceHistoryCollapsed('designs', true, storage);
-
-    expect(focusedWorkspaceHistoryCollapsed('designs', storage)).toBe(true);
-    expect(focusedWorkspaceHistoryCollapsed('discourse', storage)).toBe(false);
-
-    persistFocusedWorkspaceHistoryCollapsed('discourse', true, storage);
-    expect(focusedWorkspaceHistoryCollapsed('designs', storage)).toBe(true);
-    expect(focusedWorkspaceHistoryCollapsed('discourse', storage)).toBe(true);
-  });
-
-  it('repairs malformed and unknown preference records to defaults', () => {
-    expect(focusedWorkspaceHistoryCollapsed('designs', memoryStorage('{bad'))).toBe(false);
-    expect(focusedWorkspaceHistoryCollapsed(
-      'discourse',
-      memoryStorage(JSON.stringify({ version: 2, historyCollapsed: { discourse: true } }))
-    )).toBe(false);
-  });
-
-  it('persists panel widths and clamps values at the point of use', () => {
-    const storage = memoryStorage();
+    const chats = { order: 'REPOSITORY', folded: ['Older'], width: 300, closed: true } as const;
     persistFocusedPanelWidth('task-side-panel', 224, storage);
-    persistFocusedPanelWidth('design-history', 410, storage);
-
-    expect(focusedPanelWidth('task-side-panel', 176, 176, 240, storage)).toBe(224);
-    expect(focusedPanelWidth('design-history', 268, 220, 360, storage)).toBe(360);
-    expect(focusedPanelWidth('discourse-history', 268, 220, 360, storage)).toBe(268);
-  });
-
-  it('persists the last selected Design layout without affecting other preferences', () => {
-    const storage = memoryStorage();
-    persistFocusedWorkspaceHistoryCollapsed('designs', true, storage);
+    persistListView('chats', chats, storage);
     persistDesignLayout('canvas', storage);
 
+    expect(savedListView('chats', storage)).toEqual(chats);
+    expect(savedListView('designs', storage)).toEqual({ order: 'TIME', folded: [], width: LIST_WIDTH.usual, closed: false });
+    expect(focusedPanelWidth('task-side-panel', 176, 176, 240, storage)).toBe(224);
     expect(savedDesignLayout(storage)).toBe('canvas');
-    expect(focusedWorkspaceHistoryCollapsed('designs', storage)).toBe(true);
+  });
+
+  it('starts anew from what it cannot read, and keeps a width between the least and the most', () => {
+    expect(savedListView('chats', memoryStorage('{bad')).order).toBe('TIME');
+    const stored = (list: unknown) => memoryStorage(JSON.stringify({ version: 1, lists: { chats: list } }));
+    expect(savedListView('chats', stored({ order: 'COLOUR', folded: 'all', width: 5_000 }))).toEqual({ order: 'TIME', folded: [], width: LIST_WIDTH.most, closed: false });
+    expect(savedListView('chats', stored({ width: 1 })).width).toBe(LIST_WIDTH.least);
+  });
+
+  it('clamps a panel at the point of use', () => {
+    const storage = memoryStorage();
+    persistFocusedPanelWidth('design-conversation', 900, storage);
+    expect(focusedPanelWidth('design-conversation', 380, 320, 640, storage)).toBe(640);
+    expect(focusedPanelWidth('preview-agent', 268, 220, 360, storage)).toBe(268);
   });
 });

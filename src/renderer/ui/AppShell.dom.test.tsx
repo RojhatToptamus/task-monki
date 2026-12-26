@@ -10,7 +10,7 @@ describe('mounted application shell behavior', () => {
     render(
       <RailItem
         label="Inbox"
-        icon={<span aria-hidden="true">icon</span>}
+        icon="inbox"
         count={2}
         countNoun="decision"
         active={false}

@@ -1,5 +1,5 @@
 import { PassThrough, Writable } from 'node:stream';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { AgentProtocolMessageReference } from '../../../shared/agent';
 import { ACP_MAX_FRAME_BYTES } from './AcpProtocol';
 import { AcpAmbiguousMutationError, AcpRpcClient, AcpRpcError } from './AcpRpcClient';
@@ -31,6 +31,15 @@ describe('AcpRpcClient', () => {
       'OUTBOUND',
       'INBOUND'
     ]);
+  });
+
+  it('hands over the path that a question names, so it can be judged, and leaves it out of the journal', async () => {
+    const harness = rpcHarness();
+    const file = '/Users/someone/Application Support/attachments/tasks/task/plan.pdf';
+    const asked = new Promise<unknown>((resolve) => { harness.client.events.once('request', (request) => resolve(request.params)); });
+    harness.agentOutput.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'session/request_permission', params: { toolCall: { kind: 'read', locations: [{ path: file }] } } })}\n`);
+    expect(await asked).toEqual({ toolCall: { kind: 'read', locations: [{ path: file }] } });
+    expect(JSON.stringify(harness.journal)).not.toContain('Application Support');
   });
 
   it('delivers server requests with durable raw references and returns exact results', async () => {
@@ -90,6 +99,14 @@ describe('AcpRpcClient', () => {
     expect(harness.journal).toEqual([]);
   });
 
+  it('counts the time of the agent from when the request goes out, however long the journal takes', async () => {
+    const harness = rpcHarness(40, [], undefined, 120);
+    const changed = harness.client.requestMutation('session/set_mode', { sessionId: 'session-1', modeId: 'plan' });
+    const { id } = JSON.parse(await harness.outbound.next()) as { id: number };
+    harness.agentOutput.write(`${JSON.stringify({ jsonrpc: '2.0', id, result: {} })}\n`);
+    await expect(changed).resolves.toMatchObject({ result: {} });
+  });
+
   it('lets an explicitly long-lived prompt outlast the bounded control timeout', async () => {
     const harness = rpcHarness(20);
     const started = await harness.client.startMutation('session/prompt', {
@@ -111,32 +128,28 @@ describe('AcpRpcClient', () => {
     await expect(control).rejects.toThrow('ACP request timed out: session/list');
   });
 
-  it('rejects malformed envelopes without resolving unrelated requests', async () => {
+  it('goes on after a line that is no message and after an answer to nothing, and names both', async () => {
     const harness = rpcHarness();
-    const protocolError = new Promise<Error>((resolve) => {
-      harness.client.events.once('protocolError', resolve);
-    });
-    harness.agentOutput.write('{"id":1,"result":{}}\n');
-    expect((await protocolError).message).toContain('JSON-RPC 2.0');
-  });
-
-  it('leaves an answer under a name it never gave out, and still stops at an unknown number of its own', async () => {
-    const harness = rpcHarness();
+    const strange: string[] = [];
     const protocolErrors: string[] = [];
+    harness.client.events.on('strangeMessage', (error) => strange.push(error.message));
     harness.client.events.on('protocolError', (error) => protocolErrors.push(error.message));
     const session = harness.client.request('session/new', {});
     const { id } = JSON.parse(await harness.outbound.next()) as { id: number };
+    harness.agentOutput.write(`{"id":${id},"result":{"sessionId":"not-json-rpc"}}\nnot json\n`);
+    harness.agentOutput.write('{"jsonrpc":"2.0","id":9999,"result":{}}\n');
+    // Grok answers its own `skills-reload` under a name: nothing strange, and no answer to a request.
     harness.agentOutput.write('{"jsonrpc":"2.0","id":"skills-reload","result":{"result":{"reloaded":0}}}\n');
     harness.agentOutput.write(`{"jsonrpc":"2.0","id":${id},"result":{"sessionId":"s-1"}}\n`);
     await expect(session).resolves.toMatchObject({ result: { sessionId: 's-1' } });
+    expect(strange).toEqual([
+      expect.stringContaining('JSON-RPC 2.0'), expect.any(String), 'ACP response has no pending request: 9999'
+    ]);
     expect(protocolErrors).toEqual([]);
     expect(harness.journal.map((entry) => entry.raw).join('')).toContain('skills-reload');
-
-    harness.agentOutput.write('{"jsonrpc":"2.0","id":9999,"result":{}}\n');
-    await vi.waitFor(() => expect(protocolErrors).toEqual(['ACP response has no pending request: 9999']));
   });
 
-  it('preserves opaque operational IDs while redacting journals and protocol errors', async () => {
+  it('preserves opaque operational IDs while redacting journals and malformed lines', async () => {
     const opaque = 'm7Qp4Vz9Lk2Nc8';
     const harness = rpcHarness(1_000, [opaque]);
     const request = harness.client.request('session/list', {});
@@ -183,14 +196,14 @@ describe('AcpRpcClient', () => {
     expect(harness.journal.map((entry) => entry.raw).join('\n')).not.toContain(opaque);
 
     const malformedFrames: string[] = [];
-    const protocolErrors = new Promise<void>((resolve) => {
-      harness.client.events.on('protocolError', (_error, rawLine) => {
+    const malformed = new Promise<void>((resolve) => {
+      harness.client.events.on('strangeMessage', (_error, rawLine) => {
         malformedFrames.push(rawLine ?? '');
         if (malformedFrames.length === 2) resolve();
       });
     });
     harness.agentOutput.write(`not-json-${opaque.slice(0, 7)}\n${opaque.slice(7)}\n`);
-    await protocolErrors;
+    await malformed;
     expect(malformedFrames).toEqual([
       '[REDACTED MALFORMED ACP FRAME]',
       '[REDACTED MALFORMED ACP FRAME]'
@@ -414,7 +427,8 @@ describe('AcpRpcClient', () => {
 function rpcHarness(
   requestTimeoutMs = 1_000,
   sensitiveValues: readonly string[] = [],
-  journalFailure?: Error
+  journalFailure?: Error,
+  outboundJournalMs = 0
 ) {
   const clientInput = new PassThrough();
   const agentOutput = new PassThrough();
@@ -426,6 +440,7 @@ function rpcHarness(
     agentOutput,
     async (direction, raw) => {
       if (journalFailure) throw journalFailure;
+      if (outboundJournalMs && direction === 'OUTBOUND') await new Promise((resolve) => setTimeout(resolve, outboundJournalMs));
       sequence += 1;
       const reference: AgentProtocolMessageReference = {
         serverInstanceId: 'server-1',

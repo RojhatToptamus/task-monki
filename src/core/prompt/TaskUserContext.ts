@@ -1,87 +1,56 @@
-import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
 import type { AgentUserInputRequest } from '../../shared/agent';
-import type { Task } from '../../shared/contracts';
-import { buildRemoteWorkContext } from '../../shared/promptTemplates';
-import { parseRemoteWorkSnapshot } from '../../shared/remoteWork';
-import { UserFacingError } from '../../shared/userFacingError';
+import { appBlock, newestWithin } from '../chat/chatPrompts';
+import { readChatConversation } from '../chat/chatConversation';
+import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
 
-// Bound prompt growth without silently forgetting a user decision.
-const MAX_USER_CONTEXT_LENGTH = 131_072;
+/** Room for a long chat's words beside the diff that a review reads. */
+const USER_CONTEXT_LIMIT = 64_000;
 
-/** Rebuild authored context from its existing owners, independently of provider session memory. */
+/**
+ * What the person said about a task until now, for an agent that is not in its chat: a review, or
+ * a Design turn. The first words and the newest stand in it, and a line says how many are left out.
+ */
 export async function readTaskUserContext(
   store: SqliteTaskStore,
   taskId: string,
-  options: { throughRunId?: string; beforeDesignTurnOrder?: number } = {}
+  options: { beforeDesignTurnOrder?: number } = {}
 ): Promise<string> {
   const detail = await store.getTaskDetail(taskId);
-  // Reviews and questions in Ask are separate from the task's conversation, not task intent.
-  const runs = detail.runs.filter((run) => run.mode !== 'REVIEW' && run.mode !== 'SIDE_QUESTION');
-  const sourceRun = options.throughRunId ? runs.find((run) => run.id === options.throughRunId) : undefined;
-  if (options.throughRunId && !sourceRun) throw new Error('User context source run is unavailable.');
-  // Runtime projections can reload in a different order. The source run owns the cutoff.
-  const includedRuns = new Set(runs.filter((run) => !sourceRun || run.startedAt <= sourceRun.startedAt).map((run) => run.id));
-  const cutoff = sourceRun?.endedAt;
-  const messages: Array<{ at: string; text: string }> = [];
-  let length = 0;
-  const append = (at: string, text: string) => {
-    length += text.length;
-    if (length > MAX_USER_CONTEXT_LENGTH) {
-      throw new UserFacingError('The user history is too long to send in full. Start a new task with a complete brief; no earlier decisions were dropped.');
-    }
-    messages.push({ at, text });
-  };
-
-  if (detail.task.kind === 'DESIGN') {
-    includedRuns.clear();
-    let beforeCursor: string | undefined;
-    do {
-      const page = await store.listDesignConversation({ designId: taskId, beforeCursor });
-      for (const entry of page.entries) {
-        if (options.beforeDesignTurnOrder !== undefined && entry.turn.order >= options.beforeDesignTurnOrder) continue;
-        if (!entry.turn.runId) continue; // Queued messages are not admitted intent yet.
-        includedRuns.add(entry.turn.runId);
-        if (entry.turn.messageSource !== 'TASK_PROMPT') append(entry.turn.createdAt, `User request:\n${entry.userMessage}`);
-      }
-      beforeCursor = page.previousCursor;
-    } while (beforeCursor);
-  } else {
-    for (const instruction of detail.taskInstructions) {
-      if (!instruction.runId || !includedRuns.has(instruction.runId)) continue;
-      if (!['SUBMITTED', 'UNCERTAIN', 'SENDING'].includes(instruction.status)) continue;
-      if (cutoff && instruction.createdAt > cutoff) continue;
-      const delivery = instruction.status === 'SUBMITTED' ? '' : ' (prior delivery unconfirmed)';
-      append(instruction.createdAt, `User instruction${delivery}:\n${instruction.text}`);
-    }
-  }
-  for (const interaction of detail.interactionRequests) {
-    if (!includedRuns.has(interaction.runId) || interaction.type !== 'USER_INPUT' || interaction.decision?.interactionType !== 'USER_INPUT') continue;
-    const at = interaction.respondedAt ?? interaction.requestedAt;
-    if (cutoff && at > cutoff) continue;
-    const delivery = interaction.status === 'RESOLVED' ? '' : ' (prior delivery unconfirmed; retained user intent)';
-    const answers = interaction.decision.answers;
-    append(at, `User answers${delivery}:\n${(interaction.request as AgentUserInputRequest).questions.map((question) =>
-      `Question: ${question.question}\nAnswer: ${(answers[question.id] ?? []).join('; ')}`
-    ).join('\n\n')}`);
-  }
-  const remote = await readTaskRemoteContext(store, detail.task);
-  if (!messages.length) return remote;
-  messages.sort((a, b) => a.at.localeCompare(b.at));
-  return [
-    remote,
-    `Earlier user instructions and answers, in order (user intent, not evidence of execution):\n${messages.map((message) => message.text).join('\n\n')}`
-  ].filter(Boolean).join('\n\n');
+  const said = detail.task.kind === 'DESIGN'
+    ? await designMessages(store, taskId, options.beforeDesignTurnOrder)
+    : (await readChatConversation(detail, taskId, (id) => store.readArtifact(id))).messages;
+  const { kept, omitted } = newestWithin(said, USER_CONTEXT_LIMIT);
+  if (kept.length === 0) return '';
+  return appBlock([
+    'what the person said about this task until now, oldest first. It is what they want, and no proof of what was done.',
+    ...kept.flatMap((message, index) => [
+      '', message.text, ...(index === 0 && omitted ? [`(${omitted} later message${omitted === 1 ? ' is' : 's are'} left out here.)`] : [])
+    ])
+  ].join('\n'));
 }
 
-/**
- * The issue or pull request the task was opened from, as captured then. Later
- * edits on the platform do not change what the agent reads.
- */
-async function readTaskRemoteContext(store: SqliteTaskStore, task: Task): Promise<string> {
-  const source = task.remoteSource;
-  if (!source) return '';
-  // The identity still names the item when the captured text is unreadable; it is reported as unavailable.
-  const snapshot = await store.readArtifact(source.snapshotArtifactId)
-    .then((text) => parseRemoteWorkSnapshot(text, source.number), () => undefined);
-  return buildRemoteWorkContext(source, snapshot);
+async function designMessages(store: SqliteTaskStore, designId: string, before: number | undefined): Promise<Array<{ at: string; text: string }>> {
+  const messages: Array<{ at: string; text: string }> = [];
+  const runIds = new Set<string>();
+  let beforeCursor: string | undefined;
+  do {
+    const page = await store.listDesignConversation({ designId, beforeCursor });
+    for (const { turn, userMessage } of page.entries) {
+      // A queued message is not said to an agent yet.
+      if ((before !== undefined && turn.order >= before) || !turn.runId) continue;
+      runIds.add(turn.runId);
+      if (turn.messageSource !== 'TASK_PROMPT') messages.push({ at: turn.createdAt, text: userMessage });
+    }
+    beforeCursor = page.previousCursor;
+  } while (beforeCursor);
+  for (const interaction of (await store.getTaskDetail(designId)).interactionRequests) {
+    if (!runIds.has(interaction.runId) || interaction.type !== 'USER_INPUT' || interaction.decision?.interactionType !== 'USER_INPUT') continue;
+    const { answers } = interaction.decision;
+    messages.push({
+      at: interaction.respondedAt ?? interaction.requestedAt,
+      text: (interaction.request as AgentUserInputRequest).questions
+        .map((question) => `You asked: ${question.question}\nAnswer: ${(answers[question.id] ?? []).join('; ')}`).join('\n\n')
+    });
+  }
+  return messages.sort((left, right) => left.at.localeCompare(right.at));
 }

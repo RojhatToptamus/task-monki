@@ -1,5 +1,5 @@
 import { effectiveReviewGateStatus, openReviewFindings } from '../../shared/agentReviewFindings';
-import { GUARDED_TRANSITION_REASON, currentImplementationRetry, implementationRetryTitle } from '../../shared/contracts';
+import { GUARDED_TRANSITION_REASON } from '../../shared/contracts';
 import { deliveryProvider } from './deliveryWords';
 import type {
   AgentReviewFinding,
@@ -15,10 +15,8 @@ import type {
 import {
   completionPolicyRequiresMerge,
   formatRemoteWorkNumber,
-  getImplementationRetryReason,
   remoteWorkLabel
 } from '../../shared/contracts';
-import { isImplementationOutcomeBlocked } from './nextAction';
 import {
   describeAttentionStatus,
   describeOutOfStep,
@@ -58,7 +56,7 @@ export interface TaskCardVM {
 }
 
 export interface RunFailureBannerViewModel {
-  status: 'FAILED' | 'LOST' | 'RECOVERY_REQUIRED' | 'NEEDS_RETRY';
+  status: 'FAILED' | 'LOST' | 'RECOVERY_REQUIRED';
   title: string;
   /** A fact that changes the decision; the recovery actions already say what to do. */
   detail?: string;
@@ -153,13 +151,6 @@ export function describeRunFailureBanner(
   task: Task,
   currentRun?: Pick<RunRecord, 'id' | 'terminalReason'> & { providerTerminalSource?: string }
 ): RunFailureBannerViewModel | undefined {
-  if (isImplementationOutcomeBlocked(task)) {
-    return {
-      status: 'NEEDS_RETRY',
-      title: implementationRetryTitle(currentImplementationRetry(task)?.cause),
-      ...(getImplementationRetryReason(task) ? { detail: getImplementationRetryReason(task) } : {})
-    };
-  }
   const recordedReason =
     currentRun && currentRun.id === task.currentRunId
       ? currentRun.terminalReason?.trim() || undefined
@@ -242,8 +233,7 @@ export function describeTaskStatus(task: TaskCardSource): { label: string; tone:
   if (
     attention &&
     (USER_OR_RECOVERY_RUNS.has(task.projection.agentRun) ||
-      CHECKOUT_PROBLEMS.has(task.projection.worktree) ||
-      isImplementationOutcomeBlocked(task))
+      CHECKOUT_PROBLEMS.has(task.projection.worktree))
   ) {
     return describeAttentionStatus(attention);
   }
@@ -585,10 +575,10 @@ export function shouldShowInboxRepository(
 
 export type NavView = 'inbox' | 'board' | 'active' | 'review' | 'done' | 'settings';
 /** The pages of This computer's own workspace, beside the lists and Settings. */
-export type LocalView = 'discourse' | 'designs' | 'previews';
+export type LocalView = 'designs' | 'previews' | 'chats';
 export type AppView = NavView | LocalView;
 
-const APP_VIEWS: readonly AppView[] = ['inbox', 'board', 'active', 'review', 'done', 'settings', 'discourse', 'designs', 'previews'];
+const APP_VIEWS: readonly AppView[] = ['inbox', 'board', 'active', 'review', 'done', 'settings', 'designs', 'previews', 'chats'];
 
 /** A view an address names, where it is one of the app's. */
 export function appViewOf(value: string | undefined): AppView | undefined {
@@ -596,7 +586,7 @@ export function appViewOf(value: string | undefined): AppView | undefined {
 }
 
 export function isLocalView(view: AppView): view is LocalView {
-  return view === 'discourse' || view === 'designs' || view === 'previews';
+  return view === 'designs' || view === 'previews' || view === 'chats';
 }
 /** The Tasks page's built-in views: the board and three filtered lists. Saved views are boards. */
 export type TasksView = 'board' | 'active' | 'review' | 'done';

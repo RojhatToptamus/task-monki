@@ -1,6 +1,6 @@
 import { Pending } from './pending';
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { agentOptionValues, type AgentOption } from '../../shared/agent';
+import { agentOptionValues, MAX_CONCURRENT_AGENTS, type AgentOption } from '../../shared/agent';
 import { systemConnectionId, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
 import type { AgentRuntimeState, TaskManagerAppSettings, UpdateAppSettingsRequest } from '../../shared/contracts';
 import type { ConnectionOperations, ConnectionsStore } from '../api/connections';
@@ -21,11 +21,13 @@ import { CopyIconButton } from './CopyIconButton';
 import { DisclosureChevron } from './DisclosureChevron';
 import { ExecutableSetting } from './ExecutableSetting';
 import { FactLine } from './FactLine';
-import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSubsection, SettingsSwitch } from './SettingsPane';
+import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSubsection } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { TeamConnectionsSection, type TeamConnections } from './TeamConnections';
 import { useConnections } from './useConnections';
 import { failureMessage } from './ErrorDetail';
+import { Select } from './Select';
+import { Switch } from './Switch';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {
@@ -68,8 +70,29 @@ export function AgentsSettings({ local, team }: {
     ) : undefined}>
       <ActionError error={recheck.error} />
       {local ? <SettingsSubsection title="This computer"><AgentRows local={local} rows={rows} /></SettingsSubsection> : null}
+      {local && !local.cover ? <ChatSettings local={local} /> : null}
       {team ? <TeamConnectionsSection team={team} alone={!local} rows={rows} /> : null}
     </SettingsPane>
+  );
+}
+
+/** How many agents work at once, what they may do in each other's chats, and when the computer says something. */
+function ChatSettings({ local: { settings, onSetAppSettings } }: { local: ThisComputerAgents }) {
+  return (
+    <SettingsSubsection title="Chats">
+      <div className="tm-settings__list">
+        <SettingsRow label="Agents at once" description="One more waits until another is done.">
+          <Select label="Agents at once" value={String(settings.concurrentAgents)} onChange={(count) => void onSetAppSettings({ concurrentAgents: Number(count) })}
+            options={Array.from({ length: MAX_CONCURRENT_AGENTS }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))} />
+        </SettingsRow>
+        <SettingsRow label="Agents use other chats" description="An agent can read and ask the other chats of its repository. What it writes there waits for your yes.">
+          <Switch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />
+        </SettingsRow>
+        <SettingsRow label="Notifications" description="When an agent needs you or is done, and you look elsewhere.">
+          <Switch label="Notifications" checked={settings.chatNotifications} onChange={(chatNotifications) => void onSetAppSettings({ chatNotifications })} />
+        </SettingsRow>
+      </div>
+    </SettingsSubsection>
   );
 }
 
@@ -183,8 +206,11 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const sandbox = readiness.diagnostics.find((diagnostic) => diagnostic.code === 'SANDBOX_BLOCKED');
   // A provider-inert profile runs no agent, and a named executable that cannot run blocks every way.
   const blocked = readiness.status === 'DISABLED' ? readiness.detail : executable ? customExecutableWords(own) : undefined;
+  // Why the person's own does not run, beside the download that replaces it.
+  const replaced = download ? readiness.diagnostics.find((diagnostic) => diagnostic.code === 'RUNTIME_REPLACED') : undefined;
   const state: AgentSourceState = !on ? { text: 'Off' } : missing ? { text: 'Not found' }
-    : blocked ? { text: blocked, tone: 'blocked' } : agentSourceState(untouched ? undefined : chosen, agent, download);
+    : blocked ? { text: blocked, tone: 'blocked' }
+      : agentSourceState(untouched ? undefined : chosen, agent, download);
   const choose = async (connection: ConnectionSummary) => {
     if (connection.id === chosen?.id) return;
     setChoosing(connection.id);
@@ -229,9 +255,10 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const id = agentRowId(agent.id);
   return (
     <SettingsDisclosureRow name={agent.displayName} label={<AgentName agent={agent} />} state={state.text} tone={state.tone} open={rows.open === id} onToggle={() => rows.toggle(id)}>
-      {on && !missing && !blocked ? (chosen
+      {on && !missing && !blocked && replaced ? <p className="tm-settings__line tm-settings__line--waiting">{replaced.message}</p> : null}
+      {on && !missing && !blocked && chosen
         ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />
-        : null) : null}
+        : null}
       {on && !missing && !blocked && heldOwn ? <p id={ownReasonId} className="tm-settings__line"><FactLine facts={heldOwn} /></p> : null}
       {on && !missing && !blocked && (chosen?.state !== 'connected' || download) ? <p className="tm-settings__line">You use your own account, under the provider's terms.</p> : null}
       {on && sandbox ? (
@@ -244,7 +271,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
         {on ? <AgentOptions runtime={runtime} agent={agent} executable={executable} open={Boolean(executable && blocked)} local={local} /> : <span />}
         <div className="tm-settings__steps">
           {held ? <span id={heldId} className="tm-settings__state">{held}</span> : null}
-          <SettingsSwitch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
+          <Switch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
             onChange={(enabled) => void turn(enabled)} />
         </div>
       </div>
@@ -285,13 +312,11 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
           return (
             <SettingsRow key={option.id} label={option.label} {...(description ? { description } : {})}>
               {option.type === 'switch'
-                ? <SettingsSwitch label={option.label} checked={values[option.id] === 'on'} disabled={Boolean(held)} {...(held ? { describedBy: reasonId } : {})}
+                ? <Switch label={option.label} checked={values[option.id] === 'on'} disabled={Boolean(held)} {...(held ? { describedBy: reasonId } : {})}
                   onChange={(checked) => void set(option, checked ? 'on' : 'off')} />
                 : (
-                  <select className="tm-settings__select tm-settings__select--compact" aria-label={option.label} value={values[option.id]}
-                    disabled={Boolean(held)} aria-describedby={held ? reasonId : undefined} onChange={(event) => void set(option, event.target.value)}>
-                    {(option.choices ?? []).map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-                  </select>
+                  <Select label={option.label} value={values[option.id] ?? ''} options={option.choices ?? []} disabled={Boolean(held)}
+                    {...(held ? { describedBy: reasonId } : {})} onChange={(value) => void set(option, value)} />
                 )}
             </SettingsRow>
           );

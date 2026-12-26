@@ -51,7 +51,7 @@ export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDi
           <span>{run ? `${run.time}, ${run.outcome.toLowerCase()}, read-only` : 'read-only'}</span>
         </span>
         <div className="tm-preview-configuration__views">
-          <button type="button" className="ghost-button" onClick={onBack}>Back to preview.yaml</button>
+          <button type="button" className="ghost-button button--sm" onClick={onBack}>Back to preview.yaml</button>
         </div>
       </div>
       {error ? <p role="alert" className="form-error">{error}</p> : null}

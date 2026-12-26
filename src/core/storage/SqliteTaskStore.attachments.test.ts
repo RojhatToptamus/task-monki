@@ -67,20 +67,29 @@ describe('SqliteTaskStore attachments', () => {
     ).toBe('{"scope":"task"}');
   });
 
-  it('retains unsaved initial-prompt files and text across restart without changing the saved prompt', async () => {
+  it('keeps a file that is no plain text as it is, whatever its name says, and none with secrets', async () => {
+    const store = await createStore(await temporaryDirectory());
+    const draft = await store.createAttachmentDraft();
+    const stage = (displayName: string, content: Uint8Array) => store.stageTaskAttachment({ draftId: draft.id, displayName, bytes: content });
+    expect(await stage('plan.pdf', bytes('%PDF-1.4'))).toMatchObject({ kind: 'file', mediaType: 'application/pdf' });
+    expect(await stage('old.csv', new Uint8Array([0x4d, 0xfc, 0x6c, 0x6c, 0x00]))).toMatchObject({ kind: 'file' });
+    await expect(stage('.env', bytes('KEY=1'))).rejects.toThrow('This file can hold secrets, so it is not attached.');
+  });
+
+  it('keeps a chat\'s unsent words and files across a restart', async () => {
     const dir = await temporaryDirectory();
     const store = await createStore(dir);
     const task = await store.createTask({ title: 'Edit before launch', prompt: 'Saved request',
       repositoryId: (await addTestRepository(store, dir)).id });
     const { draftId, attachmentId } = await stageText(store, 'draft.txt', 'Unsent context');
-    await store.saveTaskAgentDraft(task.id, undefined, draftId);
-    await store.saveTaskPrompt({ taskId: task.id, prompt: 'Unfinished request', draftOnly: true });
+    await store.updateChat(task.id, task.id, ({ chat }) => { Object.assign(chat, { draft: 'Unfinished request', draftAttachmentId: draftId }); });
     await closeStore(store);
 
     const reloaded = await createStore(dir);
     const detail = await reloaded.getTaskDetail(task.id);
-    expect(detail.task).toMatchObject({ prompt: 'Saved request', promptDraft: 'Unfinished request', agentAttachmentDraftId: draftId });
-    expect(detail.agentAttachmentDraft?.attachments.map((file) => file.id)).toEqual([attachmentId]);
+    expect(detail.task.prompt).toBe('Saved request');
+    expect(detail.chats).toEqual([expect.objectContaining({ kind: 'MAIN', draft: 'Unfinished request', draftAttachmentId: draftId })]);
+    expect(detail.chatDrafts[task.id]?.attachments.map((file) => file.id)).toEqual([attachmentId]);
     expect(new TextDecoder().decode((await reloaded.readDraftAttachment(draftId, attachmentId)).bytes)).toBe('Unsent context');
   });
 
@@ -103,22 +112,20 @@ describe('SqliteTaskStore attachments', () => {
           bytes: bytes(content)
         });
       }
-      await store.updateTaskInstructions(task.id, (records, attachmentIds) => {
+      await store.updateChat(task.id, task.id, ({ messages, addedIds }) => {
         const now = new Date().toISOString();
-        records.push({
-          id: randomUUID(), taskId: task.id, iterationId: run.iterationId,
-          worktreeId: run.worktreeId, sourceRunId: run.id, sessionId: run.sessionId,
-          order, text: `Read batch ${order}.`, mode: 'QUEUE', status: 'HELD',
-          attachmentIds, createdAt: now, updatedAt: now
+        messages.push({
+          id: randomUUID(), chatId: task.id, taskId: task.id, order, text: `Read batch ${order}.`,
+          delivery: 'AFTER_TURN', state: 'WAITING', held: true, attachmentIds: addedIds, createdAt: now, updatedAt: now
         });
-      }, undefined, draft.id);
+      }, { attachmentDraftId: draft.id });
     }
     await closeStore(store);
 
     const reloaded = await createStore(dir);
     const detail = await reloaded.getTaskDetail(task.id);
     expect(detail.attachments).toHaveLength(12);
-    expect(detail.taskInstructions.map((message) => message.attachmentIds?.length)).toEqual([6, 6]);
+    expect(detail.chatMessages.map((message) => message.attachmentIds?.length)).toEqual([6, 6]);
     expect(new TextDecoder().decode((await reloaded.readTaskAttachment(detail.attachments[11]!.id)).bytes)).toBe(content);
     expect((await reloaded.getRun(run.id))!.attachmentSelection).toEqual([]);
   });

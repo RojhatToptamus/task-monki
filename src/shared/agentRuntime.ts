@@ -25,6 +25,7 @@ import type {
   AgentAttachmentSelection,
   AttachmentSubmissionRecord
 } from './attachments';
+import type { TurnChanges, TurnHandover } from './turnFacts';
 
 export const AGENT_RUNTIME_STORE_SCHEMA_VERSION = 1 as const;
 
@@ -42,20 +43,10 @@ export const AGENT_RUNTIME_LIMITS = {
   maxClientOperationIdBytes: 512,
   maxGenerationKeyBytes: 1024,
   maxPrimaryCwdBytes: 16 * 1024,
-  // One above the repositories a Discourse wave reads (`DISCOURSE_LIMITS.maxFilesystemRootsPerWave`).
   maxExecutionRoots: 4,
   maxManagedAttachments: 10,
   maxArtifactBytes: 4 * 1024 * 1024,
   maxTelemetryPayloadBytes: 256 * 1024
-} as const;
-
-export const AGENT_SCHEDULER_POLICY = {
-  version: 1,
-  maxActiveTurns: 2,
-  maxActiveTurnsPerConversation: 2,
-  maxActiveTurnsPerSession: 1,
-  agingPromotionIntervalMs: 30_000,
-  optimisticLeaseRetries: 8
 } as const;
 
 /** Exact workflow owner. Transient operations use their own non-Task scope. */
@@ -66,11 +57,6 @@ export type AgentOwnerScope =
       kind: 'PREVIEW_RECIPE_GENERATION';
       taskId: string;
       generationId: string;
-    }
-  | {
-      kind: 'DISCOURSE';
-      conversationId: string;
-      stableParticipantId: string;
     };
 
 /** Exact execution generation copied onto a run before provider mutation. */
@@ -80,14 +66,6 @@ export type AgentRunScope =
       taskId: string;
       iterationId: string;
       worktreeId: string;
-    }
-  | {
-      kind: 'DISCOURSE';
-      conversationId: string;
-      waveId: string;
-      jobId: string;
-      contextSnapshotId: string;
-      attemptId: string;
     }
   | {
       kind: 'PROMPT_REFINEMENT';
@@ -193,6 +171,8 @@ export interface AgentRuntimeSessionRecord {
   createdAt: string;
   updatedAt: string;
   lastAttachedAt?: string;
+  /** The rules the session started with, which its agent holds apart from the messages. */
+  standingRules?: string;
   /** Task-only identity needed to project the existing task session contract. */
   taskContext?: {
     iterationId: string;
@@ -205,7 +185,6 @@ export type AgentRuntimePurpose =
   | 'TASK_ANALYSIS'
   | 'TASK_IMPLEMENTATION'
   | 'TASK_FOLLOW_UP'
-  | 'TASK_RETRY'
   | 'TASK_REVIEW'
   | 'TASK_SIDE_QUESTION'
   | 'TASK_DESIGN'
@@ -213,8 +192,7 @@ export type AgentRuntimePurpose =
   | 'TASK_COMPACTION'
   | 'PROVIDER_SUBAGENT'
   | 'PROMPT_REFINEMENT'
-  | 'PREVIEW_RECIPE_GENERATION'
-  | 'DISCOURSE_ANSWER';
+  | 'PREVIEW_RECIPE_GENERATION';
 
 export type AgentRuntimeDeliveryStatus =
   | 'NOT_SENT'
@@ -250,7 +228,6 @@ export interface AgentRuntimeRunRecord {
   finalArtifactId?: string;
   terminalReason?: string;
   providerTerminalSource?: string;
-  contextFreshnessAtCompletion?: 'FRESH' | 'CHANGED_DURING_JOB' | 'UNKNOWN';
   /** Durable before/after evidence for a provider-native read-only turn. */
   repositoryIntegrity?: {
     beforeFingerprint?: string;
@@ -266,8 +243,12 @@ export interface AgentRuntimeRunRecord {
   providerTerminalRawMessage?: AgentProtocolMessageReference;
   /** Exact app-owned tools granted to this run. Empty means no app-owned tool. */
   clientToolGrants?: string[];
-  /** Task-owned projection details that do not apply to Discourse runs. */
+  /** Projection details only a task's runs carry. */
   taskDetails?: {
+    /** The chat the turn belongs to; absent for a review. */
+    chatId?: string;
+    changes?: TurnChanges;
+    handover?: TurnHandover;
     retryOfRunId?: string;
     continuedFromRunId?: string;
     beforeGitSnapshotId?: string;
@@ -437,9 +418,7 @@ export interface AgentRuntimeTelemetryRecord {
   createdAt: string;
 }
 
-export type AgentSchedulerPriority =
-  | 'TASK_FOREGROUND'
-  | 'DISCOURSE_RESPONSE';
+export type AgentSchedulerPriority = 'TASK_FOREGROUND';
 
 export type AgentSchedulerQueueStatus =
   | 'QUEUED'
@@ -529,10 +508,7 @@ export function agentOwnerScopeKey(scope: AgentOwnerScope): string {
   if (scope.kind === 'PROMPT_REFINEMENT') {
     return `prompt-refinement:${scope.requestId}`;
   }
-  if (scope.kind === 'PREVIEW_RECIPE_GENERATION') {
-    return `preview-recipe-generation:${scope.taskId}:${scope.generationId}`;
-  }
-  return `discourse:${scope.conversationId}:${scope.stableParticipantId}`;
+  return `preview-recipe-generation:${scope.taskId}:${scope.generationId}`;
 }
 
 export function agentRunScopeBelongsToOwner(
@@ -545,12 +521,9 @@ export function agentRunScopeBelongsToOwner(
   if (scope.kind === 'PROMPT_REFINEMENT') {
     return owner.kind === 'PROMPT_REFINEMENT' && owner.requestId === scope.requestId;
   }
-  if (scope.kind === 'PREVIEW_RECIPE_GENERATION') {
-    return (
-      owner.kind === 'PREVIEW_RECIPE_GENERATION' &&
-      owner.taskId === scope.taskId &&
-      owner.generationId === scope.generationId
-    );
-  }
-  return owner.kind === 'DISCOURSE' && owner.conversationId === scope.conversationId;
+  return (
+    owner.kind === 'PREVIEW_RECIPE_GENERATION' &&
+    owner.taskId === scope.taskId &&
+    owner.generationId === scope.generationId
+  );
 }

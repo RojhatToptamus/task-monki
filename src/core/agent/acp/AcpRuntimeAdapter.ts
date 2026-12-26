@@ -51,7 +51,9 @@ import {
   type AgentSessionRef,
   type AgentTurn,
   type CreateAgentSession,
+  type ForkAgentSession,
   type InterruptAgentTurn,
+  type SteerAgentTurn,
   type ResolveAgentExecution,
   type ResolvedAgentExecution,
   type StartAgentRuntimeTurn,
@@ -81,6 +83,7 @@ import { agentServersRequiringLossRecovery } from '../AgentRuntimeRecovery';
 import { LiveRunOutput, splitUtf8Text } from '../runOutput';
 import { TurnCapacityError } from '../AgentOrchestrator';
 import {
+  MANAGED_ATTACHMENT_PATH,
   assertAgentTurnAttachmentSelection,
   completeAttachmentSubmissions,
   type AgentTurnAttachment
@@ -114,6 +117,7 @@ import {
 } from './AcpElicitation';
 import {
   AcpAmbiguousMutationError,
+  AcpRpcError,
   type AcpRpcClient,
   type AcpRpcResult
 } from './AcpRpcClient';
@@ -145,19 +149,25 @@ import {
   acpCapabilities,
   acpDesignSupport,
   acpImageInputSupport,
+  acpModelIdentity,
   acpModelInputModalities,
+  acpModelValue,
   defaultAcpModel,
+  readsInOwnProcess,
+  unloadedInstructionsNote,
   type AcpConnectionLaunchContract,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
 import {
   AcpRuntimeResolutionError,
+  OWN_ACP_SOURCE,
   ownAcpVersion,
   resolveAcpRuntime,
   type ResolveAcpRuntimeOptions,
   type ResolvedAcpRuntime
 } from './AcpRuntimeResolver';
 import {
+  AcpProtocolUnsupportedError,
   AcpStdioSupervisor,
   acpLaunchEnvironment,
   type AcpLaunchPreparation
@@ -188,11 +198,11 @@ import {
   acpReadPermissionOutcome,
   materializeAcpPermission,
   materializeAcpReadPermission,
+  pathsFromToolCall,
   selectAutomaticAcpPermissionOption
 } from './AcpPermissionPolicy';
 import {
-  buildDesignAgentDeveloperInstructions,
-  PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS
+  buildDesignAgentDeveloperInstructions
 } from '../../../shared/promptTemplates';
 import {
   loadDesignSkillPack,
@@ -204,6 +214,9 @@ import type {
 } from '../clientTools/ClientToolBridge';
 import type { ClientToolSet } from '../clientTools/ClientToolContract';
 import { clientToolSetForMode, DESIGN_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
+import type { AgentRunMode } from '../../../shared/agent';
+import type { ChatCommand } from '../../../shared/chat';
+import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
 import { INSPECT_DESIGN_TOOL_NAME } from '../../design/DesignClientToolContract';
 import {
   acpInitializeNativeView,
@@ -248,6 +261,9 @@ const MAX_STREAM_OUTPUT_APPEND_ATTEMPTS = 3;
 const MAX_STREAM_CREDENTIAL_CARRY_BYTES = 64 * 1024;
 const MAX_STARTUP_EVENTS = 256;
 const MAX_STARTUP_EVENT_BYTES = 4 * 1024 * 1024;
+/** An agent that adds a model to its list with every answer ends here. */
+const MAX_PROBED_MODELS = 2_000;
+const JSON_RPC_INVALID_PARAMS = -32602;
 
 /** A model one temporary session offered, with the effort selector it showed for that model. */
 interface AcpDiscoveredModel {
@@ -361,6 +377,8 @@ export interface AcpRuntimeAdapterOptions
     options: ResolveAcpRuntimeOptions
   ) => Promise<ResolvedAcpRuntime>;
   designSkillRoot?: string;
+  /** Whether the agents of a task's own chat get the tools between chats. */
+  chatTools?(): boolean;
   clientToolBridge?: Pick<
     ClientToolBridge,
     'createSessionGrant' | 'activateGrant' | 'revokeGrant' | 'releaseSessionGrant'
@@ -380,6 +398,8 @@ export interface AcpRuntimeAdapterOptions
    * discovery on PATH.
    */
   bundled?: BundledAcpRuntime;
+  /** The files that the person gave to a task, each by the path of its read-only copy. */
+  taskFilePaths?(taskId: string): Promise<readonly string[]>;
   /** Internal: the connection a connection lane's processes run on. */
   connectionId?: string;
   /** How long a connection's sign-in waits for the person; ten minutes by default. */
@@ -457,8 +477,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   >();
   private readonly interruptCompletionTimeoutMs: number;
   private configuredExecutable?: string;
+  /** The person's own program that did not keep to the protocol as it started, until the runtime starts anew. */
+  private refusedExecutable?: string;
   private runtimeReconfigurationPending = false;
   private runtimeResetTimer?: NodeJS.Timeout;
+  /** Its processes are being ended by the app, which cuts the turns that still run. */
+  private shuttingDown = false;
   private runtimeQuarantinePromise?: Promise<void>;
   private clientReplacementFence?: {
     serverInstanceId: string;
@@ -481,6 +505,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private designSkillLoadAttempted = false;
   private readonly designToolGrants = new Map<string, AcpClientToolGrant>();
   private readonly readOnlyLane?: AcpRuntimeAdapter;
+  private commands: ChatCommand[] = [];
   /** The adapter that runs this lane: the runtime's own for its read-only lane and its connection lanes. */
   private parentLane?: AcpRuntimeAdapter;
   /**
@@ -519,11 +544,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         `${profile.descriptor.displayName} has not been initialized.`,
         { checks: { initialization: 'NOT_STARTED' } }
       ),
-      capabilities: acpCapabilities(profile),
+      capabilities: acpCapabilities(profile, { platform: process.platform }),
     };
     if (
       (options.runtimeLane ?? 'DEFAULT') !== 'READ_ONLY' &&
-      profile.readOnlyTurnPolicy?.kind === 'DEDICATED_PROCESS'
+      readsInOwnProcess(profile)
     ) {
       this.readOnlyLane = new AcpRuntimeAdapter(
         taskRuntime,
@@ -534,7 +559,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           ...options,
           runtimeLane: 'READ_ONLY',
           designSkillRoot: undefined,
-          clientToolBridge: undefined
+          // A process sandbox that denies every tool has no place for Task Monki's.
+          ...(profile.readOnlyTurnPolicy?.kind === 'DEDICATED_PROCESS' ? { clientToolBridge: undefined } : {})
         }
       );
       this.readOnlyLane.parentLane = this;
@@ -688,14 +714,24 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     return this.ownsConnection(await root.sessionConnection(sessionId));
   }
 
-  private ownsTaskSessions(): boolean {
-    return this.options.runtimeLane !== 'READ_ONLY';
+  /** Whether this process serves a chat's session: one that only reads runs in the read-only process, where the agent has one. */
+  private ownsTaskSession(session: Pick<AgentSessionRecord, 'requestedSettings'> | undefined): boolean {
+    const readOnly = session !== undefined && readsInOwnProcess(this.profile) && isAcpReadOnlySettings(session.requestedSettings);
+    return readOnly === (this.options.runtimeLane === 'READ_ONLY');
+  }
+
+  /** The read-only process of a chat that only reads, where this adapter does not serve it itself. */
+  private async readingLane(localSessionId: string, settings?: AgentExecutionSettings): Promise<AcpRuntimeAdapter | undefined> {
+    if (!this.readOnlyLane) return undefined;
+    const session = await this.taskRuntime.getAgentSession(localSessionId);
+    const requestedSettings = settings ?? session?.requestedSettings;
+    return session && requestedSettings && !this.ownsTaskSession({ requestedSettings }) ? this.readOnlyLane : undefined;
   }
 
   private ownsSharedRuntimeSessions(): boolean {
     return (
       this.options.runtimeLane === 'READ_ONLY' ||
-      this.profile.readOnlyTurnPolicy?.kind !== 'DEDICATED_PROCESS'
+      !readsInOwnProcess(this.profile)
     );
   }
 
@@ -711,6 +747,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       }
       return this.initializing;
     }
+    this.shuttingDown = false;
     this.initialized = true;
     this.initializing = this.initializeRuntime().finally(() => { this.initializing = undefined; });
     return this.initializing;
@@ -836,35 +873,45 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   /**
    * Each model's efforts in a temporary session: the model selected in turn, and the efforts its
-   * `thought_level` selector then offers, without a provider's own "default" sentinel.
+   * `thought_level` selector then offers, without a provider's own "default" sentinel. An agent can change its
+   * list meanwhile, as OpenCode does once it has read its own again: the list in its last answer counts.
    */
   private async probeSessionModelEfforts(
     client: AcpRpcClient,
     state: AcpNativeSessionState,
-    selector: Extract<AcpSessionConfigOption, { type: 'select' }>,
-    models: Array<{ value: string; name: string }>
+    selectorId: string
   ): Promise<AcpDiscoveredModel[]> {
     let configOptions = state.configOptions;
-    const probed: AcpDiscoveredModel[] = [];
-    for (const model of models) {
-      if (configOptions.find((option) => option.id === selector.id)?.currentValue !== model.value) {
-        const response = await this.requestBoundedMutation<unknown>(
-          client,
-          'session/set_config_option',
-          { sessionId: state.sessionId, configId: selector.id, value: model.value },
-          `The outcome of selecting ${model.value} in a temporary session could not be confirmed.`
-        );
-        configOptions = acknowledgedConfigOptions(response.result, selector.id, model.value);
+    const listed = () => modelChoices(configOptions.find((option) => option.id === selectorId));
+    // Each model's effort selector, or none where the agent no longer takes the model.
+    const probed = new Map<string, AcpSessionConfigOption[] | undefined>();
+    while (probed.size < MAX_PROBED_MODELS) {
+      const model = listed().find(({ value }) => !probed.has(value));
+      if (!model) break;
+      if (configOptions.find((option) => option.id === selectorId)?.currentValue !== model.value) {
+        try {
+          const response = await this.requestBoundedMutation<unknown>(
+            client,
+            'session/set_config_option',
+            { sessionId: state.sessionId, configId: selectorId, value: model.value },
+            `The outcome of selecting ${model.value} in a temporary session could not be confirmed.`
+          );
+          configOptions = acknowledgedConfigOptions(response.result, selectorId, model.value);
+        } catch (cause) {
+          if (!(cause instanceof AcpRpcError) || cause.code !== JSON_RPC_INVALID_PARAMS) throw cause;
+          probed.set(model.value, undefined);
+          continue;
+        }
       }
       const thoughtLevel = reasoningSelector(configOptions);
-      probed.push({
-        ...model,
-        configOptions: thoughtLevel
-          ? [{ ...thoughtLevel, options: flattenSelectOptions(thoughtLevel).filter((choice) => choice.value !== 'default') }]
-          : []
-      });
+      probed.set(model.value, thoughtLevel
+        ? [{ ...thoughtLevel, options: flattenSelectOptions(thoughtLevel).filter((choice) => choice.value !== 'default') }]
+        : []);
     }
-    return probed;
+    return listed().flatMap((model) => {
+      const options = probed.get(model.value);
+      return options ? [{ ...model, configOptions: options }] : [];
+    });
   }
 
   private async discoverSessionModels(): Promise<void> {
@@ -891,10 +938,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         );
       }
       const selector = modelOptions[0]!;
-      const models = flattenSelectOptions(selector).map((choice) => ({
-        value: choice.value,
-        name: choice.name
-      }));
+      const models = modelChoices(selector);
       if (
         models.length === 0 ||
         !models.some((model) => model.value === selector.currentValue)
@@ -903,19 +947,24 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           `${this.descriptor.displayName} returned an invalid ACP session model catalog.`
         );
       }
-      if (containsSensitiveProviderValue(models, this.sensitiveValues)) {
+      // A session that offers an effort selector offers each model's own (Claude's differ by
+      // model), so each is read here with its model selected: the picker offers it, and a turn
+      // naming an effort its model lacks is refused before it changes anything in a session.
+      // An agent with many providers' models shows the selector only for a model that has efforts.
+      const effortsProbed = this.profile.defaultModelProvider === undefined ||
+        reasoningSelector(created.state.configOptions) !== undefined;
+      const catalogModels = effortsProbed
+        ? await this.probeSessionModelEfforts(client, created.state, selector.id)
+        : models;
+      if (catalogModels.length === 0) {
+        throw new Error(`${this.descriptor.displayName} took none of the models that it listed.`);
+      }
+      if (containsSensitiveProviderValue(catalogModels.map(({ value, name }) => ({ value, name })), this.sensitiveValues)) {
         this.noteSensitiveIdentifierOmission();
         throw new Error(
           `${this.descriptor.displayName} model catalog contained a value matching a runtime credential.`
         );
       }
-      // A session that offers an effort selector offers each model's own (Claude's differ by
-      // model), so each is read here with its model selected: the picker offers it, and a turn
-      // naming an effort its model lacks is refused before it changes anything in a session.
-      const effortsProbed = reasoningSelector(created.state.configOptions) !== undefined;
-      const catalogModels = effortsProbed
-        ? await this.probeSessionModelEfforts(client, created.state, selector, models)
-        : models;
       await this.requestBoundedMutation(
         client,
         'session/close',
@@ -1170,11 +1219,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (input.controlId === 'mode') {
       native = await this.applyNativeSessionMode(session.id, input.value as string);
     } else if (input.controlId.startsWith('config:')) {
-      native = await this.applyNativeSessionConfigOption(
+      ({ native } = await this.applyNativeSessionConfigOption(
         session.id,
         input.controlId.slice('config:'.length),
         input.value
-      );
+      ));
     } else {
       throw new Error(`Unknown provider session control ${input.controlId}.`);
     }
@@ -1195,7 +1244,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     };
   }
 
-  async configureRuntime(input: { executable?: string; restart: boolean }): Promise<void> {
+  async configureRuntime(input: { executable?: string; options?: Readonly<Record<string, string>>; restart: boolean }): Promise<void> {
     if (this.readOnlyLane) {
       await this.readOnlyLane.configureRuntime(input);
     }
@@ -1247,7 +1296,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     await this.ensureResolvedRuntime();
     if (input.attachments.length > 0) await this.ensureClient();
     const requestedModel = requestedSettings.model;
-    const requestedProvider = requestedSettings.modelProvider;
+    // The agent's own default names no provider, whichever serves it.
+    const requestedProvider = requestedModel === this.profile.defaultModel && this.profile.defaultModelProvider === undefined
+      ? undefined
+      : requestedSettings.modelProvider;
     const authoritativeCatalog = this.sessionModelCatalog
       ? 'its ACP session model catalog'
       : undefined;
@@ -1298,8 +1350,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       // native values instead of rejecting a valid provider-specific choice.
       model = {
         ...model,
-        id: `${this.descriptor.id}:${requestedSettings.modelProvider ?? this.profile.defaultModelProvider}/${requestedModel}`,
-        model: requestedModel,
+        ...acpModelIdentity(this.profile, acpModelValue(this.profile, { model: requestedModel, modelProvider: requestedProvider })),
         displayName: requestedModel,
         inputModalities: this.modelInputModalities(requestedModel),
         designSupport: acpDesignSupport({
@@ -1335,9 +1386,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       ...requestedSettings,
       runtimeId: this.descriptor.id,
       model: model.model,
-      modelProvider: authoritativeCatalog
-        ? model.modelProvider
-        : requestedSettings.modelProvider ?? model.modelProvider,
+      modelProvider: authoritativeCatalog ? model.modelProvider : requestedProvider ?? model.modelProvider,
       reasoningEffort
     });
     return { settings, model };
@@ -1369,10 +1418,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       (lane) => lane.createSession(input)
     );
     if (served) return served;
+    const reading = await this.readingLane(input.localSessionId, input.settings);
+    if (reading) return reading.createSession(input);
     await this.waitForRuntimeQuarantine();
     const local = await this.requireSession(input.localSessionId);
     this.assertSessionOwnership(local);
-    assertAcpTaskExecutionPolicy(this.profile, input.settings);
+    assertAcpTaskExecutionPolicy(this.profile, input.settings, this.options.runtimeLane);
     const provisionalProviderSessionId = this.provisionalProviderSessionIds.get(local.id);
     if (provisionalProviderSessionId) {
       const client = await this.ensureClient();
@@ -1402,7 +1453,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const created = await this.createNativeSession(
       input.worktreePath,
       this.designSessionContextForCreate(input, local),
-      input.settings
+      input.settings,
+      local.standingRules
     );
     return this.completeCreatedSession(
       local,
@@ -1413,10 +1465,19 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     );
   }
 
-  /** The session's `_meta`: what its connection pins where a repository cannot override it. */
-  private connectionMeta(): { _meta: Record<string, unknown> } | Record<string, never> {
-    const meta = this.connectionSessionMeta();
-    return meta ? { _meta: meta } : {};
+  /**
+   * The session's `_meta`: what its connection pins where a repository cannot override it, what a session that only
+   * reads leaves out, and its standing rules.
+   */
+  private sessionMeta(standingRules?: string, settings?: AgentExecutionSettings): { _meta: Record<string, unknown> } | Record<string, never> {
+    const pinned = this.connectionSessionMeta();
+    const policy = settings && isAcpReadOnlySettings(settings) ? this.profile.readOnlyTurnPolicy : undefined;
+    const reading = policy?.kind === 'SESSION_MODE' ? policy.claudeCodeOptions : undefined;
+    const meta = {
+      ...pinned, ...(reading ? { claudeCode: { options: { ...(pinned?.claudeCode as { options?: object } | undefined)?.options, ...reading } } } : {}),
+      ...(standingRules ? this.profile.standingRulesMeta?.(standingRules) : {})
+    };
+    return Object.keys(meta).length ? { _meta: meta } : {};
   }
 
   private connectionSessionMeta(): Record<string, unknown> | undefined {
@@ -1432,6 +1493,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
    * again for every start, with its contract; and, on the bundled adapter, the Claude Code it runs.
    */
   private async prepareLaunch(): Promise<AcpLaunchPreparation> {
+    const prepared = await this.prepareConnectionLaunch();
+    const policy = this.options.runtimeLane === 'READ_ONLY' ? this.profile.readOnlyTurnPolicy : undefined;
+    if (policy?.kind !== 'SESSION_MODE' || !policy.ownProcess) return prepared;
+    return { ...prepared, launchEnvironment: { ...prepared.launchEnvironment, ...policy.ownProcess.environment } };
+  }
+
+  private async prepareConnectionLaunch(): Promise<AcpLaunchPreparation> {
     const connectionId = this.options.connectionId;
     if (connectionId === undefined) return this.systemLaunchPreparation();
     const launch = await this.resolveConnectionLaunch(connectionId);
@@ -1484,12 +1552,16 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private async createNativeSession(
     cwd: string,
     design?: AcpClientToolContext,
-    settings?: AgentExecutionSettings
+    settings?: AgentExecutionSettings,
+    standingRules?: string,
+    /** The provider's session whose whole memory the new one starts with. */
+    copyOf?: string
   ): Promise<{
     client: AcpRpcClient;
     state: AcpNativeSessionState;
     raw: AgentProtocolMessageReference;
   }> {
+    const method = copyOf ? 'session/fork' : 'session/new';
     const client = await this.ensureClient();
     const additionalDirectories = this.designAdditionalDirectories(design);
     const mcpServers = design
@@ -1499,18 +1571,19 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     try {
       response = await this.requestBoundedMutation(
         client,
-        'session/new',
+        method,
         {
+          ...(copyOf ? { sessionId: copyOf } : {}),
           cwd,
           mcpServers,
           ...(additionalDirectories ? { additionalDirectories } : {}),
-          ...this.connectionMeta()
+          ...this.sessionMeta(standingRules, settings)
         },
         'The provider may have created a session, but its identity was not confirmed.'
       );
     } catch (cause) {
       if (design) await this.releaseDesignToolGrantSafely(design.localSessionId);
-      const error = mapMutationError('session/new', cause);
+      const error = mapMutationError(method, cause);
       this.setSessionFailurePreflight(error);
       throw this.sessionFailure(error);
     }
@@ -1524,11 +1597,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       });
     } catch (cause) {
       const error = new AcpSessionContractError(
-        'session/new',
-        `${this.descriptor.displayName} returned an invalid ACP session/new response: ${errorMessage(cause)}`
+        method,
+        `${this.descriptor.displayName} returned an invalid ACP ${method} response: ${errorMessage(cause)}`
       );
       await this.quarantineRuntimeAfterAmbiguousMutation(
-        'session/new',
+        method,
         'The provider created an unreadable session, so this ACP process is incompatible and cannot be reused.'
       );
       this.setSessionFailurePreflight(error);
@@ -1536,11 +1609,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     }
     if (!isSafeProviderIdentifier(state.sessionId, this.sensitiveValues)) {
       const error = new AcpSessionContractError(
-        'session/new',
+        method,
         'The ACP agent returned a session identifier matching a runtime credential.'
       );
       await this.quarantineRuntimeAfterAmbiguousMutation(
-        'session/new',
+        method,
         'The provider created a session whose identifier cannot be persisted safely.'
       );
       this.setSessionFailurePreflight(error);
@@ -1604,7 +1677,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       }
     }
     this.emitRuntimeUpdate();
-    const applied = await this.applyRequestedNativeSettings(client, state, settings);
+    const applied = await this.applyRequestedNativeSettings(client, state, this.sessionNativeSettings(local, settings));
     state = applied.state;
     const observedSettings = this.projectObservedSettings(state, settings);
     let stored: AgentSessionRecord;
@@ -1652,6 +1725,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   /** Its process up, and the session loaded in it where the provider has one for it yet. */
   private async warmOwnSession(localSessionId: string): Promise<void> {
+    const reading = await this.readingLane(localSessionId);
+    if (reading) return reading.warmOwnSession(localSessionId);
     await this.waitForRuntimeQuarantine();
     const session = await this.requireSession(localSessionId);
     this.assertSessionOwnership(session);
@@ -1669,6 +1744,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       (lane) => lane.attachSession(ref)
     );
     if (served) return served;
+    const reading = await this.readingLane(ref.localSessionId);
+    if (reading) return reading.attachSession(ref);
     await this.waitForRuntimeQuarantine();
     const session = await this.requireSession(ref.localSessionId);
     this.assertSessionOwnership(session);
@@ -1706,7 +1783,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       providerSessionId,
       session.worktreePath,
       await this.designSessionContextForAttach(session),
-      session.requestedSettings
+      session.requestedSettings,
+      session.standingRules
     );
     const { state, response } = loaded;
     const observedSettings = this.projectObservedSettings(
@@ -1736,7 +1814,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     providerSessionId: string,
     cwd: string,
     design?: AcpClientToolContext,
-    settings?: AgentExecutionSettings
+    settings?: AgentExecutionSettings,
+    standingRules?: string
   ): Promise<{
     client: AcpRpcClient;
     state: AcpNativeSessionState;
@@ -1771,7 +1850,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           cwd,
           mcpServers,
           ...(additionalDirectories ? { additionalDirectories } : {}),
-          ...this.connectionMeta()
+          ...this.sessionMeta(standingRules, settings)
         },
         `The outcome of loading provider session ${providerSessionId} could not be confirmed.`
       );
@@ -1818,6 +1897,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       (lane) => lane.releaseSession(ref)
     );
     if (served) return served;
+    const reading = await this.readingLane(ref.localSessionId);
+    if (reading) return reading.releaseSession(ref);
     const runtimeSession = await this.providerRuntime.getSession(ref.localSessionId);
     if (runtimeSession && isAcpReadOnlyRuntimeSession(runtimeSession, this.profile)) {
       if (this.readOnlyLane) {
@@ -2083,7 +2164,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         'session/prompt',
         {
           sessionId: materialized.state.sessionId,
-          prompt: attachmentDelivery.prompt
+          prompt: [...(input.session.providerSessionId ? [] : this.readingNote(expectedSettings)).map(wordsForTheAgent), ...attachmentDelivery.prompt]
         },
         { timeoutMs: null }
       );
@@ -2321,6 +2402,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   async startTurn(input: StartAgentTurn): Promise<AgentTurn> {
     const served = this.serveConnection(await this.sessionLane(input.session.localSessionId, input.settings), true, (lane) => lane.startTurn(input));
     if (served) return served;
+    const reading = await this.readingLane(input.session.localSessionId, input.settings);
+    if (reading) return reading.startTurn(input);
     await this.waitForRuntimeQuarantine();
     let session = await this.requireSession(input.session.localSessionId);
     this.assertSessionOwnership(session);
@@ -2331,13 +2414,17 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const attachments = input.attachments ?? [];
     assertAgentTurnAttachmentSelection(run.attachmentSelection, attachments);
     const settings = withChosenMode(this.descriptor.id, input.settings ?? session.requestedSettings, session.requestedSettings);
-    assertAcpTaskExecutionPolicy(this.profile, settings);
-    const toolSet = clientToolSetForMode(input.mode);
+    assertAcpTaskExecutionPolicy(this.profile, settings, this.options.runtimeLane);
+    if (isAcpReadOnlySettings(settings)) await assertDedicatedReadOnlyRoots(this.profile, [session.worktreePath]);
+    const toolSet = this.toolSetFor(input.mode);
     const profileInstructions = this.profileInstructions(input);
+    const before = await this.isFirstTurn(session.id, input.localRunId) ? [
+      ...(!this.profile.standingRulesMeta && session.standingRules ? [session.standingRules] : []), ...this.readingNote(settings)
+    ] : [];
     const attachmentDelivery = await this.prepareAttachmentDelivery({
       settings,
       prompt: profileInstructions
-        ? `${profileInstructions}\n\nTask Monki ${toolSet?.label ?? 'Design'} request:\n${input.prompt}`
+        ? `${profileInstructions}\n\nTask Monki Design request:\n${input.prompt}`
         : input.prompt,
       attachments
     });
@@ -2389,7 +2476,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           providerSessionId,
           session.worktreePath,
           { localSessionId: session.id, worktreeId: session.worktreeId, toolSet },
-          session.requestedSettings
+          session.requestedSettings,
+          session.standingRules
         );
         client = loaded.client;
       }
@@ -2398,7 +2486,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (!nativeState) {
       throw new Error(`ACP session ${session.providerSessionId} is not loaded.`);
     }
-    const applied = await this.applyRequestedNativeSettings(client, nativeState, settings);
+    const applied = await this.applyRequestedNativeSettings(client, nativeState, this.sessionNativeSettings(session, settings));
     const observedSettings = this.projectObservedSettings(applied.state, settings);
     try {
       session = await this.taskRuntime.updateAgentSession(session.id, {
@@ -2443,7 +2531,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     try {
       started = await client.startMutation<unknown>('session/prompt', {
         sessionId: session.providerSessionId,
-        prompt: attachmentDelivery.prompt
+        prompt: [...before.map(wordsForTheAgent), ...attachmentDelivery.prompt]
       }, { timeoutMs: null });
     } catch (cause) {
       this.activePromptRunIds.delete(input.localRunId);
@@ -2503,6 +2591,83 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     return { localRunId: input.localRunId, providerTurnId };
   }
 
+  /** The commands and skills the agent named last, in whichever of its sessions. */
+  async listCommands(ref: AgentSessionRef): Promise<ChatCommand[]> {
+    const served = this.serveConnection(await this.sessionLane(ref.localSessionId), false, (lane) => lane.listCommands(ref));
+    if (served) return served;
+    return this.commands;
+  }
+
+  private readingNote(settings: AgentExecutionSettings): string[] {
+    const note = isAcpReadOnlySettings(settings) ? unloadedInstructionsNote(this.profile) : undefined;
+    return note ? [note] : [];
+  }
+
+  private async isFirstTurn(sessionId: string, runId: string): Promise<boolean> {
+    return !(await this.taskRuntime.snapshot()).runs.some((run) => run.sessionId === sessionId && run.id !== runId && run.providerTurnId);
+  }
+
+  /** Gives the running turn a message for its next step. The agent says that it took it, and ends the turn only after it answered it. */
+  async steerTurn(input: SteerAgentTurn): Promise<void> {
+    const served = this.serveConnection(await this.sessionLane(input.session.localSessionId), false, (lane) => lane.steerTurn(input));
+    if (served) return served;
+    const reading = await this.readingLane(input.session.localSessionId);
+    if (reading) return reading.steerTurn(input);
+    const session = await this.requireSession(input.session.localSessionId);
+    const run = await this.taskRuntime.getActiveRunForSession(session.id);
+    const client = this.supervisor?.currentClient;
+    if (!client || !session.providerSessionId || !run || run.providerTurnId !== input.providerTurnId || !this.activePromptRunIds.has(run.id)) {
+      throw new Error('The agent does not work on this turn any more.');
+    }
+    let response: AcpRpcResult<unknown>;
+    try {
+      response = await client.requestMutation('_session/steering', {
+        sessionId: session.providerSessionId,
+        prompt: [{ type: 'text', text: input.prompt }],
+        _meta: { steering: { idleBehavior: 'promptRequired' } }
+      });
+    } catch (cause) {
+      throw mapMutationError('_session/steering', cause);
+    }
+    const outcome = isRecord(response.result) ? response.result.outcome : undefined;
+    if (outcome !== 'injected') throw new Error('The agent finished before it could take the message.');
+    await this.recordRunActivity(run, 'session/steered', response.raw);
+  }
+
+  /** Starts a session with the whole memory of another one, which goes on as before. */
+  async forkSession(input: ForkAgentSession): Promise<AgentSessionRecord> {
+    const served = this.serveConnection(await this.sessionLane(input.sourceSession.localSessionId, input.settings), true, (lane) => lane.forkSession(input));
+    if (served) return served;
+    const reading = await this.readingLane(input.localSessionId, input.settings);
+    if (reading) return reading.forkSession(input);
+    await this.waitForRuntimeQuarantine();
+    const [source, target] = await Promise.all([this.requireSession(input.sourceSession.localSessionId), this.requireSession(input.localSessionId)]);
+    this.assertSessionOwnership(source);
+    this.assertSessionOwnership(target);
+    assertAcpTaskExecutionPolicy(this.profile, input.settings, this.options.runtimeLane);
+    await this.ensureClient();
+    if (!this.profile.copiesSessions || !this.initializeResponse?.agentCapabilities.sessionCapabilities?.fork || !source.providerSessionId) {
+      throw new Error(`${this.descriptor.displayName} cannot copy a session.`);
+    }
+    // ACP copies a session to its end alone, so nothing may stand behind the turn the copy ends with.
+    const runs = (await this.taskRuntime.snapshot()).runs.filter((run) => run.sessionId === source.id && run.mode !== 'SUBAGENT' && run.providerTurnId);
+    const last = runs.reduce<RunRecord | undefined>((latest, run) => (!latest || run.startedAt > latest.startedAt ? run : latest), undefined);
+    if (!last || ACTIVE_RUN_STATUSES.includes(last.status) || (input.throughProviderTurnId && last.providerTurnId !== input.throughProviderTurnId)) {
+      throw new Error(`${this.descriptor.displayName} can copy a session only as it is after its last turn.`);
+    }
+    const created = await this.createNativeSession(target.worktreePath, undefined, input.settings, target.standingRules, source.providerSessionId);
+    return this.completeCreatedSession(target, created.state, input.settings, created.client, created.raw);
+  }
+
+  /** Ends the program of the session, whose turns end with it. The next turn starts it again. */
+  async endSessionProcess(ref: AgentSessionRef): Promise<void> {
+    const served = this.serveConnection(await this.sessionLane(ref.localSessionId), false, (lane) => lane.endSessionProcess(ref));
+    if (served) return served;
+    const reading = await this.readingLane(ref.localSessionId);
+    if (reading) return reading.endSessionProcess(ref);
+    await this.quarantineRuntimeGeneration('The person ended the agent.', true);
+  }
+
   async interruptTurn(input: InterruptAgentTurn): Promise<void> {
     const served = this.serveConnection(
       await this.sessionLane(input.session.localSessionId),
@@ -2510,6 +2675,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       (lane) => lane.interruptTurn(input)
     );
     if (served) return served;
+    const reading = await this.readingLane(input.session.localSessionId);
+    if (reading) return reading.interruptTurn(input);
     const session = await this.requireSession(input.session.localSessionId);
     this.assertSessionOwnership(session);
     if (!session.providerSessionId) throw new Error('ACP session is not materialized.');
@@ -2565,6 +2732,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       (lane) => lane.respondToInteraction(input)
     );
     if (served) return served;
+    const reading = await this.readingLane(input.interaction.sessionId);
+    if (reading) return reading.respondToInteraction(input);
     await this.enqueueInbound(() => this.respondToInteractionInOrder(input));
   }
 
@@ -2819,13 +2988,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       });
     }
 
-    const runs = this.ownsTaskSessions()
-      ? await this.taskRuntime.getRunsRequiringRecovery({
-          runtimeId: this.descriptor.id
-        })
-      : [];
+    const runs = await this.taskRuntime.getRunsRequiringRecovery({ runtimeId: this.descriptor.id });
     for (const run of runs) {
       if (runtimeSessionIds.has(run.sessionId)) continue;
+      if (!this.ownsTaskSession(await this.taskRuntime.getAgentSession(run.sessionId))) continue;
       const runSession = await this.providerRuntime.getSession(run.sessionId);
       if (!this.ownsConnection(runSession?.connectionId)) continue;
       if (
@@ -2833,6 +2999,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         run.recoveryState === 'REQUIRES_USER_ACTION'
       ) {
         recoveryRequiredSessionIds.add(run.sessionId);
+        if (run.serverInstanceId !== this.supervisor?.currentServer?.id) this.emitTurnLost(run);
         continue;
       }
       if (
@@ -2876,6 +3043,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         },
         at: new Date().toISOString()
       });
+      if (run.serverInstanceId !== this.supervisor?.currentServer?.id) this.emitTurnLost(run);
     }
     return {
       reconciledSessionIds: [...reconciledSessionIds],
@@ -2884,6 +3052,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   async shutdown(): Promise<void> {
+    this.shuttingDown = true;
     const failures: unknown[] = [];
     this.liveOutput.close();
     const laneFailures: unknown[] = [];
@@ -3003,7 +3172,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     localSessionId: string,
     configId: string,
     value: string | boolean
-  ): Promise<import('../../../shared/agent').AgentJsonValue> {
+  ): Promise<{ native: AgentJsonValue; raw: AgentProtocolMessageReference }> {
     await this.waitForRuntimeQuarantine();
     let session = await this.requireSession(localSessionId);
     this.assertSessionOwnership(session);
@@ -3055,9 +3224,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       'session/set_config_option',
       `ACP applied config option ${configId}`
     );
-    return redactAcpNativeValue(
-      sanitizeAcpNativeSession(state, this.sensitiveValues)
-    );
+    return {
+      native: redactAcpNativeValue(sanitizeAcpNativeSession(state, this.sensitiveValues)),
+      raw: response.raw
+    };
   }
 
   private async applyNativeSessionMode(
@@ -3075,6 +3245,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       : undefined;
     if (!current?.modes?.availableModes.some((mode) => mode.id === modeId)) {
       throw new Error(`ACP session did not advertise mode ${modeId}.`);
+    }
+    if (current.modeOptionId !== undefined) {
+      const { native, raw } = await this.applyNativeSessionConfigOption(session.id, current.modeOptionId, modeId);
+      await this.keepChosenMode(session, modeId, raw);
+      return native;
     }
     const response = await this.requestBoundedMutation<unknown>(
       client,
@@ -3096,13 +3271,17 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       'session/set_mode',
       `ACP applied mode ${modeId}`
     );
-    // The person's own choice, which the session's next turns keep.
-    await this.taskRuntime.updateAgentSession(session.id, {
-      requestedSettings: withModeId(this.descriptor.id, session.requestedSettings, modeId)
-    }, acpRuntimeOperationId('session/mode-chosen', session.id, response.raw.serverInstanceId, response.raw.sequence));
+    await this.keepChosenMode(session, modeId, response.raw);
     return redactAcpNativeValue(
       sanitizeAcpNativeSession(state, this.sensitiveValues)
     );
+  }
+
+  /** The person's own choice, which the session's next turns keep. */
+  private async keepChosenMode(session: AgentSessionRecord, modeId: string, raw: AgentProtocolMessageReference): Promise<void> {
+    await this.taskRuntime.updateAgentSession(session.id, {
+      requestedSettings: withModeId(this.descriptor.id, session.requestedSettings, modeId)
+    }, acpRuntimeOperationId('session/mode-chosen', session.id, raw.serverInstanceId, raw.sequence));
   }
 
   private async waitForRuntimeQuarantine(): Promise<void> {
@@ -3184,31 +3363,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         }
       });
       supervisor.events.on('protocolError', (error) => {
-        this.latchRuntimeSafetyFence(
-          `ACP protocol failure requires an app restart before this runtime can be launched again: ${error.message}`
+        this.preflightState = appendRuntimeDiagnostic(
+          this.preflightState,
+          errorDiagnostic('ACP_PROTOCOL_FAILURE', 'COMPATIBILITY', `The connection to ${this.descriptor.displayName} broke: ${this.redactProviderText(error.message)}`)
         );
-        this.preflightState = {
-          ...this.preflightState,
-          readiness: createRuntimeReadiness(
-            'FAILED',
-            'The ACP connection violated the negotiated protocol.',
-            {
-              checks: {
-                ...this.preflightState.readiness.checks,
-                initialization: 'FAILED'
-              },
-              diagnostics: [
-                ...this.preflightState.readiness.diagnostics,
-                errorDiagnostic(
-                  'ACP_PROTOCOL_FAILURE',
-                  'COMPATIBILITY',
-                  `ACP protocol failure: ${error.message}`
-                )
-              ],
-              nextAction: { kind: 'CONFIGURE', label: 'Choose a compatible executable' }
-            }
-          )
-        };
         this.emitRuntimeUpdate();
       });
     }
@@ -3219,6 +3377,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     try {
       running = await supervisor.start();
     } catch (cause) {
+      if (cause instanceof Error && cause.cause instanceof AcpProtocolUnsupportedError && !supervisor.safetyFenceReason && this.replaceOwnExecutable()) {
+        this.supervisor = undefined;
+        return this.ensureClient();
+      }
       this.recordInitializationFailure(cause, supervisor);
       throw cause;
     }
@@ -3247,6 +3409,18 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     this.setConnectedPreflight();
     await this.inboundQueue;
     return running.client;
+  }
+
+  /** Whether the download runs from now on in place of the person's own program, which speaks another protocol than Task Monki. */
+  private replaceOwnExecutable(): boolean {
+    const runtime = this.resolvedRuntime;
+    if (!runtime || !this.options.downloadedExecutable || runtime.diagnostics.selectedSource !== OWN_ACP_SOURCE) return false;
+    // A lane runs what the runtime found.
+    for (const adapter of new Set([this, this.runtimeRoot()])) {
+      adapter.refusedExecutable = runtime.executable;
+      adapter.resolvedRuntime = undefined;
+    }
+    return true;
   }
 
   private recordInitializationFailure(
@@ -3302,7 +3476,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         executable: this.configuredExecutable,
         environment: this.options.environment,
         cwd: this.options.cwd,
-        ...(this.options.downloadedExecutable ? { downloadedExecutable: this.options.downloadedExecutable } : {})
+        ...(this.options.downloadedExecutable ? { downloadedExecutable: this.options.downloadedExecutable } : {}),
+        ...(this.refusedExecutable ? { refusedExecutable: this.refusedExecutable } : {})
       })
         .then((runtime) => {
           if (
@@ -3356,6 +3531,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     this.supervisor = undefined;
     this.initializeResponse = undefined;
     this.resolvedRuntime = undefined;
+    this.refusedExecutable = undefined;
     this.resolutionPromise = undefined;
     this.nativeSessions.clear();
     this.refreshModels();
@@ -3771,6 +3947,15 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     return `${this.descriptor.displayName} could not be set to ask before it acts, so this turn did not start.`;
   }
 
+  /** A session's settings as its agent takes them: the Preview conversation in its own mode, where the agent has one. */
+  private sessionNativeSettings(session: Pick<AgentSessionRecord, 'role'>, settings: AgentExecutionSettings): AgentExecutionSettings {
+    const policy = this.profile.readOnlyTurnPolicy;
+    return session.role === 'PREVIEW' && policy?.kind === 'SESSION_MODE' && policy.previewModeId !== undefined &&
+      modeIdOf(this.descriptor.id, settings) === policy.modeId
+      ? withModeId(this.descriptor.id, settings, policy.previewModeId)
+      : settings;
+  }
+
   private async applyRequestedNativeSettings(
     client: AcpRpcClient,
     initial: AcpNativeSessionState,
@@ -3799,7 +3984,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           `${this.descriptor.displayName} did not expose an ACP model configuration selector.`
         );
       }
-      values[modelOption.id] = settings.model;
+      values[modelOption.id] = acpModelValue(this.profile, { ...settings, model: settings.model });
     }
     if (settings.reasoningEffort) {
       requestedConfigReasoningEffort = settings.reasoningEffort;
@@ -3871,7 +4056,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         if (!modes) {
           throw new Error(`ACP session did not advertise requested mode ${requestedMode}.`);
         }
-        if (modes.currentModeId !== requestedMode) {
+        if (state.modeOptionId !== undefined) {
+          await applyConfigValue(state.modeOptionId, requestedMode);
+        } else if (modes.currentModeId !== requestedMode) {
           try {
             const response = await this.requestBoundedMutation(
               client,
@@ -3890,7 +4077,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
             throw mapMutationError('session/set_mode', cause);
           }
         }
-        state = { ...state, modes: { ...modes, currentModeId: requestedMode } };
+        state = normalizeAcpOperationalSession({ ...state, modes: { ...modes, currentModeId: requestedMode } });
       }
 
       const changedBeforeModel = finalMutationResponse !== undefined;
@@ -3965,9 +4152,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   ): Promise<void> {
     if (!this.isCurrentClientEvent(client, generation, raw)) return;
     if (method !== 'session/update') {
-      if (this.ownsTaskSessions()) {
-        await this.recordExtensionTelemetry(method, params, raw);
-      }
+      await this.recordExtensionTelemetry(method, params, raw);
       return;
     }
     let notification;
@@ -3987,12 +4172,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       // replayed or late updates instead of allowing them into the Task path.
       return;
     }
-    if (!this.ownsTaskSessions()) return;
     const session = await this.taskRuntime.getAgentSessionByProviderId(
       this.descriptor.id,
       notification.sessionId
     );
-    if (!session || !this.isCurrentClientEvent(client, generation, raw)) return;
+    if (!session || !this.ownsTaskSession(session) || !this.isCurrentClientEvent(client, generation, raw)) return;
     // A lane's provider speaks for its own sessions alone: its connection's.
     if (!(await this.ownsSessionLane(session.id))) return;
     const activeRun = this.replayingProviderSessionIds.has(notification.sessionId)
@@ -4038,11 +4222,16 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       case 'usage_update':
         await this.handleUsage(session, run, update, raw);
         break;
+      case 'available_commands_update':
+        this.commands = commandsOf(update.availableCommands);
+        break;
       case 'config_option_update':
         await this.handleConfigUpdate(session, update, raw);
+        await this.holdReadOnlyMode(session, run, raw);
         break;
       case 'current_mode_update':
         await this.handleModeUpdate(session, update, raw);
+        await this.holdReadOnlyMode(session, run, raw);
         break;
       default:
         // The raw, including _meta and future extension fields, is already in
@@ -4063,9 +4252,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       return;
     }
     if (request.method !== 'session/request_permission') {
-      if (this.ownsTaskSessions()) {
-        await this.recordExtensionTelemetry(request.method, request.params, raw);
-      }
+      await this.recordExtensionTelemetry(request.method, request.params, raw);
       if (!this.isCurrentClientEvent(client, generation, raw)) return;
       await client.respondError(
         request.id,
@@ -4096,11 +4283,6 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       return;
     }
     if (await this.isKnownRuntimeSession(permission.sessionId)) {
-      if (!this.isCurrentClientEvent(client, generation, raw)) return;
-      await client.respond(request.id, { outcome: { outcome: 'cancelled' } });
-      return;
-    }
-    if (!this.ownsTaskSessions()) {
       if (!this.isCurrentClientEvent(client, generation, raw)) return;
       await client.respond(request.id, { outcome: { outcome: 'cancelled' } });
       return;
@@ -4159,10 +4341,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         })
       : undefined;
     const toolCall = mergeAcpToolCallUpdate(providerItem?.payload, permission.toolCall);
-    const trustedAppTool = correlatedToolCall
+    const tool = correlatedToolCall
       ? this.activeClientTool(run, correlatedToolCall, server.id)
       : undefined;
-    const readAccess = trustedAppTool
+    const trusted = tool ? `Task Monki tool ${tool}` : await this.readsTaskFile(run, toolCall.kind, permission.toolCall) ? 'a file of the task' : undefined;
+    if (!this.isCurrentClientEvent(client, generation, raw)) return;
+    const readAccess = trusted
       ? undefined
       : materializeAcpReadPermission({ toolCall, options: permission.options, session, run });
     const materialized = materializeAcpPermission({
@@ -4170,8 +4354,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       options: permission.options,
       session,
       run,
-      trustedAppTool,
-      allowRemembered: !trustedAppTool && this.profile.allowRememberedPermissions === true
+      ...(trusted ? { trusted } : {}),
+      allowRemembered: !trusted && this.profile.allowRememberedPermissions === true
     });
     if (!this.isCurrentClientEvent(client, generation, raw)) return;
     const automaticOption = readAccess
@@ -4182,6 +4366,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           options: permission.options,
           materialized
         });
+    if (!automaticOption && !readAccess && run.mode !== 'PREVIEW' && isAcpReadOnlySettings(session.requestedSettings)) {
+      const refusal = permission.options.find((option) => option.kind === 'reject_once');
+      await client.respond(request.id, { outcome: refusal ? { outcome: 'selected', optionId: refusal.optionId } : { outcome: 'cancelled' } });
+      return;
+    }
     if (automaticOption) {
       await this.respondToAutomaticPermission({
         client,
@@ -4207,13 +4396,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         ...(readAccess
           ? {
               type: 'PERMISSION_APPROVAL' as const,
-              request: this.redactProviderValue(readAccess.request),
+              request: this.redactProviderValue(sanitizeAcpAttachmentContent(readAccess.request)),
               allowedActions: readAccess.allowedActions,
               policyWarnings: readAccess.warnings
             }
           : {
               type: 'COMMAND_APPROVAL' as const,
-              request: this.redactProviderValue(materialized.request),
+              request: this.redactProviderValue(sanitizeAcpAttachmentContent(materialized.request)),
               allowedActions: materialized.allowedActions,
               policyWarnings: materialized.warnings
             }),
@@ -4258,12 +4447,6 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       runtimeTarget ||
       (await this.isKnownRuntimeSession(elicitation.sessionId))
     ) {
-      if (this.isCurrentClientEvent(client, generation, raw)) {
-        await client.respond(request.id, { action: 'cancel' });
-      }
-      return;
-    }
-    if (!this.ownsTaskSessions()) {
       if (this.isCurrentClientEvent(client, generation, raw)) {
         await client.respond(request.id, { action: 'cancel' });
       }
@@ -4405,21 +4588,25 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       case 'tool_call':
         if (typeof update.toolCallId === 'string') this.noteToolCall(target.run.id, update.toolCallId);
         return;
-      case 'current_mode_update': {
-        if (typeof update.currentModeId !== 'string') return;
+      case 'current_mode_update':
+      case 'config_option_update': {
         const providerSessionId = target.session.providerSessionId;
         const current = providerSessionId
           ? this.nativeSessions.get(providerSessionId)
           : undefined;
+        const currentModeId = update.sessionUpdate === 'config_option_update'
+          ? modeOfConfigUpdate(current, update.configOptions)
+          : update.currentModeId;
+        if (typeof currentModeId !== 'string') return;
         if (current?.modes) {
           this.nativeSessions.set(current.sessionId, {
             ...current,
-            modes: { ...current.modes, currentModeId: update.currentModeId }
+            modes: { ...current.modes, currentModeId }
           });
         }
         const policy = requireAcpReadOnlyTurnPolicy(this.profile);
         if (policy.kind !== 'SESSION_MODE') return;
-        if (update.currentModeId === policy.modeId) return;
+        if (currentModeId === policy.modeId) return;
         const reason =
           `${this.descriptor.displayName} left required read-only mode ${policy.modeId} during the turn. ` +
           'Task Monki stopped the provider process and will not continue this turn.';
@@ -5573,6 +5760,40 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     );
   }
 
+  /** The mode in which every turn of a session runs that only reads, where its agent has a mode for it. */
+  private requiredReadOnlyMode(session: Pick<AgentSessionRecord, 'role' | 'requestedSettings'>): string | undefined {
+    const policy = this.profile.readOnlyTurnPolicy;
+    if (policy?.kind !== 'SESSION_MODE' || !isAcpReadOnlySettings(session.requestedSettings)) return undefined;
+    return session.role === 'PREVIEW' ? policy.previewModeId ?? policy.modeId : policy.modeId;
+  }
+
+  /**
+   * An agent that leaves its read-only mode could change files, and in a chat without a task they are the person's
+   * own. Its turn ends there with its program, as a review's does.
+   */
+  private async holdReadOnlyMode(session: AgentSessionRecord, run: RunRecord | undefined, raw: AgentProtocolMessageReference): Promise<void> {
+    const required = this.requiredReadOnlyMode(session);
+    const current = session.providerSessionId ? this.nativeSessions.get(session.providerSessionId)?.modes?.currentModeId : undefined;
+    if (!run || required === undefined || current === undefined || current === required) return;
+    const terminalReason = `${this.descriptor.displayName} left its read-only mode, so Task Monki ended the turn.`;
+    this.activePromptRunIds.delete(run.id);
+    const ended = await this.taskRuntime.applyTaskRuntimeEventIfRunStatus(
+      createDomainEvent({
+        type: 'AGENT_RUN_FAILED',
+        taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+        agentSessionId: run.sessionId, serverInstanceId: run.serverInstanceId, source: 'provider', payload: { terminalReason }
+      }),
+      ACTIVE_RUN_STATUSES,
+      acpProtocolOperationId('run/left-read-only-mode', raw, run.id)
+    );
+    await this.quarantineRuntimeGeneration(terminalReason, false);
+    if (!ended) return;
+    this.appEvents.emit({
+      type: 'run.terminal', taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+      payload: { status: 'failed' }, at: new Date().toISOString()
+    });
+  }
+
   private async persistNativeState(
     session: AgentSessionRecord,
     state: AcpNativeSessionState,
@@ -5702,7 +5923,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         finalArtifactContent,
         acpRuntimeOperationId('artifact/final', run.id, prompt.stopReason, finalArtifactContent)
       );
-      terminal = failureDiagnostic ? 'failed' : mapAcpStopReason(prompt.stopReason);
+      // An agent whose request was refused can cancel its own turn. Nobody stopped it: what it said is its answer.
+      const endedItself = prompt.stopReason === 'cancelled' && run.status !== 'INTERRUPTING';
+      const cutOff = endedItself && this.shuttingDown;
+      terminal = failureDiagnostic || cutOff ? 'failed' : endedItself && finalMessage ? 'completed' : mapAcpStopReason(prompt.stopReason);
       const type =
         terminal === 'completed'
           ? 'AGENT_RUN_COMPLETED'
@@ -5725,7 +5949,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           source: 'provider',
           payload: {
             terminalStatus: terminal,
-            terminalReason: prompt.stopReason,
+            terminalReason: cutOff ? APP_CLOSED_REASON : endedItself && !finalMessage ? AGENT_ENDED_REASON : prompt.stopReason,
             ...(failureDiagnostic ? { error: failureDiagnostic } : {}),
             finalArtifactId: finalArtifact.id,
             agentReviewStatus: 'NOT_RUN'
@@ -6304,16 +6528,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   private async handleRuntimeLoss(
     serverInstanceId: string,
-    reason = `${this.descriptor.displayName} stopped unexpectedly.`
+    reason = AGENT_CLOSED_REASON
   ): Promise<void> {
     reason = this.redactProviderText(reason);
-    if (this.ownsTaskSessions()) {
-      try {
-        await this.releaseDesignToolGrantsForGeneration(serverInstanceId);
-      } catch (cause) {
-        reason = `${reason} The Design MCP grant was revoked, but scratch cleanup failed: ${this.redactProviderText(errorMessage(cause))}`;
-      }
-    }
+    await this.releaseDesignToolGrantsForGeneration(serverInstanceId).catch((cause: unknown) => this.noteDesignToolCleanupFailure(cause));
     const loadedProviderSessionIds = new Set(this.nativeSessions.keys());
     const provisionalLocalSessionIds = new Set(this.provisionalProviderSessionIds.keys());
     const runtimeSnapshot = await this.providerRuntime.snapshot();
@@ -6375,14 +6593,22 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const sessionConnections = new Map(
       runtimeSnapshot.sessions.map((session) => [session.id, session.connectionId])
     );
-    const affectedRuns = this.ownsTaskSessions() ? snapshot.runs.filter(
+    const ownSessions = new Set(snapshot.agentSessions.filter((session) => this.ownsTaskSession(session)).map((session) => session.id));
+    const affectedRuns = snapshot.runs.filter(
       (candidate) =>
         candidate.runtimeId === this.descriptor.id &&
         !runtimeSessionIds.has(candidate.sessionId) &&
         candidate.serverInstanceId === serverInstanceId &&
         ACTIVE_RUN_STATUSES.includes(candidate.status) &&
+        ownSessions.has(candidate.sessionId) &&
         this.ownsConnection(sessionConnections.get(candidate.sessionId))
-    ) : [];
+    );
+    // A turn whose delivery was in doubt when its process was stopped is lost with it.
+    const doubtfulRuns = snapshot.runs.filter((candidate) =>
+      candidate.runtimeId === this.descriptor.id && candidate.status === 'RECOVERY_REQUIRED' &&
+      candidate.serverInstanceId === serverInstanceId && !runtimeSessionIds.has(candidate.sessionId) &&
+      ownSessions.has(candidate.sessionId) && this.ownsConnection(sessionConnections.get(candidate.sessionId)));
+    for (const run of doubtfulRuns) this.emitTurnLost(run, reason);
     const unloadedTaskSessionIds = new Set<string>();
     for (const run of affectedRuns) {
       await this.flushRunContent(run.id, true);
@@ -6396,9 +6622,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           agentSessionId: run.sessionId,
           serverInstanceId,
           source: 'provider',
-          payload: {
-            reason: `${reason} Prompt outcome is ambiguous and will not be replayed.`
-          }
+          payload: { reason }
         }),
         [run.status],
         acpRuntimeOperationId('event/runtime-lost', run.id, serverInstanceId, run.status, reason)
@@ -6410,26 +6634,15 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         acpRuntimeOperationId('session/runtime-lost', run.sessionId, serverInstanceId, run.id)
       );
       unloadedTaskSessionIds.add(run.sessionId);
-      this.appEvents.emit({
-        type: 'run.state.updated',
-        taskId: run.taskId,
-        iterationId: run.iterationId,
-        runId: run.id,
-        worktreeId: run.worktreeId,
-        payload: {
-          eventType: 'runtime/lost',
-          recoveryState: 'RECOVERY_REQUIRED',
-          automaticReplay: false
-        },
-        at: new Date().toISOString()
-      });
+      this.emitTurnLost(run, reason);
     }
     // Every native session in an application-scoped ACP process becomes
     // unloaded when that process is fenced, including idle sessions without an
     // active run. Persist that boundary so UI and restart recovery cannot
     // mistake an old provider session for a currently attached one.
-    for (const session of (this.ownsTaskSessions() ? snapshot.agentSessions : []).filter(
+    for (const session of snapshot.agentSessions.filter(
       (candidate) =>
+        ownSessions.has(candidate.id) &&
         candidate.runtimeId === this.descriptor.id &&
         !runtimeSessionIds.has(candidate.id) &&
         !unloadedTaskSessionIds.has(candidate.id) &&
@@ -6458,8 +6671,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         )
       );
     }
-    for (const interaction of (this.ownsTaskSessions() ? snapshot.interactionRequests : []).filter(
+    for (const interaction of snapshot.interactionRequests.filter(
       (candidate) =>
+        ownSessions.has(candidate.sessionId) &&
         candidate.serverInstanceId === serverInstanceId &&
         ['PENDING', 'RESPONDING'].includes(candidate.status)
     )) {
@@ -6489,6 +6703,20 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     this.schedulePendingRuntimeReset();
   }
 
+  /** Nothing will find this turn again: its process ended, and a prompt is never sent twice. */
+  private emitTurnLost(run: RunRecord, reason?: string): void {
+    this.appEvents.emit({
+      type: 'run.state.updated',
+      taskId: run.taskId,
+      iterationId: run.iterationId,
+      runId: run.id,
+      worktreeId: run.worktreeId,
+      // Its own events keep the technical words.
+      payload: { eventType: TURN_LOST_EVENT, ...(reason ? { reason: reason === APP_CLOSED_REASON ? reason : AGENT_CLOSED_REASON } : {}) },
+      at: new Date().toISOString()
+    });
+  }
+
   private async recoverPersistedRuntimeLosses(): Promise<void> {
     const snapshot = await this.taskRuntime.snapshot();
     // A connection lane's process that runs now is not lost.
@@ -6509,7 +6737,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           exitReason: 'Task Monki restarted without the prior ACP process.'
         });
       }
-      await this.handleRuntimeLoss(server.id);
+      await this.handleRuntimeLoss(server.id, APP_CLOSED_REASON);
     }
   }
 
@@ -6697,11 +6925,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     raw: AgentProtocolMessageReference
   ): Promise<void> {
     detail = this.redactProviderText(detail);
-    if (!this.ownsTaskSessions()) {
-      const runId = this.activeRuntimePromptRunIds.values().next().value;
-      const run = typeof runId === 'string'
-        ? await this.providerRuntime.getRun(runId)
-        : undefined;
+    const readingRunId = this.activeRuntimePromptRunIds.values().next().value;
+    if (this.options.runtimeLane === 'READ_ONLY' && typeof readingRunId === 'string') {
+      const run = await this.providerRuntime.getRun(readingRunId);
       if (run) await this.appendRuntimeDiagnostic(run, detail, raw.sequence);
       return;
     }
@@ -6738,12 +6964,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const negotiated = this.initializeResponse
       ? {
           prompt: this.initializeResponse.agentCapabilities.promptCapabilities,
+          steering: isRecord(this.initializeResponse._meta?.steering) && this.initializeResponse._meta.steering.supported === true,
           runtimeVersion: this.resolvedRuntime?.version,
           platform: process.platform
         }
       : this.resolvedRuntime
         ? { runtimeVersion: this.resolvedRuntime.version, platform: process.platform }
-        : undefined;
+        : { platform: process.platform };
     const capabilities = acpCapabilities(this.profile, negotiated);
     const designSkillAccessFailure = this.designSkillAccessFailure();
     return {
@@ -6856,21 +7083,15 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     input: Pick<CreateAgentSession, 'mode' | 'instructionProfile'>,
     session: AgentSessionRecord
   ): AcpClientToolContext | undefined {
-    const toolSet = input.mode ? clientToolSetForMode(input.mode) : undefined;
-    if (!toolSet && !input.instructionProfile) return undefined;
-    if (!toolSet || input.instructionProfile !== toolSet.mode) {
-      throw new Error(
-        `The ${input.instructionProfile ?? input.mode} instruction profile is valid only for a ${toolSet?.label ?? clientToolSetForMode(input.instructionProfile!)?.label ?? input.instructionProfile} session.`
-      );
-    }
-    return { localSessionId: session.id, worktreeId: session.worktreeId, toolSet };
+    const toolSet = input.mode ? this.toolSetFor(input.mode) : undefined;
+    return toolSet ? { localSessionId: session.id, worktreeId: session.worktreeId, toolSet } : undefined;
   }
 
   private async designSessionContextForAttach(
     session: AgentSessionRecord
   ): Promise<AcpClientToolContext | undefined> {
     const run = await this.taskRuntime.getActiveRunForSession(session.id);
-    const toolSet = run ? clientToolSetForMode(run.mode) : undefined;
+    const toolSet = run ? this.toolSetFor(run.mode) : undefined;
     if (!toolSet) return undefined;
     return { localSessionId: session.id, worktreeId: session.worktreeId, toolSet };
   }
@@ -6926,7 +7147,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     run: RunRecord,
     providerGeneration: string
   ): Promise<void> {
-    const toolSet = clientToolSetForMode(run.mode);
+    const toolSet = this.toolSetFor(run.mode);
     if (!toolSet) return;
     const bridge = this.options.clientToolBridge;
     const grant = this.designToolGrants.get(run.sessionId);
@@ -6978,9 +7199,17 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       : undefined;
   }
 
-  private taskMonkiClientToolName(run: RunRecord, toolCall: Pick<AcpToolCallUpdate, 'title' | 'rawInput' | '_meta'>): string | undefined {
+  /** Whether a call reads or searches files that the person gave to this task, and nothing else. */
+  private async readsTaskFile(run: RunRecord, kind: AcpToolCallUpdate['kind'], toolCall: AcpToolCallUpdate): Promise<boolean> {
+    const asked = kind === 'read' || kind === 'search' ? pathsFromToolCall(toolCall) : [];
+    if (!asked.some((candidate) => MANAGED_ATTACHMENT_PATH.test(candidate))) return false;
+    const given = await this.options.taskFilePaths?.(run.taskId) ?? [];
+    return asked.every((candidate) => given.includes(path.resolve(candidate)));
+  }
+
+  private taskMonkiClientToolName(run: RunRecord, toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>): string | undefined {
     const toolSet = clientToolSetForMode(run.mode);
-    return toolSet ? taskMonkiClientToolName(this.descriptor.id, toolCall, toolSet) : undefined;
+    return toolSet ? taskMonkiClientToolName(this.profile, toolCall, toolSet) : undefined;
   }
 
   private async revokeDesignToolGrant(run: RunRecord): Promise<void> {
@@ -7056,18 +7285,20 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     );
   }
 
-  /** Permanent instructions for the mode's agent; Design and Preview turns always carry theirs. */
+  /** The app's tools of a turn in this mode. Those between chats are the person's to turn off, and a read-only process has none. */
+  private toolSetFor(mode: AgentRunMode): ClientToolSet | undefined {
+    const set = clientToolSetForMode(mode);
+    return set?.id === 'chats' && !(this.options.clientToolBridge && this.options.chatTools?.()) ? undefined : set;
+  }
+
+  /** The Design agent's instructions, which each of its turns carries. */
   private profileInstructions(
     input: Pick<StartAgentTurn, 'mode' | 'instructionProfile'>
   ): string | undefined {
-    const toolSet = clientToolSetForMode(input.mode);
-    if (!toolSet && !input.instructionProfile) return undefined;
-    if (!toolSet || input.instructionProfile !== toolSet.mode) {
-      throw new Error(
-        `The ${input.instructionProfile ?? input.mode} instruction profile is valid only for a ${toolSet?.label ?? clientToolSetForMode(input.instructionProfile!)?.label ?? input.instructionProfile} turn.`
-      );
+    if ((input.mode === 'DESIGN') !== (input.instructionProfile === 'DESIGN')) {
+      throw new Error('The DESIGN instruction profile is valid only for a Design turn.');
     }
-    if (toolSet.id === 'preview') return PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS;
+    if (input.mode !== 'DESIGN') return undefined;
     if (!this.designSkillPack) {
       throw new Error(
         `Task Monki cannot start Design work because its skill pack is unavailable. ${
@@ -7095,10 +7326,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
             ? reasoning.currentValue
             : undefined;
         return {
-          id: `${this.descriptor.id}:${this.profile.defaultModelProvider}/${model.value}`,
+          ...acpModelIdentity(this.profile, model.value),
           runtimeId: this.descriptor.id,
-          modelProvider: this.profile.defaultModelProvider,
-          model: model.value,
           displayName: this.redactProviderText(model.name),
           hidden: false,
           supportedReasoningEfforts,
@@ -7532,41 +7761,22 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 }
 
-/**
- * The Task Monki tool an ACP tool call names, if any. Each agent spells MCP tool titles its own
- * way; only exact matches on the set's server name and a tool it defines count.
- */
-export function taskMonkiClientToolName(
-  runtimeId: string,
-  toolCall: Pick<AcpToolCallUpdate, 'title' | 'rawInput' | '_meta'>,
+/** The Task Monki tool that an ACP tool call names, if any: an exact match on the set's server and a tool it defines. */
+function taskMonkiClientToolName(
+  profile: AcpRuntimeProfile,
+  toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>,
   toolSet: ClientToolSet
 ): string | undefined {
-  const rawInput = isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined;
-  if (!rawInput) return undefined;
-  const title = toolCall.title?.trim();
-  const claudeCode = isRecord(toolCall._meta?.claudeCode)
-    ? toolCall._meta.claudeCode
+  return isRecord(toolCall.rawInput)
+    ? toolSet.tools.find((tool) => profile.namesClientTool?.(toolCall, toolSet.mcpServerName, tool))
     : undefined;
-  return toolSet.tools.find((tool) => {
-    const grokName = `${toolSet.mcpServerName}__${tool}`;
-    const claudeName = `mcp__${toolSet.mcpServerName}__${tool}`;
-    return (
-      (runtimeId === 'grok-acp' &&
-        title === grokName &&
-        rawInput.tool_name === grokName &&
-        isRecord(rawInput.tool_input)) ||
-      (runtimeId === 'claude-agent-acp' &&
-        title === claudeName &&
-        claudeCode?.toolName === claudeName)
-    );
-  });
 }
 
 export function isTaskMonkiInspectDesignToolCall(
-  runtimeId: string,
-  toolCall: Pick<AcpToolCallUpdate, 'title' | 'rawInput' | '_meta'>
+  profile: AcpRuntimeProfile,
+  toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>
 ): boolean {
-  return taskMonkiClientToolName(runtimeId, toolCall, DESIGN_CLIENT_TOOLS) === INSPECT_DESIGN_TOOL_NAME;
+  return taskMonkiClientToolName(profile, toolCall, DESIGN_CLIENT_TOOLS) === INSPECT_DESIGN_TOOL_NAME;
 }
 
 function acpRuntimeDiagnostics(authenticationAdvertised: boolean): AgentRuntimeDiagnostic[] {
@@ -7600,7 +7810,7 @@ function acpFailureReadiness(
   cause: unknown,
   sensitiveValues: readonly string[] = []
 ) {
-  if (cause instanceof AgentNotDownloadedError) return notDownloadedReadiness(profile.descriptor);
+  if (cause instanceof AgentNotDownloadedError) return notDownloadedReadiness(profile.descriptor, cause.ownVersion);
   const message = redactCredentialText(errorMessage(cause), sensitiveValues);
   if (cause instanceof AcpRuntimeResolutionError) {
     const found = cause.code === 'ACP_RUNTIME_INCOMPATIBLE';
@@ -7764,6 +7974,7 @@ export function assertAcpExecutionPolicy(
   }
   if (
     settings.modelProvider &&
+    profile.defaultModelProvider !== undefined &&
     settings.modelProvider !== profile.defaultModelProvider
   ) {
     throw new Error(
@@ -7830,15 +8041,11 @@ export function assertAcpExecutionPolicy(
 
 function assertAcpTaskExecutionPolicy(
   profile: AcpRuntimeProfile,
-  settings: AgentExecutionSettings
+  settings: AgentExecutionSettings,
+  lane: AcpRuntimeAdapterOptions['runtimeLane']
 ): void {
-  if (
-    profile.readOnlyTurnPolicy?.kind === 'DEDICATED_PROCESS' &&
-    isAcpReadOnlySettings(settings)
-  ) {
-    throw new Error(
-      `${profile.descriptor.displayName} dedicated read-only execution is available only through shared read-only workflows.`
-    );
+  if (readsInOwnProcess(profile) && isAcpReadOnlySettings(settings) !== (lane === 'READ_ONLY')) {
+    throw new Error(`${profile.descriptor.displayName} runs what only reads in a process of its own.`);
   }
   assertAcpExecutionPolicy(profile, settings);
 }
@@ -7879,6 +8086,10 @@ export function normalizeAcpReadOnlyExecutionSettings(
     : settings;
 }
 
+function wordsForTheAgent(text: string) {
+  return { type: 'text' as const, text, annotations: { audience: ['assistant' as const] } };
+}
+
 function isAcpReadOnlySettings(settings: AgentExecutionSettings): boolean {
   return settings.approvalPolicy === 'NEVER' || settings.sandbox === 'READ_ONLY';
 }
@@ -7917,7 +8128,7 @@ async function assertDedicatedReadOnlyRoots(
       )
     ) {
       throw new Error(
-        `${profile.descriptor.displayName} read-only work cannot use ${root} because its native sandbox permits writes there.`
+        `${profile.descriptor.displayName} could change files in ${root} while it only reads, because its native sandbox permits writes there. Choose another agent.`
       );
     }
   }
@@ -8067,6 +8278,13 @@ function providerOptions(interaction: InteractionRequestRecord): AcpPermissionOp
   });
 }
 
+/** The mode an update of the config options names, where the session's modes are one of them. */
+function modeOfConfigUpdate(state: AcpNativeSessionState | undefined, configOptions: unknown): string | undefined {
+  if (state?.modeOptionId === undefined || !Array.isArray(configOptions)) return undefined;
+  const option: unknown = configOptions.find((candidate: unknown) => isRecord(candidate) && candidate.id === state.modeOptionId);
+  return isRecord(option) && typeof option.currentValue === 'string' ? option.currentValue : undefined;
+}
+
 function selectHasValue(
   option: Extract<AcpSessionConfigOption, { type: 'select' }>,
   value: string
@@ -8092,6 +8310,11 @@ function validateAcpConfigValue(
     throw new Error(`ACP config option ${configId} does not offer value ${String(value)}.`);
   }
   return option;
+}
+
+/** The models that the agent's model selector offers. */
+function modelChoices(option: AcpSessionConfigOption | undefined): Array<{ value: string; name: string }> {
+  return option?.type === 'select' ? flattenSelectOptions(option).map(({ value, name }) => ({ value, name })) : [];
 }
 
 function reasoningSelector(
@@ -8403,6 +8626,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const COMMAND_LIMIT = 500;
+
+function commandsOf(value: unknown): ChatCommand[] {
+  return (Array.isArray(value) ? value : []).filter(isRecord).slice(0, COMMAND_LIMIT).flatMap((command) => (
+    typeof command.name === 'string' && command.name.length <= 200
+      ? [{ name: command.name, ...(typeof command.description === 'string' ? { description: command.description.slice(0, 300) } : {}) }]
+      : []
+  ));
+}
+
 function isTerminalRuntimeStatus(status: AgentRuntimeRunRecord['status']): boolean {
   return ['COMPLETED', 'FAILED', 'INTERRUPTED', 'LOST'].includes(status);
 }
@@ -8412,8 +8645,9 @@ function isAcpReadOnlyRuntimeSession(
   profile: AcpRuntimeProfile
 ): boolean {
   const policy = profile.readOnlyTurnPolicy;
-  // Preview uses ordinary task turns and their chat/tool transport, even in analysis mode.
-  if (!policy || session.runtimeId !== profile.descriptor.id || session.role === 'PREVIEW') return false;
+  // Every chat of a task uses ordinary task turns with their requests and tools, though it may only read.
+  const isChat = session.owner.kind === 'TASK' && ['PRIMARY', 'SIDE', 'PREVIEW'].includes(session.role);
+  if (!policy || session.runtimeId !== profile.descriptor.id || isChat) return false;
   const native = session.executionContext.modelSettings.runtimeOptions?.[
     profile.descriptor.id
   ];

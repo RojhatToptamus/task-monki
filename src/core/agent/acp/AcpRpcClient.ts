@@ -41,7 +41,10 @@ interface PendingRequest {
 interface AcpRpcEvents {
   notification: [method: string, params: unknown, raw: AgentProtocolMessageReference];
   request: [request: AcpJsonRpcRequest, raw: AgentProtocolMessageReference];
+  /** The connection itself broke; it closes. */
   protocolError: [error: Error, rawLine?: string, raw?: AgentProtocolMessageReference];
+  /** A line that is no message, or an answer to nothing that was asked. It changes nothing. */
+  strangeMessage: [error: Error, rawLine?: string, raw?: AgentProtocolMessageReference];
   close: [reason: string];
 }
 
@@ -224,26 +227,30 @@ export class AcpRpcClient {
         reject
       };
       this.pending.set(requestId, settle);
-      if (timeoutMs !== null) {
-        const timer = setTimeout(() => {
-          this.pending.delete(requestId);
-          this.trackExpired(requestId);
-          reject(
-            mutation
-              ? new AcpAmbiguousMutationError(
-                  method,
-                  `ACP mutation timed out after submission: ${method}`
-                )
-              : new Error(`ACP request timed out: ${method}`)
-          );
-        }, timeoutMs);
-        timer.unref();
-        settle.timer = timer;
-      }
     });
+    // The connection can close, or the time can end, while the request is still being written.
+    // The caller reads the response only after that, so nobody handles its error yet.
+    void response.catch(() => undefined);
+    // The time is the agent's: it starts when the request is journaled and goes out.
+    const startClock = async () => {
+      if (timeoutMs === null || this.pending.get(requestId) !== settle) return;
+      settle.timer = setTimeout(() => {
+        this.pending.delete(requestId);
+        this.trackExpired(requestId);
+        settle.reject(
+          mutation
+            ? new AcpAmbiguousMutationError(
+                method,
+                `ACP mutation timed out after submission: ${method}`
+              )
+            : new Error(`ACP request timed out: ${method}`)
+        );
+      }, timeoutMs);
+      settle.timer.unref();
+    };
 
     try {
-      const outbound = await this.write({ jsonrpc: '2.0', id: requestId, method, params });
+      const outbound = await this.write({ jsonrpc: '2.0', id: requestId, method, params }, startClock);
       return { requestId, response, outbound };
     } catch (cause) {
       const safeMessage = this.redactText(errorMessage(cause));
@@ -258,9 +265,6 @@ export class AcpRpcClient {
         this.pending.delete(requestId);
         settle.reject(deliveryError);
       }
-      // The response promise has now been rejected, but callers of startRequest
-      // need the direct delivery error and must not receive an unhandled promise.
-      void response.catch(() => undefined);
       throw deliveryError;
     }
   }
@@ -312,10 +316,12 @@ export class AcpRpcClient {
   private async handleLine(rawLine: string): Promise<void> {
     let message: AcpJsonRpcMessage;
     try {
-      message = sanitizeAcpAttachmentContent(decodeAcpMessage(rawLine));
+      const decoded = decodeAcpMessage(rawLine);
+      // A question of the agent is judged by the paths that it names. Where it is kept, they are left out.
+      message = sanitizeAcpAttachmentContent(decoded, isRequest(decoded) ? 'KEEP' : 'OMIT');
     } catch (cause) {
       this.events.emit(
-        'protocolError',
+        'strangeMessage',
         new Error(this.redactText(errorMessage(cause)), { cause }),
         MALFORMED_ACP_FRAME
       );
@@ -350,7 +356,7 @@ export class AcpRpcClient {
         // own `skills-reload` that way. It is journaled like every message, and changes nothing here.
         if (typeof message.id === 'number' && !this.expiredRequestIds.has(message.id)) {
           this.events.emit(
-            'protocolError',
+            'strangeMessage',
             new Error(
               this.redactText(
                 `ACP response has no pending request: ${String(message.id)}`

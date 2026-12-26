@@ -1,3 +1,5 @@
+import type { ChatCommand } from '../../../shared/chat';
+import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
 import { newestTextPayload } from '../storedMessagePayload';
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -186,8 +188,7 @@ import {
   interactionTerminalStatus
 } from '../AgentInteractionPolicy';
 import {
-  buildDesignAgentDeveloperInstructions,
-  PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS
+  buildDesignAgentDeveloperInstructions
 } from '../../../shared/promptTemplates';
 import {
   loadDesignSkillPack,
@@ -207,6 +208,7 @@ import {
 } from '../clientTools/ClientToolContract';
 import {
   clientToolSetForMode,
+  CHAT_CLIENT_TOOLS,
   DESIGN_CLIENT_TOOLS,
   isClientToolName,
   PREVIEW_CLIENT_TOOLS
@@ -241,8 +243,11 @@ const SUBMITTED_RUN_STATES: RunRecord['status'][] = [
   'INTERRUPTING'
 ];
 
-const CODEX_INTERACTIVE_IMPLEMENTATION_INSTRUCTIONS =
-  'You are in implementation mode, not planning-only mode. You may inspect and modify files, run commands, and complete the coding task. Use request_user_input only when clarification is genuinely required, wait for its response, and then continue the same turn to finish the implementation.';
+// Codex takes questions for the person only in this mode, whose own text would keep it from working.
+const CODEX_WORKING_INSTRUCTIONS =
+  'You may work now: this is not a planning-only mode. Use request_user_input only when a choice is really the person\'s, wait for the answer, and go on in the same turn.';
+const CODEX_READING_INSTRUCTIONS =
+  'You may read files and run commands that only read: this is not a planning-only mode. Answer in this turn. Use request_user_input only when a choice is really the person\'s.';
 
 function isTerminalRunStatus(status: RunRecord['status']): boolean {
   return ['COMPLETED', 'FAILED', 'INTERRUPTED', 'LOST'].includes(status);
@@ -250,6 +255,7 @@ function isTerminalRunStatus(status: RunRecord['status']): boolean {
 
 const RUNTIME_CONFIG_PENDING_RESTART_WARNING =
   'Codex executable or tool settings changed and will apply after active runs finish or the app restarts.';
+const PREFLIGHT_FRESH_MS = 60_000;
 /** Streamed text reaches the page about four times a second; a failed append backs off from a second. */
 const STREAM_OUTPUT_FLUSH_MS = 250;
 const STREAM_OUTPUT_RETRY_MS = 1_000;
@@ -308,6 +314,8 @@ export interface CodexAppServerAdapterOptions
    * connection runs.
    */
   connectionResolver?: AgentConnectionResolver;
+  /** Whether the agents of a task's own chat get the tools between chats. */
+  chatTools?(): boolean;
 }
 
 /** A turn or session names a connection that is not one of Codex's. */
@@ -374,6 +382,8 @@ interface CodexThreadTransportInput {
   approvalPolicy: NonNullable<TurnStartParams['approvalPolicy']>;
   approvalsReviewer: NonNullable<TurnStartParams['approvalsReviewer']>;
   config: { [key: string]: JsonValue };
+  /** The rules the thread holds apart from its messages. */
+  developerInstructions?: string;
   dynamicTools: readonly DynamicToolSpec[];
   validateResponse?: (response: CodexThreadMutationResponse) => Promise<void> | void;
 }
@@ -428,6 +438,7 @@ class CodexProviderMutationDeliveryError extends Error {
  */
 export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   readonly descriptor = CODEX_RUNTIME_DESCRIPTOR;
+  private readonly chatTools?: () => boolean;
   readonly executionSettings = codexExecutionSettings;
   readonly connections: AgentRuntimeConnectionSupport = {
     readAccount: (launch) => this.runtimeRoot().readConnectionAccount(launch),
@@ -541,6 +552,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     options: CodexAppServerAdapterOptions,
     lane?: CodexConnectionLane
   ) {
+    this.chatTools = options.chatTools;
     this.liveOutput = new LiveRunOutput(appEvents);
     const {
       restartDelaysMs,
@@ -927,11 +939,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     try {
       await this.ensureClient();
-      await this.refreshPreflight();
+      // The catalog asks at every change of any agent: the account and the models are read once a minute.
+      const fresh = this.preflightState.readiness.canStart && this.models.length > 0 && Date.now() - this.preflightReadAt < PREFLIGHT_FRESH_MS;
+      if (!fresh) await this.refreshPreflight();
     } catch (error) {
       this.preflightState = {
         runtime: CODEX_RUNTIME_DESCRIPTOR,
-        readiness: this.missesDownload(error) ? notDownloadedReadiness(this.descriptor) : codexFailureReadiness(error),
+        readiness: this.missesDownload(error) ? notDownloadedReadiness(this.descriptor, error.foundVersion) : codexFailureReadiness(error),
         capabilities: this.runtimeCapabilities(),
       };
     }
@@ -939,7 +953,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   /** Whether no Codex runs only because it is not downloaded. */
-  private missesDownload(error: unknown): boolean {
+  private missesDownload(error: unknown): error is CodexRuntimeResolutionError {
     const { downloadedExecutable } = this.supervisorOptions;
     return downloadedExecutable !== undefined && !downloadedExecutable() && error instanceof CodexRuntimeResolutionError && error.replaceable;
   }
@@ -1075,7 +1089,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         cwd: input.cwd,
         approvalPolicy: input.approvalPolicy,
         approvalsReviewer: input.approvalsReviewer,
-        config: codexThreadConfig(input.config)
+        config: codexThreadConfig(input.config),
+        ...(input.developerInstructions ? { developerInstructions: input.developerInstructions } : {})
       };
       const response: CodexThreadMutationResponse = input.operation === 'thread/resume'
         ? await client.requestMutation(
@@ -1572,6 +1587,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         approvalPolicy: toApprovalPolicy(settings),
         approvalsReviewer: toApprovalsReviewer(settings),
         config,
+        developerInstructions: session.standingRules,
         dynamicTools,
         validateResponse: (response) =>
           this.assertProviderPermissionProfileOrFence({
@@ -2169,6 +2185,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         approvalPolicy: toApprovalPolicy(input.settings),
         approvalsReviewer: toApprovalsReviewer(input.settings),
         config: codexThreadConfig(config),
+        ...(target.standingRules ? { developerInstructions: target.standingRules } : {}),
+        ...(input.throughProviderTurnId ? { lastTurnId: input.throughProviderTurnId } : {}),
+        excludeTurns: true,
         ephemeral: false
       }, dynamicTools));
     } catch (error) {
@@ -2183,7 +2202,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       providerReference: response.thread.id,
       response
     });
-    if (response.thread.id !== providerSessionId) {
+    // The source goes on where the fork is a copy; its own thread stays loaded.
+    if (!input.copy && response.thread.id !== providerSessionId) {
       await client
         .requestMutation(
           'thread/unsubscribe',
@@ -2731,10 +2751,25 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       }
     }
 
+    // The program that ran these turns is gone, and the new one does not know them.
+    if (!targetRunIds) await this.emitTurnsLost(runs.map((run) => run.id));
     return {
       reconciledSessionIds: [...reconciledSessionIds],
       recoveryRequiredSessionIds: [...recoveryRequiredSessionIds]
     };
+  }
+
+  private async emitTurnsLost(runIds: readonly string[]): Promise<void> {
+    for (const runId of runIds) {
+      const run = await this.taskRuntime.getRun(runId);
+      if (!run || !['RECOVERY_REQUIRED', 'LOST'].includes(run.status)) continue;
+      this.appEvents.emit({
+        type: 'run.state.updated',
+        taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+        payload: { eventType: TURN_LOST_EVENT },
+        at: new Date().toISOString()
+      });
+    }
   }
 
   async shutdown(): Promise<void> {
@@ -3464,7 +3499,10 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
   }
 
+  private preflightReadAt = 0;
+
   private async refreshPreflight(publishUpdate = false): Promise<void> {
+    this.preflightReadAt = Date.now();
     const client = await this.ensureClient();
     const diagnostics: AgentRuntimeDiagnostic[] = [];
     const accountResponse = await client.request('account/read', { refreshToken: false });
@@ -4300,7 +4338,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       !task ||
       task.currentWorktreeId !== run.worktreeId ||
       worktree?.taskId !== task.id ||
-      worktree.worktreePath !== session.worktreePath
+      // The preview's side chat reads a copy of the worktree that its tools are about.
+      (session.role !== 'PREVIEW' && worktree.worktreePath !== session.worktreePath)
     ) {
       await client.respond(request.id, failedClientToolResponse(
         `${tool} does not own this task workspace.`
@@ -5052,9 +5091,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
             delivery: 'TERMINAL',
             ...(run.interruptDelivery ? { interruptDelivery: 'TERMINAL' as const } : {}),
             recoveryState: 'NONE',
-            ...(status === 'COMPLETED' && run.scope.kind === 'DISCOURSE'
-              ? { contextFreshnessAtCompletion: 'UNKNOWN' as const }
-              : {}),
             terminalReason:
               forcedFailureReason ??
               turn.error?.message ??
@@ -5188,6 +5224,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       });
     }
     await this.observeItemSubagents(session, run, item, raw);
+    // Codex records a message that joined the turn under the id it was sent with: it read it.
+    if (item.type === 'userMessage' && item.clientId && item.clientId !== run.id && run.chatId) {
+      this.appEvents.emit({
+        type: 'chat.message.read', taskId: run.taskId, runId: run.id,
+        payload: { chatId: run.chatId, messageId: item.clientId }, at: new Date().toISOString()
+      });
+    }
     this.appEvents.emit({
       type: 'run.activity',
       taskId: run.taskId,
@@ -6203,7 +6246,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       confirmedStopped?: boolean;
     } = {}
   ): Promise<void> {
-    const reason = options.reason ?? 'Codex stopped unexpectedly.';
+    const reason = options.reason ?? AGENT_CLOSED_REASON;
     for (const [sessionId, attestation] of this.unmaterializedThreadAttestations) {
       if (attestation.serverInstanceId === serverInstanceId) {
         this.unmaterializedThreadAttestations.delete(sessionId);
@@ -6299,7 +6342,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           exitReason: 'Task Monki restarted without the prior App Server process.'
         });
       }
-      await this.handleCanonicalServerLoss(server.id);
+      await this.handleCanonicalServerLoss(server.id, { reason: APP_CLOSED_REASON });
     }
   }
 
@@ -6916,6 +6959,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         approvalPolicy: toApprovalPolicy(settings),
         approvalsReviewer: toApprovalsReviewer(settings),
         config,
+        developerInstructions: session.standingRules,
         dynamicTools,
         validateResponse: (response) =>
           this.assertProviderPermissionProfileOrFence({
@@ -7013,11 +7057,31 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return set.definitions.map(dynamicToolSpec);
   }
 
-  /** Design sessions verify in the browser; Preview sessions read preview state and propose configuration. */
+  /** Design sessions verify in the browser, Preview sessions read and propose its configuration, and a task's own chat finds the others. */
   private async clientToolSetForSession(session: AgentSessionRecord): Promise<ClientToolSet | undefined> {
     if (session.role === 'PREVIEW') return PREVIEW_CLIENT_TOOLS;
     const task = await this.taskStore.getTask(session.taskId);
-    return task?.kind === 'DESIGN' && session.role === 'PRIMARY' ? DESIGN_CLIENT_TOOLS : undefined;
+    if (session.role !== 'PRIMARY') return undefined;
+    if (task?.kind === 'DESIGN') return DESIGN_CLIENT_TOOLS;
+    return this.clientToolHandler && this.chatTools?.() ? CHAT_CLIENT_TOOLS : undefined;
+  }
+
+  /** The skills Codex finds for the session's folder. A message calls one by its name after a "$". */
+  async listCommands(ref: AgentSessionRef): Promise<ChatCommand[]> {
+    const lane = await this.laneForSession(ref.localSessionId);
+    if (lane !== this) return lane.listCommands(ref);
+    const [client, session] = await Promise.all([this.ensureClient(), this.requireSession(ref.localSessionId)]);
+    const response = await client.request('skills/list', { cwds: [session.worktreePath] });
+    return response.data.flatMap((entry) => entry.skills).filter((skill) => skill.enabled).map((skill) => ({
+      name: skill.name, description: skill.interface?.shortDescription ?? skill.shortDescription ?? skill.description.slice(0, 300), insert: `$${skill.name} `
+    }));
+  }
+
+  /** Ends the App Server of the session's connection, whose turns end with it; the next turn starts it again. */
+  async endSessionProcess(ref: AgentSessionRef): Promise<void> {
+    const lane = await this.laneForSession(ref.localSessionId);
+    if (lane !== this) return lane.endSessionProcess(ref);
+    await this.supervisor.terminateUnresponsive('The person ended the agent.');
   }
 
   private async codexCollaborationModeForSession(
@@ -7025,23 +7089,11 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     input: Pick<StartAgentTurn, 'mode' | 'instructionProfile'>,
     settings: AgentExecutionSettings
   ): Promise<{ collaborationMode: CollaborationMode } | undefined> {
-    const set = clientToolSetForMode(input.mode);
-    if (!set || input.instructionProfile !== set.mode) {
-      // Mismatches between the mode and its profile are reported by the shared rule.
-      return codexInteractiveCollaborationMode(input, settings);
+    if (input.instructionProfile !== 'DESIGN') return codexInteractiveCollaborationMode(input, settings);
+    if (input.mode !== 'DESIGN' || (await this.clientToolSetForSession(session))?.id !== 'design') {
+      throw new Error('The DESIGN instruction profile is valid only for a primary Design session.');
     }
-    if ((await this.clientToolSetForSession(session))?.id !== set.id) {
-      throw new Error(
-        `The ${set.mode} instruction profile is valid only for a ${set.id === 'design' ? 'primary Design' : 'Preview'} session.`
-      );
-    }
-    return codexInteractiveCollaborationMode(
-      input,
-      settings,
-      set.id === 'design'
-        ? buildDesignAgentDeveloperInstructions(this.requireDesignSkillPack().catalog)
-        : PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS
-    );
+    return codexInteractiveCollaborationMode(input, settings, buildDesignAgentDeveloperInstructions(this.requireDesignSkillPack().catalog));
   }
 
   /**
@@ -7078,11 +7130,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       return { ...permissionProfile, ...codexAgentGitShellConfig() };
     }
     const worktree = await this.taskStore.getWorktree(session.worktreeId);
+    // A side chat reads a copy that Task Monki made of the worktree. Git below says whether it is one.
+    const readsCopy = session.role === 'SIDE' || session.role === 'PREVIEW';
     if (
       !worktree ||
       worktree.taskId !== session.taskId ||
       worktree.iterationId !== session.iterationId ||
-      worktree.worktreePath !== session.worktreePath
+      (!readsCopy && worktree.worktreePath !== session.worktreePath)
     ) {
       throw new Error(
         'Cannot resolve trusted Git metadata for agent session: the session worktree ownership is inconsistent.'
@@ -7096,7 +7150,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     const metadata = await resolveAgentGitMetadata({
       repositoryPath: repository.path,
-      worktreePath: worktree.worktreePath
+      worktreePath: session.worktreePath
     });
     const config = codexPermissionProfileConfig({
       sessionId: session.id,
@@ -7699,24 +7753,12 @@ function codexInteractiveCollaborationMode(
   settings: AgentExecutionSettings,
   profileInstructions?: string
 ): { collaborationMode: CollaborationMode } | undefined {
-  const set = clientToolSetForMode(input.mode);
-  const developerInstructions = input.instructionProfile
-    ? profileInstructions
-    : isImplementationRunMode(input.mode)
-      ? CODEX_INTERACTIVE_IMPLEMENTATION_INSTRUCTIONS
-      : undefined;
-  if (!developerInstructions) {
-    if (set) {
-      throw new Error(`Codex ${set.label} runs require the ${set.mode} instruction profile.`);
-    }
-    return undefined;
-  }
-  if (input.instructionProfile && input.instructionProfile !== input.mode) {
-    const profileSet = clientToolSetForMode(input.instructionProfile);
-    throw new Error(
-      `The ${input.instructionProfile} instruction profile is valid only for ${profileSet?.label ?? input.instructionProfile} runs.`
-    );
-  }
+  if (input.mode === 'DESIGN' && !profileInstructions) throw new Error('Codex Design runs require the DESIGN instruction profile.');
+  const developerInstructions = profileInstructions ??
+    (isImplementationRunMode(input.mode) ? CODEX_WORKING_INSTRUCTIONS
+      : input.mode === 'SIDE_QUESTION' || input.mode === 'PREVIEW' || input.mode === 'ANALYSIS' ? CODEX_READING_INSTRUCTIONS
+        : undefined);
+  if (!developerInstructions) return undefined;
   const model = settings.model?.trim();
   if (!model) {
     throw new Error('Codex interactive work requires a resolved model.');
@@ -7751,10 +7793,8 @@ function isSharedReadOnlyRuntimePurpose(
 ): boolean {
   return (
     purpose === 'TASK_REVIEW' ||
-    purpose === 'TASK_SIDE_QUESTION' ||
     purpose === 'PROMPT_REFINEMENT' ||
-    purpose === 'PREVIEW_RECIPE_GENERATION' ||
-    purpose.startsWith('DISCOURSE_')
+    purpose === 'PREVIEW_RECIPE_GENERATION'
   );
 }
 

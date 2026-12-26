@@ -1,5 +1,5 @@
 import { useId, useRef, type ComponentProps, type ReactNode } from 'react';
-import { Server } from 'lucide-react';
+import { Icon } from './Icon';
 import { DecisionSlot, type SlotAction, type SlotFact } from './TaskOverview';
 import { RequestDecision } from './TaskRequests';
 import { BusyButton } from './useAction';
@@ -14,7 +14,7 @@ import { BusyButton } from './useAction';
 export function RunnerPlace({ name, words }: { name: string; words: readonly string[] }) {
   return (
     <span className="tm-detail__repo tm-detail__runner">
-      <Server size={13} aria-label="Runner" />
+      <Icon name="runner" size={13} label="Runner" />
       <span>{name}</span>
       {words.map((word) => <span key={word}>{word}</span>)}
     </span>
@@ -28,7 +28,7 @@ export function RunnerPlace({ name, words }: { name: string; words: readonly str
 export function RunnerTag({ name, state, className }: { name: string; state?: string; className?: string }) {
   return (
     <span className={className ? `${className} tm-runner-tag` : 'tm-runner-tag'}>
-      <Server size={13} aria-label="Runner" />
+      <Icon name="runner" size={13} label="Runner" />
       <span className="tm-runner-tag__name">{name}</span>
       {state ? <span className="tm-runner-tag__state">{state}</span> : null}
     </span>
@@ -55,7 +55,7 @@ export function RunnerDriveBar({ who, steps, menu }: {
       {reason ? <span id={reasonId} className="tm-drivebar__reason">{reason}</span> : null}
       {steps.map((step) => (
         <BusyButton key={step.label} className={`${step.look}-button button--sm`} state={step.state} label={step.label} busyLabel={step.busyLabel}
-          icon={step.icon ? <step.icon size={13} aria-hidden="true" /> : null} disabled={step.disabled}
+          disabled={step.disabled}
           aria-describedby={step.disabled && step.reason ? reasonId : undefined} onClick={step.onClick} />
       ))}
       {menu}
@@ -94,7 +94,7 @@ export function RequestSlot({ title, author, link, error, ...decision }: {
         <div className="tm-osection__head">
           <h3 ref={headline} className="tm-slot__headline" tabIndex={-1}>{title}</h3>
           <div className="tm-osection__aside">
-            <button type="button" className="tm-osection__link" onClick={link.onClick}>{link.label}</button>
+            <button type="button" className="ghost-button button--sm tm-osection__link" onClick={link.onClick}>{link.label}</button>
           </div>
         </div>
         <p className="tm-slot__reported tm-slot__reported--clamped"><span>{author}</span> {steps.request.text}</p>

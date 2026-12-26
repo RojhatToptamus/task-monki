@@ -13,6 +13,7 @@ import type {
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   isTaskManagerThemePreset,
+  MAX_CONCURRENT_AGENTS,
   TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION
 } from '../../shared/agent';
 import type { UpdateAppSettingsRequest } from '../../shared/contracts';
@@ -222,17 +223,18 @@ export function normalizeAppSettings(value: unknown): TaskManagerAppSettings {
     );
   }
   validateAgentProfileLibrary(record.agentProfiles);
-  if (record.discourseDefaults !== undefined) validateDiscourseDefaults(record.discourseDefaults);
   return {
     schemaVersion: TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION,
     theme: record.theme,
     themePreset: record.themePreset,
     autoInstallUpdatesOnQuit: record.autoInstallUpdatesOnQuit,
+    concurrentAgents: record.concurrentAgents,
+    agentsUseChats: record.agentsUseChats,
+    chatNotifications: record.chatNotifications,
     firstLaunchSetupCompleted: record.firstLaunchSetupCompleted,
     disabledRuntimeIds: [...record.disabledRuntimeIds],
     defaultRuntimeId: record.defaultRuntimeId,
     agentProfiles: structuredClone(record.agentProfiles),
-    ...(record.discourseDefaults ? { discourseDefaults: structuredClone(record.discourseDefaults) } : {}),
     defaultModel: record.defaultModel,
     defaultModelProvider: record.defaultModelProvider,
     defaultReasoningEffort: record.defaultReasoningEffort,
@@ -247,10 +249,6 @@ export function normalizeAppSettings(value: unknown): TaskManagerAppSettings {
     reviewRuntimeId: record.reviewRuntimeId,
     reviewModelProvider: record.reviewModelProvider,
     reviewReasoningEffort: record.reviewReasoningEffort,
-    sideQuestionModel: record.sideQuestionModel,
-    sideQuestionRuntimeId: record.sideQuestionRuntimeId,
-    sideQuestionModelProvider: record.sideQuestionModelProvider,
-    sideQuestionReasoningEffort: record.sideQuestionReasoningEffort,
     externalExecutables: { ...record.externalExecutables },
     runtimeExecutablePaths: { ...record.runtimeExecutablePaths },
     runtimeOptions: structuredClone(record.runtimeOptions),
@@ -264,16 +262,18 @@ export function mergeAppSettings(
   input: UpdateAppSettingsRequest
 ): TaskManagerAppSettings {
   const patch: Partial<TaskManagerAppSettings> = {};
-  if (input.discourseDefaults !== undefined) {
-    validateDiscourseDefaults(input.discourseDefaults);
-    patch.discourseDefaults = structuredClone(input.discourseDefaults);
-  }
   if (input.theme !== undefined) {
     patch.theme = normalizeTheme(input.theme);
   }
   if (input.themePreset !== undefined) {
     patch.themePreset = normalizeThemePreset(input.themePreset);
   }
+  if (input.concurrentAgents !== undefined) {
+    if (!isAgentCount(input.concurrentAgents)) throw new UserFacingError(`Choose 1 to ${MAX_CONCURRENT_AGENTS} agents.`);
+    patch.concurrentAgents = input.concurrentAgents;
+  }
+  if (input.agentsUseChats !== undefined) patch.agentsUseChats = requireBoolean(input.agentsUseChats, 'agentsUseChats');
+  if (input.chatNotifications !== undefined) patch.chatNotifications = requireBoolean(input.chatNotifications, 'chatNotifications');
   if (input.autoInstallUpdatesOnQuit !== undefined) {
     patch.autoInstallUpdatesOnQuit = requireBoolean(
       input.autoInstallUpdatesOnQuit,
@@ -338,9 +338,6 @@ export function mergeAppSettings(
   }
   if ('reviewReasoningEffort' in input) {
     patch.reviewReasoningEffort = normalizeOptionalString(input.reviewReasoningEffort);
-  }
-  for (const key of ['sideQuestionModel', 'sideQuestionRuntimeId', 'sideQuestionModelProvider', 'sideQuestionReasoningEffort'] as const) {
-    if (key in input) patch[key] = normalizeOptionalString(input[key]);
   }
   if (input.externalExecutables !== undefined) {
     if (!isRecord(input.externalExecutables)) {
@@ -451,21 +448,8 @@ function requireString(value: unknown, name: string): string {
   return normalized;
 }
 
-function validateDiscourseDefaults(value: unknown): void {
-  const profiles = ['builtin.lead', 'builtin.skeptic', 'builtin.verifier'];
-  if (!isRecord(value) || Object.keys(value).some((key) => !['policy', 'agents', 'responderProfileIds'].includes(key)) ||
-      !['NONE', 'CHAT'].includes(String(value.policy)) ||
-      !Array.isArray(value.agents) || value.agents.length > 3 ||
-      !Array.isArray(value.responderProfileIds) || value.responderProfileIds.length > 3 ||
-      new Set(value.responderProfileIds).size !== value.responderProfileIds.length ||
-      value.responderProfileIds.some((id) => !profiles.includes(String(id))) ||
-      value.agents.some((selection) => !isRecord(selection) ||
-        Object.keys(selection).some((key) => !['agentProfileId', 'runtimeId', 'modelId', 'reasoningEffort'].includes(key)) ||
-        !profiles.includes(String(selection.agentProfileId)) ||
-        ![selection.runtimeId, selection.modelId, selection.reasoningEffort].every(isCanonicalOptionalString)) ||
-      new Set(value.agents.map((selection) => selection.agentProfileId)).size !== value.agents.length) {
-    throw new Error('Discourse defaults are invalid.');
-  }
+function isAgentCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_CONCURRENT_AGENTS;
 }
 
 function requireBoolean(value: unknown, name: string): boolean {
@@ -479,10 +463,12 @@ function isCurrentAppSettingsRecord(
   const allowedKeys = new Set([
     'schemaVersion',
     'agentProfiles',
-    'discourseDefaults',
     'theme',
     'themePreset',
     'autoInstallUpdatesOnQuit',
+    'concurrentAgents',
+    'agentsUseChats',
+    'chatNotifications',
     'firstLaunchSetupCompleted',
     'disabledRuntimeIds',
     'defaultRuntimeId',
@@ -499,10 +485,6 @@ function isCurrentAppSettingsRecord(
     'reviewRuntimeId',
     'reviewModelProvider',
     'reviewReasoningEffort',
-    'sideQuestionModel',
-    'sideQuestionRuntimeId',
-    'sideQuestionModelProvider',
-    'sideQuestionReasoningEffort',
     'externalExecutables',
     'runtimeExecutablePaths',
     'runtimeOptions',
@@ -522,11 +504,7 @@ function isCurrentAppSettingsRecord(
     record.reviewModel,
     record.reviewRuntimeId,
     record.reviewModelProvider,
-    record.reviewReasoningEffort,
-    record.sideQuestionModel,
-    record.sideQuestionRuntimeId,
-    record.sideQuestionModelProvider,
-    record.sideQuestionReasoningEffort
+    record.reviewReasoningEffort
   ];
   const executables = record.externalExecutables;
   const runtimeExecutablePaths = record.runtimeExecutablePaths;
@@ -535,6 +513,9 @@ function isCurrentAppSettingsRecord(
     (record.theme === 'light' || record.theme === 'dark' || record.theme === 'device') &&
     isTaskManagerThemePreset(record.themePreset) &&
     typeof record.autoInstallUpdatesOnQuit === 'boolean' &&
+    isAgentCount(record.concurrentAgents) &&
+    typeof record.agentsUseChats === 'boolean' &&
+    typeof record.chatNotifications === 'boolean' &&
     typeof record.firstLaunchSetupCompleted === 'boolean' &&
     Array.isArray(record.agentProfiles) &&
     Array.isArray(record.disabledRuntimeIds) &&

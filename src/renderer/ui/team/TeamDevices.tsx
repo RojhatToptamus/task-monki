@@ -1,5 +1,5 @@
-import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
+import { Icon } from '../Icon';
 import type { SignedInDevice } from '../../../shared/teamAdmin';
 import type { HubClient } from '../../api/hubClient';
 import { clockOrDay } from '../../model/formatting';
@@ -50,7 +50,7 @@ export function TeamDevices({ devices, change }: {
                 <td className="tm-table__actions">
                   {device.current ? null : (
                     <ActionMenu className="tm-table__menu" label={`Actions for ${deviceLabel(device.userAgent)}`} tooltip="More actions" side="bottom"
-                      trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+                      trigger={<Icon name="more" />}
                       items={[{ label: 'Sign out', danger: true, onSelect: () => signOut(device) }]} />
                   )}
                 </td>

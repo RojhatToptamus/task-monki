@@ -34,6 +34,7 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
         status: () => transport.status(),
         onStatus: (listener) => transport.onStatus(listener),
         restart: () => desktop.restartHost(),
+        startFresh: () => desktop.restartHost({ setAsideOlderData: true }),
         revealData: () => desktop.revealData()
       },
       // Keys go to main's own keychain, never to a host operation; where main keeps them.

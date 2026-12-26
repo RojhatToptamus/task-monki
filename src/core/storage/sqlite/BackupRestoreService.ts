@@ -583,7 +583,8 @@ export class BackupRestoreService {
    * Preserves the complete live root, including matching journal sidecars.
    * It never creates a replacement or attempts automatic salvage.
    */
-  quarantineLiveStorage(reason: string): Promise<QuarantineResult> {
+  /** `label` names the folder it goes to: what is damaged, or what an older version saved. */
+  quarantineLiveStorage(reason: string, label: 'corrupt' | 'older' = 'corrupt'): Promise<QuarantineResult> {
     return this.enqueue(async () => {
       await this.assertRestoreAllowed();
       if (await locateRestoreIntent(this.storageRoot)) {
@@ -602,12 +603,12 @@ export class BackupRestoreService {
       const quarantinedAt = this.now().toISOString();
       const quarantinePath = path.join(
         path.dirname(this.storageRoot),
-        `${path.basename(this.storageRoot)}.corrupt-${timestampForPath(this.now())}-${this.nextOperationId()}`
+        `${path.basename(this.storageRoot)}.${label}-${timestampForPath(this.now())}-${this.nextOperationId()}`
       );
       if (await pathExists(quarantinePath)) {
         throw new BackupRestoreError(
           'BACKUP_CONFLICT',
-          'The corruption quarantine path already exists.'
+          'The quarantine path already exists.'
         );
       }
       await fs.rename(this.storageRoot, quarantinePath);

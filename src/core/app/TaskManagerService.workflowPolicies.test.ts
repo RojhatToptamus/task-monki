@@ -156,34 +156,14 @@ describe('TaskManagerService workflow policies', () => {
     ).toBeUndefined();
   });
 
-  it.each(['REVIEW', 'IN_REVIEW', 'DONE'] as const)(
-    'blocks %s while replacement implementation is required',
-    (phase) => {
-      const reason = 'Retry the implementation or continue unfinished work before review.';
-      expect(
-        transitionBlocker(
-          {
-            currentRunId: 'current-run',
-            completionPolicy: 'LOCAL_ACCEPTANCE',
-            projection: {
-              implementationRetry: { runId: 'current-run', reason }
-            }
-          } as never,
-          phase,
-          {
-            hasWorktree: true,
-            currentRun: {
-              id: 'current-run',
-              mode: 'IMPLEMENTATION',
-              status: 'COMPLETED'
-            },
-            pullRequestStatus: 'OPEN_DRAFT',
-            mergeStatus: 'MERGED'
-          }
-        )
-      ).toBe(reason);
-    }
-  );
+  it.each(['COMPLETED', 'INTERRUPTED', 'FAILED'] as const)('takes the changes of a %s turn to REVIEW, and refuses it while nothing changed', (status) => {
+    const blocker = (hasTaskChanges: boolean) => transitionBlocker(
+      { currentRunId: 'current-run', projection: { agentRun: status } } as never, 'REVIEW',
+      { hasWorktree: true, hasTaskChanges, currentRun: { id: 'current-run', mode: 'FOLLOW_UP', status } }
+    );
+    expect(blocker(true)).toBeUndefined();
+    expect(blocker(false)).toBe('No files changed yet.');
+  });
 
   it('preserves explicit implementation run safety settings', () => {
     expect(

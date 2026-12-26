@@ -23,7 +23,6 @@ import {
 } from './BackupRestoreService';
 import { APP_DATABASE_APPLICATION_ID } from './DatabaseSchema';
 import { ManagedFileStore } from './ManagedFileStore';
-import { SqliteDiscourseStore } from './SqliteDiscourseStore';
 import { SqlitePersistenceError } from './SqliteErrors';
 
 const STORAGE_DIRECTORY = 'storage';
@@ -74,7 +73,6 @@ export class ApplicationPersistence {
   readonly tasks: SqliteTaskStore;
   readonly agentRuntime: SqliteAgentRuntimeStore;
   readonly taskRuntime: TaskAgentRuntimeAccess;
-  readonly discourse: SqliteDiscourseStore;
   readonly settings: AppSettingsStore;
   readonly designDrafts: SqliteDesignDraftStore;
   readonly connections: SqliteConnectionStore;
@@ -91,7 +89,6 @@ export class ApplicationPersistence {
       tasks: SqliteTaskStore;
       agentRuntime: SqliteAgentRuntimeStore;
       taskRuntime: TaskAgentRuntimeAccess;
-      discourse: SqliteDiscourseStore;
       settings: AppSettingsStore;
       designDrafts: SqliteDesignDraftStore;
       connections: SqliteConnectionStore;
@@ -103,7 +100,6 @@ export class ApplicationPersistence {
     this.tasks = resources.tasks;
     this.agentRuntime = resources.agentRuntime;
     this.taskRuntime = resources.taskRuntime;
-    this.discourse = resources.discourse;
     this.settings = resources.settings;
     this.designDrafts = resources.designDrafts;
     this.connections = resources.connections;
@@ -148,7 +144,6 @@ export class ApplicationPersistence {
         tasks.createAgentRuntimeEventSink()
       );
       tasks.bindAgentRuntime(taskRuntime);
-      const discourse = new SqliteDiscourseStore(database, managedFiles);
       const settings = new AppSettingsStore(database);
       const designDrafts = new SqliteDesignDraftStore(database);
       const connections = new SqliteConnectionStore(database);
@@ -171,7 +166,6 @@ export class ApplicationPersistence {
         tasks,
         agentRuntime,
         taskRuntime,
-        discourse,
         settings,
         designDrafts,
         connections,
@@ -180,13 +174,11 @@ export class ApplicationPersistence {
       try {
         await Promise.all([
           agentRuntime.init(),
-          discourse.init(),
           designDrafts.init(),
           settings.get()
         ]);
       } catch (error) {
         await Promise.allSettled([
-          discourse.close(),
           agentRuntime.close(),
           tasks.close()
         ]);
@@ -228,7 +220,6 @@ export class ApplicationPersistence {
       resourceErrors.push(error);
     }
     const results = await Promise.allSettled([
-      this.discourse.close(),
       this.agentRuntime.close(),
       this.tasks.close()
     ]);
@@ -362,6 +353,11 @@ export class ApplicationPersistenceRecovery {
 
   quarantineLiveStorage(reason: string): Promise<QuarantineResult> {
     return this.withOwnership((service) => service.quarantineLiveStorage(reason));
+  }
+
+  /** Moves the storage of an older version aside, whole and unchanged, so this version starts without it. */
+  setAsideOlderStorage(): Promise<QuarantineResult> {
+    return this.withOwnership((service) => service.quarantineLiveStorage('An older version saved it.', 'older'));
   }
 
   private async withOwnership<T>(

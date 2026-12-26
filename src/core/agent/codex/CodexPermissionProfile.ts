@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import fs from 'node:fs/promises';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
-import { DISCOURSE_LIMITS } from '../../../shared/discourse';
+import { AGENT_RUNTIME_LIMITS } from '../../../shared/agentRuntime';
 import type { JsonValue } from './protocol/generated/serde_json/JsonValue';
 
 const PROFILE_PREFIX = 'task_monki_';
@@ -114,7 +114,7 @@ export async function codexReadOnlyScopeProfile(input: {
       )
     ))
   ]);
-  if (roots.length > DISCOURSE_LIMITS.maxFilesystemRootsPerWave) {
+  if (roots.length > AGENT_RUNTIME_LIMITS.maxExecutionRoots) {
     throw new Error('Codex read-only scope exceeds the filesystem-root safety limit.');
   }
   assertNonOverlappingRoots(roots);

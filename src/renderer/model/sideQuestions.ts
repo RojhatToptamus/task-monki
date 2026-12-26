@@ -1,15 +1,7 @@
-import type { AskSubject, PullRequestDiscussion, TaskInstruction } from '../../shared/contracts';
-import type { SessionTurn } from './agentSession';
-import { formatCommentLocation, pluralize } from './formatting';
+import type { PullRequestDiscussion } from '../../shared/contracts';
+import type { AskSubject } from '../../shared/chat';
+import { formatCommentLocation } from './formatting';
 import { discussionAuthor, discussionSummary } from './pullRequestFeedback';
-
-/** The questions asked in one side thread, in the order they were asked. */
-export function sideThreadQuestions(instructions: readonly TaskInstruction[], threadId: string | undefined): TaskInstruction[] {
-  if (!threadId) return [];
-  return instructions
-    .filter((instruction) => instruction.role === 'SIDE' && instruction.threadId === threadId)
-    .sort((a, b) => a.order - b.order);
-}
 
 /** What the task's subjects are called: its findings' titles, the walkthrough's intents, its discussions. */
 export interface AskSubjectNames {
@@ -40,45 +32,17 @@ export function askSubjectLabel(subject: AskSubject, names: AskSubjectNames): st
   }
 }
 
-/** The field's placeholder, which also names it: what the next question is about. */
-export function askPlaceholder(subject: AskSubject | undefined): string {
-  switch (subject?.kind) {
-    case 'FINDING': return 'Ask about this finding';
-    case 'LINES': return subject.endLine && subject.endLine > subject.line ? 'Ask about these lines' : 'Ask about this line';
-    case 'FILE': return 'Ask about this file';
-    case 'STAGE': return 'Ask about this intent';
-    case 'THREAD': return 'Ask about this discussion';
-    default: return 'Ask about the work';
-  }
-}
+const QUOTE_LIMIT = 4_000;
 
-/**
- * What "Use in follow-up" puts in the main composer: the answer, introduced by
- * the question it answers, so the implementation agent reads it in context.
- * A turn without an answer offers nothing.
- */
-export function sideQuestionFollowUp(turn: Pick<SessionTurn, 'opener' | 'answer'>): string | undefined {
-  const answer = turn.answer?.trim();
-  if (!answer) return undefined;
-  const question = turn.opener?.kind === 'prompt' ? turn.opener.text.replace(/\s+/gu, ' ').trim() : '';
-  return question ? `From a side question, “${question}”:\n\n${answer}` : answer;
+/** An answer as a quotation in the main message, for the person to add their own words to. */
+export function quotedAnswer(answer: string): string {
+  const text = answer.trim();
+  const kept = text.length > QUOTE_LIMIT ? `${text.slice(0, QUOTE_LIMIT).trimEnd()}…` : text;
+  return `${kept.split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n')}\n\n`;
 }
 
 /** Appends follow-up text to a draft, a blank line apart. */
 export function appendToDraft(draft: string, text: string): string {
   const current = draft.trimEnd();
   return current ? `${current}\n\n${text}` : text;
-}
-
-/**
- * When an answer read a snapshot rather than the live worktree: how fresh it is,
- * and how many untracked files were too large to include.
- */
-export function sideQuestionSnapshotNote(question: Pick<TaskInstruction, 'snapshotTakenAt' | 'snapshotOmittedFileCount'> | undefined): string | undefined {
-  if (!question?.snapshotTakenAt) return undefined;
-  const taken = new Date(question.snapshotTakenAt);
-  if (Number.isNaN(taken.getTime())) return undefined;
-  const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(taken);
-  const omitted = question.snapshotOmittedFileCount ?? 0;
-  return `As of ${time}${omitted > 0 ? `, without ${pluralize(omitted, 'large untracked file')}` : ''}`;
 }

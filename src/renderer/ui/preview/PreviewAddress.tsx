@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { PreviewAddress } from '../../model/applicationPreviewRuns';
 import { CopyIconButton } from '../CopyIconButton';
 import { Tooltip } from '../Tooltip';
@@ -40,7 +40,7 @@ export function PreviewAddressActions({ name, address, label, onOpen }: {
             aria-label={`Open ${name}`}
             onClick={() => onOpen(address)}
           >
-            <ExternalLink size={13} aria-hidden="true" />
+            <Icon name="outside" size={13} />
           </button>
         </Tooltip>
       ) : null}

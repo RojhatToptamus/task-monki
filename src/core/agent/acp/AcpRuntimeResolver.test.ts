@@ -7,9 +7,9 @@ import {
   ANTIGRAVITY_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE,
   GROK_ACP_PROFILE,
+  OPENCODE_ACP_PROFILE,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
-import { AgentNotDownloadedError } from '../agentVersion';
 import { TEST_ACP_PROFILE } from '../../../testSupport/acpRuntimeProfile';
 import {
   AcpRuntimeResolutionError,
@@ -94,6 +94,12 @@ describe('ACP runtime resolution', () => {
         help: 'Usage: agy acp [flags]\n\nStart the Agent Client Protocol (ACP) stdio server\n\nFlags:\n  --cli_dir_name    Subdirectory under app_data_dir for CLI settings and logs'
       },
       {
+        label: 'OpenCode',
+        profile: OPENCODE_ACP_PROFILE,
+        version: 'opencode v2.6.7',
+        help: 'DESCRIPTION\n  Start an Agent Client Protocol server\n\nUSAGE\n  opencode acp [flags]\n\nFLAGS\n  --login    Run auth login instead of starting the server'
+      },
+      {
         label: 'Claude Agent ACP',
         profile: CLAUDE_AGENT_ACP_PROFILE,
         version: '0.59.0',
@@ -146,7 +152,10 @@ describe('ACP runtime resolution', () => {
 
     await expect(resolveAcpRuntime(on([old]), options)).resolves.toMatchObject({ executable: downloaded });
     await expect(resolveAcpRuntime(on([old, own]), options)).resolves.toMatchObject({ executable: own });
-    await expect(resolveAcpRuntime(on([old]), { cwd: directory, downloadedExecutable: () => undefined })).rejects.toBeInstanceOf(AgentNotDownloadedError);
+    await expect(resolveAcpRuntime(on([own]), { ...options, refusedExecutable: own })).resolves.toMatchObject({ executable: downloaded });
+    await expect(resolveAcpRuntime(on([old]), { cwd: directory, downloadedExecutable: () => undefined })).rejects.toThrow(
+      'Your Grok 1.0.46 does not work with Task Monki. Download Grok in Settings › Agents.'
+    );
     await expect(resolveAcpRuntime(on([own]), { ...options, executable: old })).rejects.toMatchObject({
       code: 'RUNTIME_TOO_OLD',
       message: 'This Grok is older than Task Monki supports. Choose another executable in Settings › Agents.'

@@ -87,19 +87,6 @@ export interface GetPreviewRecipeGenerationRequest {
   taskId: string;
 }
 
-/** One message to the task's Preview agent; `id` makes a retry idempotent. */
-export interface SendPreviewAgentMessageRequest {
-  taskId: string;
-  id: string;
-  text: string;
-  /** Runtime, model and reasoning effort for this and later turns; defaults come from Settings. */
-  settings?: AgentExecutionSettings;
-}
-
-export interface StopPreviewAgentRequest {
-  taskId: string;
-}
-
 export interface ValidatePreviewRecipeDraftRequest {
   taskId: string;
   draftId: string;

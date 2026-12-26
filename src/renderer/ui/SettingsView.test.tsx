@@ -1,5 +1,4 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   type AgentModel,
@@ -11,8 +10,6 @@ import {
   codexCapabilities
 } from '../../core/agent/codex/codexCapabilities';
 import { selectSettingsModels } from './SettingsView';
-import { AgentModelSelector } from './AgentModelSelector';
-import { runtimeExecutionUnavailableReason } from '../model/runtimeReadiness';
 
 const codexModel: AgentModel = {
   id: 'codex:test-model',
@@ -57,139 +54,6 @@ const runtimes: AgentRuntimeState[] = [
 ];
 
 describe('SettingsView', () => {
-  it('offers effort only when the selected model reports effort choices', () => {
-    const withoutEffort = renderToStaticMarkup(
-      <AgentModelSelector showRuntimeLabel={false}
-        label="Implementation"
-        runtimeId="codex"
-        modelId="codex:no-effort"
-        models={[
-          {
-            ...codexModel,
-            id: 'codex:no-effort',
-            model: 'no-effort',
-            supportedReasoningEfforts: [],
-            defaultReasoningEffort: undefined
-          }
-        ]}
-        runtimes={runtimes.slice(0, 1)}
-        onSelectionChange={() => undefined}
-        onReasoningEffortChange={() => undefined}
-      />
-    );
-    const withEffort = renderToStaticMarkup(
-      <AgentModelSelector showRuntimeLabel={false}
-        label="Implementation"
-        runtimeId="codex"
-        modelId={codexModel.id}
-        reasoningEffort="low"
-        models={[codexModel]}
-        runtimes={runtimes.slice(0, 1)}
-        onSelectionChange={() => undefined}
-        onReasoningEffortChange={() => undefined}
-      />
-    );
-
-    expect(withoutEffort).not.toContain('>Reasoning<');
-    expect(withEffort).toContain('>Reasoning<');
-    expect(withEffort).toContain('aria-label="High reasoning"');
-    expect(withEffort).toContain('aria-label="X-high reasoning"');
-
-    const providerDefault = renderToStaticMarkup(
-      <AgentModelSelector showRuntimeLabel={false}
-        label="Implementation"
-        runtimeId="codex"
-        modelId="codex:no-effort-default"
-        reasoningEffort=""
-        models={[
-          {
-            ...codexModel,
-            id: 'codex:no-effort-default',
-            model: 'no-effort-default',
-            defaultReasoningEffort: undefined
-          }
-        ]}
-        runtimes={runtimes}
-        onSelectionChange={() => undefined}
-        onReasoningEffortChange={() => undefined}
-      />
-    );
-    expect(providerDefault).toContain('aria-label="Default reasoning"');
-  });
-
-  it('offers explicit model loading without starting discovery during render', () => {
-    const discoverModels = vi.fn(async () => undefined);
-    const html = renderToStaticMarkup(
-      <AgentModelSelector showRuntimeLabel={false}
-        label="Implementation"
-        runtimeId="grok-acp"
-        modelId="grok-acp:xai/default"
-        models={[
-          {
-            ...codexModel,
-            id: 'grok-acp:xai/default',
-            runtimeId: 'grok-acp',
-            modelProvider: 'xai',
-            model: 'default',
-            displayName: 'Auto',
-            supportedReasoningEfforts: [],
-            defaultReasoningEffort: undefined
-          }
-        ]}
-        runtimes={[
-          {
-            preflight: {
-              runtime: {
-                id: 'grok-acp',
-                displayName: 'Grok',
-                kind: 'ACP_AGENT',
-                transport: 'STDIO',
-                lifecycleScope: 'APPLICATION',
-                ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
-              },
-              readiness: createRuntimeReadiness('DISCOVERED', 'Grok is available.'),
-              capabilities: {
-                ...codexCapabilities(),
-                runtimeId: 'grok-acp',
-                modelCatalog: {
-                  maturity: 'experimental',
-                  activation: 'EXPLICIT'
-                }
-              }
-            },
-            models: [],
-            refreshedAt: '2026-07-18T00:00:00.000Z'
-          }
-        ]}
-        onDiscoverModels={discoverModels}
-        onSelectionChange={() => undefined}
-      />
-    );
-
-    expect(html).toContain('>Load models<');
-    expect(discoverModels).not.toHaveBeenCalled();
-  });
-
-  it('does not offer a model for an unavailable purpose runtime', () => {
-    const html = renderToStaticMarkup(
-      <AgentModelSelector showRuntimeLabel={false}
-        label="Preview agent"
-        runtimeId="codex"
-        modelId={codexModel.id}
-        models={[codexModel]}
-        runtimes={[]}
-        onSelectionChange={() => undefined}
-        onReasoningEffortChange={() => undefined}
-      />
-    );
-
-    expect(html).toContain('No agent available');
-    expect(html).toContain('No agent can do this.');
-    expect(html).not.toContain('Test model');
-    expect(html).not.toContain('>Reasoning<');
-    expect(html.match(/disabled=""/gu)).toHaveLength(1);
-  });
-
   it('selects read-only workflow models from any capable enabled runtime', () => {
     const providerModel: AgentModel = {
       ...codexModel,
@@ -284,27 +148,6 @@ describe('SettingsView', () => {
       reviewModel: codexModel.model
     });
     expect(chosen.selectedReviewModel?.id).toBe(codexModel.id);
-  });
-
-  it('starts side questions on the implementation default until a model is chosen for them', () => {
-    const following = selectSettingsModels([codexModel], runtimes, {
-      ...DEFAULT_TASK_MANAGER_APP_SETTINGS,
-      defaultRuntimeId: 'codex',
-      defaultModel: codexModel.model,
-      defaultReasoningEffort: 'low'
-    });
-    expect(following.sideQuestionRuntimeId).toBe('codex');
-    expect(following.selectedSideQuestionModel?.id).toBe(codexModel.id);
-
-    const chosen = selectSettingsModels([codexModel], runtimes, {
-      ...DEFAULT_TASK_MANAGER_APP_SETTINGS,
-      defaultRuntimeId: 'codex',
-      defaultReasoningEffort: 'low',
-      sideQuestionRuntimeId: 'codex',
-      sideQuestionModel: codexModel.model,
-      sideQuestionReasoningEffort: codexModel.supportedReasoningEfforts.at(-1)
-    });
-    expect(chosen.selectedSideQuestionEffort).toBe(codexModel.supportedReasoningEfforts.at(-1));
   });
 
   it('does not replace a missing provider-only Preview selection', () => {
@@ -423,74 +266,6 @@ describe('SettingsView', () => {
 
     expect(selected.previewRecipeGenerationRuntimeId).toBe('codex');
     expect(selected.selectedPreviewRecipeGenerationModel?.id).toBe(codexModel.id);
-  });
-
-  it('keeps every ready provider selectable for read-only workflows', () => {
-    const providerModel: AgentModel = {
-      ...codexModel,
-      id: 'provider-runtime:provider/model',
-      runtimeId: 'provider-runtime',
-      modelProvider: 'provider',
-      model: 'model',
-      displayName: 'Provider model'
-    };
-    const providerRuntime: AgentRuntimeState = {
-      preflight: {
-        runtime: {
-          id: 'provider-runtime',
-          displayName: 'Provider runtime',
-          kind: 'HTTP_AGENT',
-          transport: 'HTTP_SSE',
-          lifecycleScope: 'APPLICATION',
-          ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
-        },
-        readiness: createRuntimeReadiness('READY', 'Ready'),
-        capabilities: {
-          ...codexCapabilities(),
-          runtimeId: 'provider-runtime',
-          executionPolicy: {
-            defaultPresetId: 'write',
-            detail: 'Write access only.',
-            presets: [
-              {
-                id: 'write',
-                label: 'Write',
-                sandbox: 'WORKSPACE_WRITE',
-                repositoryMutation: 'ALLOW',
-                approvalPolicy: 'never',
-                approvalsReviewer: 'user',
-                networkAccess: 'DISABLED'
-              }
-            ]
-          },
-          readOnlyTurns: {
-            maturity: 'unsupported',
-            detail: 'This profile cannot deny shell changes.'
-          }
-        }
-      },
-      models: [providerModel],
-      refreshedAt: '2026-07-18T00:00:00.000Z'
-    };
-
-    const html = renderToStaticMarkup(
-      <AgentModelSelector showRuntimeLabel={false}
-        label="Preview agent"
-        runtimeId="codex"
-        modelId={codexModel.id}
-        models={[codexModel, providerModel]}
-        runtimes={[runtimes[0]!, providerRuntime]}
-        runtimeUnavailableReason={(runtime) =>
-          runtimeExecutionUnavailableReason(runtime, 'PREVIEW_AGENT')
-        }
-        onSelectionChange={() => undefined}
-      />
-    );
-
-    expect(html).not.toContain('This profile cannot deny shell changes.');
-    expect(html).toMatch(
-      /<button[^>]*aria-disabled="false"[^>]*aria-label="Provider model via Provider runtime/u
-    );
   });
 
 });

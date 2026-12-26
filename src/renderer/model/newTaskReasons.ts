@@ -15,8 +15,8 @@ export interface LocalCreationState {
  * Why This computer's Create task waits, in the few words said beside it, or nothing when it can go:
  * New work's text first, then what the form is still settling.
  */
-export function localBlock(text: { title: string; prompt: string } | undefined, state: LocalCreationState): string | undefined {
-  const textReason = text ? taskTextBlock(text.title, text.prompt) : undefined;
+export function localBlock(text: { prompt: string } | undefined, state: LocalCreationState): string | undefined {
+  const textReason = text ? taskTextBlock(text.prompt) : undefined;
   if (textReason) return textReason;
   if (!state.repositoryChosen) return 'Choose a repository';
   if (state.refining) return 'Refining…';
@@ -32,12 +32,11 @@ export function localBlock(text: { title: string; prompt: string } | undefined, 
 
 /**
  * Why a new task's text cannot go yet, in the few words said beside Create task. This computer's New
- * work and Runner say it the same way, for the one draft they share.
+ * work and Runner say it the same way, for the one draft they share. A title is the person's choice:
+ * without one the task is named by its first words.
  */
-export function taskTextBlock(title: string, prompt: string): string | undefined {
-  if (!title.trim()) return 'Needs a title';
-  if (!prompt.trim()) return 'Needs a description';
-  return undefined;
+export function taskTextBlock(prompt: string): string | undefined {
+  return prompt.trim() ? undefined : 'Needs a description';
 }
 
 /**

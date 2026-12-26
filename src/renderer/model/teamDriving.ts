@@ -1,5 +1,6 @@
 import type { TaskAttention, TaskModelChoice } from '../../shared/collab/domain';
 import type { AgentExecutionSettings, RunRecord, Task } from '../../shared/contracts';
+import type { OperationName } from '../../shared/host/operations';
 import { gitHostRefusalWords, isGitHostRefusal, teamGitHost, type GitHostCondition } from '../../shared/gitHost';
 import { isActiveRunStatus } from './agentSession';
 import { runnerAwayWords } from './team';
@@ -104,11 +105,30 @@ const REJECTIONS: Readonly<Record<string, string>> = {
  * configuration the runner refuses, such as one that names a secret. A person's own
  * files, drafts and questions say what of theirs it was.
  */
-const REFUSED_OPERATION: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  startRun: {
+const REFUSED_OPERATION: { readonly [Name in OperationName]?: Readonly<Record<string, string>> } = {
+  sendChatMessage: {
     MODEL_NOT_ALLOWED: 'That agent or model is not available to you here. Choose another.',
-    CONFLICT: 'The runner did not start the agent: prepare the worktree first, or the agent is already working.'
+    NOT_AUTHORIZED: 'Only the driver writes in this chat. Ask in a side chat.',
+    CONFLICT: 'The runner did not take the message. Send it again.'
   },
+  updateChat: {
+    MODEL_NOT_ALLOWED: 'That agent or model is not available to you here. Choose another.',
+    NOT_FOUND: 'This chat is no longer there.',
+    CONFLICT: 'The runner did not keep the change.'
+  },
+  editChatMessage: { NOT_FOUND: 'The agent has this message already.', NOT_AUTHORIZED: 'Only its author changes that message.', CONFLICT: 'The message changed, or the agent has it already.' },
+  resendChatMessage: { NOT_FOUND: 'This message is gone.', CONFLICT: 'The agent has this message already.' },
+  goBackInChat: { CONFLICT: 'The chat did not go back: it moved on, or its agent did not stop.' },
+  returnToChatVersion: { CONFLICT: 'The chat did not return: it moved on, or this version is gone.' },
+  // A stop moves the turn to Stopping before the provider answers, so a refusal never reads as nothing done.
+  stopChat: { CONFLICT: 'The agent did not stop.' },
+  sendSideChatMessage: {
+    NOT_AUTHORIZED: 'That side chat is another person\'s.',
+    LIMIT_REACHED: 'You reached a limit on questions on this runner.',
+    CONFLICT: 'The runner could not take the question. Try again shortly.'
+  },
+  stopSideChat: { NOT_FOUND: 'That side chat is no longer there.', CONFLICT: 'The answer did not stop.' },
+  removeChat: { NOT_FOUND: 'That side chat is no longer there.', CONFLICT: 'The side chat was not deleted.' },
   createTask: { NOT_FOUND: 'GitHub has no open issue by that number here.', CONFLICT: 'A task already works on that issue, or the runner could not read it.' },
   openPullRequest: {
     NOT_FOUND: 'GitHub has no open pull request by that number here.',
@@ -141,8 +161,6 @@ const REFUSED_OPERATION: Readonly<Record<string, Readonly<Record<string, string>
   cancelApplicationPreview: { CONFLICT: 'The runner did not cancel the run.' },
   rerunApplicationPreviewJob: { CONFLICT: 'The runner did not run the step again.' },
   deleteApplicationPreviewData: { CONFLICT: 'The runner did not delete the data: it changed there first.' },
-  sendPreviewAgentMessage: { CONFLICT: 'The Preview agent did not take the message.' },
-  stopPreviewAgent: { CONFLICT: 'The Preview agent did not stop.' },
   acceptPreviewRecipeDraft: { CONFLICT: 'The runner did not save the proposal: it is no longer current.' },
   discardPreviewRecipeDraft: { CONFLICT: 'The runner did not discard the proposal.' },
   stageTaskAttachmentBatch: {
@@ -152,29 +170,13 @@ const REFUSED_OPERATION: Readonly<Record<string, Readonly<Record<string, string>
     LIMIT_REACHED: 'Send or remove files you attached on other tasks first.'
   },
   discardTaskAttachmentDraft: { NOT_FOUND: 'Those files are already gone.', CONFLICT: 'The files were not removed.' },
-  saveTaskAgentDraft: { NOT_FOUND: 'Those files are already gone.', CONFLICT: 'The draft was not saved.' },
   saveTaskReviewDraft: { CONFLICT: 'The review draft was not saved.' },
-  saveTaskPrompt: { CONFLICT: 'The first turn already started.' },
-  askSideQuestion: {
-    BUSY: 'An answer is already running. Ask when it ends.',
-    LIMIT_REACHED: 'You reached a limit on questions on this runner.',
-    NOT_AUTHORIZED: 'That thread is not yours.',
-    CONFLICT: 'The runner could not answer now. Try again shortly.'
-  },
-  stopSideQuestion: { NOT_FOUND: 'That question is no longer there.', CONFLICT: 'The answer did not stop.' },
-  endSideThread: { NOT_FOUND: 'That thread is no longer there.', CONFLICT: 'The thread did not end.' },
-  // A stop moves the turn to Stopping before the provider answers, so a refusal never reads as nothing done.
   cancelRun: {
     NOT_FOUND: 'That turn is not yours to stop.',
     BUSY: 'The agent is still starting. Stop it again in a moment.',
     CONFLICT: 'The agent did not stop.'
   },
-  // Another person's turn and message are theirs: stop the one, remove the other.
-  steerRun: { NOT_AUTHORIZED: 'Another person started this turn.' },
-  sendTaskInstruction: { NOT_AUTHORIZED: 'Only its sender sends that message.' },
-  editTaskInstruction: { NOT_FOUND: 'That message is no longer queued.', NOT_AUTHORIZED: 'Only its author changes that message.' },
   setConversationSharing: { CONFLICT: 'Your setting did not change.' },
-  retryRun: { CONFLICT: 'The runner could not try that turn again.' },
   prepareWorktree: { CONFLICT: 'The runner could not prepare the worktree.' },
   runWorktreeSetup: { CONFLICT: 'Setup did not change.' },
   updateWorktreeComparison: { CONFLICT: 'The comparison did not change.' },
@@ -206,6 +208,6 @@ export function refusalStep(code: string): 'RECONNECT_GITHUB' | undefined {
 
 /** What a refusal means for this operation alone, where it says something its code does not. */
 export function operationRefusal(reason: string, op: string): string | undefined {
-  const own = Object.hasOwn(REFUSED_OPERATION, op) ? REFUSED_OPERATION[op]! : undefined;
+  const own = Object.hasOwn(REFUSED_OPERATION, op) ? REFUSED_OPERATION[op as OperationName]! : undefined;
   return own && Object.hasOwn(own, reason) ? own[reason] : undefined;
 }

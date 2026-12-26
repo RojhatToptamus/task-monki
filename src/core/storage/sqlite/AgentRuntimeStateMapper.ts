@@ -10,6 +10,7 @@ import type {
   SqlValue
 } from './AppDatabase';
 import type { ManagedFileStore } from './ManagedFileStore';
+import { sameRecord } from './sameRecord';
 
 type RuntimeCollectionKey = Exclude<
   keyof AgentRuntimeStoreState,
@@ -62,9 +63,7 @@ function ownerValues(owner: AgentOwnerScope | undefined): RowValues {
       owner_kind: null,
       task_id: null,
       generation_id: null,
-      request_id: null,
-      conversation_id: null,
-      stable_participant_id: null
+      request_id: null
     };
   }
   return {
@@ -75,9 +74,7 @@ function ownerValues(owner: AgentOwnerScope | undefined): RowValues {
         : null,
     generation_id:
       owner.kind === 'PREVIEW_RECIPE_GENERATION' ? owner.generationId : null,
-    request_id: owner.kind === 'PROMPT_REFINEMENT' ? owner.requestId : null,
-    conversation_id: owner.kind === 'DISCOURSE' ? owner.conversationId : null,
-    stable_participant_id: owner.kind === 'DISCOURSE' ? owner.stableParticipantId : null
+    request_id: owner.kind === 'PROMPT_REFINEMENT' ? owner.requestId : null
   };
 }
 
@@ -131,9 +128,6 @@ const COLLECTIONS: readonly RuntimeCollectionCodec[] = [
         ...ownerValues(record.owner as AgentOwnerScope),
         iteration_id: nullable(scope.iterationId),
         worktree_id: nullable(scope.worktreeId),
-        wave_id: nullable(scope.waveId),
-        job_id: nullable(scope.jobId),
-        attempt_id: nullable(scope.attemptId),
         session_id: field(record, 'sessionId'),
         server_instance_id: field(record, 'serverInstanceId'),
         provider_turn_id: field(record, 'providerTurnId'),
@@ -477,7 +471,7 @@ export class AgentRuntimeStateMapper {
     const publishedStorageKeys: string[] = [];
     for (const artifact of next) {
       const prior = previousById.get(artifact.id);
-      if (prior && json(prior) === json(artifact)) continue;
+      if (prior && sameRecord(prior, artifact)) continue;
       if (!prior || prior.storageKey !== artifact.storageKey) {
         publishedStorageKeys.push(artifact.storageKey);
       }
@@ -611,7 +605,7 @@ function upsertChanged(
   const previousById = new Map(previous.map((record) => [record.id, record]));
   for (const record of next) {
     const prior = previousById.get(record.id);
-    if (prior && json(prior) === json(record)) continue;
+    if (prior && sameRecord(prior, record)) continue;
     const values = indexedValues(codec, record, state);
     upsertRow(transaction, codec.table, values);
   }
@@ -670,10 +664,7 @@ function runtimeArtifactManagedFileId(artifactId: string): string {
 function ownerKey(owner: AgentOwnerScope): string {
   if (owner.kind === 'TASK') return `task:${owner.taskId}`;
   if (owner.kind === 'PROMPT_REFINEMENT') return `prompt-refinement:${owner.requestId}`;
-  if (owner.kind === 'PREVIEW_RECIPE_GENERATION') {
-    return `preview-recipe-generation:${owner.taskId}:${owner.generationId}`;
-  }
-  return `discourse:${owner.conversationId}:${owner.stableParticipantId}`;
+  return `preview-recipe-generation:${owner.taskId}:${owner.generationId}`;
 }
 
 function assertStoredValues(

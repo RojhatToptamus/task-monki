@@ -139,11 +139,11 @@ describe('Model settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Preview agent: Preview model via Codex'
+        name: /^Preview agent: Preview model in Codex/u
       })
     );
     fireEvent.click(
-      screen.getByRole('option', { name: 'Preview model via Codex' })
+      screen.getByRole('option', { name: 'Preview model in Codex' })
     );
 
     expect(onSetAppSettings).toHaveBeenCalledWith({
@@ -170,7 +170,7 @@ describe('Model settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
 
     const trigger = screen.getByRole('button', {
-      name: 'Preview agent: removed-model via Codex'
+      name: 'Preview agent: removed-model'
     });
     // The picker keeps its neutral rim; the model it no longer offers is said under it.
     expect(trigger.getAttribute('aria-invalid')).toBeNull();
@@ -204,7 +204,7 @@ describe('Model settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
 
-    expect(screen.getByRole('button', { name: 'Preview agent: saved-model via Codex' }).getAttribute('aria-invalid')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Preview agent: saved-model' }).getAttribute('aria-invalid')).toBeNull();
     // Every role runs on Codex: one notice, in Task Monki's words, the runtime's own in no line of the page.
     const notice = screen.getByRole('button', { name: 'Go to Agents' }).closest('.tm-error') as HTMLElement;
     expect(notice.textContent).toBe(`${runtimeFact({ ...readyCodexRuntime, preflight: { ...readyCodexRuntime.preflight,
@@ -228,7 +228,7 @@ describe('Model settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
 
     const trigger = screen.getByRole('button', {
-      name: 'Preview agent: removed-model via removed-agent'
+      name: 'Preview agent: removed-model'
     });
     expect(trigger.getAttribute('aria-invalid')).toBeNull();
     expect(screen.getByText('No longer available')).toBeTruthy();
@@ -299,16 +299,12 @@ describe('Appearance settings', () => {
 
     const trigger = screen.getByRole('button', { name: /Graphite/u });
     fireEvent.click(trigger);
-    const graphite = screen.getByRole('option', { name: 'Graphite' });
-    await waitFor(() => expect(document.activeElement).toBe(graphite));
-
-    fireEvent.keyDown(graphite, { key: 'ArrowDown' });
-    const umber = screen.getByRole('option', { name: 'Umber' });
-    await waitFor(() => expect(document.activeElement).toBe(umber));
+    const themes = await screen.findByRole('listbox', { name: 'Theme' });
+    fireEvent.keyDown(themes, { key: 'ArrowDown' });
     expect(onPreviewThemePreset).toHaveBeenLastCalledWith('umber');
     expect(screen.getByRole('region', { name: 'Preview of Umber, dark' })).toBeTruthy();
 
-    fireEvent.keyDown(umber, { key: 'Escape' });
+    fireEvent.keyDown(themes, { key: 'Escape' });
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(onPreviewThemePreset).toHaveBeenLastCalledWith(null);
     expect(screen.getByRole('region', { name: 'Preview of Graphite, dark' })).toBeTruthy();
@@ -321,12 +317,9 @@ describe('Appearance settings', () => {
 
     const trigger = screen.getByRole('button', { name: /Graphite/u });
     fireEvent.click(trigger);
-    const graphite = screen.getByRole('option', { name: 'Graphite' });
-    await waitFor(() => expect(document.activeElement).toBe(graphite));
-    fireEvent.keyDown(graphite, { key: 'ArrowDown' });
-    const umber = screen.getByRole('option', { name: 'Umber' });
-    await waitFor(() => expect(document.activeElement).toBe(umber));
-    fireEvent.keyDown(umber, { key: 'Enter' });
+    const themes = await screen.findByRole('listbox', { name: 'Theme' });
+    fireEvent.keyDown(themes, { key: 'ArrowDown' });
+    fireEvent.keyDown(themes, { key: 'Enter' });
 
     await waitFor(() => {
       expect(onSetAppearance).toHaveBeenCalledWith({ themePreset: 'umber' });
@@ -354,9 +347,9 @@ describe('Model defaults on active sources', () => {
       appSettings: DEFAULT_TASK_MANAGER_APP_SETTINGS
     });
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Prompt refinement: Preview model via Codex' }));
-    expect(document.querySelector('.tm-agent-console__menu:not([hidden]) .tm-agent-console__group-title')?.textContent).toBe('Codex');
-    fireEvent.click(screen.getByRole('option', { name: 'Preview model via Codex' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Prompt refinement: Preview model in Codex/u }));
+    expect(screen.getByRole('group', { name: 'Codex' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('option', { name: 'Preview model in Codex' }));
     const change = vi.mocked(onSetAppSettings).mock.lastCall?.[0] as Record<string, unknown>;
     expect(change).toMatchObject({ promptRefinementRuntimeId: 'codex' });
     expect(Object.keys(change).some((key) => /ConnectionId$/u.test(key))).toBe(false);
@@ -377,8 +370,8 @@ describe('Settings › Agents and Models', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
     const off = await screen.findAllByText('OpenCode is off');
     // Each role that follows Implementation's agent holds too.
-    expect(off.map((line) => line.closest('.tm-settings__row')?.querySelector('.tm-settings__k')?.textContent)).toEqual(['Implementation', 'Prompt refinement', 'Preview agent', 'Ask']);
-    expect(off[0]!.className).toBe('tm-agent-console__selection-error');
+    expect(off.map((line) => line.closest('.tm-settings__row')?.querySelector('.tm-settings__k')?.textContent)).toEqual(['Implementation', 'Prompt refinement', 'Preview agent']);
+    expect(off[0]!.className).toBe('tm-model-row__note');
     expect(screen.queryByText(/Defaults for implementation/u)).toBeNull();
   });
 });

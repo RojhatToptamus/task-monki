@@ -71,7 +71,7 @@ export function validateTaskAttachmentRecords(
       ordinals.has(record.ordinal) ||
       !record.displayName ||
       /[\u0000-\u001f\u007f]/u.test(record.displayName) ||
-      (record.kind !== 'image' && record.kind !== 'text') ||
+      !['image', 'text', 'file'].includes(record.kind) ||
       !record.mediaType ||
       !Number.isSafeInteger(record.byteCount) ||
       record.byteCount <= 0 ||

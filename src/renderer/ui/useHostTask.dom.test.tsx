@@ -4,8 +4,9 @@ import type { AgentItemRecord, AppUpdateEvent, RunOutputPayload, TaskDetailSnaps
 import type { TaskDetailPage } from '../../shared/taskDetailPage';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import { makeAgentItemRecord, makeRunRecord } from '../../testSupport/rendererRecords';
+import { chatThread } from '../model/chat/chatThread';
 import { useHost } from './hostContext';
-import { LiveOutputContext, Turn, useSessionTurns } from './SessionTurns';
+import { LiveOutputContext, useLiveOutput } from './liveOutputContext';
 import { useHostTask } from './useHostTask';
 
 const taskId = 'task-1';
@@ -13,11 +14,11 @@ const taskId = 'task-1';
 /** A page of `taskId`'s detail holding `runIds`, with `title` as the task's. */
 function page(title: string, runIds: string[], olderBeforeRunId: string | null): TaskDetailPage {
   const none = Object.fromEntries(['agentSessions', 'agentItems', 'agentPlanRevisions', 'agentUsageSnapshots',
-    'agentSettingsObservations', 'agentSubagentObservations', 'interactionRequests', 'artifacts', 'taskInstructions', 'gitSnapshots',
-    'events', 'attachments', 'textExcerpts'].map((key) => [key, []]));
+    'agentSettingsObservations', 'agentSubagentObservations', 'interactionRequests', 'artifacts', 'chatMessages', 'gitSnapshots',
+    'worktrees', 'events', 'attachments', 'textExcerpts'].map((key) => [key, []]));
   return {
     kind: 'FULL',
-    detail: { ...none, task: { id: taskId, title }, runs: runIds.map((id) => ({ id, startedAt: id })) } as unknown as TaskDetailSnapshot,
+    detail: { ...none, chats: [{ id: taskId, taskId, kind: 'MAIN' }], chatDrafts: {}, task: { id: taskId, title }, runs: runIds.map((id) => ({ id, startedAt: id })) } as unknown as TaskDetailSnapshot,
     paging: { totalRuns: 3, includedRuns: runIds.length, olderBeforeRunId, omittedAgentItems: 0, omittedTaskEvents: 0, bytes: 1 }
   };
 }
@@ -89,20 +90,20 @@ it('loads a local task\'s earlier turns, the page before the oldest read, and ke
   expect(screen.getByText('r1 r2 r3')).toBeTruthy();
 });
 
-/** The open task's conversation as its page shows it: its turns, given the words streamed since the last read. */
+/** What the agent said in the open task's chat, given the words streamed since the last read. */
 function Conversation() {
   const read = useHostTask(useHost(), taskId);
   const detail = read.content?.kind === 'FULL' ? read.content.detail : undefined;
-  return <LiveOutputContext.Provider value={read.live}><Turns detail={detail} /></LiveOutputContext.Provider>;
+  return <LiveOutputContext.Provider value={read.live}>{detail ? <Said detail={detail} /> : null}</LiveOutputContext.Provider>;
 }
 
-function Turns({ detail }: { detail: TaskDetailSnapshot | undefined }) {
-  const turns = useSessionTurns({ runs: detail?.runs ?? [], items: detail?.agentItems ?? [], instructions: [], plans: [], interactions: [] });
-  return <>{turns.map((turn) => <Turn key={turn.key} turn={turn} />)}</>;
+function Said({ detail }: { detail: TaskDetailSnapshot }) {
+  const { blocks } = chatThread(detail, detail.chats[0]!, { live: useLiveOutput(), takesNextStep: false });
+  return <ul>{blocks.flatMap((block) => (block.kind === 'turn' ? block.turn.parts : [])).map((part) => (part.kind === 'message' ? <li key={part.key}>{part.text}</li> : null))}</ul>;
 }
 
 it('shows the agent\'s words in the running turn as they stream, and the stored message in their place once it is read', async () => {
-  const run = makeRunRecord({ status: 'RUNNING' });
+  const run = makeRunRecord({ status: 'RUNNING', chatId: taskId });
   const read = (agentItems: AgentItemRecord[]) => {
     const result = page('Round the tax', [], null);
     return { ...result, detail: { ...result.detail, runs: [run], agentItems } };
@@ -118,10 +119,10 @@ it('shows the agent\'s words in the running turn as they stream, and the stored 
   act(() => host.emit(said('Rounding happens ')));
   act(() => host.emit(said('per line.')));
   // As they arrive, on the next frame, in the agent's message, and without reading the task again.
-  await waitFor(() => expect(screen.getByRole('article', { name: 'Agent response' }).textContent).toBe('Rounding happens per line.'));
+  await waitFor(() => expect(screen.getByRole('listitem').textContent).toBe('Rounding happens per line.'));
   expect(getTaskDetail).toHaveBeenCalledTimes(1);
 
   act(() => host.emit(changed('run.terminal')));
   await waitFor(() => expect(getTaskDetail).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.getAllByRole('article', { name: 'Agent response' }).map((message) => message.textContent)).toEqual(['Rounding happens per line.']));
+  await waitFor(() => expect(screen.getAllByRole('listitem').map((message) => message.textContent)).toEqual(['Rounding happens per line.']));
 });

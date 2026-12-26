@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Check, CircleCheck, ExternalLink } from 'lucide-react';
+import { Icon } from './Icon';
 import { remoteProviderName, type RemoteWorkComment } from '../../shared/contracts';
 import { commentParts, discussionAuthor, discussionCommentText, discussionSummary, reviewVerdictWords, type DiscussionView, type ReplyDraft } from '../model/pullRequestFeedback';
 import { discussionStateWord } from '../model/reviewRounds';
@@ -9,7 +9,6 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { MessageMarkdown } from './MessageMarkdown';
 import { AnswerState, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
-import { AgentMark } from './UiIcons';
 import { useClampOverflow } from './useClampOverflow';
 import { ActionButton, ActionError, useAction } from './useAction';
 import type { ReviewHold } from '../model/reviewRounds';
@@ -91,8 +90,8 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
   const verdict = discussion.kind === 'REVIEW' ? reviewVerdictWords(discussion.reviewState) : undefined;
   const openLink = discussion.url ? (
     <Tooltip label={`Open on ${platform}`}>
-      <a className="tm-iconbtn tm-review__mini" href={discussion.url} target="_blank" rel="noreferrer" aria-label={`Open on ${platform}`}>
-        <ExternalLink size={13} aria-hidden="true" />
+      <a className="tm-iconbtn tm-iconbtn--sm" href={discussion.url} target="_blank" rel="noreferrer" aria-label={`Open on ${platform}`}>
+        <Icon name="outside" size={13} />
       </a>
     </Tooltip>
   ) : null;
@@ -139,19 +138,18 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
             {/* An answered thread goes in the request again from under the answer, in the person's words. */}
             {onToggleInclude && !discussion.resolved && (!answered?.onRequestAgain || inRequest) ? (
               <Tooltip label={inRequest ? 'Take out of the request' : 'Add to the request'} shortcut="F">
-                <button type="button" className="ghost-button tm-review-thread__include" aria-pressed={inRequest} onClick={() => {
+                <button type="button" className="ghost-button button--sm tm-review-thread__include" aria-pressed={inRequest} onClick={() => {
                   onToggleInclude(discussion.id);
                   // Out of the request, a thread that starts as one line folds again.
                   if (inRequest && foldedByDefault && !opened) keepKeys();
                 }}>
-                  {inRequest ? <><Check size={13} aria-hidden="true" />In request</> : 'Add to request'}
+                  {inRequest ? <><Icon name="check" size={13} />In request</> : 'Add to request'}
                 </button>
               </Tooltip>
             ) : null}
             {onAsk ? (
               <Tooltip label="Ask about this discussion">
-                <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Ask about this discussion" onClick={onAsk}>
-                  <AgentMark />
+                <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Ask about this discussion" onClick={onAsk}>
                 </button>
               </Tooltip>
             ) : null}
@@ -160,7 +158,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
               <Tooltip label={discussion.resolved ? 'Reopen thread' : 'Resolve thread'}>
                 <button
                   type="button"
-                  className="tm-iconbtn tm-review__mini tm-review-thread__resolve-toggle"
+                  className="tm-iconbtn tm-iconbtn--sm tm-review-thread__resolve-toggle"
                   aria-label="Resolve thread"
                   aria-pressed={discussion.resolved}
                   disabled={!resolution.running && Boolean(held)}
@@ -168,14 +166,14 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
                   aria-describedby={held?.id}
                   onClick={() => resolve(!discussion.resolved)}
                 >
-                  <CircleCheck size={13} aria-hidden="true" />
+                  <Icon name="done" size={13} />
                 </button>
               </Tooltip>
             ) : null}
             {openLink}
             {foldedByDefault && !inRequest ? (
               <Tooltip label="Fold">
-                <button type="button" className="tm-iconbtn tm-review__mini tm-review-thread__fold-toggle" aria-expanded={true} aria-label="Fold"
+                <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-thread__fold-toggle" aria-expanded={true} aria-label="Fold"
                   onClick={() => { setOpened(false); keepKeys(); }}>
                   <DisclosureChevron />
                 </button>

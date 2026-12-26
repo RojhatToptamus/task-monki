@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { OpenTargetRef } from '../../../shared/contracts';
 import { repositoryName } from '../../model/repositories';
 import { ActionMenu } from '../ActionMenu';
@@ -32,7 +32,7 @@ export function SourceFolderActions({ source, target }: { source: string; target
   return (
     <>
       {error ? <span className="tm-application-preview__error" role="alert">{error}</span> : null}
-      <button type="button" className="ghost-button" disabled={opening}
+      <button type="button" className="ghost-button button--sm" disabled={opening}
         aria-label={`Open folder ${name}`} aria-busy={opening} onClick={() => void openFolder()}>
         Open folder
       </button>
@@ -42,7 +42,7 @@ export function SourceFolderActions({ source, target }: { source: string; target
         side="bottom"
         open={menuOpen}
         onOpenChange={setMenuOpen}
-        trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+        trigger={<Icon name="more" />}
         items={items}
       />
     </>

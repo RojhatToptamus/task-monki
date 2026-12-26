@@ -1,6 +1,7 @@
 import { isImplementationRunMode, type AgentRunMode } from './agent';
 import type { PersonActor } from './collab/actor';
-import type { DomainEvent, RunRecord, Task, TaskInstruction } from './contracts';
+import type { ChatMessage } from './chat';
+import type { DomainEvent, RunRecord, Task } from './contracts';
 
 /**
  * A run of the task's own conversation: a turn, a person's own when they sent it through a hub.
@@ -28,9 +29,9 @@ export function startersOf(events: readonly Pick<DomainEvent, 'type' | 'runId' |
  * The person a message is: who sent it, the driver who passed a request on, or else its author. A
  * request passed on with no sender recorded is no one's: whose turn it is, is not known.
  */
-export function messageSender(instruction: Pick<TaskInstruction, 'author' | 'sentBy' | 'requestId'>): PersonActor | undefined {
-  if (instruction.requestId !== undefined && !instruction.sentBy) return undefined;
-  return instruction.sentBy ?? instruction.author;
+export function messageSender(message: Pick<ChatMessage, 'author' | 'sentBy' | 'requestId'>): PersonActor | undefined {
+  if (message.requestId !== undefined && !message.sentBy) return undefined;
+  return message.sentBy ?? message.author;
 }
 
 /**

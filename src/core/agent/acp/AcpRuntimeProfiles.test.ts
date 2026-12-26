@@ -4,10 +4,13 @@ import {
   ANTIGRAVITY_ACP_PROFILE,
   GROK_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE,
+  OPENCODE_ACP_PROFILE,
   acpCapabilities,
   acpDesignSupport,
   acpImageInputSupport,
-  acpModelInputModalities
+  acpModelIdentity,
+  acpModelInputModalities,
+  acpModelValue
 } from './AcpRuntimeProfiles';
 import { TEST_ACP_PROFILE } from '../../../testSupport/acpRuntimeProfile';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
@@ -18,6 +21,7 @@ describe('ACP runtime profiles', () => {
     const ids = ACP_RUNTIME_PROFILES.map((profile) => profile.descriptor.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
+      'opencode',
       'grok-acp',
       'antigravity-acp',
       'claude-agent-acp'
@@ -30,9 +34,33 @@ describe('ACP runtime profiles', () => {
     expect(ANTIGRAVITY_ACP_PROFILE.argv).toEqual(['acp', '--cli_dir_name', 'task-monki']);
     expect(ANTIGRAVITY_ACP_PROFILE.askingModeId).toBe('default');
     expect(capabilities.executionPolicy.presets.map((preset) => preset.id)).toEqual(['ask-for-approval']);
-    expect(capabilities.readOnlyTurns.maturity).toBe('unsupported');
-    expect(capabilities.extensions['task-monki.preview-agent']?.maturity).toBe('unsupported');
+    for (const operation of ['REVIEW', 'PROMPT_REFINEMENT', 'READING_CHAT', 'PREVIEW_AGENT'] as const) {
+      expect(projectAgentExecutionSupport(capabilities, operation).supported).toBe(false);
+    }
     expect(acpDesignSupport({ profile: ANTIGRAVITY_ACP_PROFILE, promptCapabilities: { image: true }, modelId: 'gemini' }).maturity).toBe('unsupported');
+  });
+
+  // OpenCode can answer that it took a message during a turn, and then not read it.
+  it('runs OpenCode in every workflow, and offers no message during its turn', () => {
+    const capabilities = acpCapabilities(OPENCODE_ACP_PROFILE, { prompt: { image: true, embeddedContext: true }, platform: 'linux' });
+    expect(capabilities.executionPolicy.presets.map((preset) => preset.id)).toEqual(['ask-for-approval', 'full-access', 'native-read-only']);
+    for (const operation of ['REVIEW', 'PROMPT_REFINEMENT', 'READING_CHAT', 'PREVIEW_AGENT'] as const) {
+      expect(projectAgentExecutionSupport(capabilities, operation)).toEqual({ supported: true });
+    }
+    expect(acpDesignSupport({ profile: OPENCODE_ACP_PROFILE, promptCapabilities: { image: true }, modelId: 'big' }).maturity).toBe('stable');
+    expect(capabilities.activeTurnSteering.maturity).toBe('unsupported');
+  });
+
+  it('keeps the provider of each OpenCode model apart from the model, both ways', () => {
+    const identities = ['acme/large', 'router/acme/large'].map((value) => acpModelIdentity(OPENCODE_ACP_PROFILE, value));
+    expect(identities).toEqual([
+      { id: 'opencode:acme/large', modelProvider: 'acme', model: 'large' },
+      { id: 'opencode:router/acme/large', modelProvider: 'router', model: 'acme/large' }
+    ]);
+    expect(identities.map((identity) => acpModelValue(OPENCODE_ACP_PROFILE, identity))).toEqual(['acme/large', 'router/acme/large']);
+    // An agent of one provider names its models as it likes.
+    expect(acpModelIdentity(GROK_ACP_PROFILE, 'team/grok-4')).toEqual({ id: 'grok-acp:xai/team/grok-4', modelProvider: 'xai', model: 'team/grok-4' });
+    expect(acpModelValue(GROK_ACP_PROFILE, { model: 'team/grok-4', modelProvider: 'xai' })).toBe('team/grok-4');
   });
 
   // Grok's own read-only sandbox is a launch contract for macOS alone.
@@ -113,6 +141,7 @@ describe('ACP runtime profiles', () => {
     expect(
       ACP_RUNTIME_PROFILES.map((profile) => profile.executableEnvironmentKey)
     ).toEqual([
+      'TASK_MONKI_OPENCODE_BIN',
       'TASK_MONKI_GROK_ACP_BIN',
       'TASK_MONKI_ANTIGRAVITY_BIN',
       'TASK_MONKI_CLAUDE_AGENT_ACP_BIN'
@@ -155,7 +184,7 @@ describe('ACP runtime profiles', () => {
     expect(policy.presets).toEqual([
       expect.objectContaining({
         id: 'ask-for-approval',
-        label: 'Ask for approval',
+        label: 'Can edit',
         sandbox: 'DANGER_FULL_ACCESS',
         approvalPolicy: 'on-request',
         repositoryMutation: 'ASK'
@@ -169,7 +198,7 @@ describe('ACP runtime profiles', () => {
       }),
       expect.objectContaining({
         id: 'native-read-only',
-        label: 'Read-only',
+        label: 'Can read',
         sandbox: 'DANGER_FULL_ACCESS',
         approvalPolicy: 'NEVER',
         repositoryMutation: 'DENY'
@@ -180,8 +209,8 @@ describe('ACP runtime profiles', () => {
     expect(acpCapabilities(GROK_ACP_PROFILE).executionPolicy).toMatchObject({
       defaultPresetId: 'ask-for-approval',
       presets: [
-        expect.objectContaining({ id: 'ask-for-approval', approvalPolicy: 'on-request' }),
-        expect.objectContaining({ id: 'auto-accept-edits', approvalPolicy: 'auto-accept-edits' }),
+        expect.objectContaining({ id: 'ask-for-approval', label: 'Asks first', approvalPolicy: 'on-request' }),
+        expect.objectContaining({ id: 'auto-accept-edits', label: 'Can edit', approvalPolicy: 'auto-accept-edits' }),
         expect.objectContaining({ id: 'full-access', approvalPolicy: 'never' })
       ]
     });
@@ -214,7 +243,7 @@ describe('ACP runtime profiles', () => {
   it('uses proven native read-only modes without executable version allowlists', () => {
     expect(CLAUDE_AGENT_ACP_PROFILE.readOnlyTurnPolicy).toMatchObject({
       modeId: 'plan',
-      policyId: 'claude-agent-acp/plan-preview-generation@v1'
+      policyId: 'claude-agent-acp/plan-preview-generation@v2'
     });
     expect(acpCapabilities(CLAUDE_AGENT_ACP_PROFILE)).toMatchObject({
       readOnlyTurns: {

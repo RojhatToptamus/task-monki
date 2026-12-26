@@ -101,6 +101,21 @@ its version. The workflow rejects a mismatched tag or an existing GitHub
 Release. The GitHub Actions run number becomes the macOS `CFBundleVersion`. The
 package version becomes the user-visible version on all platforms.
 
+## Agent programs
+
+A release ships the newest version of each agent. Before release preparation:
+
+1. Run `npm run check:programs`. It asks each maker, and names each program that
+   is behind.
+2. If Codex is behind, install its newest version and run
+   `npm run generate:codex-protocol`.
+3. If the Claude adapter is behind, install its newest version. The Agent SDK has
+   its version in `overrides` in `package.json`.
+4. Run `npm run generate:programs`. It writes the newest version of every other
+   program, with its address, hash and sizes.
+5. Run a real task with each agent whose version changed, and a Design if its
+   browser changed.
+
 ## Local checks
 
 Before release preparation is merged, run:

@@ -74,7 +74,7 @@ function OverviewTaskActivity({
       className="tm-taskactivity-panel tm-taskactivity-panel--overview"
       aside={
         onToggleWhole ? (
-          <button type="button" className="tm-osection__link" aria-expanded={whole} onClick={onToggleWhole}>
+          <button type="button" className="ghost-button button--sm tm-osection__link" aria-expanded={whole} onClick={onToggleWhole}>
             {whole ? 'Show less' : 'Full history'}
           </button>
         ) : undefined

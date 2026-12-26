@@ -297,6 +297,41 @@ describe('SqliteTaskStore', () => {
     await closeStore(restarted);
   });
 
+  it('stores a step that the person refused as declined, though its agent calls it failed', async () => {
+    const dir = await testDirectory('task-manager-refused-step-');
+    const store = await createStore(dir);
+    const repository = await addTestRepository(store, dir);
+    const task = await store.createTask({ title: 'Refused', prompt: 'Delete the notes.', repositoryId: repository.id });
+    const ownership = await store.createIterationAndWorktree({ task, branchName: 'codex/refused', worktreePath: dir, baseSha: 'base' });
+    const session = await createTestAgentSession(store, { task, ...ownership, runtimeId: 'codex' });
+    const server = await createTestAgentServer(store, { runtimeId: 'codex', runtimeKind: 'APP_SERVER', transport: 'STDIO', executable: 'codex', argv: ['app-server', '--stdio'] });
+    const rawMessage = await appendTestProtocolMessage(store, server.id, 'INBOUND', '{"method":"seed/update"}', { method: 'seed/update' });
+    const run = await createTestRun(store, { task, session, serverInstanceId: server.id, mode: 'IMPLEMENTATION', prompt: task.prompt });
+    await updateTestAgentSession(store, session.id, { providerSessionId: 'session', status: 'ACTIVE', materialized: true });
+    await updateTestRun(store, run.id, { status: 'STARTING', providerTurnId: 'turn' });
+    await updateTestRun(store, run.id, { status: 'RUNNING' });
+    const scope = { taskId: task.id, iterationId: ownership.iteration.id, runId: run.id, sessionId: session.id };
+    const step = (providerItemId: string, status: 'IN_PROGRESS' | 'FAILED') =>
+      upsertTestAgentItem(store, { ...scope, providerItemId, type: 'COMMAND_EXECUTION', status, payload: { command: 'rm README.md' }, rawMessage });
+    const answer = async (providerItemId: string, action: 'ACCEPT' | 'DECLINE') => {
+      await step(providerItemId, 'IN_PROGRESS');
+      const asked = await createTestInteractionRequest(store, {
+        ...scope, runtimeId: 'codex', serverInstanceId: server.id, providerRequestId: `ask-${providerItemId}`, providerItemId, type: 'COMMAND_APPROVAL',
+        request: { command: 'rm README.md', startedAtMs: 0 }, allowedActions: ['ACCEPT', 'DECLINE', 'CANCEL'], policyWarnings: [], requestRawMessage: rawMessage
+      });
+      // The agent can report the end of the step before it confirms the answer.
+      await runtimeFixture(store).task.transitionInteractionRequest(asked.id, 'PENDING', {
+        status: 'RESPONDING', decision: { interactionType: 'COMMAND_APPROVAL', action }, respondedAt: new Date().toISOString()
+      }, `test:answer:${providerItemId}`);
+      return (await step(providerItemId, 'FAILED')).status;
+    };
+
+    expect(await answer('refused', 'DECLINE')).toBe('DECLINED');
+    // Reported again, it is still the same refusal.
+    expect((await step('refused', 'FAILED')).status).toBe('DECLINED');
+    expect(await answer('allowed', 'ACCEPT')).toBe('FAILED');
+  });
+
   it('keeps provider runtime records out of the durable Task store', async () => {
     const dir = await testDirectory('task-manager-runtime-boundary-');
     const store = await createStore(dir);

@@ -1,9 +1,8 @@
-import { isActiveRunStatus } from '../../model/agentSession';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Crosshair, MoreHorizontal } from 'lucide-react';
 import type { PreviewButtons } from '../../model/teamPreview';
 import type { AttemptSummary } from 'previewhost';
+import { Icon } from '../Icon';
 import type { PreviewConfigurationFile } from '../../../shared/applicationPreview';
 import type { TaskPreviewState } from '../../../shared/collab/domain';
 import type { WorktreeRecord } from '../../../shared/contracts';
@@ -18,8 +17,8 @@ import {
 } from '../../model/applicationPreviewPanel';
 import { applicationPreviewStatus } from '../../model/applicationPreviewStatus';
 import { latestRunMeta, previewAddress, previewRunRows, primaryService, type PreviewAddress } from '../../model/applicationPreviewRuns';
-import { DRAFT_REQUEST, investigationRequest } from '../../model/previewAgentRequests';
-import { initialPreviewAgentSelection, previewAgentUnavailableReason, type PreviewAgentSelection } from '../../model/previewAgentSelection';
+import { isTurnUnderWay } from '../../../shared/chat';
+import { DRAFT_REQUEST, investigationRequest, proposalSummary } from '../../model/previewAgentRequests';
 import { previewConfigurationChanges, type PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { AccessibleTab } from '../AccessibleTabs';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
@@ -28,12 +27,11 @@ import { Chip } from '../StatusBadge';
 import { ApplicationActivity } from './ApplicationActivity';
 import { ApplicationConfiguration, type ConfigurationView, type PreviewEditorDraft } from './ApplicationConfiguration';
 import { ApplicationLogs } from './ApplicationLogs';
-import { PreviewAgentPanel } from './PreviewAgentPanel';
+import { SideChat } from '../chat/SideChat';
 import { FloatingSidePanel } from '../TaskSidePanel';
 import { Presence } from '../presence';
 import { OverviewSection } from '../TaskOverview';
-import { AgentMark } from '../UiIcons';
-import type { PreviewAgentConversation, PreviewAgentHost, PreviewProposalActions } from './PreviewAgentProps';
+import type { PreviewAgentChat, PreviewAgentHost, PreviewProposalActions } from './PreviewAgentProps';
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
 import { PreviewDiagnosisBlock, PreviewProjectFacts, PreviewRequirementsBlock, PreviewRunApprovalBlock, PreviewWorktreeBlock } from './PreviewDecisionBlocks';
 import { openPreviewAddress, PreviewAddressActions } from './PreviewAddress';
@@ -161,7 +159,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
     <div className="tm-preview-overview__steps">
       {previewWindow.point ? (
         <button type="button" className="outline-button button--sm" disabled={previewWindow.point.disabled} onClick={previewWindow.onPoint}>
-          <Crosshair size={13} aria-hidden="true" />Point
+          <Icon name="point" size={13} />Point
         </button>
       ) : null}
       <button type="button" className="outline-button button--sm" disabled={previewWindow.disabled}
@@ -174,7 +172,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
         title="Preview"
         inset
         className="tm-preview-overview"
-        aside={<button type="button" className="tm-osection__link" onClick={onOpen}>Open preview</button>}
+        aside={<button type="button" className="ghost-button button--sm tm-osection__link" onClick={onOpen}>Open preview</button>}
       >
         <p className="tm-preview-overview__state">
           <span>{error ? 'Unavailable' : applicationPreviewStatus(status, !!snapshot?.approval, reachable).label}</span>
@@ -238,7 +236,7 @@ export function ApplicationPreviewPanel({
   worktree?: WorktreeRecord;
   worktreePending?: boolean;
   /** The task's Preview conversation; absent when this task cannot converse, such as a Design. */
-  agent?: PreviewAgentConversation;
+  agent?: PreviewAgentChat;
   /** The agent's proposal under review and the actions that settle it. */
   proposals?: PreviewProposalActions;
   onTaskAgent?(text: string): void | Promise<void>;
@@ -286,8 +284,9 @@ export function ApplicationPreviewPanel({
     toggleRef: ownAgentToggle
   };
   const agentOpen = host.open;
-  const [agentSelection, setAgentSelection] = useState<PreviewAgentSelection>();
-  const [agentDraft, setAgentDraft] = useState('');
+  // The preview has one chat of its own; it begins with its first message.
+  const [begunChatId] = useState(() => crypto.randomUUID());
+  const agentChatId = agent?.detail.chats.find((chat) => chat.kind === 'PREVIEW')?.id ?? begunChatId;
   const [running, setRunning] = useState(false);
   // A step the person may take keeps its place while its host is away, and waits: why is said once beside the steps (DESIGN.md §6.1).
   const held = runner && !runner.online ? runner.away : undefined;
@@ -295,8 +294,8 @@ export function ApplicationPreviewPanel({
   const heldBy = held ? heldId : undefined;
   const windowReasonId = useId();
   const pointButton = previewWindow?.point ? (
-    <button type="button" className="outline-button" disabled={previewWindow.point.disabled} onClick={previewWindow.onPoint}>
-      <Crosshair size={16} aria-hidden="true" />Point
+    <button type="button" className="outline-button button--sm" disabled={previewWindow.point.disabled} onClick={previewWindow.onPoint}>
+      <Icon name="point" />Point
     </button>
   ) : null;
   // A menu says a disabled item's reason inline, in the item (DESIGN.md §10).
@@ -311,11 +310,9 @@ export function ApplicationPreviewPanel({
   const loadedProposal = useRef<string | undefined>(undefined);
 
   const proposal = proposals?.state?.draft;
-  const selection = agent ? agentSelection ?? initialPreviewAgentSelection(agent.runs, agent.defaults) : undefined;
-  const agentDisabledReason = agent && selection
-    ? agent.disabledReason ?? (agent.hostChooses ? undefined : previewAgentUnavailableReason(selection, agent.runtimes))
-    : 'The Preview agent is not available here.';
-  const questionPending = agent?.interactions.find((item) => item.status === 'PENDING');
+  const agentRuns = agent?.detail.runs.filter((candidate) => candidate.chatId === agentChatId) ?? [];
+  const agentDisabledReason = agent ? agent.host.away : 'The Preview agent is not available here.';
+  const questionPending = agent?.detail.interactionRequests.find((item) => item.status === 'PENDING' && agentRuns.some((candidate) => candidate.id === item.runId));
   const status = snapshot?.status;
   const serving = status?.active;
   const latest = status?.candidate ?? status?.latest;
@@ -327,7 +324,7 @@ export function ApplicationPreviewPanel({
   const blockers = previewBlockerCount(requirements);
   const dirty = !!draft && (!!draft.draftId || draft.text !== draft.original?.text);
   const diagnosis = snapshot?.diagnosis?.attemptId !== dismissed ? snapshot?.diagnosis : undefined;
-  const agentWorking = !!agent?.runs.some((run) => isActiveRunStatus(run.status));
+  const agentWorking = agentRuns.some((candidate) => isTurnUnderWay(candidate.status));
   const waitingForAgent = !!draft?.draftId && agentWorking;
   const editable = (!serving || !snapshot?.designAttempts?.includes(serving.id)) && !waitingForAgent;
   const available = availability.state === 'available';
@@ -433,7 +430,7 @@ export function ApplicationPreviewPanel({
 
   /** Sends one message to the Preview agent from outside its panel and shows the conversation. */
   async function requestAgent(text: string) {
-    if (!agent || !selection) return;
+    if (!agent?.host.writing) return;
     const value = await ops.readApplicationPreviewFile({ taskId });
     if (value.files) {
       setConflicts(value.files);
@@ -441,7 +438,7 @@ export function ApplicationPreviewPanel({
       return;
     }
     openAgent();
-    await agent.send(text, crypto.randomUUID(), selection);
+    await agent.host.writing.send({ chatId: agentChatId, side: 'PREVIEW', id: crypto.randomUUID(), text });
   }
   async function discardProposal() {
     if (proposals && proposal) await proposals.discard(taskId);
@@ -542,8 +539,8 @@ export function ApplicationPreviewPanel({
         return investigate();
     }
   }
-  const agentDisabled = !agent || !!agent.disabledReason;
-  const investigateItem = { label: 'Investigate with Preview agent', disabled: agentDisabled || busy, disabledReason: agent?.disabledReason, onSelect: investigate };
+  const agentDisabled = Boolean(agentDisabledReason);
+  const investigateItem = { label: 'Investigate with Preview agent', disabled: agentDisabled || busy, disabledReason: agentDisabledReason, onSelect: investigate };
   /** Diagnoses whose recommended fix is the agent's reading show one investigate control instead of two. */
   const diagnosisInvestigates =
     !!diagnosis && (['agent', 'install', 'command'].includes(diagnosis.action) || (diagnosis.action === 'task-agent' && !onTaskAgent));
@@ -666,26 +663,32 @@ export function ApplicationPreviewPanel({
     setSection('Configuration');
     if (nextView) setView(nextView);
   };
-  const agentConversation = agent && selection && agentOpen ? (
-    <PreviewAgentPanel
-      agent={agent}
-      selection={selection}
-      onSelectionChange={setAgentSelection}
-      proposal={proposal}
-      onSaveAndReview={actions['save-and-review']}
-      savingProposal={busy || !draft || draft.draftId !== proposal?.id}
-      worktreePath={projectDirectory}
-      draft={agentDraft}
-      onDraftChange={setAgentDraft}
-      onReviewProposal={() => {
-        showConfiguration('Changes');
-        // Floating over the Preview, the panel steps aside for the review.
-        if (!host.docked) closeAgent();
-      }}
+  const agentConversation = agent && agentOpen ? (
+    <SideChat
+      kind="PREVIEW"
+      title="Preview agent"
+      detail={agent.detail}
+      host={agent.host}
+      chatId={agentChatId}
       onClose={closeAgent}
       returnFocusRef={host.toggleRef}
       docked={host.docked}
-      autoFocus={host.autoFocus}
+      focusToken={host.autoFocus ? 1 : 0}
+      above={proposal ? (
+        <div className="tm-preview-agent__proposal" role="status">
+          <strong>{proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`}</strong>
+          {proposalSummary(proposal.yaml) ? <span>{proposalSummary(proposal.yaml)}</span> : null}
+          <div className="tm-preview-agent__proposal-actions">
+            <button type="button" className="ghost-button button--sm" onClick={() => {
+              showConfiguration('Changes');
+              // Floating over the Preview, the panel steps aside for the review.
+              if (!host.docked) closeAgent();
+            }}>View changes</button>
+            <button type="button" className="primary-button button--sm" disabled={busy || !draft || draft.draftId !== proposal.id || agentWorking}
+              title={agentWorking ? 'Wait for the agent to finish before saving.' : undefined} onClick={actions['save-and-review']}>Save and review</button>
+          </div>
+        </div>
+      ) : undefined}
     />
   ) : null;
   const agentPanel = !agentConversation ? null
@@ -733,7 +736,7 @@ export function ApplicationPreviewPanel({
       kind="preview.yaml has an error"
       tone="error"
       summary={snapshot.configurationError}
-      actions={<button className="outline-button" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('YAML'))}>Open preview.yaml</button>}
+      actions={<button className="outline-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('YAML'))}>Open preview.yaml</button>}
     />
   ) : diagnosis && !dirty ? (
     <PreviewDiagnosisBlock
@@ -760,7 +763,7 @@ export function ApplicationPreviewPanel({
       summary="The last run’s configuration can run again."
       actions={
         <button
-          className="ghost-button"
+          className="ghost-button button--sm"
           onClick={() => {
             setAsRun(latest);
             setSection('Configuration');
@@ -776,8 +779,8 @@ export function ApplicationPreviewPanel({
       summary="The app still runs the earlier version."
       actions={
         <>
-          <button className="outline-button" disabled={busy || !editable} aria-describedby={heldBy} onClick={() => void start()}>Restart with changes</button>
-          <button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('Changes'))}>View changes</button>
+          <button className="outline-button button--sm" disabled={busy || !editable} aria-describedby={heldBy} onClick={() => void start()}>Restart with changes</button>
+          <button className="ghost-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('Changes'))}>View changes</button>
         </>
       }
     />
@@ -796,7 +799,7 @@ export function ApplicationPreviewPanel({
           event.defaultPrevented ||
           !reviewId ||
           busy ||
-          (event.target as HTMLElement).closest('input, textarea, [role="menu"], .tm-side-conversation')
+          (event.target as HTMLElement).closest('input, textarea, .tm-menu, .tm-side-conversation')
         )
           return;
         event.preventDefault();
@@ -825,12 +828,12 @@ export function ApplicationPreviewPanel({
             {controls ? <div className="tm-preview-statusrow__actions">
               {held ? <span id={heldId} className="tm-preview-statusrow__held">{held}</span> : null}
               {row.secondary.map((item) => (
-                <button key={item.action} className={item.action === 'discard' || item.action === 'revert' ? 'ghost-button' : 'outline-button'} aria-describedby={heldBy} disabled={busy || (item.action === 'save' && !editable) || (item.action === 'draft' && agentWorking)} onClick={actions[item.action]}>
+                <button key={item.action} className={item.action === 'discard' || item.action === 'revert' ? 'ghost-button button--sm' : 'outline-button button--sm'} aria-describedby={heldBy} disabled={busy || (item.action === 'save' && !editable) || (item.action === 'draft' && agentWorking)} onClick={actions[item.action]}>
                   {item.label}
                 </button>
               ))}
               {row.reason ? (
-                <button type="button" className="ghost-button tm-preview-reason" title={row.primary?.disabledReason} onClick={showAttention}>
+                <button type="button" className="ghost-button button--sm tm-preview-reason" title={row.primary?.disabledReason} onClick={showAttention}>
                   {row.reason}
                 </button>
               ) : null}
@@ -838,7 +841,7 @@ export function ApplicationPreviewPanel({
               {primaryStep ? (
                 <button
                   data-preview-primary
-                  className="primary-button"
+                  className="primary-button button--sm"
                   disabled={primaryDisabled}
                   title={waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryStep.disabledReason}
                   aria-describedby={heldBy}
@@ -848,19 +851,19 @@ export function ApplicationPreviewPanel({
                 </button>
               ) : null}
               {agent && !agentHost ? (
-                <button ref={ownAgentToggle} type="button" className="tm-detail__assistant" aria-pressed={agentOpen}
+                <button ref={ownAgentToggle} type="button" className="ghost-button button--sm tm-detail__assistant" aria-pressed={agentOpen}
                   onClick={() => (agentOpen ? closeAgent() : openAgent(true))}>
-                  <AgentMark />
+                  <Icon name="side-chat" />
                   Preview agent
                 </button>
               ) : null}
-              {menu.length ? <ActionMenu label="More preview actions" tooltip="More actions" trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={heldItems(menu)} /> : null}
+              {menu.length ? <ActionMenu label="More preview actions" tooltip="More actions" trigger={<Icon name="more" />} items={heldItems(menu)} /> : null}
             </div> : readerWindow ? <div className="tm-preview-statusrow__actions">
               {/* Someone who does not run the preview opens it, and points at it, as its driver does. */}
               {held ? <span id={heldId} className="tm-preview-statusrow__held">{held}</span>
                 : windowReason ? <span id={windowReasonId} className="tm-preview-statusrow__held">{windowReason}</span> : null}
               {pointButton}
-              <button type="button" className="primary-button" disabled={readerWindow.disabled}
+              <button type="button" className="primary-button button--sm" disabled={readerWindow.disabled}
                 aria-describedby={held ? heldId : windowReason ? windowReasonId : undefined} onClick={readerWindow.onOpen}>Open app</button>
             </div> : null}
           </div>
@@ -889,7 +892,7 @@ export function ApplicationPreviewPanel({
               taskId={taskId}
               lead={
                 row.primary?.action === 'write'
-                  ? `Write preview.yaml to say how the app starts. Nothing runs until you approve it.${agent?.disabledReason ? ` ${agent.disabledReason}` : ''}`
+                  ? `Write preview.yaml to say how the app starts. Nothing runs until you approve it.${agent && agentDisabledReason ? ` ${agentDisabledReason}` : ''}`
                   : 'The agent reads the project and drafts preview.yaml, which says how the app starts. Nothing runs until you approve it.'
               }
             />
@@ -906,7 +909,7 @@ export function ApplicationPreviewPanel({
                   onLogs={showLogs}
                   {...(controls && opensAddresses ? { onOpenAddress: openAddress } : {})}
                   onConfigureLogs={agent ? (services) => {
-                    setAgentDraft((current) => `${current ? `${current}\n\n` : ''}I need logs for ${services.join(', ')} inside Preview. Inspect their current external connections and project startup requirements. Propose managed services in preview.yaml so Preview captures their output. Explain folder access, dependencies, secrets and any port conflicts. Do not stop existing processes or save or run changes without my review.`);
+                    agent.host.place(agentChatId, 'PREVIEW').append(`I need logs for ${services.join(', ')} inside Preview. Inspect their current external connections and project startup requirements. Propose managed services in preview.yaml so Preview captures their output. Explain folder access, dependencies, secrets and any port conflicts. Do not stop existing processes or save or run changes without my review.`);
                     openAgent(true);
                   } : undefined}
                   {...(controls ? {
@@ -939,7 +942,7 @@ export function ApplicationPreviewPanel({
                           <h3>{file.name}</h3>
                           <pre>{file.text}</pre>
                           <button
-                            className="outline-button"
+                            className="outline-button button--sm"
                             onClick={() =>
                               void run(async () => {
                                 await ops.chooseApplicationPreviewFile({ taskId, keep: file.name, files: conflicts });
@@ -961,7 +964,7 @@ export function ApplicationPreviewPanel({
                       ) : null}
                       {reconciliation.changes.length ? (
                         <button
-                          className="outline-button"
+                          className="outline-button button--sm"
                           onClick={() => {
                             if (draft) setDraft({ ...draft, text: reconciliation.text });
                             setReconciliation(undefined);
@@ -971,7 +974,7 @@ export function ApplicationPreviewPanel({
                           See the last run’s settings
                         </button>
                       ) : null}
-                      <button className="ghost-button" onClick={() => setReconciliation(undefined)}>Not now</button>
+                      <button className="ghost-button button--sm" onClick={() => setReconciliation(undefined)}>Not now</button>
                     </div>
                   ) : null}
                   {!asRun && draft && !conflicts ? (
@@ -1012,7 +1015,7 @@ export function ApplicationPreviewPanel({
           onOpenChange={onModalOpenChange}
           footer={
             <>
-              <button className="outline-button" disabled={busy} onClick={() => setConfirmData(false)}>Cancel</button>
+              <button className="outline-button button--sm" disabled={busy} onClick={() => setConfirmData(false)}>Cancel</button>
               <button
                 className="danger-button"
                 disabled={busy}

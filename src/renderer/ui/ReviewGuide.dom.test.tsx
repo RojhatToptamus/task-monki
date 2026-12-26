@@ -414,7 +414,7 @@ describe('the Guide', () => {
     const onDecide = vi.fn(async () => undefined);
     // The person commented on the walkthrough's code and sent it; the agent answered and changed the code.
     const round: ReviewRoundView = {
-      instructionId: 'request-1',
+      messageId: 'request-1',
       at: '2026-07-07T10:20:00.000Z',
       request: { reviewRunId: 'review-1', items: [{ number: 1, kind: 'COMMENT', path: READER, side: 'NEW', line: 3, text: 'Return the trimmed text.' }] },
       answers: [{ item: 1, outcome: 'FIXED', note: 'It returns the trimmed text now.' }],

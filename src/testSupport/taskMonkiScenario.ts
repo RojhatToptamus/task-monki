@@ -11,6 +11,7 @@ import type {
   AgentReviewTarget,
   AgentRunMode,
   AgentRuntimeCapabilities,
+  AgentRuntimeDescriptor,
   AgentSessionRecord,
   AgentSessionSnapshot,
   AppUpdateEvent,
@@ -58,11 +59,14 @@ import {
 import type { PreviewRecipeGenerationService } from '../core/preview/generation/PreviewRecipeGenerationService';
 import type { AgentRuntimeTurnEvent } from '../core/agent/AgentRuntimeCoordinator';
 import type { AgentExecutionContext } from '../shared/agentRuntime';
+import { acpCapabilities, ANTIGRAVITY_ACP_PROFILE } from '../core/agent/acp/AcpRuntimeProfiles';
 import { openTestPersistence } from './persistenceFixture';
 import { desktopAccess, lendingService, type DesktopGitHostMain } from './desktopGitHub';
 
 export interface ScenarioOptions {
   name?: string;
+  /** A second agent here, which only works on tasks: it can answer in no chat that reads. */
+  tasksOnlyAgent?: true;
   previewEnabled?: boolean;
   previewRecipeGenerator?: PreviewRecipeGenerationService;
   designMode?: boolean;
@@ -334,6 +338,10 @@ export async function createTaskMonkiScenario(
   const scriptedRuntime = createScriptedAgentRuntimeFixture(persistence);
   const { adapter: agent, taskRuntime } = scriptedRuntime;
   const events = new AppEventBus();
+  agent.onInterrupted = (run) => events.emit({
+    type: 'run.terminal', taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+    payload: { status: 'INTERRUPTED' }, at: new Date().toISOString()
+  });
   let service: TaskManagerService | undefined;
   const gitHostAccess = options.gitHosts ? desktopAccess(options.gitHosts, () => service!) : undefined;
   let repository: Awaited<ReturnType<TaskManagerService['addRepository']>> | undefined;
@@ -341,6 +349,7 @@ export async function createTaskMonkiScenario(
     service = new TaskManagerService(store, repositoryPath, events, {
       ...(gitHostAccess ? { gitHostAccess } : {}),
       ...scriptedRuntime.serviceOptions,
+      ...(options.tasksOnlyAgent ? { agentRuntimeAdapters: [agent, new TasksOnlyAgentAdapter(taskRuntime)] } : {}),
       worktreeRoot,
       previewRecipeGenerator: options.previewRecipeGenerator,
       previewEnabled: options.previewEnabled,
@@ -567,7 +576,7 @@ export function commandLine(...argv: string[]): string {
 }
 
 export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
-  readonly descriptor = CODEX_RUNTIME_DESCRIPTOR;
+  readonly descriptor: AgentRuntimeDescriptor = CODEX_RUNTIME_DESCRIPTOR;
   readonly executionSettings = codexExecutionSettings;
   /** A scenario's stand-in sign-in for its connections; none unless a test sets one. */
   connections?: import('../core/agent/AgentRuntimeAdapter').AgentRuntimeConnectionSupport;
@@ -583,6 +592,8 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
   /** The provider refuses the next turn for its connection's sign-in or key. */
   refuseNextTurn?: 'SIGN_IN' | 'KEY';
   ambiguousInterrupt = false;
+  /** Tells the host that a turn ended by a stop, as a runtime does. */
+  onInterrupted?: (run: RunRecord) => void;
   ambiguousRuntimeInterrupt = false;
   nextRuntimeTurnResult?: {
     output: string;
@@ -771,6 +782,7 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
       await appendRunEvent(this.runtime, run, 'AGENT_RUN_INTERRUPTED', {
         terminalReason: 'interrupted'
       });
+      this.onInterrupted?.(run);
     }
   }
 
@@ -1205,4 +1217,20 @@ function quoteCommandLineArg(value: string): string {
     return value;
   }
   return `"${value.replace(/(["\\])/g, '\\$1')}"`;
+}
+
+export class TasksOnlyAgentAdapter extends ScriptedAgentRuntimeAdapter {
+  override readonly descriptor = ANTIGRAVITY_ACP_PROFILE.descriptor;
+
+  override async preflight(): Promise<AgentPreflight> {
+    return { ...await super.preflight(), capabilities: await this.capabilities() };
+  }
+
+  override capabilities(): Promise<AgentRuntimeCapabilities> {
+    return Promise.resolve(acpCapabilities(ANTIGRAVITY_ACP_PROFILE, { platform: process.platform }));
+  }
+
+  override async listModels(): Promise<AgentModel[]> {
+    return (await super.listModels()).map(({ modelProvider: _provider, ...model }) => ({ ...model, id: `${this.descriptor.id}:scenario-model`, runtimeId: this.descriptor.id }));
+  }
 }

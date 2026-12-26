@@ -42,9 +42,3 @@ export function remoteSourceView(
     kind: source.kind
   };
 }
-
-/** How an issue task's first turn begins when the person wrote no request: `Started from issue #42`. */
-export function issueOpener(task: Pick<Task, 'remoteSource'>): string | undefined {
-  const source = task.remoteSource;
-  return source?.kind === 'ISSUE' ? `Started from issue ${formatRemoteWorkNumber(source.provider, 'ISSUE', source.number)}` : undefined;
-}

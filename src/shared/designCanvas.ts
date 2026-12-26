@@ -39,6 +39,12 @@ export interface HideDesignCanvasRequest {
   requestId: number;
 }
 
+/** Something of the page lies over the canvas, or no longer does. The page in the canvas goes on either way. */
+export interface CoverDesignCanvasRequest {
+  designId: string;
+  covered: boolean;
+}
+
 export interface RefreshDesignCanvasRequest {
   designId: string;
   generationId: string;
@@ -65,6 +71,9 @@ export type DesignCanvasEvent =
 export interface DesignCanvasApi {
   show(input: ShowDesignCanvasRequest): Promise<void>;
   hide(input: HideDesignCanvasRequest): Promise<void>;
+  /** What the canvas shows now, as an address of a picture; none while it shows nothing. */
+  picture(designId: string): Promise<string | undefined>;
+  cover(input: CoverDesignCanvasRequest): Promise<void>;
   refresh(input: RefreshDesignCanvasRequest): Promise<void>;
   approveExternal(input: ApproveDesignCanvasExternalRequest): Promise<boolean>;
   /** The canvas's own events, apart from any host's. */

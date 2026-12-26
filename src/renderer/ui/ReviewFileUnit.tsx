@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from 'react';
-import { ChevronRight, MoreHorizontal } from 'lucide-react';
+import { Icon } from './Icon';
 import { isBlockingFinding, type WorktreeRecord } from '../../shared/contracts';
 import type { DiffBlock, DiffFile } from '../model/diffEvidence';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
@@ -154,7 +154,7 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
             aria-label={[`${collapsed ? 'Expand' : 'Collapse'} ${file.path}`, fileStatusLabel(file)?.toLowerCase()].filter(Boolean).join(', ')}
             onClick={(event) => actions.toggleCollapsed(file.id, event.altKey)}
           >
-            <ChevronRight size={13} aria-hidden="true" />
+            <Icon name="chevron-right" size={13} />
             <FileMark file={file} />
             <span className="tm-review-file__path">
               {parts.length ? <span className="tm-review-file__dir">{parts.join('/')}/</span> : null}
@@ -378,13 +378,13 @@ function FileMenu({ file, worktree, canComment, askable, wholeFile }: {
   if (!items.length) return null;
   return (
     <ActionMenu
-      className="tm-review-file__menu"
+      look="icon-sm"
       label={`Options for ${file.path}`}
       tooltip="File options"
       side="bottom"
       open={open}
       onOpenChange={setOpen}
-      trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+      trigger={<Icon name="more" />}
       items={items}
     />
   );

@@ -1,6 +1,5 @@
-import type { AgentRuntimeCatalog, AgentRuntimeState } from '../../agent';
-import { exactKeys, fail, record, runtimeId, text, timestamp } from '../validation';
-import { modelEntry } from './discourseInputs';
+import type { AgentModel, AgentRuntimeCatalog, AgentRuntimeState } from '../../agent';
+import { exactKeys, fail, record, runtimeId, text, timestamp, wellFormed } from '../validation';
 
 /** A runner's task runtime and the others a new task there may take: a few, never a catalog's worth. */
 const RUNTIMES_MAX = 16;
@@ -8,6 +7,10 @@ const MODELS_MAX = 200;
 const WAYS_MAX = 8;
 const OPTIONS_MAX = 16;
 const NAME_CHARACTERS = 100;
+/** A model's own names may run longer than a runtime's, on one line, and its lists stay short. */
+const MODEL_NAME_CHARACTERS = 500;
+const MODEL_LIST_MAX = 32;
+const ONE_LINE = /^[^\u0000-\u001f\u007f-\u009f]*$/u;
 /** The whole answer: a runtime's descriptor and capabilities are small, its models bounded above. */
 const CATALOG_MAX_CHARACTERS = 256 * 1024;
 
@@ -63,4 +66,33 @@ function runtimeEntry(value: unknown): AgentRuntimeState {
   const models = runtime.models.map(modelEntry);
   if (models.some((model) => model.runtimeId !== id)) fail('a runtime\'s model names another runtime');
   return { ...(runtime as unknown as AgentRuntimeState), models };
+}
+
+/** A model as a runner's answer carries it, in a runtime catalog and in a connection's: by name, without the runtime's own metadata. */
+export function modelEntry(value: unknown): AgentModel {
+  const model = record(value, 'a model');
+  exactKeys(model, ['id', 'runtimeId', 'model', 'displayName', 'hidden', 'supportedReasoningEfforts', 'serviceTiers', 'inputModalities', 'isDefault'],
+    ['modelProvider', 'defaultReasoningEffort'], 'a model');
+  const strings = (key: string) => {
+    const list = model[key];
+    if (!Array.isArray(list) || list.length > MODEL_LIST_MAX) fail(`${key} must be a bounded list`);
+    return list.map((item, index) => line(item, `${key}[${index}]`, NAME_CHARACTERS));
+  };
+  for (const key of ['hidden', 'isDefault']) if (typeof model[key] !== 'boolean') fail(`${key} must be a boolean`);
+  return {
+    id: line(model.id, 'id'), runtimeId: line(model.runtimeId, 'runtimeId'), model: line(model.model, 'model'), displayName: line(model.displayName, 'displayName'),
+    hidden: model.hidden as boolean, supportedReasoningEfforts: strings('supportedReasoningEfforts'), serviceTiers: strings('serviceTiers'),
+    inputModalities: strings('inputModalities'), isDefault: model.isDefault as boolean,
+    ...optionalLine(model, 'modelProvider'), ...optionalLine(model, 'defaultReasoningEffort')
+  } as AgentModel;
+}
+
+function line(value: unknown, label: string, most = MODEL_NAME_CHARACTERS): string {
+  if (typeof value !== 'string' || value.length > most || !ONE_LINE.test(value)) fail(`${label} must be one line of text`);
+  wellFormed(value, label);
+  return value;
+}
+
+function optionalLine(source: Record<string, unknown>, key: string): Record<string, string> {
+  return source[key] === undefined ? {} : { [key]: line(source[key], key) };
 }

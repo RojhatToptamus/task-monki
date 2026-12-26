@@ -102,11 +102,11 @@ async function seedTelemetryHistory(database: AppDatabase, count: number): Promi
       };
       transaction.run(
         `INSERT INTO runtime_telemetry (
-           id, kind, owner_kind, task_id, request_id, conversation_id,
-           stable_participant_id, session_id, run_id, server_instance_id,
+           id, kind, owner_kind, task_id, request_id,
+           session_id, run_id, server_instance_id,
            provider_identity, client_operation_id, request_fingerprint,
            observed_at, created_at, payload_json
-         ) VALUES (?, 'SERVER', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+         ) VALUES (?, 'SERVER', NULL, NULL, NULL, NULL, NULL, NULL,
                    NULL, ?, ?, ?, ?, ?)`,
         [
           telemetry.id,

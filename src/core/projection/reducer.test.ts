@@ -112,12 +112,21 @@ describe('projection reducer', () => {
     }
   );
 
+  it('keeps why the program of a turn ended when the agent later calls the turn interrupted', () => {
+    const running = createRun({ id: 'run', mode: 'IMPLEMENTATION', status: 'RUNNING' });
+    const state = { ...createEmptyState(), tasks: [createTask({ currentRunId: 'run' })], runs: [running] };
+    const lost = applyEventToState(state, { ...createEvent('AGENT_RUNTIME_LOST', { reason: 'The program ended.' }), runId: 'run' });
+    const interrupted = { ...createEvent('AGENT_RUN_INTERRUPTED', { terminalStatus: 'interrupted' }), runId: 'run' };
+    expect(applyEventToState(lost, interrupted).runs[0]).toMatchObject({ status: 'INTERRUPTED', terminalReason: 'The program ended.' });
+    expect(applyEventToState(state, interrupted).runs[0]).toMatchObject({ status: 'INTERRUPTED', terminalReason: 'interrupted' });
+  });
+
   it('records decisions on findings and answers only for the current review and resets them for a new review', () => {
     const decision = (id: string, reviewRunId: string) => ({
       id, reviewRunId, findingId: 'leak', kind: 'DISMISS' as const, dismissReason: 'ACCEPTED' as const, createdAt: now
     });
     const acceptance = (id: string, reviewRunId: string) => ({
-      id, reviewRunId, instructionId: 'request', item: 1, kind: 'ACCEPT' as const, createdAt: now
+      id, reviewRunId, messageId: 'request', item: 1, kind: 'ACCEPT' as const, createdAt: now
     });
     const task = createTask({
       workflowPhase: 'REVIEW',
@@ -171,11 +180,11 @@ describe('projection reducer', () => {
     });
     const state = { ...createEmptyState(), tasks: [task], runs: [createRun({ id: 'review-run', mode: 'REVIEW', status: 'COMPLETED' })] };
     const decide = (current: typeof state, id: string, item: number, kind: 'ACCEPT' | 'REOPEN') => applyEventToState(current, {
-      ...createEvent('REVIEW_REQUEST_ITEM_DECIDED', { decision: { id, reviewRunId: 'review-run', instructionId: 'request', item, kind, createdAt: now } }),
+      ...createEvent('REVIEW_REQUEST_ITEM_DECIDED', { decision: { id, reviewRunId: 'review-run', messageId: 'request', item, kind, createdAt: now } }),
       id, runId: undefined
     });
     const answered = (current: typeof state) => applyEventToState(current, {
-      ...createEvent('REVIEW_REQUEST_ANSWERED', { reviewRunId: 'review-run', instructionId: 'request', needsDecision: 2, decisionItems: [2, 3] }),
+      ...createEvent('REVIEW_REQUEST_ANSWERED', { reviewRunId: 'review-run', messageId: 'request', needsDecision: 2, decisionItems: [2, 3] }),
       runId: undefined
     });
     const waiting = answered(state);
@@ -361,75 +370,20 @@ describe('projection reducer', () => {
     expect(interrupted.tasks[0].projection.agentRun).toBe('INTERRUPTED');
   });
 
-  it('blocks review without rewriting a provider-completed run', () => {
-    const implementation = createRun({
-      mode: 'IMPLEMENTATION',
-      status: 'COMPLETED'
-    });
-    const task = createTask({
-      workflowPhase: 'IN_PROGRESS',
-      currentRunId: implementation.id,
-      projection: {
-        ...createInitialProjection(now),
-        requestedAction: 'SUCCEEDED',
-        agentRun: 'COMPLETED'
-      }
-    });
-    const next = applyEventToState(
-      { ...createEmptyState(), tasks: [task], runs: [implementation] },
-      createEvent('IMPLEMENTATION_OUTCOME_BLOCKED', {
-        reason: 'A provider execution request was declined and this run produced no Git change.',
-        cause: 'EXECUTION_REFUSED'
-      })
-    );
+  it('leaves finished work where it stands for a message, and takes it up again for a review request or a changed file', () => {
+    for (const workflowPhase of ['REVIEW', 'IN_REVIEW', 'DONE'] as const) {
+      const run = createRun({ mode: 'FOLLOW_UP', status: 'STARTING' });
+      const initial = { ...createEmptyState(), tasks: [createTask({ workflowPhase, currentRunId: run.id })], runs: [run] };
+      const phaseAfter = (state: typeof initial, type: 'AGENT_RUN_STARTED' | 'TURN_FILES_CHANGED', payload: Record<string, unknown> = {}) =>
+        applyEventToState(state, createEvent(type, payload)).tasks[0].workflowPhase;
 
-    expect(next.runs[0].status).toBe('COMPLETED');
-    expect(next.tasks[0].workflowPhase).toBe('IN_PROGRESS');
-    expect(next.tasks[0].projection).toMatchObject({
-      requestedAction: 'FAILED',
-      agentRun: 'COMPLETED',
-      health: 'WARNING',
-      implementationRetry: {
-        runId: implementation.id,
-        reason: expect.stringMatching(/declined.*no Git change/i),
-        cause: 'EXECUTION_REFUSED'
-      }
-    });
-    expect(next.tasks[0].projection.summary).toMatch(/declined.*no Git change/i);
-
-    const afterTransition = applyEventToState(
-      next,
-      createEvent('TRANSITION_COMPLETED', { toPhase: 'IN_PROGRESS' })
-    );
-    expect(afterTransition.tasks[0].projection.implementationRetry?.runId).toBe(
-      implementation.id
-    );
-
-    const replacement = createRun({
-      id: 'run-2',
-      mode: 'RETRY',
-      status: 'STARTING'
-    });
-    const replacementTask = {
-      ...afterTransition.tasks[0],
-      currentRunId: replacement.id
-    };
-    const afterRetryStarted = applyEventToState(
-      {
-        ...afterTransition,
-        tasks: [replacementTask],
-        runs: [...afterTransition.runs, replacement]
-      },
-      {
-        ...createEvent('AGENT_RUN_STARTED', { mode: 'RETRY' }),
-        runId: replacement.id
-      }
-    );
-    expect(afterRetryStarted.tasks[0].projection.implementationRetry).toBeUndefined();
+      expect(phaseAfter(initial, 'AGENT_RUN_STARTED', { mode: 'FOLLOW_UP' })).toBe(workflowPhase);
+      expect(phaseAfter(initial, 'AGENT_RUN_STARTED', { mode: 'FOLLOW_UP', reviewRequest: true })).toBe('IN_PROGRESS');
+      expect(phaseAfter(initial, 'TURN_FILES_CHANGED')).toBe('IN_PROGRESS');
+    }
   });
 
-  // Moved at a completion, a turn that changed nothing would enter Review and leave it seconds
-  // later.
+  // A turn that only answered completes too, and has nothing to review.
   it('enters review only on Task Monki\'s Git outcome, never on a provider\'s completion', () => {
     const implementation = createRun({ mode: 'IMPLEMENTATION', status: 'RUNNING' });
     const task = createTask({ workflowPhase: 'IN_PROGRESS', currentRunId: implementation.id });
@@ -445,14 +399,6 @@ describe('projection reducer', () => {
 
     const ready = applyEventToState(completed, createEvent('IMPLEMENTATION_OUTCOME_READY', { turnChanged: true }));
     expect(ready.tasks[0].workflowPhase).toBe('REVIEW');
-    expect(ready.tasks[0].projection.implementationRetry).toBeUndefined();
-
-    const blocked = applyEventToState(
-      completed,
-      createEvent('IMPLEMENTATION_OUTCOME_BLOCKED', { reason: 'The agent finished without changing any files.', cause: 'NO_CHANGE' })
-    );
-    expect(blocked.tasks[0].workflowPhase).toBe('IN_PROGRESS');
-    expect(blocked.tasks[0].projection.implementationRetry).toMatchObject({ runId: implementation.id, cause: 'NO_CHANGE' });
   });
 
   it('does not promote analysis, compaction, or subagent completion to review', () => {
@@ -686,7 +632,6 @@ describe('projection reducer', () => {
         runId: 'follow-up'
       }
     );
-    expect(followUpState.tasks[0].workflowPhase).toBe('IN_PROGRESS');
     // A turn that changes nothing leaves the review current.
     expect(followUpState.tasks[0].projection.agentReview?.status).toBe('INCONCLUSIVE');
 

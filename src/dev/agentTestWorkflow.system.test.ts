@@ -18,7 +18,7 @@ describe('deterministic agent test workflow', () => {
     expect(report.runtime.serverCount).toBe(1);
     expect(report.runtime.providerStartCount).toBe(1);
     expect(report.runtime.processIds.length).toBeGreaterThan(0);
-    expect(report.runtime.providerLogTail).toContain('"event":"network-guard-installed"');
+    expect(report.runtime.networkGuardInstalled).toBe(true);
     expect(report.runtime.protocolMethods).toEqual(
       expect.arrayContaining([
         'initialize',

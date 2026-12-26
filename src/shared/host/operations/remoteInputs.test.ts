@@ -9,19 +9,27 @@ const REMOTE_OPERATION_NAMES = OPERATION_NAMES.filter(isRemoteOperation);
 describe('remote operations', () => {
   it('answers through the hub only the results the driver reads, each to its fields and bounds', () => {
     const resultOf = (op: RemoteOperationName) => (HOST_OPERATIONS[op] as unknown as OperationSpec<unknown, unknown, unknown, unknown>).remote!.result;
-    // A command's result, or what a call on the host answers, the Discourse catalog's by its names alone,
+    // A command's result, or what a call on the host answers:
     // a person's own connections on a runner, and the team's, each to its fields, the
     // runtimes a new task there may take, and the team's usage.
     expect(REMOTE_OPERATION_NAMES.filter((op) => resultOf(op)).sort()).toEqual([
       'addConnectionKey', 'addTeamConnectionKey', 'cancelConnectionSignIn', 'disconnectConnection', 'duplicateDesign', 'forgetConnection', 'getActiveConnections', 'getAgentRuntimeCatalog', 'getConnectionCatalog', 'getDesign',
-      'getDiscourseMentionCatalog', 'getSealChallenge', 'listConnections', 'listRemoteWork', 'listTeamConnections', 'mergePullRequestUpdate', 'prepareWorktree', 'readTeamUsage', 'refinePrompt',
-      'removeTeamConnectionKey', 'replyToPullRequest', 'rerunPullRequestChecks', 'retryRun', 'saveDesignDraft', 'setActiveConnection', 'setMembersOwnAccounts', 'stageTaskAttachmentBatch',
+      'getSealChallenge', 'listConnections', 'listRemoteWork', 'listTeamConnections', 'mergePullRequestUpdate', 'prepareWorktree', 'readTeamUsage', 'refinePrompt',
+      'removeTeamConnectionKey', 'replyToPullRequest', 'rerunPullRequestChecks', 'saveDesignDraft', 'setActiveConnection', 'setMembersOwnAccounts', 'stageTaskAttachmentBatch',
       'startConnectionSignIn', 'submitConnectionCode'
     ]);
     // The team's usage carries counts by person and nothing else.
     const usage = { month: '2026-11', people: [{ personId: 'usr_dana', requests: 2, inputTokens: 10, cachedInputTokens: 4, outputTokens: 3, costMicroUsd: 120 }] };
     expect(resultOf('readTeamUsage')!(usage)).toEqual(usage);
     expect(() => resultOf('readTeamUsage')!({ ...usage, people: [{ ...usage.people[0], email: 'dana@example.invalid' }] })).toThrow('unexpected field "email"');
+    // A model crosses by name alone, never with its runtime's own metadata, which may name the runner's paths.
+    const model = {
+      id: 'm', runtimeId: 'codex', model: 'm', displayName: 'M', hidden: false, supportedReasoningEfforts: [], serviceTiers: [], inputModalities: [], isDefault: true
+    };
+    const choices = { runtimes: [], models: [model], defaultRuntimeId: 'codex', refreshedAt: '2026-10-31T12:00:00.000Z' };
+    expect(resultOf('getAgentRuntimeCatalog')!(choices)).toEqual(choices);
+    expect(() => resultOf('getAgentRuntimeCatalog')!({ ...choices, models: [{ ...model, native: { home: '/home/runner' } }] })).toThrow('unexpected field "native"');
+    expect(() => resultOf('getAgentRuntimeCatalog')!({ ...choices, models: [{ ...model, displayName: 'Two\nlines' }] })).toThrow('displayName must be one line');
     const draft = {
       id: randomUUID(), createdAt: '2026-10-31T12:00:00.000Z', updatedAt: '2026-10-31T12:00:00.000Z',
       attachments: [{ id: randomUUID(), draftId: '', ordinal: 0, displayName: 'notes.txt', kind: 'text', mediaType: 'text/plain', byteCount: 25, sha256: 'a'.repeat(64), createdAt: '2026-10-31T12:00:00.000Z' }]
@@ -30,7 +38,6 @@ describe('remote operations', () => {
     expect(resultOf('stageTaskAttachmentBatch')!(draft)).toEqual(draft);
     // A staged file says nothing of where the runner keeps it.
     expect(() => resultOf('stageTaskAttachmentBatch')!({ ...draft, attachments: [{ ...draft.attachments[0], storageKey: 'files/ab/cd' }] })).toThrow('unexpected field "storageKey"');
-    expect(() => resultOf('retryRun')!({ taskId, worktreePath: '/srv/task-monki/work/1' })).toThrow('unexpected field "worktreePath"');
     expect(() => resultOf('prepareWorktree')!({ outcome: 'PREPARED', worktree: { worktreePath: '/srv/task-monki/work/1' } })).toThrow('unexpected field "worktree"');
     const update = { sha: 'a'.repeat(40), ref: 'main', commits: 2, conflicts: ['src/coupon.ts'] };
     expect(resultOf('mergePullRequestUpdate')!(update)).toEqual(update);

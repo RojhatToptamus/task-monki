@@ -2,6 +2,7 @@ import { repositoryDisplayPath, type RepositoryOption } from '../../model/reposi
 import { oneTeamRows, placeKey, rowNotes, type RepositoryRow, type TaskPlace } from '../../model/repositoryRows';
 import { runnerAwayWords } from '../../model/team';
 import { RepositorySelect } from '../RepositoryPicker';
+import { Select } from '../Select';
 
 /** One placeholder for the description a task's agent reads, wherever it is written. */
 export const TASK_DESCRIPTION_PLACEHOLDER = 'What the agent should do';
@@ -41,7 +42,7 @@ export function TaskRepositoryField({ idPrefix, rows, teams, rowKey, onRowChange
   return <fieldset className="field tm-newtask-repository">
     <legend>Repository</legend>
     {/* While the lists load the field is empty and says nothing: the form's reason says why it waits. */}
-    <RepositorySelect options={options} selectedId={rowKey ?? ''} disabled={disabled} ariaLabel="Repository"
+    <RepositorySelect options={options} selectedId={rowKey ?? ''} disabled={disabled} label="Repository"
       emptyLabel="" optionNotes={notes} describedBy={sharedWith ? `${idPrefix}-team` : undefined} onChange={onRowChange} />
     {sharedWith ? <small id={`${idPrefix}-team`}>Shared with {sharedWith}</small> : null}
   </fieldset>;
@@ -62,12 +63,10 @@ export function TaskPlaceField({ idPrefix, places, placeKey: chosen, onPlaceChan
   if (places.length < 2) return null;
   return <div className="field">
     <label className="field__label" htmlFor={`${idPrefix}-place`}>Runs on</label>
-    <select id={`${idPrefix}-place`} value={chosen ?? ''} disabled={disabled} onChange={(event) => onPlaceChange(event.target.value)}>
-      {places.some((place) => placeKey(place) === chosen) ? null : <option value="" disabled>Choose a runner</option>}
-      {places.map((place) => <option key={placeKey(place)} value={placeKey(place)}>
-        {place.kind === 'THIS_COMPUTER' ? 'This computer'
-          : runnerAwayWords({ ...place.runner, lastSeenAt: place.runner.lastSeenAt ?? null }) ?? place.runner.name}
-      </option>)}
-    </select>
+    <Select id={`${idPrefix}-place`} label="Runs on" fills value={chosen ?? ''} disabled={disabled} onChange={onPlaceChange} placeholder="Choose a runner"
+      options={places.map((place) => ({
+        value: placeKey(place),
+        label: place.kind === 'THIS_COMPUTER' ? 'This computer' : runnerAwayWords({ ...place.runner, lastSeenAt: place.runner.lastSeenAt ?? null }) ?? place.runner.name
+      }))} />
   </div>;
 }

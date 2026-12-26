@@ -15,6 +15,7 @@ import {
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { desktopAccess, lendingService, serveCannedGitHub, type CannedPullRequest, type DesktopGitHostMain } from '../../testSupport/desktopGitHub';
 import { TaskManagerService } from './TaskManagerService';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 const createTaskMonkiScenario = scenarios.create.bind(scenarios);
@@ -70,7 +71,7 @@ describe('TaskManagerService crash recovery', () => {
     });
     const task = await scenario.createTask();
     const worktree = await prepareTestWorktree(scenario.service, task.id);
-    const implementation = await scenario.service.startRun({ taskId: task.id });
+    const implementation = await sendTurn(scenario.service, { taskId: task.id });
     await fs.writeFile(path.join(worktree.worktreePath, 'feature.ts'), 'export const value = 1;\n');
     await scenario.completeRun(implementation.id, 'Implemented the feature module.');
     scenario.agent.nextRuntimeTurnResult = { output: 'Looked at the diff; no structured verdict.' };
@@ -282,7 +283,7 @@ describe('TaskManagerService crash recovery', () => {
     });
     const task = await scenario.createTask();
     await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id });
+    const run = await sendTurn(scenario.service, { taskId: task.id });
     const worktree = await scenario.store.getCurrentWorktree(task.id);
     if (!worktree) throw new Error('Scenario worktree was not created.');
     await fs.writeFile(path.join(worktree.worktreePath, 'implemented.txt'), 'implemented\n');
@@ -325,7 +326,7 @@ describe('TaskManagerService crash recovery', () => {
     });
     const task = await scenario.createTask();
     await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id });
+    const run = await sendTurn(scenario.service, { taskId: task.id });
     const worktree = await scenario.store.getCurrentWorktree(task.id);
     if (!worktree) throw new Error('Scenario worktree was not created.');
     await fs.writeFile(path.join(worktree.worktreePath, 'implemented.txt'), 'implemented\n');

@@ -15,7 +15,7 @@ describe('projectAgentExecutionSupport', () => {
     expect(
       projectAgentExecutionSupport(capabilities, 'PREVIEW_AGENT')
     ).toEqual({ supported: true });
-    expect(projectAgentExecutionSupport(capabilities, 'DISCOURSE')).toEqual({
+    expect(projectAgentExecutionSupport(capabilities, 'READING_CHAT')).toEqual({
       supported: true
     });
     expect(
@@ -28,7 +28,7 @@ describe('projectAgentExecutionSupport', () => {
     ).toEqual({ supported: true });
   });
 
-  it('keeps every runtime available for shared read-only workflows', () => {
+  it('offers no work that only reads to an agent that can always change files', () => {
     const capabilities = supportedCapabilities({
       readOnlyTurns: {
         maturity: 'unsupported',
@@ -39,11 +39,9 @@ describe('projectAgentExecutionSupport', () => {
     for (const operation of [
       'PROMPT_REFINEMENT',
       'REVIEW',
-      'DISCOURSE'
+      'READING_CHAT'
     ] as const) {
-      expect(projectAgentExecutionSupport(capabilities, operation)).toEqual({
-        supported: true
-      });
+      expect(projectAgentExecutionSupport(capabilities, operation).supported).toBe(false);
     }
   });
 
@@ -65,9 +63,6 @@ describe('projectAgentExecutionSupport', () => {
         }
       })
     ).toEqual({ supported: true });
-    expect(projectAgentExecutionSupport(capabilities, 'REVIEW')).toEqual({
-      supported: true
-    });
   });
 
   it('refuses the Preview agent only where the runtime reports it cannot hold the conversation', () => {
@@ -87,7 +82,7 @@ describe('projectAgentExecutionSupport', () => {
     expect(projectAgentExecutionSupport(refused, 'REVIEW')).toEqual({ supported: true });
   });
 
-  it('requires the complete current Design contract and uses the read-only turn capability for Discourse', () => {
+  it('requires the complete current Design contract, which the read-only workflows do not', () => {
     const capabilities = supportedCapabilities();
 
     expect(
@@ -162,7 +157,7 @@ describe('projectAgentExecutionSupport', () => {
             ]
           }
         }),
-        'DISCOURSE'
+        'READING_CHAT'
       )
     ).toEqual({ supported: true });
   });

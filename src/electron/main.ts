@@ -66,6 +66,7 @@ import type { DesignCanvasHostEvent, DesignCanvasRuntime } from './DesignCanvasH
 import { DesignCanvasHost } from './DesignCanvasHost';
 import type {
   ApproveDesignCanvasExternalRequest,
+  CoverDesignCanvasRequest,
   HideDesignCanvasRequest,
   RefreshDesignCanvasRequest,
   ShowDesignCanvasRequest
@@ -444,6 +445,10 @@ function installIpcHandlers(): void {
       requireDesignCanvasHost().hide(input);
     }
   );
+  handleTrustedIpc('design:canvas:picture', async (_, designId: string) => requireDesignCanvasHost().picture(designId));
+  handleTrustedIpc('design:canvas:cover', async (_, input: CoverDesignCanvasRequest) => {
+    if (!shutdownPromise) requireDesignCanvasHost().cover(input);
+  });
   handleTrustedIpc(
     'design:canvas:refresh',
     async (_, input: RefreshDesignCanvasRequest) =>
@@ -470,7 +475,7 @@ function installIpcHandlers(): void {
     }
     return supervisor.status();
   });
-  handleTrustedIpc('host:restart', () => hostSupervisor?.restart());
+  handleTrustedIpc('host:restart', (_event, options?: { setAsideOlderData?: boolean }) => hostSupervisor?.restart({ setAsideOlderData: options?.setAsideOlderData === true }));
   // Unreadable data stays as it is: the person moves it aside or sends it (PERSISTENCE_ARCHITECTURE.md).
   handleTrustedIpc('host:revealData', () => surfaces.showItemInFolder(app.getPath('userData')));
   ipcHandlersInstalled = true;

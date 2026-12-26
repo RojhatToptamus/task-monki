@@ -61,21 +61,15 @@ afterAll(() => fs.rm(path.join(os.tmpdir(), 'task-monki-isolated-home'), { recur
 describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, () => {
   it.each([
     {
-      workflow: 'Discourse',
-      owner: {
-        kind: 'DISCOURSE' as const,
-        conversationId: 'conversation-1',
-        stableParticipantId: 'participant-1'
-      },
+      workflow: 'Review',
+      owner: { kind: 'TASK' as const, taskId: 'task-1' },
       scope: {
-        kind: 'DISCOURSE' as const,
-        conversationId: 'conversation-1',
-        waveId: 'wave-1',
-        jobId: 'job-1',
-        contextSnapshotId: 'context-1',
-        attemptId: 'attempt-1'
+        kind: 'TASK' as const,
+        taskId: 'task-1',
+        iterationId: 'iteration-1',
+        worktreeId: 'worktree-1'
       },
-      purpose: 'DISCOURSE_ANSWER' as const
+      purpose: 'TASK_REVIEW' as const
     },
     {
       workflow: 'Prompt refinement',
@@ -175,7 +169,10 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         executionContext,
         clientOperationId: 'create-scoped-session',
         runtimeId: 'codex',
-        role: 'PRIMARY',
+        ...(scope.kind === 'TASK'
+          ? { taskContext: { iterationId: scope.iterationId, worktreeId: scope.worktreeId, worktreePath: workspace } }
+          : {}),
+        role: scope.kind === 'TASK' ? 'REVIEW' : 'PRIMARY',
         relationshipState: 'ROOT',
         status: 'NOT_MATERIALIZED',
         materialized: false,
@@ -188,6 +185,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         sessionId: session.id,
         sessionAccessEpoch: session.accessEpoch.epoch,
         purpose,
+        ...(purpose === 'TASK_REVIEW' ? { taskReviewTarget: { type: 'UNCOMMITTED_CHANGES' as const } } : {}),
         generationKey: 'generation-1',
         clientOperationId: 'create-scoped-run',
         requestedSettings: executionContext.modelSettings,
@@ -276,7 +274,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         cwd: workspace,
         approvalPolicy: 'never',
         approvalsReviewer: 'user',
-        ephemeral: purpose !== 'DISCOURSE_ANSWER',
+        ephemeral: purpose !== 'TASK_REVIEW',
         dynamicTools: []
       });
       expect(threadStart?.params).toMatchObject({
@@ -329,19 +327,19 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       expect(readOutboundMessages(releasedJournal).filter(
         (message) => message.method === 'thread/unsubscribe'
       )).toHaveLength(1);
-      if (scope.kind === 'DISCOURSE') {
+      if (scope.kind === 'TASK') {
         const saved = (await runtime.getSession(session.id))!;
         const followup = await runtime.prepareRuntimeTurn({
           session: { id: saved.id, expectedRevision: saved.recordRevision },
           run: {
-            id: 'scoped-run-2', owner, scope: { ...scope, jobId: 'job-2' },
+            id: 'scoped-run-2', owner, scope,
             sessionId: saved.id, sessionAccessEpoch: saved.accessEpoch.epoch,
-            purpose, generationKey: 'generation-2', clientOperationId: 'create-scoped-run-2',
+            purpose, taskReviewTarget: { type: 'UNCOMMITTED_CHANGES' }, generationKey: 'generation-2', clientOperationId: 'create-scoped-run-2',
             requestedSettings: executionContext.modelSettings,
             promptArtifactId: 'scoped-prompt-2', outputArtifactId: 'scoped-output-2',
             diagnosticArtifactId: 'scoped-diagnostic-2', attachmentSelection: [attachment]
           },
-          prompt: 'Respond to the objection.', priority: 'DISCOURSE_RESPONSE',
+          prompt: 'Respond to the objection.', priority: 'TASK_FOREGROUND',
           queueOperationId: 'enqueue-scoped-run-2'
         });
         const nextStarting = await runtime.updateRun(followup.run.id, followup.run.recordRevision,
@@ -1058,11 +1056,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     });
     try {
       await adapter.initialize();
-      const owner = {
-        kind: 'DISCOURSE' as const,
-        conversationId: 'conversation-attachment-preflight',
-        stableParticipantId: 'participant-attachment-preflight'
-      };
+      const owner = { kind: 'PROMPT_REFINEMENT' as const, requestId: 'refinement-attachment-preflight' };
       const sessionId = 'scoped-session-attachment-preflight';
       const executionContext = await adapter.buildExecutionContext({
         sessionId,
@@ -1104,17 +1098,10 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       let run = await runtime.createRun({
         id: 'scoped-run-attachment-preflight',
         owner,
-        scope: {
-          kind: 'DISCOURSE',
-          conversationId: owner.conversationId,
-          waveId: 'wave-attachment-preflight',
-          jobId: 'job-attachment-preflight',
-          contextSnapshotId: 'context-attachment-preflight',
-          attemptId: 'attempt-attachment-preflight'
-        },
+        scope: owner,
         sessionId: session.id,
         sessionAccessEpoch: session.accessEpoch.epoch,
-        purpose: 'DISCOURSE_ANSWER',
+        purpose: 'PROMPT_REFINEMENT',
         generationKey: 'generation-attachment-preflight',
         clientOperationId: 'create-scoped-attachment-preflight-run',
         requestedSettings: executionContext.modelSettings,
@@ -1162,38 +1149,37 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
-  it.each(([
+  it.each([
     {
       name: 'confirms a scoped interruption by stopping Codex when no terminal arrives',
       mode: 'scoped-interrupt-no-terminal',
       action: 'interrupt',
+      purpose: 'TASK_REVIEW',
       terminalStatus: 'INTERRUPTED'
     },
     {
       name: 'persists a scoped interruption that races with the acknowledgement checkpoint',
       mode: 'scoped-interrupt-terminal-race',
       action: 'interrupt',
+      purpose: 'TASK_REVIEW',
       terminalStatus: 'INTERRUPTED'
     },
     {
       name: 'does not resend an interrupt when a model reroute races with cancellation',
       mode: 'scoped-interrupt-model-reroute',
       action: 'interrupt',
+      purpose: 'TASK_REVIEW',
       terminalStatus: 'FAILED'
     },
     {
       name: 'settles a scoped owner through the canonical server-loss sweep',
       mode: 'scoped-interrupt-no-terminal',
       action: 'process-loss',
-      terminalStatus: 'RECOVERY_REQUIRED'
+      // Work that is simply asked again is interrupted once its process is known to have ended.
+      purpose: 'PROMPT_REFINEMENT',
+      terminalStatus: 'INTERRUPTED'
     }
-  ] as const).flatMap((scenario) => [
-    { ...scenario, purpose: 'DISCOURSE_ANSWER' as const },
-    // Only a lost process ends otherwise by owner: work that is simply asked again is interrupted.
-    ...(scenario.action === 'process-loss'
-      ? [{ ...scenario, purpose: 'PROMPT_REFINEMENT' as const, terminalStatus: 'INTERRUPTED' as const }]
-      : [])
-  ]))('$name ($purpose)', async ({ mode, action, terminalStatus, purpose }) => {
+  ] as const)('$name ($purpose)', async ({ mode, action, terminalStatus, purpose }) => {
     const dir = await testDirectory('task-monki-scoped-interrupt-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const workspacePath = path.join(dir, 'read-only-workspace');
@@ -1213,19 +1199,10 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     try {
       await adapter.initialize();
       const interruptRuntimeTurn = vi.spyOn(adapter, 'interruptRuntimeTurn');
-      const owner = purpose === 'DISCOURSE_ANSWER'
-        ? {
-            kind: 'DISCOURSE' as const,
-            conversationId: 'conversation-interrupt',
-            stableParticipantId: 'participant-interrupt'
-          }
-        : purpose === 'PROMPT_REFINEMENT'
-          ? { kind: 'PROMPT_REFINEMENT' as const, requestId: 'refinement-interrupt' }
-          : {
-              kind: 'PREVIEW_RECIPE_GENERATION' as const,
-              taskId: 'task-interrupt',
-              generationId: 'generation-interrupt'
-            };
+      const taskContext = { iterationId: 'iteration-interrupt', worktreeId: 'worktree-interrupt' };
+      const owner = purpose === 'TASK_REVIEW'
+        ? { kind: 'TASK' as const, taskId: 'task-interrupt' }
+        : { kind: 'PROMPT_REFINEMENT' as const, requestId: 'refinement-interrupt' };
       const sessionId = 'scoped-session-interrupt';
       const executionContext = await adapter.buildExecutionContext({
         sessionId,
@@ -1258,7 +1235,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         executionContext,
         clientOperationId: 'create-scoped-interrupt-session',
         runtimeId: 'codex',
-        role: 'PRIMARY',
+        ...(owner.kind === 'TASK' ? { taskContext: { ...taskContext, worktreePath: workspace } } : {}),
+        role: owner.kind === 'TASK' ? 'REVIEW' : 'PRIMARY',
         relationshipState: 'ROOT',
         status: 'NOT_MATERIALIZED',
         materialized: false,
@@ -1267,17 +1245,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       let run = await runtime.createRun({
         id: 'scoped-run-interrupt',
         owner,
-        scope: owner.kind === 'DISCOURSE' ? {
-          kind: 'DISCOURSE',
-          conversationId: owner.conversationId,
-          waveId: 'wave-interrupt',
-          jobId: 'job-interrupt',
-          contextSnapshotId: 'context-interrupt',
-          attemptId: 'attempt-interrupt'
-        } : owner,
+        scope: owner.kind === 'TASK' ? { ...owner, ...taskContext } : owner,
         sessionId: session.id,
         sessionAccessEpoch: session.accessEpoch.epoch,
         purpose,
+        ...(purpose === 'TASK_REVIEW' ? { taskReviewTarget: { type: 'UNCOMMITTED_CHANGES' as const } } : {}),
         generationKey: 'generation-interrupt',
         clientOperationId: 'create-scoped-interrupt-run',
         requestedSettings: executionContext.modelSettings,
@@ -1388,7 +1360,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         // A transport loss is not proof that the owned process stopped.
         supervisor.events.emit('exit', supervisor.currentServer!, true, false);
         await waitForRuntimeRunStatus(runtime, run.id, 'RECOVERY_REQUIRED');
-        await expect(runtime.getRun(run.id)).resolves.toMatchObject({ delivery: 'AMBIGUOUS' });
+        await expect(runtime.getRun(run.id)).resolves.toMatchObject({
+          delivery: 'AMBIGUOUS',
+          recoveryState: 'REQUIRES_USER_ACTION',
+          providerTerminalSource: 'PROVIDER_PROCESS_LOSS'
+        });
         await expect(adapter.releaseSession({ localSessionId: session.id })).rejects.toThrow('Cannot release');
         await expect(runtime.readArtifact(run.promptArtifactId)).resolves.toContain('Keep this response');
         await supervisor.terminateUnresponsive('Injected scoped process loss.');
@@ -1400,20 +1376,13 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       }
 
       await expect(runtime.getRun(run.id)).resolves.toMatchObject(
-        action === 'process-loss' && purpose !== 'DISCOURSE_ANSWER'
+        action === 'process-loss'
           ? {
               status: 'INTERRUPTED',
               delivery: 'TERMINAL',
               recoveryState: 'NONE',
               terminalReason: expect.stringContaining('was not retried'),
               providerTerminalSource: 'CONFIRMED_STOP_AFTER_DISPOSABLE_RUNTIME_LOSS'
-            }
-          : action === 'process-loss'
-          ? {
-              status: 'RECOVERY_REQUIRED',
-              delivery: 'AMBIGUOUS',
-              recoveryState: 'REQUIRES_USER_ACTION',
-              providerTerminalSource: 'PROVIDER_PROCESS_LOSS'
             }
           : {
               status:
@@ -1440,7 +1409,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       const outbound = readOutboundMessages(journal);
       expect(outbound.filter((message) => message.method === 'turn/start')).toHaveLength(1);
       expect(outbound.filter((message) => message.method === 'thread/resume')).toHaveLength(0);
-      if (action === 'process-loss' && purpose !== 'DISCOURSE_ANSWER') {
+      if (action === 'process-loss') {
         await adapter.shutdown();
         const restarted = createCodexAdapter(store, new AppEventBus(), {
           cwd: dir,
@@ -1546,11 +1515,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           .spyOn(supervisor, 'terminateUnresponsive')
           .mockRejectedValue(new Error('injected unconfirmed process stop'));
       }
-      const owner = {
-        kind: 'DISCOURSE' as const,
-        conversationId: `conversation-${mode}`,
-        stableParticipantId: 'participant-unexpected-request'
-      };
+      const owner = { kind: 'PROMPT_REFINEMENT' as const, requestId: `refinement-${mode}` };
       const sessionId = `session-${mode}`;
       const executionContext = await orchestrator.buildExecutionContext('codex', {
         sessionId,
@@ -1572,21 +1537,14 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         sessionId,
         runId: `run-${mode}`,
         owner,
-        scope: {
-          kind: 'DISCOURSE',
-          conversationId: owner.conversationId,
-          waveId: 'wave-unexpected-request',
-          jobId: 'job-unexpected-request',
-          contextSnapshotId: 'context-unexpected-request',
-          attemptId: 'attempt-unexpected-request'
-        },
+        scope: owner,
         runtimeId: 'codex',
         model: 'fake-model',
-        purpose: 'DISCOURSE_ANSWER',
+        purpose: 'PROMPT_REFINEMENT',
         generationKey: `generation-${mode}`,
         executionContext,
         prompt: 'Inspect this repository without changing it.',
-        priority: 'DISCOURSE_RESPONSE',
+        priority: 'TASK_FOREGROUND',
         clientOperationId: `unexpected-request-run-${mode}`,
         createdAt: new Date().toISOString()
       });
@@ -3008,7 +2966,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     try {
       const { task, iteration, worktree } = await createTaskContext(store, dir);
       await orchestrator.startTurn({
-        task, iteration, worktree, mode: 'PREVIEW', instructionProfile: 'PREVIEW', role: 'PREVIEW',
+        task, iteration, worktree, mode: 'PREVIEW', role: 'PREVIEW',
         createSessionId: randomUUID(), runId: randomUUID(), prompt: 'Draft a preview configuration.',
         settings: { model: 'fake-model', reasoningEffort: 'high', sandbox: 'READ_ONLY', networkAccess: false, approvalPolicy: 'on-request', approvalsReviewer: 'user' }
       });
@@ -3570,7 +3528,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         task,
         iteration,
         worktree,
-        mode: 'RETRY',
+        mode: 'FOLLOW_UP',
         prompt: 'Do not replay the prompt while terminal persistence is uncertain.',
         settings: task.agentSettings,
         retryOfRunId: run.id
@@ -3746,7 +3704,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       task,
       iteration,
       worktree,
-      mode: 'RETRY',
+      mode: 'FOLLOW_UP',
       prompt: 'Retry after the local pre-submit persistence failure.',
       settings: task.agentSettings,
       retryOfRunId: failedRun.id
@@ -3810,7 +3768,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       task,
       iteration,
       worktree,
-      mode: 'RETRY',
+      mode: 'FOLLOW_UP',
       prompt: 'Retry after the provider definitively rejected the first request.',
       settings: task.agentSettings,
       retryOfRunId: failedRun.id
@@ -3951,7 +3909,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         task,
         iteration,
         worktree,
-        mode: 'RETRY',
+        mode: 'FOLLOW_UP',
         prompt: 'Do not resend provider input while first-turn evidence is uncertain.',
         settings: task.agentSettings,
         retryOfRunId: recoveryRun.id
@@ -4610,7 +4568,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         settings: {
           model: 'fake-model',
           reasoning_effort: 'high',
-          developer_instructions: expect.stringContaining('implementation mode')
+          developer_instructions: expect.stringContaining('not a planning-only mode')
         }
       }
     });
@@ -5212,6 +5170,122 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
+  it('gives each thread its standing rules, and copies one up to a turn while the copied one goes on', async () => {
+    const dir = await testDirectory('task-monki-standing-rules-');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'live-thread'), requestTimeoutMs: 2_000, restartDelaysMs: []
+    });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const turn = async (input: Partial<Parameters<typeof orchestrator.startTurn>[0]>) => orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'FOLLOW_UP', prompt: 'Go on.', settings: task.agentSettings, ...input
+    });
+    const runAndStop = async (run: RunRecord) => {
+      await waitForRunStatus(store, run.id, 'RUNNING');
+      await orchestrator.interruptRun(run.id);
+      await waitForRunStatus(store, run.id, 'INTERRUPTED');
+    };
+    const sent = async () => {
+      const server = (await store.snapshot()).agentServers.find((candidate) => candidate.status !== 'EXITED')!;
+      return readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'));
+    };
+    const main = await turn({ mode: 'IMPLEMENTATION', standingRules: 'The main rules.' });
+    const { providerTurnId } = await waitForRunStatus(store, main.id, 'COMPLETED');
+
+    const withoutCopy = vi.fn();
+    const copy = await turn({
+      freshSession: true, standingRules: 'The rules of the copy.', copyOf: { sessionId: main.sessionId, throughRunId: main.id, withoutCopy }
+    });
+    expect(withoutCopy).not.toHaveBeenCalled();
+    expect((await store.getAgentSession(copy.sessionId))?.providerSessionId).toBe('thread-review');
+    await runAndStop(copy);
+    await runAndStop(await turn({ sessionId: main.sessionId }));
+    let outbound = await sent();
+    expect(outbound.filter((message) => message.method === 'thread/fork').map((message) => message.params)).toEqual([
+      expect.objectContaining({ threadId: 'thread-1', lastTurnId: providerTurnId, developerInstructions: 'The rules of the copy.' })
+    ]);
+    // The copied thread stayed loaded: its next turn needed no resume.
+    expect(outbound.map((message) => message.method)).not.toContain('thread/unsubscribe');
+    expect(outbound.map((message) => message.method)).not.toContain('thread/resume');
+
+    const client = (adapter as unknown as { boundClient?: CodexRpcClient }).boundClient!;
+    const closed = { method: 'thread/closed' as const, params: { threadId: 'thread-1' } };
+    client.events.emit('notification', closed,
+      await appendTestProtocolMessage(store, client.serverInstanceId, 'INBOUND', JSON.stringify(closed)));
+    await vi.waitFor(async () => expect((await store.getAgentSession(main.sessionId))?.status).toBe('NOT_LOADED'));
+    await runAndStop(await turn({ sessionId: main.sessionId }));
+    outbound = await sent();
+    for (const method of ['thread/start', 'thread/resume']) {
+      const opened = outbound.filter((message) => message.method === method).map((message) => (message.params as { developerInstructions?: string }).developerInstructions);
+      expect(opened.at(-1), method).toBe('The main rules.');
+    }
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  it('answers a side chat from its copy of the files, with the memory of the main chat', async () => {
+    const dir = await fs.realpath(await testDirectory('task-monki-side-copy-'));
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'live-thread'), requestTimeoutMs: 2_000, restartDelaysMs: []
+    });
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const copyPath = path.join(dir, 'copy');
+    await git((await store.getRepository(worktree.repositoryId))!.path, ['worktree', 'add', '-q', '--detach', copyPath, 'HEAD']);
+    const orchestrator = createAgentOrchestrator(store, events, adapter, { ownsReadOnlySnapshot: (folder) => folder === copyPath });
+    await orchestrator.initialize();
+    const main = await orchestrator.startTurn({ task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: task.agentSettings });
+    await waitForRunStatus(store, main.id, 'COMPLETED');
+    const asked = await orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'SIDE_QUESTION', role: 'SIDE', copyPath, chatId: randomUUID(), createSessionId: randomUUID(),
+      prompt: 'Why?', settings: { ...task.agentSettings, sandbox: 'READ_ONLY' }, copyOf: { sessionId: main.sessionId, throughRunId: main.id, withoutCopy: vi.fn() }
+    });
+    expect((await store.getAgentSession(asked.sessionId))?.worktreePath).toBe(copyPath);
+    const server = (await store.snapshot()).agentServers.find((candidate) => candidate.status !== 'EXITED')!;
+    const outbound = readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'));
+    expect(outbound.filter((message) => message.method === 'thread/fork').at(-1)?.params).toMatchObject({ threadId: 'thread-1', cwd: copyPath });
+    await waitForRunStatus(store, asked.id, 'RUNNING');
+    await orchestrator.interruptRun(asked.id);
+    await waitForRunStatus(store, asked.id, 'INTERRUPTED');
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  it('says that a message which joined a turn was read once Codex records it, and not the one that opened it', async () => {
+    const dir = await testDirectory('task-monki-message-read-');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'live-thread'), requestTimeoutMs: 2_000, restartDelaysMs: []
+    });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const read: unknown[] = [];
+    events.on((event) => { if (event.type === 'chat.message.read') read.push(event.payload); });
+    const start = async (mode: 'IMPLEMENTATION' | 'FOLLOW_UP') => orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode, chatId: task.id, prompt: task.prompt, settings: task.agentSettings
+    });
+    await waitForRunStatus(store, (await start('IMPLEMENTATION')).id, 'COMPLETED');
+    const run = await waitForRunStatus(store, (await start('FOLLOW_UP')).id, 'RUNNING');
+    const client = (adapter as unknown as { boundClient?: CodexRpcClient }).boundClient!;
+    const messageId = randomUUID();
+    for (const [id, clientId] of [['user-1', run.id], ['user-2', messageId]]) {
+      const recorded = { method: 'item/completed' as const, params: {
+        threadId: 'thread-1', turnId: run.providerTurnId!, completedAtMs: Date.now(),
+        item: { type: 'userMessage' as const, id: id!, clientId: clientId!, content: [{ type: 'text' as const, text: 'Words.', text_elements: [] }] }
+      } };
+      client.events.emit('notification', recorded,
+        await appendTestProtocolMessage(store, client.serverInstanceId, 'INBOUND', JSON.stringify(recorded)));
+    }
+    await vi.waitFor(() => expect(read).toEqual([{ chatId: task.id, messageId }]));
+    await orchestrator.interruptRun(run.id);
+    await waitForRunStatus(store, run.id, 'INTERRUPTED');
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
   // `thread/resume` of a thread with an active goal starts Codex's own turn; a follow-up would be
   // steered into it, and its own turn would never run.
   it('turns Codex goals off on every thread, so a thread with an old goal starts no turn of its own on a new App Server', async () => {
@@ -5630,10 +5704,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       expect(startReplacement).toHaveBeenCalled();
       expect(durableOrder).toEqual(['item', 'runtime-loss', 'replacement']);
       expect(await waitForAgentItem(store, run.id, 'command-1')).toBeDefined();
-      expect(await store.getRun(run.id)).toMatchObject({
-        status: 'RECOVERY_REQUIRED',
-        serverInstanceId: oldServerId
-      });
+      expect(await store.getRun(run.id)).toMatchObject({ status: 'RECOVERY_REQUIRED', serverInstanceId: oldServerId });
       expect((await store.snapshot()).agentServers).toHaveLength(2);
     } finally {
       releaseMaterialization();

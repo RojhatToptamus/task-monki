@@ -1,8 +1,9 @@
 @import '../../themes.css';
 @import './styles/foundation.css';
 @import './styles/base-components.css';
+@import './styles/controls.css';
 @import './styles/messages.css';
-@import './styles/discourse.css';
+@import './styles/chat.css';
 @import './styles/designs.css';
 @import './styles/agent-and-evidence.css';
 @import './styles/new-task.css';

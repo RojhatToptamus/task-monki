@@ -33,8 +33,7 @@ function config(root: string, overrides: Partial<HostConfig> = {}): HostConfig {
       // No provider starts: this composes the host, it does not run agents.
       agentProviderStartupDisabledReason: 'The compose-host test runs no provider.',
       allowAgentNetworkAccess: false,
-      previewRoot: path.join(root, 'preview'),
-      discourseWorkspaceRoot: path.join(root, 'discourse')
+      previewRoot: path.join(root, 'preview')
     }),
     ...overrides
   };

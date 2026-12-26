@@ -24,7 +24,7 @@ Every value here is a token; the cited section owns the details.
 | Spacing | 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48 (§9) |
 | Colour | roles, never values (§7): planes `--ground`, `--panel`, `--surface`, `--well`, `--field`, `--sel`, `--card`, `--overlay`; ink `--text`, `--text-soft`, `--muted`, `--faint`; lines `--hair`, `--field-edge`, `--edge-raised`, `--edge`; `--accent` for action, focus and running work; `--waiting`, `--blocked`, `--verified`, `--idle`, each with `-ink` and `-bg` |
 | Buttons | primary (one per surface), secondary, ghost, danger; 32 tall, or 28 with `button--sm`; icon buttons 28, or 24 inside a row (§10) |
-| Icons | Lucide at 13, 16 or 18, 12 only inside a 16px mark; `AgentMark` for every agent (§8) |
+| Icons | `Icon` by name at 13, 16 or 18, 12 only inside a 16px mark; an agent has its name and no icon (§8) |
 | Motion | 120ms feedback, 180ms menus, 220ms modals, 280ms drawers, 200ms something moving; ease out; nothing animates when a tab opens; keyboard actions are instant (§12) |
 | Cursor | the arrow, everywhere |
 
@@ -144,10 +144,16 @@ surface beside it is built at this table, not at the mock.
   its label at the row's own height, never a separate large button.
 - **Type is 13 for what is read, 12 for what is scanned, 11.5 for metadata.**
   Nothing in a dense surface is larger than 13 except a page title, a section
-  heading or a walkthrough's chapter. Weight is 400; 500 marks titles, labels and
+  heading or a walkthrough's chapter. A chat is no dense surface: its words are
+  14px (§8.2). Weight is 400; 500 marks titles, labels and
   the one emphasised word in a row.
 - **Heights are tokens.** `height: 36px` is the same error as a hex colour; use
   `--h-row`.
+- **Reading text has one column**, at most `--w-read` (640px) wide. Lists and side
+  panels use the rest of the window. Opening a panel does not change the column
+  while there is room. When there is not, the list closes first, and the column
+  gets narrower last. The list of chats is 248px wide until the person drags it,
+  between 200px and 420px.
 - **Check against the neighbour.** At the app's default zoom (125%), beside
   the closest shipped element, a new one must not read bigger, heavier or
   louder.
@@ -191,6 +197,15 @@ Where a thing goes follows from what it acts on and who owns the fact.
   the request. A fact the tab's own surface states stays there: the Review bar
   carries the agent's request, a stopped run and Run review, so the title row
   does not repeat them.
+- **A list of objects stands on the ground**, beside the rail, and the object that
+  is open stands on the sheet. The row of the open object repeats no state that
+  the object shows.
+- **One button opens and closes a panel**, at one place. When a panel opens or
+  closes, nothing in the bar above moves.
+- **What waits for the person stands directly above the field that answers it.**
+  Waiting messages share one ground with the field.
+- **What closes at the end of a scrolled page leaves its space** until new content
+  fills it.
 - **The same thing sits in the same place on every surface.** Actions at the
   right, declining before accepting, the primary last, cancelling the whole
   request apart at the left.
@@ -230,7 +245,7 @@ Copy is held to the same budget as colour. The best label is no label.
   changes", "No findings". It never says what the surface is for or how to fill
   it. If one action resolves it, the action stands alone. No illustration, no
   second button.
-- An empty side panel shows its composer; the placeholder names what to ask.
+- An empty side chat shows its field; the placeholder names what to ask.
 - A disabled reason names the missing precondition in a few words: "1 of 2
   answered", "Write a message first". When the reason is that there is nothing to
   act on, hide or replace the action instead (§6).
@@ -262,8 +277,8 @@ Copy is held to the same budget as colour. The best label is no label.
 | "In the request · blocks finishing" under a finding | nothing; the foot's summary counts what goes out | restates a known rule, with a middle dot |
 | "Nothing to send" beside a disabled Request changes | the foot shows the finishing step instead | disables a button to explain an absence |
 | "Starts a follow-up…" under Request changes | nothing | the verb already says it |
-| Composer hint "Paste or drop files" | the paperclip with its tooltip | explains a control |
-| A side panel's empty state "Answers read the task without interrupting it." | the composer, placeholder "Ask about the work" | an instruction where a placeholder works |
+| Composer hint "Paste or drop files" | the plus with its tooltip | explains a control |
+| A side panel's empty state "Answers read the task without interrupting it." | the field, placeholder "Ask about this chat" | an instruction where a placeholder works |
 | "Ready for review" headline, a "Review" chip, a "Review" section label | the Now panel title alone; the track names the stage | one state, three carriers |
 | "Review ready, request changes or finish" | "Ready for review" and the two buttons | a state-plus-instruction headline |
 | `main · a1b2c3d4` | `main` then `a1b2c3d4` in mono `--muted`, 8px apart | one fact per span; no separator glyph |
@@ -342,7 +357,7 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
 - **Autosave settings, submit forms.** A settings row applies on change with no
   Save button and no toast. A form with interdependent fields submits explicitly.
 - **Feedback lands where the action happened, once.** A sent message appears in
-  the conversation, Stop becomes stopping, an answered request closes its card;
+  the chat, Stop becomes stopping, an answered request closes its card;
   none of these also raises a toast. An error stands at the control or surface
   that failed until the person acts or its cause clears. A success toast is for an outcome the user
   cannot see from where they are — a commit or pull request created, a
@@ -371,10 +386,10 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
 - **Activity is shown, not spun.** No spinner anywhere. Work in flight is a
   still half-filled circle (`StatusGlyph` "working") wherever its state sits —
   the lifecycle track, a status word, a run header. Motion is kept for the one
-  line of live text on a surface — a conversation's working line, the running
-  step when it is the latest thing said, "Reviewing" — which names the step it
-  is on and takes a quick, quiet text sweep (`.tm-shimmer`, one pass per
-  `--motion-sweep`) beside a ticking elapsed time. Output is shown as it
+  line of live text on a surface — a chat's working line, "Reviewing" — which
+  names the step it is on and takes a quick, quiet text sweep (`.tm-shimmer`, one
+  pass per `--motion-sweep`) beside a ticking elapsed time. In a chat the working
+  mark leads that line and sets the clock of the sweep (§12). Output is shown as it
   arrives, not when the page next reads the record. That time, and
   a finished turn's "Worked for", counts the work alone: while a question or an
   approval waits on the person, it does not count. The shimmer
@@ -389,6 +404,16 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
   busy and says "Loading" once; its bones are hidden from assistive
   technology. A pending button keeps its own icon and is marked busy;
   its label changes only when it has one ("Checking…").
+- **A cause and its one step stand together**, on the thing that the cause holds
+  up. A message that waits says why, and beside it stands the step that ends the
+  wait.
+- **One row closes each turn of a chat.** Its left side says what happens now,
+  what went wrong, or offers Copy. Its right side has the changed files with their
+  counts and opens the diff. The right side never moves. A turn without changes
+  has nothing there: no result is not an error.
+- **Finished work is one line that opens.** It names what was done ("Read 6 files,
+  ran npm test") and leaves the changed files to the turn's last row. Work that
+  runs shows its details at a fixed height, filled from the top.
 - **A checklist is read by its marks.** An agent's plan is the one collection
   whose state is a mark, because every checklist reads that way: shapes, not
   colours — a check for done, a dot for the current step, a ring for what is
@@ -428,7 +453,7 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
   shown no longer matches the current diff, and here is the one action that
   refreshes it. A ribbon or a state word — never both.
 - **Each status or error once.** A failed Design update is stated by its turn;
-  the canvas repeats the reason only while the conversation is hidden, and no
+  the canvas repeats the reason only while its chat is hidden, and no
   footer repeats the header's status. Raw diagnostics sit behind a disclosure.
 
 ---
@@ -458,7 +483,7 @@ generated `themes.css` or `theme-tokens.json`.
 
 ### 7.2 Surfaces, a strict ladder
 
-Eight planes, one order, both modes. Elevation is **fill**; a plane never
+Eight planes and one alias, one order, both modes. Elevation is **fill**; a plane never
 announces itself with a border.
 
 | Token | Role | Position |
@@ -467,7 +492,8 @@ announces itself with a border.
 | `--panel` | rail inside a sheet: the Review index, the Settings section list, folded code | |
 | `--surface` | the content sheet, side panels, modals | |
 | `--well` | code and read-only payload blocks | recessed from the sheet |
-| `--field` | inputs, secondary buttons, the user's messages | control plane |
+| `--field` | inputs, secondary buttons | control plane |
+| `--bubble` | the person's messages in a chat: `--field` in light, `--card` in dark | |
 | `--sel` | selected row, active tab | |
 | `--card` | a raised unit on the sheet; composers, menus and popovers | |
 | `--overlay` | tooltips and toasts only | top |
@@ -710,6 +736,7 @@ Interface type is one sans; machine values are one mono. No third family.
 | Chapter: an intent of a walkthrough, read in order as a document | `--t-chapter` | 17 / 500 · `-0.01em` |
 | Section heading | `--t-heading` | 15 / 500 |
 | Panel title, control label | `--t-label` | 13 / 500 |
+| What people read in a chat: messages, answers and the message field | `--t-read` | 14 / 400 `--text` on `--lh-read` (22) |
 | Body, prose | `--t-body` | 13 / 400 — the body's own size, so text with no size of its own is 13, never the browser's 16 |
 | Secondary, helper | `--t-help` | 12 / 400 `--muted` |
 | Metadata, counts | `--t-meta` | 11.5 / 400 `--muted` |
@@ -717,7 +744,8 @@ Interface type is one sans; machine values are one mono. No third family.
 
 Line boxes are whole pixels in single-line controls, rows, headings and code:
 `--lh-meta` 16, `--lh-ui` 18, `--lh-body` 20 (13px text in a control or row, a
-15px heading, and 12px code, so a diff row is exactly 20), `--lh-chapter` 24
+15px heading, and 12px code, so a diff row is exactly 20), `--lh-code` 18 for code
+in a chat, `--lh-read` 22 for a chat's words, `--lh-chapter` 24
 for a chapter, and `--lh-title` 28 for a page title. Only multi-line
 reading text uses the `--lh-prose` factor (1.55). A single-line control's height
 comes from its height token, never from a line-height times a size plus padding.
@@ -727,7 +755,7 @@ Every label is sentence case. Nothing is set in capitals with added tracking: an
 eyebrow in caps reads as a web template, and a group label is quiet because it is
 small and `--muted`, not because it shouts.
 
-**Eight sizes, and they are tokens.** A component sets `font-size: var(--t-label)`
+**Nine sizes, and they are tokens.** A component sets `font-size: var(--t-label)`
 and never a literal. A size that is not on this list does not exist: the reason
 to name them is that an unnamed scale is not a scale, and the renderer had
 drifted to 22 distinct sizes against a scale of seven. The chapter is the one
@@ -741,7 +769,7 @@ added ("Oct 10, 5:29 PM") where the time alone could mean another day.
 
 **Mono is for strings the user copies or compares character for character** —
 branches, commit hashes, paths, commands, payloads, token names. Model names,
-counts, dates, durations and setting values ("Restricted", "Low") are set in the
+counts, dates, durations and setting values ("Can edit", "Low") are set in the
 interface face: a column of monospace values reads as a terminal, not as an app.
 Mono never sets prose, labels or buttons.
 
@@ -750,43 +778,56 @@ and keep the full value in `title`; never wrap a machine value mid-token.
 
 ### 8.3 Icons
 
-**One set, outline only.** Never mix an outline set with a filled one, and never
-substitute an emoji, a glyph from the mono font, or a hand-drawn SVG for a missing
-icon — use the nearest icon in the set or a word.
+**One set, drawn for this app.** `Icon` draws every icon from its name and its size
+(`iconSet.ts`). An idea has one drawing in the whole app; a state changes its color or its
+direction, and never its shape. Never add an icon package, an emoji, a glyph from the mono
+font, or a drawing in a component. When words beside an icon already say it, drop the icon.
+
+**The language.** Each icon shows a real thing with its own outline: a tray, a board, a pen
+nib, a tree, a pair of glasses. No trick repeats from icon to icon. They share only the
+line, the softness of the corners, the height and the amount of detail:
+
+- The large drawing has a grid of 20 units and serves 16 and 18. An object reaches from 3
+  to 17. A frame is 15 wide and 14 high with corners of 3; a page is 11 wide with corners
+  of 2.3. A round thing goes a little past the height, because a circle looks smaller.
+- 12 and 13 use a small drawing on a grid of 16, where an object reaches from 2.5 to 13.5.
+  Only a plain drawing works at both sizes and needs no small one.
+- Ends and joints are round. Two parts that meet leave a gap of about 1.5 units.
+- A sign (a cross, a check, an arrow) has its own size. At full height it looks too big.
+- Only Stop, dots, the sheet in the Inbox and the marks inside two state rings are solid.
+  A state is one ring with a sign in it.
+- Never a letter, a sparkle, a robot, a gradient, or a pen for Edit: a pen is a Design.
+
+`iconSet.test.ts` measures each drawing: inside its box, in the middle, and at its height.
 
 Sizes **13 / 16 / 18**, 12 only for a glyph inside a 16px mark, matched to the row they sit in (13 in compact rows, 16
-everywhere else, 18 on the rail). **One line weight at every size:** every
-stroke icon draws `--icon-stroke` (1.25px) in screen pixels, set once in
-`base-components.css` with a non-scaling stroke, so a component never passes a
-`strokeWidth`. `stroke="currentColor"`, `fill="none"` — an icon inherits ink
-from its row so it dims with `--muted` automatically and needs no colour of its
-own. Never a coloured icon where a status word or dot would do.
+everywhere else, 18 on the rail). **One line at every size:** `--icon-line` is 0.92px, 1px
+on the rail, and 1.1px on a screen where that is less than one pixel. A component states the
+size and never a `strokeWidth`; a style never sizes an icon, because the line follows the
+stated size.
 
-**One agent mark.** Every agent in the app — the implementation agent's side
-question, the reviewer, the Preview agent, prompt refinement — is marked with
-`AgentMark` (Lucide `Sparkles`) and nothing else. Agents never get a chat
-bubble, a robot or a comment icon; the same mark everywhere is how a user
-learns "an agent answers here".
+**Ink.** Beside words an icon takes the ink of its row. Alone, on the rail or in an icon
+button, it is `--text-soft` at rest and `--text` on hover, open or current: a fine line looks
+lighter than words in the same ink. Color says something or is absent: `--waiting` where the
+person is needed, green for new and done, red for deleted and failed. A drawing marks the part
+that takes the color (`tm-icon__mark`), and the place gives the color.
 
-**Provider marks, the one exception.** Where the provider itself is the
-subject (an agent's row in Settings › Agents, a sign-in, a task's
-Agent), `ProviderMark` leads the name with the official mark of
-the provider its adapter declares (`billing.provider`): OpenAI's Blossom
-for Codex, the Grok logomark for Grok. A person picks an agent by the
-company that makes it, and that company's own mark is how they recognise it;
-a generic or redrawn glyph says nothing and imitates a trademark. So these are
-the owners' files, unmodified, in the monochrome pair each owner publishes for
-light and dark surfaces, never recoloured to an ink, cropped or redrawn
-(`src/renderer/assets/provider-marks/README.md` records each source and its
-usage rules). A provider mark sits in an icon's box at 13 or 16, centred on the
-name's line, as far from the name as any icon from its label, on no tile, each
-at the same optical weight. Where the agent is named in a sentence or by
-its role ("the reviewer", "Agent review"), it takes `AgentMark` or nothing. An
-agent whose provider has no mark in that folder, as Claude today, keeps
-`AgentMark`. Choosing
-a model is not about the provider: the model picker and the model chip carry
-no provider mark; the chip leads with Lucide `Brain`, as Access leads with its
-shield.
+**An agent has its name and no mark.** This covers the field, the model
+menu, side chats, the list of chats, and an agent in its role, such as the reviewer. In the model menu an agent's name is a
+quiet heading, and its models stand under it at the same left edge. Where only a
+model stands, its name is enough. Where two agents offer a model of the same name,
+the agent's name follows it: "<model> in <agent>". The accessible name always has
+both.
+
+**Agents' marks, the one exception.** The list of agents (Settings › Agents and the
+first setup) leads each name with that agent's own mark (`ProviderMark`), because
+there a person looks for the company that makes it. Every agent has one, or the app
+does not compile. They are the owners' files, unmodified: never recoloured, cropped
+or redrawn, and in one ink where the owner publishes one
+(`src/renderer/assets/provider-marks/README.md` records each source and its rules).
+A mark sits in an icon's 16px box, centred on the name's line, 8px from the name, on
+no tile, each at the same optical weight, so all names start at one edge. Everywhere
+else an agent's name stands alone.
 
 Icons are decoration next to a label and information when alone: an icon-only
 control carries an `aria-label` and a `Tooltip`; a native `title` is not a
@@ -811,7 +852,7 @@ or in its established footer. Add a container only when it communicates a
 meaningful grouping or boundary.
 
 Spacing comes from one scale: **2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48**.
-10 is for compact controls only: `button--sm`, composer toolbar buttons and
+10 is for compact controls only: composer toolbar buttons and
 textarea padding. A value off
 it is drift, with two exceptions: one pixel less beside a 1px border or ring,
 which keeps the visual distance on the scale, and a value derived for alignment
@@ -889,11 +930,12 @@ These are settled. Use the value, don't re-derive it.
 | Page gutter | 24 at minimum width · 32 wide |
 | Reading column (settings, prose) | 880 max; tables and lists go full width |
 | Row | 28 in rails, indexes and menus · 36 in content lists and table heads · 48 two-line and table rows · 60 Inbox items (title, detail and inline approvals) |
-| Button | 32 tall with 12 horizontal pad and 64 min width; `button--sm` 28 tall with 10 pad |
+| Button | 32 tall with 12 horizontal pad and 64 min width; `button--sm` 28 tall with the same pad |
 | Icon button | 28 square (24 compact, `--h-compact`), 16 glyph (13 compact) |
-| Single-line field | 32 tall, 12 horizontal pad, value text 13/400 on `--lh-body` (field-style triggers too; a composer chip is 12/400, the ghost label size) |
-| Textarea / composer | 88 min body plus the 42 toolbar, 10–12 pad, text on `--lh-body` |
-| Popover / menu | 220–280 wide, 4 pad, rows at least 28 (4×8 padding around a 20 line; a two-line row grows) |
+| Single-line field | 32 tall, 12 horizontal pad, value text 13/400 on `--lh-body` (field-style triggers and chips too) |
+| Textarea / composer in a form | 88 min body plus the 42 toolbar, 10–12 pad, text on `--lh-body` |
+| Message field of a chat | one line at rest, grows with its text to 320 (40% of a low window) |
+| Menu | 240 wide, 288 for choices, 400 for commands and files, under a field as wide as the field, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
 | Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--card` with the `--edge` ring and `--shadow-pop` |
 | Modal | 440 confirm · 560 form · 640 creation (880 and the modal's full height when New task is expanded; remembered) · 720 payload |
@@ -915,28 +957,32 @@ copy.
 **Shared components.**
 
 - Buttons: `primary-button`, `outline-button`, `ghost-button`, `danger-button`,
-  `tm-iconbtn`, sized with `button--sm`; icon-only controls wrap in `Tooltip`.
-- Menus: `ActionMenu` (`ActionContextMenu` at the pointer). Badges: `Chip`.
-  Comparable lists: the `tm-table` container. Modals: `tm-modal` with
+  `link-button` and `tm-iconbtn`, on the lower height with `button--sm` and
+  `tm-iconbtn--sm`; one that opens a panel beside the page (`tm-iconbtn--panel`) has no
+  ground while the panel is open. Icon-only controls wrap in `Tooltip`. `SendControl` sends and stops.
+- Menus of steps: `ActionMenu` (`ActionContextMenu` at the pointer). Choices: `Select`,
+  or a `Picker` where the control is not a field, both on `ChoiceList`; `.segmented`
+  (`.segmented--fill` in a list column) for a few. Search: `SearchField`. On or off:
+  `Switch`, and the native checkbox in a form.
+- Badges: `Chip`. Comparable lists: the `tm-table` container. Modals: `tm-modal` with
   `useDialogFocusBoundary`.
-- Choices: `.segmented` (`.segmented--fill` in a list column); native selects
-  take the shared chevron, so colour them with `background-color`.
 - Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`.
-- Side conversations: `ConversationPanel` in `DockedSidePanel` or
-  `FloatingSidePanel`; `SessionTurns` holds their turns.
-- Composers: `AttachmentComposerShell` or `ConversationPanel`, with the chips
-  (`AgentModelSelector` compact, `AccessMenu`, `AgentProfileSelect`).
+- Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedSidePanel` or
+  `FloatingSidePanel`. A Design uses the same parts (`ChatField`, `RequestCard`,
+  the turns).
+- A chat's field: `ChatField` with `ModelMenu`, the access menu and `SuggestMenu`.
+  Forms: `AttachmentComposerShell`, with the chips (`ModelMenu`, `AccessMenu`,
+  `AgentProfileSelect`).
 - Activity: `StatusGlyph` "working" is still; live text takes `.tm-shimmer`.
   Never a spinner. A first load: `Skeleton` around the surface's own layout,
   with `Bone` where its content goes.
 - Entering and leaving: `Presence` around a surface its parent shows, or
   `usePresence` where the surface owns its open state.
 - Notices: `.tm-error` in its container, `.tm-error--page` on a page.
-- Agents: `AgentMark` for an agent in its role; `ProviderMark` where the
-  provider is the subject (8.3), never in model selection.
+- Agents: their name. `ProviderMark` only in the list of agents (8.3).
 - Expand: `ExpandToggle`, at the end of a surface's head and before Close
-  (Maximize2/Minimize2, named Expand and Collapse, or what it shows when the
-  head's disclosure already owns those words), ⌘⇧F. Escape collapses before it
+  (named Expand and Collapse, or what it shows when the
+  head's disclosure already owns those words), ⇧⌘F. Escape collapses before it
   closes; the surface keeps its expanded state only where it is an arrangement
   (New task).
 
@@ -955,16 +1001,24 @@ copy.
 
 A list of cards is almost always a list of rows wearing costumes.
 
-**Buttons — four families, no fifth.** Primary (`--primary` fill, `--on-primary`
-ink; one per surface), secondary (`--field` fill with the `--field-edge` rim),
-ghost (transparent, `--hover` on hover; the compact toolbar family, 28 tall),
-destructive (soft tint, never a filled red block). Labels are 13/500 at the
-decision height and 12/500 on `button--sm` and ghost (`--t-help`). Primary,
-secondary and destructive share the decision geometry so a pair aligns;
-`button--sm` puts any of them on the toolbar height. Choose button emphasis by
-action priority, not by whether the button contains an icon or a label.
-Icon-only buttons (`tm-iconbtn`, 28 square) use a 16px glyph and always carry an
-`aria-label` and a `Tooltip`, never a native `title`. Every button settles to
+**One drawing of each control.** `controls.css` draws every button, field, select,
+search, menu, switch and check. A page places one, and never gives it a height, a
+padding, a fill, a corner or a type size. If a place needs something else, the shared
+control learns it, for everyone. `npm run check:themes` refuses a native select, a search
+field, a menu, a list of choices or a button class of a page's own, and a page's style
+that draws a shared control.
+
+**Buttons: four looks on two heights, no fifth.** Primary (`--primary` fill, `--on-primary`
+ink; one per surface), secondary (`--card` fill with the `--field-edge` rim),
+ghost (no fill until the pointer, for tools and for the step at the end of a
+heading), destructive (soft tint, never a filled red block). 32 tall with 13/500
+labels where a decision is made, 28 with 13/400 on `button--sm` in a bar, a row or a chat. Choose the
+look by the step's priority, not by whether the button contains an icon or a label.
+A step inside a sentence or a line of facts is a `link-button`: words with a quiet
+underline. Icon-only buttons are 28 square with a 16px glyph in `--muted`, 24 inside a row, and
+always carry an `aria-label` and a `Tooltip`, never a native `title`. A control that shows
+a value in a row of tools is a chip (`tm-chip`): the value, then a small chevron,
+and no fill until the pointer. Every button settles to
 `scale(0.97)` while pressed, and holds it while its step runs: a busy control is
 marked busy, never disabled, and refuses another press (§6.5, §12); a menu
 trigger does not, because its menu is already open beside it.
@@ -998,42 +1052,61 @@ Never rely on placeholder as the label.
 the caret is the real confirmation; a multi-line surface repainting under the
 mouse is the noisiest thing a quiet app can do.
 
-**Conversations.** Keep messages chronological and readable. Distinguish authors
-through consistent placement and treatment. Show identity labels when they resolve
-ambiguity. Keep tools, plans, and diagnostics subordinate to the exchange.
-Collapse verbose supporting detail, not entire messages. A finished answer's
-footer is its time, and a duration when the work took one; never the word
-"Completed", and never "Failed" under a notice that already says the run failed.
-A tool step expands only to show something its row does not: a command it ran
-in place of the row's text, an error, output. The command, error and output are
-one `--well` block divided by hairlines.
+**Chats.** The result leads the page. Messages are chronological, and who said
+something is read from its place: the person's words stand at the right on
+`--bubble`, the agent's words run down the column without a frame. A name appears
+only where more than one person or agent could be meant. Steps, plans and
+diagnostics are one quiet line each, which opens. A finished answer ends in the
+turn's last row, never in the word "Completed". That row holds Copy at the left and the
+files at the right; what else an answer can do is in its right-click menu, and for the
+last answer in the menu beside the chat's name. Between the last line of a turn and
+the next message there is one distance, whatever that line is: under an older answer
+Copy takes no room and shows in that space with the pointer or the focus. A step opens
+only where it has more to show than its line: the command, its error or its output, as
+one `--well` block divided by hairlines. A step that the person refused reads "Declined",
+and never as done or failed.
 
 **Requests.** Every request card ends the same way: actions at the right,
-declining first and the primary action last, and cancelling the whole request
-apart at the left. A provider's own options are put in that order too. A
-multi-question request says how many are answered beside a disabled Submit.
+declining first and the accepting one last. While the app asks for a decision,
+only the accepting button is filled. Answers that hold for longer than this once are a menu at
+the left end of the row, which shows with the pointer or the focus on the card. A provider's own options are put in that
+order too. A question with choices takes one press; Cmd+1 to Cmd+9 press them from
+anywhere in the chat, and the field below takes any other answer. A form of
+several questions says how many are answered beside its button.
 
-**Composers.** Present text, attachments, pending messages, and delivery controls
-as one interaction. Use the shared composer surface without another input-shaped
-container inside it. The composer is raised on the card plane and the user's
-messages use the field fill, so the place to type never looks like something
-already sent. Inside a form (New task, a new Design) it is one more field and
-takes the field fill like the inputs beside it. Separate mode selection from actions. Make delivery timing
-and held states clear where the user sends or edits a message. Preserve the draft
-and selected files through supported navigation, failure, and restart paths.
+**The message field.** One line at rest, on `--card`, with one rim and no line
+inside. It takes text in every state. Its button is an arrow, or a square while
+the agent works and nothing is written; it has no words and is never the filled
+button of the page. Enter sends, and Shift+Enter makes a line. While an agent
+works, Enter gives the message to its next step, and Cmd+Enter keeps it until the
+turn ends. The field's menus stand 6px clear of the whole field, above it, or below it
+where a list has more room there, and never cover its text. `/` lists commands by what they do,
+with the command at the right; while that list is open the arrow is quiet, because Enter takes
+the command. Waiting messages stand above the field on its ground, each under its cause, and
+beside the cause the one step that ends the wait.
 
-One toolbar anatomy everywhere (`AttachmentComposerShell`, `ConversationPanel`):
-the paperclip as an icon button with a tooltip, then the chips — model
-(`AgentModelSelector` compact), access (`AccessMenu`, which holds network
-access too), profile (`AgentProfileSelect`, shown only when profiles exist) —
-then the reason sending is blocked when it is, then the actions. A chip has no fill or rim
-until hovered or open (`.tm-composer-chip`); the same chips outside a composer
-sit in a `.tm-chip-row`. No other hint (§5).
+**Composers in forms** (New task, a new Design) are one more field and take the
+field fill like the inputs beside them. One toolbar anatomy
+(`AttachmentComposerShell`): Add files, a plus as an icon button with a tooltip, then
+the chips — model (`ModelMenu`), access (`AccessMenu`, which holds
+network access too), profile (`AgentProfileSelect`, shown only when profiles
+exist) — then the reason sending is blocked when it is, then the actions. The same
+chips outside a composer sit in a `.tm-chip-row`. No other hint (§5).
+
+Every field keeps its words, its files and what they point at through navigation and a
+failure, and a chat's and a Design's also through a restart. Sending empties the field at
+once. A message that takes longer to arrive stands above the field under "Sending". One
+that did not arrive stands in the field again, with the reason under it.
 
 **Counts.** One neutral count: 18 tall, `--r-pill`, `--field` with `--muted`
 ink, `--t-meta`/500 with tabular figures. A plain-text count in `--faint` is
 allowed only beside a heading, a segment's label, or inside a filled button
 (where a pill would have no edge against the button's own fill).
+
+**Files.** One file is one tile, 48 tall, `--press` on `--r`: its sign, its name and one fact
+of it (how long pasted text is, or its size). A picture is the picture itself, 72 by 48, and
+its name is in the tooltip. A press opens it. While a message is written, each tile has a
+close button in its top right corner.
 
 **Drop targets.** A surface that takes dropped files shows it while a file is
 over it: `--field-focus` fill and a 1px `--accent` line, the composer's
@@ -1083,19 +1156,44 @@ optional shortcut, never information the decision needs.
 **Segmented vs menu.** Segmented for 2–4 options whose labels fit on one line at
 the narrowest width the container reaches; a dropdown for anything longer or
 open-ended. A wrapping segmented control is a bug. There is one segmented
-control (`.segmented`); a list column's status filter (Designs, Discourse) adds
-`.segmented--fill` so its options share the column's width.
+control (`.segmented`).
 
-**Selects.** A native `<select>` draws the same chevron as the custom pickers —
-two 1.5px `--muted` strokes, 10px from the right edge — from one rule in
-`base-components.css`. A rule that colours a select sets `background-color`,
-never the `background` shorthand, which would erase the chevron.
+**Menus.** Every menu, select and list of suggestions is one panel (`tm-menu`):
+`--overlay` with the `--edge-raised` rim and `--shadow-pop`, `--r-md`.
 
-**Menus and popovers.** `ActionMenu` (Radix): `--card` + `--edge` ring +
-`--shadow-pop`, `--r`, 4px pad, 28px rows with `--r-xs` items in `--text`,
-group labels per §8. Destructive item last, separated by a `--hair`. Escape
-closes, arrow keys move, focus returns to the trigger. A new menu uses
-`ActionMenu`; hand-built menus are legacy.
+- One inset of 4px on all sides. The highlight fills a row inside it, and its corner is
+  the panel's corner less the inset.
+- One left edge for all words: rows, group labels and the search. An icon stands
+  before the words in every row of a menu or in none.
+- One highlight, which the pointer and the keys share, one neutral step above the
+  panel. What is chosen has a check at the right edge and no fill. A list opens on it,
+  and it is always in the list.
+- Rows are 28 tall. A quiet note, such as a command or a shortcut, ends at the right
+  edge on the same line.
+- Groups of one kind are parted by space and a quiet label. One hairline, from edge
+  to edge, parts things of another kind, and a menu rarely needs a second.
+- A list whose length has no end (models, repositories, branches) has a search on top
+  once it holds more than 12 choices: only words, with a line under them. In every other
+  one, typing goes to the row. The panel keeps its width while the
+  person searches.
+- A long list shows what most people pick first, in the order its source gives, and
+  the rest behind one quiet row ("More models"). The search finds all of them.
+- A setting that belongs to the choice, such as the effort of a model, is one row under
+  the list: its name, what it is now and an arrow to its own choices.
+- A switch says On or Off at the right edge.
+- The scroll bar lies over the inset, quietly, while the pointer is in the list, and a
+  list that goes on fades at that edge.
+- What cannot be chosen says why in place of its note. The destructive step is last.
+- Escape clears the search, then closes. The focus returns to the control at once.
+
+**Selects.** A select is a field that shows its value. Beside a label in a row it is as wide as
+its widest option, so a choice moves nothing. In a form it fills the field. Its panel is as
+wide as the field or as its longest option, stands on one of the field's edges with its words
+on the field's words, and shows eight rows at most.
+
+**Search.** The search of a page is a quiet field without a rim; its placeholder
+names what it searches. Focus is one step lighter with the caret. Escape clears it
+first and then leaves it.
 
 **Settings row.** A setting is a row, not a card: label left, control right,
 optional one-line description under the label (`SettingsRow`). Rows are
@@ -1125,15 +1223,37 @@ already names the act. A character count appears only near the limit.
 is unrecoverable, and then name the object in the button ("Delete branch", not
 "OK") and put the cancel first.
 
-**Links to another tab** ("Open conversation", "Open review", "View diff")
-are `tm-osection__link`: accent ink, no fill, at the right of
-the header of the section they belong to.
+**The step of a section** ("Open conversation", "Open review", "View diff") is a
+small ghost button at the end of its heading's line (`tm-osection__link`), and its
+words end on the section's edge.
 
-**List rails** (the Designs and Discourse history) share the `.tm-listrail__*`
-elements: the heading centred on a 28px New, a 32px search field, the status filter, then
-48px rows, 2px apart, that overhang the fields by 4px on each side. A row is the title and
-one meta line — a status word in its tone, a neutral unread count, the time at
-the right. An empty rail is one line.
+**The list beside a chat** is one component (`useListFrame`, `ChatList`) for chats
+and Designs. The page gives it the rows and what its host does with them; what only
+that page has stands beside it.
+
+- A row is one 32px line: the name, and at its end one word for its state. Working,
+  Waiting and Failed are in `--muted`. New gives the name full ink. Only a row that
+  needs the person has a second line, in `--waiting-ink`, that says what for ("Asks
+  to run npm install"). There is no logo, badge, count or time in a row. A long name
+  ends in "…" and shows whole in its tooltip.
+- The groups are Needs you, Pinned in the person's own order, then the rest by time
+  or by repository. The first of the rest carries the one quiet menu that chooses.
+  Each group folds; its sign shows on hover and while it is folded. Archived is one
+  row at the foot, and opens those rows in the list's own place with a search.
+- **A row never moves under the person.** While the pointer or the keys are on the
+  list, every row keeps its place and changes only its word. The person's own step
+  shows at once.
+- The steps on a chat are defined once (`useListSteps`) and stand in the row's menu,
+  under a right click and in the title of the open chat, each with its keys. The
+  row's menu takes the place of its word while the pointer is there. With several rows
+  chosen, each step names how many it is for ("Archive 3 chats").
+- Archive takes the row away at once and offers Undo. Delete asks first, and says what
+  goes and what stays. What the host refuses comes back to its place, with a notice.
+- An empty list, one that loads, one that cannot be read and a search without a result
+  are each one 32px line in the list.
+- Cmd+B opens and closes the list, and the sheet moves with it in one movement of
+  `--motion-modal`. Below 1000px the list lies over the page. Its width, order, folded
+  groups and state are remembered.
 
 ---
 
@@ -1149,9 +1269,9 @@ the right. An empty rail is one line.
    beside an 880 reading column of tables and `--hair`-separated rows (§10).
 4. **Workspace** — a persistent working surface with its own toolbar and one
    focused artefact; side panels are collapsible and their state persists per
-   user. Discourse and design review are this archetype: the conversation or
-   artefact holds the centre at full height, context collapses, and nothing about
-   the shell changes when you enter or leave.
+   user. Design review is this archetype: the artefact holds the centre at full
+   height, context collapses, and nothing about the shell changes when you enter
+   or leave.
 
 Every page has exactly one header: title at `--t-title`/500, at most one line of
 context under it in `--muted` (only when it says something the page does not),
@@ -1180,8 +1300,8 @@ it. A tab's weight never changes and a tab never carries a count.
   56px rail share `--ground` with nothing between them, so they read as one
   L-shaped frame. Every page is one sheet inset 8px from the window's right and
   bottom edges, on `--surface` with `--r-md` corners and a `--hair` seam.
-- **The rail is permanent and icon-only:** Inbox, Tasks, Designs, Previews,
-  Discourse, then the update control and Settings at the foot. It never
+- **The rail is permanent and icon-only:** Inbox, Tasks, Chats, Designs, Previews,
+  then the update control and Settings at the foot. It never
   expands; names are tooltips. Something waiting on the user is a 7px accent
   dot at the icon's corner, ringed in the ground; how many is in the tooltip
   ("Inbox, 20 waiting") and on the page itself, never a number over the icon. Repositories are managed in Settings; New task opens on the
@@ -1190,8 +1310,12 @@ it. A tab's weight never changes and a tab never carries a count.
   not on screen**: a task's working tabs, or a reading page scrolled past its
   head. The title row is the title at 13/500 `--text` (48vw at most, the full
   title in its tooltip), then the task's ⋯, then Go to request and any step as
-  `button--sm` secondary buttons. A workspace whose 48px head never leaves the
-  view (Designs, New Design, Discourse) keeps its title there.
+  `button--sm` secondary buttons.
+- **A page with a list** (Chats, Designs) has no head on its sheet: the top bar is its
+  head. The list's button stands before Back. Find and New end where the list ends.
+  The name begins where the sheet begins, then the repository and ⋯, and the page's own
+  steps stand at the end. The bar stays as it is when the list closes. New task gives
+  way to the page's own New.
 - Every boundary between two panels is a resize handle: an 8px hit area on the
   boundary's `--hair` seam that draws a 2px `--edge` line on hover and focus, with a
   keyboard-reachable equivalent. A handle on the edge of a
@@ -1268,7 +1392,7 @@ while it leaves. Durations and curves are tokens.
 | Docked side panel | its content fades in; the page makes room at once | `--motion-standard` 180ms | `--ease-out` |
 | Title row in the top bar, as a reading tab's head scrolls away | 6px up while it fades in; leaves at 120ms; still when a tab opens | `--motion-standard` 180ms | `--ease-out` |
 | Disclosure content | opacity; the height changes at once; not when it mounts open | `--motion-fast` 120ms | `--ease-out` |
-| Jump to latest | 4px up; leaves at 120ms; stays mounted | `--motion-standard` 180ms | `--ease-out` |
+| Jump to the end of a chat | 4px up; leaves at 120ms; stays mounted | `--motion-standard` 180ms | `--ease-out` |
 | Toast | 8px up; leaves 4px down at 120ms | `--motion-toast` 240ms | `--ease-out` |
 | A pending mark, busy label or placeholder | nothing; it appears at once after the delay and stays at least the hold | `--motion-wait` 300ms delay, `--motion-hold` 500ms | — |
 | Something moving on screen | its current position | `--motion-move` (200ms) | `--ease-in-out` |
@@ -1276,6 +1400,17 @@ while it leaves. Durations and curves are tokens.
 | A list's current-row plane (`--sel`) | the previous row; still when rows move under it or it first appears | `--motion-move` 200ms | `--ease-in-out` |
 | Expanding or collapsing a surface (a side panel, New task) | its old box, its children held at their size | `--motion-slow` 280ms | `--ease-drawer` |
 | A Review file shown full screen, and back | its place in the list | `--motion-move` 200ms | `--ease-in-out` |
+
+**The working mark.** One mark shows that an agent works (`WorkingMark`): a small
+pile of tiles with one free place. Thinking, reading and running are one movement
+at three tempos, and writing has a movement of its own. When the person is needed,
+or the work is done, the mark stands still. The words beside it name the state and
+take the text sweep. The mark sets its clock: the light leaves when a tile lands
+beside the words, and it rests while the mark rests. The mark and this light are
+the only things that move without an action of the person. The mark uses
+`transform` and `opacity` alone, stops while it is out of sight, and has a still
+pose for each state under reduced motion, where the words stand in their full ink.
+The end of a turn takes the place of the working line, and nothing above it moves.
 
 Nothing animates because a tab or page was opened: a surface that is already
 there when its tab mounts (a request bar, a disclosure mounted open, the task
@@ -1500,7 +1635,8 @@ correct answer far more often than a border is).
 | Folded thread, dismissed finding | `--panel`, a 28px row like a gap | `--hair` seams | — |
 | Suggested change in a comment | `--well`, its lines in the diff's tints | — | — |
 | Code / payload block | `--well` | — | — |
-| Composer surface | `--card` | `--field-edge`; focused: `--field-edge-focus` | — |
+| Message field of a chat | `--card` | `--edge-raised`; focused: `--field-edge-focus` | — |
+| The person's message | `--bubble` | — | — |
 | Empty state container | — | — | — |
 
 ### A.4 Controls
@@ -1535,8 +1671,9 @@ correct answer far more often than a border is).
 | Segmented item, inactive | — | `--muted` | — |
 | Segmented item, active | `--card`, `--r-xs` | `--text` (weight unchanged) | `--edge-raised` inset |
 | Select trigger | `--field` | `--text`, chevron `--muted` | as input |
-| Checkbox / radio, unchecked | `--field` | — | `--control-edge` inset 1px |
-| Checkbox / radio, checked | `--accent` | `--on-primary` | — |
+| Checkbox, unchecked | `--field` | — | `--control-edge` inset 1px |
+| Checkbox, checked | `--accent` | `--on-primary` | — |
+| Radio, 14 square | none | — | `--control-edge` inset 1.25px; chosen, `--text` inset 4px |
 | Toggle track, off | `--field` | `--control-edge` inset 1px | — |
 | Toggle track, on | `--accent` | — (the fill is unmistakable) | — |
 | Toggle track, disabled | `--field-disabled` | `--control-edge` inset 1px | — |
@@ -1646,10 +1783,8 @@ toast, wherever the person is.
   source is not connected share one last row, "Connect Claude" for one or
   "Connect an agent" for several, which opens the agents of Settings › Agents
   in a dialog over the page, that agent's row open. What a source bills is never said in the picker. A
-  choice names no connection. In a composer the model chip leads with Lucide
-  `Brain`, and a narrow composer shows that mark alone; a task's Agent property
-  leads its name with the `ProviderMark`. With no model chosen, the chip names
-  the agent. Where the form says why the agent or its source cannot run, the
+  choice names no connection. In a composer the model chip is the model's
+  name. With no model chosen, the chip names the agent. Where the form says why the agent or its source cannot run, the
   chip is not marked red too (6.6).
 - **Whom a turn billed** is said where the account is chosen, in Settings ›
   Agents. New task with nothing to run says "Connect an AI account to start."
@@ -1659,7 +1794,7 @@ toast, wherever the person is.
 
 **This computer while its engine is not ready.** Only this computer's
 parts say so, in place, under their own heads: its tasks' pages (with the
-task's title), Designs, Previews, Discourse, its Settings sections and the
+task's title), Designs, Previews, its Settings sections and the
 lists. The frame, the rail and New task's place stay usable. The words name
 this computer, never its engine.
 
@@ -1847,7 +1982,7 @@ control's icon, state or tooltip already carries.
   ones, then remarks), or for an out-of-date review From the earlier review;
   then what is settled (dismissed or accepted findings, those a re-review
   resolved, threads resolved on GitHub) as one last group, Settled, folded until
-  opened. Each row is a list rail's row: what was said, then who said it (a
+  opened. Each row has two lines: what was said, then who said it (a
   finding's severity, blocker and major in `--blocked-ink`), its state, and its
   place as the file and line (the whole path in its title); the author gives way
   first when the line is short. On GitLab the words are GitLab's. When the
@@ -1930,8 +2065,8 @@ control's icon, state or tooltip already carries.
   `--blocked-ink`), in a re-review "Still open" or "New" beside it, its lines
   after the title where its place does not say them and the agent's answer
   once there is one, then its actions at the end of the title line: Add to
-  request on a Minor or Nit (Blocker and Major are in by default), Ask (opens
-  Ask about this finding), and Dismiss, a menu of
+  request on a Minor or Nit (Blocker and Major are in by default), Ask (opens a
+  side chat about this finding), and Dismiss, a menu of
   reasons (Incorrect, Intentional, Won't fix now, With a note…). The next review
   never raises an Incorrect finding again, raises an Intentional one only when
   the code around it changed, and leaves a deferred one alone. A dismissed
@@ -1941,7 +2076,7 @@ control's icon, state or tooltip already carries.
   comment's age muted, its lines where its place does not say them and its
   state (Resolved, Replied once the person wrote last, Sent, the agent's
   answer, or Outdated), then at the end of the head Add to request, Ask
-  (opens Ask about this discussion), a check that resolves the
+  (opens a side chat about this discussion), a check that resolves the
   thread (pressed, in `--verified-ink`, once resolved, and pressing it reopens
   it), and Open on GitHub. Each comment sits under its author, replies under a
   `--hair` from the code column, and HTML the platform renders reads as its
@@ -1971,7 +2106,7 @@ control's icon, state or tooltip already carries.
   it. They can be written any time the current diff is shown and are saved
   with the task as written. One is written at a time, and its composer is the
   comment it becomes: the same head, the field on the code column, then Ask at
-  its left (it hands the lines and the text to Ask instead of the request),
+  its left (it hands the lines and the text to a side chat instead of the request),
   Cancel and Comment; Edit turns the words into the field in place. Choosing
   other lines moves it with its words. ⌘↵ saves, and the saved comment takes
   the keys; Escape closes it when nothing typed would be lost, and otherwise
@@ -2000,7 +2135,7 @@ control's icon, state or tooltip already carries.
   a suggestion or an open discussion), and the instruction, one disclosure away.
   Sending closes the sheet, and so does taking out its last item. A request
   goes out numbered, findings, then discussions quoted with their authors, then
-  comments; in the Agent conversation it reads as a
+  comments; in the task's chat it reads as a
   card of those items, and the agent's reply ends with its answer to each,
   shown as a list under the reply. A review asks for changes only while an open
   Blocker or Major would be sent.
@@ -2027,7 +2162,7 @@ control's icon, state or tooltip already carries.
   in the Diff (from any other scope, the first or the last), / the file filter,
   N/P open findings, V viewed and on to the next unviewed file, D dismiss, A ask, F add
   or take out a suggestion or discussion, R reply to the discussion, C back to
-  the comment being written, ⌘↵ the request sheet and then send, ⌘⇧F the file being
+  the comment being written, ⌘↵ the request sheet and then send, ⇧⌘F the file being
   read full screen and back in the Diff (Escape returns). Every move of the
   code is the one travel (§12).
 
@@ -2117,74 +2252,69 @@ base to that code, so a worktree that moved since keeps one set of line numbers.
   viewed in one reads as viewed in the other while both read one code, and
   reads as new again once its change changes.
 
-**Side panels.** An assistant panel (Ask on Overview, Agent and Review, the
-Preview agent on Preview) is its own sheet beside the task page, 380px by default and resizable
-from 320 to 560, toggled from the right end of the tab bar with the agent mark.
-It stays a separate sheet in every window that can hold it: a narrow window
-lends it less width, down to 320, before the page would drop below 560px, and
-only below that does it float over the page, sliding in 8% with the drawer
-curve. Its resize edge is the sheet's own left edge; hover and focus draw a 2px
-line there.
+**Side panels.** A side chat (on Overview, Agent and Review, and on the Chats page)
+and the Preview's chat (on Preview) are their own sheet beside the page, 360px
+wide by default and resizable from 320 to 560. One button opens and closes the
+panel: at the right end of the tab bar, or of the title bar on the Chats page. The
+panel stays a separate sheet in every window that can hold it. A narrow window
+lends it less width, down to 320, before the page would drop below 560px. Only
+below that does it float over the page, sliding in 8% with the drawer curve. Its
+resize edge is the sheet's own left edge; hover and focus draw a 2px line there.
 
-With a panel docked, the two sheets read as one layout: the task page's tab bar,
-the first line of its sheet on every working tab, shares the panel head's line
-and hairline. The title is already in the window's top bar, so docking or
-closing a panel moves nothing above the tab bar. The panel's
-content keeps a 16px inset; its composer has the main composer's height and
-ends 16px above the sheet, as the main composer and the Review foot do,
-so every input box shares one bottom line. Its head is
-48px: mark, name, the runtime that answers, Expand, Close. Expanded, the panel
-covers the task page and its tab bar as one sheet, its thread in the Agent
-tab's 760 column, while the page underneath keeps its layout; closing ends it. Escape closes it and focus
-returns to the toggle. An empty panel shows its composer, and the placeholder names what to ask; each
-answer it can act on carries that action under it ("Use in
-follow-up"). The Preview renders its agent into the sheet's slot; a Preview
-shown without a task page (a repository Design) keeps its own toggle and opens
-the same panel as a floating sheet over itself.
+With a panel docked, the two sheets read as one layout: the page's tab bar shares
+the panel head's line and hairline, and both message fields end on one bottom
+line. The panel's head is 48px: the chat's name with a menu of the others, Expand,
+Close. On the Chats page it has no head: the bar over it closes it, and the menu beside the
+chat's name holds its side chats. Expanded, the panel covers the page as one sheet with its thread in the
+reading column; closing ends it. Escape closes it, and focus returns to the
+button. An empty side chat shows its field alone; the placeholder says what to ask.
+Each answer that the page can use carries that action at the right end of its row ("Add to my
+message", "Add to request"). A question about a finding or lines of the diff shows them above
+the field, with a control that clears it, and above the question once asked.
 
-The agent is the only conversation; the reviewer is a read-only reporter, not a
-chat. Ask is the one read-only place for questions about the task. A question
-goes to the model chosen in the panel's composer (the task's own until another
-is picked) in a fresh read-only session that also reads the current review, so
-the implementation keeps working; while it works, the question reads a snapshot
-taken when it was asked. A question can be about a finding or lines of the diff:
-their title or location shows above the field with a control that clears it,
-and above the question once asked. In a narrow composer the model and effort
-chips show as their marks alone (a brain, a gauge), each named in a tooltip.
-Closing the panel ends the thread and removes the snapshot. Nothing reaches the
-agent unless the person uses an answer: "Use in follow-up" puts it in the
-composer under the question it answers; on Review, "Add to request" adds it to
-the request's note.
+**The Agent tab is the task's chat.** Before its first message it shows what the
+task asks for, and the button that sends it. The field below takes other words just
+as well. The thread starts under the tab bar, which stays pinned while it scrolls;
+the title row is in the window's top bar, and nothing slides away.
 
-**Before the first run, the Agent tab is one composer**, centred in the tab: the
-prompt, saved attachments, and the toolbar with model and access chips and the
-step (Prepare worktree or Start). Starting saves the prompt; there is no
-separate save. New task uses the same chips in its description's toolbar.
+**The Chats page** has the list on the ground (§10) and the open chat on the sheet. Its
+own step at the end of the bar is **Make it a task** or **Open task**.
 
-On the Agent tab the conversation starts under the tab bar, which stays pinned
-while it scrolls; the title row is in the window's top bar, and nothing slides
-away.
+**The chat of a Design is the same chat.** The canvas stands beside it, and the bar has
+the layouts and the references. A turn that made a version ends in "Version 3" with its
+menu at the right end of the turn's last row; one that made none says why there. The versions
+stand above the canvas, each with its time and file in its tooltip, and what the canvas waits
+for stands after them. While something of the page lies over the canvas, its last picture
+stands in its place, so nothing changes behind a menu.
+
+**A new chat is one field** in the middle of the sheet, with the repository and the
+model in its row. **Find** (Cmd+K) is one field over the page with the chats and
+Designs under it, archived ones too. A row shows the words around the place that was
+found, and its repository or "Archived" at the end. **Find in a chat** (Cmd+F) stands at the top right of the thread, says
+which place of how many it is at, and marks each place in `--accent-soft`, the
+current one in `--accent`.
 
 **New task's repository.** The modal's head holds the source switch alone;
 Expand (while the fields show, or while the modal is expanded) and Close stay
 at the end. The body starts with one Repository picker, then the task's fields:
-the title, and the description in a composer with the model and access chips in
-its toolbar. Work with no description (a pull request, a checkout) keeps the
+the title, which is named by the first words when it stays empty, and the
+description in a composer with the model and access chips in its toolbar. Its
+footer has Cancel, **Create task** and the filled **Start work**, which also sends
+the first message. Work with no description (a pull request, a checkout) keeps the
 chips in a row of their own under the fields.
 
 - **The picker's rows**: the name, then the owner on its Git host in the
   interface face, or a folder's path in mono; Local only, for a folder with
   no remote on a Git host Task Monki delivers to, as a muted span.
-- **Why Create task waits** sits in the footer's left in `.tm-form-reason`
+- **Why both wait** sits in the footer's left in `.tm-form-reason`
   (`--t-help`), the one style for every reason and note there:
-  - the text: "Needs a title", "Needs a description", "Title too long",
-    "Description too long";
+  - the text: "Needs a description", "Title too long", "Description too long";
   - the place: "Choose a repository";
   - what settles: "Connecting…", "Refining…", "Loading models…", "Models
     could not be loaded", "Choose an agent", "Choose a model", "Adding
     files…";
   - files: "Remove the files that failed", "Remove attachments first".
-  The ⌘↵ hint shows only when Create task can go, never beside Retry
+  The ⌘↵ hint shows only when the work can start, never beside Retry
   creation.
 - **A creation with no answer** says "The task may have been created." and
   what follows: "Retrying sends the same one.", or "It would be on the Tasks
@@ -2194,11 +2324,8 @@ chips in a row of their own under the fields.
   becomes the one step that resolves it (Choose folder), or goes when none does.
 - **Inside a notice**, a ghost action such as Retry takes the notice's ink.
 
-A list-detail workspace (Designs, New Design, Discourse) has a 48px head: the
-panel toggle, a 15/500 title with its state beside it on the same line, then the
-actions. Side panels and the Discourse settings share that 48px line, so every
-hairline under a head lines up. New Design is one composer; what it
-starts from is a chip in its toolbar, as the model is.
+New Design is one composer in the middle of the sheet; what it starts from is a chip in
+its toolbar, as the model is.
 
 ---
 

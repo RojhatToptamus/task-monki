@@ -3,7 +3,7 @@ import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import path from 'node:path';
-import { startedTurn } from '../../testSupport/startedTurn';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(() => scenarios.dispose());
@@ -32,12 +32,11 @@ describe('Task agent profiles', () => {
       instructions: 'Updated library instructions.'
     });
     await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id });
-    const prompt = await scenario.runtimeStore.readArtifact(run.promptArtifactId);
-    expect(prompt).toContain(original.instructions);
-    expect(prompt).not.toContain('Updated library instructions.');
-    expect(prompt).not.toContain('Caller-supplied false instructions.');
-    expect(scenario.agent.startedTurns[0]?.prompt).toBe(prompt);
+    const run = await sendTurn(scenario.service, { taskId: task.id });
+    const rules = (await scenario.taskRuntime.getAgentSession(run.sessionId))!.standingRules!;
+    expect(rules).toContain(original.instructions);
+    expect(rules).not.toContain('Updated library instructions.');
+    expect(rules).not.toContain('Caller-supplied false instructions.');
     await scenario.editWorktree(task.id);
     await scenario.completeRun(run.id, 'Profile claims tests passed.');
 
@@ -68,33 +67,26 @@ describe('Task agent profiles', () => {
         creationToken: '96781b23-04a0-4880-a5ac-b2af95a13a34'
       })
     ).rejects.toThrow('no longer in the library');
-    const followUp = await startedTurn(scenario.service, scenario.service.continueRun({
+    const followUp = await sendTurn(scenario.service, {
       taskId: task.id,
-      runId: run.id,
-      instruction: 'Check cancellation too.'
-    }));
-    const followUpPrompt = await scenario.runtimeStore.readArtifact(followUp.promptArtifactId);
-    expect(followUpPrompt).toContain(original.instructions);
-    expect(followUpPrompt).toContain('Check cancellation too.');
-    await scenario.completeRun(followUp.id);
-    const fork = await scenario.store.createForkedAlternativeTask({
-      title: 'Alternative protocol approach',
-      prompt: task.prompt,
-      repositoryId: task.repositoryId,
-      agentSettings: task.agentSettings,
-      sourceTaskId: task.id,
-      sourceRunId: followUp.id
+      text: 'Check cancellation too.'
     });
-    expect(fork.agentProfile).toEqual(original);
+    // The session keeps its rules, so a later turn is only the person's words.
+    expect(followUp.sessionId).toBe(run.sessionId);
+    expect(scenario.agent.startedTurns.at(-1)?.prompt).toBe('Check cancellation too.');
+    await scenario.completeRun(followUp.id);
+    await scenario.service.updateChat({ taskId: task.id, fresh: true });
+    const anew = await sendTurn(scenario.service, { taskId: task.id, text: 'Start over.' });
+    expect((await scenario.taskRuntime.getAgentSession(anew.sessionId))!.standingRules).toContain(original.instructions);
+    await scenario.completeRun(anew.id);
 
     await scenario.service.shutdown();
     await scenario.persistence.close();
     const reloaded = await openTestPersistence(path.join(scenario.rootDir, 'profile'));
     try {
       await reloaded.tasks.init();
-      expect((await reloaded.tasks.getTask(fork.id))?.agentProfile).toEqual(original);
       expect((await reloaded.tasks.getTask(task.id))?.agentProfile).toEqual(original);
-      expect(await reloaded.agentRuntime.readArtifact(run.promptArtifactId)).toBe(prompt);
+      expect((await reloaded.agentRuntime.getSession(run.sessionId))?.standingRules).toBe(rules);
     } finally {
       await reloaded.close();
     }

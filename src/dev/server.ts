@@ -32,9 +32,6 @@ const profileRoot =
   process.env.TASK_MANAGER_PROFILE_ROOT ?? path.join(defaultDevDataDir, 'profile');
 const previewRoot =
   process.env.TASK_MANAGER_PREVIEW_ROOT ?? path.join(defaultDevDataDir, 'preview-runtime');
-const discourseWorkspaceRoot =
-  process.env.TASK_MANAGER_DISCOURSE_WORKSPACE_ROOT ??
-  path.join(defaultDevDataDir, 'discourse-workspaces');
 const deterministicSeedMode = process.env.TASK_MANAGER_DEV_SEED_MODE === '1';
 const agentProviderStartupDisabledReason =
   deterministicDevSeedProviderDisabledReason(process.env);
@@ -65,7 +62,6 @@ async function start(): Promise<void> {
       allowAgentNetworkAccess: false,
       agentProviderStartupDisabledReason,
       worktreeRoot: taskWorktreeRoot(),
-      discourseWorkspaceRoot,
       reviewSnapshotRoot: path.join(profileRoot, 'review-snapshots'),
       designSkillRoot: path.join(process.cwd(), 'resources', 'design-skills'),
       ...(deterministicSeedMode

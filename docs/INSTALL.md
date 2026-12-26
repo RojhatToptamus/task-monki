@@ -60,7 +60,7 @@ Design works on macOS. The first time, **New Design** offers to download its bro
 
 An agent runs with your rights: it can run commands, use the network, and read, change, or delete your files, also outside its worktree. Only Codex runs its commands in a sandbox, and **Full access** turns that off.
 
-You choose for each task how the agent works. With **Ask for approval**, it asks before it acts outside its limits. With **Full access**, it does not ask. If a Linux computer blocks Codex's sandbox, no turn starts, and the agent's row says how to allow it.
+You choose for each task how the agent works. With **Can edit**, it asks before it acts outside its limits. With **Full access**, it does not ask. If a Linux computer blocks Codex's sandbox, no turn starts, and the agent's row says how to allow it.
 
 ## Connect GitHub or GitLab
 
@@ -87,6 +87,8 @@ Task Monki looks for a new release at start and every six hours. It downloads on
 API keys and GitHub or GitLab tokens are encrypted with the keychain of your system. An agent can keep its own sign-in in a plain file in the data folder, so do not share that folder. Do not delete single files in it, because the app does not start with a damaged database.
 
 Version 0.5.0 and older used a folder named `task-monki` beside this one. Newer versions do not read or change it.
+
+If this version cannot read the data of an older one, the app says so and offers **Start fresh**. It then moves the old tasks, chats, and settings to a folder `storage.older-…` in the data folder, and starts without them. It changes nothing in that folder and does not read it. Your worktrees and branches stay.
 
 ## Remove Task Monki
 

@@ -6,7 +6,7 @@ export function resolveModelExecutionSettings(
   preferredReasoningEffort: string | undefined,
   preferredRuntimeId?: string,
   preferredModelProvider?: string
-): AgentExecutionSettings | undefined {
+): (AgentExecutionSettings & { runtimeId: string }) | undefined {
   const selected = selectModel(
     models,
     preferredModel,

@@ -19,6 +19,7 @@ describe('TaskManagerService shutdown coordination', () => {
       activeControlActions: Set<Promise<unknown>>;
       previewEnabled: boolean;
       store: { close(): Promise<void> };
+      chats: { close(): Promise<void> };
       promptRefiner: { beginShutdown(): Promise<void> };
       agents: { shutdown(): Promise<void> };
       clientToolBridge: { recover(): Promise<void>; shutdown(): Promise<void> };
@@ -33,6 +34,12 @@ describe('TaskManagerService shutdown coordination', () => {
     internals.promptRefiner = {
       async beginShutdown() {
         events.push('prompt-refinement-shutdown');
+      }
+    };
+    // No message starts a turn any more once the agents' programs end.
+    internals.chats = {
+      async close() {
+        events.push('chats-closed');
       }
     };
     internals.agents = {
@@ -60,6 +67,7 @@ describe('TaskManagerService shutdown coordination', () => {
     await previewStarted;
     expect(events).toEqual([
       'prompt-refinement-shutdown',
+      'chats-closed',
       'agent-started',
       'design-tool-shutdown',
       'preview-started'
@@ -68,6 +76,7 @@ describe('TaskManagerService shutdown coordination', () => {
     await shutdown;
     expect(events).toEqual([
       'prompt-refinement-shutdown',
+      'chats-closed',
       'agent-started',
       'design-tool-shutdown',
       'preview-started',
@@ -334,17 +343,17 @@ describe('TaskManagerService shutdown coordination', () => {
 
   it.each([
     {
-      owner: 'Discourse',
-      discourseFailure: 'Discourse scheduler state could not be saved.',
+      owner: 'agent',
+      agentFailure: 'Codex termination was not confirmed.',
       promptRefinementFailure: undefined
     },
     {
       owner: 'prompt refinement',
-      discourseFailure: undefined,
+      agentFailure: undefined,
       promptRefinementFailure: 'Prompt refinement termination was not confirmed.'
     }
   ])('continues owned-resource cleanup when $owner shutdown fails', async ({
-    discourseFailure,
+    agentFailure,
     promptRefinementFailure
   }) => {
     const events: string[] = [];
@@ -356,10 +365,6 @@ describe('TaskManagerService shutdown coordination', () => {
       activeControlActions: Set<Promise<unknown>>;
       previewEnabled: boolean;
       promptRefiner: { beginShutdown(): Promise<void> };
-      discourseHost: {
-        beginShutdown(): Promise<void>;
-        closeStores(): Promise<void>;
-      };
       store: { close(): Promise<void> };
       agentRuntimeStore: { close(): Promise<void> };
       agents: { shutdown(): Promise<void> };
@@ -377,15 +382,6 @@ describe('TaskManagerService shutdown coordination', () => {
         if (promptRefinementFailure) throw new Error(promptRefinementFailure);
       }
     };
-    internals.discourseHost = {
-      async beginShutdown() {
-        events.push('discourse-shutdown');
-        if (discourseFailure) throw new Error(discourseFailure);
-      },
-      async closeStores() {
-        events.push('discourse-store-close');
-      }
-    };
     internals.store = {
       async close() {
         events.push('task-store-close');
@@ -399,6 +395,7 @@ describe('TaskManagerService shutdown coordination', () => {
     internals.agents = {
       async shutdown() {
         events.push('agent-shutdown');
+        if (agentFailure) throw new Error(agentFailure);
       }
     };
     internals.clientToolBridge = {
@@ -414,16 +411,14 @@ describe('TaskManagerService shutdown coordination', () => {
     };
     internals.previewRecipeGenerator = { shutdown: () => Promise.resolve() };
 
-    const expectedFailure = discourseFailure ?? promptRefinementFailure;
+    const expectedFailure = agentFailure ?? promptRefinementFailure;
     if (!expectedFailure) throw new Error('The shutdown failure fixture is invalid.');
     await expect(service.shutdown()).rejects.toThrow(expectedFailure);
     expect(new Set(events)).toEqual(new Set([
       'prompt-refinement-shutdown',
-      'discourse-shutdown',
       'agent-shutdown',
       'design-tool-shutdown',
       'preview-shutdown',
-      'discourse-store-close',
       'agent-runtime-store-close',
       'task-store-close'
     ]));
@@ -433,6 +428,8 @@ describe('TaskManagerService shutdown coordination', () => {
 
 function initializeRuntimeLifecycle(service: TaskManagerService): void {
   Object.assign(service as unknown as Record<string, unknown>, {
+    chats: { close: () => Promise.resolve() },
+    turnChanges: { close: () => undefined },
     runtimeOperations: new RuntimeOperationGate(),
     designPreviews: { shutdown: () => Promise.resolve() },
     snapshots: { sweep: () => Promise.resolve() },

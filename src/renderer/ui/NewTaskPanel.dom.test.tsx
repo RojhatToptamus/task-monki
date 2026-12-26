@@ -39,16 +39,15 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     expect(onTextDraftChange).toHaveBeenLastCalledWith({ title: 'Sync badge', prompt: 'add a sync badge', agentProfileId: profile.id });
     fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ agentProfileId: profile.id }));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ agentProfileId: profile.id }), { start: false });
     expect((screen.getByRole('button', { name: /^Agent profile:/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('draws the composer\'s menus inside the New task window, so they open above it', async () => {
     renderPanel({});
     // Drawn on the page's body, a menu sits below the window's layer and never shows.
-    fireEvent.keyDown(screen.getByRole('button', { name: /^Model reasoning effort:/ }), { key: 'ArrowDown' });
-    const effort = await screen.findByRole('menuitemradio', { name: 'Low' });
-    expect(effort.closest('.newtask-modal')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Model: / }));
+    expect((await screen.findByRole('listbox', { name: 'Model' })).closest('.newtask-modal')).not.toBeNull();
   });
 
   // Catches a model change that resets the chosen effort to the new model's default.
@@ -60,14 +59,15 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     const onCreate = vi.fn(async () => undefined);
     renderPanel({ models, runtimes: [{ preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'),
       capabilities: codexCapabilities() }, models, refreshedAt: '2026-08-27T00:00:00.000Z' }], defaultAgentSettings: { runtimeId: 'codex', model: 'gpt' }, onCreate });
-    fireEvent.keyDown(screen.getByRole('button', { name: /^Model reasoning effort:/ }), { key: 'ArrowDown' });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
     fireEvent.click(screen.getByRole('button', { name: /^Model: / }));
-    fireEvent.click(await screen.findByRole('option', { name: /^Opus via/u }));
-    expect(screen.getByRole('button', { name: 'Model reasoning effort: Medium' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('option', { name: 'Effort: High' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Medium' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Model: GPT in Codex, effort Medium' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Opus in Codex' }));
+    expect(await screen.findByRole('button', { name: 'Model: Opus in Codex, effort Medium' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ agentSettings: expect.objectContaining({ model: 'opus', reasoningEffort: 'medium' }) }));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ agentSettings: expect.objectContaining({ model: 'opus', reasoningEffort: 'medium' }) }), { start: false });
   });
 
   it('sends the full refinement input and invalidates a proposal when that input changes', async () => {
@@ -226,12 +226,12 @@ describe('mounted existing-work import', () => {
       { worktreePath: '/tmp/two', branchName: 'fix/slow-list', existingTaskId: 'task-existing' }
     ] });
     fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
-    const first = await screen.findByRole('option', { name: 'feat/add-search at /tmp/one' });
-    first.focus();
-    // Selecting a tracked checkout replaces the list, so arrows must only move focus.
-    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    await screen.findByRole('option', { name: 'feat/add-search at /tmp/one' });
+    const list = screen.getByRole('combobox', { name: 'Filter by branch or folder' });
+    // Selecting a tracked checkout replaces the list, so arrows must only move the highlight.
+    fireEvent.keyDown(list, { key: 'ArrowDown' });
     const second = screen.getByRole('option', { name: 'fix/slow-list at /tmp/two', selected: false });
-    expect(document.activeElement).toBe(second);
+    expect(list.getAttribute('aria-activedescendant')).toBe(second.id);
     expect(screen.queryByText('This checkout already has a task')).toBeNull();
   });
 
@@ -245,13 +245,13 @@ describe('mounted existing-work import', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'feat/add-search at /tmp/one' }));
     expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('add search');
     fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Keep my title' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Filter checkouts' }), { target: { value: 'slow' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter by branch or folder' }), { target: { value: 'slow' } });
     expect(screen.getByRole('option', { name: 'feat/add-search at /tmp/one', selected: true })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Filter checkouts' }), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Filter by branch or folder' }), { key: 'Enter' });
     expect(screen.getByRole('option', { name: 'fix/slow-list at /tmp/two', selected: true })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Title' }), { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
-    expect((screen.getByRole('textbox', { name: 'Filter checkouts' }) as HTMLInputElement).value).toBe('');
+    expect((screen.getByRole('combobox', { name: 'Filter by branch or folder' }) as HTMLInputElement).value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'New work' }));
     expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('Sync badge');
     expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('add a sync badge');
@@ -361,7 +361,7 @@ describe('mounted remote work sources', () => {
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Crash on save', prompt: 'Add a regression test.', issue: issue().ref, repositoryId: 'repository-1'
-    }));
+    }), { start: false });
     expect(onListRemoteWork).toHaveBeenCalledWith({ repositoryId: 'repository-1', kind: 'ISSUE' });
     expect(onTextDraftChange).not.toHaveBeenCalled();
   });
@@ -377,13 +377,13 @@ describe('mounted remote work sources', () => {
         : listing([])
     }, { remotes: gitlabRemote });
     fireEvent.click(screen.getByRole('button', { name: 'Issue', pressed: false }));
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Search issues' }), { target: { value: link } });
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Search or paste a link' }), { target: { value: link } });
 
     // Picking another goes back to the search, with the focus in it.
     const pickAnother = await screen.findByRole('button', { name: 'Pick another issue' });
     pickAnother.focus();
     fireEvent.click(pickAnother);
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search issues' }));
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Search or paste a link' }));
     fireEvent.click(screen.getByRole('option', { name: '#12 Crash on save' }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Open existing task' }));
@@ -424,7 +424,7 @@ describe('mounted remote work sources', () => {
     // GitLab's step is its row's, never a command line.
     expect(alert.querySelector('code')).toBeNull();
     // Searching cannot help a link that is not connected.
-    expect((screen.getByRole('textbox', { name: 'Search issues' }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('combobox', { name: 'Search or paste a link' }) as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Create task in project' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(onListRemoteWork).toHaveBeenCalledTimes(2));
@@ -432,20 +432,24 @@ describe('mounted remote work sources', () => {
 });
 
 describe('mounted New task places', () => {
-  it('opens on This computer\'s folder, with no place to choose, and says why Create waits', async () => {
+  it('opens on This computer\'s folder, with no place to choose, says why it waits, and starts the work of a task without a title', async () => {
     const onCreate = vi.fn(async () => undefined);
-    renderPanel({ onCreate, onImport: vi.fn(), initialTextDraft: { title: '', prompt: 'add a sync badge' } });
+    renderPanel({ onCreate, onImport: vi.fn(), initialTextDraft: { title: '', prompt: '' } });
     expect(await screen.findByRole('group', { name: 'Task source' })).toBeTruthy();
     // A Local only folder runs on This computer alone: no place to choose.
     expect(screen.queryByRole('combobox', { name: 'Runs on' })).toBeNull();
-    // Why Create waits is said beside it, tied to it.
-    const create = await screen.findByRole('button', { name: 'Create task in project' }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
-    expect(document.getElementById(create.getAttribute('aria-describedby')!)?.textContent).toBe('Needs a title');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Sync badge' } });
-    expect(screen.getByText('to create')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
+    // Why both wait is said beside them, tied to them.
+    for (const name of ['Create task in project', 'Start work in project']) {
+      const button = await screen.findByRole('button', { name }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('Needs a description');
+    }
+    fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Add a sync badge.\nIt shows the last sync.' } });
+    expect(screen.getByText('to start')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start work in project' }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    // It is named by its first words, and its first turn begins at once.
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'Add a sync badge. It shows the last sync.', prompt: 'Add a sync badge.\nIt shows the last sync.' }), { start: true });
   });
 });
 
@@ -504,7 +508,7 @@ describe('mounted New task on This computer\'s connections', () => {
       defaultAgentSettings: { runtimeId: 'codex', model: 'test-model' },
       onCreate
     });
-    expect(screen.getByRole('button', { name: 'Model: Test model via Codex' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Model: Test model in Codex, effort Low' })).toBeTruthy();
     expect(screen.queryByText(/Sign in to Codex/u)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());

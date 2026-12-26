@@ -8,12 +8,10 @@ import type {
 import {
   completionPolicyRequiresMerge,
   completionPolicyRequiresPassingChecks,
-  getImplementationRetryReason,
   isImplementationRunMode,
   verifiedChecksMatchMergeHead
 } from '../../shared/contracts';
 import { startsFromExistingWork } from '../../shared/promptTemplates';
-import { runMayWriteTaskWorktree } from '../../shared/sideQuestions';
 import { UserFacingError } from '../../shared/userFacingError';
 
 export const ACTIVE_AGENT_RUN_STATUSES: ReadonlySet<RunRecord['status']> = new Set([
@@ -26,16 +24,13 @@ export const ACTIVE_AGENT_RUN_STATUSES: ReadonlySet<RunRecord['status']> = new S
   'RECOVERY_REQUIRED'
 ]);
 
-/** An active run that may be changing the task's worktree. */
-export function isActiveWorktreeWriter(run: RunRecord): boolean {
-  return ACTIVE_AGENT_RUN_STATUSES.has(run.status) && runMayWriteTaskWorktree(run);
-}
-
 export interface TaskTransitionEvidence {
   hasWorktree: boolean;
   worktreeOwnership?: 'MANAGED' | 'EXTERNAL';
   currentRun?: Pick<RunRecord, 'id' | 'mode' | 'status'>;
   hasGitSnapshot?: boolean;
+  /** Whether the task's worktree differs from its base, committed or not. */
+  hasTaskChanges?: boolean;
   gitStatus?: Task['projection']['git'];
   gitHeadSha?: string;
   gitDirtyFingerprint?: string;
@@ -59,9 +54,7 @@ export function taskDeletionBlocker(
     (run) => run.taskId === task.id && ACTIVE_AGENT_RUN_STATUSES.has(run.status)
   );
   if (activeRuns.length > 0) {
-    return activeRuns.every((run) => run.mode === 'SIDE_QUESTION')
-      ? 'Wait for the answer in Ask, or stop it, before deleting this task.'
-      : 'The agent is working. Stop it first.';
+    return 'The agent is working. Stop it first.';
   }
 
   const activeInteraction = snapshot.interactionRequests.find(
@@ -104,16 +97,14 @@ export function transitionBlocker(
     if (
       !evidence.currentRun ||
       evidence.currentRun.id !== task.currentRunId ||
-      evidence.currentRun.status !== 'COMPLETED' ||
+      ACTIVE_AGENT_RUN_STATUSES.has(evidence.currentRun.status) ||
       !isImplementationRunMode(evidence.currentRun.mode)
     ) {
       return 'Let the agent finish first.';
     }
-    return getImplementationRetryReason(task);
+    return evidence.hasTaskChanges === false ? 'No files changed yet.' : undefined;
   }
   if (toPhase === 'IN_REVIEW') {
-    const retryReason = getImplementationRetryReason(task);
-    if (retryReason) return retryReason;
     if (
       evidence.pullRequestStatus !== 'OPEN_DRAFT' &&
       evidence.pullRequestStatus !== 'OPEN_READY'
@@ -130,8 +121,6 @@ export function transitionBlocker(
     return undefined;
   }
   if (toPhase === 'DONE') {
-    const retryReason = getImplementationRetryReason(task);
-    if (retryReason) return retryReason;
     if (
       completionPolicyRequiresMerge(task.completionPolicy) &&
       evidence.mergeStatus !== 'MERGED'

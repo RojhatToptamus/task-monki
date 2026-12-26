@@ -162,7 +162,7 @@ describe('CodexRpcClient', () => {
     );
 
     await expect(requestPromise).rejects.toMatchObject({
-      message: '[Task Monki managed attachment path omitted]',
+      message: 'could not read [Task Monki managed attachment path omitted]',
       data: {
         path: '[Task Monki managed attachment path omitted]',
         prompt: expect.stringContaining('[Task Monki attachment input omitted]')

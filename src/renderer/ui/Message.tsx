@@ -19,10 +19,6 @@ export function MessageContent({ user = false, children, className = '' }: {
   return <div className={`tm-message-content ${user ? 'tm-message-content--user' : ''} ${className}`.trim()}>{children}</div>;
 }
 
-export function MessageMeta({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`tm-message__meta ${className}`.trim()}>{children}</div>;
-}
-
 export function MessageTime({ value }: { value: string }) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;

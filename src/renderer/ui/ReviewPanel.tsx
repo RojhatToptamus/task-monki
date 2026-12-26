@@ -18,7 +18,6 @@ export type ReviewActionPauseReason =
   | 'review-starting'
   | 'review-running'
   | 'implementation-running'
-  | 'question-running'
   | 'delivery-running';
 
 export function ReviewPanel({
@@ -121,7 +120,7 @@ export function ReviewPanel({
             <span className={`tm-reviewcard__status tm-reviewcard__status--${ui.tone}`}>{ui.label}</span>
           ) : null}
           {onOpenReview && findings.length > 0 ? (
-            <button type="button" className="tm-osection__link" onClick={onOpenReview}>Open review</button>
+            <button type="button" className="ghost-button button--sm tm-osection__link" onClick={onOpenReview}>Open review</button>
           ) : null}
         </div>
       )}
@@ -308,6 +307,7 @@ function reviewBody(
       ? `The code changed since this review, which ${earlier}.`
       : 'The code changed since this review.');
   }
+  if (reviewRun?.status === 'INTERRUPTED') return own('The review was stopped.');
   if (reviewRun?.terminalReason) {
     return own(reviewRun.terminalReason);
   }

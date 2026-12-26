@@ -1,15 +1,15 @@
-import { FileCode, FileCog, FileImage, FileJson, FileLock, FileMinus, FilePlus, FileTerminal, FileText, type LucideIcon } from 'lucide-react';
 import type { DiffFile } from '../model/diffEvidence';
+import { Icon, type IconName } from './Icon';
 import { reviewFileKind, type ReviewFileKind } from '../model/reviewOrder';
 
-const KIND_ICONS: Record<ReviewFileKind, LucideIcon> = {
-  code: FileCode,
-  text: FileText,
-  data: FileJson,
-  image: FileImage,
-  script: FileTerminal,
-  lock: FileLock,
-  config: FileCog
+const KIND_ICONS: Record<ReviewFileKind, IconName> = {
+  code: 'file-code',
+  text: 'file-text',
+  data: 'file-data',
+  image: 'picture',
+  script: 'terminal',
+  lock: 'file-data',
+  config: 'file-data'
 };
 
 /**
@@ -18,10 +18,9 @@ const KIND_ICONS: Record<ReviewFileKind, LucideIcon> = {
  * file shows what it is, in its row's ink.
  */
 export function FileMark({ file }: { file: Pick<DiffFile, 'path' | 'status'> }) {
-  if (file.status === 'added') return <FilePlus size={13} className="tm-file-mark" data-status="added" role="img" aria-label={fileStatusLabel(file)} />;
-  if (file.status === 'deleted') return <FileMinus size={13} className="tm-file-mark" data-status="deleted" role="img" aria-label={fileStatusLabel(file)} />;
-  const Icon = KIND_ICONS[reviewFileKind(file.path)];
-  return <Icon size={13} className="tm-file-mark" aria-hidden="true" />;
+  if (file.status === 'added') return <Icon name="file-added" size={13} className="tm-file-mark tm-file-mark--added" label={fileStatusLabel(file)} />;
+  if (file.status === 'deleted') return <Icon name="file-deleted" size={13} className="tm-file-mark tm-file-mark--deleted" label={fileStatusLabel(file)} />;
+  return <Icon name={KIND_ICONS[reviewFileKind(file.path)]} size={13} className="tm-file-mark" />;
 }
 
 /** What a new or deleted file's mark says, for a control whose own name hides the mark's. */

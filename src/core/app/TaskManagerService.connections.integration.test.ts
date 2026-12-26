@@ -11,7 +11,7 @@ import type {
 } from '../agent/AgentRuntimeAdapter';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
-import { startedTurn } from '../../testSupport/startedTurn';
+import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(async () => {
@@ -81,14 +81,14 @@ async function session(scenario: TaskMonkiScenario, sessionId: string) {
 describe('TaskManagerService connections', () => {
   it('records what each run was billed to as it starts, and starts a new session for another connection, not for the same account', async () => {
     const { scenario, chatgpt, signIn, task } = await connectedScenario();
-    const first = await scenario.service.startRun({ taskId: task.id });
+    const first = await sendTurn(scenario.service, { taskId: task.id });
     expect(first.billing).toEqual({ connectionId: 'system:codex', kind: 'system' });
     expect((await session(scenario, first.sessionId)).connectionId).toBeUndefined();
     await scenario.completeRun(first.id);
 
     // A model of the ChatGPT plan, picked on the task: a new session on it, given the handoff's prompt.
     await signIn({ account: { label: 'maya@example.com', plan: 'Plus' }, accountHash: 'hash-maya' });
-    const second = await startedTurn(scenario.service, scenario.service.continueRun({ taskId: task.id, runId: first.id, instruction: 'Go on.', settings: { connectionId: chatgpt.id } }));
+    const second = await sendTurn(scenario.service, { taskId: task.id, text: 'Go on.', settings: { connectionId: chatgpt.id } });
     expect(second.sessionId).not.toBe(first.sessionId);
     expect(await session(scenario, second.sessionId)).toMatchObject({ connectionId: chatgpt.id, accountHash: 'hash-maya' });
     // Billed to its kind and plan: SQLite holds no account name.
@@ -97,28 +97,28 @@ describe('TaskManagerService connections', () => {
     await scenario.completeRun(second.id);
 
     // The same connection and account: the session goes on.
-    const third = await startedTurn(scenario.service, scenario.service.continueRun({ taskId: task.id, runId: second.id, instruction: 'And on.' }));
+    const third = await sendTurn(scenario.service, { taskId: task.id, text: 'And on.' });
     expect(third.sessionId).toBe(second.sessionId);
   });
 
   it('refuses a turn on a signed-out connection, and starts a new session for another account while the earlier run still names who paid', async () => {
     const { scenario, chatgpt, signIn, task } = await connectedScenario();
-    const first = await scenario.service.startRun({ taskId: task.id });
+    const first = await sendTurn(scenario.service, { taskId: task.id });
     await scenario.completeRun(first.id);
     await signIn({ account: { label: 'maya@example.com', plan: 'Plus' }, accountHash: 'hash-maya' });
-    const second = await startedTurn(scenario.service, scenario.service.continueRun({ taskId: task.id, runId: first.id, instruction: 'Go on.', settings: { connectionId: chatgpt.id } }));
+    const second = await sendTurn(scenario.service, { taskId: task.id, text: 'Go on.', settings: { connectionId: chatgpt.id } });
     await scenario.completeRun(second.id);
 
     // Signed out, a turn on it is refused in fixed words, and nothing runs on another connection.
     await scenario.service.disconnectConnection({ connectionId: chatgpt.id });
     const runs = (await scenario.store.snapshot()).runs.length;
-    await expect(startedTurn(scenario.service, scenario.service.continueRun({ taskId: task.id, runId: second.id, instruction: 'Once more.' })))
+    await expect(sendTurn(scenario.service, { taskId: task.id, text: 'Once more.' }))
       .rejects.toThrow('Sign in to ChatGPT again, then retry.');
     expect((await scenario.store.snapshot()).runs.length).toBe(runs);
 
     // Signed in again as another account: a new session, and the earlier run still names who paid.
     await signIn({ account: { label: 'priya@example.com', plan: 'Pro' }, accountHash: 'hash-priya' });
-    const fourth = await startedTurn(scenario.service, scenario.service.continueRun({ taskId: task.id, runId: second.id, instruction: 'As Priya.' }));
+    const fourth = await sendTurn(scenario.service, { taskId: task.id, text: 'As Priya.' });
     expect(fourth.sessionId).not.toBe(second.sessionId);
     expect(fourth.billing).toMatchObject({ plan: 'Pro', accountHash: 'hash-priya' });
     expect((await scenario.store.getRun(second.id))?.billing).toMatchObject({ plan: 'Plus', accountHash: 'hash-maya' });
@@ -141,7 +141,7 @@ describe('TaskManagerService connections', () => {
     const openai = (await scenario.service.listConnections()).find((connection) => connection.kind === 'openai-key')!;
     expect(byId(openai.id)).toMatchObject({ state: 'disconnected', startable: false, unavailableReason: 'Add your OpenAI key again, then retry.' });
     // And the turn reaches its runtime on its own connection.
-    const run = await scenario.service.startRun({ taskId: task.id, settings: { connectionId: chatgpt.id } });
+    const run = await sendTurn(scenario.service, { taskId: task.id, settings: { connectionId: chatgpt.id } });
     expect(run.billing?.connectionId).toBe(chatgpt.id);
   });
 
@@ -175,17 +175,17 @@ describe('TaskManagerService connections', () => {
     // Signed in with none chosen, the plan becomes Codex's active source.
     await signIn({ account: { label: 'maya@example.com', plan: 'Plus' }, accountHash: 'hash-maya' });
     expect(await scenario.service.getActiveConnections()).toEqual({ codex: chatgpt.id });
-    const first = await scenario.service.startRun({ taskId: task.id });
+    const first = await sendTurn(scenario.service, { taskId: task.id });
     expect(first.billing).toMatchObject({ connectionId: chatgpt.id, plan: 'Plus' });
     await scenario.completeRun(first.id);
 
     // The person's own login chosen: the task's next turn runs on it, in a new session.
     expect(await scenario.service.setActiveConnection({ runtimeId: 'codex', connectionId: 'system:codex' })).toEqual({ codex: 'system:codex' });
-    const second = await startedTurn(scenario.service, scenario.service.continueRun({ taskId: task.id, runId: first.id, instruction: 'Go on.' }));
+    const second = await sendTurn(scenario.service, { taskId: task.id, text: 'Go on.' });
     expect(second.billing).toMatchObject({ connectionId: 'system:codex', kind: 'system' });
     expect(second.sessionId).not.toBe(first.sessionId);
     await scenario.completeRun(second.id);
-    const third = await startedTurn(scenario.service, scenario.service.continueRun({ taskId: task.id, runId: second.id, instruction: 'And on.' }));
+    const third = await sendTurn(scenario.service, { taskId: task.id, text: 'And on.' });
     expect(third.sessionId).toBe(second.sessionId);
     await scenario.completeRun(third.id);
 
@@ -203,10 +203,10 @@ describe('TaskManagerService connections', () => {
     await signIn({ account: { label: 'maya@example.com' }, accountHash: 'hash-maya' });
     await scenario.service.disconnectConnection({ connectionId: chatgpt.id });
     expect(await scenario.service.getActiveConnections()).toEqual({ codex: chatgpt.id });
-    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow('Sign in to ChatGPT again, then retry.');
+    await expect(sendTurn(scenario.service, { taskId: task.id })).rejects.toThrow('Sign in to ChatGPT again, then retry.');
     expect((await scenario.store.snapshot()).runs.filter((run) => run.taskId === task.id)).toEqual([]);
     // A turn that names the own login still runs on it.
-    expect((await scenario.service.startRun({ taskId: task.id, settings: { connectionId: 'system:codex' } })).billing)
+    expect((await sendTurn(scenario.service, { taskId: task.id, settings: { connectionId: 'system:codex' } })).billing)
       .toMatchObject({ connectionId: 'system:codex', kind: 'system' });
   });
 
@@ -214,7 +214,7 @@ describe('TaskManagerService connections', () => {
     const { scenario, chatgpt, signIn, task } = await connectedScenario();
     await signIn({ account: { label: 'maya@example.com' }, accountHash: 'hash-maya' });
     scenario.agent.refuseNextTurn = 'SIGN_IN';
-    await expect(scenario.service.startRun({ taskId: task.id, settings: { connectionId: chatgpt.id } }))
+    await expect(sendTurn(scenario.service, { taskId: task.id, settings: { connectionId: chatgpt.id } }))
       .rejects.toThrow('Sign in to ChatGPT again, then retry.');
     const refused = (await scenario.store.snapshot()).runs.find((run) => run.taskId === task.id)!;
     expect(refused.status).toBe('FAILED');
@@ -223,7 +223,7 @@ describe('TaskManagerService connections', () => {
     // The worktree and its evidence stay; the next turn is refused before anything starts.
     expect((await scenario.store.getWorktree(refused.worktreeId))?.status).toBe('PRESENT');
     const started = scenario.agent.startedTurns.length;
-    await expect(startedTurn(scenario.service, scenario.service.retryRun({ taskId: task.id, runId: refused.id, strategy: 'SAME_SESSION' })))
+    await expect(sendTurn(scenario.service, { taskId: task.id }))
       .rejects.toThrow('Sign in to ChatGPT again, then retry.');
     expect(scenario.agent.startedTurns.length).toBe(started);
   });
@@ -233,7 +233,7 @@ describe('TaskManagerService connections', () => {
     await signIn({ account: { label: 'maya@example.com' }, accountHash: 'hash-maya' });
     const state = async () => (await scenario.service.listConnections()).find((connection) => connection.id === chatgpt.id)?.state;
     // The provider ends the turn for its usage window: a limit is not a refusal.
-    const limited = await scenario.service.startRun({ taskId: task.id, settings: { connectionId: chatgpt.id } });
+    const limited = await sendTurn(scenario.service, { taskId: task.id, settings: { connectionId: chatgpt.id } });
     await scenario.transitionRun(limited.id, { status: 'FAILED', terminalReason: 'You have hit your usage limit.', endedAt: new Date().toISOString() });
     scenario.events.emit({ type: 'run.terminal', taskId: task.id, runId: limited.id, payload: { status: 'failed' }, at: new Date().toISOString() });
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -241,48 +241,46 @@ describe('TaskManagerService connections', () => {
     expect((await scenario.store.getRun(limited.id))?.terminalReason).toBe('You have hit your usage limit.');
 
     // The provider refuses the sign-in mid-turn, as Codex marks it on the turn's end.
-    const refused = await startedTurn(scenario.service, scenario.service.retryRun({ taskId: task.id, runId: limited.id, strategy: 'SAME_SESSION' }));
+    const refused = await sendTurn(scenario.service, { taskId: task.id });
     await scenario.transitionRun(refused.id, { status: 'FAILED', terminalReason: 'unexpected status 401 Unauthorized', endedAt: new Date().toISOString() });
     scenario.events.emit({ type: 'run.terminal', taskId: task.id, runId: refused.id, payload: { status: 'failed', connectionRefusal: 'SIGN_IN' }, at: new Date().toISOString() });
     await vi.waitFor(async () => expect(await state()).toBe('expired'));
     await vi.waitFor(async () => expect((await scenario.store.getRun(refused.id))?.terminalReason).toBe('Sign in to ChatGPT again, then retry.'));
     // Nothing runs on another connection in its place.
     const runs = (await scenario.store.snapshot()).runs.length;
-    await expect(startedTurn(scenario.service, scenario.service.retryRun({ taskId: task.id, runId: refused.id, strategy: 'SAME_SESSION' })))
+    await expect(sendTurn(scenario.service, { taskId: task.id }))
       .rejects.toThrow('Sign in to ChatGPT again, then retry.');
     expect((await scenario.store.snapshot()).runs.length).toBe(runs);
   });
 
-  it('asks on the task session\'s connection, refuses it when it is not connected, and records a refusal after it started', async () => {
+  it('runs a side chat on the connection it names, and refuses it when that is not connected', async () => {
     const { scenario, chatgpt, signIn, task } = await connectedScenario();
     await signIn({ account: { label: 'maya@example.com', plan: 'Plus' }, accountHash: 'hash-maya' });
-    const turn = await scenario.service.startRun({ taskId: task.id, settings: { connectionId: chatgpt.id } });
-    await scenario.completeRun(turn.id);
-    const model = { runtimeId: 'codex', model: 'scenario-model', connectionId: chatgpt.id };
-    scenario.agent.nextRuntimeTurnResult = { output: 'It is in hello.txt.' };
-    const asked = await scenario.service.askSideQuestion({ taskId: task.id, threadId: randomUUID(), messageId: randomUUID(), text: 'Where is it?', model });
-    await vi.waitFor(async () => expect((await scenario.persistence.agentRuntime.getRun(asked.runId!))?.status).toBe('COMPLETED'));
-    const side = (await scenario.persistence.agentRuntime.getRun(asked.runId!))!;
+    const main = await sendTurn(scenario.service, { taskId: task.id, settings: { connectionId: 'system:codex' } });
+    const chatId = randomUUID();
+    const settings = { runtimeId: 'codex', model: 'scenario-model', connectionId: chatgpt.id };
+    const ask = async (text: string) => {
+      const sent = await scenario.service.sendSideChatMessage({ taskId: task.id, chatId, side: 'SIDE', id: randomUUID(), text, settings });
+      return settledMessage(scenario.service, task.id, sent.id);
+    };
+    const side = (await scenario.store.getRun((await ask('Where is it?')).runId!))!;
     expect(side.billing).toMatchObject({ connectionId: chatgpt.id, kind: 'chatgpt-plan' });
-    expect((await scenario.persistence.agentRuntime.getSession(side.sessionId))?.connectionId).toBe(chatgpt.id);
+    expect((await session(scenario, side.sessionId)).connectionId).toBe(chatgpt.id);
+    expect((await scenario.store.getRun(main.id))?.billing).toMatchObject({ connectionId: 'system:codex' });
+    await scenario.completeRun(side.id);
 
-    // A refusal after the answer started: the connection turns expired, the answer ends in its words.
-    scenario.agent.nextRuntimeTurnResult = { output: '', status: 'failed', error: '401 Unauthorized', connectionRefusal: 'SIGN_IN' };
-    const refused = await scenario.service.askSideQuestion({ taskId: task.id, threadId: randomUUID(), messageId: randomUUID(), text: 'And now?', model });
-    await vi.waitFor(async () => expect((await scenario.service.listConnections()).find((connection) => connection.id === chatgpt.id)?.state).toBe('expired'));
-    await vi.waitFor(async () => expect((await scenario.persistence.agentRuntime.getRun(refused.runId!))?.terminalReason).toBe('Sign in to ChatGPT again, then retry.'));
-
-    // Not connected, an Ask on it is refused, and none runs on another connection.
-    const started = scenario.agent.startedRuntimeTurns.length;
-    await expect(scenario.service.askSideQuestion({ taskId: task.id, threadId: randomUUID(), messageId: randomUUID(), text: 'Once more?', model }))
-      .rejects.toThrow('Sign in to ChatGPT again, then retry.');
-    expect(scenario.agent.startedRuntimeTurns.length).toBe(started);
+    await scenario.service.disconnectConnection({ connectionId: chatgpt.id });
+    const started = scenario.agent.startedTurns.length;
+    expect(await ask('Once more?')).toMatchObject({ state: 'WAITING', held: true });
+    expect((await scenario.service.getTaskDetail(task.id)).chats.find((chat) => chat.id === chatId)?.pause)
+      .toMatchObject({ cause: 'SIGNED_OUT', detail: 'Sign in to ChatGPT again, then retry.' });
+    expect(scenario.agent.startedTurns.length).toBe(started);
   });
 
   it('disconnects by stopping the connection\'s turns and keeping its home, and forgets it only once its tasks are archived', async () => {
     const { scenario, signIns, chatgpt, signIn, task } = await connectedScenario();
     await signIn({ account: { label: 'maya@example.com' }, accountHash: 'hash-maya' });
-    const running = await scenario.service.startRun({ taskId: task.id, settings: { connectionId: chatgpt.id } });
+    const running = await sendTurn(scenario.service, { taskId: task.id, settings: { connectionId: chatgpt.id } });
     expect((await scenario.service.listConnections()).find((connection) => connection.id === chatgpt.id)).toMatchObject({ runningTurns: 1, forgettable: false });
     const [home] = [...signIns.homes];
 

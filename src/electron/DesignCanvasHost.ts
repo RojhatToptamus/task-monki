@@ -88,6 +88,7 @@ interface CanvasWebContents {
   close(): void;
   loadURL(url: string): Promise<void>;
   getURL(): string;
+  capturePage(): Promise<{ isEmpty(): boolean; toJPEG(quality: number): Buffer }>;
   setWindowOpenHandler(
     handler: (details: { url: string }) => { action: 'deny' }
   ): void;
@@ -189,6 +190,9 @@ const STORAGE_TYPES = [
   'cachestorage'
 ];
 
+/** Good enough to stand still behind a menu, and quick to make. */
+const PICTURE_QUALITY = 85;
+
 /**
  * The isolated native canvas: one in-memory partition per Design, a plain viewer of the
  * revision its host's route serves. A new revision is loaded afresh (`begin`, then `commit`): the
@@ -199,10 +203,13 @@ export class DesignCanvasHost {
   private readonly sessions = new Map<string, DesignCanvasSessionState>();
   private window?: CanvasWindow;
   private rendererEpoch = 0;
+  /** The Designs that something of the page lies over now. */
+  private readonly covered = new Set<string>();
   // Routes come from this computer's host; while it is not ready, a show waits for it.
   private hostReady = true;
   private readonly onRendererReset = () => {
     this.rendererEpoch += 1;
+    this.covered.clear();
     for (const state of this.sessions.values()) {
       state.rendererEpoch = this.rendererEpoch;
       state.requestId = -1;
@@ -221,6 +228,7 @@ export class DesignCanvasHost {
     void this.detachWindow();
     this.window = window;
     this.rendererEpoch += 1;
+    this.covered.clear();
     for (const state of this.sessions.values()) {
       state.rendererEpoch = this.rendererEpoch;
       state.requestId = -1;
@@ -313,6 +321,25 @@ export class DesignCanvasHost {
     if (!state || !this.acceptRequest(state, input.requestId)) return;
     this.deactivateCanvas(state, true);
     void state.session.closeAllConnections();
+  }
+
+  /**
+   * What the canvas shows now. The page puts it in the canvas's place before something of its own lies over
+   * it, because a native view is always above the page.
+   */
+  async picture(designId: string): Promise<string | undefined> {
+    const view = this.sessions.get(designId)?.view;
+    if (!view || view.webContents.isDestroyed()) return undefined;
+    const taken = await view.webContents.capturePage();
+    return taken.isEmpty() ? undefined : `data:image/jpeg;base64,${taken.toJPEG(PICTURE_QUALITY).toString('base64')}`;
+  }
+
+  /** Takes the canvas out of sight, or back into it. Its page goes on, with all that the person did in it. */
+  cover({ designId, covered }: { designId: string; covered: boolean }): void {
+    if (covered) this.covered.add(designId);
+    else this.covered.delete(designId);
+    const state = this.sessions.get(designId);
+    if (state?.view && state.attached) state.view.setVisible(!covered);
   }
 
   async refresh(input: {
@@ -730,7 +757,7 @@ export class DesignCanvasHost {
       window.contentView.addChildView(state.view);
       state.attached = true;
     }
-    state.view.setVisible(true);
+    state.view.setVisible(!this.covered.has(state.designId));
   }
 
   private destroyView(state: DesignCanvasSessionState, ownerWindow = this.window): void {

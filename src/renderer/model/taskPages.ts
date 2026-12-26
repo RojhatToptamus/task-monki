@@ -17,7 +17,7 @@ export function earlierPage(pages: readonly TaskDetailPage[]): string | undefine
 
 const PAGED_RECORDS = [
   'runs', 'agentSessions', 'agentItems', 'agentPlanRevisions', 'agentUsageSnapshots',
-  'agentSettingsObservations', 'agentSubagentObservations', 'interactionRequests', 'artifacts', 'taskInstructions',
+  'agentSettingsObservations', 'agentSubagentObservations', 'interactionRequests', 'artifacts', 'chatMessages',
   'gitSnapshots', 'events', 'attachments'
 ] as const satisfies ReadonlyArray<keyof TaskDetailSnapshot>;
 

@@ -1,8 +1,7 @@
 # Provider marks
 
-These files are the providers' own marks. `ProviderMark` shows them beside an
-agent's name, chosen by the provider the agent's adapter declares
-(`billing.provider`). Each file is byte-identical to the owner's download.
+These files are the marks of the agents' owners. `ProviderMark` shows them in the
+list of agents, each keyed by its agent. Each file is as its owner publishes it.
 Only the file names changed. Do not edit, recolour, crop or redraw them.
 
 | File | Owner's file | SHA-256 |
@@ -11,6 +10,11 @@ Only the file names changed. Do not edit, recolour, crop or redraw them.
 | `openai-blossom-white.svg` | `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_White.svg` | `01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285` |
 | `grok-logomark-dark.svg` | `SpaceXAI_Grok_Assets/Grok_Logomark_Dark.svg` | `a127a7cd42b0450f7d3827a331b0730aab49fd99c3fe920d172475b9ffc83992` |
 | `grok-logomark-light.svg` | `SpaceXAI_Grok_Assets/Grok_Logomark_Light.svg` | `b20648e2f111d7fbc91f58b22d1e76e9885b68a163cb5a1010f7f11bf5840491` |
+| `opencode-logo-light.svg` | `opencode-logo-transparent-light.svg` | `8fb1cffb7171c85d4c12a8219250f31a397e316b53e94ca14c171452eb3efed7` |
+| `opencode-logo-dark.svg` | `opencode-logo-transparent-dark.svg` | `502ff18efbef0432d8a702481669767c0738d744d18c45d6c3bd3b776d2d6a8e` |
+| `antigravity-symbol-one-color.svg` | `antigravity-symbol-one-color.svg` | `b647daaf2b074ecb05b552e7cc3bd60f6dbf8311f8b9e29a91b916295d24ff5e` |
+| `antigravity-symbol-one-color-reverse.svg` | `antigravity-symbol-one-color-reverse.svg` | `3c56bf027c6278db6dea6755b656fb1e0b76f59220d99c697d3d0e137b2600ce` |
+| `claude-symbol.svg` | `resources/claude-logo.svg` | `a3101f3047a119aa11825ad9369510f0c472428c8c52d420e31bc62db44a8364` |
 
 ## OpenAI: the Blossom, for Codex
 
@@ -33,19 +37,36 @@ Only the file names changed. Do not edit, recolour, crop or redraw them.
   came from the zip in a browser; their hashes match the zip's entries.
 - Files: the Grok logomark. xAI names each file by its ink: `Dark` is the
   near-black mark for a light surface, `Light` the white one for a dark
-  surface. The adapter declares `billing.provider` `xAI`, and the agent is
-  Grok, which the guidelines cover by name.
+  surface. The guidelines cover the agent, Grok, by name.
 - Guideline: logos only exactly as provided, only to refer to the company or
   its services, with no implied endorsement or partnership, and nothing placed
   so close that it reads as a new mark. No clear-space rule. The square canvas
   holds the mark edge to edge.
 
-## Adding a provider
+## OpenCode: the logo
 
-An agent whose provider has no mark here shows its name beside the neutral agent
-sign, as Claude does: Anthropic asks for its written permission to show its marks.
+- Source: `https://opencode.ai/brand`, the "Default" files for light and for dark
+  backgrounds, from `services/site/public/brand/files` in `anomalyco/opencode` (MIT)
+  at `e8252515`. Read 26 December 2026.
+- Guideline: the light file on light surfaces and the dark file on dark ones, no
+  other colours, never with the wordmark beside it, and scaled in steps of 4 by 5px,
+  so that each edge lands on a whole pixel. `ProviderMark` draws it at 12 by 15px.
+  The page asks for at least 16 by 20px, more than an icon's box holds.
 
-Add the owner's monochrome pair here with its source, date and guideline, then
-add one entry to `PROVIDER_MARKS` in `src/renderer/ui/ProviderMark.tsx`, keyed
-by the declared `billing.provider`, with the `scale` that makes it weigh as the
-others do in a 16px box: a round mark about 14px across.
+## Google: the Antigravity icon
+
+- Source: `https://antigravity.google/press`, "Icon - one color" and "Icon - white".
+  Read 26 December 2026. The page states no rules for use.
+
+## Anthropic: the Claude symbol, for Claude
+
+- Source: Anthropic's extension `anthropic.claude-code` 2.1.358 for Visual Studio
+  Code. Read 26 December 2026.
+- File: the symbol exists in one colour, so both modes show the same file.
+
+## Adding an agent
+
+`ProviderMark` does not compile without a mark for each agent in `AGENT_NAMES`. Add
+the owner's one-colour pair here with its source, date and guideline, then its entry in
+`src/renderer/ui/ProviderMark.tsx`, with the `scale` that makes it weigh as the others
+do in a 16px box: a round mark about 14px across.

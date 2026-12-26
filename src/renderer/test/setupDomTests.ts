@@ -31,6 +31,10 @@ HTMLElement.prototype.getClientRects = function getClientRects() {
   return [{ width: 1, height: 1 }] as unknown as DOMRectList;
 };
 
+// It has nothing to scroll either.
+HTMLElement.prototype.scrollIntoView = () => undefined;
+HTMLElement.prototype.scrollTo = () => undefined;
+
 window.requestAnimationFrame = (callback: FrameRequestCallback) => {
   callback(performance.now());
   return 1;

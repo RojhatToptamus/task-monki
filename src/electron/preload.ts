@@ -56,7 +56,7 @@ const desktop: TaskMonkiDesktopBridge = {
     ipcRenderer.on(IPC_HOST_STATUS_CHANNEL, wrapped);
     return () => ipcRenderer.off(IPC_HOST_STATUS_CHANNEL, wrapped);
   },
-  restartHost: () => invokeIpc('host:restart'),
+  restartHost: (options) => invokeIpc('host:restart', options),
   revealData: () => invokeIpc('host:revealData'),
   native: {
     chooseRepositoryFolder: (): Promise<string | undefined> => invokeIpc('repository:chooseFolder'),
@@ -85,6 +85,8 @@ contextBridge.exposeInMainWorld('taskMonkiDesktop', desktop);
 const designCanvas: DesignCanvasApi = {
   show: (input) => invokeIpc('design:canvas:show', input),
   hide: (input) => invokeIpc('design:canvas:hide', input),
+  picture: (designId) => invokeIpc('design:canvas:picture', designId),
+  cover: (input) => invokeIpc('design:canvas:cover', input),
   refresh: (input) => invokeIpc('design:canvas:refresh', input),
   approveExternal: (input) =>
     invokeIpc('design:canvas:approve-external', input),

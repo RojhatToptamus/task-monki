@@ -31,35 +31,24 @@ import { buildInteractionPolicy } from '../core/agent/AgentInteractionPolicy';
 import { SqliteAgentRuntimeStore } from '../core/storage/SqliteAgentRuntimeStore';
 import { SqliteTaskStore } from '../core/storage/SqliteTaskStore';
 import { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
-import { SqliteDiscourseStore } from '../core/storage/sqlite/SqliteDiscourseStore';
 import { DesignSourceService } from '../core/design/DesignSourceService';
 import { createDomainEvent } from '../core/storage/domainEvent';
 import { inspectExistingWorktree, WorktreeService } from '../core/worktree/WorktreeService';
 import { validateRepositoryPath } from '../core/repository/RepositoryPreflight';
 import { DETERMINISTIC_DEV_SEED_ENV_VAR } from './devSeedEnvironment';
-import type {
-  AgentAssignmentSnapshot,
-  BuiltInAgentProfileId,
-  ContextSnapshotRecord,
-  DiscourseAgentJobRecord,
-  DiscourseParticipantRecord,
-  DiscourseParticipantRevisionRecord,
-  DiscourseResponseWaveRecord
-} from '../shared/discourse';
 import {
   DEV_SEED_SCENARIOS,
   type DevSeedScenarioDefinition,
   type DevSeedScenarioGroup
 } from './seedScenarios';
 
-export const TASK_MONKI_DEV_SEED_VERSION = 'task-monki-dev-seed/v8';
+export const TASK_MONKI_DEV_SEED_VERSION = 'task-monki-dev-seed/v9';
 export const TASK_MONKI_DEV_SEED_MARKER = '.task-monki-dev-seed';
 
 export type DevSeedScenarioSet = 'all' | DevSeedScenarioGroup;
 
 export interface DevSeedManifestScenario extends DevSeedScenarioDefinition {
-  taskId?: string;
-  conversationId?: string;
+  taskId: string;
   relatedTaskIds?: string[];
 }
 
@@ -76,7 +65,6 @@ export interface DevSeedManifest {
   secondaryRepositoryPath: string;
   worktreeRoot: string;
   previewRoot: string;
-  discourseWorkspaceRoot: string;
   designRepositoryRoot: string;
   manifestPath: string;
   envFilePath: string;
@@ -85,7 +73,6 @@ export interface DevSeedManifest {
     TASK_MANAGER_REPO_PATH: string;
     TASK_MANAGER_WORKTREE_ROOT: string;
     TASK_MANAGER_PREVIEW_ROOT: string;
-    TASK_MANAGER_DISCOURSE_WORKSPACE_ROOT: string;
     TASK_MANAGER_PREVIEW_RECONCILE: '0';
     TASK_MANAGER_DETERMINISTIC_SEED: '1';
     TASK_MANAGER_DEV_SEED_MODE: '1';
@@ -96,7 +83,6 @@ export interface DevSeedManifest {
     runs: number;
     worktrees: number;
     events: number;
-    conversations: number;
     designs: number;
   };
   scenarios: DevSeedManifestScenario[];
@@ -109,7 +95,6 @@ export interface SeedTaskMonkiDevelopmentDataOptions {
   secondaryRepositoryPath?: string;
   worktreeRoot?: string;
   previewRoot?: string;
-  discourseWorkspaceRoot?: string;
   scenarioSet?: DevSeedScenarioSet;
   reset?: boolean;
 }
@@ -131,7 +116,6 @@ interface SeedPaths {
   secondaryRepositoryPath: string;
   worktreeRoot: string;
   previewRoot: string;
-  discourseWorkspaceRoot: string;
   manifestPath: string;
   envFilePath: string;
 }
@@ -205,7 +189,6 @@ export async function seedTaskMonkiDevelopmentData(
   });
   const store = persistence.tasks;
   const runtimeStore = persistence.agentRuntime;
-  const discourseStore = persistence.discourse;
   try {
     const taskRuntime = persistence.taskRuntime;
     await runtimeStore.init();
@@ -265,19 +248,8 @@ export async function seedTaskMonkiDevelopmentData(
       protocolCounter: 0,
       prCounter: 100
     };
-    await discourseStore.init();
 
     for (const definition of scenariosForSet(scenarioSet)) {
-      if (definition.group === 'discourse') {
-        const conversationId = await seedDiscourseScenario({
-          definition,
-          discourseStore,
-          taskStore: store,
-          repositoryId: repository.id
-        });
-        ctx.scenarios.push({ ...definition, conversationId });
-        continue;
-      }
       const result = await seedScenario(ctx, definition);
       ctx.scenarios.push({
         ...definition,
@@ -335,8 +307,7 @@ export async function seedTaskMonkiDevelopmentData(
         TASK_MANAGER_PROFILE_ROOT: paths.profileRoot,
         TASK_MANAGER_REPO_PATH: paths.repositoryPath,
         TASK_MANAGER_WORKTREE_ROOT: paths.worktreeRoot,
-      TASK_MANAGER_PREVIEW_ROOT: paths.previewRoot,
-      TASK_MANAGER_DISCOURSE_WORKSPACE_ROOT: paths.discourseWorkspaceRoot,
+        TASK_MANAGER_PREVIEW_ROOT: paths.previewRoot,
         TASK_MANAGER_PREVIEW_RECONCILE: '0',
         [DETERMINISTIC_DEV_SEED_ENV_VAR]: '1',
         TASK_MANAGER_DEV_SEED_MODE: '1'
@@ -347,7 +318,6 @@ export async function seedTaskMonkiDevelopmentData(
         runs: snapshot.runs.length,
         worktrees: snapshot.worktrees.length,
         events: snapshot.events.length,
-        conversations: ctx.scenarios.filter((scenario) => scenario.conversationId).length,
         designs: (await store.listDesigns()).length
       },
       scenarios: ctx.scenarios
@@ -491,700 +461,6 @@ async function seedDesignScenarios(ctx: SeedContext): Promise<void> {
   }
 }
 
-async function seedDiscourseScenario(input: {
-  definition: DevSeedScenarioDefinition;
-  discourseStore: SqliteDiscourseStore;
-  taskStore: SqliteTaskStore;
-  repositoryId: string;
-}): Promise<string> {
-  const { definition, discourseStore } = input;
-  const conversationId = `seed-${definition.slug}`;
-  const answered = DISCOURSE_AGENT_SCENARIOS.includes(definition.slug);
-  const bindings = answered ? discourseSeedBindings(conversationId) : [];
-  const conversation = await discourseStore.createConversation({
-    id: conversationId,
-    title: `[seed:${definition.slug}] ${definition.title}`,
-    defaultPolicy: answered ? 'CHAT' : 'NONE',
-    participants: bindings.map((binding) => binding.participant),
-    participantRevisions: bindings.map((binding) => binding.revision),
-    clientOperationId: `create-${definition.slug}`,
-    requestFingerprint: createHash('sha256')
-      .update(`discourse-seed:${definition.slug}`)
-      .digest('hex')
-  });
-  if (definition.slug === 'discourse-empty') return conversation.id;
-
-  const task =
-    (await input.taskStore.snapshot()).tasks[0] ??
-    await input.taskStore.createTask({
-      title: '[seed:discourse-context] Context source',
-      prompt: 'Provide durable task context for Discourse seed scenarios.',
-      repositoryId: input.repositoryId
-    });
-  const append = (body: string, suffix: string, options: {
-    replyToMessageId?: string;
-    supersedesMessageId?: string;
-    context?: Array<{
-      entityKind: 'TASK' | 'REPOSITORY';
-      entityId: string;
-      labelSnapshot: string;
-      availability: 'AVAILABLE' | 'UNAVAILABLE';
-    }>;
-  } = {}) => discourseStore.appendHumanMessage({
-    conversationId,
-    body,
-    ...options,
-    clientMessageId: `${definition.slug}-${suffix}`
-  });
-
-  if (definition.slug === 'discourse-context-picker') {
-    await discourseStore.saveDraft({
-      conversationId,
-      body: 'Compare the implementation against @context source and @repository.',
-      policy: 'NONE',
-      tokens: [
-        { kind: 'TASK', entityId: task.id, labelSnapshot: task.title },
-        {
-          kind: 'REPOSITORY',
-          entityId: input.repositoryId,
-          labelSnapshot: 'task-monki seed repository'
-        }
-      ]
-    });
-    return conversation.id;
-  }
-
-  if (definition.slug === 'discourse-human-only') {
-    const root = await append(
-      'The conversation store should stay independent from task workflow state.',
-      'root',
-      {
-        context: [{
-          entityKind: 'TASK',
-          entityId: task.id,
-          labelSnapshot: task.title,
-          availability: 'AVAILABLE'
-        }]
-      }
-    );
-    const reply = await append(
-      'Agreed. Repository context should be explicit rather than inherited from the board filter.',
-      'reply',
-      { replyToMessageId: root.id }
-    );
-    await append(
-      'Correction: repository context must be selected or pinned explicitly; the active board repository is never inherited.',
-      'correction',
-      { supersedesMessageId: reply.id }
-    );
-    return conversation.id;
-  }
-
-  if (answered && definition.slug !== 'discourse-context-stale') {
-    const trigger = await append(definition.description, 'message');
-    await seedDiscourseAgentWaveState({
-      slug: definition.slug,
-      store: discourseStore,
-      conversationId,
-      triggerMessageId: trigger.id,
-      triggerOrdinal: trigger.ordinal,
-      contextRevisionId: trigger.contextRevisionId!,
-      bindings
-    });
-    return conversation.id;
-  }
-
-  if (definition.slug === 'discourse-context-stale') {
-    await discourseStore.setPinnedContext({
-      conversationId,
-      context: [{
-        entityKind: 'REPOSITORY',
-        entityId: input.repositoryId,
-        labelSnapshot: 'task-monki seed repository',
-        availability: 'AVAILABLE'
-      }],
-      expectedRevision: conversation.recordRevision,
-      clientOperationId: 'seed-context-stale-pin'
-    });
-    const trigger = await append('This note captured the repository context before it changed.', 'message');
-    const aggregate = await discourseStore.getConversation(conversationId);
-    await discourseStore.setPinnedContext({
-      conversationId,
-      context: [{
-        entityKind: 'REPOSITORY',
-        entityId: input.repositoryId,
-        labelSnapshot: 'task-monki seed repository',
-        availability: 'UNAVAILABLE'
-      }],
-      expectedRevision: aggregate.conversation.recordRevision,
-      clientOperationId: 'seed-context-stale-change'
-    });
-    await seedDiscourseAgentWaveState({
-      slug: definition.slug,
-      store: discourseStore,
-      conversationId,
-      triggerMessageId: trigger.id,
-      triggerOrdinal: trigger.ordinal,
-      contextRevisionId: trigger.contextRevisionId!,
-      bindings
-    });
-    return conversation.id;
-  }
-
-  if (definition.slug === 'discourse-context-unavailable') {
-    await append('The referenced repository is retained as historical context.', 'message', {
-      context: [{
-        entityKind: 'REPOSITORY',
-        entityId: input.repositoryId,
-        labelSnapshot: 'Unavailable seed repository',
-        availability: 'UNAVAILABLE'
-      }]
-    });
-    return conversation.id;
-  }
-
-  if (definition.slug === 'discourse-long-history') {
-    for (let index = 1; index <= 125; index += 1) {
-      await append(
-        `History entry ${index}. This transcript exercises backward pagination and stable reading position.`,
-        `message-${index}`
-      );
-    }
-    return conversation.id;
-  }
-
-  await append(definition.description, 'message');
-  if (definition.slug === 'discourse-archived') {
-    const aggregate = await discourseStore.getConversation(conversationId);
-    await discourseStore.setConversationArchived({
-      conversationId,
-      archived: true,
-      expectedRevision: aggregate.conversation.recordRevision,
-      clientOperationId: 'seed-archive-conversation'
-    });
-  }
-  return conversation.id;
-}
-
-const DISCOURSE_SEED_TIME = '2026-07-20T09:00:00.000Z';
-
-const DISCOURSE_AGENT_SCENARIOS = [
-  'discourse-answer-running',
-  'discourse-peer-complete',
-  'discourse-peer-partial',
-  'discourse-followup-queued',
-  'discourse-recovery-required',
-  'discourse-context-stale',
-  'discourse-canceled'
-];
-
-function discourseSeedBindings(conversationId: string): Array<{
-  participant: DiscourseParticipantRecord;
-  revision: DiscourseParticipantRevisionRecord;
-}> {
-  const profiles: Array<[BuiltInAgentProfileId, string]> = [['builtin.lead', 'A'], ['builtin.skeptic', 'B']];
-  return profiles.map(([profileId, displayName]) => {
-    const suffix = profileId.split('.').at(-1)!;
-    const participantId = `${conversationId}-${suffix}`;
-    const revisionId = `${participantId}-revision`;
-    return {
-      participant: {
-        id: participantId,
-        conversationId,
-        agentProfileId: profileId,
-        currentRevisionId: revisionId,
-        enabled: true,
-        recordRevision: 1,
-        createdAt: DISCOURSE_SEED_TIME
-      },
-      revision: {
-        id: revisionId,
-        conversationId,
-        stableParticipantId: participantId,
-        agentProfileId: profileId,
-        displayNameSnapshot: displayName,
-        runtimeId: 'codex',
-        model: 'scenario-model',
-        modelProvider: 'openai',
-        reasoningEffort: 'medium',
-        revision: 1,
-        createdAt: DISCOURSE_SEED_TIME
-      }
-    };
-  });
-}
-
-async function seedDiscourseAgentWaveState(input: {
-  slug: string;
-  store: SqliteDiscourseStore;
-  conversationId: string;
-  triggerMessageId: string;
-  triggerOrdinal: number;
-  contextRevisionId: string;
-  bindings: ReturnType<typeof discourseSeedBindings>;
-}): Promise<void> {
-  const [author, peer] = input.bindings.map((binding, index): AgentAssignmentSnapshot => ({
-    stableParticipantId: binding.participant.id,
-    participantRevisionId: binding.revision.id,
-    agentProfileId: binding.revision.agentProfileId,
-    displayNameSnapshot: binding.revision.displayNameSnapshot,
-    runtimeId: binding.revision.runtimeId,
-    model: binding.revision.model,
-    modelProvider: binding.revision.modelProvider,
-    reasoningEffort: binding.revision.reasoningEffort,
-    assignmentRole: index === 0 ? 'PRIMARY' : 'REVIEWER'
-  }));
-  const first = await seedWavePlan({
-    ...input,
-    suffix: 'wave-1',
-    assignments: [author!],
-    ...(input.slug === 'discourse-context-stale'
-      ? {
-          dispatchGate: {
-            status: 'RECONFIRMATION_REQUIRED' as const,
-            previewFingerprint: 'seed-preview',
-            currentFingerprint: 'seed-current',
-            mismatchReason: 'Selected context changed after the preview.'
-          }
-        }
-      : {})
-  });
-
-  if (input.slug === 'discourse-context-stale') return;
-  if (input.slug === 'discourse-followup-queued') {
-    await seedWaveRunning(input.store, input.conversationId, first.wave.id);
-    await seedJobRunning(input.store, input.conversationId, first.jobs[0]!.id);
-    await seedWavePlan({
-      ...input,
-      suffix: 'wave-2',
-      assignments: [author!]
-    });
-    return;
-  }
-  if (input.slug === 'discourse-recovery-required') {
-    await seedWaveRunning(input.store, input.conversationId, first.wave.id);
-    const starting = await seedJobStarting(input.store, input.conversationId, first.jobs[0]!.id);
-    await input.store.updateJob({
-      conversationId: input.conversationId,
-      expectedRevision: starting.recordRevision,
-      clientOperationId: `${input.slug}:job-recovery`,
-      job: {
-        ...starting,
-        recordRevision: starting.recordRevision + 1,
-        status: 'RECOVERY_REQUIRED',
-        delivery: 'AMBIGUOUS',
-        error: {
-          code: 'DELIVERY_AMBIGUOUS',
-          message: 'Agent delivery could not be confirmed after restart.',
-          category: 'DELIVERY',
-          retryable: false
-        }
-      }
-    });
-    const wave = requireSeedWave(await input.store.getConversation(input.conversationId), first.wave.id);
-    await input.store.updateWave({
-      conversationId: input.conversationId,
-      expectedRevision: wave.recordRevision,
-      clientOperationId: `${input.slug}:wave-recovery`,
-      wave: { ...wave, recordRevision: wave.recordRevision + 1, status: 'RECOVERY_REQUIRED' }
-    });
-    return;
-  }
-
-  if (input.slug === 'discourse-canceled') {
-    await seedWaveRunning(input.store, input.conversationId, first.wave.id);
-    const running = await seedJobRunning(
-      input.store,
-      input.conversationId,
-      first.jobs[0]!.id
-    );
-    const cancelRequested = await input.store.updateJob({
-      conversationId: input.conversationId,
-      expectedRevision: running.recordRevision,
-      clientOperationId: `${input.slug}:job-cancel-requested`,
-      job: {
-        ...running,
-        recordRevision: running.recordRevision + 1,
-        status: 'CANCEL_REQUESTED'
-      }
-    });
-    await input.store.updateJob({
-      conversationId: input.conversationId,
-      expectedRevision: cancelRequested.recordRevision,
-      clientOperationId: `${input.slug}:job-canceled`,
-      job: {
-        ...cancelRequested,
-        recordRevision: cancelRequested.recordRevision + 1,
-        status: 'CANCELED',
-        delivery: 'TERMINAL',
-        finishedAt: DISCOURSE_SEED_TIME
-      }
-    });
-    let wave = requireSeedWave(
-      await input.store.getConversation(input.conversationId),
-      first.wave.id
-    );
-    for (const status of ['STOP_REQUESTED', 'STOPPING'] as const) {
-      wave = await input.store.updateWave({
-        conversationId: input.conversationId,
-        expectedRevision: wave.recordRevision,
-        clientOperationId: `${input.slug}:wave:${status}`,
-        wave: { ...wave, recordRevision: wave.recordRevision + 1, status }
-      });
-    }
-    await input.store.updateWave({
-      conversationId: input.conversationId,
-      expectedRevision: wave.recordRevision,
-      clientOperationId: `${input.slug}:wave-settled`,
-      wave: {
-        ...wave,
-        recordRevision: wave.recordRevision + 1,
-        status: 'SETTLED',
-        outcome: 'CANCELED',
-        settlementReason: 'STOPPED',
-        settledAt: DISCOURSE_SEED_TIME
-      }
-    });
-    return;
-  }
-
-  await seedWaveRunning(input.store, input.conversationId, first.wave.id);
-  if (input.slug === 'discourse-answer-running') {
-    await seedJobRunning(input.store, input.conversationId, first.jobs[0]!.id);
-    return;
-  }
-
-  const { store, conversationId } = input;
-  const answerId = await seedCompleteAnswer(store, conversationId, first.jobs[0]!.id,
-    'Keep the event log append-only. Discourse work never changes a task, so the two need no shared lock.');
-  await seedSettleWave(store, conversationId, first.wave.id, 'COMPLETE', 'COMPLETED');
-  const question = await store.appendHumanMessage({
-    conversationId,
-    body: 'Check whether they really share nothing.',
-    replyToMessageId: answerId,
-    clientMessageId: `${input.slug}-peer-question`
-  });
-  const check = await seedWavePlan({
-    ...input,
-    suffix: 'wave-2',
-    triggerMessageId: question.id,
-    triggerOrdinal: question.ordinal,
-    contextRevisionId: question.contextRevisionId!,
-    assignments: [author!, peer!]
-  });
-  await seedWaveRunning(store, conversationId, check.wave.id);
-  const checkId = await seedCompleteAnswer(store, conversationId, check.jobs[0]!.id,
-    'They share the scheduler: both count against the same number of running agents. Does the answer still hold?',
-    { replyToMessageId: answerId, requestAuthorResponse: true });
-  const reply = seedJobRecord({
-    conversationId,
-    waveId: check.wave.id,
-    snapshotId: check.wave.contextSnapshotId!,
-    assignment: author!,
-    id: `${check.wave.id}-reply`,
-    phase: 2,
-    targetMessageIds: [checkId, question.id],
-    visibleMessageIds: [question.id, checkId]
-  });
-  await store.addJobsToWave({
-    conversationId,
-    waveId: check.wave.id,
-    jobs: [reply],
-    expectedConversationRevision: (await store.getConversation(conversationId)).conversation.recordRevision,
-    clientOperationId: `${reply.id}:add`
-  });
-  if (input.slug === 'discourse-peer-partial') {
-    await seedFailJob(store, conversationId, reply.id);
-    await seedSettleWave(store, conversationId, check.wave.id, 'PARTIAL', 'FAILED');
-    return;
-  }
-  await seedCompleteAnswer(store, conversationId, reply.id,
-    'Correct: they share the scheduler. They still share no records, so the log needs no lock.',
-    { replyToMessageId: checkId });
-  await seedSettleWave(store, conversationId, check.wave.id, 'COMPLETE', 'COMPLETED');
-}
-
-async function seedWavePlan(input: {
-  slug: string;
-  suffix: string;
-  store: SqliteDiscourseStore;
-  conversationId: string;
-  triggerMessageId: string;
-  triggerOrdinal: number;
-  contextRevisionId: string;
-  assignments: AgentAssignmentSnapshot[];
-  dispatchGate?: DiscourseResponseWaveRecord['dispatchGate'];
-}) {
-  const waveId = `${input.conversationId}-${input.suffix}`;
-  const snapshotId = `${waveId}-snapshot`;
-  const wave: DiscourseResponseWaveRecord = {
-    id: waveId,
-    conversationId: input.conversationId,
-    triggerMessageId: input.triggerMessageId,
-    assignments: input.assignments,
-    sourceMessageIds: [input.triggerMessageId],
-    plannedContextRevisionId: input.contextRevisionId,
-    contextSnapshotId: snapshotId,
-    attempt: 1,
-    recordRevision: 1,
-    status: 'PLANNED',
-    clientOperationId: `${input.slug}:${input.suffix}`,
-    requestFingerprint: 'b'.repeat(64),
-    dispatchGate: input.dispatchGate ?? {
-      status: 'READY',
-      previewFingerprint: 'seed-preview',
-      confirmedAtRevision: 1
-    },
-    createdAt: DISCOURSE_SEED_TIME
-  };
-  // A peer works first; its author answers after it.
-  const jobs = input.assignments.slice(-1).map((assignment) => seedJobRecord({
-    conversationId: input.conversationId,
-    waveId,
-    snapshotId,
-    assignment,
-    id: `${waveId}-answer`,
-    phase: 1,
-    targetMessageIds: [input.triggerMessageId],
-    visibleMessageIds: [input.triggerMessageId]
-  }));
-  const snapshot: ContextSnapshotRecord = {
-    id: snapshotId,
-    conversationId: input.conversationId,
-    waveId,
-    contextRevisionId: input.contextRevisionId,
-    recordRevision: 1,
-    status: 'READY',
-    sources: [],
-    transcriptOrdinals: [input.triggerOrdinal],
-    attachmentIds: [],
-    budget: {
-      inputBytes: 128,
-      estimatedInputTokens: 32,
-      reservedOutputTokens: 16_000,
-      sourceCount: 0
-    },
-    exclusions: [],
-    contextSchemaVersion: 1,
-    promptPolicyVersion: 1,
-    createdAt: DISCOURSE_SEED_TIME,
-    resolvedAt: DISCOURSE_SEED_TIME
-  };
-  const aggregate = await input.store.getConversation(input.conversationId);
-  await input.store.createWave({
-    conversationId: input.conversationId,
-    expectedConversationRevision: aggregate.conversation.recordRevision,
-    wave,
-    jobs,
-    contextSnapshot: snapshot,
-    clientOperationId: wave.clientOperationId
-  });
-  return { wave, jobs };
-}
-
-function seedJobRecord(input: {
-  conversationId: string;
-  waveId: string;
-  snapshotId: string;
-  assignment: AgentAssignmentSnapshot;
-  id: string;
-  phase: number;
-  targetMessageIds: string[];
-  visibleMessageIds: string[];
-}): DiscourseAgentJobRecord {
-  return {
-    id: input.id,
-    conversationId: input.conversationId,
-    waveId: input.waveId,
-    assignment: input.assignment,
-    phase: input.phase,
-    targetMessageIds: input.targetMessageIds,
-    visibleMessageIds: input.visibleMessageIds,
-    contextSnapshotId: input.snapshotId,
-    attemptId: `${input.id}-attempt`,
-    generationKey: `${input.id}-generation`,
-    recordRevision: 1,
-    status: 'QUEUED',
-    delivery: 'NOT_SENT',
-    createdAt: DISCOURSE_SEED_TIME
-  };
-}
-
-async function seedWaveRunning(
-  store: SqliteDiscourseStore,
-  conversationId: string,
-  waveId: string
-) {
-  for (const status of ['SNAPSHOTTING', 'QUEUED', 'RUNNING'] as const) {
-    const wave = requireSeedWave(await store.getConversation(conversationId), waveId);
-    await store.updateWave({
-      conversationId,
-      expectedRevision: wave.recordRevision,
-      clientOperationId: `${waveId}:status:${status}`,
-      wave: {
-        ...wave,
-        recordRevision: wave.recordRevision + 1,
-        status,
-        ...(status === 'RUNNING' ? { startedAt: DISCOURSE_SEED_TIME } : {})
-      }
-    });
-  }
-}
-
-async function seedJobStarting(
-  store: SqliteDiscourseStore,
-  conversationId: string,
-  jobId: string
-) {
-  let job = requireSeedJob(await store.getConversation(conversationId), jobId);
-  job = await store.updateJob({
-    conversationId,
-    expectedRevision: job.recordRevision,
-    clientOperationId: `${jobId}:resolving`,
-    job: { ...job, recordRevision: job.recordRevision + 1, status: 'RESOLVING_CONTEXT' }
-  });
-  return store.updateJob({
-    conversationId,
-    expectedRevision: job.recordRevision,
-    clientOperationId: `${jobId}:starting`,
-    job: {
-      ...job,
-      recordRevision: job.recordRevision + 1,
-      status: 'STARTING',
-      delivery: 'SENDING',
-      startedAt: DISCOURSE_SEED_TIME
-    }
-  });
-}
-
-async function seedJobRunning(
-  store: SqliteDiscourseStore,
-  conversationId: string,
-  jobId: string
-) {
-  const starting = await seedJobStarting(store, conversationId, jobId);
-  return store.updateJob({
-    conversationId,
-    expectedRevision: starting.recordRevision,
-    clientOperationId: `${jobId}:running`,
-    job: {
-      ...starting,
-      recordRevision: starting.recordRevision + 1,
-      status: 'RUNNING',
-      delivery: 'ACKNOWLEDGED'
-    }
-  });
-}
-
-async function seedCompleteAnswer(
-  store: SqliteDiscourseStore,
-  conversationId: string,
-  jobId: string,
-  body: string,
-  peer: { replyToMessageId?: string; requestAuthorResponse?: boolean } = {}
-): Promise<string> {
-  const job = await seedJobRunning(store, conversationId, jobId);
-  const message = await store.appendAgentMessage({
-    conversationId,
-    body,
-    ...(peer.replyToMessageId ? { replyToMessageId: peer.replyToMessageId } : {}),
-    stableParticipantId: job.assignment.stableParticipantId,
-    participantRevisionId: job.assignment.participantRevisionId,
-    displayNameSnapshot: job.assignment.displayNameSnapshot,
-    waveId: job.waveId,
-    jobId: job.id,
-    contextSnapshotId: job.contextSnapshotId,
-    sourceMessageIds: job.visibleMessageIds,
-    freshnessAtCompletion: 'FRESH',
-    clientOperationId: `${jobId}:message`
-  });
-  await store.updateJob({
-    conversationId,
-    expectedRevision: job.recordRevision,
-    clientOperationId: `${jobId}:completed`,
-    job: {
-      ...job,
-      recordRevision: job.recordRevision + 1,
-      status: 'COMPLETED',
-      delivery: 'TERMINAL',
-      freshnessAtCompletion: 'FRESH',
-      result: {
-        outputMessageId: message.id,
-        ...(peer.requestAuthorResponse === undefined ? {} : { requestAuthorResponse: peer.requestAuthorResponse })
-      },
-      finishedAt: DISCOURSE_SEED_TIME
-    }
-  });
-  return message.id;
-}
-
-async function seedFailJob(
-  store: SqliteDiscourseStore,
-  conversationId: string,
-  jobId: string
-) {
-  const job = await seedJobRunning(store, conversationId, jobId);
-  await store.updateJob({
-    conversationId,
-    expectedRevision: job.recordRevision,
-    clientOperationId: `${jobId}:failed`,
-    job: {
-      ...job,
-      recordRevision: job.recordRevision + 1,
-      status: 'FAILED',
-      delivery: 'TERMINAL',
-      error: {
-        code: 'PROVIDER_UNAVAILABLE',
-        message: 'The agent did not return a response.',
-        category: 'PROVIDER',
-        retryable: true
-      },
-      finishedAt: DISCOURSE_SEED_TIME
-    }
-  });
-}
-
-async function seedSettleWave(
-  store: SqliteDiscourseStore,
-  conversationId: string,
-  waveId: string,
-  outcome: NonNullable<DiscourseResponseWaveRecord['outcome']>,
-  settlementReason: NonNullable<DiscourseResponseWaveRecord['settlementReason']>
-) {
-  const wave = requireSeedWave(await store.getConversation(conversationId), waveId);
-  await store.updateWave({
-    conversationId,
-    expectedRevision: wave.recordRevision,
-    clientOperationId: `${waveId}:settled`,
-    wave: {
-      ...wave,
-      recordRevision: wave.recordRevision + 1,
-      status: 'SETTLED',
-      outcome,
-      settlementReason,
-      settledAt: DISCOURSE_SEED_TIME
-    }
-  });
-}
-
-function requireSeedWave(
-  aggregate: Awaited<ReturnType<SqliteDiscourseStore['getConversation']>>,
-  waveId: string
-) {
-  const wave = aggregate.waves.find((candidate) => candidate.id === waveId);
-  if (!wave) throw new Error(`Seed discourse wave is missing: ${waveId}`);
-  return wave;
-}
-
-function requireSeedJob(
-  aggregate: Awaited<ReturnType<SqliteDiscourseStore['getConversation']>>,
-  jobId: string
-) {
-  const job = aggregate.jobs.find((candidate) => candidate.id === jobId);
-  if (!job) throw new Error(`Seed discourse job is missing: ${jobId}`);
-  return job;
-}
-
 function scenariosForSet(set: DevSeedScenarioSet): DevSeedScenarioDefinition[] {
   return set === 'all'
     ? DEV_SEED_SCENARIOS
@@ -1200,8 +476,7 @@ function assertValidScenarioSet(value: string): asserts value is DevSeedScenario
     'delivery',
     'completion',
     'workflow',
-    'preview',
-    'discourse'
+    'preview'
   ].includes(value)) {
     throw new Error(`Unknown seed scenario set: ${value}`);
   }
@@ -1218,9 +493,6 @@ function resolveSeedPaths(options: SeedTaskMonkiDevelopmentDataOptions): SeedPat
     ),
     worktreeRoot: path.resolve(options.worktreeRoot ?? path.join(rootDir, 'worktrees')),
     previewRoot: path.resolve(options.previewRoot ?? path.join(rootDir, 'preview-runtime')),
-    discourseWorkspaceRoot: path.resolve(
-      options.discourseWorkspaceRoot ?? path.join(rootDir, 'discourse-workspaces')
-    ),
     manifestPath: path.join(rootDir, 'manifest.json'),
     envFilePath: path.join(rootDir, 'dev-api.env')
   };
@@ -1309,8 +581,8 @@ async function seedScenario(
       return { task: (await createAgentScenario(ctx, definition, 'interrupted')).task };
     case 'agent-failed':
       return { task: (await createAgentScenario(ctx, definition, 'failed')).task };
-    case 'agent-retry-required':
-      return { task: (await createAgentScenario(ctx, definition, 'retry-required')).task };
+    case 'agent-answered':
+      return { task: (await createAgentScenario(ctx, definition, 'answered')).task };
     case 'agent-runtime-lost':
       return { task: (await createAgentScenario(ctx, definition, 'runtime-lost')).task };
     case 'agent-ambiguous-mutation':
@@ -1531,7 +803,7 @@ async function createAgentScenario(
     | 'user-input'
     | 'interrupted'
     | 'failed'
-    | 'retry-required'
+    | 'answered'
     | 'runtime-lost'
     | 'ambiguous'
     | 'interaction-stale'
@@ -1586,19 +858,8 @@ async function createAgentScenario(
     await appendRunEvent(ctx, run, 'AGENT_RUN_FAILED', {
       error: 'Seeded provider process exited with a definitive failure.'
     });
-  } else if (variant === 'retry-required') {
-    await completeRun(
-      ctx,
-      run,
-      'The provider turn completed without producing the required implementation.',
-      state.gitSnapshot?.id
-    );
-    await appendRunEvent(ctx, run, 'IMPLEMENTATION_OUTCOME_BLOCKED', {
-      reason:
-        'The agent finished without changing any files.',
-      cause: 'NO_CHANGE',
-      turnChanged: false
-    }, 'git');
+  } else if (variant === 'answered') {
+    await completeRun(ctx, run, 'The panel reads the plan of the current turn. No file has to change for that.', state.gitSnapshot?.id);
   } else if (variant === 'runtime-lost') {
     await appendRunEvent(ctx, run, 'AGENT_RUNTIME_LOST', { reason: 'Seeded runtime loss.' });
   } else {
@@ -2387,7 +1648,6 @@ async function appendRunEvent(
     | 'AGENT_RUN_FAILED'
     | 'AGENT_RUN_INTERRUPTED'
     | 'IMPLEMENTATION_OUTCOME_READY'
-    | 'IMPLEMENTATION_OUTCOME_BLOCKED'
     | 'AGENT_MUTATION_AMBIGUOUS'
     | 'AGENT_RUNTIME_LOST'
     | 'CANCEL_REQUESTED'

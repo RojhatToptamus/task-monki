@@ -120,155 +120,10 @@
   font-weight: var(--w-medium);
 }
 
-.tm-repository-select {
-  position: relative;
-  min-width: 0;
-}
-
-/* A single-line field (DESIGN.md 10): 32 tall, 12px inset, the value in body
-   type. Focus is the shared text-entry rule in foundation.css. */
-.tm-repository-select__trigger {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 13px;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: var(--h-control);
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text);
-  text-align: left;
-  transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
-}
-
-.tm-repository-select__trigger:not(:disabled):hover,
-.tm-repository-select__trigger[aria-expanded='true'] {
-  background-color: var(--field-hover);
-}
-
-.tm-repository-select__trigger:disabled {
-  background-color: var(--field-disabled);
-  color: var(--text-disabled);
-}
-
-.tm-repository-select__trigger:disabled :where(strong, .tm-repository-picker__path, svg) {
-  color: inherit;
-}
-
-.tm-repository-select__trigger .tm-repository-picker__identity {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-
-.tm-repository-select__trigger strong {
-  flex: 0 1 auto;
-  min-width: 0;
-  font-size: var(--t-body);
-  font-weight: var(--w-regular);
-  line-height: var(--lh-body);
-}
-
-.tm-repository-select__trigger .tm-repository-picker__path {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--t-meta);
-}
-
-.tm-repository-select__chevron {
-  color: var(--muted);
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-/* The ActionMenu geometry (DESIGN.md 10): 4px pad, rows with 6px corners. */
-.tm-repository-select__popover {
-  position: absolute;
-  inset: calc(100% + 6px) 0 auto;
-  z-index: var(--layer-menu);
-  display: grid;
-  gap: 4px;
-  padding: 4px;
-  border: 0;
-  border-radius: var(--r);
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop);
-  /* It grows from the trigger above it, as a menu does (DESIGN.md 12). */
-  transform-origin: top center;
-}
-
-/* 4px inside the popover's 10px corner, so the field steps in to 6px. */
-.tm-repository-select__popover .tm-repository-picker__search {
-  height: var(--h-control);
-  border-radius: var(--r-xs);
-}
-
-.tm-repository-select__list {
-  display: grid;
-  max-height: min(240px, calc(100vh - 260px));
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
-/* A menu row: the name in body type over its path, so it takes two lines. */
-.tm-repository-select__option {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: var(--h-toolbar);
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--r-xs);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-
-.tm-repository-select__option strong {
-  font-size: var(--t-body);
-  font-weight: var(--w-regular);
-  line-height: var(--lh-body);
-}
-
-.tm-repository-select__option:hover {
-  background-color: var(--hover);
-}
-
-.tm-repository-select__option--selected {
-  background-color: var(--sel);
-}
-
-/* The keyboard row, as in ActionMenu: the selected fill and the halo drawn
-   inward, so the scrolling list never cuts it. */
-.app-shell[data-input-modality='keyboard'] .tm-repository-select__option:focus {
-  outline: 0;
-  background-color: var(--sel);
-  box-shadow: var(--focus-halo-inset);
-}
-
-.tm-repository-select__check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  color: var(--text-soft);
-}
-
 .tm-repository-picker {
   display: grid;
   gap: 7px;
   min-width: 0;
-}
-
-.tm-repository-picker__search {
-  width: 100%;
-  height: var(--h-control);
 }
 
 .tm-repository-picker__list {
@@ -310,67 +165,12 @@
   color: var(--text-disabled);
 }
 
-.tm-repository-picker__identity {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.tm-repository-picker__identity strong {
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .tm-repository-picker__path {
   overflow: hidden;
   color: var(--muted);
   font: var(--t-meta)/var(--lh-meta) var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* A name in the path's place (the runner that lists a team's repository) is read, not copied. */
-.tm-repository-picker__path--name {
-  font-family: var(--font-ui);
-}
-
-/* A listed option's second line: its path, or its runner, then any further facts, 8px apart. */
-.tm-repository-select__meta {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* A further fact about a listed option (its runner's team, that it is offline): one muted span each. */
-.tm-repository-select__note {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-  white-space: nowrap;
-}
-
-.tm-repository-picker__availability {
-  display: inline-flex;
-  align-items: center;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.tm-repository-picker__availability--missing,
-.tm-repository-picker__availability--invalid {
-  color: var(--blocked-ink);
-}
-
-.tm-repository-picker__empty {
-  padding: 14px 10px;
-  color: var(--muted);
-  font-size: var(--t-help);
 }
 
 .field {
@@ -404,6 +204,9 @@
   line-height: var(--lh-ui);
 }
 
+/* The step of a field stands at the end of its name's line, and gives that line no height. */
+.field__step { margin: -5px -10px -5px 0; }
+
 .field__header {
   display: flex;
   align-items: center;
@@ -411,46 +214,10 @@
   gap: 8px;
 }
 
-/* A 24px hit target that keeps the label row's height: the negative block
-   margin gives back what the target adds. */
-.field__refine {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--h-compact);
-  margin-block: -4px;
-  border: 0;
-  background: transparent;
-  color: var(--accent-ink);
-  padding: 0;
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.field__refine:not(:disabled):hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .field__header-actions {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-}
-
-.field__restore {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.field__restore:not(:disabled):hover {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .field__prompt-shell {
@@ -516,11 +283,6 @@
   display: none;
 }
 
-.app-shell[data-input-modality='keyboard'] .task-attachment__remove:focus {
-  outline: 0;
-  box-shadow: var(--focus-halo);
-}
-
 .task-attachments {
   display: flex;
   flex-wrap: wrap;
@@ -533,104 +295,63 @@
 
 .tm-composer > .task-attachments { padding: 8px 12px 12px; }
 
+/* One file is one tile: its sign, its name and one fact, or the picture itself. */
 .task-attachment {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
-  width: max-content;
-  max-width: min(280px, 100%);
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 48px;
-  padding: 6px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
+  max-width: min(220px, 100%);
+  height: var(--h-row-tall);
+  padding: 0 12px;
+  border-radius: var(--r);
+  background: var(--press);
+  font-size: var(--t-body);
+  line-height: var(--lh-ui);
 }
 
-/* 6px inside the chip's 8px corner: the nested radius floors at 4px. */
-.task-attachment__preview {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
+.task-attachment:has(> .task-attachment__remove) { padding-right: 34px; }
+.task-attachment > .tm-icon { flex: none; color: var(--muted); }
+.task-attachment__body { display: grid; min-width: 0; }
+
+.task-attachment :is(.task-attachment__name, .task-attachment__meta) {
   overflow: hidden;
-  border: 0;
-  border-radius: var(--r-2xs);
-  background: var(--card);
-  color: var(--muted);
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.task-attachment__preview img {
+.task-attachment__name { color: var(--text); font-weight: var(--w-regular); user-select: text; }
+.task-attachment__meta { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+/* What the file is here, then its size, each its own fact. */
+.task-attachment__label { margin-right: 8px; }
+
+/* A reason is read in full, however long it is. */
+.task-attachment[data-failed] { max-width: min(320px, 100%); height: auto; min-height: var(--h-row-tall); padding-block: 6px; }
+.task-attachment[data-failed] .task-attachment__meta { color: var(--blocked-ink); white-space: normal; }
+
+.task-attachment[data-picture] { flex: none; width: 72px; padding: 0; }
+
+.task-attachment__picture {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-}
-
-.task-attachment__body {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.task-attachment__name {
-  display: block;
-  min-width: 0;
   overflow: hidden;
-  user-select: text;
-  color: var(--text-soft);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.task-attachment__meta {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* What happened to the file, then its size, each its own fact. */
-.task-attachment__label {
-  margin-right: 8px;
-}
-
-.task-attachment--error .task-attachment__meta {
-  color: var(--blocked-ink);
-}
-
-/* An icon button: 28 square with 8px corners, as `tm-iconbtn`. */
-.task-attachment__remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--h-icon);
-  height: var(--h-icon);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
+  border-radius: inherit;
   color: var(--muted);
 }
 
-.task-attachment__remove:not(:disabled):hover {
-  background-color: var(--hover);
-  color: var(--text);
-}
+.task-attachment__picture > * { grid-area: 1 / 1; }
+.task-attachment__picture > :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; }
 
-.task-attachment__remove:disabled {
-  color: var(--text-disabled);
-}
+.task-attachment__remove { position: absolute; top: 2px; right: 2px; }
+.task-attachment[data-picture] > .task-attachment__remove,
+.task-attachment[data-picture] > .task-attachment__remove:not(:disabled):hover { background-color: var(--card); }
+.task-attachment[data-picture] > .task-attachment__remove:not(:disabled):hover { background-color: var(--overlay); }
 
 /* 8px inside the composer's 12px corner, so its own corner is 4px. */
 .task-attachment-drop {
@@ -705,134 +426,6 @@
   gap: 8px;
 }
 
-/* Composite controls own their inner input surface and focus treatment. */
-.field > input,
-.field textarea,
-.field select {
-  width: 100%;
-  border: 0;
-  border-radius: var(--r-sm);
-  background-color: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text);
-  padding: 0 12px;
-  font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui);
-  outline: none;
-  transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
-}
-
-.field > input {
-  height: var(--h-control);
-}
-
-.field--search {
-  position: relative;
-  min-width: 0;
-}
-
-.field--search > svg {
-  position: absolute;
-  top: calc((var(--h-control) - 16px) / 2);
-  left: 12px;
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
-  pointer-events: none;
-}
-
-.field--search > input {
-  padding-left: 36px;
-}
-
-/* A focused field keeps its focus fill under the pointer. */
-.field > input:not(:disabled):not(:focus):hover,
-.field > select:not(:disabled):not(:focus):hover {
-  background-color: var(--field-hover);
-}
-
-.field > input:disabled,
-.field textarea:disabled,
-.field select:disabled {
-  background-color: var(--field-disabled);
-  color: var(--text-disabled);
-}
-
-.field select {
-  height: var(--h-control);
-}
-
-/* Focus is the shared text-entry rule in foundation.css. */
-.field textarea {
-  min-height: clamp(180px, 26vh, 300px);
-  padding: 12px;
-  line-height: var(--lh-prose);
-  overflow: auto;
-  resize: vertical;
-}
-
-.network-toggle__switch {
-  position: relative;
-  flex: 0 0 auto;
-  width: 38px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-}
-
-/* The knob is something moving on screen (DESIGN.md 12): 200ms on the
-   in-out curve, and the track's fill changes with it. */
-.network-toggle__switch::before {
-  position: absolute;
-  inset: 5px 4px;
-  border-radius: var(--r-pill);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--control-edge);
-  content: '';
-  transition: background-color var(--motion-move) var(--ease-in-out);
-}
-
-/* Drawn after the track, so it sits above it without a z-index. */
-.network-toggle__switch span {
-  position: absolute;
-  top: 7px;
-  left: 6px;
-  width: 14px;
-  height: 14px;
-  border-radius: var(--r-pill);
-  background: var(--overlay);
-  box-shadow: var(--shadow-card);
-  transition: transform var(--motion-move) var(--ease-in-out), background-color var(--motion-move) var(--ease-in-out);
-}
-
-.network-toggle__switch span::after {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--edge-raised);
-  content: '';
-}
-
-.network-toggle__switch--on::before {
-  background: var(--accent);
-  box-shadow: none;
-}
-
-.network-toggle__switch--on span {
-  transform: translateX(12px);
-  background: var(--control-knob-on);
-}
-
-.network-toggle__switch:disabled::before {
-  background: var(--field-disabled);
-  box-shadow: inset 0 0 0 1px var(--control-edge);
-}
-
-.network-toggle__switch:disabled span {
-  background: var(--overlay);
-}
-
 .newtask-modal__footer {
   display: flex;
   align-items: center;
@@ -880,129 +473,11 @@
   font: inherit;
   line-height: var(--lh-meta);
 }
-
-/* Import uses the same field, selection and focus tokens as the task form. */
-.import-work__picker {
-  overflow: hidden;
-  border-radius: var(--r-sm);
-  background: var(--field);
-}
-
-.import-work__search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--h-control);
-  padding: 0 8px 0 12px;
-  border-radius: var(--r-sm) var(--r-sm) 0 0;
-  color: var(--muted);
-}
-
-.import-work__search input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  font-size: var(--t-body);
-}
-
-.import-work__search:focus-within {
-  background: var(--field-focus);
-  box-shadow: inset 0 0 0 1px var(--field-edge-focus);
-}
-
-.import-work__search input:focus,
-.app-shell[data-input-modality='keyboard'] .import-work__search input:focus {
-  background: transparent;
-  box-shadow: none;
-}
-
-.app-shell[data-input-modality='keyboard'] .import-work__picker:focus-within {
-  box-shadow: var(--focus-halo);
-}
-
-.import-work__list {
-  display: grid;
-  max-height: 156px;
-  overflow-y: auto;
-  border-top: 1px solid var(--hair);
-}
-
-/* A content-list row (DESIGN.md 9.1): 36 tall, led by the shared radio mark. */
-.import-work__checkout {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 10px;
-  min-height: 36px;
-  width: 100%;
-  padding: 8px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--hair);
-  border-radius: 0;
-  background: var(--field);
-  color: var(--text-soft);
-  text-align: left;
-}
-
-.import-work__checkout:not(:disabled):hover { background-color: var(--field-hover); }
-.import-work__checkout[aria-selected='true'] { background-color: var(--sel); color: var(--text); }
-.import-work__checkout:disabled { background-color: var(--field-disabled); color: var(--text-disabled); }
-/* The list scrolls, so the active option's halo is drawn inside the row. */
-.app-shell[data-input-modality='keyboard'] .import-work__checkout:focus {
-  outline: 0;
-  box-shadow: var(--focus-halo-inset);
-}
-
-/* The shared radio mark (base-components.css, .interaction-choice__mark): a
-   16px field circle on the control edge, accent with a 6px dot when chosen. */
-.import-work__radio {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--r-pill);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--control-edge);
-}
-
-.import-work__checkout[aria-selected='true'] .import-work__radio {
-  background: var(--accent);
-  box-shadow: none;
-}
-
-.import-work__checkout[aria-selected='true'] .import-work__radio::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-pill);
-  background: var(--on-primary);
-}
-
-.import-work__checkout:disabled .import-work__radio {
-  background: var(--field-disabled);
-}
-
-.import-work__identity { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.import-work__identity code { flex: 0 1 auto; min-width: 0; color: inherit; font-size: var(--t-help); }
-.import-work__identity small { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--t-meta); }
-.import-work__identity > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.import-work__kind { color: var(--muted); font-size: var(--t-meta); }
-.import-work__kind[data-tone='error'] { color: var(--blocked-ink); }
-.import-work__kind[data-tone='success'] { color: var(--verified-ink); }
-.remote-work__meta > .remote-work__checks { display: inline-flex; align-items: center; align-self: center; overflow: visible; }
-.import-work__unavailable { grid-column: 2 / -1; font-size: var(--t-meta); }
-.import-work__empty { margin: 0; padding: 12px; font-size: var(--t-help); color: var(--muted); }
 .import-work__comparison { display: flex; }
 .import-work__comparison .segmented__btn { flex: 1; }
 .import-work__commit { font-family: var(--font-mono); }
 .import-work__preview { border-radius: var(--r-sm); background: var(--well); font-size: var(--t-help); }
 .import-work__preview-summary { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--text-soft); }
-.import-work__preview-summary > svg { flex: 0 0 auto; margin-top: 2px; color: var(--muted); }
 .import-work__preview-summary > div { flex: 1; min-width: 0; }
 .import-work__preview-summary p { margin: 0 0 2px; overflow-wrap: anywhere; }
 .import-work__preview-summary code { display: block; overflow-wrap: anywhere; color: var(--muted); font-size: var(--t-meta); }
@@ -1026,14 +501,9 @@
 /* The label row keeps one height while the list loads and after it names the
    repository; the repository switcher gives back the height its target adds. */
 .remote-work__header { min-height: var(--lh-ui); }
-.remote-work__header .tm-composer-chip { margin-block: calc((var(--lh-ui) - var(--h-toolbar)) / 2); }
 /* Why the list could not be read, with Retry at its end when retrying can help. */
 .remote-work__problem { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px; }
 .remote-work__problem code { color: inherit; font-size: var(--t-meta); }
-/* An issue or pull request row: its number and title, then who and when, on one line. */
-.remote-work__identity { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.remote-work__title { flex: 1 1 0%; min-width: 0; overflow: hidden; color: inherit; font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
-.remote-work__number { margin-right: 6px; color: var(--muted); font-feature-settings: "tnum"; }
 /* The title keeps at least half the row; a long branch name gives way first and
    the author and date stay whole. */
 .remote-work__meta { display: flex; flex: 0 1 auto; gap: 8px; max-width: 50%; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-meta); white-space: nowrap; }
@@ -1041,8 +511,6 @@
 .remote-work__meta code { flex: 0 1 auto; min-width: 0; color: inherit; font-size: var(--t-meta); }
 
 @container (max-width: 420px) {
-  .import-work__identity,
-  .remote-work__identity { flex-direction: column; gap: 2px; align-items: stretch; }
   .remote-work__meta { max-width: none; }
 }
 

@@ -38,21 +38,6 @@ describe('validateCurrentStoreRecords', () => {
     );
   });
 
-  it('validates the durable implementation retry requirement against its run identity', () => {
-    const state = createEmptyState();
-    const task = validTask();
-    task.projection.implementationRetry = {
-      runId: 'not-a-run-id',
-      reason: 'Retry before review.',
-      cause: 'NO_CHANGE'
-    };
-    state.tasks = [task];
-
-    expect(() => validateCurrentStoreRecords(state)).toThrow(
-      'tasks.projection contains a malformed record'
-    );
-  });
-
   it('accepts durable review finding decisions and rejects decisions outside their contract', () => {
     const reviewRunId = randomUUID();
     const dismissal = {
@@ -94,7 +79,7 @@ describe('validateCurrentStoreRecords', () => {
 
   it('accepts durable decisions on the agent\'s answers and rejects decisions outside their contract', () => {
     const reviewRunId = randomUUID();
-    const accept = { id: randomUUID(), reviewRunId, instructionId: randomUUID(), item: 2, kind: 'ACCEPT' as const, createdAt: NOW };
+    const accept = { id: randomUUID(), reviewRunId, messageId: randomUUID(), item: 2, kind: 'ACCEPT' as const, createdAt: NOW };
     const withDecisions = (decisions: unknown[]) => {
       const task = validTask();
       task.projection.agentReview = { status: 'STALE', runId: reviewRunId, requestItemDecisions: decisions as never };
@@ -108,7 +93,7 @@ describe('validateCurrentStoreRecords', () => {
       { ...accept, kind: 'DONE' },
       { ...accept, item: 0 },
       { ...accept, item: 101 },
-      { ...accept, instructionId: 'request' },
+      { ...accept, messageId: 'request' },
       { ...accept, note: 'A decision takes no note.' }
     ]) {
       expect(() => validateCurrentStoreRecords(withDecisions([malformed]))).toThrow('tasks.projection contains a malformed record');
@@ -122,8 +107,8 @@ describe('validateCurrentStoreRecords', () => {
       state.tasks[0]!.projection.agentReview = { status: 'STALE', runId: reviewRunId, requestAnswer: requestAnswer as never };
       return state;
     };
-    expect(() => validateCurrentStoreRecords(withAnswer({ awaitingDecision: true, instructionId: accept.instructionId, decisionItems: [2] }))).not.toThrow();
-    expect(() => validateCurrentStoreRecords(withAnswer({ awaitingDecision: true, instructionId: accept.instructionId })))
+    expect(() => validateCurrentStoreRecords(withAnswer({ awaitingDecision: true, messageId: accept.messageId, decisionItems: [2] }))).not.toThrow();
+    expect(() => validateCurrentStoreRecords(withAnswer({ awaitingDecision: true, messageId: accept.messageId })))
       .toThrow('tasks.projection contains a malformed record');
 
     const eventState = createEmptyState();
@@ -162,50 +147,37 @@ describe('validateCurrentStoreRecords', () => {
     }
   });
 
-  it('requires a side question to name its thread and keeps its fields off other messages', () => {
+  it('accepts the chats of a task with their messages, and refuses ones that say what cannot be', () => {
     const task = validTask();
-    const iteration = {
-      id: randomUUID(), taskId: task.id, actionRequestId: randomUUID(), generationKey: randomUUID(),
-      status: 'ACTIVE' as const, branchName: 'task', baseSha: 'a'.repeat(40), createdAt: NOW, updatedAt: NOW
-    };
-    const worktree = {
-      id: randomUUID(), taskId: task.id, iterationId: iteration.id, repositoryId: task.repositoryId,
-      worktreePath: '/tmp/task-monki-validation-worktree', branchName: 'task', baseSha: 'a'.repeat(40),
-      status: 'PRESENT' as const, ownership: 'MANAGED' as const, createdAt: NOW, updatedAt: NOW
-    };
-    const base = {
-      id: randomUUID(), taskId: task.id, iterationId: iteration.id, worktreeId: worktree.id,
-      sourceRunId: randomUUID(), sessionId: randomUUID(), runId: randomUUID(), order: 1,
-      text: 'Is this listener really leaked?', mode: 'FOLLOW_UP' as const, status: 'SUBMITTED' as const,
+    const side = { id: randomUUID(), taskId: task.id, kind: 'SIDE' as const, title: 'Why?', createdAt: NOW, updatedAt: NOW };
+    const main = { id: task.id, taskId: task.id, kind: 'MAIN' as const, pause: { cause: 'STOPPED' as const, at: NOW }, createdAt: NOW, updatedAt: NOW };
+    const message = {
+      id: randomUUID(), chatId: side.id, taskId: task.id, order: 1, text: 'Is this listener really leaked?',
+      delivery: 'NEXT_STEP' as const, state: 'READ' as const, runId: randomUUID(), subject: { kind: 'FILE' as const, path: 'feature.ts' },
       createdAt: NOW, updatedAt: NOW
     };
-    const stateWith = (instruction: unknown) => {
+    const validate = (chats: unknown[], messages: unknown[]) => {
       const state = createEmptyState();
       state.tasks = [task];
-      state.iterations = [iteration];
-      state.worktrees = [worktree];
-      state.taskInstructions = [instruction as never];
-      return state;
+      state.chats = chats as never;
+      state.chatMessages = messages as never;
+      return () => validateCurrentStoreRecords(state);
     };
-    expect(() => validateCurrentStoreRecords(stateWith({ ...base, role: 'OTHER' }))).toThrow(
-      'taskInstructions contains a malformed record'
-    );
+    expect(validate([main, side], [message, { ...message, id: randomUUID(), order: 2, state: 'WAITING', held: true, runId: undefined }])).not.toThrow();
 
-    // A side question names its thread and, when it read one, its snapshot.
-    const side = { ...base, role: 'SIDE' as const, threadId: randomUUID(), snapshotTakenAt: NOW, snapshotOmittedFileCount: 2 };
-    expect(() => validateCurrentStoreRecords(stateWith(side))).not.toThrow();
-    expect(() => validateCurrentStoreRecords(stateWith({ ...base, role: 'SIDE', threadId: randomUUID() }))).not.toThrow();
+    // A task has one main chat, whose id is the task's own.
+    for (const chat of [{ ...side, kind: 'MAIN' }, { ...main, kind: 'SIDE' }, { ...side, taskId: randomUUID() }]) {
+      expect(validate([chat], [])).toThrow('A chat does not belong to its task.');
+    }
+    expect(validate([main], [message])).toThrow('A message does not belong to a chat of its task.');
     for (const malformed of [
-      { ...side, threadId: undefined },
-      { ...side, threadId: 'panel-1' },
-      { ...side, snapshotTakenAt: 'yesterday' },
-      { ...side, snapshotTakenAt: undefined },
-      { ...side, snapshotOmittedFileCount: 0 },
-      { ...base, snapshotTakenAt: NOW }
+      // Nothing is with an agent without the turn that carried it, and only what waits is held.
+      { ...message, runId: undefined },
+      { ...message, held: true },
+      { ...message, state: 'SENT' },
+      { ...message, subject: { kind: 'LINES', path: 'feature.ts', side: 'NEW', line: 3, endLine: 2 } }
     ]) {
-      expect(() => validateCurrentStoreRecords(stateWith(malformed))).toThrow(
-        'taskInstructions contains a malformed record'
-      );
+      expect(validate([main, side], [malformed])).toThrow('chatMessages contains a malformed record');
     }
   });
 
@@ -325,7 +297,7 @@ describe('validateCurrentStoreRecords', () => {
     );
   });
 
-  it('accepts an inbound provider acknowledgement as interaction response evidence', () => {
+  it('takes only a message that Task Monki sent as the evidence of an answer', () => {
     const state = createEmptyState();
     const interaction = validInteraction();
     interaction.responseRawMessage = {
@@ -334,7 +306,9 @@ describe('validateCurrentStoreRecords', () => {
       direction: 'INBOUND'
     };
     state.interactionRequests = [interaction];
+    expect(() => validateCurrentStoreRecords(state)).toThrow();
 
+    interaction.responseRawMessage.direction = 'OUTBOUND';
     expect(() => validateCurrentStoreRecords(state)).not.toThrow();
   });
 

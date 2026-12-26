@@ -124,6 +124,8 @@ describe('AgentOrchestrator read-only repository boundary', () => {
       `simulate-terminal-before-event:${runId}`
     );
 
+    keepSettledRefinements(fixture);
+
     await fixture.orchestrator.initialize();
 
     await expect(fixture.runtimeStore.getRun(runId)).resolves.toMatchObject({
@@ -259,6 +261,8 @@ describe('AgentOrchestrator read-only repository boundary', () => {
       },
       `simulate-empty-managed-terminal:${runId}`
     );
+
+    keepSettledRefinements(fixture);
 
     await fixture.orchestrator.initialize();
 
@@ -502,10 +506,7 @@ async function startReadOnlyTurn(
   fixture: ReadOnlyFixture,
   operation: string,
   readRootKind: 'REPOSITORY' | 'EMPTY_MANAGED' = 'REPOSITORY',
-  workflow:
-    | 'DISCOURSE'
-    | 'PROMPT_REFINEMENT'
-    | 'PREVIEW_RECIPE_GENERATION' = 'DISCOURSE'
+  workflow: 'PROMPT_REFINEMENT' | 'PREVIEW_RECIPE_GENERATION' = 'PROMPT_REFINEMENT'
 ): Promise<string> {
   const sessionId = `session-${operation}`;
   const runId = `run-${operation}`;
@@ -524,48 +525,17 @@ async function startReadOnlyTurn(
     clientOperationId: `read-only:${operation}`,
     attachments: []
   });
+  const scope = workflow === 'PROMPT_REFINEMENT'
+    ? { kind: workflow, requestId: operation }
+    : { kind: workflow, taskId: `task-${operation}`, generationId: operation };
   const prepared = await fixture.orchestrator.prepareTurn({
     sessionId,
     runId,
-    owner:
-      workflow === 'PROMPT_REFINEMENT'
-        ? { kind: 'PROMPT_REFINEMENT', requestId: operation }
-        : workflow === 'PREVIEW_RECIPE_GENERATION'
-          ? {
-              kind: 'PREVIEW_RECIPE_GENERATION',
-              taskId: `task-${operation}`,
-              generationId: operation
-            }
-          : {
-            kind: 'DISCOURSE',
-            conversationId: `conversation-${operation}`,
-            stableParticipantId: 'participant'
-          },
-    scope:
-      workflow === 'PROMPT_REFINEMENT'
-        ? { kind: 'PROMPT_REFINEMENT', requestId: operation }
-        : workflow === 'PREVIEW_RECIPE_GENERATION'
-          ? {
-              kind: 'PREVIEW_RECIPE_GENERATION',
-              taskId: `task-${operation}`,
-              generationId: operation
-            }
-          : {
-            kind: 'DISCOURSE',
-            conversationId: `conversation-${operation}`,
-            waveId: 'wave',
-            jobId: 'job',
-            contextSnapshotId: 'context',
-            attemptId: 'attempt'
-          },
+    owner: { ...scope },
+    scope,
     runtimeId: 'codex',
     model: 'scenario-model',
-    purpose:
-      workflow === 'PROMPT_REFINEMENT'
-        ? 'PROMPT_REFINEMENT'
-        : workflow === 'PREVIEW_RECIPE_GENERATION'
-          ? 'PREVIEW_RECIPE_GENERATION'
-          : 'DISCOURSE_ANSWER',
+    purpose: workflow,
     generationKey: operation,
     executionContext,
     prompt: 'Inspect the repository without changing it.',
@@ -578,6 +548,13 @@ async function startReadOnlyTurn(
     `read-only:${operation}:start`
   );
   return runId;
+}
+
+/** A settled refinement is purged at once: its records are kept, to read what the restart decided. */
+function keepSettledRefinements(fixture: ReadOnlyFixture): void {
+  vi.spyOn(fixture.runtimeStore, 'purgePromptRefinement').mockResolvedValue({
+    sessionCount: 0, runCount: 0, artifactCount: 0, queueEntryCount: 0
+  });
 }
 
 async function markRecoveryRequired(

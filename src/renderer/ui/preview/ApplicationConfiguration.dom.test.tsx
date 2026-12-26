@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 import { formatCommand, parseCommand } from '../../model/previewConfigurationModel';
 import { ApplicationConfiguration, type ConfigurationView } from './ApplicationConfiguration';
 import { commandText } from './previewPresentation';
+import { pick } from '../../../testSupport/pick';
 
 const file = `# Fixture
 name: fixture
@@ -48,7 +49,7 @@ function Harness({ onText }: { onText?(text: string): void }) {
 }
 
 describe('ApplicationConfiguration', () => {
-  it('writes a new variable when its name is left and keeps focus in the row the person is filling in', () => {
+  it('writes a new variable when its name is left and keeps focus in the row the person is filling in', async () => {
     let text = file;
     render(<Harness onText={(next) => (text = next)} />);
     fireEvent.click(screen.getByRole('button', { name: /^web/, expanded: false }));
@@ -64,7 +65,7 @@ describe('ApplicationConfiguration', () => {
     act(() => kind.focus()); // Tab: the name field blurs and commits
     expect(parse(text).services.web.env).toEqual({ API_URL: { service: 'api' }, TOKEN: '' });
     expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'TOKEN kind' }));
-    fireEvent.change(document.activeElement!, { target: { value: 'secret' } });
+    await pick(document.activeElement as HTMLElement, 'Secret');
     fireEvent.change(screen.getByRole('textbox', { name: 'TOKEN secret reference' }), { target: { value: 'fixture/dev/token' } });
     expect(parse(text).services.web.env.TOKEN).toEqual({ secret: 'fixture/dev/token' });
     expect(text).toContain('API_URL: {service: api}   # same-origin in production');

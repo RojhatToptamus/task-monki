@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { Check, Undo2, X } from 'lucide-react';
+import { Icon } from './Icon';
 import type { ReviewFindingDismissReason } from '../../shared/contracts';
 import { findingLevel } from '../model/findings';
 import { isBlockingFinding } from '../../shared/contracts';
@@ -7,7 +7,6 @@ import type { ReviewFindingView } from '../model/reviewWorkspace';
 import { ActionMenu, type ActionMenuItem } from './ActionMenu';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
 import { Tooltip } from './Tooltip';
-import { AgentMark } from './UiIcons';
 import { ActionError, useAction } from './useAction';
 import type { ReviewHold } from '../model/reviewRounds';
 
@@ -91,9 +90,9 @@ export function ReviewFindingThread({
         <span className="tm-review-thread__struck" title={finding.title}>{finding.title}</span>
         <span>{settledLabel(finding)}</span>
         {finding.state === 'DISMISSED' && actionable && onRestore ? (
-          <button type="button" className="ghost-button tm-review-thread__undo" disabled={!decision.state('restore').busy && Boolean(held)}
+          <button type="button" className="ghost-button button--sm tm-review-thread__undo" disabled={!decision.state('restore').busy && Boolean(held)}
             aria-busy={decision.state('restore').busy || undefined} aria-describedby={held?.id} onClick={() => run('restore', () => onRestore(finding.id))}>
-            <Undo2 size={13} aria-hidden="true" />Restore
+            Restore
           </button>
         ) : null}
         <ActionError error={decision.error} />
@@ -140,25 +139,24 @@ export function ReviewFindingThread({
             {/* Blocker and Major are in the request already; a suggestion is added here, or under the agent's answer once it has one. */}
             {!blocking && (!answer || inRequest) && onToggleInclude ? (
               <Tooltip label={inRequest ? 'Take out of the request' : 'Add to the request'} shortcut="F">
-                <button type="button" className="ghost-button tm-review-thread__include" aria-pressed={inRequest} onClick={() => onToggleInclude(finding.id)}>
-                  {inRequest ? <><Check size={13} aria-hidden="true" />In request</> : 'Add to request'}
+                <button type="button" className="ghost-button button--sm tm-review-thread__include" aria-pressed={inRequest} onClick={() => onToggleInclude(finding.id)}>
+                  {inRequest ? <><Icon name="check" size={13} />In request</> : 'Add to request'}
                 </button>
               </Tooltip>
             ) : null}
             {onAsk ? (
               <Tooltip label="Ask about this finding" shortcut="A">
-                <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Ask about this finding" onClick={() => onAsk(finding.id)}>
-                  <AgentMark />
+                <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Ask about this finding" onClick={() => onAsk(finding.id)}>
                 </button>
               </Tooltip>
             ) : null}
             {onDismiss ? (
               <ActionMenu
-                className="tm-review-thread__dismiss-menu"
+                look="icon-sm"
                 label="Dismiss this finding"
                 tooltip="Dismiss"
                 side="bottom"
-                trigger={<X size={13} aria-hidden="true" />}
+                trigger={<Icon name="close" size={13} />}
                 items={dismissItems}
                 disabled={Boolean(held)}
               />
@@ -190,7 +188,7 @@ export function ReviewFindingThread({
             onChange={(event) => setNote(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onDismissingChange(false); } }}
           />
-          <button type="button" className="ghost-button" onClick={() => onDismissingChange(false)}>Cancel</button>
+          <button type="button" className="ghost-button button--sm" onClick={() => onDismissingChange(false)}>Cancel</button>
           <button type="submit" className="outline-button button--sm" aria-busy={decision.state('dismiss').busy || undefined}>Dismiss</button>
         </form>
       ) : null}

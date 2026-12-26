@@ -1,5 +1,5 @@
-import { CircleCheck, CircleChevronRight, CircleX } from 'lucide-react';
 import type { Tone } from '../model/viewTypes';
+import { Icon, type IconName } from './Icon';
 
 /** A badge: the state word on a tint of its tone. Nothing in it moves (DESIGN.md 6.6). */
 export function Chip({ tone, label }: { tone: Tone; label: string }) {
@@ -21,7 +21,10 @@ export function statusGlyphFor(tone: Tone, inFlight: boolean): StatusGlyphKind |
   return inFlight ? 'working' : undefined;
 }
 
-export type StatusGlyphKind = 'working' | 'waiting' | 'blocked' | 'verified' | 'idle';
+type StatusGlyphKind = 'working' | 'waiting' | 'blocked' | 'verified' | 'idle';
+
+/** Work in flight holds still; motion belongs to the one line of live text on a surface (DESIGN.md 6.6). */
+const GLYPHS: Record<Exclude<StatusGlyphKind, 'idle'>, IconName> = { working: 'working', waiting: 'needs-you', blocked: 'failed', verified: 'done' };
 
 export function StatusGlyph({
   kind,
@@ -31,17 +34,5 @@ export function StatusGlyph({
   className?: string;
 }) {
   if (kind === 'idle') return null;
-  const classes = ['lucide', 'tm-status-glyph', `tm-status-glyph--${kind}`, className].filter(Boolean).join(' ');
-  if (kind === 'working') {
-    // Work in flight is a half-filled circle that holds still; motion belongs
-    // to the one line of live text on a surface (DESIGN.md 6.6).
-    return (
-      <svg className={classes} viewBox="0 0 24 24" width={13} height={13} aria-hidden="true" focusable="false">
-        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" />
-        <path d="M12 6a6 6 0 0 1 0 12z" fill="currentColor" />
-      </svg>
-    );
-  }
-  const Component = kind === 'waiting' ? CircleChevronRight : kind === 'blocked' ? CircleX : CircleCheck;
-  return <Component aria-hidden="true" className={classes} size={13} />;
+  return <Icon name={GLYPHS[kind]} size={13} className={['tm-status-glyph', `tm-status-glyph--${kind}`, className].filter(Boolean).join(' ')} />;
 }

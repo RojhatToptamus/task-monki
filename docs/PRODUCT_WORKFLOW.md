@@ -1,20 +1,43 @@
 # Product Workflow
 
-Date: 2026-08-29
+Date: 2026-12-25
 
 Task Monki is a local task execution and evidence system for AI coding work. It
 is not just an AI chat UI.
 
 ## Product model
 
-1. User creates a task in one repository with a goal, model, and
-   reasoning effort.
-2. User selects a local base branch. Task Monki prepares an isolated Git worktree.
-3. The selected coding-agent runtime runs in that worktree.
+1. User creates a task in one repository with a goal, an agent and a model.
+2. The task's first message prepares an isolated Git worktree from a local base
+   branch.
+3. The selected coding-agent runtime works in that worktree. The person and the
+   agent write in the task's chat.
 4. Task Monki records provider activity, approvals, Git evidence, GitHub
    delivery evidence, and audit history.
-5. User reviews, requests changes, follows up, continues unfinished runs,
-   retries, forks alternatives, commits, opens a draft PR, or marks done.
+5. User reviews, requests changes, writes more messages, branches from an answer,
+   commits, opens a draft PR, or marks done.
+
+## Chats
+
+A task has one main chat, on its Agent tab and on the Chats page. Side chats and
+the Preview's chat stand beside it and read a copy of the worktree. A chat can also
+start without a task: its agent reads the repository's own folder and answers.
+**Make it a task** gives that chat a branch and a worktree, and it goes on there.
+Chats without a task are not on the board.
+
+- The Chats page lists every chat of This computer. Chats that wait for the person
+  come first, then the others by their last change.
+- Cmd+K finds a chat or a task by its name or by words in it. Cmd+N begins a new
+  chat. Both use Ctrl on other systems.
+- Side chat opens on Overview, Agent and Review once the task's work has begun. A
+  question can be about a finding, lines, a file, a section of the walkthrough or a
+  pull request discussion. An answer reaches the main chat only when the person puts
+  it there: **Add to my message**, or **Add to request** on Review.
+- Settings › Agents sets how many agents work at once, whether agents use other
+  chats, and notifications.
+
+`docs/workflows/CHAT.md` is the source of truth for messages, pauses, sessions,
+copies, versions and branches.
 
 ## Repository context
 
@@ -53,17 +76,23 @@ task (`selectedRepositoryId` in app settings). The composer selects a
 repository by ID and never accepts a repository path as task identity.
 Capturing a text-only task is a local operation and remains available when the
 selected agent runtime is unavailable; live model resolution is deferred until
-Start. Attachment-backed creation still requires a runtime/model with an
-enabled delivery path for each selected content type. Task Monki validates the
+the work starts. Attachment-backed creation still requires a runtime/model with
+an enabled delivery path for each selected content type. Task Monki validates the
 model input types before it adopts the draft.
 
 The New Task composer is a focused modal over the app. Escape, its close button
 or a click outside closes it; closing preserves title and description text for
 the current app session, while unsubmitted attachment batches are still
 discarded. A
-successful Create clears the preserved text draft. The Profile dropdown inside
+successful creation clears the preserved text draft. The Profile dropdown inside
 the task and Design composers selects reusable instructions at creation. Existing
 tasks and Designs keep their saved instructions when the library changes.
+
+**Start work** creates the task and sends its goal to the agent as the first
+message of its chat. **Create task** only creates it. The keyboard shortcut starts
+the work. Both take new work and an issue. A pull request and a checkout have one
+button: Open or Import. New work needs a description. Its title is optional:
+without one, the task takes its name from the first words of the description.
 
 New Task first asks which repository, from the folders that the person added.
 Any folder that is a Git checkout can be added, whatever its remote. The chosen
@@ -153,34 +182,16 @@ untracked, or ignored files. The repository and branch remain available.
 
 First-launch defaults, New Task, and Settings use the same runtime/model
 selector. Implementation defaults can use every enabled runtime.
-Prompt refinement, review, and Discourse use one shared read-only support projection.
-All ready runtimes and models can use this path. The Preview agent is a
-task-bound read-only conversation that every enabled runtime and model can run.
+Prompt refinement, review, and side chats use one shared read-only support
+projection, which offers every ready runtime that has a read-only policy, and
+its models. Antigravity has none, so it only works on tasks. A side chat of its
+task opens with the agent of new work, and its model menu lists only agents that
+can answer there. Its task is reviewed by the agent chosen for reviews in
+Settings; without that choice, the review button says where to make it.
+The Preview agent is a read-only chat of its own. Settings refuses an agent that
+cannot run it as the default.
 An unavailable or unauthenticated runtime remains visible with its exact readiness reason.
 Reasoning choices come from the selected model's native catalog.
-
-## Discourse
-
-Discourse is a global technical conversation workspace beside task workflow.
-It offers Notes without agents and Chat with one main agent and an optional peer.
-A requested peer check addresses a selected answer. The author responds once
-when the peer raises a substantive point. Further exchanges need a user request;
-there is no judge or automatic consensus. Discourse
-never creates a hidden task or treats an agent response as Git,
-test, GitHub, workflow, or acceptance evidence.
-
-Task and repository context is explicit per message or explicitly pinned.
-Agent turns use immutable context snapshots and a clear instruction not to modify files.
-Adapters also apply their provider-native restrictions when available.
-Task Monki grants no app-owned external tools for these turns and compares repository state after the turn.
-Provider-owned tools remain subject to the selected native policy.
-Runtime and model identity remain frozen in participant revisions.
-A reply is never silently rerouted to the current default runtime.
-All ready runtimes and models are offered.
-Unavailable runtimes remain visible with their reason instead of falling back.
-
-See `docs/workflows/GENERAL_AGENT_DISCOURSE_LIFECYCLE.md` for response policies,
-waiting, review/correction, stale context, cancellation, recovery, and limits.
 
 Provider catalogs keep their native scope. Claude model discovery begins only
 after the user selects Claude and its current ACP process has no cached catalog.
@@ -197,16 +208,15 @@ own task membership, or carry workflow state. A board color is presentation
 metadata used to distinguish saved views in navigation; it does not affect the
 filter. Editing or deleting a board does not mutate any task.
 
-The new-task attachment flow accepts a bounded set of PNG,
-JPEG, and still WebP images plus UTF-8 text, data, configuration, and source-code
-files. Picked, pasted, and dropped files are copied into an app-managed local
-task directory only when Create is pressed; Task Monki never stores their
+The new-task attachment flow accepts any file within its size limits, but for names
+that promise secrets. Picked, pasted, and dropped files are copied into an app-managed local
+task directory only when the task is created; Task Monki never stores their
 original paths or places them in the repository worktree. The composer uses
 Chromium's native decoder to re-encode images before submission so embedded
-metadata is not copied. PDFs, Office files, video, audio,
-archives, databases, and arbitrary binaries are not supported. Codex uses
-verified local-image inputs and managed path references. OpenCode uses bounded
-native file parts. Qualified ACP profiles use their native text or image blocks.
+metadata is not copied. A file that is neither an image nor text, such as a PDF, is
+never opened by Task Monki: the agent reads it by its path. Codex uses
+verified local-image inputs and managed path references. Qualified ACP profiles
+use their native text or image blocks.
 The composer uses the effective runtime and model projection for each content
 type. Negotiated ACP support is the default. A tested provider-local exception
 can correct one false capability flag and must show a diagnostic.
@@ -235,7 +245,7 @@ that as proof that the model read or used the file. See
 `docs/architecture/ATTACHMENT_LIFECYCLE.md` for limits, delivery, portability,
 cleanup, and privacy semantics.
 
-Task records remain bound to exactly one repository ID. Runs, worktrees, Git
+Task records remain bound to exactly one repository ID. Chats, runs, worktrees, Git
 evidence, GitHub delivery, and provider sessions resolve through task and
 iteration records rather than the new-task default or a saved view.
 Switching the default repository never closes or mutates an open task.
@@ -257,8 +267,7 @@ Screens should prioritize:
 1. user action required: approvals, input, permission requests;
 2. safety or recovery risk: runtime lost, ambiguous mutation, stale request;
 3. verified delivery evidence: Git, PR, checks, reviews, merge;
-4. available user actions: start, follow up, continue, retry, fork alternative,
-   review, commit, PR;
+4. available user actions: start, continue, write a message, review, commit, PR;
 5. provider telemetry: plans, items, usage, raw protocol.
 
 Provider telemetry is useful, but it should not visually dominate pending user
@@ -304,15 +313,14 @@ characters."), nor one whose target shares no history with it ("has no common
 history with its target branch"). The task opens idle In progress, with the
 pull request linked in PR Status. Nothing runs: agent review is available
 before any turn, coding needs an explicit instruction, and Preview keeps its
-per-start approval. The request saved in the Agent tab's composer is that
-instruction; without one, Start asks for it. A request saved for a task opened
-from an issue or a pull request can be cleared again. Open pull requests only.
+per-start approval. The first message in the task's chat is that instruction;
+**Start work** asks for one where the task has no request. Open pull requests only.
 A link to an issue or pull request that is closed or merged, and that no task
 holds, is not offered; the list says why.
 
 Choosing an issue or pull request that already has a task, including an
 archived one or a task that delivered that pull request, opens that task. One
-task holds each item; a Fork alternative keeps the issue through its prompt.
+task holds each item; a task branched from it does not hold the item.
 
 A task opened from an issue opens its draft pull request in the issue's
 repository. It pushes through `origin`, else through the remote that is the
@@ -397,13 +405,12 @@ original comparison.
 
 Run agent review starts detached review directly before the first coding run.
 Task Monki checks Git and runtime readiness before entering Review.
-Start implementation requires an explicit instruction and warns that coding
-changes the original imported checkout. Request changes and
-Investigate checks supply that instruction through the same first-run path.
-Later unsuccessful runs still require retry or continuation before review.
-The first instruction is recorded as that turn's message: retry, follow-ups and
-Fork alternative read it once from the task's instructions and never nest an
-earlier prompt. Recording it does not rewrite the source task description.
+**Start work** on an imported checkout asks for an instruction and warns that coding
+changes the original files. Request changes and Fix checks supply that instruction
+through the same first message. The Review tab offers a review while the task's
+latest turn is a completed one.
+The first message becomes the goal of the task. A task opened from an issue or a
+pull request keeps its own goal: its request, or the linked item.
 
 A new PR requires a separate target branch. A `HEAD` or commit comparison can
 remain unchanged. An existing PR keeps its target branch.
@@ -491,26 +498,34 @@ across surfaces.
 ## Workflow phases
 
 - Backlog / Ready
-  - Task exists and can be prepared or started.
+  - Task exists and its chat has no turn yet.
 - In Progress
-  - Implementation-side work is active, being corrected, or waiting for a
-    retry after an unsuccessful run.
+  - The agent works, or its last turn left nothing to review: it changed no file,
+    was stopped, or failed.
 - Review
-  - Implementation-side work completed successfully and is ready for
-    inspection, review gate, acceptance, commit, or PR creation.
-  - A completed turn enters Review only when Task Monki's own Git evidence
-    shows a change against the base. A worktree with no change stays In
-    Progress with the agent's last message, whatever the agent reported.
-  - The provider's completion does not move the task. The turn stays In
-    Progress, its Result showing "Reading the changes…", until Task Monki
-    records its Git outcome from the post-run snapshot: Review, or blocked
-    with its cause. A failed capture leaves the turn In Progress with
-    its changes unknown; Move to review captures again and decides, as does
-    the next evidence refresh and the next start.
+  - A completed turn left changes that are ready for inspection, review gate,
+    acceptance, commit, or PR creation.
 - In Review
   - A PR or external review process exists.
 - Done
   - Work is marked done locally, merged, or explicitly marked complete.
+
+Task Monki moves a task by its own Git evidence, never by what the agent reports:
+
+- The first turn moves the task to In Progress.
+- A completed turn moves it to Review when the worktree differs from the task's
+  base. The provider's completion does not move it: the Result shows "Reading the
+  changes…" until Task Monki records the turn's Git outcome from the post-run
+  snapshot. A failed capture leaves the task In Progress with its changes unknown;
+  Move to review captures again and decides, as do the next evidence refresh and the
+  next start.
+- A turn that changed no file is a normal answer. A task In Progress without a
+  change stays there, and the Overview says "No files changed yet".
+- A message about finished work (Review, In Review, Done) moves nothing by itself.
+  The first file that its turn changes moves the task to In Progress. A request
+  from the Review tab moves it as its turn starts.
+- A message to an archived task takes it back to the phase it was archived from.
+- Side chats, the Preview's chat and agent reviews never move a task.
 
 Other phases such as Blocked, Canceled, or Archived are exceptional states and
 should explain what action is needed to recover.
@@ -519,18 +534,19 @@ should explain what action is needed to recover.
 
 ```mermaid
 flowchart LR
-  Ready["Ready"] --> Start["Start implementation"]
+  Ready["Ready"] --> Start["First message"]
   Start --> Progress["In Progress"]
-  Progress --> Terminal{"Run outcome?"}
-  Terminal -->|Completed and locally ready| Review["Review phase"]
-  Terminal -->|Completed but locally blocked| Recover["Continue or retry"]
-  Terminal -->|Failed / interrupted / recovery| Recover
-  Recover --> Progress
+  Progress --> Outcome{"Completed, with changes?"}
+  Outcome -->|Yes| Review["Review phase"]
+  Outcome -->|No| Next["Next message"]
+  Next --> Progress
   Review --> Gate["Run agent review"]
   Gate --> Passed["Review passed"]
   Gate --> Changes["Needs changes"]
-  Changes --> FollowUp["Request changes"]
-  FollowUp --> Progress
+  Changes --> Request["Request changes"]
+  Request --> Progress
+  Review --> Ask["Message that changes no file"]
+  Ask --> Review
   Passed --> Accept["Accept / commit / PR"]
   Accept --> Done["Done or In Review"]
 ```
@@ -549,11 +565,12 @@ Rules:
 - Running agent review keeps the task in Review.
 - Requesting changes starts follow-up implementation work and moves the task to
   In Progress.
-- The previous review becomes stale as soon as implementation changes continue.
+- The previous review becomes stale once the code differs from what it read.
 - A stale review can remain visible as context, but its findings are not current
   actions.
-- Delivery actions are paused while review-derived follow-up work is running.
-- After follow-up completes, the task returns to Review and needs a fresh review.
+- Delivery actions are paused while the task's agent works.
+- After the follow-up completes, the task returns to Review. Changed code needs a
+  fresh review.
 - An agent review also writes a walkthrough of the change, intent by intent,
   which Task Monki checks against the code the review read before keeping it.
   The Review tab reads the change in two modes: the Guide (the walkthrough,
@@ -568,30 +585,16 @@ Rules:
 The detailed source of truth is
 `docs/workflows/AGENT_REVIEW_WORKFLOW_LIFECYCLE.md`.
 
-## Side questions
-
-A side question asks the task's agent something without interrupting it. It
-opens from Side question on the Agent tab.
-
-- It runs on the task's runtime and model in a fresh read-only session and is
-  never added to the main conversation, the task's run, its review, or its
-  attention state.
-- While the implementation agent works, the question reads a read-only snapshot
-  of the worktree taken when it is asked; otherwise it reads the worktree under
-  the normal read-only check.
-- One question is answered at a time; Stop ends the one in progress.
-- Use in follow-up puts an answer, under the question it answers, in the main
-  composer. Nothing else carries over.
-- Closing the panel or leaving the task ends the thread and removes its
-  snapshot. Its runs stay in Debug.
-
 ## Action rules
 
 Ready:
 
-- Start implementation prepares the worktree on the default base (the current
-  branch) and starts the first turn in one press. If that base moved, the base dialog opens instead. While the task's agent
-  cannot start, Start is held and says why.
+- Start work sends the task's goal as the first message of its chat. Other words
+  written in the chat's field start the work just as well.
+- The first message prepares the worktree on the default base (the current branch).
+  If that branch moves meanwhile, the message is not sent and says so.
+- While the task's agent cannot run, the page offers to connect it in place of
+  Start work.
 - Choose base… in the task menu opens the base dialog before the worktree exists:
   local branch selection, and detached HEAD when it is the current checkout
   state. Inspection does not fetch or change files.
@@ -604,66 +607,39 @@ Ready:
   base dialog. Choosing another base prepares the worktree again: core removes
   the worktree and its task branch, both still at the old base, and starts a
   new iteration from the chosen one. Uncommitted files or a commit on the branch
-  refuse it; nothing is discarded. A side question, review
+  refuse it; nothing is discarded. A side chat, review
   or preview is not a turn. Once any agent turn ran, the iteration keeps its
-  recorded base: archive the task and create it again
+  recorded base: another base needs a new task
   (`worktreeBaseChangeBlocker`).
 
 In Progress:
 
 - Show the active implementation-side run.
 - Overview shows a compact run summary and captured local changes. The Agent tab
-  owns conversation history, activity, current provider plan, structured requests,
-  Stop, and the instruction composer. See `docs/workflows/AGENT_PROGRESS_OVERVIEW.md`.
-- Queue after run is the default while implementation runs. Send now appears only
-  when the runtime supports active-turn steering. Approval/input requests must be
-  answered before another instruction can be sent.
-- Dispatch one queued instruction after successful completion and local evidence
-  capture. Stop, failure, recovery, restart, or an ownership change holds pending
-  instructions. Held instructions require an explicit Continue action.
-- A follow-up, a retry or a sent queued message answers once the host holds it
-  (`SENDING`). Its turn then starts as the message's own work: the working line
-  says **Starting…**, and the next message waits until the turn is there. A
-  start that fails marks the message failed, with Edit and Send.
-- Persist drafts per task. Clear matching draft text only when its instruction is
-  accepted; keep text when sending fails.
-- A native structured question from Codex, OpenCode, or an ACP form puts the exact active run
+  shows the main chat: what was said and done, what the agent asks, what waits, and
+  the field. See `docs/workflows/AGENT_PROGRESS_OVERVIEW.md`.
+- The person can always write. A message is stored first; it then joins the running
+  turn, waits with a named cause, or starts the next turn (`docs/workflows/CHAT.md`).
+- A native structured question from Codex or an ACP form puts the exact active run
   in **Needs input** and shows its choices or free-text fields. Submit one answer
   to that same run and keep the interaction visible as responding until the
   native protocol confirms delivery or lifecycle cleanup. A normal prose
-  question is not a blocking interaction. Task and Design agents inspect existing
-  evidence first and ask only about material unresolved intent. Clear tasks and
-  detailed Design briefs proceed directly. Dependent questions wait until an
-  earlier answer makes them relevant. Without a structured tool, safe choices
-  use judgment; a material unresolved blocker requires a user follow-up.
-- Question forms keep native choices, custom answers, and multiple selections.
-  Selecting **Other…** reveals an input that grows with the answer.
-  While questions await an answer or confirmation, the regular composer stays compact and read-only. Stop remains available.
+  question is not a blocking interaction.
+- Questions keep native choices, custom answers, and multiple selections. One open
+  question that takes free text can also be answered in the chat's field.
   Design's **Decide for me** delegates unanswered choices and preserves completed
-  answers. Answered interactions appear once in conversation history. Unconfirmed
+  answers. Answered questions appear once in the conversation. Unconfirmed
   delivery remains labelled and never triggers an automatic resend.
-- Existing instructions and saved question answers supply user context for
-  continuation, retry, review, and replacement sessions. Design context includes
-  admitted messages beyond the recent conversation window. Forks include only
-  intent admitted through the source run. Queued messages are not active intent.
-  A later explicit correction replaces only a conflicting earlier decision;
-  unrelated requirements remain in effect. Provider summaries cannot override
-  user decisions. No separate requirements record is stored.
-- After an interrupted, lost, or recovery-required implementation run, keep the
-  task in progress and make Continue work the primary recovery action. After a
-  definitive failure, make Retry implementation primary. Both actions and Fork
-  alternative remain available; do not offer agent review.
-- A provider may finish its turn after the user declines an execution request.
-  If Task Monki then observes the same Git HEAD and dirty fingerprint as before
-  that run, keep the task in progress and make Retry implementation primary,
-  with Continue work and Fork alternative also available.
-- A completed turn that left no change against the base keeps a healthy
-  session, so the composer's first mode is a plain Send, for a question or
-  more work, with Retry implementation available. The provider turn
-  remains completed telemetry, but the implementation is not review-ready.
-  Persist this as a run-scoped implementation retry requirement; ordinary Git,
-  GitHub, or workflow updates do not clear it. Starting replacement
-  implementation work clears it.
+- What the person said and answered is the context of a new session and of a review.
+  Messages that wait, and those set aside by going back, are not part of it. A later
+  explicit correction replaces only a conflicting earlier decision; unrelated
+  requirements remain in effect. Provider summaries cannot override user
+  decisions. No separate requirements record is stored.
+- After a turn that was stopped, failed or lost its agent, the task stays where it
+  is. The Overview offers **Continue work**, which sends "Continue" to the chat. The
+  last row of a failed turn offers the step its cause needs: Continue, Sign in,
+  Choose a model, or Use another agent.
+- After a completed turn that changed no file, the next step is the next message.
 - Do not show review completion actions.
 
 Review:
@@ -688,34 +664,10 @@ Review:
   evidence is missing, stale, failed, dirty, unavailable, canceled,
   inconclusive, or unresolved.
 
-Post-run implementation controls:
-
-- Follow up
-  - Normal next implementation action after a completed run when the owner wants
-    another pass in the same task, worktree, branch, and provider session.
-- Continue work
-  - Resumes unfinished work from the current state in the same task and
-    worktree, reusing recoverable provider context. Additional continuation
-    guidance is optional. It is primary after interruption, runtime loss, or
-    ambiguous recovery.
-- Retry implementation
-  - Makes another attempt at the authoritative original implementation goal
-    after a definitive failure or locally blocked outcome. It inspects current
-    Git and external state before acting and must not blindly repeat operations
-    that may already have caused side effects. It may reuse the provider session
-    and worktree internally, but it does not imply a clean reset.
-- Fork alternative
-  - Creates a separate task with its own worktree, branch, iteration, run, and
-    fresh provider session.
-
-An ordinary successful completion offers Follow up and Fork alternative, not
-Retry implementation. A run proven active after reconnection exposes normal
-running controls, not Continue work or Retry implementation.
-
-A `RECOVERY_REQUIRED` run also offers Abandon recovery. This explicitly closes
-the ambiguous run without resubmitting it; it does not delete the task,
-worktree, or independently verified results. Already terminal interrupted or
-lost runs do not need this separate resolution action.
+After a turn the person writes the next message. There is no separate control for
+another attempt. An open turn that the agent does not confirm any more stays
+`RECOVERY_REQUIRED` until the person presses Stop; that deletes neither the task,
+its worktree, nor independently verified results.
 
 In Review:
 
@@ -769,10 +721,10 @@ Task menus expose both archive and delete.
 
 Archive is a non-destructive workflow transition to `ARCHIVED`. It removes the task
 from active workflow handling but keeps Task Monki records, evidence, worktree
-records, artifacts, provider session references, and source/alternative links.
-Archive is blocked while a task-owned run or provider request is active.
-Nothing of an archived task keeps running: its preview stops with its data
-kept, and its agent's sessions are released.
+records, artifacts, provider session references, and links between branched tasks.
+Archive is blocked while the task's own run or provider request is active.
+Nothing of an archived task keeps running: its side chats stop, its preview stops
+with its data kept, and its agent's sessions are released.
 Archive asks for no confirmation: its toast offers Undo, and an archived task's
 menu offers Reopen in Archive's place. Both send `reopenTask`: the host returns the task to the phase it was archived
 from, the last `TRANSITION_COMPLETED` into `ARCHIVED`, under that phase's own
@@ -783,13 +735,13 @@ can be archived before its first turn, also when the preparation failed or was
 interrupted.
 
 Delete is permanent and applies only to the selected task. It deletes the
-selected task record and Task Monki-owned records scoped to that task: task
-iterations, runs, domain events, artifacts, provider session/item/plan/usage
-records, interaction requests, Git snapshots, GitHub delivery
+selected task record and Task Monki-owned records scoped to that task: chats and
+their messages, task iterations, runs, domain events, artifacts, provider
+session/item/plan/usage records, interaction requests, Git snapshots, GitHub delivery
 snapshots, pull request/check/review/merge evidence, and worktree records. It
 also removes links in other tasks that point at the deleted task. Deleting a
-source task never deletes fork alternatives; deleting a fork alternative never
-deletes its source task or sibling alternatives. If task deletion publishes its
+source task never deletes the tasks branched from it; deleting a branched task
+never deletes its source or the other branches. If task deletion publishes its
 store snapshot but parent-directory synchronization is ambiguous, managed
 artifact files are retained until startup reconciles them against durable
 artifact records. Reconciliation deletes only unreferenced files matching the
@@ -825,8 +777,8 @@ history, or provider remote thread data.
     automatically. It must not auto-complete `MANUAL` tasks or
     `MERGED_AND_VERIFIED` tasks whose GitHub checks are missing, not passing,
     or passing for a different PR head than the merge evidence. It also must
-    not bypass implementation work, a failed or retry-required implementation,
-    or a running detached review.
+    not bypass an open or unsuccessful turn of a task In Progress, work in the
+    worktree that the pull request lacks, or a running detached review.
 - Mark done anyway
   - Moves the task to Done in Task Monki despite missing or non-passing review,
     or Git evidence. It should be styled and confirmed as an owner
@@ -916,19 +868,19 @@ rendered as a link.
 The detailed PR Status source of truth is
 `docs/workflows/PR_STATUS_CARD_FLOW.md`.
 
-## Fork alternatives
+## Branches from an answer
 
-Fork alternative creates a separate task and isolated worktree/branch for a
-fresh alternative attempt. The source task records the alternative task id, and
-the alternative task records its source task and source run. Provider session
-history does not need to be reused.
+**Branch into a new task**, in the menu beside a task's name for its last answer and in the
+right-click menu of any finished answer, creates a separate
+task with its own worktree and branch. The files are those of that turn, and the
+chat goes on with the agent's memory until then (`docs/workflows/CHAT.md`). The
+source task records the new task's id, and the new task records its source task and
+source run.
 
-If alternative setup fails after the alternative task is created, the partial
-alternative remains visible as a blocked task with its worktree/setup error
-recorded. It must not be hidden behind only the source task's failed action.
+If setup fails after the new task is created, it remains visible with its
+worktree/setup error recorded. It must not be hidden behind only the source task's
+failed action.
 
-After creation, the source and alternative tasks are independent execution
-units. Follow-up, retry, review, accept, commit, and PR actions on one task must
-not mutate the other task. The source/alternative links are traceability
-metadata only; comparison UI can use them later, but there is no shared workflow
-state between the tasks.
+After creation, the two tasks are independent execution units. A message, review,
+commit, or PR action on one must not mutate the other. The links are traceability
+metadata only.

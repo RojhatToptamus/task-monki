@@ -13,7 +13,8 @@ type MappedAcpElicitation =
   | { type: 'USER_INPUT'; request: AgentUserInputRequest }
   | { type: 'MCP_ELICITATION'; request: AgentMcpElicitationRequest };
 
-const CUSTOM_ANSWER_META_KEY = '_askUserQuestionCustomAnswer';
+/** A question's field: `question_0` from Claude, `q0` from OpenCode. A `_custom` field beside it takes a typed answer. */
+const QUESTION_KEY = /^(?:question_|q)(\d+)$/u;
 
 export function mapAcpFormElicitation(
   input: AcpCreateFormElicitationParams,
@@ -69,7 +70,7 @@ function mapAskUserQuestions(
   const properties = input.requestedSchema.properties;
   if (!isRecord(properties)) return undefined;
   const entries = Object.entries(properties);
-  const questionEntries = entries.filter(([key]) => /^question_\d+$/u.test(key));
+  const questionEntries = entries.filter(([key]) => QUESTION_KEY.test(key));
   if (questionEntries.length === 0) return undefined;
 
   const questions = questionEntries
@@ -128,25 +129,20 @@ function mapAskUserQuestion(
     id,
     header,
     question,
-    isOther: isCustomAnswerProperty(properties[`${id}_custom`], id),
+    isOther: isCustomAnswerProperty(properties[`${id}_custom`]),
     isSecret: false,
     ...(allowsMultiple ? { allowsMultiple: true } : {}),
     options: options as Array<{ label: string; description: string }>
   };
 }
 
-function isCustomAnswerProperty(value: unknown, questionId: string): boolean {
-  if (!isRecord(value) || value.type !== 'string' || !isRecord(value._meta)) return false;
-  const marker = value._meta[CUSTOM_ANSWER_META_KEY];
-  return (
-    isRecord(marker) &&
-    marker.questionId === questionId &&
-    marker.isCustomAnswer === true
-  );
+/** The field that an agent sets beside a question for a typed answer. Its name says what it is. */
+function isCustomAnswerProperty(value: unknown): boolean {
+  return isRecord(value) && value.type === 'string';
 }
 
 function questionIndex(value: string): number {
-  return Number(value.slice('question_'.length));
+  return Number(QUESTION_KEY.exec(value)?.[1]);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -1,11 +1,12 @@
 import * as RadixTooltip from '@radix-ui/react-tooltip';
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
 import { useLayerContainer } from './layerContainer';
+import { IS_MAC } from './shortcut';
 
 const TOOLTIP_DELAY_MS = 500;
 
 /** The submit shortcut as the platform writes it, for tooltips and composer hints. */
-export const SUBMIT_SHORTCUT = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/u.test(navigator.userAgent) ? '⌘↵' : 'Ctrl+Enter';
+export const SUBMIT_SHORTCUT = IS_MAC ? '⌘↵' : 'Ctrl+Enter';
 const TOOLTIP_SKIP_DELAY_MS = 300;
 const SharedProvider = createContext(false);
 

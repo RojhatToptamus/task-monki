@@ -87,7 +87,7 @@ function readValue(args: string[], index: number, flag: string): string {
 }
 
 function readScenarioSet(value: string): DevSeedScenarioSet {
-  if (['all', 'board', 'agent', 'review', 'delivery', 'completion', 'workflow', 'preview', 'discourse'].includes(value)) {
+  if (['all', 'board', 'agent', 'review', 'delivery', 'completion', 'workflow', 'preview'].includes(value)) {
     return value as DevSeedScenarioSet;
   }
   throw new Error(`Unknown scenario set: ${value}`);
@@ -103,7 +103,7 @@ Options:
   --repo-path <path>         Generated fixture repository path.
   --worktree-root <path>     Generated worktree root.
   --preview-root <path>      Generated preview runtime root.
-  --scenario-set <set>       all, board, agent, review, delivery, completion, workflow, preview, discourse.
+  --scenario-set <set>       all, board, agent, review, delivery, completion, workflow, preview.
 `);
 }
 

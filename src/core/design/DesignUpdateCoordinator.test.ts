@@ -294,8 +294,8 @@ describe('DesignUpdateCoordinator', () => {
     expect(prompt).toContain('Use German labels and preserve keyboard access.');
     expect(prompt).toContain('Improve the empty state.');
     expect(prompt).not.toContain('FUTURE:');
-    const firstEntry = (await harness.store.listDesignConversation({ designId: harness.designId })).entries[0];
-    expect(firstEntry.userInputInteractions).toEqual([expect.objectContaining({ id: question.id, decision: { interactionType: 'USER_INPUT', action: 'ANSWER', answers: { audience: ['Staff inventory, never a storefront.'] } } })]);
+    const { chat } = await harness.store.listDesignConversation({ designId: harness.designId });
+    expect(chat.interactions).toEqual([expect.objectContaining({ id: question.id, decision: { interactionType: 'USER_INPUT', action: 'ANSWER', answers: { audience: ['Staff inventory, never a storefront.'] } } })]);
     // Nine durable turns take 1.1 to 1.5 s on Linux CI, and over 5 s on a loaded machine.
   }, 15_000);
 

@@ -245,6 +245,8 @@ export interface CreateTaskRuntimeSessionInput {
   requestedSettings: AgentExecutionSettings;
   executionContext: AgentExecutionContext;
   operationId: string;
+  /** The rules the session starts with. */
+  standingRules?: string;
   parentSessionId?: string;
   forkedFromSessionId?: string;
   /** The connection the session runs on and the account it starts with; none, the system connection. */
@@ -260,6 +262,9 @@ export interface CreateTaskRuntimeRunInput {
   sessionId: string;
   mode: AgentRunMode;
   prompt: string;
+  chatId?: string;
+  changes?: import('../../shared/turnFacts').TurnChanges;
+  handover?: import('../../shared/turnFacts').TurnHandover;
   generationKey?: string;
   requestedSettings?: AgentExecutionSettings;
   beforeGitSnapshotId?: string;
@@ -489,7 +494,6 @@ export interface AgentRuntimeStore extends AgentProviderRuntimeStore {
         | 'observedSettings'
         | 'terminalReason'
         | 'providerTerminalSource'
-        | 'contextFreshnessAtCompletion'
         | 'repositoryIntegrity'
         | 'finalArtifactId'
         | 'startedAt'
@@ -577,14 +581,6 @@ export interface AgentRuntimeStore extends AgentProviderRuntimeStore {
     expectedRevision: number,
     operationId: string
   ): Promise<AgentSchedulerQueueEntry>;
-  purgeDiscourseConversation(
-    conversationId: string
-  ): Promise<{
-    sessionCount: number;
-    runCount: number;
-    artifactCount: number;
-    queueEntryCount: number;
-  }>;
   purgeTask(taskId: string): Promise<{
     sessionCount: number;
     runCount: number;

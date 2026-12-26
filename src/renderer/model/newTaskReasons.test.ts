@@ -5,9 +5,9 @@ const settled: LocalCreationState = { repositoryChosen: true, refining: false, m
 
 describe('why This computer\'s Create task waits', () => {
   it('names each thing that holds it, the text first, and nothing once it can go', () => {
-    const text = { title: 'Sync badge', prompt: 'add a sync badge' };
+    const text = { prompt: 'add a sync badge' };
     expect(localBlock(text, settled)).toBeUndefined();
-    expect(localBlock({ ...text, title: ' ' }, { ...settled, models: 'loading' })).toBe('Needs a title');
+    expect(localBlock({ prompt: ' ' }, { ...settled, models: 'loading' })).toBe('Needs a description');
     const held: Array<[Partial<LocalCreationState>, string]> = [
       [{ repositoryChosen: false }, 'Choose a repository'],
       [{ refining: true }, 'Refining…'],

@@ -1,55 +1,30 @@
 import { expect, it } from 'vitest';
-import type { AgentConversationRecords } from './agentRecords';
 import { partitionAgentRecords } from './agentRecords';
 
-it('keeps Preview runs, records and messages out of the task conversation', () => {
-  const records = {
+it('gives the task, its side chats and the preview their own records, so none shows in another\'s chat', () => {
+  const split = partitionAgentRecords({
+    chats: [{ id: 'task-1', kind: 'MAIN' }, { id: 'side-1', kind: 'SIDE' }, { id: 'preview-1', kind: 'PREVIEW' }],
     runs: [
-      { id: 'impl', mode: 'IMPLEMENTATION', sessionId: 's1' }, { id: 'prev', mode: 'PREVIEW', sessionId: 's2' },
-      { id: 'review', mode: 'REVIEW', sessionId: 's3' }
+      { id: 'work', mode: 'IMPLEMENTATION', status: 'RUNNING' }, { id: 'review', mode: 'REVIEW' },
+      { id: 'asked', mode: 'SIDE_QUESTION' }, { id: 'drafted', mode: 'PREVIEW' }
     ],
-    items: [{ id: 'i1', runId: 'impl' }, { id: 'i2', runId: 'prev' }],
-    instructions: [
-      { id: 'm1', runId: 'impl' }, { id: 'm2', runId: 'prev', role: 'PREVIEW' }, { id: 'm3', role: 'PREVIEW', status: 'QUEUED' }
+    items: [{ id: 'i-work', runId: 'work' }, { id: 'i-asked', runId: 'asked' }, { id: 'i-drafted', runId: 'drafted' }],
+    messages: [
+      { id: 'm-work', chatId: 'task-1', runId: 'work' }, { id: 'm-asked', chatId: 'side-1', runId: 'asked' },
+      { id: 'm-drafted', chatId: 'preview-1', runId: 'drafted' },
+      // A message that has no turn yet is known by its chat alone.
+      { id: 'm-waits', chatId: 'preview-1' }
     ],
-    interactions: [{ id: 'q1', runId: 'prev' }, { id: 'q2', runId: 'impl' }],
-    sessions: [{ id: 's1', role: 'PRIMARY' }, { id: 's2', role: 'PREVIEW' }, { id: 's3', role: 'REVIEW' }],
-    plans: [{ id: 'p1', runId: 'prev' }]
-  } as unknown as AgentConversationRecords;
-  const { task, preview } = partitionAgentRecords(records);
-  // The review run stays with the task.
-  expect(task.runs.map((run) => run.id)).toEqual(['impl', 'review']);
-  expect(task.items.map((item) => item.id)).toEqual(['i1']);
-  expect(task.instructions.map((item) => item.id)).toEqual(['m1']);
-  expect(task.interactions.map((item) => item.id)).toEqual(['q2']);
-  expect(task.sessions.map((item) => item.id)).toEqual(['s1', 's3']);
-  expect(task.plans).toEqual([]);
-  expect(preview.runs.map((run) => run.id)).toEqual(['prev']);
-  expect(preview.items.map((item) => item.id)).toEqual(['i2']);
-  expect(preview.instructions.map((item) => item.id)).toEqual(['m2', 'm3']);
-  expect(preview.interactions.map((item) => item.id)).toEqual(['q1']);
-  expect(preview.sessions.map((item) => item.id)).toEqual(['s2']);
-  expect(preview.plans.map((item) => item.id)).toEqual(['p1']);
-});
-
-it('gives side questions their own conversation, even while the implementation run is active', () => {
-  const records = {
-    runs: [
-      { id: 'impl', mode: 'IMPLEMENTATION', status: 'RUNNING', sessionId: 's1' },
-      { id: 'side', mode: 'SIDE_QUESTION', status: 'COMPLETED', sessionId: 's5' }
-    ],
-    items: [{ id: 'i1', runId: 'impl' }, { id: 'i4', runId: 'side' }],
-    instructions: [{ id: 'm1', runId: 'impl' }, { id: 'm5', runId: 'side', role: 'SIDE', threadId: 't1' }],
-    interactions: [],
-    sessions: [{ id: 's1', role: 'PRIMARY' }, { id: 's5', role: 'SIDE' }],
-    plans: []
-  } as unknown as AgentConversationRecords;
-  const { task, side } = partitionAgentRecords(records);
-  expect(task.runs.map((run) => run.id)).toEqual(['impl']);
-  expect(task.items.map((item) => item.id)).toEqual(['i1']);
-  expect(task.sessions.map((item) => item.id)).toEqual(['s1']);
-  expect(side.runs.map((run) => run.id)).toEqual(['side']);
-  expect(side.items.map((item) => item.id)).toEqual(['i4']);
-  expect(side.instructions.map((item) => item.id)).toEqual(['m5']);
-  expect(side.sessions.map((item) => item.id)).toEqual(['s5']);
+    interactions: [{ id: 'q-work', runId: 'work' }, { id: 'q-drafted', runId: 'drafted' }],
+    sessions: [{ id: 's-work', role: 'PRIMARY' }, { id: 's-review', role: 'REVIEW' }, { id: 's-asked', role: 'SIDE' }, { id: 's-drafted', role: 'PREVIEW' }],
+    plans: [{ id: 'p-drafted', runId: 'drafted' }]
+  } as unknown as Parameters<typeof partitionAgentRecords>[0]);
+  const ids = Object.fromEntries(Object.entries(split).map(([owner, records]) =>
+    [owner, Object.values(records).flatMap((list) => (list as Array<{ id: string }>).map((record) => record.id))]));
+  expect(ids).toEqual({
+    // The review stays with the task.
+    task: ['work', 'review', 'i-work', 'm-work', 'q-work', 's-work', 's-review'],
+    side: ['asked', 'i-asked', 'm-asked', 's-asked'],
+    preview: ['drafted', 'i-drafted', 'm-drafted', 'm-waits', 'q-drafted', 's-drafted', 'p-drafted']
+  });
 });

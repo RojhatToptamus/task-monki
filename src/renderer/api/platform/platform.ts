@@ -107,6 +107,8 @@ export interface LocalEngine {
   status(): HostStatus;
   onStatus(listener: (status: HostStatus) => void): () => void;
   restart(): Promise<void>;
+  /** Moves the data of an older version aside and starts without it. */
+  startFresh(): Promise<void>;
   /** Shows this computer's data folder, for data Task Monki could not read. */
   revealData(): Promise<void>;
 }

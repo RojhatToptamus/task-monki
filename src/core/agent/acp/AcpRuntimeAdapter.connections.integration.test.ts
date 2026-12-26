@@ -292,7 +292,7 @@ async function connectionsFixture(options: {
     if (event.type === 'TERMINAL') runtimeTerminals.push(event);
   });
   /** A read-only runtime turn on the task, as an Ask: on the task session's connection. */
-  const startAsk = async (target: Awaited<ReturnType<typeof createTask>>, prompt: string) => {
+  const startReview = async (target: Awaited<ReturnType<typeof createTask>>, prompt: string) => {
     const sessionId = randomUUID();
     const runId = randomUUID();
     if (target.settings.connectionId) sessionConnections.set(sessionId, target.settings.connectionId);
@@ -302,7 +302,7 @@ async function connectionsFixture(options: {
       primaryCwd: target.worktreePath,
       readRoots: [{ canonicalPath: target.worktreePath, kind: 'WORKTREE', entityId: target.worktree.id }],
       modelSettings: target.settings,
-      clientOperationId: `connections-ask-context:${sessionId}`
+      clientOperationId: `connections-review-context:${sessionId}`
     });
     const prepared = await persistence.agentRuntime.prepareRuntimeTurn({
       session: {
@@ -310,9 +310,9 @@ async function connectionsFixture(options: {
         owner,
         accessEpoch: createAgentSessionAccessEpoch({ owner, sessionId, epoch: 1, runtimeId: RUNTIME_ID, model: 'deterministic', executionContext }),
         executionContext,
-        clientOperationId: `connections-ask-session:${sessionId}`,
+        clientOperationId: `connections-review-session:${sessionId}`,
         runtimeId: RUNTIME_ID,
-        role: 'SIDE',
+        role: 'REVIEW',
         relationshipState: 'ROOT',
         status: 'NOT_MATERIALIZED',
         materialized: false,
@@ -325,9 +325,10 @@ async function connectionsFixture(options: {
         scope: { kind: 'TASK', taskId: target.task.id, iterationId: target.iteration.id, worktreeId: target.worktree.id },
         sessionId,
         sessionAccessEpoch: 1,
-        purpose: 'TASK_SIDE_QUESTION',
-        generationKey: `connections-ask:${runId}`,
-        clientOperationId: `connections-ask-run:${runId}`,
+        purpose: 'TASK_REVIEW',
+        taskReviewTarget: { type: 'UNCOMMITTED_CHANGES' },
+        generationKey: `connections-review:${runId}`,
+        clientOperationId: `connections-review-run:${runId}`,
         requestedSettings: executionContext.modelSettings,
         promptArtifactId: `prompt-${runId}`,
         outputArtifactId: `output-${runId}`,
@@ -335,11 +336,11 @@ async function connectionsFixture(options: {
       },
       prompt,
       priority: 'TASK_FOREGROUND',
-      queueOperationId: `connections-ask-queue:${runId}`
+      queueOperationId: `connections-review-queue:${runId}`
     });
     const starting = await persistence.agentRuntime.updateRun(runId, prepared.run.recordRevision, {
       status: 'STARTING', delivery: 'SENDING', startedAt: new Date().toISOString()
-    }, `connections-ask-starting:${runId}`);
+    }, `connections-review-starting:${runId}`);
     const session = (await providerRuntime.getSession(sessionId))!;
     await adapter.startRuntimeTurn({ session, run: starting, executionContext, prompt, attachments: [] });
     return runId;
@@ -355,7 +356,7 @@ async function connectionsFixture(options: {
   };
   return {
     adapter, launches: spawned, homes, home, launchesByConnection, createTask, startTurn, runStatus, log, storedText, script, personalRan, installPersonal, downloaded,
-    failure, startAsk, runtimeTerminals, keys, interrupt
+    failure, startReview, runtimeTerminals, keys, interrupt
   };
 }
 
@@ -503,9 +504,9 @@ describe("Claude connections' processes on This computer", () => {
     const fixture = await connectionsFixture();
     const plan = await fixture.createTask('plan', 'conn-plan');
     const key = await fixture.createTask('key', 'conn-key');
-    const refused = await fixture.startAsk(plan, '[agent-test:auth-refused] Why?');
-    const keyRefused = await fixture.startAsk(key, '[agent-test:auth-refused] Why?');
-    const limited = await fixture.startAsk(plan, '[agent-test:usage-limit] Why?');
+    const refused = await fixture.startReview(plan, '[agent-test:auth-refused] Why?');
+    const keyRefused = await fixture.startReview(key, '[agent-test:auth-refused] Why?');
+    const limited = await fixture.startReview(plan, '[agent-test:usage-limit] Why?');
     const terminal = (runId: string) => waitFor(() => fixture.runtimeTerminals.find((event) => event.runId === runId));
     expect(await terminal(refused)).toMatchObject({ status: 'failed', connectionRefusal: 'SIGN_IN' });
     expect(await terminal(keyRefused)).toMatchObject({ status: 'failed', connectionRefusal: 'KEY' });
@@ -580,8 +581,8 @@ describe("Claude connections' processes on This computer", () => {
   }, 40_000);
 
   // A lane is gone when its launch failed or its idle process stopped. The runtime's own process
-  // never held that session. Stopping it would drop the models it read, and a Discourse wave on the
-  // system connection would be refused for a reasoning level its model offers.
+  // never held that session. Stopping it would drop the models it read, and a turn on the system
+  // connection would be refused for a reasoning level its model offers.
   it('keeps the runtime\'s own process and its models when a session of a lane that is gone is released', async () => {
     const fixture = await connectionsFixture();
     await fixture.adapter.discoverModels();

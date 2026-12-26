@@ -15,7 +15,8 @@ import {
   type TaskTransitionPhase
 } from '../../collab/domain';
 import type { PreviewConfigurationFile } from '../../applicationPreview';
-import { type AskSubject, type DesignDetailSnapshot, type RefinePromptResponse, type ReviewRequestRecord } from '../../contracts';
+import type { AskSubject, ChatDelivery } from '../../chat';
+import { type DesignDetailSnapshot, type RefinePromptResponse, type ReviewRequestRecord } from '../../contracts';
 import { HostError } from '../errors';
 import { type DesignDraftSaved } from '../../design';
 import {
@@ -56,30 +57,43 @@ export interface TaskDetailInput { taskId: string; beforeRunId?: string }
 export interface RemoteCreateTaskInput { taskId: string; title: string; prompt: string; repositoryId: string; repositoryName: string; issue?: number; choice?: TaskModelChoice }
 /** A pull request of the repository's GitHub repository, opened as a task under the id the hub reserved. */
 export interface RemoteOpenPullRequestInput { taskId: string; repositoryId: string; repositoryName: string; number: number; title?: string; choice?: TaskModelChoice }
-/**
- * The task's turn on its prepared worktree: on `choice`, which the operator must allow, with the
- * words that start it, and the review request they answer, sent from Review before the first turn.
- */
-export interface RemoteStartRunInput { taskId: string; instruction?: string; choice?: TaskModelChoice; reviewRequest?: ReviewRequestRecord }
 /** Open issues or pull requests of the repository's GitHub repository, or the one a query names. */
 export interface RemoteListWorkInput { repositoryId: string; repositoryName: string; kind: RemoteWorkKind; query?: string }
 /** A description refined on the runner, for a task in one of its repositories; the operator chose the model. */
 export interface RemoteRefinePromptInput { requestId: string; repositoryId: string; repositoryName: string; input: string; title?: string }
 export interface RemoteRefinementInput { requestId: string }
 export interface RemoteRunInput { taskId: string; runId: string }
-export interface RemoteInstructionInput { taskId: string; runId: string; instruction: string }
-/** A message that may carry the sender's own staged files (`attachmentDraftId`). */
-export interface RemoteQueueInput extends RemoteInstructionInput { attachmentDraftId?: string }
-export interface RemoteContinueInput { taskId: string; runId: string; instruction?: string; reviewRequest?: ReviewRequestRecord; attachmentDraftId?: string }
-/** `FORK`: an alternative task on the same runner, which its sender drives. */
-export interface RemoteRetryInput { taskId: string; runId: string; instruction?: string; strategy?: 'SAME_SESSION' | 'FORK'; attachmentDraftId?: string }
+/** The chat a call is about; absent, the task's main chat. */
+export interface RemoteChatInput { taskId: string; chatId?: string }
+/**
+ * The driver's message under an id of their own. `choice`: the agent and model it goes to, which
+ * the operator must allow. `attachmentDraftId`: the sender's own staged files.
+ */
+export interface RemoteChatMessageInput extends RemoteChatInput {
+  id: string; text: string; side?: 'PREVIEW'; delivery?: ChatDelivery; stopFirst?: boolean; choice?: TaskModelChoice;
+  reviewRequest?: ReviewRequestRecord; attachmentDraftId?: string;
+}
+/** A question in the sender's own side chat, on the task's agent and the operator's default model. */
+export interface RemoteSideMessageInput { taskId: string; chatId: string; side: 'SIDE'; id: string; text: string; subject?: AskSubject }
+export interface RemoteChatMessageRefInput { taskId: string; id: string; editing?: boolean }
 /**
  * `attachmentIds`: which of the message's own files stay with its new words. `expected`: its words
  * as the sender read them; absent only to withdraw another person's message, whose words the
  * sender does not read.
  */
-export interface RemoteEditInstructionInput { taskId: string; id: string; expected?: string; instruction?: string; attachmentDraftId?: string; attachmentIds?: string[] }
-export interface RemoteSendInstructionInput { taskId: string; id: string; runId: string }
+export interface RemoteChatMessageEditInput { taskId: string; id: string; expected?: string; text?: string; delivery?: ChatDelivery; attachmentDraftId?: string; attachmentIds?: string[] }
+export interface RemoteStopChatInput extends RemoteChatInput { force?: boolean }
+/**
+ * `choice`: the agent and model that the main chat goes on with, which the operator must allow;
+ * null, the task's own. `fresh`: its next message starts without the earlier words. `side` begins a
+ * side chat of the sender's own, or the driver's Preview chat, with what it keeps.
+ */
+export interface RemoteUpdateChatInput extends RemoteChatInput { side?: 'SIDE' | 'PREVIEW'; draft?: string; draftAttachmentId?: string | null; read?: boolean; title?: string; choice?: TaskModelChoice | null; fresh?: boolean }
+export interface RemoteSideChatInput { taskId: string; chatId: string }
+export interface RemoteChatPlaceInput { taskId: string; messageId: string }
+export interface RemoteGoBackInput extends RemoteChatPlaceInput { id: string; text: string; restoreFiles?: boolean }
+export interface RemoteChatVersionInput { taskId: string; version: string }
+export interface RemoteFileSearchInput { taskId: string; query: string }
 export interface RemoteFindingInput {
   taskId: string; reviewRunId: string; findingId: string; kind: 'DISMISS' | 'RESTORE'; dismissReason?: ReviewFindingDismissReason; note?: string;
 }
@@ -101,15 +115,13 @@ export interface RemotePreviewDataInput {
   taskId: string;
   expected: { attemptId: string | null; resources: Array<{ name: string; type: PreviewDataResourceType }> };
 }
-/** `id`: an earlier message of the conversation, sent again; a new message takes the command id. */
-export interface RemotePreviewMessageInput { taskId: string; text: string; id?: string }
 export interface RemotePreviewDraftInput { taskId: string; draftId: string; yaml: string }
 /** A capture of the task, by its id, whose commits are read; and one of them. */
 export interface RemoteCommitsInput { taskId: string; gitSnapshotId: string }
 export interface RemoteCommitDiffInput { taskId: string; gitSnapshotId: string; sha: string }
 /** A file of the task's worktree, by a path inside it. */
 export interface RemoteWorktreeFileInput { taskId: string; worktreeId: string; relativePath: string }
-export interface RemoteRequestItemInput { taskId: string; reviewRunId: string; instructionId: string; item: number; kind: 'ACCEPT' | 'REOPEN' }
+export interface RemoteRequestItemInput { taskId: string; reviewRunId: string; messageId: string; item: number; kind: 'ACCEPT' | 'REOPEN' }
 /** Opens the draft pull request under `title`, or, without one, pushes the update to the open one. */
 export interface RemoteCreatePullRequestInput { taskId: string; title?: string }
 export interface RemoteMergeInput { taskId: string; method: PullRequestMergeMethod; expectedHeadSha: string; deleteBranch: boolean }
@@ -260,13 +272,9 @@ export interface AttachmentPage {
   offset: number;
   data: string;
 }
-/** The sender's own message draft on the task: its words, its staged files, or both. `null` lets the files go. */
-export interface RemoteAgentDraftInput { taskId: string; text?: string; attachmentDraftId?: string | null }
 export interface RemoteReviewDraftInput { taskId: string; draft: TaskReviewDraft }
 /** A provider session's control as the driver sets it; the runner takes only the model, within its operator's policy. */
 export interface RemoteNativeSessionInput { taskId: string; sessionId: string; controlId: string; value: string | boolean; revision: string }
-/** The task's prompt before its first turn: its words, and the sender's own staged files. */
-export interface RemotePromptInput { taskId: string; prompt: string; draftOnly?: boolean; attachmentDraftId?: string }
 /** On a runner a worktree starts from a branch of the remote, by its name and the commit the driver read. */
 export type RemotePrepareWorktreeInput =
   | { taskId: string; intent: 'CREATE'; baseRef: string; expectedBaseSha: string }
@@ -276,11 +284,6 @@ export interface RemoteWorktreeSetupInput { taskId: string; intent: 'RUN' | 'SKI
 /** Which journal message a record names, as a reader's view carries it: never where it lies or what it hashes to. */
 export type ProtocolMessageLocator = Pick<AgentProtocolMessageReference, 'serverInstanceId' | 'segment' | 'sequence' | 'direction' | 'recordedAt'>;
 export interface RemoteProtocolMessageInput { taskId: string; reference: ProtocolMessageLocator }
-/** A question in the sender's own thread, on the task's runtime and the operator's default model. */
-export interface RemoteAskInput { taskId: string; threadId: string; messageId: string; text: string; subject?: AskSubject }
-export interface RemoteThreadInput { taskId: string; threadId: string }
-/** What a retry answers through a hub: the task its turn runs in, the alternative's for a fork. */
-export interface RetryResult { taskId: string }
 /** What preparing a worktree answers through a hub: how it went; a client reads the bases again when they moved. */
 export interface PrepareWorktreeOutcome { outcome: 'PREPARED' | 'BASE_CHANGED' | 'BASE_ALREADY_BOUND' }
 
@@ -311,7 +314,7 @@ export function attachmentDraftResult(value: unknown): AttachmentDraftSnapshot {
     if (file.draftId !== draft.id) fail('a staged file belongs to its draft');
     counter(file, 'ordinal', 0);
     attachmentName(file.displayName, 'displayName');
-    oneOf(file.kind, ['image', 'text'] as const, 'kind');
+    oneOf(file.kind, ['image', 'text', 'file'] as const, 'kind');
     if (typeof file.mediaType !== 'string' || !MEDIA_TYPE.test(file.mediaType)) fail('mediaType must be a media type');
     counter(file, 'byteCount', 0);
     digest(file.sha256, 'sha256');
@@ -332,7 +335,7 @@ export function attachmentPage(value: unknown): AttachmentPage {
   uuid(page, 'attachmentId');
   digest(page.sha256, 'sha256');
   attachmentName(page.displayName, 'displayName');
-  oneOf(page.kind, ['image', 'text'] as const, 'kind');
+  oneOf(page.kind, ['image', 'text', 'file'] as const, 'kind');
   if (typeof page.mediaType !== 'string' || !MEDIA_TYPE.test(page.mediaType)) fail('mediaType must be a media type');
   counter(page, 'byteCount', 0);
   counter(page, 'offset', 0);
@@ -340,14 +343,6 @@ export function attachmentPage(value: unknown): AttachmentPage {
     fail('data must be a page in base64');
   }
   return page as unknown as AttachmentPage;
-}
-
-/** What `retryRun` answers through the hub: the task its turn runs in. */
-export function retryResult(value: unknown): RetryResult {
-  const result = record(value, 'the retry');
-  exactKeys(result, ['taskId'], [], 'the retry');
-  uuid(result, 'taskId');
-  return { taskId: result.taskId as string };
 }
 
 /** What `prepareWorktree` answers through the hub: its outcome alone. */

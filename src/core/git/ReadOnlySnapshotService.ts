@@ -70,7 +70,8 @@ const DIFF_ARGS = [
  * Disposable read-only copies of task worktrees for side questions asked while the
  * implementation agent changes the live checkout. Each is a detached Git worktree at the
  * live HEAD with the live staged, unstaged and untracked changes copied in, and every file
- * and directory except its `.git` link made read-only. A task holds at most one snapshot.
+ * and directory except its `.git` link made read-only. Each thread of a task has its own; the
+ * next one that is prepared takes those away that nobody reads any more.
  * Snapshots are process-owned: none survives a restart.
  */
 export class ReadOnlySnapshotService {
@@ -78,7 +79,8 @@ export class ReadOnlySnapshotService {
   private readonly maxFileBytes: number;
   private readonly maxTotalBytes: number;
   private readonly now: () => Date;
-  private readonly entries = new Map<string, SnapshotEntry>();
+  /** By task, then by thread. */
+  private readonly entries = new Map<string, Map<string, SnapshotEntry>>();
   private readonly taskWork = new Map<string, Promise<unknown>>();
   /** Repositories that registered a snapshot of this process. */
   private readonly repositories = new Set<string>();
@@ -92,13 +94,14 @@ export class ReadOnlySnapshotService {
 
   /**
    * Returns the thread's snapshot of the live worktree. The existing snapshot is reused
-   * while the live HEAD and dirty fingerprint are unchanged; otherwise the task's snapshot
-   * is replaced.
+   * while the live HEAD and dirty fingerprint are unchanged; otherwise it is replaced. The
+   * task's other snapshots go, but those of `reading`, the threads whose agents work in theirs.
    */
   prepare(
     taskId: string,
     threadId: string,
-    worktree: { worktreePath: string }
+    worktree: { worktreePath: string },
+    reading: ReadonlySet<string> = new Set()
   ): Promise<ReadOnlySnapshot> {
     requireSegment(taskId, 'task');
     requireSegment(threadId, 'thread');
@@ -112,10 +115,16 @@ export class ReadOnlySnapshotService {
       } catch (error) {
         throw new UserFacingError(`The task’s files could not be read: ${errorMessage(error)}`, { cause: error });
       }
-      const existing = this.entries.get(taskId);
+      const threads = this.entries.get(taskId) ?? new Map<string, SnapshotEntry>();
+      this.entries.set(taskId, threads);
+      for (const other of [...threads.values()]) {
+        if (other.threadId === threadId || reading.has(other.threadId)) continue;
+        await this.removeDirectory(other.path, other.liveWorktreePath);
+        threads.delete(other.threadId);
+      }
+      const existing = threads.get(threadId);
       if (
         existing &&
-        existing.threadId === threadId &&
         existing.liveWorktreePath === live &&
         existing.headSha === headSha &&
         existing.fingerprint === fingerprint &&
@@ -127,12 +136,11 @@ export class ReadOnlySnapshotService {
       // what changed; a fresh checkout replaces it if that fails.
       const refreshable = Boolean(
         existing &&
-        existing.threadId === threadId &&
         existing.liveWorktreePath === live &&
         (await isDirectory(existing.path))
       );
       if (existing && !refreshable) await this.removeDirectory(existing.path, existing.liveWorktreePath);
-      this.entries.delete(taskId);
+      threads.delete(threadId);
       let created: SnapshotEntry;
       try {
         created = await this.create(taskId, threadId, live, headSha, fingerprint, refreshable);
@@ -140,24 +148,26 @@ export class ReadOnlySnapshotService {
         if (!refreshable) throw error;
         created = await this.create(taskId, threadId, live, headSha, fingerprint, false);
       }
-      this.entries.set(taskId, created);
+      threads.set(threadId, created);
       return snapshotFromEntry(created);
     });
   }
 
   /**
-   * Removes the task's snapshot, or only the thread's when `threadId` is given. Succeeds
+   * Removes the task's snapshots, or only the thread's when `threadId` is given. Succeeds
    * when there is none.
    */
   remove(taskId: string, threadId?: string): Promise<void> {
     requireSegment(taskId, 'task');
     if (threadId !== undefined) requireSegment(threadId, 'thread');
     return this.serialize(taskId, async () => {
-      const entry = this.entries.get(taskId);
-      if (entry && (threadId === undefined || entry.threadId === threadId)) {
+      const threads = this.entries.get(taskId);
+      for (const entry of [...threads?.values() ?? []]) {
+        if (threadId !== undefined && entry.threadId !== threadId) continue;
         await this.removeDirectory(entry.path, entry.liveWorktreePath);
-        this.entries.delete(taskId);
+        threads!.delete(entry.threadId);
       }
+      if (!threads?.size) this.entries.delete(taskId);
       // A snapshot left by an earlier process or a failed removal has no entry.
       const leftovers = threadId === undefined
         ? await listDirectories(path.join(this.root, taskId))
@@ -669,7 +679,7 @@ function requireSegment(value: string, label: string): void {
   }
 }
 
-async function mapConcurrent<T, R>(
+export async function mapConcurrent<T, R>(
   items: readonly T[],
   map: (item: T) => Promise<R>
 ): Promise<R[]> {

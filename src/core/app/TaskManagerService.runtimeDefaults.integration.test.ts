@@ -11,12 +11,8 @@ import {
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { createRuntimeReadiness } from '../agent/AgentRuntimeReadiness';
 import { projectAgentExecutionSupport } from '../../shared/agentExecutionSupport';
-import { acpCapabilities } from '../agent/acp/AcpRuntimeProfiles';
+import { OPENCODE_ACP_PROFILE, acpCapabilities } from '../agent/acp/AcpRuntimeProfiles';
 import { TEST_ACP_PROFILE } from '../../testSupport/acpRuntimeProfile';
-import {
-  OPENCODE_RUNTIME_DESCRIPTOR,
-  opencodeCapabilities
-} from '../agent/opencode/opencodeCapabilities';
 import { MemoryAppSettingsStore } from '../settings/AppSettingsStore';
 import { TaskManagerService } from './TaskManagerService';
 
@@ -24,8 +20,8 @@ describe('TaskManagerService runtime execution defaults', () => {
   it.each([
     {
       runtimeId: 'opencode',
-      descriptor: OPENCODE_RUNTIME_DESCRIPTOR,
-      capabilities: opencodeCapabilities(),
+      descriptor: OPENCODE_ACP_PROFILE.descriptor,
+      capabilities: acpCapabilities(OPENCODE_ACP_PROFILE),
       expected: {
         sandbox: 'DANGER_FULL_ACCESS',
         approvalPolicy: 'on-request',
@@ -110,13 +106,13 @@ describe('TaskManagerService runtime execution defaults', () => {
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const adapter = scriptedRuntime.adapter;
     Object.defineProperty(adapter, 'descriptor', {
-      value: OPENCODE_RUNTIME_DESCRIPTOR
+      value: OPENCODE_ACP_PROFILE.descriptor
     });
-    vi.spyOn(adapter, 'capabilities').mockResolvedValue(opencodeCapabilities());
+    vi.spyOn(adapter, 'capabilities').mockResolvedValue(acpCapabilities(OPENCODE_ACP_PROFILE));
     vi.spyOn(adapter, 'preflight').mockResolvedValue({
-      runtime: OPENCODE_RUNTIME_DESCRIPTOR,
+      runtime: OPENCODE_ACP_PROFILE.descriptor,
       readiness: createRuntimeReadiness('READY', 'OpenCode is ready.'),
-      capabilities: opencodeCapabilities(),
+      capabilities: acpCapabilities(OPENCODE_ACP_PROFILE),
     });
     vi.spyOn(adapter, 'listModels').mockResolvedValue([
       model('opencode', 'openai')
@@ -179,15 +175,15 @@ describe('TaskManagerService runtime execution defaults', () => {
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const adapter = scriptedRuntime.adapter;
     Object.defineProperty(adapter, 'descriptor', {
-      value: OPENCODE_RUNTIME_DESCRIPTOR
+      value: OPENCODE_ACP_PROFILE.descriptor
     });
-    vi.spyOn(adapter, 'capabilities').mockResolvedValue(opencodeCapabilities());
+    vi.spyOn(adapter, 'capabilities').mockResolvedValue(acpCapabilities(OPENCODE_ACP_PROFILE));
     const configureRuntime = vi.fn(async () => undefined);
     Object.defineProperty(adapter, 'configureRuntime', { value: configureRuntime });
     const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       agentRuntimeAdapters: [adapter],
-      openCodePath: '/debug/overrides/opencode',
+      acpExecutablePaths: { opencode: '/debug/overrides/opencode' },
       appSettingsStore: new MemoryAppSettingsStore({
         defaultRuntimeId: 'opencode',
         runtimeExecutablePaths: { opencode: '/saved/opencode' }
@@ -209,9 +205,9 @@ describe('TaskManagerService runtime execution defaults', () => {
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const adapter = scriptedRuntime.adapter;
     Object.defineProperty(adapter, 'descriptor', {
-      value: OPENCODE_RUNTIME_DESCRIPTOR
+      value: OPENCODE_ACP_PROFILE.descriptor
     });
-    vi.spyOn(adapter, 'capabilities').mockResolvedValue(opencodeCapabilities());
+    vi.spyOn(adapter, 'capabilities').mockResolvedValue(acpCapabilities(OPENCODE_ACP_PROFILE));
     const resolveExecution = vi.spyOn(adapter, 'resolveExecution');
     const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
@@ -276,9 +272,9 @@ describe('TaskManagerService runtime execution defaults', () => {
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const adapter = scriptedRuntime.adapter;
     Object.defineProperty(adapter, 'descriptor', {
-      value: OPENCODE_RUNTIME_DESCRIPTOR
+      value: OPENCODE_ACP_PROFILE.descriptor
     });
-    vi.spyOn(adapter, 'capabilities').mockResolvedValue(opencodeCapabilities());
+    vi.spyOn(adapter, 'capabilities').mockResolvedValue(acpCapabilities(OPENCODE_ACP_PROFILE));
     const configureRuntime = vi.fn(async () => undefined);
     Object.defineProperty(adapter, 'configureRuntime', { value: configureRuntime });
     const settingsStore = new MemoryAppSettingsStore({

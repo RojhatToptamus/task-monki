@@ -1,18 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type Board, type CreateBoardRequest } from '../../shared/contracts';
-import { serves } from '../api/hostClient';
 import { unanswered } from '../api/hubHost';
 import { hubStores } from '../api/hubPreferences';
 import type { AppPlace, Appearance, Platform, Preferences, SavedViews } from '../api/platform/platform';
-import { discourseRunners } from '../model/discourseHosts';
 import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
 import { AppFrame } from './AppFrame';
-import { BoardIcon, DesignIcon, DiscourseIcon, InboxIcon, PlusIcon, RailItem, SettingsIcon } from './AppNavigation';
+import { RailItem } from './AppNavigation';
+import { Icon } from './Icon';
 import { DesignsPage } from './DesignsPage';
-import { DiscoursePage } from './DiscoursePage';
 import { BoardEditorModal } from './AppOverlays';
 import { LocalWorkspaceLoader } from './local/LocalWorkspaceLoader';
 import { LocalRailItems } from './local/LocalRail';
@@ -36,6 +34,7 @@ import { useInputModality } from './useInputModality';
 import { AgentsDialog } from './AgentsDialog';
 import { thisComputerAgents } from './SettingsView';
 import { OpenConnectionsContext, type OpenConnections } from './useConnections';
+import { WritingDesk, WritingDeskProvider } from './chat/writing';
 import type { TaskPageEffect, TaskRef } from './useTaskActions';
 import { Presence } from './presence';
 import { failureNotice } from './ErrorDetail';
@@ -125,10 +124,9 @@ function useAppearance(preferences: Preferences | undefined): [Appearance | unde
  * lists, New task, Settings and the task page, over the platform `main.tsx` built. This computer's
  * workspace is mounted only where the platform has This computer; the rest never calls its host.
  */
-/** The titles of This computer's own pages, which keep their heads while its engine is not ready. */
-const LOCAL_VIEW_TITLES = { designs: 'Designs', previews: 'Previews', discourse: 'Discourse' } as const;
-
 export function App({ platform }: { platform: Platform }) {
+  // What a person writes stays, whichever page shows.
+  const [desk] = useState(() => new WritingDesk());
   const { hub } = platform;
   const localHostId = platform.local?.host.facts.hostId;
   // A page loaded for a runner's Design opens on it.
@@ -263,11 +261,11 @@ export function App({ platform }: { platform: Platform }) {
       showTask: (taskId, options) => {
         if (localHostId) showTask({ hostId: localHostId, taskId, ...(options?.tab ? { tab: options.tab } : {}) }, options?.trigger);
       },
-      showCreated: (taskId, { clearDraft }) => {
+      showCreated: (taskId, { clearDraft, tab }) => {
         if (!localHostId) return;
         taskNavigationReturnFocusRef.current = newTaskButtonRef.current;
         if (clearDraft) setNewTaskTextDraft(NO_DRAFT);
-        showTask({ hostId: localHostId, taskId });
+        showTask({ hostId: localHostId, taskId, ...(tab ? { tab } : {}) });
       },
       forgetTask: (taskId) => {
         const gone = <T extends { hostId?: string; taskId: string }>(task: T | undefined) =>
@@ -294,14 +292,14 @@ export function App({ platform }: { platform: Platform }) {
   };
   const frame = (local?: LocalParts) => <AppView shared={shared} local={local} />;
   return (
-    <HubSessionContext.Provider value={teamScope}>
+    <WritingDeskProvider value={desk}><HubSessionContext.Provider value={teamScope}>
       {platform.local ? (
         <LocalWorkspaceLoader local={platform.local} {...(shell ? { shell } : {})} {...(platform.designCanvas ? { canvas: platform.designCanvas } : {})}
           native={platform.native} navigation={navigation}>
           {frame}
         </LocalWorkspaceLoader>
       ) : frame()}
-    </HubSessionContext.Provider>
+    </HubSessionContext.Provider></WritingDeskProvider>
   );
 }
 
@@ -360,8 +358,10 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const notify = useNotify();
   const inputModality = useInputModality();
   const [taskTitlebarSlot, setTaskTitlebarSlot] = useState<HTMLDivElement | null>(null);
+  const [titlebarLead, setTitlebarLead] = useState<HTMLDivElement | null>(null);
   const taskDetailHeadingRef = useRef<HTMLHeadingElement>(null);
   const newTaskReturnFocusRef = useRef<HTMLElement | null>(null);
+  const appModalOpenRef = useRef(false);
   const localHostId = platform.local?.host.facts.hostId;
 
   // One list: This computer's tasks and, while the team is signed in, its runners'.
@@ -458,6 +458,22 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     shared.setNewTaskOpen(true);
   };
 
+  // Cmd+K finds a chat and Cmd+N begins one, from everywhere but a dialog and a page whose own list does it.
+  const chats = appModalOpenRef.current || !local || (!shown && (view === 'chats' || view === 'designs')) ? undefined : local.chats;
+  useEffect(() => {
+    if (!chats) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== 'k' && key !== 'n') return;
+      event.preventDefault();
+      if (key === 'k') chats.find();
+      else chats.begin();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+
   const saveView = async (input: CreateBoardRequest) => {
     const editing = shared.boardEditor;
     const views = shared.views;
@@ -498,9 +514,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
         return;
       case 'open':
         // Another task in its place, such as an alternative a fork started.
-        if (!shows(effect.from)) return;
+        if (!shows(effect.from) && (openTask || view !== 'chats')) return;
         if (effect.hostId === localHostId) await local?.refresh();
-        shared.showTask({ hostId: effect.hostId, taskId: effect.taskId });
+        shared.showTask({ hostId: effect.hostId, taskId: effect.taskId, ...(effect.tab ? { tab: effect.tab } : {}) });
         return;
       case 'closed':
         if (!shows(effect)) return;
@@ -522,6 +538,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   };
 
   const appModalOpen = Boolean(local?.modalOpen || shared.boardEditor || agentsShown);
+  appModalOpenRef.current = appModalOpen || shared.newTaskOpen;
   const backgroundModalOpen = appModalOpen || shared.taskModalOpen;
   // While This computer's engine is not ready only its parts say so, under their own heads: its
   // tasks' pages, its own pages and settings, and the lists, where the team's tasks stay usable.
@@ -532,15 +549,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const ownPage = (title: string | undefined, content: ReactNode) => (
     <main className="tm-main">{title ? <PageHead title={title} /> : null}<div className="tm-engine-page">{content}</div></main>
   );
-  // Designs and Discourse keep their list rail's head, where their title always stands.
-  const ownWorkspace = (title: string, content: ReactNode) => (
-    <main className="tm-main">
-      <div className="tm-engine-workspace">
-        <aside className="tm-engine-workspace__rail" aria-label={title}><div className="tm-listrail__head"><h2>{title}</h2></div></aside>
-        <div className="tm-engine-page">{content}</div>
-      </div>
-    </main>
-  );
   // The lists hold only This computer's tasks while no hub session lists the team's. With no engine
   // to wait for, they stand as their skeleton until their first read answers: This computer's, or
   // where it is not on the page, the team's.
@@ -550,30 +558,24 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   // Designs where a host offers them: This computer, or a runner of the person's team.
   const runnersOfferDesigns = Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
   const offersDesigns = Boolean(local) || runnersOfferDesigns;
-  // Discourse where a host offers it: This computer, or a runner of the person's team that serves it
-  // to a member who reads there.
-  const discourseRunnerPlaces = useMemo(() => (session && serves({ kind: 'runner' }, 'listDiscourseConversations')
-    ? discourseRunners({ runners: session.runners, tasks: session.tasks, memberships: session.member?.memberships ?? [] }) : []), [session]);
-  const runnersOfferDiscourse = discourseRunnerPlaces.length > 0;
-  const offersDiscourse = Boolean(local) || runnersOfferDiscourse;
+  const designsShow = view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns);
+  // A page with a list has its own bar and its own New.
+  const listPage = !shown && (designsShow || (view === 'chats' && Boolean(local) && !engine));
   const rail = (
     <>
-      <RailItem label="Inbox" icon={<InboxIcon />} count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
-      <RailItem label="Tasks" icon={<BoardIcon />} active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
+      <RailItem label="Inbox" icon="inbox" waiting="inbox-waiting" count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
+      <RailItem label="Tasks" icon="tasks" active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
+      {local ? <RailItem label="Chats" icon="chats" active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
       {offersDesigns ? (
-        <RailItem label="Designs" icon={<DesignIcon />} active={showsView && view === 'designs'}
+        <RailItem label="Designs" icon="designs" active={showsView && view === 'designs'}
           onClick={local ? local.rail.showDesigns : () => shared.showView('designs')} />
       ) : null}
       {local ? <LocalRailItems navigation={{ view, openTask, showView: shared.showView }} /> : null}
-      {offersDiscourse ? (
-        <RailItem label="Discourse" icon={<DiscourseIcon />} count={local?.rail.discourseCount ?? 0} countNoun="conversation"
-          active={showsView && view === 'discourse'} onClick={() => shared.showView('discourse')} />
-      ) : null}
       <div className="tm-rail__spacer" />
       {local?.railNotice}
       <RailItem
         label="Settings"
-        icon={<SettingsIcon />}
+        icon="settings"
         count={invitations}
         countNoun="invitation"
         active={showsView && view === 'settings'}
@@ -635,26 +637,21 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     )
   ) : shown ? (
     <TaskPageSkeleton tab={shown.tab} />
-  ) : view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns) ? (
+  ) : designsShow ? (
     <DesignsPage
       thisComputer={Boolean(platform.local)}
       {...(local?.designs && !engine ? { local: local.designs } : {})}
       {...(session ? { session } : {})}
       {...(platform.designFrames ? { frames: platform.designFrames } : {})}
       openLink={(url) => platform.native.openExternal?.(url)}
+      slots={{ lead: titlebarLead, bar: taskTitlebarSlot }}
       covered={Boolean(shared.boardEditor) || shared.taskModalOpen || shared.newTaskOpen || Boolean(local?.modalOpen)}
       fallbackFocusRef={refs.appRootRef}
     />
-  ) : view === 'discourse' && offersDiscourse && (!engine || runnersOfferDiscourse) ? (
-    <DiscoursePage
-      {...(local?.discourse && !engine ? { local: local.discourse } : {})}
-      {...(session ? { session } : {})}
-      runners={discourseRunnerPlaces}
-    />
   ) : isLocalView(view) && local && engine ? (
-    view === 'previews' ? ownPage('Previews', engine.content) : ownWorkspace(LOCAL_VIEW_TITLES[view], engine.content)
-  ) : view === 'previews' && local ? (
-    local.page(view)
+    ownPage(view === 'chats' ? 'Chats' : view === 'designs' ? 'Designs' : 'Previews', engine.content)
+  ) : (view === 'previews' || view === 'chats') && local ? (
+    local.page(view, { lead: titlebarLead, bar: taskTitlebarSlot })
   ) : (
     <MainColumn
       view={isLocalView(view) ? 'board' : view}
@@ -701,8 +698,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       railInert={shared.taskModalOpen}
       back={{ disabled: !shown, onClick: goBack }}
       forward={{ disabled: Boolean(shown) || !shared.lastTask, onClick: goForward }}
-      {...(openTask ? { titlebarSlot: setTaskTitlebarSlot } : {})}
-      newTask={(
+      {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}
+      {...(listPage ? { titlebarLead: setTitlebarLead } : {})}
+      newTask={listPage ? undefined : (
         <Tooltip label={newTaskWait ?? 'New task'} quiet={!newTaskWait}>
           <button
             ref={refs.newTaskButtonRef}
@@ -712,7 +710,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
             disabled={newTaskClosed && !newTaskWait}
             onClick={newTaskWait ? undefined : openNewTask}
           >
-            <PlusIcon />
+            <Icon name="plus" size={13} />
             <span>New task</span>
           </button>
         </Tooltip>

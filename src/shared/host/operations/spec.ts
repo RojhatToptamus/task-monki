@@ -15,12 +15,12 @@ export type Access = 'owner' | 'shell' | 'read' | 'readCode' | 'drive' | 'create
 export type RemoteAccess = Exclude<Access, 'owner' | 'shell'>;
 
 /**
- * The classes a call on the host is for: before any task (`create`), a
- * person's own Discourse (`readCode`), a person's own connections on a runner (`read`: any member of
- * the runner's team, whatever they read or drive; the runner checks the connection's owner), or the
- * team's connections on a runner (`admin`: an owner or admin of the runner's team).
+ * The classes a call on the host is for: before any task (`create`), a person's own connections on a
+ * runner (`read`: any member of the runner's team, whatever they read or drive; the runner checks the
+ * connection's owner), or the team's connections on a runner (`admin`: an owner or admin of the
+ * runner's team).
  */
-export type HostCallAccess = Extract<RemoteAccess, 'create' | 'readCode' | 'read' | 'admin'>;
+export type HostCallAccess = Extract<RemoteAccess, 'create' | 'read' | 'admin'>;
 
 /** A call on the host (`RemoteSpec.onHost`): the class it is for. */
 export interface HostCall {
@@ -43,8 +43,8 @@ export interface RemoteSpec<R, A = void> {
   /**
    * A call on the host, not on a task: it names no task, lease or command id, and is
    * answered by its call, as a read is, never kept or sent again. `access`: the class it is for,
-   * which is the operation's own: `create`, before any task, about one of the host's repositories;
-   * or `readCode`, a person's own Discourse.
+   * which is the operation's own, such as `create`, before any task, about one of the host's
+   * repositories.
    */
   readonly onHost?: HostCall;
   /**
@@ -55,11 +55,10 @@ export interface RemoteSpec<R, A = void> {
   readonly result?: (value: unknown) => A;
 }
 
-/** The task, Design or conversation an operation acts on, for policies that check rights by it. */
+/** The task or Design an operation acts on, for policies that check rights by it. */
 export interface OperationScope {
   taskId?: string;
   designId?: string;
-  conversationId?: string;
 }
 
 declare const OUTPUT: unique symbol;
@@ -161,7 +160,6 @@ export function scopeOfInput(input: unknown): OperationScope {
   const scope: OperationScope = {};
   if (typeof value.taskId === 'string') scope.taskId = value.taskId;
   if (typeof value.designId === 'string') scope.designId = value.designId;
-  if (typeof value.conversationId === 'string') scope.conversationId = value.conversationId;
   return scope;
 }
 

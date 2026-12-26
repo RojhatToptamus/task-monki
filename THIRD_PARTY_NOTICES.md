@@ -70,7 +70,7 @@ address. The publisher's terms apply.
 
 Task Monki's direct open-source runtime dependencies are React and React DOM,
 Radix UI, Lucide React, CodeMirror stream modes, the Lezer parsers,
-`use-stick-to-bottom`, `electron-updater`, Previewhost, and `yaml`. Previewhost
+`electron-updater`, Previewhost, and `yaml`. Previewhost
 uses node-postgres (`pg`), node-redis (`redis`), Koffi, and the Model Context
 Protocol SDK. These packages, and their transitive dependencies, remain
 licensed by their respective authors under the terms shipped with each package

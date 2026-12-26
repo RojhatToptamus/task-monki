@@ -29,7 +29,8 @@ export interface TaskMonkiDesktopBridge {
   connectHost(request: number): Promise<HostStatus>;
   onHostStatus(listener: (status: HostStatus) => void): () => void;
   /** The stopped state's steps: Restart, and Show data folder for data it could not read. */
-  restartHost(): Promise<void>;
+  /** `setAsideOlderData`: Start fresh, where an older version saved this computer's data. */
+  restartHost(options?: { setAsideOlderData?: boolean }): Promise<void>;
   revealData(): Promise<void>;
   native: {
     chooseRepositoryFolder(): Promise<string | undefined>;

@@ -48,7 +48,7 @@ export interface DiscussionView extends PullRequestDiscussion {
 /** A request the person sent and the agent's answers to it. */
 export interface ReviewRequestRound {
   /** The message that carried it. */
-  instructionId: string;
+  messageId: string;
   at: string;
   request: ReviewRequestRecord;
   answers: readonly ReviewResponseAnswer[];
@@ -57,7 +57,7 @@ export interface ReviewRequestRound {
 }
 
 /** The discussions each request sent; a later request supersedes an earlier one. */
-export function sentDiscussions(rounds: readonly Omit<ReviewRequestRound, 'instructionId'>[]): Map<string, DiscussionSent> {
+export function sentDiscussions(rounds: readonly Omit<ReviewRequestRound, 'messageId'>[]): Map<string, DiscussionSent> {
   const sent = new Map<string, DiscussionSent>();
   for (const round of [...rounds].sort((left, right) => time(left.at) - time(right.at))) {
     const answers = new Map(round.answers.map((answer) => [answer.item, answer]));

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentProfilesSettings } from './AgentProfilesSettings';
+import { pick } from '../../testSupport/pick';
 
 describe('Agent profile editing and assignment', () => {
   it('keeps unsaved instructions after a failed save and submits their exact text on retry', async () => {
@@ -16,7 +17,7 @@ describe('Agent profile editing and assignment', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'New profile' }));
-    fireEvent.change(screen.getByLabelText('Start from'), { target: { value: 'Testing' } });
+    await pick(screen.getByRole('combobox', { name: 'Start from' }), 'Testing');
     expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toContain(
       'Trace the behavior'
     );

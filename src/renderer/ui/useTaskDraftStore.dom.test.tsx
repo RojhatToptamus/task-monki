@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useTaskDraftStore, type KeptDraft } from './useTaskDraftStore';
+import { useTaskDraftStore, type KeptDrafts } from './useTaskDraftStore';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -124,20 +124,20 @@ describe('a task draft written through a hub', () => {
     vi.useFakeTimers();
     const { calls, write } = answeredWrites();
     const drafts = new Map<string, string>();
-    const keptFor = (taskId: string): KeptDraft<string> => ({
-      taskId,
-      value: () => drafts.get(taskId),
-      keep: (value) => drafts.set(taskId, value),
-      written: (value) => {
-        if (drafts.get(taskId) === value) drafts.delete(taskId);
+    const keptFor = (taskId: string): KeptDrafts<string> => ({
+      all: () => [...drafts].filter(([key]) => key === taskId || key.startsWith(`${taskId}/`)),
+      keep: (key, value) => drafts.set(key, value),
+      written: (key, value) => {
+        if (drafts.get(key) === value) drafts.delete(key);
       },
-      drop: () => drafts.delete(taskId)
+      drop: (key) => drafts.delete(key)
     });
     const page = (taskId: string, held: boolean) => renderHook(() => useTaskDraftStore(write, {
       delayMs: 800, held, refused: (caught) => caught === gone, kept: keptFor(taskId)
     }));
     const away = page('t1', true);
     act(() => away.result.current.save('t1', 'Round down'));
+    act(() => away.result.current.save('t1/side-1/SIDE', 'Why cents?'));
     away.unmount();
     expect(calls).toHaveLength(0);
 
@@ -150,8 +150,9 @@ describe('a task draft written through a hub', () => {
     // Its own page shows the words as they were, and writes them once the runner is here.
     const back = page('t1', false);
     expect(back.result.current.values.t1).toBe('Round down');
-    expect(calls.map((call) => call.value)).toEqual(['Round down']);
-    await act(async () => calls[0]!.answer());
+    expect(back.result.current.values['t1/side-1/SIDE']).toBe('Why cents?');
+    expect(calls.map((call) => call.value)).toEqual(['Round down', 'Why cents?']);
+    await act(async () => { for (const call of calls) call.answer(); });
     expect(drafts.size).toBe(0);
     back.unmount();
 

@@ -29,6 +29,8 @@ import type { CancelLoginAccountResponse } from './protocol/generated/v2/CancelL
 import type { LogoutAccountResponse } from './protocol/generated/v2/LogoutAccountResponse';
 import type { ModelListParams } from './protocol/generated/v2/ModelListParams';
 import type { ModelListResponse } from './protocol/generated/v2/ModelListResponse';
+import type { SkillsListParams } from './protocol/generated/v2/SkillsListParams';
+import type { SkillsListResponse } from './protocol/generated/v2/SkillsListResponse';
 import type { ModelProviderCapabilitiesReadParams } from './protocol/generated/v2/ModelProviderCapabilitiesReadParams';
 import type { ModelProviderCapabilitiesReadResponse } from './protocol/generated/v2/ModelProviderCapabilitiesReadResponse';
 import type { ThreadReadParams } from './protocol/generated/v2/ThreadReadParams';
@@ -67,6 +69,7 @@ interface CodexMethodMap {
   'account/login/cancel': { params: CancelLoginAccountParams; result: CancelLoginAccountResponse };
   'account/logout': { params: undefined; result: LogoutAccountResponse };
   'model/list': { params: ModelListParams; result: ModelListResponse };
+  'skills/list': { params: SkillsListParams; result: SkillsListResponse };
   'modelProvider/capabilities/read': {
     params: ModelProviderCapabilitiesReadParams;
     result: ModelProviderCapabilitiesReadResponse;
@@ -91,7 +94,7 @@ interface PendingRequest {
   method: string;
   resolve(value: unknown): void;
   reject(error: Error): void;
-  timer: NodeJS.Timeout;
+  timer?: NodeJS.Timeout;
   mutation: boolean;
 }
 
@@ -199,30 +202,33 @@ export class CodexRpcClient {
 
     const id = this.nextRequestId++;
     return new Promise<CodexMethodMap[M]['result']>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        this.trackExpiredRequest(id);
-        reject(
-          mutation
-            ? new CodexAmbiguousMutationError(
-                method,
-                `Codex App Server mutation timed out after submission: ${method}`
-              )
-            : new Error(`Codex App Server request timed out: ${method}`)
-        );
-      }, timeoutMs);
-
-      this.pending.set(id, {
+      const request: PendingRequest = {
         method,
         resolve: (value) => resolve(value as CodexMethodMap[M]['result']),
         reject,
-        timer,
         mutation
-      });
+      };
+      this.pending.set(id, request);
+      // The time is the agent's: it starts when the request is journaled and goes out.
+      const startClock = async () => {
+        if (this.pending.get(id) !== request) return;
+        request.timer = setTimeout(() => {
+          this.pending.delete(id);
+          this.trackExpiredRequest(id);
+          reject(
+            mutation
+              ? new CodexAmbiguousMutationError(
+                  method,
+                  `Codex App Server mutation timed out after submission: ${method}`
+                )
+              : new Error(`Codex App Server request timed out: ${method}`)
+          );
+        }, timeoutMs);
+      };
 
       void this.write(
         { method, id, params },
-        undefined,
+        startClock,
         mutation ? method : undefined
       ).catch((error: unknown) => {
         const pending = this.pending.get(id);

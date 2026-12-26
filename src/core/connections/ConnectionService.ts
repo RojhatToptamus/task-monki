@@ -219,7 +219,7 @@ export class ConnectionService {
    * source, as a session stores it; none for the own login, or where none is chosen. One that no
    * longer exists is named as it is, and its turn is refused: nothing falls back.
    */
-  activeConnectionOf(runtimeId: string): string | undefined {
+  private activeConnectionOf(runtimeId: string): string | undefined {
     return storedConnectionId(runtimeId, this.active[runtimeId]);
   }
 
@@ -854,7 +854,7 @@ export class ConnectionService {
     });
     await this.apply(record.id, readiness.canStart ? { type: 'ACCOUNT_READ' }
       : readiness.status === 'AUTHENTICATION_REQUIRED' ? { type: 'SIGNED_OUT' }
-        : { type: 'FAILED', code: 'RUNTIME_UNAVAILABLE' });
+        : { type: 'FAILED', code: readiness.diagnostics.some((diagnostic) => diagnostic.code === 'RUNTIME_TOO_OLD') ? 'RUNTIME_TOO_OLD' : 'RUNTIME_UNAVAILABLE' });
   }
 
   private stepped(signIn: SignInInProgress, step: ConnectionSignInStep): void {

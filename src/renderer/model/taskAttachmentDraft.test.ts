@@ -12,18 +12,20 @@ describe('task attachment draft model', () => {
     vi.unstubAllGlobals();
   });
 
-  it('admits only bounded allowlisted files', () => {
+  it('takes any file up to the size of its kind, and none whose name promises secrets', () => {
     const files = [
       candidate('notes.md', 20),
-      candidate('archive.zip', 20),
-      candidate('large.txt', 3 * 1024 * 1024)
+      candidate('plan.pdf', 20),
+      // Text that is too large to send is a file like any other, which the agent reads where it lies.
+      candidate('large.log', 3 * 1024 * 1024),
+      candidate('.env.local', 20),
+      candidate('film.mov', 21 * 1024 * 1024)
     ];
     const result = admitAttachmentFiles(files, { count: 0, byteCount: 0 });
 
-    expect(result.admitted.map(({ file }) => file.name)).toEqual(['notes.md']);
-    expect(result.rejected.map(({ file }) => file.name)).toEqual([
-      'archive.zip',
-      'large.txt'
+    expect(result.admitted.map(({ file, kind }) => [file.name, kind])).toEqual([['notes.md', 'text'], ['plan.pdf', 'file'], ['large.log', 'file']]);
+    expect(result.rejected.map(({ file, reason }) => [file.name, reason])).toEqual([
+      ['.env.local', 'This file can hold secrets, so it is not attached.'], ['film.mov', 'Files must be 20 MB or smaller.']
     ]);
   });
 

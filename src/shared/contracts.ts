@@ -6,14 +6,14 @@ import type {
 import { isDetachedRunMode } from './agent';
 import type { GitHostRepositoryId } from './gitHostRepository';
 import type { TaskReviewDraft } from './reviewDraft';
-import type { ReviewRequestRecord } from './reviewRounds';
-import type { PersonActor, RecordActor } from './collab/actor';
+import type { RecordActor } from './collab/actor';
+import type { Chat, ChatMessage, MessageAttachments } from './chat';
+import type { TurnChanges, TurnHandover } from './turnFacts';
 import type {
   AgentExecutionSettings,
   AgentItemRecord,
   AgentPlanRevisionRecord,
   AgentReviewTarget,
-  AgentRetryStrategy,
   AgentRecoveryState,
   AgentRuntimeId,
   AgentRunMode,
@@ -53,7 +53,6 @@ export * from './reviewWalkthrough';
 export * from './taskCommits';
 export * from './agentRuntime';
 export * from './attachments';
-export * from './discourse';
 export * from './design';
 export * from './preview';
 export * from './remoteWork';
@@ -380,7 +379,8 @@ export const DOMAIN_EVENT_TYPES = [
   'AGENT_RUN_INTERRUPTED',
   /** Task Monki's Git outcome of a completed implementation turn: it enters Review, or it is blocked. */
   'IMPLEMENTATION_OUTCOME_READY',
-  'IMPLEMENTATION_OUTCOME_BLOCKED',
+  /** Task Monki saw a turn change the first file of work that was finished before. */
+  'TURN_FILES_CHANGED',
   'AGENT_MUTATION_AMBIGUOUS',
   'AGENT_REVIEW_FINDING_DECIDED',
   'AGENT_RUNTIME_LOST',
@@ -440,125 +440,20 @@ export interface StatusProjection {
   merge: MergeStatus;
   health: HealthStatus;
   summary: string;
-  /**
-   * Task Monki-owned outcome for a provider-completed implementation that
-   * cannot advance until replacement implementation work starts.
-   */
-  implementationRetry?: {
-    runId: string;
-    reason: string;
-    cause: ImplementationRetryCause;
-  };
   findings: Finding[];
   updatedAt: string;
 }
 
-export const TASK_INSTRUCTION_MAX_LENGTH = 65_536;
-export const TASK_INSTRUCTION_QUEUE_LIMIT = 20;
-
-export interface InstructionAttachments {
-  attachmentDraftId?: string;
-  attachmentIds?: string[];
-}
-
-/** Authored intent and admission only. Execution/delivery of linked turns belongs to RunRecord. */
-export interface TaskInstruction extends InstructionAttachments {
-  id: string;
-  taskId: string;
-  iterationId: string;
-  worktreeId: string;
-  sourceRunId: string;
-  sessionId: string;
-  order: number;
-  text: string;
-  mode: 'QUEUE' | 'FOLLOW_UP' | 'RETRY' | 'STEER';
-  status: 'QUEUED' | 'HELD' | 'SENDING' | 'SUBMITTED' | 'FAILED' | 'UNCERTAIN';
-  /**
-   * The conversation this message belongs to; absent for the task's primary agent session.
-   * PREVIEW is the Preview agent conversation. SIDE is a question in Ask, thread
-   * `threadId`, answered by its own read-only SIDE_QUESTION run (`runId`); it never joins
-   * the main conversation.
-   */
-  role?: 'PREVIEW' | 'SIDE';
-  /** SIDE only: the side thread (one per open side panel) the question belongs to. */
-  threadId?: string;
-  /**
-   * SIDE only: present when the answer reads a read-only snapshot of the worktree taken at
-   * this time, because implementation work was changing the live checkout. Absent when the
-   * question reads the live checkout.
-   */
-  snapshotTakenAt?: string;
-  /** SIDE only: untracked files left out of that snapshot by its size limits. */
-  snapshotOmittedFileCount?: number;
-  /** SIDE only: what the question is about, when it was asked from a finding or from lines of the diff. */
-  subject?: AskSubject;
-  /** A follow-up sent from the Review tab: the request item by item, which the agent answers by number. */
-  reviewRequest?: ReviewRequestRecord;
-  /** Reserved before admission; may be absent from runtime storage after a crash. */
-  runId?: string;
-  detail?: string;
-  /**
-   * The verified person whose words this is: the requester for a message made from a
-   * request, otherwise the person who wrote it. Absent for this profile's local user.
-   */
-  author?: PersonActor;
-  /**
-   * A request's message only: the verified driver whose command passed it on, the requester too
-   * when they drive. Its turn is theirs. Absent, the turn names no one.
-   */
-  sentBy?: PersonActor;
-  /** The hub request this message was made from; it carries the requester as `author`. */
-  requestId?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface QueueTaskInstructionRequest extends InstructionAttachments {
-  taskId: string;
-  runId: string;
-  id: string;
-  instruction: string;
-}
-
-export interface EditTaskInstructionRequest extends InstructionAttachments {
-  taskId: string;
-  id: string;
-  /** Omit to remove a pending instruction. */
-  instruction?: string;
-  /** Its words as the person changing or removing it read them: words changed since are left as they are. */
-  expected?: string;
-}
-
-export interface SendTaskInstructionRequest {
-  taskId: string;
-  id: string;
-  runId: string;
-}
-
-export interface SaveTaskPromptRequest extends InstructionAttachments {
-  taskId: string;
-  prompt: string;
-  draftOnly?: boolean;
-}
-
-export interface SaveTaskAgentDraftRequest {
-  taskId: string;
-  text?: string;
-  attachmentDraftId?: string | null;
-}
-
 export interface Task {
   id: string;
-  agentDraft?: string;
   /** The person's unsent review: comments, chosen suggestions and the note. */
   reviewDraft?: TaskReviewDraft;
-  promptDraft?: string;
-  agentAttachmentDraftId?: string;
   initialAttachmentIds?: string[];
-  kind: 'NORMAL' | 'DESIGN';
+  /** TALK is a chat without a task: it reads the repository and has no worktree until it becomes a task. */
+  kind: 'NORMAL' | 'DESIGN' | 'TALK';
   /** Selected instructions, independent of later library edits. Historical turns retain their prompt artifacts. */
   agentProfile?: import('./agentProfiles').CustomAgentProfile;
-  /** Immutable agent-runtime binding for this task. */
+  /** The agent the task's main chat is with now. Another agent takes over with a handover (`ChatService`). */
   runtimeId: AgentRuntimeId;
   title: string;
   prompt: string;
@@ -692,6 +587,11 @@ export interface RunRecord {
   serverInstanceId?: string;
   providerTurnId?: string;
   mode: AgentRunMode;
+  /** The chat the turn belongs to; absent for a review. */
+  chatId?: string;
+  /** What this turn changed, counted by Task Monki. */
+  changes?: TurnChanges;
+  handover?: TurnHandover;
   origin: import('./agent').AgentRunOrigin;
   parentRunId?: string;
   generationKey?: string;
@@ -994,7 +894,8 @@ export interface TaskSnapshot {
   repositories: Repository[];
   boards: Board[];
   tasks: Task[];
-  taskInstructions: TaskInstruction[];
+  chats: Chat[];
+  chatMessages: ChatMessage[];
   designTurns: DesignTurn[];
   designReferences: DesignReference[];
   designRevisions: DesignRevision[];
@@ -1023,14 +924,23 @@ export interface TaskSnapshot {
   attachments: TaskAttachmentRecord[];
 }
 
-/** The records of one task's Preview conversation, apart from its own agent work. */
-export interface PreviewAgentConversationRecords {
+/** A chat of a Design with everything its page shows of it: its own chat, or the one of its preview. */
+export interface ConversationRecords {
   runs: RunRecord[];
   items: AgentItemRecord[];
-  instructions: TaskInstruction[];
+  chats: Chat[];
+  messages: ChatMessage[];
   interactions: InteractionRequestRecord[];
   sessions: AgentSessionRecord[];
   plans: AgentPlanRevisionRecord[];
+}
+
+/** A page of a Design's conversation. */
+export interface DesignConversationPage {
+  entries: DesignConversationEntry[];
+  /** The same turns as a chat. */
+  chat: ConversationRecords;
+  previousCursor?: string;
 }
 
 export interface DesignDetailSnapshot {
@@ -1048,19 +958,17 @@ export interface DesignDetailSnapshot {
   readyContext: import('./design').DesignReadyContextEntry[];
   conversation: DesignConversationEntry[];
   previousConversationCursor?: string;
-  interactions: InteractionRequestRecord[];
-  sessions: AgentSessionRecord[];
-  items: AgentItemRecord[];
+  /** The shown turns as a chat. */
+  chat: ConversationRecords;
   currentIteration?: TaskIteration;
   currentWorktree?: WorktreeRecord;
   currentRun?: RunRecord;
-  currentSession?: AgentSessionRecord;
   currentPreview?: PreviewGenerationRecord;
   /**
    * The Design's detached Preview conversation on its workspace, which drafts `preview.yaml`.
-   * Its runs, questions and messages never appear in `turns`, `interactions` or `sessions`.
+   * Its runs, questions and messages never appear in `turns` or `chat`.
    */
-  previewAgent?: PreviewAgentConversationRecords;
+  previewAgent?: ConversationRecords;
   origin?: import('./design').DesignOrigin;
   canvas: DesignCanvasProjection;
   actions: DesignActionAvailability;
@@ -1092,7 +1000,6 @@ export type BoardStatusProjection = Pick<
   | 'branchPublication'
   | 'health'
   | 'summary'
-  | 'implementationRetry'
   | 'updatedAt'
 > & {
   agentReview: BoardAgentReviewSummary;
@@ -1156,8 +1063,10 @@ export interface ClientTextExcerpt {
 }
 
 export interface TaskDetailSnapshot {
-  agentAttachmentDraft?: AttachmentDraftSnapshot;
-  taskInstructions: TaskInstruction[];
+  /** Files waiting in a chat's unsent message, by chat. */
+  chatDrafts: Record<string, AttachmentDraftSnapshot>;
+  chats: Chat[];
+  chatMessages: ChatMessage[];
   schemaVersion: typeof TASK_STORE_SCHEMA_VERSION;
   task: Task;
   repository?: Repository;
@@ -1252,52 +1161,7 @@ export interface UpdateWorktreeComparisonRequest {
   baseRef: string;
 }
 
-export interface StartRunRequest {
-  taskId: string;
-  instruction?: string;
-  mode?: Exclude<AgentRunMode, 'REVIEW'>;
-  settings?: AgentExecutionSettings;
-  /** A request from the Review tab that starts the task's first turn: the instruction item by item. */
-  reviewRequest?: ReviewRequestRecord;
-}
-
 export interface CancelRunRequest {
-  runId: string;
-}
-
-export interface SteerRunRequest extends InstructionAttachments {
-  clientMessageId?: string;
-  taskId: string;
-  runId: string;
-  instruction: string;
-}
-
-export interface ContinueRunRequest extends InstructionAttachments {
-  clientMessageId?: string;
-  taskId: string;
-  runId: string;
-  instruction?: string;
-  /** Sent from the Review tab with its instruction: the request item by item. */
-  reviewRequest?: ReviewRequestRecord;
-  settings?: AgentExecutionSettings;
-}
-
-export interface RetryRunRequest extends InstructionAttachments {
-  clientMessageId?: string;
-  taskId: string;
-  runId: string;
-  strategy: AgentRetryStrategy;
-  instruction?: string;
-  settings?: AgentExecutionSettings;
-}
-
-/**
- * What a follow-up, a retry or a sent message answers: the task its turn runs in and the run that
- * carries it. A message answers once the host holds it (SENDING), under the run reserved for it;
- * its turn starts after, and a start that fails lands on the message as FAILED.
- */
-export interface TurnReceipt {
-  taskId: string;
   runId: string;
 }
 
@@ -1306,50 +1170,6 @@ export interface StartReviewRequest {
   runId?: string;
   target?: AgentReviewTarget;
   settings?: AgentExecutionSettings;
-}
-
-/** A side question to the task's implementation agent, idempotent by `messageId`. */
-export interface AskSideQuestionRequest {
-  taskId: string;
-  /** Lowercase UUID generated by the renderer for the open side panel. */
-  threadId: string;
-  /** Lowercase UUID; repeating it returns the recorded question. */
-  messageId: string;
-  text: string;
-  /**
-   * The runtime, model and reasoning effort that answer this question, independent of the
-   * main conversation; the task's own when absent. The answer is read-only whatever it is.
-   */
-  model?: SideQuestionModelChoice;
-  subject?: AskSubject;
-}
-
-/**
- * What an Ask question is about: a finding of the task's current review; a line
- * range of the current diff (the old side's numbers on removed lines); a section
- * of the review gate's walkthrough, by its index; a changed file; or a thread
- * of the task's pull request.
- */
-export type AskSubject =
-  | { kind: 'FINDING'; reviewRunId: string; findingId: string }
-  | { kind: 'LINES'; path: string; side: 'NEW' | 'OLD'; line: number; endLine?: number }
-  | { kind: 'STAGE'; reviewRunId: string; section: number }
-  | { kind: 'FILE'; path: string }
-  | { kind: 'THREAD'; discussionId: string };
-
-/** `connectionId`: the task session's connection, which Ask runs on; absent, the runtime's own login. */
-export type SideQuestionModelChoice = Pick<AgentExecutionSettings, 'model' | 'modelProvider' | 'reasoningEffort' | 'connectionId'> & {
-  runtimeId: AgentRuntimeId;
-};
-
-export interface StopSideQuestionRequest {
-  taskId: string;
-  runId: string;
-}
-
-export interface EndSideThreadRequest {
-  taskId: string;
-  threadId: string;
 }
 
 export interface UpdateAgentNativeSessionRequest {
@@ -1520,7 +1340,6 @@ export interface RefinePromptResponse {
 }
 
 export interface UpdateAppSettingsRequest {
-  discourseDefaults?: import('./discourse').DiscourseDefaults;
   theme?: import('./agent').TaskManagerThemePreference;
   themePreset?: import('./agent').TaskManagerThemePreset;
   autoInstallUpdatesOnQuit?: boolean;
@@ -1540,10 +1359,12 @@ export interface UpdateAppSettingsRequest {
   reviewRuntimeId?: import('./agent').AgentRuntimeId | null;
   reviewModelProvider?: import('./agent').AgentModelProviderId | null;
   reviewReasoningEffort?: string | null;
-  sideQuestionModel?: string | null;
-  sideQuestionRuntimeId?: import('./agent').AgentRuntimeId | null;
-  sideQuestionModelProvider?: import('./agent').AgentModelProviderId | null;
-  sideQuestionReasoningEffort?: string | null;
+  /** Agents that work at once on this computer, 1 to 20. */
+  concurrentAgents?: number;
+  /** Whether agents may find, read and ask other chats of their repository. */
+  agentsUseChats?: boolean;
+  /** Whether the computer tells the person when a chat out of sight needs them, failed or finished. */
+  chatNotifications?: boolean;
   externalExecutables?: Partial<import('./agent').ExternalExecutablePathSettings>;
   runtimeExecutablePaths?: Record<import('./agent').AgentRuntimeId, string | null>;
   /** One agent's declared options, merged over those it has. */
@@ -1715,12 +1536,15 @@ export interface RefreshGitHubRequest {
 export type AppEventScope =
   | { kind: 'APP' }
   | { kind: 'TASK'; taskId: string }
-  | { kind: 'DESIGN'; designId: string }
-  | { kind: 'DISCOURSE'; conversationId: string; waveId?: string; jobId?: string };
+  | { kind: 'DESIGN'; designId: string };
 
 export interface AppUpdateEvent {
   type:
     | 'task.updated'
+    /** A chat or one of its messages changed: `payload.chatId`. */
+    | 'chat.updated'
+    /** An agent named a message that joined its turn in its own record: `payload.chatId` and `payload.messageId`. */
+    | 'chat.message.read'
     | 'run.started'
     | 'run.output'
     | 'run.activity'
@@ -1743,11 +1567,6 @@ export interface AppUpdateEvent {
     | 'preview.log.updated'
     | 'task.deleted'
     | 'design.updated'
-    | 'discourse.summary.updated'
-    | 'discourse.message.appended'
-    | 'discourse.wave.updated'
-    | 'discourse.job.updated'
-    | 'discourse.delta'
     | 'connection.updated'
     | 'download.updated'
     | 'tool.updated';
@@ -1804,36 +1623,4 @@ export function createInitialProjection(now: string): StatusProjection {
     findings: [],
     updatedAt: now
   };
-}
-
-/**
- * Why Task Monki's Git evidence keeps a completed implementation turn out of Review: the worktree
- * holds no change against its base, or the agent was refused a command and the turn changed nothing.
- */
-export const IMPLEMENTATION_RETRY_CAUSES = ['NO_CHANGE', 'EXECUTION_REFUSED'] as const;
-export type ImplementationRetryCause = (typeof IMPLEMENTATION_RETRY_CAUSES)[number];
-
-/** The current run's blocked outcome, if any. */
-export function currentImplementationRetry(
-  task: {
-    currentRunId?: string;
-    projection: Pick<StatusProjection, 'implementationRetry'>;
-  }
-): StatusProjection['implementationRetry'] {
-  const retry = task.projection.implementationRetry;
-  return retry && retry.runId === task.currentRunId ? retry : undefined;
-}
-
-/**
- * The words a blocked outcome is named by: a turn that changed nothing is not a failure to retry,
- * and Send comes first after it; a refused command needs a retry.
- */
-export function implementationRetryTitle(cause: ImplementationRetryCause | undefined): string {
-  return cause === 'NO_CHANGE' ? 'No files changed' : 'Needs retry';
-}
-
-export function getImplementationRetryReason(
-  task: Parameters<typeof currentImplementationRetry>[0]
-): string | undefined {
-  return currentImplementationRetry(task)?.reason;
 }

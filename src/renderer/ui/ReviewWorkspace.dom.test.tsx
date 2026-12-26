@@ -392,7 +392,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
   it('settles an answered item only when the person accepts its answer, and sends one again as their own comment', async () => {
     api.readArtifact.mockResolvedValueOnce(diffFor('src/rateLimit.ts'));
     const round: Omit<ReviewRoundView, 'accepted'> = {
-      instructionId: 'request-1', reviewRunId: 'review-1', at: '2026-07-07T10:00:00.000Z', answeredAt: '2026-07-07T10:20:00.000Z',
+      messageId: 'request-1', reviewRunId: 'review-1', at: '2026-07-07T10:00:00.000Z', answeredAt: '2026-07-07T10:20:00.000Z',
       request: { reviewRunId: 'review-1', items: [
         { number: 1, kind: 'FINDING', findingId: 'f1', severity: 'MAJOR', title: 'Limiter state is per process', path: 'src/rateLimit.ts', line: 1 },
         { number: 2, kind: 'COMMENT', path: 'src/rateLimit.ts', side: 'NEW', line: 1, text: 'Which window?' }
@@ -408,7 +408,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
         setAccepted((current) => new Set(kind === 'ACCEPT' ? [...current, item] : [...current].filter((number) => number !== item)));
       };
       return <Harness review={{ status: 'STALE', runId: 'review-1' }} onSubmit={onSubmit} answers={{ agent: 'Codex', round: { ...round, accepted }, onDecide }}
-        brief={{ round: { key: round.instructionId, request: round.request, answers: round.answers, accepted } }} />;
+        brief={{ round: { key: round.messageId, request: round.request, answers: round.answers, accepted } }} />;
     }
     render(<Answered />);
 
@@ -522,7 +522,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
       diff: fileDiff('src/cli.js', "@@ -1,3 +1,5 @@\n+const usage = 'Usage';\n+\n const name = process.argv[2];\n-console.log(greet(name));\n+console.log(name ? greet(name) : usage);\n export {};")
     });
     const round: ReviewRoundView = {
-      instructionId: 'request-1',
+      messageId: 'request-1',
       at: '2026-07-07T10:20:00.000Z',
       request: { reviewRunId: 'review-1', items: [
         { number: 1, kind: 'COMMENT', path: 'src/cli.js', side: 'NEW', line: 2, text: 'Print the usage without a name.' },

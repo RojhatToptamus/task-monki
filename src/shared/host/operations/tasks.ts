@@ -1,8 +1,8 @@
 import { command, id, none, object, query } from './spec';
-import type { RemoteAgentDraftInput, RemoteCreateTaskInput, RemotePromptInput, RemoteRefinePromptInput, RemoteRefinementInput, RemoteReviewDraftInput, RemoteTransitionInput, TaskInput } from './remoteInputs';
+import type { RemoteCreateTaskInput, RemoteRefinePromptInput, RemoteRefinementInput, RemoteReviewDraftInput, RemoteTransitionInput, TaskInput } from './remoteInputs';
 import { refinementResult, type TaskDetailInput } from './remoteInputs';
 import type { TaskDetailRead } from '../../taskDetailPage';
-import type { Board, BoardSnapshot, CancelPromptRefinementRequest, CreateBoardRequest, CreateTaskRequest, DeleteTaskRequest, DeleteTaskResult, ImportPreview, ImportTaskRequest, PreviewImportRequest, RefinePromptRequest, RefinePromptResponse, ReopenTaskRequest, SaveTaskAgentDraftRequest, SaveTaskPromptRequest, Task, TransitionTaskRequest, UpdateBoardRequest } from '../../contracts';
+import type { Board, BoardSnapshot, CancelPromptRefinementRequest, CreateBoardRequest, CreateTaskRequest, DeleteTaskRequest, DeleteTaskResult, ImportPreview, ImportTaskRequest, PreviewImportRequest, RefinePromptRequest, RefinePromptResponse, ReopenTaskRequest, Task, TransitionTaskRequest, UpdateBoardRequest } from '../../contracts';
 import type { SaveTaskReviewDraftRequest } from '../../reviewDraft';
 import { exactKeys, record, uuid } from '../validation';
 
@@ -57,18 +57,9 @@ export const TASKS_OPERATIONS = {
    * A person's own drafts on the task: through a hub its sender's, read back only by them;
    * a member who reads the repository keeps one, whoever drives.
    */
-  saveTaskAgentDraft: command<SaveTaskAgentDraftRequest, void, RemoteAgentDraftInput>({
-    parse: object('the request'),
-    remote: { access: 'readCode', delivery: 'live' }
-  }),
   saveTaskReviewDraft: command<SaveTaskReviewDraftRequest, void, RemoteReviewDraftInput>({
     parse: object('the request'),
     remote: { access: 'readCode', delivery: 'live' }
-  }),
-  /** Through a hub, only until the task's first turn starts. */
-  saveTaskPrompt: command<SaveTaskPromptRequest, void, RemotePromptInput>({
-    parse: object('the request'),
-    remote: { access: 'drive', delivery: 'live' }
   }),
   /** Through a hub, to review, done or the archive. */
   transitionTask: command<TransitionTaskRequest, Task, RemoteTransitionInput>({

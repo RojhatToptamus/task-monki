@@ -152,11 +152,6 @@
   font-weight: var(--w-medium);
 }
 
-.tm-lifecycle .tm-status-glyph {
-  width: 12px;
-  height: 12px;
-}
-
 .tm-detail__meta {
   display: inline-flex;
   align-items: center;
@@ -442,11 +437,6 @@
   gap: 8px;
 }
 
-.tm-slot-more { display: inline-flex; }
-.tm-slot-more__trigger.tm-action-menu__trigger { width: var(--h-control); height: var(--h-control); padding: 0; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); }
-.tm-slot-more__trigger.tm-action-menu__trigger:hover,
-.tm-slot-more__trigger.tm-action-menu__trigger[aria-expanded='true'] { background: var(--field-hover); color: var(--text); }
-
 .tm-slot__reason {
   max-width: 64ch;
   margin: 0;
@@ -523,32 +513,9 @@
   font-size: var(--t-meta);
 }
 
-/* A link to another tab: accent words with a compact control's hit area, which
-   keeps the head's line box. */
-.tm-osection__link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--h-compact);
-  margin-block: calc((var(--lh-ui) - var(--h-compact)) / 2);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-ink);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-ui);
-  white-space: nowrap;
-}
-
-.tm-osection__link:not(:disabled):hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.tm-osection__link:disabled {
-  color: var(--text-disabled);
-  cursor: default;
-}
+/* The step of a section stands at the end of its heading's line: its words end on the section's edge,
+   and it gives the line no height. */
+.tm-osection__link { margin: calc((var(--lh-ui) - var(--h-toolbar)) / 2) -10px calc((var(--lh-ui) - var(--h-toolbar)) / 2) auto; }
 
 /* PR Status keeps its own head; on the Overview that head takes the section
    label's place and style. */
@@ -846,26 +813,6 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.tm-prstatus__refresh {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: var(--h-compact);
-  min-width: var(--h-compact);
-  height: var(--h-compact);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-xs);
-  background: none;
-  color: var(--muted);
-}
-
-.tm-prstatus__refresh:not(:disabled):hover {
-  background-color: var(--hover);
-  color: var(--text);
 }
 
 .tm-prstatus__identity {
@@ -1549,16 +1496,6 @@
   cursor: default;
 }
 
-.tm-board-editor__swatch input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  cursor: inherit;
-  opacity: 0;
-}
-
 .tm-board-editor__swatch .tm-board-color {
   width: 16px;
   height: 16px;
@@ -1934,27 +1871,10 @@
 
 .tm-change-summary__head {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   margin-bottom: 9px;
-}
-
-.tm-change-summary__icon {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-}
-
-.tm-change-summary__icon svg {
-  width: 16px;
-  height: 16px;
-  stroke: currentColor;
 }
 
 .tm-change-summary__title {
@@ -2060,72 +1980,6 @@
 .tm-change-summary__more[open] .tm-change-summary__chevron {
   color: var(--muted);
   transform: rotate(90deg);
-}
-
-.tm-filefilter__search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: var(--h-control);
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--muted);
-}
-
-.tm-filefilter__search input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text);
-  font: var(--t-help)/1 var(--font-ui);
-  outline: none;
-}
-
-.tm-filefilter__search input::-webkit-search-cancel-button {
-  display: none;
-  -webkit-appearance: none;
-}
-
-.tm-filefilter__search input:focus,
-.tm-filefilter__search input:focus-visible,
-.app-shell[data-input-modality='keyboard'] .tm-filefilter__search input:focus {
-  background: transparent;
-  box-shadow: none;
-}
-
-.app-shell[data-input-modality='keyboard'] .tm-filefilter__search:focus-within {
-  outline: 0;
-  background: var(--field-focus);
-  box-shadow:
-    inset 0 0 0 1px var(--field-edge-focus),
-    0 0 0 3px var(--focus-ring);
-}
-
-.tm-filefilter__search-icon {
-  flex: 0 0 auto;
-  color: var(--muted);
-}
-
-.tm-repository-picker__search input {
-  width: auto;
-  height: auto;
-  padding: 0;
-  box-shadow: none;
-}
-
-.tm-repository-picker__search input:focus {
-  outline: 0;
-  border-color: transparent;
-  box-shadow: none;
 }
 
 .tm-diffstat {
@@ -2387,12 +2241,12 @@
   }
 
   .tm-change-summary__head {
-    grid-template-columns: 30px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
   }
 
   .tm-change-summary__head > .outline-button {
-    grid-column: 2;
+    grid-column: 1;
     justify-self: start;
   }
 }
@@ -2412,12 +2266,7 @@
 .tm-reviewcard__counts[data-earlier] [data-severity] { color: var(--muted); }
 .tm-reviewcard__closed { margin-left: 8px; color: var(--muted); }
 
-/* The tab's assistant panel toggle, at the right end of the tab bar: Ask on
-   Overview, Agent and Review, the Preview agent on Preview. */
-.tm-detail__assistant { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; height: var(--h-toolbar); margin-left: auto; padding: 0 10px; border-radius: var(--r-sm); color: var(--text-soft); font-size: var(--t-help); font-weight: var(--w-medium); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
-.tm-detail__assistant svg { color: var(--accent-ink); }
-.tm-detail__assistant:hover { background-color: var(--hover); color: var(--text); }
-.tm-detail__assistant[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
+.tm-detail__assistant { position: relative; margin-left: auto; }
 .tm-detail__assistant-dot { position: absolute; top: 5px; left: 21px; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
 
 /* The pull request in the task's record: what it is, where it goes, and each
@@ -2579,12 +2428,6 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
 }
 
 /* The record's icon buttons are the shared ones at row scale. */
-.tm-prrecord__iconbtn {
-  flex: 0 0 auto;
-  width: var(--h-compact);
-  height: var(--h-compact);
-  border-radius: var(--r-xs);
-}
 
 /* Ask again sits after the reviewer's state, as the platform's re-request does. */
 .tm-prrecord__ask {
@@ -2596,10 +2439,6 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
 .tm-prrecord__word[data-tone='error'] { color: var(--blocked-ink); }
 .tm-prrecord__word[data-tone='action'] { color: var(--waiting-ink); }
 .tm-prrecord__word[data-tone='working'] { color: var(--accent-ink); }
-
-.tm-prrecord__link {
-  font-size: var(--t-body);
-}
 
 /* Checks as dense rows: the mark, the name, its state, how long it ran, its page. */
 .tm-prrecord__checks {

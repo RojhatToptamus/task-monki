@@ -1,3 +1,4 @@
+import type { ChatCommand } from '../../shared/chat';
 import type {
   AgentModel,
   AgentPreflight,
@@ -69,6 +70,7 @@ export interface AgentTurn {
   providerTurnId?: string;
 }
 
+/** A message for the next step of a running turn. */
 export interface SteerAgentTurn {
   session: AgentSessionRef;
   providerTurnId: string;
@@ -84,6 +86,10 @@ export interface InterruptAgentTurn {
 export interface ForkAgentSession {
   sourceSession: AgentSessionRef;
   localSessionId: string;
+  /** The source goes on beside its copy, as a side chat's main chat does. */
+  copy?: boolean;
+  /** The memory ends with this finished turn of the source; absent, with its last one. */
+  throughProviderTurnId?: string;
   settings: AgentExecutionSettings;
   attachments?: AgentTurnAttachment[];
 }
@@ -278,6 +284,14 @@ export interface AgentRuntimeAdapter {
   startTurn(input: StartAgentTurn): Promise<AgentTurn>;
   steerTurn?(input: SteerAgentTurn): Promise<void>;
   interruptTurn?(input: InterruptAgentTurn): Promise<void>;
+  /**
+   * Ends the program that serves the session, where its agent does not answer a stop. The turns
+   * it ran end as stopped; the next turn starts it again.
+   */
+  endSessionProcess?(ref: AgentSessionRef): Promise<void>;
+  /** The commands and skills a person can start a message with, as far as the agent named them. */
+  listCommands?(ref: AgentSessionRef): Promise<ChatCommand[]>;
+  /** Begins `localSessionId` with the memory `sourceSession` has now, in the folder and with the rules its own record names. */
   forkSession?(input: ForkAgentSession): Promise<AgentSessionRecord>;
   respondToInteraction(input: AgentInteractionResponse): Promise<void>;
   /** Release runtime-owned processes/streams for a task after Task Monki proves no work is active. */

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { browserDevSettingsViolations } from '../../core/agent/BrowserDevAgentBoundary';
 import {
-  formatAgentPermissionMode,
   isAgentNetworkAccessEnabled,
-  inferAgentPermissionMode,
+  requestedEdits,
   matchingExecutionPolicyPreset,
   settingsForExecutionPolicyPreset
 } from './agentPermissions';
@@ -81,39 +80,18 @@ describe('agent permission settings', () => {
     });
   });
 
-  it('detects task-specific approval reviewer modes without creating run states', () => {
-    expect(
-      inferAgentPermissionMode({
-        sandbox: 'READ_ONLY',
-        networkAccess: false,
-        approvalPolicy: 'never',
-        approvalsReviewer: 'user'
-      })
-    ).toBe('RESTRICTED');
-    expect(
-      formatAgentPermissionMode({
-        sandbox: 'WORKSPACE_WRITE',
-        networkAccess: false,
-        approvalPolicy: 'never',
-        approvalsReviewer: 'user'
-      })
-    ).toBe('Restricted');
-    expect(
-      inferAgentPermissionMode({
-        sandbox: 'WORKSPACE_WRITE',
-        networkAccess: false,
-        approvalPolicy: 'on-request',
-        approvalsReviewer: 'auto_review'
-      })
-    ).toBe('APPROVE_FOR_ME');
-    expect(
-      formatAgentPermissionMode({
-        sandbox: 'WORKSPACE_WRITE',
-        networkAccess: true,
-        approvalPolicy: 'on-request',
-        approvalsReviewer: 'auto_review'
-      })
-    ).toBe('Auto review');
+  it('reads the lines that a tool call asks to change, with two around them', () => {
+    const edit = (oldText: string | null, newText: string) => requestedEdits({
+      commandActions: [{ kind: 'edit', content: [{ type: 'diff', path: 'a.ts', oldText, newText }] }]
+    });
+    expect(edit('one\ntwo\nthree\nfour\nfive\n', 'one\ntwo\nthree\n4\nfive\n')).toEqual([{ path: 'a.ts', diff: '  two\n  three\n- four\n+ 4\n  five' }]);
+    // A new file, and lines that repeat what stands beside them.
+    expect(edit(null, 'one\n')[0]!.diff).toBe('+ one');
+    expect(edit('a\na\n', 'a\na\na\n')[0]!.diff).toBe('  a\n  a\n+ a');
+    expect(requestedEdits({ commandActions: [{ kind: 'execute', content: [{ type: 'diff', path: 'a.ts', newText: '' }] }] })).toEqual([]);
+  });
+
+  it('reads full access as network access', () => {
     expect(
       isAgentNetworkAccessEnabled({
         sandbox: 'DANGER_FULL_ACCESS',
@@ -121,33 +99,6 @@ describe('agent permission settings', () => {
         approvalsReviewer: 'user'
       })
     ).toBe(true);
-    expect(
-      formatAgentPermissionMode({
-        runtimeId: 'opencode',
-        sandbox: 'DANGER_FULL_ACCESS',
-        networkAccess: true,
-        approvalPolicy: 'on-request',
-        approvalsReviewer: 'user'
-      })
-    ).toBe('Ask for approval');
-    expect(
-      inferAgentPermissionMode({
-        runtimeId: 'grok-acp',
-        sandbox: 'DANGER_FULL_ACCESS',
-        networkAccess: true,
-        approvalPolicy: 'auto-accept-edits',
-        approvalsReviewer: 'user'
-      })
-    ).toBe('AUTO_ACCEPT_EDITS');
-    expect(
-      formatAgentPermissionMode({
-        runtimeId: 'grok-acp',
-        sandbox: 'DANGER_FULL_ACCESS',
-        networkAccess: true,
-        approvalPolicy: 'auto-accept-edits',
-        approvalsReviewer: 'user'
-      })
-    ).toBe('Auto-accept edits');
   });
 
   it('selects the runtime preset that owns the current sandbox and approval policy', () => {

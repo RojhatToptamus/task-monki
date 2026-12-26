@@ -28,10 +28,7 @@ export type HubToClientFrame =
   | { type: 'requests'; taskId: string }
   /** The person's own saved views or appearance changed, on any client of theirs: read them again. */
   | { type: 'preferences' }
-  /**
-   * An event of the person's own Discourse on the runner `hostId`, sent to them alone as it
-   * comes: never kept, so after a reconnect the page reads the conversation again.
-   */
+  /** One of the person's own connections on the runner `hostId` changed, sent to them alone: never kept. */
   | { type: 'personEvent'; hostId: string; event: PersonEvent }
   | { type: 'refused'; requestId: string; reason: WatchRefusal };
 

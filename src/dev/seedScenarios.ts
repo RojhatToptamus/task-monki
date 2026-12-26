@@ -5,8 +5,7 @@ export type DevSeedScenarioGroup =
   | 'delivery'
   | 'completion'
   | 'workflow'
-  | 'preview'
-  | 'discourse';
+  | 'preview';
 
 export interface DevSeedScenarioDefinition {
   slug: string;
@@ -76,13 +75,10 @@ export const DEV_SEED_SCENARIOS: DevSeedScenarioDefinition[] = [
     'agent:FAILED',
     'recovery:retry-primary'
   ]),
-  scenario(
-    'agent-retry-required',
-    'agent',
-    'Implementation needs retry',
-    'Provider completed, but Task Monki verified that the implementation needs another pass.',
-    ['agent:COMPLETED', 'implementation:RETRY_REQUIRED']
-  ),
+  scenario('agent-answered', 'agent', 'Answered without a change', 'The agent answered and changed no file, so there is nothing to review.', [
+    'agent:COMPLETED',
+    'phase:IN_PROGRESS'
+  ]),
   scenario('agent-runtime-lost', 'agent', 'Runtime lost', 'Agent runtime was lost and needs recovery.', [
     'agent:RECOVERY_REQUIRED',
     'recovery:runtime-lost'
@@ -323,18 +319,5 @@ export const DEV_SEED_SCENARIOS: DevSeedScenarioDefinition[] = [
   ]),
   scenario('task-archived', 'workflow', 'Archived task', 'Task is archived as a terminal workflow state.', [
     'phase:ARCHIVED'
-  ]),
-  scenario('discourse-empty', 'discourse', 'Empty discourse', 'A new human conversation with no messages.', ['discourse:empty']),
-  scenario('discourse-context-picker', 'discourse', 'Context picker draft', 'A durable draft with task and repository context.', ['discourse:draft', 'context:structured']),
-  scenario('discourse-human-only', 'discourse', 'Human-only conversation', 'Human notes, reply ancestry, and a correction.', ['discourse:human-only']),
-  scenario('discourse-answer-running', 'discourse', 'Answer running', 'An agent is writing its answer.', ['discourse:chat', 'status:RUNNING']),
-  scenario('discourse-peer-complete', 'discourse', 'Peer check answered', 'A peer checked an answer and its author replied.', ['discourse:peer', 'status:COMPLETE']),
-  scenario('discourse-peer-partial', 'discourse', 'Peer check incomplete', 'A peer checked an answer, but its author did not reply.', ['discourse:peer', 'status:PARTIAL']),
-  scenario('discourse-followup-queued', 'discourse', 'Follow-up queued', 'A follow-up waits behind the active response.', ['discourse:queue']),
-  scenario('discourse-context-stale', 'discourse', 'Context changed', 'Dispatch awaits reconfirmation after context changed.', ['discourse:context', 'freshness:STALE']),
-  scenario('discourse-context-unavailable', 'discourse', 'Context unavailable', 'Historical context remains visible when its source is unavailable.', ['discourse:context', 'availability:UNAVAILABLE']),
-  scenario('discourse-recovery-required', 'discourse', 'Recovery required', 'Ambiguous delivery is fenced for explicit recovery.', ['discourse:recovery']),
-  scenario('discourse-canceled', 'discourse', 'Response canceled', 'A stopped response remains attributable without implying failure or silence.', ['discourse:canceled']),
-  scenario('discourse-long-history', 'discourse', 'Long conversation', 'A paginated transcript preserves stable reading position.', ['discourse:pagination']),
-  scenario('discourse-archived', 'discourse', 'Archived conversation', 'A completed conversation in the archive.', ['discourse:archived'])
+  ])
 ];

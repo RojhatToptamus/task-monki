@@ -1,0 +1,62 @@
+import { useState, type Ref } from 'react';
+import type { ChoiceGroup } from './ChoiceList';
+import { Icon } from './Icon';
+import { Picker } from './Picker';
+
+export interface SelectOption<T extends string = string> {
+  value: T;
+  label: string;
+  note?: string;
+  blocked?: string;
+  /** More that a search finds it by. */
+  finds?: string;
+}
+
+/**
+ * The one select (DESIGN.md 10): a field that shows its value and opens the list of choices. Beside a
+ * label in a row it is as wide as its widest option, so a choice moves nothing. In a form it fills the field.
+ */
+export function Select<T extends string>({ label, value, options, onChange, placeholder = 'Choose', disabled, fills, showsNote, finds, name, id, describedBy, invalid, title, size, buttonRef }: {
+  label: string;
+  value: T | '';
+  options: readonly SelectOption<T>[];
+  onChange?(value: T): void;
+  placeholder?: string;
+  disabled?: boolean;
+  /** It takes the width of its place, as a field of a form does. */
+  fills?: true;
+  /** The closed control says the option's note too, such as where a folder is. */
+  showsNote?: true;
+  /** Its options can be any number, such as the branches of a repository, so a long list gets a search. */
+  finds?: true;
+  /** The name a form reads its value by. */
+  name?: string;
+  id?: string;
+  describedBy?: string;
+  invalid?: boolean;
+  title?: string;
+  /** The height of a row of tools. */
+  size?: 'sm';
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
+  const [open, setOpen] = useState(false);
+  const now = options.find((option) => option.value === value);
+  const widest = [placeholder, ...options.map((option) => option.label)].reduce((left, right) => (right.length > left.length ? right : left));
+  const groups: ChoiceGroup[] = [{
+    key: 'options',
+    choices: options.map((option) => ({ ...option, chosen: option.value === value }))
+  }];
+  return <>
+    <Picker label={label} open={open} onOpenChange={setOpen} groups={groups} width="field" {...(finds ? { search: { placeholder: 'Find' } } : {})} empty="Nothing to choose"
+      onChoose={(next) => { if (next !== value) onChange?.(next as T); }}
+      trigger={
+        <button ref={buttonRef} type="button" role="combobox" id={id} className="tm-select" data-size={size} data-fills={fills} data-empty={now ? undefined : true} aria-label={label}
+          aria-expanded={open} aria-describedby={describedBy} aria-invalid={invalid || undefined} disabled={disabled} title={title}>
+          <span className="tm-select__value" data-widest={fills ? undefined : widest}><span>{now?.label ?? placeholder}</span></span>
+          {showsNote && now?.note ? <span className="tm-menu__note tm-select__note">{now.note}</span> : null}
+          <Icon name="chevron-down" size={13} />
+        </button>
+      } />
+    {name ? <input type="hidden" name={name} value={value} /> : null}
+  </>;
+}

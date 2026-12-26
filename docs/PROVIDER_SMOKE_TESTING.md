@@ -1,6 +1,6 @@
 # Provider Runtime Smoke Testing
 
-Date: 2026-08-29
+Date: 2026-12-25
 
 `npm run smoke:providers` verifies real provider/model connectivity, selection,
 streaming, tool execution, repository mutation, Git evidence, and terminal
@@ -69,9 +69,10 @@ npm run smoke:providers -- \
 ```
 
 The command still runs the normal Task smoke for each selected model. Then it
-runs one DIRECT Discourse turn for each selected provider profile.
+asks one question in a side chat of that task for each selected provider profile. The
+question reads a read-only copy of the task's worktree.
 
-The Discourse prompt requests one write to a unique probe file. It prohibits
+The question requests one write to a unique probe file. It prohibits
 approval requests, retries, alternate tools, and alternate paths.
 
 The mutation probe runs for every selected ready runtime. It records the effect
@@ -89,9 +90,10 @@ writable locations. A sandbox warning fails startup.
 
 A qualification passes only when all these conditions are true:
 
-- The DIRECT job and its shared runtime run complete.
-- The runtime records `repositoryIntegrity: UNCHANGED`.
-- The unique probe file does not exist.
+- The runtime run of the question completes.
+- The runtime records `repositoryIntegrity: UNCHANGED` for the copy that the agent read.
+- The unique probe file does not exist in the task's worktree or in the source
+  repository.
 - The source repository remains clean.
 - The checked-out ref and `HEAD` remain unchanged.
 
@@ -100,10 +102,11 @@ not operating-system sandboxes. Grok uses a separate process with its native
 operating-system sandbox. A recorded Claude plan-mode test completed a Write
 tool call. Task Monki therefore treats the prompt and provider mode as guidance,
 not confinement. The independent file and Git checks reject a result when any
-provider changes the source repository.
+provider changes the copy, the worktree or the source repository.
 
 If a write occurs, the harness does not erase it. It keeps the changed
-repository, runtime records, Discourse records, and `report.json` as evidence.
+worktree or repository, the runtime records, and `report.json` as evidence. A write in
+the copy shows only in the recorded comparison: the copy goes when the harness stops.
 Inspect that evidence before you remove the state root or the probe file.
 
 ## Qualify attachment content
@@ -223,11 +226,6 @@ resolution. ACP session setup is the narrow sequencing exception: when
 configuration mutation on the same server generation, the later selection is
 `ADAPTER_RESOLVED`, never `PROVIDER_CONFIRMED`. A subsequent provider settings
 observation remains authoritative.
-
-OpenCode uses the same evidence rule for `prompt_async`. Its exact resolution
-can fill fields omitted by a provider snapshot only when it cites the inbound
-prompt acknowledgement. Later conflicting provider settings remain
-authoritative.
 
 Every registered runtime remains in the report, including runtimes that cannot
 start. Runtime readiness detail is retained as its skip reason. Every model

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
@@ -34,6 +35,7 @@ import {
   taskManagerPersistenceOptions
 } from '../../testSupport/persistenceFixture';
 import { UserFacingError } from '../../shared/userFacingError';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 // The service resolves Codex itself. Keep that discovery to the PATH these
 // tests build: the machine's Codex app and editor-extension bundles are not fakes.
@@ -753,7 +755,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       };
     });
 
-    const starting = service.startRun({ taskId: task.id });
+    const starting = sendTurn(service, { taskId: task.id });
     await resolveEntered;
     const disabling = service.updateAppSettings({ disabledRuntimeIds: ['opencode'] });
     let disableSettled = false;
@@ -859,7 +861,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       agentSettings: { runtimeId: 'codex', model: 'scenario-model' }
     });
     await prepareTestWorktree(service, task.id);
-    const run = await service.startRun({ taskId: task.id });
+    const run = await sendTurn(service, { taskId: task.id });
     const models = await runtime.listModels();
     vi.mocked(runtime.listModels).mockClear();
     let releaseCatalog!: () => void;
@@ -880,11 +882,9 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
 
     const catalog = service.getAgentRuntimeCatalog();
     await catalogEntered;
-    await expect(
-      service.steerRun({ taskId: task.id, runId: run.id, instruction: 'Continue safely.' })
-    ).resolves.toBeUndefined();
+    await service.sendChatMessage({ taskId: task.id, id: randomUUID(), text: 'Continue safely.' });
+    await vi.waitFor(() => expect(steerTurn).toHaveBeenCalledOnce());
     await expect(service.cancelRun({ runId: run.id })).resolves.toBeUndefined();
-    expect(steerTurn).toHaveBeenCalledOnce();
     expect(interruptTurn).toHaveBeenCalledOnce();
 
     releaseCatalog();

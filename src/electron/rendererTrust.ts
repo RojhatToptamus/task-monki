@@ -69,13 +69,16 @@ export function isTrustedIpcInvokeEvent(
   }
 }
 
+/** What the app's own page may do: put text on the clipboard, and tell the person of a chat that waits. */
+const RENDERER_PERMISSIONS = new Set(['clipboard-sanitized-write', 'notifications']);
+
 export function isTrustedRendererPermissionRequest(
   request: RendererPermissionRequest,
   policy: RendererTrustPolicy
 ): boolean {
   return (
     request.senderMatches &&
-    request.permission === 'clipboard-sanitized-write' &&
+    RENDERER_PERMISSIONS.has(request.permission) &&
     request.isMainFrame &&
     request.requestingUrl !== undefined &&
     policy.isTrustedUrl(request.requestingUrl)
