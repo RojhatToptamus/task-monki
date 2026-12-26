@@ -201,8 +201,8 @@ Where a thing goes follows from what it acts on and who owns the fact.
   the request. A fact the tab's own surface states stays there: the Review bar
   carries the agent's request, a stopped run and Run review, so the title row
   does not repeat them.
-- **A list of objects stands on the ground**, beside the rail, and the object that
-  is open stands on the sheet. The row of the open object repeats no state that
+- **A list beside a page stands in the page's sheet**, on `--panel`, in Chats, Designs,
+  Settings and Review alike. The rail stands alone on the ground. The row of the open object repeats no state that
   the object shows.
 - **One button opens and closes a panel**, at one place. When a panel opens or
   closes, nothing in the bar above moves.
@@ -549,11 +549,11 @@ resting separation of the thing it is applied to.
 
 | State | Treatment |
 |---|---|
-| hover | One small fill step — `--hover` on a transparent row, `--field-hover` on a field, `--control-hover` on a control, `--card-hover` on a card. Never on a multi-line text surface (a single-line field lifts to `--field-hover`); never a shadow change; never another role's token. |
+| hover | Ground and ink answer together, and words and signs too: the ink goes to `--text`, and the ground comes by one small step — `--hover` on a transparent row or button, `--field-hover` on a field, `--control-hover` on a control, `--card-hover` on a card. Never on a multi-line text surface (a single-line field lifts to `--field-hover`); never a shadow change; never another role's token. In a list both come and go at once, because a fade leaves a trail behind the pointer. Words in a line (a tab, a segment, a link, a disclosure) have no ground and answer with their ink; a label answers in its checkbox. |
 | focus | Text surfaces: `--field-focus` fill plus the resting rim strengthened to `--field-edge-focus` — **neutral, never the accent hue**. Quiet, and it fires however focus arrived — including a plain pointer click. |
 | focus-visible | Keyboard traversal only: adds the 3px `--focus-ring` halo. This is the one loud state in the system, and a mouse click must never produce it. |
-| active | `--press` over the rest fill. The primary family, whose fill is already ink, uses `--primary-press` — an ink overlay on an ink fill is invisible. Only a control that owns a fill takes it, which is why hover rules set `background-color` and never the shorthand (it would erase the overlay). A tab, a segment, a text link, a disclosure row, a switch and a scrim have no fill to darken and press by ink alone — never a grey box; a menu trigger opens on press, so its open state is its press. |
-| selected | `--sel`: the ink over the host, clearly stronger than hover and without any hue. A selection is not an object, so it has no edge and no shadow. The chosen segment of a track is a control. |
+| active | `--press` over the ground of hover or of selected, so it is always the strongest of the three. The primary family, whose fill is already ink, uses `--primary-press`. Hover rules set `background-color` and never the shorthand, which would erase the overlay. Words in a line press by ink alone. |
+| selected | `--sel`: the ink over the host, two steps where hover is one (the generator refuses less than 2.5 L* between them), and without any hue. It keeps its ground under the pointer. A selection is not an object, so it has no edge and no shadow. The chosen segment of a track is a control. |
 | disabled | `--field-disabled` fill and `--text-disabled` ink. **Never an opacity.** A disabled control lies flat: it loses its shadow, because it cannot be pressed, and keeps its fill, so it reads *inert* and not *absent*. A checkbox keeps its `--control-edge`. |
 
 Inactive-but-enabled is expressed as **ink** — `--muted` text with no fill — never
@@ -880,6 +880,8 @@ which keeps the visual distance on the scale, and a value derived for alignment
 | Sheet | 16 pad |
 | Between cards | 12 |
 | Section separation | 24–32 |
+| Rows, buttons and signs whose grounds can be lit beside each other | 2, and 4 from a height of 36; none in a menu, where one row is lit at a time |
+| A box and the message field under it | 8 |
 
 Radii are tokens, not literals, and each step has one job:
 
@@ -1444,37 +1446,41 @@ hover. Layout never animates: heights and positions change at once, and only
 opacity and transform move. Anything entering or
 responding eases out. Something already on screen moving to a new place uses
 `--ease-in-out`. Never `ease-in`, `ease` or `linear` (the shimmer is the one
-linear loop). Leave faster than you arrive. Keyboard actions, tab switches and
-anything done many times an hour are instant, with one exception: a move to
+linear loop). Leave faster than you arrive. How often a thing happens decides first:
+tab switches, disclosures and anything done many times an hour are instant, and so
+is everything that a key starts. One rule does that for all surfaces: while the last
+input is a key (`data-last-input`), the durations of movement are 0. One exception: a move to
 another place in code travels, from a key or a pointer alike, because a jump of
 a whole file loses the reader's place. It is one function (`travel.ts`): the
-scroller eases from where it is on `--motion-move` and `--ease-in-out`; a target
+scroller eases from where it is on `--motion-travel` and `--ease-in-out`; a target
 more than a viewport away is first jumped to from one viewport short of it, so
 every travel is short; a new move takes over mid-flight; wheel, touch, a press
 or a key hands the scroller back. A key held down, and reduced motion, arrive at
 once. Nothing loops unless work is actually running. A surface that enters also
 leaves, faster, through the same mechanism, and a re-trigger takes over from
 where it is, so anything that can fire twice is a transition, not a keyframe.
-A surface leaves over `--motion-fast`, the way it came, and takes no input
-while it leaves. Durations and curves are tokens.
+A surface leaves over `--motion-leave`, the way it came, and takes no input
+while it leaves. Color and light have their own clock (`--motion-fast`), so what drops
+movement keeps them. Durations and curves are tokens.
 
 | Element | From | Duration | Easing token |
 |---|---|---|---|
 | Hover and state feedback, a field's focus rim | — | `--motion-fast` 120ms | `--ease-out` |
-| Button press | scale 0.97 | 120ms | `--ease-out` |
-| Tooltip | scale 0.97, after 500ms; instant between neighbours | `--motion-fast` 120ms | `--ease-out` |
-| Menu, popover, picker | scale 0.96 from its trigger; leaves at 120ms | `--motion-standard` 180ms | `--ease-out` |
-| Submenu | opacity only; leaves at once | `--motion-fast` 120ms | `--ease-out` |
+| Button press, a chevron | scale 0.97, a quarter turn | `--motion-small` 120ms | `--ease-out` |
+| Tooltip | scale 0.97, after 500ms; instant between neighbours, and as it leaves | `--motion-small` 120ms | `--ease-out` |
+| Menu, picker, request sheet | scale 0.97 from the middle of its trigger; at the pointer it is there at once; leaves at 120ms | `--motion-standard` 180ms | `--ease-out` |
+| Submenu | opacity only; leaves at once | `--motion-small` 120ms | `--ease-out` |
 | Modal | scale 0.97; the scrim (every scrim) fades over `--motion-standard` | `--motion-modal` 220ms | `--ease-out` |
 | Floating side panel | 8% from its edge | `--motion-slow` 280ms | `--ease-drawer` |
 | Docked side panel | its content fades in; the page makes room at once | `--motion-standard` 180ms | `--ease-out` |
 | Title row in the top bar, as a reading tab's head scrolls away | 6px up while it fades in; leaves at 120ms; still when a tab opens | `--motion-standard` 180ms | `--ease-out` |
-| Disclosure content | opacity; the height changes at once; not when it mounts open | `--motion-fast` 120ms | `--ease-out` |
+| Disclosure content | nothing: it is there at once, and the chevron turns | — | — |
+| The list beside Chats and Designs | the page's sheet slides over it and off it; its words are laid out once and glide to their new middle | `--motion-move` 200ms | `--ease-in-out` |
 | Jump to the end of a chat | 4px up; leaves at 120ms; stays mounted | `--motion-standard` 180ms | `--ease-out` |
 | Toast | 8px up; leaves 4px down at 120ms | `--motion-toast` 240ms | `--ease-out` |
 | A pending mark, busy label or placeholder | nothing; it appears at once after the delay and stays at least the hold | `--motion-wait` 300ms delay, `--motion-hold` 500ms | — |
 | Something moving on screen | its current position | `--motion-move` (200ms) | `--ease-in-out` |
-| Travel to a place in code: a file row, a term, an attention line, a menu choice, J/K, N/P, [ ] | where the scroller is; from one viewport short of a far target | `--motion-move` 200ms | `--ease-in-out` |
+| Travel to a place in code: a file row, a term, an attention line, a menu choice, J/K, N/P, [ ] | where the scroller is; from one viewport short of a far target | `--motion-travel` 200ms | `--ease-in-out` |
 | A list's current-row plane (`--sel`) | the previous row; still when rows move under it or it first appears | `--motion-move` 200ms | `--ease-in-out` |
 | Expanding or collapsing a surface (a side panel, New task) | its old box, its children held at their size | `--motion-slow` 280ms | `--ease-drawer` |
 | A Review file shown full screen, and back | its place in the list | `--motion-move` 200ms | `--ease-in-out` |
@@ -1491,8 +1497,7 @@ pose for each state under reduced motion, where the words stand in their full in
 The end of a turn takes the place of the working line, and nothing above it moves.
 
 Nothing animates because a tab or page was opened: a surface that is already
-there when its tab mounts (a request bar, a disclosure mounted open, the task
-head, the title row in the top bar) appears still. A hand-built chevron does
+there when its tab mounts (a request bar, the task head, the title row in the top bar) appears still. A hand-built chevron does
 not flip when its menu opens; the open fill says so, as on every `Menu`.
 
 A size change is a FLIP transform (`expandMotion.ts`): the surface takes its new
@@ -1502,8 +1507,8 @@ animate width or height.
 
 `--ease-out` is `cubic-bezier(0.23, 1, 0.32, 1)`, `--ease-in-out`
 `cubic-bezier(0.77, 0, 0.175, 1)`, `--ease-drawer` `cubic-bezier(0.32, 0.72, 0, 1)`.
-Under `prefers-reduced-motion` movement collapses to an instant change and a
-change of state stays visible as opacity.
+Under `prefers-reduced-motion` the durations of movement are 0, and fades of color
+and opacity stay.
 
 ---
 
@@ -1654,7 +1659,7 @@ correct answer far more often than a border is).
 | Window / app root, titlebar | `--ground` | `--text` | — | — |
 | Rail | `--ground` | — | — | — |
 | Rail item, rest | — | `--muted` | — | — |
-| Rail item, hover | `--hover` | `--text-soft` | — | — |
+| Rail item, hover | `--hover` | `--text` | — | — |
 | Rail item, selected | `--sel` | `--text` | — | — |
 | Rail dot, waiting on you or an update | `--accent` | — | 2px ring in the item's fill | — |
 | Content sheet | `--surface` | `--text` | `--hair` seam (outset) | — |
@@ -1696,7 +1701,7 @@ correct answer far more often than a border is).
 | List that is the page (Inbox) | — | `--hair` between rows, from the edge of the words | — |
 | Settings row separator | — | `--hair` | — |
 | Menu, popover, dropdown, context menu | `--overlay`, `--light-card` | — | `--shadow-pop` |
-| Menu item, pointed | `--press` | — | — |
+| Menu item, pointed | `--sel` | — | — |
 | Menu item, chosen | — (a check) | — | — |
 | Menu separator | — | `--hair` | — |
 | Modal | `--surface` in dark mode, `--card` in light mode | — | `--shadow-modal` |
@@ -1729,7 +1734,7 @@ correct answer far more often than a border is).
 | Ghost / icon button, hover | `--hover` | `--text` | — |
 | Destructive button, rest | `--blocked-bg` | `--blocked-ink` | — |
 | Destructive button, hover | `--blocked-bg-hover` | `--blocked-ink` | — |
-| Destructive menu item, rest and highlighted | the menu's own (none, then `--hover`) | `--blocked-ink` | a hairline separator above it |
+| Destructive menu item, rest and highlighted | the menu's own (none, then `--sel`) | `--blocked-ink` | a hairline separator above it |
 | Primary button, active | `--primary-press` | `--on-primary` | — |
 | Any other button, active | `--press` over its rest fill | unchanged | — |
 | Any button, focus (pointer) | unchanged | unchanged | — |
@@ -2054,8 +2059,7 @@ control's icon, state or tooltip already carries.
   muted, a comment count when it has feedback, then the counts or the viewed
   check; "No files match" when the filter keeps none. The file
   being read, followed as the person scrolls and set by every move, sits on
-  `--sel`: one plane under the rows that slides to the current row, with
-  `--hover` laid over it while the pointer is there. Feedback
+  `--sel`: one plane under the rows that slides to the current row. Feedback
   lists every finding and comment by what happens to it, each group's label
   with its count: To send, Suggestions, On GitHub (the pull request's
   discussions not added: unsent ones that still ask for something, then sent
