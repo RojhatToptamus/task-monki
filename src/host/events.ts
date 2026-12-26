@@ -10,12 +10,14 @@ export function projectAppUpdateEventForClient(event: AppUpdateEvent): AppUpdate
     runId: event.runId,
     worktreeId: event.worktreeId,
     previewGenerationId: event.previewGenerationId,
-    payload: CLIENT_PAYLOAD_EVENTS.has(event.type) || agentMessage(event) ? event.payload : null,
+    payload: CLIENT_PAYLOAD_EVENTS.has(event.type) || shownOutput(event) ? event.payload : null,
     at: event.at
   };
 }
 
-/** The agent's words a turn streamed, which the open turn shows as they arrive; the rest of its output stays in the run's artifact. */
-function agentMessage(event: AppUpdateEvent): boolean {
-  return event.type === 'run.output' && (event.payload as Partial<RunOutputPayload> | null)?.kind === 'MESSAGE';
+/** What a turn streamed that the open turn shows as it arrives: the agent's words and a command's output. */
+function shownOutput(event: AppUpdateEvent): boolean {
+  if (event.type !== 'run.output') return false;
+  const kind = (event.payload as Partial<RunOutputPayload> | null)?.kind;
+  return kind === 'MESSAGE' || kind === 'COMMAND';
 }

@@ -349,10 +349,13 @@ Task projections can derive their provider view from the runtime store.
 A turn's streamed words leave the adapter as `run.output` events once they
 pass its credential redaction, carry included: a run's first words after a
 quiet interval at once, the rest within 50 ms together (`LiveRunOutput`,
-`src/core/agent/runOutput.ts`). They are live telemetry. The
-run's output artifact keeps the same redacted text in batches, apart from
-them, and is what runtime turns read after
-the turn.
+`src/core/agent/runOutput.ts`). They are live telemetry. A client gets the agent's words (`MESSAGE`) and a
+running command's output (`COMMAND`); who reads a shared task from
+another computer gets the words alone. The run's
+output artifact, which runtime turns read after the turn, is written apart from
+them: an ACP run appends the same redacted text in batches, and a Codex runtime
+turn writes its completed message. Codex keeps no part
+(`docs/APP_SERVER_ARCHITECTURE.md`).
 
 The words of an ACP agent are stored as items when its turn ends. The item keeps when
 they began and ended (`providerStartedAt`, `providerCompletedAt`), and the live words

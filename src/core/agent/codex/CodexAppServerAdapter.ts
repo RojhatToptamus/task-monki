@@ -37,6 +37,7 @@ import { createDomainEvent } from '../../storage/domainEvent';
 import type { SqliteTaskStore } from '../../storage/SqliteTaskStore';
 import { AgentRuntimeDeliveryError } from '../AgentRuntimeAdapter';
 import { LiveRunOutput } from '../runOutput';
+import { CodexLiveParts, type CodexLiveText } from './liveParts';
 import type {
   AgentConnectionLaunch,
   AgentConnectionResolver,
@@ -234,6 +235,9 @@ const ACTIVE_RUN_STATES: RunRecord['status'][] = [
   'INTERRUPTING',
   'RECOVERY_REQUIRED'
 ];
+
+/** A turn whose words are shown as they come. One that is being stopped shows no more. */
+const LIVE_RUN_STATES: RunRecord['status'][] = ['STARTING', 'RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT'];
 
 const SUBMITTED_RUN_STATES: RunRecord['status'][] = [
   'STARTING',
@@ -543,6 +547,10 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   /** The turns' streamed words as they pass redaction. */
   private readonly liveOutput: LiveRunOutput;
+  /** What the bound connection's items say before they are complete. */
+  private liveParts?: CodexLiveParts;
+  /** The words shown of messages that are not complete, by run and item. */
+  private readonly unfinishedWords = new Map<string, Map<string, string>>();
 
   constructor(
     private readonly taskStore: CodexTaskDomainStore,
@@ -2839,6 +2847,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       clearTimeout(timer);
     }
     this.interruptTimers.clear();
+    this.liveParts?.close();
     for (const buffer of this.streamBuffers.values()) {
       if (buffer.timer) clearTimeout(buffer.timer);
       buffer.timer = undefined;
@@ -3228,7 +3237,18 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       this.unmaterializedThreadAttestations.clear();
     }
     this.boundClient = client;
+    this.liveParts?.close();
+    const parts = new CodexLiveParts(
+      (texts) => this.enqueueInbound(() => this.showLiveParts(client, texts)),
+      () => this.sensitiveValues
+    );
+    this.liveParts = parts;
+    client.events.on('part', (part) => parts.add(part));
     client.events.on('notification', (notification, raw) => {
+      // Words are shown before the message that ends their item.
+      parts.flush();
+      if (notification.method === 'item/completed') parts.end(notification.params.turnId, notification.params.item.id);
+      else if (notification.method === 'turn/completed') parts.end(notification.params.turn.id);
       const target = inboundNotificationRecoveryTarget(notification);
       this.enqueueInbound(
         () => this.handleNotification(client, notification, raw),
@@ -3264,6 +3284,60 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     client.events.on('unsupportedServerRequest', (request, raw) => {
       this.enqueueInbound(() => this.handleUnsupportedServerRequest(client, request, raw));
     });
+  }
+
+  /**
+   * Shows what a turn writes now, as redacted live telemetry. No part is stored or decides anything: the
+   * completed item is the record. A part of a turn that this connection does not run now, or that is
+   * being stopped, or of another thread than its turn's, shows nowhere.
+   */
+  private async showLiveParts(client: CodexRpcClient, texts: readonly CodexLiveText[]): Promise<void> {
+    const runs = new Map<string, AgentRuntimeRunRecord | undefined>();
+    for (const item of texts) {
+      const turn = `${item.threadId}\n${item.turnId}`;
+      if (!runs.has(turn)) runs.set(turn, await this.liveTurnRun(client, item));
+      const run = runs.get(turn);
+      const text = run && item.redaction.add(item.text);
+      if (!run || !text) continue;
+      if (isSharedReadOnlyRuntimePurpose(run.purpose)) {
+        this.emitRuntimeTurnEvent({ type: 'DELTA', runId: run.id, providerTurnId: item.turnId, text, observedAt: new Date().toISOString() });
+        continue;
+      }
+      const taskRun = await this.taskRuntime.getRun(run.id);
+      if (!taskRun) continue;
+      this.liveOutput.add(taskRun, { kind: item.kind, itemId: item.itemId, text });
+      if (item.kind !== 'MESSAGE') continue;
+      const words = this.unfinishedWords.get(run.id) ?? new Map<string, string>();
+      this.unfinishedWords.set(run.id, words.set(item.itemId, (words.get(item.itemId) ?? '') + text));
+    }
+  }
+
+  /**
+   * Before a turn ends or its connection is lost: Codex never completes a message it was stopped in, so
+   * its stored item gets the words the person read. A completed item that still comes replaces them.
+   */
+  private async keepUnfinishedWords(runId: string): Promise<void> {
+    const words = this.unfinishedWords.get(runId);
+    if (!words) return;
+    this.unfinishedWords.delete(runId);
+    for (const item of await this.taskRuntime.getAgentItemsForRun(runId)) {
+      const text = words.get(item.providerItemId);
+      if (!text || item.type !== 'AGENT_MESSAGE' || item.status === 'COMPLETED') continue;
+      const { taskId, iterationId, sessionId, providerItemId, type, status, rawMessage, providerStartedAt } = item;
+      const known = item.payload as { text?: string } | null;
+      await this.persistAgentItem({
+        taskId, iterationId, runId, sessionId, providerItemId, type, status, rawMessage, providerStartedAt,
+        payload: newestTextPayload({ ...known, text: `${known?.text ?? ''}${text}` })
+      });
+    }
+  }
+
+  private async liveTurnRun(client: CodexRpcClient, { threadId, turnId }: CodexLiveText): Promise<AgentRuntimeRunRecord | undefined> {
+    if (this.boundClient !== client) return undefined;
+    const run = await this.runtimeStore.getRunByProviderTurnId(turnId, this.descriptor.id);
+    if (!run || !LIVE_RUN_STATES.includes(run.status) || run.serverInstanceId !== client.serverInstanceId) return undefined;
+    const session = await this.runtimeStore.getSession(run.sessionId);
+    return session?.providerSessionId === threadId ? run : undefined;
   }
 
   /**
@@ -3669,8 +3743,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           notification.params.completedAtMs
         );
         return;
-      case 'item/agentMessage/delta':
-      case 'item/commandExecution/outputDelta':
       case 'item/reasoning/summaryTextDelta':
       case 'item/plan/delta':
         if (
@@ -5218,6 +5290,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         : undefined
     });
     if (safeItem.type === 'agentMessage' && status === 'COMPLETED') {
+      this.unfinishedWords.get(run.id)?.delete(item.id);
       await this.persistRun(run.id, {
         finalMessage: safeItem.text,
         lastEventAt: new Date().toISOString()
@@ -5542,6 +5615,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       await this.serializeRunSettlement(run.id, async () => {
         const current = await this.taskRuntime.getRun(run.id);
         if (!current || !ACTIVE_RUN_STATES.includes(current.status)) return;
+        await this.keepUnfinishedWords(current.id);
         await this.flushBufferedOutput(current.id, true);
         const finalArtifact = await this.persistFinalArtifact(
           current.taskId,
@@ -5967,7 +6041,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (!text) return;
     // Shown as it passes redaction; the output artifact keeps it in batches.
     this.liveOutput.add(buffer.run, {
-      kind: source.method === 'item/agentMessage/delta' ? 'MESSAGE' : 'OTHER', ...(source.itemId ? { itemId: source.itemId } : {}), text
+      kind: 'OTHER', ...(source.itemId ? { itemId: source.itemId } : {}), text
     });
     const previous = buffer.groups.at(-1);
     if (previous && sameOutputSource(previous, source)) previous.chunks.push(text);
@@ -6083,6 +6157,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (!ACTIVE_RUN_STATES.includes(current.status)) {
       return;
     }
+    await this.keepUnfinishedWords(current.id);
     await this.flushBufferedOutput(current.id, true);
     const finalArtifact = await this.persistFinalArtifact(
       current.taskId,
@@ -6164,6 +6239,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (!current || !ACTIVE_RUN_STATES.includes(current.status)) {
       return;
     }
+    await this.keepUnfinishedWords(current.id);
     await this.flushBufferedOutput(current.id, true);
     const items = await this.taskRuntime.getAgentItemsForRun(run.id);
     const finalMessage =
@@ -6284,6 +6360,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         run.serverInstanceId === serverInstanceId && ACTIVE_RUN_STATES.includes(run.status)
     );
     for (const run of affected) {
+      await this.keepUnfinishedWords(run.id);
       await this.flushBufferedOutput(run.id, true);
       if (run.status === 'INTERRUPTING' && options.confirmedStopped === true) {
         await this.recordLocalInterruption(

@@ -38,10 +38,12 @@ import {
   redactCredentialText
 } from '../AgentCredentialRedaction';
 
+/**
+ * Parts that nothing shows and no record needs. The words of an answer and the output of a command are not among them: a
+ * chat shows both as they come (`liveParts.ts`).
+ */
 export const CODEX_APP_SERVER_NOTIFICATION_OPT_OUTS = [
   'command/exec/outputDelta',
-  'item/agentMessage/delta',
-  'item/commandExecution/outputDelta',
   'item/fileChange/outputDelta',
   'item/mcpToolCall/progress',
   'item/plan/delta',

@@ -49,4 +49,27 @@ describe('live output', () => {
     expect(held!.text).toHaveLength(AGENT_RUNTIME_LIMITS.maxTelemetryPayloadBytes);
     expect(held!.text.endsWith('x The end.')).toBe(true);
   });
+
+  it('shows what a running command writes with the command, its newest part, until the read brings its end', () => {
+    const run = makeRunRecord({ status: 'RUNNING' });
+    const command = makeAgentItemRecord({ type: 'COMMAND_EXECUTION', providerItemId: 'cmd-1', status: 'IN_PROGRESS', payload: { type: 'commandExecution', command: 'npm test', aggregatedOutput: null } });
+    const wrote = (text: string) => output({ kind: 'COMMAND', itemId: 'cmd-1', text });
+    const shown = (item: AgentItemRecord, live: LiveOutput) => sessionTurn(run, [item], [], { live: live.get(run.id) }).entries
+      .flatMap((entry) => (entry.kind === 'steps' ? entry.steps : [])).map((step) => (step.kind === 'tool' ? step.row.execution?.output : undefined));
+
+    let live = withLiveOutput(NO_LIVE_OUTPUT, wrote('1 passed\n'), { runs: [run], agentItems: [command] });
+    live = liveAfterRead(withLiveOutput(live, wrote('2 passed\n'), { runs: [run], agentItems: [command] }), { runs: [run], agentItems: [command] });
+    expect(shown(command, live)).toEqual(['1 passed\n2 passed\n']);
+    // It is not something the agent said.
+    expect(agentWords(run, [command], live)).toEqual([]);
+
+    const long = withLiveOutput(live, wrote(`${'x'.repeat(20_000)}\nthe end`), undefined).get(run.id)![0]!.text;
+    expect(long).toHaveLength(6_000);
+    expect(long.endsWith('the end')).toBe(true);
+
+    const ended = { ...command, status: 'FAILED' as const, payload: { type: 'commandExecution', command: 'npm test', aggregatedOutput: '3 failed' } };
+    expect(liveAfterRead(live, { runs: [run], agentItems: [ended] }).size).toBe(0);
+    expect(withLiveOutput(NO_LIVE_OUTPUT, wrote('late'), { runs: [run], agentItems: [ended] })).toBe(NO_LIVE_OUTPUT);
+    expect(shown(ended, live)).toEqual(['3 failed']);
+  });
 });
