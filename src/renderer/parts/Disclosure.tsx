@@ -8,7 +8,7 @@ import { Icon } from './Icon';
 export function Disclosure({ label, end, open, onOpen, children }: { label: ReactNode; end?: ReactNode; open?: boolean; onOpen?(): void; children: ReactNode }) {
   return (
     <details className="tm-disclosure" open={open || undefined} onToggle={onOpen ? (event) => { if (event.currentTarget.open) onOpen(); } : undefined}>
-      <summary><DisclosureChevron /><span className="tm-disclosure__words">{label}</span>{end !== undefined && end !== null ? <span className="tm-disclosure__end">{end}</span> : null}</summary>
+      <summary><DisclosureChevron /><span className="tm-disclosure__words" data-words="">{label}</span>{end !== undefined && end !== null ? <span className="tm-disclosure__end">{end}</span> : null}</summary>
       <div className="tm-disclosure__body">{children}</div>
     </details>
   );

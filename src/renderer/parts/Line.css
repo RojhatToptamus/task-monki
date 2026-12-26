@@ -1,4 +1,6 @@
 .p-line { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+/* On one line words keep their width, and what can be cut gives way. */
+.p-line:not([data-wraps]) { --p-text-shrink: 0; }
 .p-line[data-wraps] { flex-wrap: wrap; }
 /* Words keep a line of their own only where the steps beside them leave too little room. */
 .p-line[data-wraps]:has(> .p-line__end) > :first-child:not(.p-line__end) { flex: 1 1 160px; }

@@ -37,6 +37,6 @@
 .app-shell[data-input-modality='keyboard'] .p-row__press:focus::after { box-shadow: var(--focus-halo-inset); }
 .p-row__press > svg.p-row__chevron { --air: 24%; translate: var(--air); transition: transform var(--motion-small) var(--ease-out); }
 .p-row__press[aria-expanded='true'] > .p-row__chevron { transform: rotate(180deg); }
-.p-row__under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 8px var(--p-row-inset) 16px; }
+.p-row__under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: var(--p-row-under) var(--p-row-inset) calc(2 * var(--p-row-under)); }
 /* What stands under it is on its inset already. */
 .p-row__under > * { --p-row-inset: 0px; }

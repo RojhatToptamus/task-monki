@@ -1,9 +1,14 @@
-.p-text { min-width: 0; margin: 0; color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); overflow-wrap: anywhere; }
+.p-text { flex-shrink: var(--p-text-shrink, 1); min-width: 0; margin: 0; color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); overflow-wrap: anywhere; }
+/* Words in other words keep their ink, face and size, unless they say what they are. */
+:is(.p-text, .p-small, [data-words]) .p-text[data-role='body'] { font: inherit; }
+:is(.p-text, .p-small, [data-words]) .p-text:not([data-tone]) { color: inherit; }
+/* A paragraph has the length of a line that is easy to read. */
+p.p-text { max-width: 72ch; line-height: var(--lh-prose); white-space: pre-wrap; }
 .p-text[data-role='read'] { font-size: var(--t-read); line-height: var(--lh-read); white-space: pre-line; }
 .p-text[data-role='name'] { font-weight: var(--w-medium); }
 .p-text[data-role='note'] { color: var(--muted); font-size: var(--p-note-box); line-height: var(--lh-note); }
 .p-text[data-role='code'] > .p-small, .p-text code { font-family: var(--font-mono); font-size: var(--t-help); }
-.p-text[data-lines] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
+.p-text[data-lines] { flex-shrink: 1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
 .p-text[data-tone='soft'] { color: var(--text-soft); }
 .p-text[data-tone='quiet'] { color: var(--muted); }
 .p-text[data-tone='waiting'] { color: var(--waiting-ink); }

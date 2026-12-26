@@ -126,7 +126,8 @@ Words on a page, by what they are: `read` at length, `body`, the `name` of a thi
 | `tone` | `'soft' \| 'quiet' \| 'waiting' \| 'failed' \| 'done' \| 'info'` |  |
 | `block` | `boolean` | A paragraph of its own. |
 | `lines` | `number` | The most lines that show. |
-| `title` | `string` |  |
+| `live` | `boolean \| undefined` | It changes by itself, and a screen reader reads it out. |
+| `title` | `string \| undefined` |  |
 | `id` | `string` |  |
 | `children *` | `ReactNode` |  |
 
@@ -175,6 +176,7 @@ What a program wrote. A long one scrolls inside it: `from="end"` opens at its en
 
 | Property | Value | |
 | --- | --- | --- |
+| `id` | `string` |  |
 | `label` | `string` |  |
 | `from` | `'start' \| 'end'` |  |
 | `fixed` | `boolean` |  |
@@ -519,9 +521,10 @@ A region read for the first time: its own layout from the first frame, so it has
 
 | Property | Value | |
 | --- | --- | --- |
+| `open` | `boolean` | How far it goes is not known: nothing is drawn around it, and what stands under it in its column comes with it. |
 | `children` | `ReactNode` |  |
 
-Also here: `Bone`, `RowsSkeleton`, `CodeSkeleton`.
+Also here: `Bone`, `RowsSkeleton`, `CodeSkeleton`, `SameSize`.
 
 ## Things
 
@@ -548,11 +551,12 @@ A raised object: what a person acts on, or sets something in. Its steps stand un
 
 ### Group
 
-Reference beside the work, on a quiet ground without an edge: a name, a step at the end of its line, and the content.
+Reference beside the work, on a quiet ground without an edge: a name, a step at the end of its line, and the content. In a dialog, whose title says what it is, it has no name of its own.
 
 | Property | Value | |
 | --- | --- | --- |
-| `title *` | `string` |  |
+| `title` | `ReactNode` |  |
+| `label` | `string` |  |
 | `steps` | `ReactNode` |  |
 | `children *` | `ReactNode` |  |
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { usePending } from './pending';
 import { unseen } from './piece';
 
@@ -10,18 +10,26 @@ export function Bone({ size }: { size?: 'short' | 'medium' | 'long' }) {
   return <span className="tm-bone" data-size={size} aria-hidden="true" />;
 }
 
+/** A skeleton in another one says nothing itself. */
+const Within = createContext(false);
+
 /**
  * A region read for the first time: its own layout from the first frame, so it has its size and what
  * is known stands for real, with bones where its content goes. The bones, and anything else that
  * only stands in (`.tm-wait`), show once the read has lasted `--motion-wait`, when one polite
  * "Loading" is said. The region sets `aria-busy` and hides the bones' parts.
  */
-export function Skeleton({ children }: { children?: ReactNode }) {
+export function Skeleton({ open, children }: {
+  /** How far it goes is not known: nothing is drawn around it, and what stands under it in its column comes with it. */
+  open?: boolean;
+  children?: ReactNode;
+}) {
   const said = usePending(true, { hold: false });
-  return <>
-    <span {...unseen} role="status">{said ? 'Loading' : ''}</span>
-    {children}
+  const content = <>
+    {useContext(Within) ? null : <span {...unseen} role="status">{said ? 'Loading' : ''}</span>}
+    <Within.Provider value>{children}</Within.Provider>
   </>;
+  return open ? <div className="tm-skeleton" aria-busy="true" data-reading="">{content}</div> : content;
 }
 
 /**
@@ -47,4 +55,9 @@ export function CodeSkeleton() {
     <Bone size="medium" />
     {(['long', 'medium', 'long', 'short'] as const).map((size, index) => <Bone key={index} size={size} />)}
   </div>;
+}
+
+/** What a read may bring holds the size of what it does bring, unseen, so what stands around it never moves when the answer comes. */
+export function SameSize({ holds, children }: { holds: ReactNode; children: ReactNode }) {
+  return <div className="tm-samesize"><div className="tm-samesize__holds" aria-hidden="true">{holds}</div><div>{children}</div></div>;
 }

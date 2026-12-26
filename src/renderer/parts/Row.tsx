@@ -33,7 +33,7 @@ export function Row({ ref, lead, name, code, note, end, steps, label, current, o
     {lead}
     <span className="p-row__words">
       <span className="p-row__name" data-code={code || undefined}>{code ? <span className="p-small">{name}</span> : name}</span>
-      {note ? <span className="p-row__note">{note}</span> : null}
+      {note ? <span className="p-row__note" data-words="">{note}</span> : null}
     </span>
     {end ? <span className="p-row__end" data-gives={typeof end === 'string' ? undefined : ''}>{typeof end === 'string' ? <Text role="note">{end}</Text> : end}</span> : null}
     {opens === undefined ? null : <Icon name="chevron-down" size={13} className="p-row__chevron" />}
