@@ -14,6 +14,7 @@ import { NameField } from './NameField';
 import { useFound } from './useChatList';
 import type { ListHost, ListSteps, ListWords } from './useListSteps';
 import { Empty } from '../Empty';
+import { piece, pieces } from '../piece';
 
 const ORDERS: ReadonlyArray<{ order: ChatOrder; label: string }> = [{ order: 'TIME', label: 'By time' }, { order: 'REPOSITORY', label: 'By repository' }];
 /** So far the pointer moves before a press on a pinned row is a drag. */
@@ -146,7 +147,7 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
       requestAnimationFrame(() => focus(id));
       return;
     }
-    const rows = [...root.current!.querySelectorAll<HTMLElement>('.tm-chats__row')];
+    const rows = [...root.current!.querySelectorAll<HTMLElement>(pieces('list-row'))];
     const place = rows.indexOf(active!);
     const target = rows[to === -Infinity ? 0 : to === Infinity ? rows.length - 1 : (place + to + rows.length) % rows.length];
     target?.focus();
@@ -285,7 +286,7 @@ const Row = memo(function Row({ row, open, sideChatId, asks, stop, chosen, renam
   const sides = row.sides.filter((side) => side.state !== 'QUIET' || side.unread || side.chatId === sideChatId);
   const come = (event: { currentTarget: HTMLElement }) => {
     setNear(true);
-    const name = event.currentTarget.querySelector<HTMLElement>('.tm-chats__title');
+    const name = event.currentTarget.querySelector<HTMLElement>(pieces('list-name'));
     setLong(Boolean(name && name.scrollWidth > name.clientWidth));
   };
   return (
@@ -293,10 +294,10 @@ const Row = memo(function Row({ row, open, sideChatId, asks, stop, chosen, renam
       <div className="tm-chats__item" data-dragged={dragged || undefined} data-menu={(items.length > 0 && (near || menu)) || undefined} onPointerEnter={come} onPointerLeave={() => setNear(false)}
         onFocus={come} onBlur={() => setNear(false)} onContextMenu={(event) => events.context(row.id, event)}>
         {renaming ? <NameField className="tm-chats__rename" name={row.title} onDone={(next) => events.named(row.id, next)} /> : (
-          <button type="button" className="tm-chats__row" data-row={row.id} data-two={needs ? '' : undefined} tabIndex={stop ? 0 : -1} aria-current={open ? 'page' : undefined} aria-pressed={chosen || undefined}
+          <button type="button" className="tm-chats__row" {...piece('list-row')} data-row={row.id} data-two={needs ? '' : undefined} tabIndex={stop ? 0 : -1} aria-current={open ? 'page' : undefined} aria-pressed={chosen || undefined}
             onClick={(event) => events.press(row.id, event)} onDoubleClick={() => events.rename(row.id)} onPointerDown={pinned ? (event) => events.drag(row.id, event) : undefined}>
             {/* The tooltip lies on the name and does not wrap it: a press on an element that is replaced is no click. */}
-            <span className="tm-chats__title" data-new={(word?.tone === 'new') || undefined}>{row.title}{long ? <Tooltip label={row.title} side="right"><span className="tm-chats__whole" /></Tooltip> : null}</span>
+            <span className="tm-chats__title" {...piece('list-name')} data-new={(word?.tone === 'new') || undefined}>{row.title}{long ? <Tooltip label={row.title} side="right"><span className="tm-chats__whole" /></Tooltip> : null}</span>
             {word ? <span className="tm-chats__word" data-tone={word.tone}>{word.text}</span> : null}
             {needs ? <span className="tm-chats__needs" data-quiet={row.state !== 'NEEDS_PERSON' || undefined}>{needs}</span> : null}
           </button>
@@ -307,8 +308,8 @@ const Row = memo(function Row({ row, open, sideChatId, asks, stop, chosen, renam
         ) : null}
       </div>
       {sides.map((side) => (
-        <button key={side.chatId} type="button" className="tm-chats__row tm-chats__row--side" tabIndex={-1} aria-current={side.chatId === sideChatId ? 'true' : undefined} onClick={() => events.side(row.id, side.chatId)}>
-          <span className="tm-chats__title">{side.title}</span>
+        <button key={side.chatId} type="button" className="tm-chats__row tm-chats__row--side" {...piece('list-row')} tabIndex={-1} aria-current={side.chatId === sideChatId ? 'true' : undefined} onClick={() => events.side(row.id, side.chatId)}>
+          <span className="tm-chats__title" {...piece('list-name')}>{side.title}</span>
           {side.state === 'QUIET' ? side.unread ? <span className="tm-chats__word" data-tone="new">New</span> : null
             : <span className="tm-chats__word" data-tone={side.state === 'NEEDS_PERSON' ? 'waiting' : undefined}>{side.state === 'NEEDS_PERSON' ? 'Asks' : side.state === 'WAITING' ? 'Waiting' : 'Working'}</span>}
         </button>

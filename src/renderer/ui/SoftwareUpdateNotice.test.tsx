@@ -48,7 +48,7 @@ describe('SoftwareUpdateNotice', () => {
 
     expect(html).toContain('aria-label="Update to 0.2.1"');
     expect(html).toContain('<button');
-    expect(html).toContain('tm-rail__dot');
+    expect(buildSoftwareUpdateNotice({ ...baseState, status: 'available', availableVersion: '0.2.1' })?.showDot).toBe(true);
   });
 
   it('maps completed and failed downloads to the correct actions', () => {

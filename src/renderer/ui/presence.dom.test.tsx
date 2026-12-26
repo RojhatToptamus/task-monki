@@ -5,6 +5,7 @@ import { AppProviders } from './AppProviders';
 import { ConfirmDialog } from './Dialog';
 import { useNotify } from './NotifyContext';
 import { Presence } from './presence';
+import { pieces } from './piece';
 
 function Page() {
   const [open, setOpen] = useState(false);
@@ -80,7 +81,7 @@ describe('the toast', () => {
     vi.useFakeTimers();
     render(<AppProviders><Archive /></AppProviders>);
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
-    const toast = screen.getByText('Task archived.').closest('.tm-notifier__item')!;
+    const toast = screen.getByText('Task archived.').closest(pieces('toast'))!;
     act(() => vi.advanceTimersByTime(4000));
     fireEvent.pointerEnter(toast);
     act(() => vi.advanceTimersByTime(10_000));

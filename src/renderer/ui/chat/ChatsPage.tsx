@@ -29,6 +29,7 @@ import { useChatList } from './useChatList';
 import { useListFrame, useWindowWidth, type BarSlots, type ListFrame } from './listFrame';
 import type { ListWords } from './useListSteps';
 import { Notice } from '../Notice';
+import { piece } from '../piece';
 
 /** Below this width a side chat takes the list's place. */
 const LIST_AND_SIDE = 1_360;
@@ -163,7 +164,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
   }, []);
   const side = place.sideChatId && chat && detail ? (
     <SideChat bare detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
-      answerStep={(answer) => <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => chat.place(taskId).append(quotedAnswer(answer))}>Add to my message</button>} />
+      answerStep={(answer) => <button type="button" {...piece('text-line')} className="tm-chat-line tm-chat-end__add" onClick={() => chat.place(taskId).append(quotedAnswer(answer))}>Add to my message</button>} />
   ) : null;
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>

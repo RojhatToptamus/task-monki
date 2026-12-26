@@ -7,6 +7,7 @@ import { Tooltip } from './Tooltip';
 import { pluralize } from '../model/formatting';
 import { keepInView } from './travel';
 import { useOptionalReviewActions } from './useReviewModel';
+import { piece, pieces } from './piece';
 
 type GapRow = Extract<ReviewDiffRow, { kind: 'gap' }>;
 
@@ -23,7 +24,7 @@ export function ReviewGap({ row, onReveal }: { row: GapRow; onReveal?(from: numb
   const heading = row.heading ? <code>{row.heading}</code> : null;
   if (!row.reveal || !onReveal || !actions) {
     return (
-      <div className="tm-review-gap">
+      <div className="tm-review-gap" {...piece('review-gap')}>
         {row.hidden > 0 ? <span>{words}</span> : null}
         {heading}
       </div>
@@ -33,7 +34,7 @@ export function ReviewGap({ row, onReveal }: { row: GapRow; onReveal?(from: numb
   const reveal = (range: readonly [number, number]) => (event: ReactMouseEvent<HTMLElement>) =>
     revealInPlace(actions.scroller(), event, () => onReveal(range[0], range[1]));
   return (
-    <div className="tm-review-gap tm-review-gap--open">
+    <div className="tm-review-gap tm-review-gap--open" {...piece('review-gap')}>
       {/* Fixed slots in the gutter, so each step sits in one place on every gap row. */}
       <span className="tm-review-gap__steps">
         {steps.up ? (
@@ -51,7 +52,7 @@ export function ReviewGap({ row, onReveal }: { row: GapRow; onReveal?(from: numb
           </Tooltip>
         ) : null}
       </span>
-      <button type="button" className="tm-review-gap__all" aria-label={`Expand ${words}`} onClick={reveal([row.reveal.from, row.reveal.to])}>
+      <button type="button" className="tm-review-gap__all" {...piece('review-gap-label')} aria-label={`Expand ${words}`} onClick={reveal([row.reveal.from, row.reveal.to])}>
         <span>{words}</span>
         {heading}
       </button>
@@ -68,11 +69,11 @@ export function ReviewGap({ row, onReveal }: { row: GapRow; onReveal?(from: numb
  */
 function revealInPlace(scroller: HTMLElement | null, event: ReactMouseEvent<HTMLElement>, reveal: () => void) {
   const control = event.currentTarget;
-  const row = control.closest('.tm-review-gap');
+  const row = control.closest(pieces('review-gap'));
   const top = scroller?.scrollTop;
   flushSync(reveal);
   if (scroller && top !== undefined) scroller.scrollTop = top;
-  const focused = control.isConnected ? control : row?.isConnected ? row.querySelector<HTMLElement>('.tm-review-gap__all') : null;
+  const focused = control.isConnected ? control : row?.isConnected ? row.querySelector<HTMLElement>(pieces('review-gap-label')) : null;
   if (focused !== control) focused?.focus({ preventScroll: true });
   if (event.detail === 0 && scroller && focused) keepInView(scroller, focused);
 }

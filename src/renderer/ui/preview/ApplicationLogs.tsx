@@ -36,6 +36,7 @@ import { SearchField } from '../SearchField';
 import { Notice } from '../Notice';
 import { Empty } from '../Empty';
 import { StateWord } from '../StatusBadge';
+import { pieces } from '../piece';
 
 const TERMINAL_MARKERS = new Set([
   'failed',
@@ -601,7 +602,7 @@ function RunLogs({
             }
             if (event.key === 'Escape' && !query) {
               event.preventDefault();
-              panel.current?.querySelector<HTMLElement>('.tm-preview-stream')?.focus();
+              panel.current?.querySelector<HTMLElement>(pieces('log-stream'))?.focus();
             }
           }} />
         </div>

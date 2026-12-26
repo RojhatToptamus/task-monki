@@ -228,6 +228,7 @@ import { SectionHead } from './Heads';
 import { Empty } from './Empty';
 import { Fact, Facts } from './Fact';
 import { Tooltip } from './Tooltip';
+import { piece, pieces, unseen } from './piece';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -544,7 +545,7 @@ export function TaskDetail(props: TaskDetailProps) {
     if (team?.requests && !team.requests.list.driving) return;
     const active = document.activeElement;
     // The page's own title takes the focus while nothing else holds it; that is no choice of the person's.
-    if (active && active !== document.body && !active.matches('.tm-detail__title, .tm-titlebar__title')) {
+    if (active && active !== document.body && active !== props.headingRef?.current) {
       leadFocusPending.current = false;
       return;
     }
@@ -552,8 +553,8 @@ export function TaskDetail(props: TaskDetailProps) {
     // lead step, or its title when it has none.
     const root = detailRootRef.current;
     // Its first step in page order: a decision's panel puts declining first, so no approval is a keystroke away.
-    const lead = tab === 'agent' ? root?.querySelector<HTMLElement>('.tm-chat-field textarea')
-      : root?.querySelector<HTMLElement>('.tm-slot :is(.primary-button, .outline-button):not(:disabled)') ?? root?.querySelector<HTMLElement>('.tm-slot__headline');
+    const lead = tab === 'agent' ? root?.querySelector<HTMLElement>(`${pieces('chat-field')} textarea`)
+      : root?.querySelector<HTMLElement>(`${pieces('now')} ${pieces('steps')} button:not(:disabled, [aria-haspopup])`) ?? root?.querySelector<HTMLElement>(pieces('now-title'));
     if (!lead) return;
     lead.focus({ preventScroll: true });
     leadFocusPending.current = false;
@@ -568,7 +569,7 @@ export function TaskDetail(props: TaskDetailProps) {
     decidedRequest.current = undefined;
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    detailRootRef.current?.querySelector<HTMLElement>('.tm-slot__headline')?.focus({ preventScroll: true });
+    detailRootRef.current?.querySelector<HTMLElement>(pieces('now-title'))?.focus({ preventScroll: true });
   });
   const bodyRef = useRef<HTMLDivElement>(null);
   const [wholeHistory, setWholeHistory] = useState(false);
@@ -738,7 +739,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // Go to request ends at the request, on its first answer: a permission's Yes stands last.
   useEffect(() => {
     if (!agentAttentionRequest) return;
-    detailRootRef.current?.querySelector<HTMLElement>('.tm-chat-request :is(button, input, textarea):not(:disabled)')?.focus({ preventScroll: true });
+    detailRootRef.current?.querySelector<HTMLElement>(`${pieces('request')} :is(button, input, textarea):not(:disabled)`)?.focus({ preventScroll: true });
   }, [agentAttentionRequest]);
 
   // A reading tab's head scrolls with the page; once its title has left the
@@ -2259,11 +2260,11 @@ export function TaskDetail(props: TaskDetailProps) {
       subjectNames={askSubjectNames}
       // On Review an answer joins the request being written; elsewhere it goes to the main chat's field.
       answerStep={(answer) => (tab === 'review' && hasActionableReviewSource ? (
-        <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => {
+        <button type="button" {...piece('text-line')} className="tm-chat-line tm-chat-end__add" onClick={() => {
           props.onReviewDraftChange({ ...props.reviewDraft, note: appendToDraft(props.reviewDraft.note, answer) });
           setRequestSheetPending(true);
         }}>Add to request</button>
-      ) : drives ? <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to my message</button> : null)}
+      ) : drives ? <button type="button" {...piece('text-line')} className="tm-chat-line tm-chat-end__add" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to my message</button> : null)}
     />
   ) : null;
   // One assistant panel at a time: Ask, or the Preview agent on Preview
@@ -2428,7 +2429,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
             {/* The record: how the task runs, its preview, and what happened. */}
             <div className="tm-overview__side tm-flow">
-              <h2 className="tm-visually-hidden">Details and history</h2>
+              <h2 {...unseen}>Details and history</h2>
               {prRecord ? (
                 <PullRequestRecord
                   view={prRecord}
@@ -2812,7 +2813,7 @@ export function TaskDetail(props: TaskDetailProps) {
 export function TaskWorkPanels({ children }: { children: ReactNode }) {
   return (
     <section className="tm-workpanels tm-flow" aria-labelledby="task-work-panels-title">
-      <h2 id="task-work-panels-title" className="tm-visually-hidden">
+      <h2 id="task-work-panels-title" {...unseen}>
         Current work
       </h2>
       {children}
@@ -2885,7 +2886,7 @@ export function NextActionPanel({
       {/* As a section the label already names it; the title would restate the Now panel. */}
       {placement === 'slot' ? (
         <div className="tm-slot__head">
-          <h3 className="tm-slot__headline" tabIndex={-1}>{title}</h3>
+          <h3 className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{title}</h3>
           {factList}
         </div>
       ) : placement === 'task' ? (

@@ -20,6 +20,7 @@ import { useReviewKeys } from './useReviewKeys';
 import { ReviewActionsProvider, ReviewBandsProvider, useReviewModel, type ReviewWorkspaceProps } from './useReviewModel';
 import { Notice } from './Notice';
 import { Segmented } from './Segmented';
+import { unseen, piece } from './piece';
 
 export type { ReviewWorkspaceProps } from './useReviewModel';
 
@@ -172,7 +173,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                           onClick={run.onRun}
                         />
                         {/* The pointer reads it in the title; the keyboard and a screen reader, here. */}
-                        {run.disabledReason ? <span id={runReasonId} className="tm-visually-hidden">{run.disabledReason}</span> : null}
+                        {run.disabledReason ? <span id={runReasonId} {...unseen}>{run.disabledReason}</span> : null}
                       </span>
                     ) : null}
                   </>
@@ -226,7 +227,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
           <div className="tm-review__work">
             {diffMode ? <ReviewNavigator model={model} rail={rail} onRailChange={setRail} filterRef={filterRef} /> : null}
             {/* One scroller for the code, whichever mode reads it; heads stick at its --review-sticky-top. */}
-            <div ref={scrollerRef} className="tm-review__scroller" tabIndex={-1} style={{ '--review-num': `${model.gutterWidth}px` } as CSSProperties}>
+            <div ref={scrollerRef} className="tm-review__scroller" {...piece('review-files')} tabIndex={-1} style={{ '--review-num': `${model.gutterWidth}px` } as CSSProperties}>
               <NearViewContext.Provider value={nearView}>
                 {diffMode ? <ReviewDiff model={model} /> : <ReviewGuide model={model} />}
               </NearViewContext.Provider>

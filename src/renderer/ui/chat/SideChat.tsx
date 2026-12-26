@@ -13,6 +13,7 @@ import type { ChatHost } from './chatHost';
 import { ChatView, type ChatViewHandle } from './ChatView';
 import { useChatStep } from './useChatStep';
 import { PanelHead } from '../Heads';
+import { piece } from '../piece';
 
 /** A task's side chats, the newest first, with a new one and the end of the one that shows. */
 export function sideChatItems({ detail, host, chatId, onChat, act }: {
@@ -88,7 +89,7 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, bare = fa
     if (!sheet.expanded) returnFocusRef?.current?.focus({ preventScroll: true });
   };
   return (
-    <aside ref={root} className="tm-side-conversation" aria-label={title ?? 'Side chat'} tabIndex={-1} onKeyDown={onKeyDown}>
+    <aside ref={root} className="tm-side-conversation" {...piece('side-chat')} aria-label={title ?? 'Side chat'} tabIndex={-1} onKeyDown={onKeyDown}>
       {bare ? null : <PanelHead title={onChat && others.length ? (
         <ActionMenu look="chip" className="tm-side-conversation__title" align="start" selection="single" label="Side chats" trigger={name}
           items={sideChatItems({ detail, host, chatId, onChat, act })} />

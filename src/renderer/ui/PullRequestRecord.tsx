@@ -11,6 +11,7 @@ import { OverviewSection } from './TaskOverview';
 import { Tooltip } from './Tooltip';
 import { CodeSkeleton, Skeleton } from './Skeleton';
 import { ActionError, useAction, type ActionState } from './useAction';
+import { unseen } from './piece';
 
 /**
  * When the pull request was last read, and the control that reads it again.
@@ -171,7 +172,7 @@ function Identity({ view, link = false }: { view: PullRequestRecordView; link?: 
       <PullRequestStateIcon state={view.state} />
       <span className="tm-prrecord__number">{view.label}</span>
       {view.title ? <span className="tm-prrecord__title">{view.title}</span> : null}
-      <span className="tm-visually-hidden">, {view.state}{link ? `, opens on ${remoteProviderName(view.provider)}` : null}</span>
+      <span {...unseen}>, {view.state}{link ? `, opens on ${remoteProviderName(view.provider)}` : null}</span>
     </>
   );
 }

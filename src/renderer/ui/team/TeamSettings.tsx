@@ -19,6 +19,7 @@ import { useTeamAdmin, type TeamAdmin } from './useTeamAdmin';
 import { useManagedTeamRepositories, useTeamSetup } from './useTeamSetup';
 import { setupOpen } from '../../model/teamSetup';
 import { Notice } from '../Notice';
+import { unseen } from '../piece';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
@@ -164,7 +165,7 @@ function TeamsTable({ member, session }: { member: TeamMember; session: HubSessi
               <th scope="col">Team</th>
               <th scope="col">Role</th>
               <th scope="col">Access</th>
-              <th scope="col"><span className="tm-visually-hidden">Actions</span></th>
+              <th scope="col"><span {...unseen}>Actions</span></th>
             </tr>
           </thead>
           <tbody>

@@ -13,6 +13,7 @@ import { useClampOverflow } from './useClampOverflow';
 import { ActionButton, ActionError, useAction } from './useAction';
 import type { ReviewHold } from '../model/reviewRounds';
 import { Notice } from './Notice';
+import { piece, unseen } from './piece';
 
 /** Replies shown before the rest fold behind a count. */
 const REPLIES_SHOWN = 3;
@@ -299,10 +300,11 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning, held }:
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}
     >
       <Avatar name={reply.viewer} className="tm-review-thread__avatar" />
-      <label className="tm-visually-hidden" htmlFor={inputId}>Reply to {author}</label>
+      <label {...unseen} htmlFor={inputId}>Reply to {author}</label>
       <textarea
         id={inputId}
         className="tm-review-thread__reply-input"
+        {...piece('reply-field')}
         rows={1}
         value={text}
         readOnly={busy}
@@ -410,13 +412,13 @@ function SuggestedChange({ lines, replaced }: { lines: readonly string[]; replac
         {replaced?.map((line, index) => (
           <div key={`removed:${index}`} className="tm-suggestion__line tm-suggestion__line--removed">
             <span aria-hidden="true">−</span>
-            <code><span className="tm-visually-hidden">Removed: </span>{line || ' '}</code>
+            <code><span {...unseen}>Removed: </span>{line || ' '}</code>
           </div>
         ))}
         {lines.map((line, index) => (
           <div key={`added:${index}`} className="tm-suggestion__line tm-suggestion__line--added">
             <span aria-hidden="true">+</span>
-            <code><span className="tm-visually-hidden">Added: </span>{line || ' '}</code>
+            <code><span {...unseen}>Added: </span>{line || ' '}</code>
           </div>
         ))}
       </div>

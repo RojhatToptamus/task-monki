@@ -20,6 +20,7 @@ import { useChatStep } from './useChatStep';
 import { useClock } from './useClock';
 import { WorkingMark } from './WorkingMark';
 import { OpenLine, useChatContext } from './chatContext';
+import { piece, unseen } from '../piece';
 
 export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: ChatTurn; last: boolean }) {
   const context = useChatContext();
@@ -46,7 +47,7 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
           : turn.opener ? <p className="tm-chat-note">{turn.opener.label}</p> : null}
       {billed ? <p className="tm-chat-billed">{billed}</p> : null}
       {run.handover ? <HandoverNote run={run} agent={agent} /> : null}
-      <h3 className="tm-visually-hidden">{agent}</h3>
+      <h3 {...unseen}>{agent}</h3>
       {turn.parts.map((part) => <Part key={part.key} part={part} run={run} {...(turn.message?.reviewRequest ? { request: turn.message.reviewRequest } : {})} />)}
       <TurnEnd turn={turn} agent={agent} last={last} />
       <Presence>{menu ? <AnswerMenu turn={turn} at={menu} act={act} onClose={() => setMenu(undefined)} /> : null}</Presence>
@@ -69,8 +70,8 @@ function AnswerMenu({ turn, at, act, onClose }: { turn: ChatTurn; at: { x: numbe
 function Words({ text, from }: { text: string; from?: string }) {
   return (
     <div className="tm-chat-me">
-      <h3 className={from ? 'tm-chat-me__from' : 'tm-visually-hidden'}>{from ?? 'You'}</h3>
-      <div className="tm-chat-me__text">{text}</div>
+      <h3 {...(from ? { className: 'tm-chat-me__from' } : unseen)}>{from ?? 'You'}</h3>
+      <div className="tm-chat-me__text" {...piece('text-line')}>{text}</div>
     </div>
   );
 }
@@ -95,14 +96,14 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
   }
   return (
     <div className="tm-chat-me" data-message={message.id}>
-      <h3 className={from ? 'tm-chat-me__from' : 'tm-visually-hidden'}>{from ?? 'You'}</h3>
+      <h3 {...(from ? { className: 'tm-chat-me__from' } : unseen)}>{from ?? 'You'}</h3>
       {files.length ? (
         <ul className="task-attachments" aria-label="Files">
           {files.map((file) => <StoredAttachmentChip key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
         </ul>
       ) : null}
       {message.reviewRequest ? <ReviewRequestItems request={message.reviewRequest} /> : null}
-      {words ? <div className="tm-chat-me__text">{words}</div> : null}
+      {words ? <div className="tm-chat-me__text" {...piece('text-line')}>{words}</div> : null}
       <div className="tm-chat-me__under">
         {status ? <span className={message.state === 'NOT_SENT' ? 'tm-chat-me__failed' : undefined} role={unsent ? 'alert' : undefined}>
           {status}{message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}
@@ -142,8 +143,8 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
   const act = useChatStep();
   return (
     <div className="tm-chat-me">
-      <h3 className={part.from ? 'tm-chat-me__from' : 'tm-visually-hidden'}>{part.from ?? 'You'}</h3>
-      <div className="tm-chat-me__text">{part.text}</div>
+      <h3 {...(part.from ? { className: 'tm-chat-me__from' } : unseen)}>{part.from ?? 'You'}</h3>
+      <div className="tm-chat-me__text" {...piece('text-line')}>{part.text}</div>
       <div className="tm-chat-me__under">
         {part.status ? <span role="status">{part.status}</span> : <span className="tm-chat-me__acts"><CopyButton text={part.text} label="Copy" /></span>}
         {part.resendId && host.writing ? (
@@ -160,7 +161,7 @@ function Steps({ part }: { part: Extract<ChatPart, { kind: 'steps' }> }) {
   const [only, ...others] = part.steps;
   // One step that has no more to show than its line opens nothing.
   if (only?.kind === 'tool' && !others.length && !shownOutput(only) && [only.row.label, only.row.detail].filter(Boolean).join(' ') === part.words) {
-    return <div className="tm-chat-steps"><div className="tm-chat-line"><span className="tm-chat-line__words">{part.words}</span></div></div>;
+    return <div className="tm-chat-steps"><div className="tm-chat-line" {...piece('text-line')}><span className="tm-chat-line__words">{part.words}</span></div></div>;
   }
   return (
     <div className="tm-chat-steps">
@@ -186,7 +187,7 @@ function StepLine({ step }: { step: SessionStep }) {
   const output = step.kind === 'tool' ? shownOutput(step) : '';
   const inner = step.kind === 'reasoning' ? <div className="tm-chat-said tm-chat-said--quiet"><MessageMarkdown text={step.text} /></div>
     : output ? <pre className="tm-chat-output" tabIndex={0} role="group" aria-label="Output">{output}</pre> : undefined;
-  if (!inner) return <div className="tm-chat-line">{words}</div>;
+  if (!inner) return <div className="tm-chat-line" {...piece('text-line')}>{words}</div>;
   return (
     <div>
       <OpenLine open={open} onToggle={() => setOpen(!open)} controls={id}>{words}</OpenLine>
@@ -207,7 +208,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
   const goesOn = handover.fromRuntimeId ? `${agent} goes on from here, after ${agentName(handover.fromRuntimeId)}` : `${agent} started a new session here`;
   const got = whole ? 'It got all that was said' : `It got ${handover.messages} of your ${pluralize(handover.messagesTotal, 'message')}${handover.answersTotal ? ` and ${handover.answers} of ${pluralize(handover.answersTotal, 'answer')}` : ''}`;
   return (
-    <div className="tm-chat-note">
+    <div className="tm-chat-note" {...piece('text-line')}>
       <span>{goesOn}. {got}.</span>
       {host.readArtifact ? <button type="button" className="link-button" aria-expanded={open} aria-controls={id} onClick={() => {
         setOpen(!open);
@@ -296,7 +297,7 @@ export function AsideNote({ count, version }: { count: number; version: string }
   const act = useChatStep();
   const versions = host.writing?.versions;
   return (
-    <div className="tm-chat-note">
+    <div className="tm-chat-note" {...piece('text-line')}>
       <span>{pluralize(count, 'message')} in an older version</span>
       {versions ? <button type="button" className="link-button" onClick={() => act(versions.returnTo(version))}><Icon name="again" size={13} />Return to it</button> : null}
     </div>

@@ -5,6 +5,7 @@ import {
   markerWord,
   type ApplicationLogLine
 } from '../../model/applicationPreviewLogs';
+import { piece, pieces } from '../piece';
 
 export function ApplicationLogStream({
   name,
@@ -138,6 +139,7 @@ export function ApplicationLogStream({
     <div className="tm-preview-stream-wrap">
       <div
         ref={stream}
+        {...piece('log-stream')}
         className={`tm-preview-stream ${lanes ? 'tm-preview-stream--lanes' : ''}`}
         role="region"
         aria-label={`${name} logs`}
@@ -150,7 +152,7 @@ export function ApplicationLogStream({
           for (const row of event.currentTarget.querySelectorAll<HTMLElement>(
             '[data-log-source]'
           )) {
-            const content = row.querySelector('.tm-preview-log-message') ?? row;
+            const content = row.querySelector(pieces('log-message')) ?? row;
             if (!range.intersectsNode(content)) continue;
             const part = document.createRange();
             part.selectNodeContents(content);
@@ -210,7 +212,7 @@ export function ApplicationLogStream({
                     {line.source}
                   </span>
                 ) : null}
-                <span className="tm-preview-log-message">
+                <span className="tm-preview-log-message" {...piece('log-message')}>
                   {highlight(line, [line.text.replaceAll('[REDACTED]', '[redacted]')])[0]}
                 </span>
               </>

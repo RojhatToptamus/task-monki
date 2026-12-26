@@ -13,6 +13,7 @@ import { ActionError, type ActionState } from './useAction';
 import { PanelHead, SectionHead } from './Heads';
 import { StateWord } from './StatusBadge';
 import { Disclosure } from './Disclosure';
+import { piece, unseen } from './piece';
 
 export interface ReviewRequestAction {
   disabledReason?: string;
@@ -124,12 +125,12 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
   ) : null;
 
   return (
-    <div className="tm-review__foot">
+    <div className="tm-review__foot" {...piece('sheet-foot')}>
       {/* The foot's step says why it failed above it, until it runs again. */}
       <ActionError error={(queued ? request?.state : finish?.state)?.error} place="edge" />
       <div className="tm-review__request">
         <label className="tm-review__note">
-          <span className="tm-visually-hidden">A note for the agent</span>
+          <span {...unseen}>A note for the agent</span>
           <textarea
             ref={noteRef}
             rows={1}

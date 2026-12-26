@@ -3,6 +3,7 @@ import { Icon } from './Icon';
 import type { TaskAttachmentController } from './useTaskAttachments';
 import { AttachmentChip } from './AttachmentChip';
 import { Tooltip } from './Tooltip';
+import { piece, unseen } from './piece';
 
 export function AttachmentComposerShell({
   attachments,
@@ -42,6 +43,7 @@ export function AttachmentComposerShell({
 }) {
   return (
     <div
+      {...piece('sheet-foot')}
       className={`tm-composer field__prompt-shell ${className} ${compact ? 'tm-composer--paused' : ''} ${
         attachments?.isDragging ? 'field__prompt-shell--dragging' : ''
       }`.trim()}
@@ -51,7 +53,7 @@ export function AttachmentComposerShell({
       onDrop={attachments && bindDropTarget ? attachments.drop : undefined}
     >
       {children}
-      {compact ? <span className="tm-visually-hidden">{hint}</span> : null}
+      {compact ? <span {...unseen}>{hint}</span> : null}
       {attachments && attachments.items.length > 0 ? (
         <ul className="task-attachments" aria-label={attachmentLabel}>
           {attachments.items.map((item) => (

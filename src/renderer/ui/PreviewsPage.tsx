@@ -14,6 +14,7 @@ import { RowsSkeleton, Skeleton } from './Skeleton';
 import { Notice } from './Notice';
 import { PageHead } from './Heads';
 import { Empty } from './Empty';
+import { pieces, unseen } from './piece';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -86,7 +87,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
     if (!loaded || !scroll.current) return;
     scroll.current.scrollTop = scrollPosition.current;
     const focused = document.activeElement;
-    const appRoot = scroll.current.closest('.app-shell');
+    const appRoot = scroll.current.closest(pieces('app'));
     if (focused !== document.body && focused !== appRoot) return;
     const target = Array.from(scroll.current.querySelectorAll<HTMLButtonElement>('[data-worktree-id]'))
       .find(button => button.dataset.worktreeId === returnWorktreeId.current);
@@ -129,7 +130,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
         onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
         {!loaded && !readError ? <Skeleton><RowsSkeleton lines={2} /></Skeleton>
           : !instances?.length && !readError ? <Empty>No previews</Empty> : !visible.length && loaded ? <Empty action={<button type="button" className="outline-button button--sm" onClick={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</button>}>No previews match</Empty> : visible.length ? <div className="tm-table tm-previews__table"><table>
-            <thead><tr><th scope="col">Project</th><th scope="col" className="tm-previews__status-col">Status</th><th scope="col" className="tm-table__actions"><span className="tm-visually-hidden">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Project</th><th scope="col" className="tm-previews__status-col">Status</th><th scope="col" className="tm-table__actions"><span {...unseen}>Actions</span></th></tr></thead>
             <tbody>{visible.map((instance) => {
               const status = applicationPreviewStatus(instance.status, instance.approvalPending);
               const owner = instance.kind === 'design' ? 'Design' : instance.isCurrentWorktree ? 'preview' : 'task';

@@ -8,6 +8,7 @@ import type { ReviewRoundView } from '../model/reviewRounds';
 import { lineAnchor, type ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
+import { pieces } from './piece';
 
 const api = { readArtifact: vi.fn(), readReviewChanges: vi.fn(), listTaskCommits: vi.fn(), readTaskCommitDiff: vi.fn() };
 function artifact(id = 'diff-1'): ArtifactDescriptor {
@@ -169,7 +170,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     const settled = within(screen.getByRole('navigation', { name: 'Feedback' })).getByRole('region', { name: 'Settled' });
     expect(within(settled).queryByText('Unclear name')).toBeNull();
     fireEvent.click(within(settled).getByRole('button', { name: /Settled/ }));
-    expect(within(settled).getByText('Unclear name').closest('.tm-review__feedback')?.textContent).toContain('Resolved');
+    expect(within(settled).getByText('Unclear name').closest(pieces('review-feedback'))?.textContent).toContain('Resolved');
   });
 
   it('shows a finding under its line and dismisses it with a reason, or a reason and a note', async () => {
@@ -178,7 +179,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     render(<Harness findings={[finding, suggestion]} onDismissFinding={onDismiss} />);
 
     const thread = await screen.findByRole('article', { name: 'Major finding: Limiter state is per process' });
-    expect(thread.closest('.tm-review-line-group')?.querySelector('code')?.textContent).toBe('Added: new');
+    expect(thread.closest(pieces('review-line'))?.querySelector('code')?.textContent).toBe('Added: new');
     const openDismiss = async (article: HTMLElement) => {
       const trigger = within(article).getByRole('button', { name: 'Dismiss this finding' });
       trigger.focus();
@@ -242,9 +243,8 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
 
     // Press the first added line's number and drag to the third: one comment covers the range.
-    const numbers = [...document.querySelectorAll<HTMLElement>('.tm-diffline__num')];
-    const first = numbers.find((element) => element.textContent === '1' && element.closest('.tm-diffline--addition'))!;
-    const third = numbers.find((element) => element.textContent === '3')!;
+    const first = screen.getByRole('button', { name: 'Comment on line 1' }).parentElement!;
+    const third = screen.getByRole('button', { name: 'Comment on line 3' }).parentElement!;
     fireEvent.pointerDown(first, { button: 0 });
     fireEvent.pointerOut(first, { relatedTarget: third });
     fireEvent.pointerOver(third, { relatedTarget: first });
@@ -272,8 +272,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     api.readArtifact.mockResolvedValueOnce(`# Git diff evidence\n\n${section('Unstaged diff', fileDiff('src/a.ts', '@@ -1,2 +1,3 @@\n-gone\n+one\n+two\n+three'))}`);
     render(<Harness findings={[]} />);
     await screen.findByRole('region', { name: 'src/a.ts' });
-    const number = (value: string) => [...document.querySelectorAll<HTMLElement>('.tm-diffline--addition .tm-diffline__num')]
-      .find((element) => element.textContent === value)!;
+    const number = (value: string) => screen.getByRole('button', { name: `Comment on line ${value}` }).parentElement!;
     // jsdom has no PointerEvent, so a mouse event of the pointer's type carries the press and its Shift.
     const press = (value: string, shiftKey = false) => {
       fireEvent(number(value), new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, shiftKey }));
@@ -547,7 +546,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     const file = await screen.findByRole('region', { name: 'src/cli.js' });
     const band = (text: string) => within(file).getByText(text).closest<HTMLElement>('[data-comment-id]')!;
     await within(file).findByText('Print the usage without a name.');
-    expect(band('Print the usage without a name.').closest('.tm-review-line-group')!.querySelector('code')!.textContent).toBe('Removed: console.log(greet(name));');
+    expect(band('Print the usage without a name.').closest(pieces('review-line'))!.querySelector('code')!.textContent).toBe('Removed: console.log(greet(name));');
 
     // Sent again, a comment is on the row its band sits under, as the diff shows it: line 3 now, never the 1 the review read.
     const write = (words: string) => {
@@ -872,7 +871,7 @@ describe('ReviewWorkspace commits and files', () => {
     window.localStorage.clear();
   });
 
-  const files = () => within(screen.getByRole('navigation', { name: 'Files' })).getAllByRole('button').map((row) => row.querySelector('.tm-review__index-name')?.textContent);
+  const files = () => within(screen.getByRole('navigation', { name: 'Files' })).getAllByRole('button').map((row) => row.querySelector(pieces('review-file-name'))?.textContent);
 
   it('reads the branch commit by commit as history, from the menu and with [ and ], and back to the whole change', async () => {
     render(<Harness gitSnapshotId="snapshot-1" />);
@@ -917,7 +916,7 @@ describe('ReviewWorkspace commits and files', () => {
     await screen.findByRole('region', { name: 'src/limit.ts' });
     await waitFor(() => expect(api.listTaskCommits).toHaveBeenCalled());
     await act(async () => undefined);
-    const scroller = document.querySelector<HTMLElement>('.tm-review__scroller')!;
+    const scroller = document.querySelector<HTMLElement>(pieces('review-files'))!;
     Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 5000 });
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 600 });
     scroller.scrollTop = 900;
@@ -965,7 +964,7 @@ describe('ReviewWorkspace reading position', () => {
   it('marks the file being read in the navigator, and moves the mark with K and V', async () => {
     render(<Harness findings={[]} />);
     const sections = [await screen.findByRole('region', { name: 'src/a.ts' }), screen.getByRole('region', { name: 'src/b.ts' })];
-    const scroller = sections[0]!.closest<HTMLElement>('.tm-review__scroller')!;
+    const scroller = sections[0]!.closest<HTMLElement>(pieces('review-files'))!;
     const navigator = screen.getByRole('navigation', { name: 'Files' });
     const rows = within(navigator).getAllByRole('button');
     // The scroller's top is at 100 and it is 600 tall, so its reading band runs to 280.

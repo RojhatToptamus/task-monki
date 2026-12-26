@@ -33,7 +33,7 @@ function Boxes({ keep, hiddenFrom }: { keep?: number; hiddenFrom?: number }) {
 }
 
 const rows = () => screen.queryAllByText(/^Rows of box/).map((row) => row.textContent);
-const box = (index: number) => document.querySelector<HTMLElement>(`[data-box="${index}"] > .box`)!;
+const box = (index: number) => document.querySelector(`[data-box="${index}"]`)!.firstElementChild as HTMLElement;
 
 beforeEach(() => {
   scrollTop = 0;

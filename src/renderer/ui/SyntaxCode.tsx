@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import type { DiffLineKind } from '../model/diffEvidence';
 import type { TokenLine } from '../model/syntaxHighlight';
+import { unseen } from './piece';
 
 /**
  * A line of code in its syntax colour: each run a span of its kind's class, the
@@ -15,7 +16,7 @@ export const SyntaxCode = memo(function SyntaxCode({ text, tokens, kind }: {
   return (
     <code>
       {kind === 'addition' || kind === 'deletion' ? (
-        <span className="tm-visually-hidden">{kind === 'addition' ? 'Added: ' : 'Removed: '}</span>
+        <span {...unseen}>{kind === 'addition' ? 'Added: ' : 'Removed: '}</span>
       ) : null}
       {tokens?.length ? runs(text, tokens) : text || ' '}
     </code>

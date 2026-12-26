@@ -48,6 +48,7 @@ import { Notice } from '../Notice';
 import { Empty } from '../Empty';
 import { Fact, Facts } from '../Fact';
 import { Tooltip } from '../Tooltip';
+import { pieces } from '../piece';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
 
@@ -805,7 +806,7 @@ export function ApplicationPreviewPanel({
           event.defaultPrevented ||
           !reviewId ||
           busy ||
-          (event.target as HTMLElement).closest('input, textarea, .tm-menu, .tm-side-conversation')
+          (event.target as HTMLElement).closest(`input, textarea, ${pieces('menu', 'side-chat')}`)
         )
           return;
         event.preventDefault();

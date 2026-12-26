@@ -7,6 +7,7 @@ import { deviceLabel, orderedDevices, ownDeviceWord } from '../../model/teamAdmi
 import { ActionMenu } from '../ActionMenu';
 import { SettingsSubsection } from '../SettingsPane';
 import { Notice } from '../Notice';
+import { unseen } from '../piece';
 
 /**
  * The person's own sessions at the hub: this app's first, named This computer or This browser
@@ -35,7 +36,7 @@ export function TeamDevices({ devices, change }: {
             <tr>
               <th scope="col">Device</th>
               <th scope="col">Signed in</th>
-              <th scope="col"><span className="tm-visually-hidden">Actions</span></th>
+              <th scope="col"><span {...unseen}>Actions</span></th>
             </tr>
           </thead>
           <tbody>

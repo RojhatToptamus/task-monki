@@ -13,6 +13,7 @@ import { RepositorySetupSheet } from './RepositorySetupSheet';
 import type { TeamRepositoryLists } from './useTeamRepositories';
 import { Presence } from '../presence';
 import { Empty } from '../Empty';
+import { unseen } from '../piece';
 
 /** The repository whose setup sheet is open, its team, and the menu that opened it. */
 interface OpenSetup {
@@ -88,7 +89,7 @@ function TeamRepositoryTable({ list, canEdit, onSetup }: {
             <th scope="col">Name</th>
             <th scope="col">Owner</th>
             <th scope="col"><span className="tm-table__status">Status</span></th>
-            <th scope="col"><span className="tm-visually-hidden">Actions</span></th>
+            <th scope="col"><span {...unseen}>Actions</span></th>
           </tr>
         </thead>
         <tbody>

@@ -10,6 +10,7 @@ import { Tooltip } from './Tooltip';
 import { ActionError, useAction } from './useAction';
 import type { ReviewHold } from '../model/reviewRounds';
 import { Segmented } from './Segmented';
+import { unseen } from './piece';
 
 /** Why a finding is dismissed: the reviewer is wrong, the code is so on purpose, or it waits. */
 const DISMISS_REASON_LABELS: Record<ReviewFindingDismissReason, string> = {
@@ -173,7 +174,7 @@ export function ReviewFindingThread({
         <form className="tm-review-thread__dismiss" onSubmit={(event) => { event.preventDefault(); run('dismiss', () => onDismiss(finding.id, reason, note.trim() || undefined)); }}>
           <Segmented label="Why dismiss it" size="sm" value={reason} onChange={setReason}
             options={(Object.keys(DISMISS_REASON_LABELS) as ReviewFindingDismissReason[]).map((value) => ({ value, label: DISMISS_REASON_LABELS[value] }))} />
-          <label className="tm-visually-hidden" htmlFor={noteId}>A note for the next review (optional)</label>
+          <label {...unseen} htmlFor={noteId}>A note for the next review (optional)</label>
           <input
             id={noteId}
             autoFocus

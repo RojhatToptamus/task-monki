@@ -14,6 +14,7 @@ import { Chip } from '../StatusBadge';
 import { useReadAgainOnReturn } from '../useReadAgainOnReturn';
 import { ActionButton, ActionError, useAction } from '../useAction';
 import type { TeamRepositoryLists } from './useTeamRepositories';
+import { unseen } from '../piece';
 
 /**
  * Opens one of the hub's pages: on the desktop in the system browser, in the browser app in place.
@@ -146,7 +147,7 @@ export function TeamGitHub({ team, github, repositories, openHubPage, change }: 
               {/* The chip beside the one step that resolves it, as the GitHub card groups its steps. */}
               <div className="tm-settings__steps">
                 <Chip tone="action" label={view.label} />
-                <span className="tm-visually-hidden">{view.words}</span>
+                <span {...unseen}>{view.words}</span>
                 {view.action ? (
                   <button type="button" className="outline-button" onClick={() => void window.open(view.action!.url, '_blank', 'noopener,noreferrer')}>
                     {view.action.label}

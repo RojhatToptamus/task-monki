@@ -1,4 +1,5 @@
 import { useCallback, useState, type CSSProperties } from 'react';
+import { pieces } from './piece';
 
 /**
  * Where a floating layer (a menu, a tooltip) is drawn: inside the modal its trigger sits in, so it
@@ -9,7 +10,7 @@ export function useLayerContainer(): [HTMLElement | undefined, (trigger: Element
   const [container, setContainer] = useState<HTMLElement>();
   const anchor = useCallback((trigger: Element | null) => {
     // Unmounting, the layer goes with its trigger: the last container stays until then.
-    if (trigger) setContainer(trigger.closest<HTMLElement>('.tm-modal') ?? undefined);
+    if (trigger) setContainer(trigger.closest<HTMLElement>(pieces('modal')) ?? undefined);
   }, []);
   return [container, anchor];
 }
@@ -22,7 +23,7 @@ const TALL = 420;
  * it never covers the words. A list of choices goes below the field where it has more room there.
  */
 export function menuPlace(trigger: Element | null | undefined, side: 'top' | 'bottom', list = false): { side: 'top' | 'bottom'; sideOffset: number; style?: CSSProperties } {
-  const field = trigger?.closest('.tm-chat-field')?.getBoundingClientRect();
+  const field = trigger?.closest(pieces('chat-field'))?.getBoundingClientRect();
   if (!field || !trigger) return { side, sideOffset: 4 };
   const control = trigger.getBoundingClientRect();
   const above = control.top - field.top + 6;

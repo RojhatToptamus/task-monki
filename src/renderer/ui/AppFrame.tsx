@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react';
 import type { WindowChromePlatform } from '../../shared/shell';
 import { Icon } from './Icon';
 import { Tooltip } from './Tooltip';
+import { piece } from './piece';
 
 /**
  * The app's frame, the same on every platform: the window's top bar with Back,
@@ -30,7 +31,7 @@ export function AppFrame(props: {
   overlays?: ReactNode;
 }) {
   return (
-    <div ref={props.rootRef} className="tm-app app-shell" tabIndex={-1} data-input-modality={props.inputModality}
+    <div ref={props.rootRef} className="tm-app app-shell" {...piece('app')} tabIndex={-1} data-input-modality={props.inputModality}
       data-window-chrome={props.windowChrome}>
       <div className="tm-body" inert={props.inert ? true : undefined} aria-hidden={props.inert ? true : undefined}>
         <div className="tm-canvas">

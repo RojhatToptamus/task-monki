@@ -24,7 +24,7 @@ describe('Worktree preparation confirmation', () => {
     const view = render(<PrepareWorktreeModal {...props} />);
     // The task, then its repository, each its own fact.
     expect(screen.getByText('Backend changes').tagName).toBe('SPAN');
-    expect(screen.getByText('Backend').closest('.tm-prepare-worktree__repo')?.querySelector('svg')).not.toBeNull();
+    expect(screen.getByText('Backend').querySelector('svg')).not.toBeNull();
     const select = screen.getByRole('combobox', { name: 'Base branch' });
     await waitFor(() => expect(document.activeElement).toBe(select));
     await pick(select, /^feature/u);

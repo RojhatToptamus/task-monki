@@ -12,6 +12,7 @@ import type { ChatRecords } from '../../model/chat/chatThread';
 import { ChatView, type ChatViewProps } from './ChatView';
 import type { ChatHost } from './chatHost';
 import { NotifyProvider } from '../NotifyContext';
+import { pieces } from '../piece';
 
 afterEach(() => vi.useRealTimers());
 
@@ -213,7 +214,7 @@ describe('going back to an earlier message', () => {
   });
   const going = { messages: 1, files: [{ path: 'src/total.ts', own: false }, { path: 'README.md', own: true }] };
   const goBack = async () => act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Edit and go back' })[1]!); });
-  const aside = () => [...document.querySelectorAll('.tm-chat__block')].map((block) => block.hasAttribute('inert'));
+  const aside = () => [...document.querySelectorAll(pieces('chat-block'))].map((block) => block.hasAttribute('inert'));
 
   it('says what goes, warns before it takes the person\'s own changes, and sends the words from that place', async () => {
     const { writing } = show(twoTurns);

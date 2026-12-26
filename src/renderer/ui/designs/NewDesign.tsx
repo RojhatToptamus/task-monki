@@ -24,6 +24,7 @@ import { ActionButton, useAction } from '../useAction';
 import { useDownloads } from '../useDownloads';
 import { failureMessage } from '../ErrorDetail';
 import { FieldError } from '../Notice';
+import { unseen } from '../piece';
 
 /** A new Design on a runner, as its hub takes one: in one of its team's repositories, from a brief. */
 export interface RunnerDesignCreation {
@@ -295,7 +296,7 @@ function BrowserDownload({ download, store }: { download: ProgramDownload; store
       <p className={action.error || download.error ? 'tm-settings__line tm-settings__line--blocked' : 'tm-settings__line'} role="status">
         <FactLine facts={action.error ? [action.error.message] : running || download.error ? [words] : ['Design draws and checks in its own browser', words]} />
         {running ? (
-          <span className="tm-visually-hidden" role="progressbar" aria-label="Browser download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={download.percent} />
+          <span {...unseen} role="progressbar" aria-label="Browser download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={download.percent} />
         ) : null}
       </p>
       {running

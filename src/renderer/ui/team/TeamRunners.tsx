@@ -17,6 +17,7 @@ import { ActionError, useAction } from '../useAction';
 import type { HubSession } from './useHubSession';
 import { Notice } from '../Notice';
 import { Empty } from '../Empty';
+import { unseen } from '../piece';
 
 /**
  * One team's runners, with the registration tokens not yet used among them for owners and
@@ -78,7 +79,7 @@ export function TeamRunners({ team, session, change }: {
               <tr>
                 <th scope="col">Runner</th>
                 <th scope="col">State</th>
-                {manages ? <th scope="col"><span className="tm-visually-hidden">Actions</span></th> : null}
+                {manages ? <th scope="col"><span {...unseen}>Actions</span></th> : null}
               </tr>
             </thead>
             <tbody>

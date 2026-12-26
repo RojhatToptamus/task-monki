@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { usePending } from './pending';
+import { unseen } from './piece';
 
 /**
  * One bone of a skeleton (DESIGN.md §6.6), always hidden from assistive technology: a line of the
@@ -18,7 +19,7 @@ export function Bone({ size }: { size?: 'short' | 'medium' | 'long' }) {
 export function Skeleton({ children }: { children?: ReactNode }) {
   const said = usePending(true, { hold: false });
   return <>
-    <span className="tm-visually-hidden" role="status">{said ? 'Loading' : ''}</span>
+    <span {...unseen} role="status">{said ? 'Loading' : ''}</span>
     {children}
   </>;
 }

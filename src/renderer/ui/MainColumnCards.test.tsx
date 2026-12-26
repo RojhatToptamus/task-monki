@@ -5,6 +5,7 @@ import { makeRawMessage, makeTaskRecord } from '../../testSupport/rendererRecord
 import { boardTasks } from '../model/taskList';
 import { InboxRow, TaskBoard, TaskCard } from './TaskLists';
 import type { TaskCardVM } from '../model/taskView';
+import { ranksIn } from '../test/rank';
 
 /** A card of This computer's, with its menu against its host. */
 const actions = { host: testHost({}), onArchive: () => {}, onRequestDelete: () => {} };
@@ -76,8 +77,7 @@ describe('InboxRow', () => {
     expect(html).toContain('>Awaiting approval</h2>');
     expect(html).toContain('aria-label="Open Awaiting approval"');
     // No per-row "Open task" button, and no sentence restating the status.
-    expect(html).not.toContain('Open task');
-    expect(html).not.toContain('tm-inbox-row__detail');
+    expect(html.replace(/<[^>]+>/gu, '')).toMatch(/^Awaiting approvalNeeds approval\w+ \d+$/u);
   });
 
   it('shows repository identity when the Inbox selector requests it', () => {
@@ -103,7 +103,7 @@ describe('InboxRow', () => {
       />
     );
 
-    const subjectId = /<code id="([^"]+)" class="tm-inbox-row__subject">npm test<\/code>/.exec(html)?.[1];
+    const subjectId = /<code id="([^"]+)"[^>]*>npm test<\/code>/.exec(html)?.[1];
     expect(subjectId).toBeTruthy();
     // Both decisions name the command they apply to.
     expect(html).toContain(`aria-describedby="${subjectId}">Deny</button>`);
@@ -124,7 +124,7 @@ describe('InboxRow', () => {
     expect(html).toContain('>Needs input</span>');
     expect(html).toContain('Which checks should run?');
     expect(html).toContain('1 more question<');
-    expect(html).not.toContain('<button type="button" class="primary-button"');
+    expect(ranksIn(html)).not.toContain('lead');
   });
 });
 
@@ -188,6 +188,6 @@ describe('TaskBoard while its tasks are read', () => {
       <TaskBoard items={boardTasks({ local: [makeTaskRecord({ workflowPhase: 'REVIEW' })] })} taskTitles={new Map()}
         reading onSelect={() => {}} />
     );
-    expect(html.match(/<article class="tm-card tm-unframed" aria-hidden="true">/g)).toHaveLength(3);
+    expect(html.match(/<article [^>]*aria-hidden="true"/g)).toHaveLength(3);
   });
 });

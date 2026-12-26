@@ -4,6 +4,7 @@ import { DecisionSlot, type SlotAction, type SlotFact } from './TaskOverview';
 import { RequestDecision } from './TaskRequests';
 import { BusyButton } from './useAction';
 import { Notice } from './Notice';
+import { piece } from './piece';
 
 /**
  * Where a runner task runs, on the head's context line after the branch: the runner's glyph and
@@ -93,7 +94,7 @@ export function RequestSlot({ title, author, link, error, ...decision }: {
     <DecisionSlot>
       <div className="tm-slot__head">
         <div className="tm-slot__line">
-          <h3 ref={headline} className="tm-slot__headline" tabIndex={-1}>{title}</h3>
+          <h3 ref={headline} className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{title}</h3>
           <button type="button" className="ghost-button button--sm" onClick={link.onClick}>{link.label}</button>
         </div>
         <p className="tm-slot__reported tm-slot__reported--clamped"><span>{author}</span> {steps.request.text}</p>

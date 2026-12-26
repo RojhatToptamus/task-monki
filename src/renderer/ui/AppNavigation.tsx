@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Tooltip } from './Tooltip';
 import { Icon, type IconName } from './Icon';
+import { unseen } from './piece';
 
 /** The app's pages, as the rail names them, in its order. Settings stands at its foot. */
 export const RAIL = {
@@ -49,7 +50,7 @@ export function RailItem({
         aria-describedby={waiting ? descriptionId : undefined}
       >
         <Icon name={waiting ? waitingIcon : icon} size={18} />
-        {waiting ? <span id={descriptionId} className="tm-visually-hidden">{waiting}</span> : null}
+        {waiting ? <span id={descriptionId} {...unseen}>{waiting}</span> : null}
       </button>
     </Tooltip>
   );

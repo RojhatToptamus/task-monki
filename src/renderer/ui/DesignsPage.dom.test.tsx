@@ -52,7 +52,7 @@ function show(first: DesignListItem[]) {
   return { ops, notices, open };
 }
 
-const groups = () => [...document.querySelectorAll('.tm-chats__rows section')].map((group) =>
+const groups = () => screen.queryAllByRole('region').map((group) =>
   `${group.getAttribute('aria-label')}: ${[...group.querySelectorAll('[data-row]')].map((row) => row.textContent).join(', ')}`);
 const row = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-row]')].find((candidate) => candidate.textContent!.startsWith(name))!;
 const step = async (name: string, item: string) => {

@@ -1,4 +1,5 @@
 import { scrollTopFor } from './travel';
+import { pieces } from './piece';
 
 /**
  * Places in the Review tab's scroller: where a move lands, the rows of a line,
@@ -30,7 +31,7 @@ export function landing(scroller: HTMLElement, element: HTMLElement): number {
   if (file === element) return scrollTopFor(scroller, element);
   const context = element.hasAttribute('data-line-anchor') ? LINE_CONTEXT : BAND_CONTEXT;
   if (!file) return scrollTopFor(scroller, element, context);
-  const head = file.querySelector('.tm-review-file__head')?.getBoundingClientRect().height ?? 0;
+  const head = file.querySelector(pieces('review-file-head'))?.getBoundingClientRect().height ?? 0;
   return Math.max(scrollTopFor(scroller, file), scrollTopFor(scroller, element, head + context));
 }
 
@@ -50,7 +51,7 @@ export function readPlace(scroller: HTMLElement, fileId: string | undefined): { 
   if (!fileId || !file) return undefined;
   const top = scroller.getBoundingClientRect().top + scroller.clientTop;
   const bottom = top + scroller.clientHeight;
-  const line = Math.max(top, file.querySelector('.tm-review-file__head')?.getBoundingClientRect().bottom ?? top);
+  const line = Math.max(top, file.querySelector(pieces('review-file-head'))?.getBoundingClientRect().bottom ?? top);
   const row = [...file.querySelectorAll<HTMLElement>('[data-line-anchor]')].find((candidate) => {
     const box = candidate.getBoundingClientRect();
     return box.bottom > line + 1 && box.top < bottom;

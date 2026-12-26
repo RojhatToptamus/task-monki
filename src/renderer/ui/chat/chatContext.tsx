@@ -3,6 +3,7 @@ import { DisclosureChevron } from '../DisclosureChevron';
 import type { ChatMessage } from '../../../shared/chat';
 import type { TaskAttachmentRecord } from '../../../shared/contracts';
 import type { ChatHost } from './chatHost';
+import { piece } from '../piece';
 
 /** What every part of a thread reads of its chat. */
 export interface ChatViewContext {
@@ -43,7 +44,7 @@ export function OpenLine({ className = '', open, onToggle, controls, children, l
   const { hold } = useChatContext();
   const button = useRef<HTMLButtonElement>(null);
   return (
-    <button ref={button} type="button" className={`tm-chat-line ${className}`.trim()} aria-expanded={open} aria-controls={controls} aria-label={label}
+    <button ref={button} type="button" {...piece('text-line')} className={`tm-chat-line ${className}`.trim()} aria-expanded={open} aria-controls={controls} aria-label={label}
       onClick={() => {
         const keep = button.current ? hold(button.current) : undefined;
         onToggle();

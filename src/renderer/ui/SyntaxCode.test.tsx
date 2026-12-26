@@ -15,8 +15,8 @@ describe('syntax code', () => {
       />
     );
     expect(textOf(html)).toBe("const a = 'x'; // b");
-    expect(html).toContain('<span class="tm-syn-keyword">const</span>');
-    expect(html).toContain('<span class="tm-syn-comment">// b</span>');
+    expect(html).toMatch(/<span [^>]*keyword[^>]*>const<\/span>/);
+    expect(html).toMatch(/<span [^>]*comment[^>]*>\/\/ b<\/span>/);
     expect(textOf(renderToStaticMarkup(<SyntaxCode text="" kind="context" tokens={[]} />))).toBe(' ');
   });
 });

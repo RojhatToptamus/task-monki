@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 import { useLayerContainer } from './layerContainer';
 import { RowsSkeleton, Skeleton } from './Skeleton';
 import { Empty } from './Empty';
+import { piece } from './piece';
 
 /** One thing to choose: its words, and at most one quiet note at the right edge. */
 export interface Choice {
@@ -252,7 +253,7 @@ function StepRow({ step, id, active, open, onPoint, onStay, onOpen, onLeave }: {
         </Popover.Anchor>
       </div>
       <Popover.Portal container={container}>
-        <Popover.Content className="tm-menu tm-menu--sub" aria-label={step.label} side="right" align="end" sideOffset={4} alignOffset={-4} collisionPadding={8} onPointerMove={onStay}
+        <Popover.Content {...piece('menu')} className="tm-menu tm-menu--sub" aria-label={step.label} side="right" align="end" sideOffset={4} alignOffset={-4} collisionPadding={8} onPointerMove={onStay}
           onOpenAutoFocus={(event) => { event.preventDefault(); choices.current?.focus(); }} onCloseAutoFocus={(event) => event.preventDefault()}
           onEscapeKeyDown={(event) => { event.preventDefault(); onLeave(); }}
           onKeyDown={(event) => {

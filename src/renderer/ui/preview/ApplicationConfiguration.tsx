@@ -29,6 +29,7 @@ import { commandText, GroupLabel, serviceTypeLabel, shortenPath } from './previe
 import { Select } from '../Select';
 import { FieldError, Notice } from '../Notice';
 import { Segmented } from '../Segmented';
+import { unseen } from '../piece';
 
 export interface PreviewEditorDraft {
   original?: PreviewConfigurationFile;
@@ -86,7 +87,7 @@ export function ApplicationConfiguration({ draft, previous, view, onView, onChan
       </div>
       {view === 'YAML' ? (
         <label className="field tm-preview-configuration__source">
-          <span className="tm-visually-hidden">Preview YAML</span>
+          <span {...unseen}>Preview YAML</span>
           <textarea
             className="tm-preview-yaml"
             aria-label="Preview YAML"

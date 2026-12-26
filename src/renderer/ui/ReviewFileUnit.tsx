@@ -21,6 +21,7 @@ import { Tooltip } from './Tooltip';
 import { useDiffSyntax } from './useSyntaxLines';
 import { useReviewActions, type LineSelection, type ReviewLanding, type ReviewModel } from './useReviewModel';
 import { DisclosureChevron } from './DisclosureChevron';
+import { piece } from './piece';
 
 /** A run of one block's rows shown on its own, by line identity (`diffLineId`), under its caption. */
 export interface ReviewFileSegment {
@@ -146,7 +147,7 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
       hidden={props.hidden}
       aria-label={file.path}
     >
-      <header className="tm-review-file__head" onContextMenu={(event) => actions.openPathMenu(file.path, event)}>
+      <header className="tm-review-file__head" {...piece('review-file-head')} onContextMenu={(event) => actions.openPathMenu(file.path, event)}>
         <Tooltip label={collapsed ? 'Expand' : 'Collapse'} shortcut="⌥ all files">
           <button
             type="button"
@@ -319,7 +320,7 @@ const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, com
     const commentable = canComment && number !== undefined && !(exactChanges && line.kind === 'deletion');
     const place = linePlace(anchorOf, line);
     return (
-      <div key={key} className="tm-review-line-group">
+      <div key={key} className="tm-review-line-group" {...piece('review-line')}>
         <ReviewLine
           path={file.path}
           fileId={file.id}

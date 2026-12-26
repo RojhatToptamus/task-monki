@@ -18,6 +18,7 @@ import { StateWord } from './StatusBadge';
 import { Tooltip } from './Tooltip';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { Segmented } from './Segmented';
+import { unseen, piece } from './piece';
 
 /** What the canvas asks to show; whoever serves the Design's host adds which host it is. */
 export type DesignCanvasShowRequest = ShowDesignCanvasRequest;
@@ -286,10 +287,10 @@ export function DesignCanvas({
         viewingEarlierRevision ? ` version ${selectedRevision?.ordinal}` : ''
       } preview`}
     >
-      <span className="tm-visually-hidden">
+      <span {...unseen}>
         The preview is shown in the canvas.
       </span>
-      {still && still.generationId === generationId ? <img ref={stillImage} className="tm-design-canvas__still" src={still.address} alt="" /> : null}
+      {still && still.generationId === generationId ? <img ref={stillImage} className="tm-design-canvas__still" {...piece('still')} src={still.address} alt="" /> : null}
       {failedGenerationId === generationId ? (
         <div className="tm-design-canvas__placeholder" role="alert">
           <strong>Preview could not load</strong>

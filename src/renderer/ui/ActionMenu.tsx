@@ -4,6 +4,7 @@ import { Icon, type IconName } from './Icon';
 import { menuPlace, useLayerContainer } from './layerContainer';
 import { usePresence, usePresenceProps } from './presence';
 import { Tooltip } from './Tooltip';
+import { piece, pieces } from './piece';
 
 /** The look of the button that opens a menu: one of the shared buttons (DESIGN.md 10). */
 const LOOKS = {
@@ -85,7 +86,7 @@ function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuB
             <Icon name="chevron-right" className="tm-menu__more" size={13} />
           </DropdownMenu.SubTrigger>
           <DropdownMenu.Portal container={options.container}>
-            <DropdownMenu.SubContent className="tm-menu tm-menu--sub" sideOffset={4} alignOffset={-4} collisionPadding={8}>
+            <DropdownMenu.SubContent {...piece('menu')} className="tm-menu tm-menu--sub" sideOffset={4} alignOffset={-4} collisionPadding={8}>
               <MenuBody><MenuItems items={item.items} options={{ ...options, id: key }} /></MenuBody>
             </DropdownMenu.SubContent>
           </DropdownMenu.Portal>
@@ -182,7 +183,7 @@ export function ActionMenu({ className, look = 'icon', selection = 'multiple', c
     {tooltip ? <Tooltip label={tooltip}>{button}</Tooltip> : button}
     {presence.mounted ? <DropdownMenu.Portal forceMount container={container}>
       {/* 4px off the trigger, as a submenu is: the insets a trigger keeps in its bar (6, 8) would set the menu's edge on the bar's line. */}
-      <DropdownMenu.Content forceMount className="tm-menu" data-width={wide ? 'wide' : undefined} aria-label={label}
+      <DropdownMenu.Content forceMount {...piece('menu')} className="tm-menu" data-width={wide ? 'wide' : undefined} aria-label={label}
         aria-describedby={note ? `${id}-note` : undefined} align={align} {...menuPlace(control.current, side)} collisionPadding={8}
         {...presence.props}>
         <MenuBody><MenuItems items={items} options={{ id, selection, closeOnSelect, ...(choices ? { choices } : {}), ...(container ? { container } : {}) }} /></MenuBody>
@@ -207,7 +208,7 @@ export function ActionContextMenu({ label, position, items, onClose }: {
   const presence = usePresenceProps();
   useEffect(() => {
     const onScroll = (event: Event) => {
-      if (!(event.target instanceof Element && event.target.closest('.tm-menu'))) onClose();
+      if (!(event.target instanceof Element && event.target.closest(pieces('menu')))) onClose();
     };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onClose);
@@ -221,7 +222,7 @@ export function ActionContextMenu({ label, position, items, onClose }: {
       <span className="tm-menu-anchor" aria-hidden="true" style={{ left: position.x, top: position.y }} />
     </DropdownMenu.Trigger>
     <DropdownMenu.Portal forceMount>
-      <DropdownMenu.Content forceMount className="tm-menu" aria-label={label} side="bottom" align="start" sideOffset={2} collisionPadding={8}
+      <DropdownMenu.Content forceMount {...piece('menu')} className="tm-menu" aria-label={label} side="bottom" align="start" sideOffset={2} collisionPadding={8}
         {...presence}>
         <MenuBody><MenuItems items={items} options={{ id, selection: 'multiple', closeOnSelect: true }} /></MenuBody>
       </DropdownMenu.Content>

@@ -4,6 +4,7 @@ import type { AgentPlanStep } from '../../shared/agent';
 import { DisclosureChevron } from './DisclosureChevron';
 import { Icon, type IconName } from './Icon';
 import { StateWord } from './StatusBadge';
+import { unseen } from './piece';
 
 export type PlanStepStatus = AgentPlanStep['status'];
 
@@ -66,7 +67,7 @@ export function PlanList({
             {stepMarker ? (
               <StateWord tone={stepMarker === 'failed' ? 'error' : undefined}>{planStepStatusLabel(step, stepMarker)}</StateWord>
             ) : (
-              <span className="tm-visually-hidden">, {planStepStatusLabel(step)}</span>
+              <span {...unseen}>, {planStepStatusLabel(step)}</span>
             )}
           </li>
         );

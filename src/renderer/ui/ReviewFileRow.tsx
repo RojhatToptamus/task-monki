@@ -3,6 +3,7 @@ import { Icon } from './Icon';
 import type { DiffFile } from '../model/diffEvidence';
 import { DiffStat } from './DiffStat';
 import { FileMark } from './FileMark';
+import { unseen, piece } from './piece';
 
 /**
  * Files as navigator rows, with one `--sel` plane under the current row. When
@@ -78,13 +79,13 @@ export const ReviewFileRow = memo(function ReviewFileRow({ file, current, viewed
     >
       <FileMark file={file} />
       <span className="tm-review__index-path">
-        <span className="tm-review__index-name">{name}</span>
+        <span className="tm-review__index-name" {...piece('review-file-name')}>{name}</span>
         {parts.length ? <span className="tm-review__index-dir">{parts.join('/')}</span> : null}
       </span>
       {feedback ? (
         <span className="tm-review__index-feedback" data-tone={blocking ? 'blocked' : undefined}>
           <Icon name="comment" size={13} />{feedback}
-          <span className="tm-visually-hidden"> {feedback === 1 ? 'note' : 'notes'}</span>
+          <span {...unseen}> {feedback === 1 ? 'note' : 'notes'}</span>
         </span>
       ) : null}
       {viewed ? <Icon name="check" size={13} className="tm-review__index-viewed" label="Viewed" /> : <DiffStat additions={file.additions} deletions={file.deletions} />}

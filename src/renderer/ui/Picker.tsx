@@ -4,6 +4,7 @@ import { ChoiceList, type ChoiceGroup, type ChoiceListHandle, type ChoiceStep } 
 import { menuPlace, useLayerContainer } from './layerContainer';
 import { usePresence } from './presence';
 import { Tooltip } from './Tooltip';
+import { piece } from './piece';
 
 /**
  * A control that opens the one list of choices under it. The panel keeps its width while the person
@@ -56,7 +57,7 @@ export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, on
       <span ref={(element) => { place.current = element; anchor(element); }} className="tm-picker">{tooltip ? <Tooltip label={tooltip}>{control}</Tooltip> : control}</span>
       {presence.mounted ? (
         <Popover.Portal forceMount container={container}>
-          <Popover.Content forceMount className="tm-menu" data-width={width} aria-label={label} align={align ?? nearer} {...menuPlace(button, side, true)} collisionPadding={8} {...presence.props}
+          <Popover.Content forceMount {...piece('menu')} className="tm-menu" data-width={width} aria-label={label} align={align ?? nearer} {...menuPlace(button, side, true)} collisionPadding={8} {...presence.props}
             onOpenAutoFocus={(event) => { event.preventDefault(); list.current?.focus(); }}
             onEscapeKeyDown={(event) => { event.preventDefault(); if (!list.current?.clear()) close(); }}
             // The surface around the control has its own Escape.

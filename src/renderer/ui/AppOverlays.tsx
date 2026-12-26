@@ -28,6 +28,7 @@ import { ActionButton, useAction } from './useAction';
 import { Select } from './Select';
 import { Disclosure } from './Disclosure';
 import { Fact, Facts } from './Fact';
+import { pieces, unseen, piece } from './piece';
 
 export type NotificationTone = 'info' | 'success' | 'error';
 
@@ -147,7 +148,7 @@ export function BoardEditorModal({
             >
               <input
                 type="radio"
-                className="tm-visually-hidden"
+                {...unseen}
                 name="saved-view-color"
                 value={option}
                 checked={color === option}
@@ -212,8 +213,6 @@ function ViewFilter({ name, all, chosen, clear = 'Use all', disabled, onClear, c
   );
 }
 
-/** What sits at a sheet's foot, which a toast is lifted above: a composer, the Review foot. */
-const SHEET_FEET = '.tm-composer, .tm-chat-stack, .tm-review__foot';
 /** The toast's place at rest above the window's bottom edge. */
 const TOAST_INSET = 24;
 const TOAST_GAP = 8;
@@ -237,7 +236,7 @@ export function GlobalNotifier({ notifications, onAction, onHold }: {
     if (!notifier || !shown || !toast) return;
     const width = toast.getBoundingClientRect().width;
     const left = (window.innerWidth - width) / 2;
-    const tops = [...document.querySelectorAll(SHEET_FEET)].map((foot) => foot.getBoundingClientRect())
+    const tops = [...document.querySelectorAll(pieces('sheet-foot'))].map((foot) => foot.getBoundingClientRect())
       .filter((rect) => rect.height > 0 && rect.right > left && rect.left < left + width && rect.bottom > window.innerHeight - TOAST_INSET - TOAST_GAP)
       .map((rect) => rect.top);
     const bottom = tops.length ? Math.max(TOAST_INSET, window.innerHeight - Math.min(...tops) + TOAST_GAP) : TOAST_INSET;
@@ -266,6 +265,7 @@ function Toast({ notification, onAction, onHold }: {
   if (!presence.mounted) return null;
   return (
     <div
+      {...piece('toast')}
       className={`tm-notifier__item tm-notifier__item--${notification.tone}`}
       {...presence.props}
       onPointerEnter={() => hold('pointer', true)}

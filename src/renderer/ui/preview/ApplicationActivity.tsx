@@ -3,6 +3,7 @@ import { previewAddress, previewRunRows, type PreviewAddress } from '../../model
 import { PreviewAddressActions } from './PreviewAddress';
 import { clock, GroupLabel, Row, serviceTypeLabel, ServiceState } from './previewPresentation';
 import { Empty } from '../Empty';
+import { unseen } from '../piece';
 
 const hasLogs = (service: Pick<ServiceStatus, 'type'>) => ['command', 'worker', 'job', 'compose'].includes(service.type);
 
@@ -57,7 +58,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
                   <th scope="col">Type</th>
                   <th scope="col">Status</th>
                   {addresses ? <th scope="col">Address</th> : null}
-                  <th scope="col"><span className="tm-visually-hidden">Actions</span></th>
+                  <th scope="col"><span {...unseen}>Actions</span></th>
                 </tr>
               </thead>
               <tbody>

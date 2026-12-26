@@ -16,6 +16,7 @@ import { useWriting, type OutgoingMessage, type WritingPlace } from './writing';
 import { ModelMenu } from '../ModelMenu';
 import { SuggestMenu, suggestWord, type SuggestMenuHandle, type SuggestWord } from './SuggestMenu';
 import { FieldError } from '../Notice';
+import { piece } from '../piece';
 
 /** Longer pasted text becomes a file of the message, so the field stays readable. */
 const PASTE_AS_FILE = 3_000;
@@ -153,7 +154,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   const choosing = word?.kind === '/' && !emptyMenu;
   const problem = writing.error ?? files.overflowError ?? files.modelError ?? files.draftError;
   return (
-    <div className="tm-chat-field" data-dragging={files.isDragging || undefined}
+    <div className="tm-chat-field" {...piece('chat-field')} data-dragging={files.isDragging || undefined}
       onDragEnter={files.dragEnter} onDragOver={files.dragOver} onDragLeave={files.dragLeave} onDrop={files.drop}>
       {word && host.suggest ? (
         <SuggestMenu ref={suggestions} id={menuId} word={word} chatId={chatId} suggest={host.suggest} onActive={setOption} onEmpty={setEmptyMenu}

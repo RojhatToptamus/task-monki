@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 import { compareRatchets } from './design-baseline.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const uiDirectory = resolve(here, '../src/renderer/ui');
-const modelDirectory = resolve(here, '../src/renderer/model');
+const rendererDirectory = resolve(here, '../src/renderer');
+const uiDirectory = resolve(rendererDirectory, 'ui');
+const modelDirectory = resolve(rendererDirectory, 'model');
 
 // A string literal, template or JSX text that carries the pattern.
 const inCopy = (inner) => new RegExp(`[\`'">][^\`'"<\\n]*${inner}`, 'gu');
@@ -60,9 +61,10 @@ const ratchets = {
 const blankComments = (source) => source
   .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
   .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, (match, lead) => lead + match.slice(lead.length).replace(/[^\n]/g, ' '));
-const sourceFiles = (directory, extension) => readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
-  entry.isDirectory() ? sourceFiles(resolve(directory, entry.name), extension)
-    : entry.name.endsWith(extension) && !entry.name.includes('.test.') ? [resolve(directory, entry.name)] : []);
+const everyFile = (directory, extension) => readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
+  entry.isDirectory() ? everyFile(resolve(directory, entry.name), extension)
+    : entry.name.endsWith(extension) ? [resolve(directory, entry.name)] : []);
+const sourceFiles = (directory, extension) => everyFile(directory, extension).filter((file) => !file.includes('.test.'));
 
 const failures = [];
 const ratchetHits = Object.fromEntries(Object.keys(ratchets).map((name) => [name, []]));
@@ -94,6 +96,15 @@ for (const file of sourceFiles(uiDirectory, '.tsx')) {
   for (const [rule, { pattern }] of Object.entries(ratchets)) {
     for (const match of source.matchAll(pattern)) ratchetHits[rule].push(`${name}:${lineOf(match.index)}`);
   }
+}
+
+// Code and tests find an element by role, name, reference or piece, never by class: a class says how it looks.
+const BY_CLASS = /\b(?:querySelector(?:All)?|closest|matches)(?:<[^>()]*>)?\(\s*(?:'[^'\n]*'|"[^"\n]*"|`[^`]*`)/g;
+for (const extension of ['.ts', '.tsx']) for (const file of everyFile(rendererDirectory, extension)) {
+  const source = blankComments(readFileSync(file, 'utf8'));
+  const fail = (index) => failures.push(`${file.slice(rendererDirectory.length + 1)}:${source.slice(0, index).split('\n').length} found by class; use a role, a name, a reference or a piece (DESIGN.md §10)`);
+  for (const match of source.matchAll(BY_CLASS)) if (/[\s,>(~+'"`\w\])]\.[a-z]/i.test(match[0].slice(match[0].indexOf('(') + 1).replace(/\[[^\]]*\]/g, '').replace(/\$\{[^}]*\}/g, ''))) fail(match.index);
+  for (const match of source.matchAll(/\bgetElementsByClassName\b|\bclassList\.contains\b/g)) fail(match.index);
 }
 
 const compared = compareRatchets('renderer', ratchetHits, Object.fromEntries(Object.entries(ratchets).map(([name, rule]) => [name, rule.message])));

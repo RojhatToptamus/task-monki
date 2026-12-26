@@ -9,6 +9,8 @@ import type { ReviewRoundView } from '../model/reviewRounds';
 import { lineAnchor, type ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
+import { pieces } from './piece';
+import { rankOf } from '../test/rank';
 
 const api = { readArtifact: vi.fn(), readReviewChanges: vi.fn() };
 const SERVICE = 'src/remote/service.ts';
@@ -117,12 +119,12 @@ async function open(element: React.ReactElement) {
   return result;
 }
 
-const scroller = () => document.querySelector<HTMLElement>('.tm-review__scroller')!;
+const scroller = () => document.querySelector<HTMLElement>(pieces('review-files'))!;
 const press = (key: string) => fireEvent.keyDown(scroller(), { key });
 const stage = (title: string) => screen.getByRole('region', { name: title });
 /** The file a stage's list holds as the one being read. */
 const reading = (title: string) => within(within(stage(title)).getByRole('group', { name: 'Files' })).queryAllByRole('button')
-  .find((row) => row.getAttribute('aria-current') === 'true')?.querySelector('.tm-review__index-name')?.textContent;
+  .find((row) => row.getAttribute('aria-current') === 'true')?.querySelector(pieces('review-file-name'))?.textContent;
 const rows = (anchor: string) => [...document.querySelectorAll(`[data-line-anchor="${anchor}"]`)];
 const modePressed = (mode: 'Guide' | 'Diff') => screen.getByRole('button', { name: mode }).getAttribute('aria-pressed') === 'true';
 
@@ -177,7 +179,7 @@ describe('the Guide', () => {
     // the others opens them and the file.
     const list = within(fetching).getByRole('group', { name: 'Files' });
     const listed = within(list).getAllByRole('button');
-    expect(listed.map((row) => row.querySelector('.tm-review__index-name')?.textContent)).toEqual(['service.ts', 'reader.ts', 'service.test.ts']);
+    expect(listed.map((row) => row.querySelector(pieces('review-file-name'))?.textContent)).toEqual(['service.ts', 'reader.ts', 'service.test.ts']);
     fireEvent.click(listed[2]!);
     const test = within(fetching).getByRole('region', { name: TEST });
     expect(within(test).getByRole('button', { name: `Collapse ${TEST}` })).toBeDefined();
@@ -207,7 +209,7 @@ describe('the Guide', () => {
     view.rerender(<Harness findings={[{ ...major, state: 'DISMISSED', dismissal: { reason: 'NOT_A_PROBLEM', decidedAt: '2026-07-07T10:13:00.000Z' } }]} />);
     // Settled, it keeps its line and its place; the next visit lays the code out without it.
     expect(rows(lineAnchor(SERVICE, 'NEW', 44))).toHaveLength(1);
-    expect(stage('Fetch remote work').querySelector('.tm-review-thread--folded[data-finding-id="cache"]')).not.toBeNull();
+    expect(stage('Fetch remote work').querySelector('[data-finding-id="cache"]')?.textContent).toContain('Marked incorrect');
   });
 
   it('lights a term\'s lines while it is pointed at, and pressed, opens what hides them and keeps them chosen until the next move', async () => {
@@ -313,10 +315,10 @@ describe('the Guide', () => {
     // Line 24 is the first under service.ts's stuck head: 50px down in the Guide, then 300px down in the Diff.
     let lineTop = { guide: 150, diff: 400 };
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const mode = document.querySelector('.tm-review')?.getAttribute('data-review-mode') as 'guide' | 'diff';
+      const mode = document.querySelector('[data-review-mode]')?.getAttribute('data-review-mode') as 'guide' | 'diff';
       const box = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) });
       if (this === element) return box(100, 700);
-      if (this.matches('.tm-review-file__head')) return box(100, 136);
+      if (this.matches(pieces('review-file-head'))) return box(100, 136);
       if (this.getAttribute('data-line-anchor') === line24) return box(lineTop[mode], lineTop[mode] + 20);
       return box(0, 0);
     });
@@ -399,10 +401,10 @@ describe('the Guide', () => {
     // One primary: with nothing to send, the run here leads, unless the foot offers the step that finishes the task.
     const unwritten = { ...STORED, state: { status: 'UNAVAILABLE' as const, reason: 'NOT_WRITTEN' as const } };
     rerender(<Harness walkthrough={unwritten} findings={[]} runReview={{ label: 'Run review again', state: { busy: false, pending: false }, onRun }} />);
-    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('primary-button');
+    expect(rankOf(screen.getByRole('button', { name: 'Run review again' }))).toBe('lead');
     rerender(<Harness walkthrough={unwritten} findings={[]} runReview={{ label: 'Run review again', state: { busy: false, pending: false }, onRun }} finish={{ label: 'Commit', onRun: vi.fn() }} />);
-    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('outline-button');
-    expect(screen.getByRole('button', { name: 'Commit' }).className).toContain('primary-button');
+    expect(rankOf(screen.getByRole('button', { name: 'Run review again' }))).toBe('plain');
+    expect(rankOf(screen.getByRole('button', { name: 'Commit' }))).toBe('lead');
 
     // While a stored one is read, its byline is known at once and the reading is busy.
     rerender(<Harness walkthrough={{ ...STORED, view: { loading: true } }} />);
@@ -433,16 +435,16 @@ describe('the Guide', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Run review again' }));
     expect(onRun).toHaveBeenCalledOnce();
     // One primary: running it again leads until a request is written, whose sending then does.
-    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('primary-button');
+    expect(rankOf(screen.getByRole('button', { name: 'Run review again' }))).toBe('lead');
     fireEvent.change(screen.getByPlaceholderText('Add a note'), { target: { value: 'Keep the trimmed text.' } });
-    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('outline-button');
-    expect(screen.getByRole('button', { name: 'Request changes' }).className).toContain('primary-button');
+    expect(rankOf(screen.getByRole('button', { name: 'Run review again' }))).toBe('plain');
+    expect(rankOf(screen.getByRole('button', { name: 'Request changes' }))).toBe('lead');
     fireEvent.change(screen.getByPlaceholderText('Add a note'), { target: { value: '' } });
     // With nothing written, the step that finishes the task waits behind running it again.
     rerender(<Harness review={{ status: 'STALE', runId: 'review-1' }} runReview={{ label: 'Run review again', state: { busy: false, pending: false }, onRun }} answers={{ agent: 'Codex', round, onDecide }}
       finish={{ label: 'Commit', onRun: vi.fn() }} />);
-    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('primary-button');
-    expect(screen.getByRole('button', { name: 'Commit' }).className).toContain('outline-button');
+    expect(rankOf(screen.getByRole('button', { name: 'Run review again' }))).toBe('lead');
+    expect(rankOf(screen.getByRole('button', { name: 'Commit' }))).toBe('plain');
     rerender(stale);
 
     // The answered comment sits on the line it was written on, and takes the person's decision here.

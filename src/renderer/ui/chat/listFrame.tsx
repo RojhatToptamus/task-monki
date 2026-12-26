@@ -11,6 +11,7 @@ import { Tooltip } from '../Tooltip';
 import { ChatList } from './ChatList';
 import { NameField } from './NameField';
 import { useListSteps, type ListHost, type ListWords } from './useListSteps';
+import { pieces } from '../piece';
 
 /** Below this width the list floats over the page. */
 const LIST_FLOATS = 1_000;
@@ -122,7 +123,7 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
         <Presence>{shown ? <FloatingList width={view.width} opener={toggle} onClose={() => setFloating(false)}>{list}</FloatingList> : null}</Presence>
       ) : (
         <div className="tm-chats__rail" data-closed={!shown || undefined} data-resizing={resizing || undefined} inert={shown ? undefined : true} style={{ '--w-list': `${view.width}px` } as CSSProperties}
-          onPointerDownCapture={(event) => { if ((event.target as HTMLElement).closest('.tm-chats__resize')) setResizing(true); }} onLostPointerCapture={() => setResizing(false)}>
+          onPointerDownCapture={(event) => { if ((event.target as HTMLElement).closest('[role="separator"]')) setResizing(true); }} onLostPointerCapture={() => setResizing(false)}>
           {list}
           <PanelResizeHandle className="tm-chats__resize" label={`Resize the list of ${words.many}`} value={view.width} min={LIST_WIDTH.least} max={LIST_WIDTH.most} defaultValue={LIST_WIDTH.usual} onChange={(width) => change({ width })} />
         </div>
@@ -165,7 +166,7 @@ function FloatingList({ width, opener, onClose, children }: { width: number; ope
   useEffect(() => {
     const press = (event: PointerEvent) => {
       const at = event.target as Element;
-      if (!box.current?.contains(at) && !opener.current?.contains(at) && !at.closest('.tm-menu, .tm-modal')) close();
+      if (!box.current?.contains(at) && !opener.current?.contains(at) && !at.closest(pieces('menu', 'modal'))) close();
     };
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;

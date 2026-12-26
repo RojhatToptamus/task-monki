@@ -14,6 +14,7 @@ import { ChatJump } from './ChatJump';
 import { ChatsPage, type ChatsPlace } from './ChatsPage';
 import { WritingDesk, WritingDeskProvider } from './writing';
 import { savedListView } from '../../model/workspaceLayout';
+import { pieces } from '../piece';
 
 beforeEach(() => window.localStorage.clear());
 
@@ -57,13 +58,13 @@ function show(ops: OperationStubs, initial: ChatsPlace = {}) {
   render(<WritingDeskProvider value={desk}><Page /></WritingDeskProvider>);
   return { host, ...calls, notices, place: () => places.at(-1) };
 }
-const rows = () => [...document.querySelectorAll<HTMLButtonElement>('.tm-chats__row')];
+const rows = () => [...document.querySelectorAll<HTMLButtonElement>(pieces('list-row'))];
 const press = (button: HTMLElement) => act(async () => { fireEvent.click(button); });
 const list = () => within(screen.getByRole('navigation', { name: 'Chats' }));
 
 const row = (name: string) => rows().find((candidate) => candidate.textContent!.startsWith(name))!;
-const groups = () => [...document.querySelectorAll('.tm-chats__rows section')].map((group) =>
-  `${group.getAttribute('aria-label')}: ${[...group.querySelectorAll('[data-row] .tm-chats__title')].map((title) => title.textContent).join(', ')}`);
+const groups = () => list().queryAllByRole('region').map((group) =>
+  `${group.getAttribute('aria-label')}: ${[...group.querySelectorAll(`[data-row] ${pieces('list-name')}`)].map((title) => title.textContent).join(', ')}`);
 const menuOf = async (name: string) => {
   fireEvent.contextMenu(row(name));
   return (await screen.findAllByRole('menuitem')).map((item) => item.getAttribute('aria-label'));
@@ -141,22 +142,22 @@ describe('the list of chats', () => {
   it('keeps the name a press began on when it offers the whole of a cut one, so the click is not lost', async () => {
     show({ listChats: async () => entries });
     await list().findByText('Needs you');
-    const name = row('Lint').querySelector('.tm-chats__title')!;
+    const name = row('Lint').querySelector(pieces('list-name'))!;
     Object.defineProperty(name, 'scrollWidth', { value: 1 });
-    fireEvent.pointerEnter(name.closest('.tm-chats__item')!);
-    expect(name.querySelector('.tm-chats__whole')).not.toBeNull();
-    expect(row('Lint').querySelector('.tm-chats__title')).toBe(name);
+    fireEvent.pointerEnter(name);
+    expect(name.children).toHaveLength(1);
+    expect(row('Lint').querySelector(pieces('list-name'))).toBe(name);
   });
 
   it('hides and comes back from the keyboard and its button, and is remembered', async () => {
     show({ listChats: async () => entries });
     await list().findByText('Needs you');
-    const rail = () => document.querySelector<HTMLElement>('.tm-chats__rail')!;
+    const away = () => Boolean(screen.getByRole('navigation', { name: 'Chats', hidden: true }).closest('[inert]'));
     fireEvent.keyDown(document.body, { code: 'KeyB', ctrlKey: true });
-    expect(rail().hasAttribute('inert')).toBe(true);
+    expect(away()).toBe(true);
     expect(savedListView('chats').closed).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Show the list of chats' }));
-    expect(rail().hasAttribute('inert')).toBe(false);
+    expect(away()).toBe(false);
   });
 
   it('groups by repository, folds a group, and keeps both', async () => {

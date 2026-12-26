@@ -5,6 +5,7 @@ import { EMPTY_REVIEW_DRAFT, type ArtifactDescriptor, type TaskReviewDraft, type
 import { planReviewRequest } from '../model/reviewFollowUp';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
+import { pieces } from './piece';
 
 const api = { readArtifact: vi.fn(), readWorktreeFile: vi.fn(), inspectOpenTarget: vi.fn() };
 // The checkout's file: 61 lines, line 10 changed and line 41 added since the base.
@@ -60,7 +61,7 @@ function Harness(overrides: Partial<ReviewWorkspaceProps> & { onSubmit?(draft: T
   );
 }
 
-const numberOf = (element: Element | null | undefined) => element?.closest('.tm-review-line-group')?.querySelector('.tm-diffline__num')?.textContent;
+const numberOf = (element: Element | null | undefined) => element?.closest(pieces('review-line'))?.querySelector(pieces('review-line-number'))?.textContent;
 
 async function openFileMenu() {
   const trigger = screen.getByRole('button', { name: `Options for ${PATH}` });

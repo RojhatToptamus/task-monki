@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import type { ChatReference } from '../../../shared/chat';
 import { ChoiceList, type Choice, type ChoiceListHandle } from '../ChoiceList';
 import type { ChatSuggestions } from './chatHost';
+import { piece } from '../piece';
 
 /** The word at the caret that opens a menu: a command at the start of the message, or something to point at. */
 export interface SuggestWord {
@@ -74,7 +75,7 @@ export const SuggestMenu = forwardRef<SuggestMenuHandle, {
   }));
   if (!items.length) return null;
   return (
-    <div className="tm-menu tm-chat-suggest">
+    <div {...piece('menu')} className="tm-menu tm-chat-suggest">
       {/* Other letters begin at the first row again. */}
       <ChoiceList key={found.word} ref={list} id={id} driven label={word.kind === '/' ? 'Commands' : 'Files and chats'} onActive={onActive}
         groups={[...new Set(items.map((item) => item.group))].map((group) => ({ key: group, ...(group ? { label: group } : {}), choices: items.filter((item) => item.group === group) }))}

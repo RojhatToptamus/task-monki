@@ -24,6 +24,7 @@ import { BusyButton, useAction } from './useAction';
 import { useNextStepFocus } from './useNextStepFocus';
 import { Presence } from './presence';
 import { Segmented } from './Segmented';
+import { unseen } from './piece';
 
 /**
  * One agent's row in Settings › Agents, the same on This computer and on each
@@ -232,7 +233,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
       {lineText.length ? <FactLine facts={lineText} /> : null}
       {view.command ? <> <code>{view.command}</code></> : null}
       {view.percent === undefined ? null : (
-        <span className="tm-visually-hidden" role="progressbar" aria-label={`${agent.displayName} download progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
+        <span {...unseen} role="progressbar" aria-label={`${agent.displayName} download progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
       )}
     </p>
   );

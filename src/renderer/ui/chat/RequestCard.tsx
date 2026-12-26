@@ -19,6 +19,7 @@ import { Select } from '../Select';
 import { Notice } from '../Notice';
 import { Disclosure } from '../Disclosure';
 import { Fact, Facts } from '../Fact';
+import { piece, pieces, unseen } from '../piece';
 
 const QUICK_KEYS = 9;
 
@@ -66,7 +67,7 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
   const parts = { request, worktreePath, answer, respond, enabled: waits && held === undefined };
   const warnings = request.type === 'USER_INPUT' ? [] : request.policyWarnings;
   return (
-    <section ref={card} className="tm-chat-request" aria-labelledby={title} data-kind={request.type === 'USER_INPUT' ? 'question' : 'permission'} id="action-required">
+    <section ref={card} className="tm-chat-request" {...piece('request')} aria-labelledby={title} data-kind={request.type === 'USER_INPUT' ? 'question' : 'permission'} id="action-required">
       <h2 id={title}><WorkingMark state="waiting" />{requestTitle(request, worktreePath)}</h2>
       {request.type === 'COMMAND_APPROVAL' ? <Command {...parts} warnings={warnings} />
         : request.type === 'FILE_CHANGE_APPROVAL' ? <FileChange {...parts} warnings={warnings} />
@@ -384,7 +385,7 @@ function Questions({ request: record, answer, enabled, respond, card, agentDecid
       const index = Number(event.key) - 1;
       if (!(IS_MAC ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey || !quick[index] || index >= QUICK_KEYS) return;
       // The card of the chat the person is in, where two chats stand side by side.
-      const chat = card.current?.closest('.tm-chat');
+      const chat = card.current?.closest(pieces('chat'));
       if (chat && document.activeElement !== document.body && !chat.contains(document.activeElement)) return;
       event.preventDefault();
       choose(quick[index]!.label);
@@ -438,7 +439,7 @@ function QuestionField({ question, titled, value, disabled, onChange }: {
   );
   return (
     <fieldset className="tm-chat-question">
-      <legend className={titled ? undefined : 'tm-visually-hidden'}>{question.question}</legend>
+      <legend {...(titled ? {} : unseen)}>{question.question}</legend>
       {question.options?.map((option) => (
         <label key={option.label} className="tm-chat-choice">
           <input type={kind} name={question.id} disabled={disabled} checked={value.selected.includes(option.label)}

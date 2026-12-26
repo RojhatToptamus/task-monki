@@ -34,6 +34,7 @@ import { HostContext } from './hostContext';
 import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import type { HostClient } from '../api/hostClient';
 import { Empty } from './Empty';
+import { unseen } from './piece';
 
 /** A task to open, and where it lives: this computer opens its own page, a runner the hub's view. */
 export interface TaskTarget {
@@ -306,7 +307,7 @@ function CardPullRequest({ pullRequest }: { pullRequest: TaskCardPullRequest }) 
     <span className="tm-card__pr">
       <PullRequestStateIcon state={pullRequest.state} />
       <span className="tm-card__pr-name">{name}</span>
-      <span className="tm-visually-hidden">, {pullRequest.state}</span>
+      <span {...unseen}>, {pullRequest.state}</span>
       {pullRequest.note ? <span className="tm-card__pr-note">{pullRequest.note}</span> : null}
     </span>
   );

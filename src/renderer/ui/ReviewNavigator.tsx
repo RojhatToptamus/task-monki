@@ -13,6 +13,7 @@ import { SearchField } from './SearchField';
 import { Segmented } from './Segmented';
 import { Empty } from './Empty';
 import { DisclosureChevron } from './DisclosureChevron';
+import { unseen, piece } from './piece';
 
 export type ReviewRail = 'files' | 'feedback';
 
@@ -42,7 +43,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
   return (
     <div className="tm-review__rail">
       <div className="tm-review__rail-switch"><Segmented label="Show" size="sm" fills value={rail} onChange={onRailChange} options={[
-        { value: 'files', label: 'Files', count: model.reading ? null : viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span className="tm-visually-hidden">{viewedCount} of {fileCount} viewed</span></> : fileCount },
+        { value: 'files', label: 'Files', count: model.reading ? null : viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span {...unseen}>{viewedCount} of {fileCount} viewed</span></> : fileCount },
         { value: 'feedback', label: 'Feedback', count: feedbackCount }
       ]} /></div>
       {rail === 'files' ? (
@@ -223,10 +224,10 @@ function FeedbackRow({ text, lead, state, stateTone, place, current, onSelect }:
     </>
   );
   return onSelect ? (
-    <button type="button" className="tm-review__feedback" aria-current={current ? 'true' : undefined} onClick={onSelect}>
+    <button type="button" className="tm-review__feedback" {...piece('review-feedback')} aria-current={current ? 'true' : undefined} onClick={onSelect}>
       {content}
     </button>
-  ) : <div className="tm-review__feedback">{content}</div>;
+  ) : <div className="tm-review__feedback" {...piece('review-feedback')}>{content}</div>;
 }
 
 /** Where an item is, short for the rail ("cli.js:69"), and whole for its title. */

@@ -15,6 +15,7 @@ import { ActionButton, useAction } from '../useAction';
 import { Select } from '../Select';
 import { Notice } from '../Notice';
 import { Segmented } from '../Segmented';
+import { unseen } from '../piece';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const INVITED_ROLES = ['member', 'admin'] as const;
@@ -88,7 +89,7 @@ export function TeamPeople({ team, personId, change }: {
               <th scope="col">Person</th>
               <th scope="col">Role</th>
               <th scope="col">Access</th>
-              {manages ? <th scope="col"><span className="tm-visually-hidden">Actions</span></th> : null}
+              {manages ? <th scope="col"><span {...unseen}>Actions</span></th> : null}
             </tr>
           </thead>
           <tbody>

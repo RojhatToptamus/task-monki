@@ -6,6 +6,7 @@ import { usePresenceProps } from './presence';
 import { Tooltip } from './Tooltip';
 import { ActionButton, ActionError, type Action } from './useAction';
 import { Notice } from './Notice';
+import { piece, pieces } from './piece';
 
 /** How wide a dialog is (DESIGN.md §10): a question, a form, a form with writing or many rows, a page of its own; and a search over the app, one size whatever it finds. */
 export type DialogWidth = 'question' | 'form' | 'wide' | 'large' | 'find';
@@ -46,13 +47,13 @@ export function DialogFrame({ title, width = 'form', top, busy = false, onClose,
   useDialogFocusBoundary({ dialogRef: ref, busy, onClose: onEscape, ...(initialFocusRef ? { initialFocusRef } : {}), ...(fallbackReturnFocusRef ? { fallbackReturnFocusRef } : {}), ...(returnFocus !== undefined ? { returnFocus } : {}), ...(shouldReturnFocus ? { shouldReturnFocus } : {}) });
   const props = { 'aria-label': title, ...panel, className: 'tm-dialog', 'data-width': width, role: 'dialog', 'aria-modal': true, tabIndex: -1 } as const;
   const dialog = (
-    <div {...presence} className="tm-modal" data-top={top || undefined}>
+    <div {...presence} {...piece('modal')} className="tm-modal" data-top={top || undefined}>
       <div className="tm-modal__scrim" onClick={busy ? undefined : onClose} />
       {onSubmit ? <form {...props} ref={ref as RefObject<HTMLFormElement | null>} onSubmit={onSubmit}>{children}</form> : <div {...props} ref={ref as RefObject<HTMLDivElement | null>}>{children}</div>}
     </div>
   );
   // Markup rendered without a document has no layer to stand in.
-  return typeof document === 'undefined' ? dialog : createPortal(dialog, document.querySelector('.app-shell') ?? document.body);
+  return typeof document === 'undefined' ? dialog : createPortal(dialog, document.querySelector(pieces('app')) ?? document.body);
 }
 
 export interface DialogProps extends Omit<DialogFrameProps, 'onSubmit'> {
