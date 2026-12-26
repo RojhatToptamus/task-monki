@@ -239,6 +239,10 @@ Task Monki compares repository state before and after a review, a refinement and
 turn of a detached chat. A chat without a task has no such comparison: only its
 turn's count of changed files shows a change.
 
+Every read-only turn has the same two guards, also in a chat. An agent that leaves its
+read-only mode during the turn loses its process, and the turn fails with that reason. An
+agent whose sandbox lets it write in a folder does not read there.
+
 If the repository changes, the turn fails.
 Task Monki preserves the change as evidence.
 It does not erase the provider change.

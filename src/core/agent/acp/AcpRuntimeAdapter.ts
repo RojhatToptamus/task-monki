@@ -2405,6 +2405,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     assertAgentTurnAttachmentSelection(run.attachmentSelection, attachments);
     const settings = withChosenMode(this.descriptor.id, input.settings ?? session.requestedSettings, session.requestedSettings);
     assertAcpTaskExecutionPolicy(this.profile, settings, this.options.runtimeLane);
+    if (isAcpReadOnlySettings(settings)) await assertDedicatedReadOnlyRoots(this.profile, [session.worktreePath]);
     const toolSet = this.toolSetFor(input.mode);
     const profileInstructions = this.profileInstructions(input);
     const rules = !this.profile.standingRulesMeta && session.standingRules && await this.isFirstTurn(session.id, input.localRunId)
@@ -4212,9 +4213,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         break;
       case 'config_option_update':
         await this.handleConfigUpdate(session, update, raw);
+        await this.holdReadOnlyMode(session, run, raw);
         break;
       case 'current_mode_update':
         await this.handleModeUpdate(session, update, raw);
+        await this.holdReadOnlyMode(session, run, raw);
         break;
       default:
         // The raw, including _meta and future extension fields, is already in
@@ -5741,6 +5744,40 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       'ACP reported a native session setting change',
       false
     );
+  }
+
+  /** The mode in which every turn of a session runs that only reads, where its agent has a mode for it. */
+  private requiredReadOnlyMode(session: Pick<AgentSessionRecord, 'role' | 'requestedSettings'>): string | undefined {
+    const policy = this.profile.readOnlyTurnPolicy;
+    if (policy?.kind !== 'SESSION_MODE' || !isAcpReadOnlySettings(session.requestedSettings)) return undefined;
+    return session.role === 'PREVIEW' ? policy.previewModeId ?? policy.modeId : policy.modeId;
+  }
+
+  /**
+   * An agent that leaves its read-only mode could change files, and in a chat without a task they are the person's
+   * own. Its turn ends there with its program, as a review's does.
+   */
+  private async holdReadOnlyMode(session: AgentSessionRecord, run: RunRecord | undefined, raw: AgentProtocolMessageReference): Promise<void> {
+    const required = this.requiredReadOnlyMode(session);
+    const current = session.providerSessionId ? this.nativeSessions.get(session.providerSessionId)?.modes?.currentModeId : undefined;
+    if (!run || required === undefined || current === undefined || current === required) return;
+    const terminalReason = `${this.descriptor.displayName} left its read-only mode, so Task Monki ended the turn.`;
+    this.activePromptRunIds.delete(run.id);
+    const ended = await this.taskRuntime.applyTaskRuntimeEventIfRunStatus(
+      createDomainEvent({
+        type: 'AGENT_RUN_FAILED',
+        taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+        agentSessionId: run.sessionId, serverInstanceId: run.serverInstanceId, source: 'provider', payload: { terminalReason }
+      }),
+      ACTIVE_RUN_STATUSES,
+      acpProtocolOperationId('run/left-read-only-mode', raw, run.id)
+    );
+    await this.quarantineRuntimeGeneration(terminalReason, false);
+    if (!ended) return;
+    this.appEvents.emit({
+      type: 'run.terminal', taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+      payload: { status: 'failed' }, at: new Date().toISOString()
+    });
   }
 
   private async persistNativeState(
@@ -8073,7 +8110,7 @@ async function assertDedicatedReadOnlyRoots(
       )
     ) {
       throw new Error(
-        `${profile.descriptor.displayName} read-only work cannot use ${root} because its native sandbox permits writes there.`
+        `${profile.descriptor.displayName} could change files in ${root} while it only reads, because its native sandbox permits writes there. Choose another agent.`
       );
     }
   }

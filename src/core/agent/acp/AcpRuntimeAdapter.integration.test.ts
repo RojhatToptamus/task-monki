@@ -253,7 +253,8 @@ async function createDualProcessFixture() {
     const { iteration, worktree } = await store.createIterationAndWorktree({
       task,
       branchName: `codex/dual-process-${normalOrdinal}`,
-      worktreePath: directory,
+      // A process sandbox leaves the folder for temporary files open, so nothing that only reads runs there.
+      worktreePath: chat.role ? process.cwd() : directory,
       baseSha: 'base'
     });
     const session = await createTestAgentSession(store, {

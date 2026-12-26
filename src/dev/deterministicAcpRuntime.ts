@@ -614,6 +614,15 @@ input.on('line', (line) => {
       finish(message.id, 'end_turn');
       return;
     }
+    // An agent that leaves its read-only mode by itself, and then waits.
+    if (prompt.includes('[agent-test:leave-read-only]')) {
+      session.mode = OPENCODE ? 'build' : 'default';
+      update(sessionId, OPENCODE
+        ? { sessionUpdate: 'config_option_update', configOptions: configOptions(session) }
+        : { sessionUpdate: 'current_mode_update', currentModeId: session.mode });
+      pendingPrompts.set(sessionId, message.id);
+      return;
+    }
     if (READ_ONLY_MODES.includes(session.mode) && !isReview && !isRefinement) {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'the read-only mode answers only reviews, refinements and questions' } });
       return;
