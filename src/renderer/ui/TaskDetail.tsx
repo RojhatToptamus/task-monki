@@ -180,7 +180,7 @@ import {
   type SlotFact
 } from './TaskOverview';
 import { CompletedChangeSummaryPanel } from './CompletedChangeSummaryCard';
-import { conversationAnswer, conversationOwnership, conversationPreview, isActiveRunStatus, sessionTurn } from '../model/agentSession';
+import { conversationAnswer, conversationOwnership, conversationPreview, isActiveRunStatus, plainProse, sessionTurn } from '../model/agentSession';
 import { selectCompletedRunChangeSnapshot } from '../model/completedChangeSummary';
 import { ApplicationPreviewOverview, ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
 import { usePreviewProposalActions, type PreviewProposalSource } from './usePreviewProposal';
@@ -2505,7 +2505,7 @@ export function TaskDetail(props: TaskDetailProps) {
             } : undefined}
             brief={{
               asked: requestRepeatsTitle(task) ? undefined : task.prompt,
-              report: resultReport ? { author: runtimeName, text: resultReport } : undefined,
+              report: resultReport ? { author: runtimeName, text: plainProse(resultReport) } : undefined,
               reviewer: reviewGate.status !== 'NOT_RUN' ? {
                 author: [reviewerName, reviewRun?.observedSettings?.model ?? reviewRun?.requestedSettings.model].filter((part): part is string => Boolean(part)),
                 summary: reviewGate.result?.summary ?? reviewGate.summary
