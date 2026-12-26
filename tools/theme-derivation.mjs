@@ -143,17 +143,12 @@ const rgba = (rgb, a) =>
 export const LADDER = {
   dark: {
     ground: 0,
-    well: 1.0,
-    panel: 1.7,
-    surface: 3.6,
-    fieldDisabled: 4.8,
-    field: 7.2,
-    fieldHover: 9.0,
-    sel: 7.8,
-    card: 10.3,
-    fieldFocus: 10.9,
-    cardHover: 12.1,
-    overlay: 15.0
+    well: 0.7,
+    panel: 1.1,
+    surface: 2.9,
+    card: 6.7,
+    cardHover: 8.3,
+    overlay: 9.6
   },
   light: {
     /* offsets are subtracted from the seed's L* */
@@ -172,9 +167,10 @@ export const LADDER = {
   }
 };
 
-/* Alpha overlays for state. Quieter than the structural steps they sit inside. */
+/* Alpha overlays for state. In dark mode a control and a chosen row are light laid over whatever they
+ * sit on, so they are always lighter than their host: on the sheet, on a card and in a menu alike. */
 export const ALPHA = {
-  dark: { hover: 0.03, press: 0.075 },
+  dark: { hover: 0.045, press: 0.08, fieldDisabled: 0.025, field: 0.05, fieldHover: 0.08, fieldFocus: 0.08, sel: 0.09 },
   light: { hover: 0.04, press: 0.075 }
 };
 
@@ -199,13 +195,17 @@ export const FOCUS_RING_FLOOR = 3;
  * theme per mode — the same discipline the inks already use, and the same reason
  * it is legitimate: a floor is a constraint, not a per-theme preference. */
 export const EDGE_TARGETS = {
-  dark: { hair: 1.14, fieldEdge: 1.24, fieldEdgeFocus: 1.9, edgeRaised: 1.3, edge: 1.4 },
+  dark: { hair: 1.1, fieldEdge: 1, fieldEdgeFocus: 1.9, edgeRaised: 1.12, edge: 1.12 },
   light: { hair: 1.145, fieldEdge: 1.21, fieldEdgeFocus: 1.75, edgeRaised: 1.22, edge: 1.36 }
 };
 
 /* Chroma budget for the surface ladder — an absolute lift in OKLCH C across the
  * whole ladder, not a multiplier. See the note in plane(). */
-export const PLANE_CHROMA_LIFT = { dark: 0.006, light: 0 };
+export const PLANE_CHROMA_LIFT = { dark: 0, light: 0 };
+
+/* The light that a top edge catches in dark mode, as alpha of the theme's ink: barely on what rests on the sheet,
+ * whose tone does the work, and more on what floats. */
+export const TOP_LIGHT = { rest: 0.042, float: 0.07 };
 
 /* Below this chroma a seed is grey and its hue angle is rounding noise. Nothing
  * derived from it may be tinted. Graphite's #08090A sits just above it — barely
@@ -333,7 +333,7 @@ function hueDistance(a, b) {
  * under its floor. An ink is never picked to "look right" and never left
  * unverified. */
 const INK_TARGETS = {
-  dark: { textSoft: 73.4, muted: 60.5, faint: 48.2, disabled: 53.5, idle: 48.5 },
+  dark: { textSoft: 74, muted: 59, faint: 47, disabled: 52, idle: 48.5 },
   light: { textSoft: 33.5, muted: 42.1, faint: 53.7, disabled: 49.5, idle: 53.5 }
 };
 
@@ -395,13 +395,21 @@ export function deriveVariant(seeds, mode) {
   const panel = plane(step.panel);
   const surface = plane(step.surface);
   const well = plane(step.well);
-  const field = plane(step.field);
-  const fieldHover = plane(step.fieldHover);
-  const fieldFocus = plane(step.fieldFocus);
-  const fieldDisabled = plane(step.fieldDisabled);
   const card = plane(step.card);
   const cardHover = plane(step.cardHover);
   const overlay = plane(step.overlay);
+
+  /* The control planes: opaque rungs in light mode, light over the host in dark mode, where an ink or a line is
+   * solved over every host they can sit on. */
+  /* On the emitted (rounded) hosts, so a line or a ring is solved on what ships. */
+  const emitted = (rgb) => hexToRgb(rgbToHex(rgb));
+  const hosts = [panel, surface, card, overlay].map(emitted);
+  const laid = (key) => (dark ? hosts.map((host) => over([...seedInk, alpha[key]], host)) : [plane(step[key])]);
+  const field = laid('field');
+  const fieldHover = laid('fieldHover');
+  const fieldFocus = laid('fieldFocus');
+  const fieldDisabled = laid('fieldDisabled');
+  const control = (key) => (dark ? rgba(seedInk, alpha[key]) : rgbToHex(plane(step[key])));
 
   /* Selection is derived, not seeded: one fixed step on the ladder, tinted with
    * the selection seed's own hue. Equal weight across themes comes from the L*
@@ -409,23 +417,17 @@ export function deriveVariant(seeds, mode) {
    * Clamped up to a fixed value, it would tint the themes whose selection seed
    * is grey (Monolith, Paper) at a hue angle that is rounding noise. */
   const selC = selSeed.C < ACHROMATIC ? 0 : Math.min(selSeed.C, dark ? 0.021 : 0.017);
-  const sel = atLstar(
-    { C: selC, h: selSeed.h },
-    dark ? anchor + step.sel : anchor - step.sel
-  );
+  const sel = dark ? laid('sel') : [atLstar({ C: selC, h: selSeed.h }, anchor - step.sel)];
 
   const planes = [
-    ground, panel, surface, well, field, fieldHover, fieldFocus, fieldDisabled, sel, card, cardHover, overlay
+    ground, panel, surface, well, ...field, ...fieldHover, ...fieldFocus, ...fieldDisabled, ...sel, card, cardHover, overlay
   ];
   const surfacePlanes = {
     '--ground': ground,
     '--panel': panel,
     '--surface': surface,
     '--well': well,
-    '--field': field,
-    '--field-hover': fieldHover,
-    '--field-focus': fieldFocus,
-    '--field-disabled': fieldDisabled,
+    ...(dark ? {} : { '--field': field[0], '--field-hover': fieldHover[0], '--field-focus': fieldFocus[0], '--field-disabled': fieldDisabled[0] }),
     '--card': card,
     '--card-hover': cardHover,
     '--overlay': overlay
@@ -446,7 +448,7 @@ export function deriveVariant(seeds, mode) {
   const tintPct = dark ? 0.14 : 0.12;
   const withTints = (hueRgb) => [
     ...planes,
-    ...[surface, card, overlay, field].map((p) => over([...hueRgb.slice(0, 3), tintPct], p))
+    ...[surface, card, overlay, ...field].map((p) => over([...hueRgb.slice(0, 3), tintPct], p))
   ];
 
   /* ---- accent and status hues ---- */
@@ -543,19 +545,19 @@ export function deriveVariant(seeds, mode) {
 
   /* Line weights, solved against the planes each one can be drawn on. */
   const target = EDGE_TARGETS[mode];
-  const hairA = solveEdgeAlpha(seedInk, [panel, surface, card, overlay, field], target.hair);
-  const fieldEdgeA = solveEdgeAlpha(seedInk, [field, surface, card, overlay], target.fieldEdge);
+  const hairA = solveEdgeAlpha(seedInk, [panel, surface, card, overlay, ...field], target.hair);
+  const fieldEdgeA = solveEdgeAlpha(seedInk, [...field, surface, card, overlay], target.fieldEdge);
   const fieldEdgeFocusA = solveEdgeAlpha(
     seedInk,
-    [fieldFocus, field, surface, card, overlay].map((rgb) => hexToRgb(rgbToHex(rgb))),
+    dark ? [...fieldFocus, ...field, ...hosts] : [...fieldFocus, ...field, surface, card, overlay].map(emitted),
     target.fieldEdgeFocus,
     true
   );
   const edgeRaisedA = solveEdgeAlpha(seedInk, [panel, surface, card], target.edgeRaised);
   const edgeA = solveEdgeAlpha(seedInk, [ground, panel, surface], target.edge);
-  /* Solved on the emitted (rounded) colours so the check measures what ships. */
-  const emitted = (rgb) => hexToRgb(rgbToHex(rgb));
-  const focusRingA = solveEdgeAlpha(emitted(accent), planes.map(emitted), FOCUS_RING_FLOOR, true);
+  const solid = [ground, panel, surface, well, card, cardHover, overlay].map(emitted);
+  const focusHosts = dark ? [...solid, ...field, ...fieldHover, ...fieldFocus, ...fieldDisabled, ...sel] : planes.map(emitted);
+  const focusRingA = solveEdgeAlpha(emitted(accent), focusHosts, FOCUS_RING_FLOOR, true);
 
   const tokens = {
     /* surfaces */
@@ -568,16 +570,16 @@ export function deriveVariant(seeds, mode) {
     '--overlay': rgbToHex(overlay),
 
     /* controls */
-    '--field': rgbToHex(field),
-    '--field-hover': rgbToHex(fieldHover),
-    '--field-focus': rgbToHex(fieldFocus),
-    '--field-disabled': rgbToHex(fieldDisabled),
+    '--field': control('field'),
+    '--field-hover': control('fieldHover'),
+    '--field-focus': control('fieldFocus'),
+    '--field-disabled': control('fieldDisabled'),
     '--focus-ring': rgba(accent, focusRingA),
     '--field-focus-ring': 'var(--focus-ring)',
 
     /* row and control states */
     '--hover': inkAlpha(alpha.hover),
-    '--sel': rgbToHex(sel),
+    '--sel': dark ? control('sel') : rgbToHex(sel[0]),
     '--press': inkAlpha(alpha.press),
     '--hair': inkAlpha(hairA),
     '--field-edge': inkAlpha(fieldEdgeA),
@@ -585,7 +587,7 @@ export function deriveVariant(seeds, mode) {
     '--edge-raised': inkAlpha(edgeRaisedA),
     '--edge': inkAlpha(edgeA),
     '--control-edge': rgbToHex(
-      solveInk({ C: inkOk.C * 0.6, h: inkOk.h }, [field, card, surface], 3, mode, dark ? 45 : 58)
+      solveInk({ C: inkOk.C * 0.6, h: inkOk.h }, [...field, card, surface], 3, mode, dark ? 45 : 58)
     ),
     /* A switch knob on the accent track: the light end of the ink ramp in both modes. */
     '--control-knob-on': rgbToHex(dark ? primary : onPrimary),
@@ -602,7 +604,7 @@ export function deriveVariant(seeds, mode) {
     '--primary': rgbToHex(primary),
     '--primary-hover': rgbToHex(primaryHover),
     '--primary-press': rgbToHex(primaryPress),
-    '--primary-disabled': rgbToHex(fieldDisabled),
+    '--primary-disabled': control('fieldDisabled'),
     '--on-primary': rgbToHex(onPrimary),
 
     /* accent — also the "working / active" hue */
@@ -647,25 +649,22 @@ export function deriveVariant(seeds, mode) {
      * two layers: a 1–4px contact shadow that puts the object on the plane, and
      * a wider ambient one. One blurred layer at the same total weight reads as
      * a smudge; two read as a resting object. */
-    '--shadow-card': dark
-      ? 'none'
-      : `0 1px 1px ${rgba(shadowInk, 0.04)}, 0 2px 4px ${rgba(shadowInk, 0.05)}`,
-    '--shadow-card-hover': dark
-      ? 'none'
-      : `0 1px 2px ${rgba(shadowInk, 0.05)}, 0 4px 10px ${rgba(shadowInk, 0.08)}`,
-    '--shadow-panel': dark
-      ? 'none'
-      : `0 1px 2px ${rgba(shadowInk, 0.04)}, 0 4px 12px ${rgba(shadowInk, 0.05)}`,
+    /* The edge of a plane that rests on the sheet: tone and a top edge in dark mode, a line and its shadow in light mode.
+     * Never `none`: inside a shadow list it would make the whole declaration invalid. */
+    '--edge-rest': dark ? 'transparent' : inkAlpha(edgeRaisedA),
+    '--shadow-card': dark ? `inset 0 1px 0 ${inkAlpha(TOP_LIGHT.rest)}` : `0 1px 1px ${rgba(shadowInk, 0.04)}, 0 2px 4px ${rgba(shadowInk, 0.05)}`,
+    '--shadow-card-hover': dark ? `inset 0 1px 0 ${inkAlpha(TOP_LIGHT.rest)}` : `0 1px 2px ${rgba(shadowInk, 0.05)}, 0 4px 10px ${rgba(shadowInk, 0.08)}`,
+    '--shadow-panel': dark ? `inset 0 1px 0 ${inkAlpha(TOP_LIGHT.rest)}` : `0 1px 2px ${rgba(shadowInk, 0.04)}, 0 4px 12px ${rgba(shadowInk, 0.05)}`,
     '--shadow-pop': dark
-      ? `inset 0 1px 0 ${rgba(seedInk, 0.06)}, 0 22px 50px ${rgba(shadowInk, 0.62)}`
+      ? `inset 0 1px 0 ${inkAlpha(TOP_LIGHT.float)}, 0 1px 2px ${rgba(shadowInk, 0.4)}, 0 6px 16px ${rgba(shadowInk, 0.35)}, 0 24px 56px ${rgba(shadowInk, 0.55)}`
       : `0 2px 6px ${rgba(shadowInk, 0.06)}, 0 16px 36px ${rgba(shadowInk, 0.14)}`,
     '--shadow-modal': dark
-      ? `inset 0 1px 0 ${rgba(seedInk, 0.07)}, 0 40px 90px ${rgba(shadowInk, 0.74)}`
+      ? `inset 0 1px 0 ${inkAlpha(TOP_LIGHT.float)}, 0 1px 2px ${rgba(shadowInk, 0.4)}, 0 8px 24px ${rgba(shadowInk, 0.4)}, 0 32px 80px ${rgba(shadowInk, 0.7)}`
       : `0 4px 12px ${rgba(shadowInk, 0.08)}, 0 32px 72px ${rgba(shadowInk, 0.2)}`
   };
 
   const planeChromaDeltas = Object.fromEntries(
-    SURFACE_PLANE_TOKENS.map((token) => [
+    SURFACE_PLANE_TOKENS.filter((token) => surfacePlanes[token]).map((token) => [
       token,
       Math.abs(rgbToOklch(surfacePlanes[token]).C - surfaceChroma.C)
     ])
@@ -690,13 +689,20 @@ export function measureVariant(tokens) {
   };
   const isDark = lstar(resolve('--surface')) < 50;
   const edgeTarget = EDGE_TARGETS[isDark ? 'dark' : 'light'];
-  const planes = PLANE_TOKENS.map(resolve);
+  /* A control plane that is light over its host counts once per host. */
+  const HOSTS = ['--panel', '--surface', '--card', '--overlay'];
+  const laid = (token) => {
+    const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/u.exec(tokens[token]);
+    return match ? HOSTS.map((host) => [`${token} over ${host}`, over(match.slice(1).map(Number), resolve(host))]) : [[token, resolve(token)]];
+  };
+  const named = PLANE_TOKENS.flatMap(laid);
+  const planes = named.map(([, rgb]) => rgb);
   const check = (token, floor) => {
     const rgb = resolve(token);
     const worstPlane = planes.reduce(
       (acc, p, i) => {
         const c = contrast(rgb, p);
-        return c < acc.ratio ? { ratio: c, plane: PLANE_TOKENS[i] } : acc;
+        return c < acc.ratio ? { ratio: c, plane: named[i][0] } : acc;
       },
       { ratio: Infinity, plane: '' }
     );
@@ -707,9 +713,8 @@ export function measureVariant(tokens) {
     const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/u.exec(value);
     if (!match) throw new Error(`${token} must be an rgba color`);
     const line = [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])];
-    const worstHost = hosts.reduce(
-      (acc, host) => {
-        const hostRgb = resolve(host);
+    const worstHost = hosts.flatMap(laid).reduce(
+      (acc, [host, hostRgb]) => {
         const ratio = contrast(over(line, hostRgb), hostRgb);
         return ratio < acc.ratio ? { ratio, plane: host } : acc;
       },
@@ -757,8 +762,8 @@ export function measureVariant(tokens) {
   ]) {
     const inkRgb = resolve(ink);
     const hueRgb = resolve(hue);
-    for (const host of ['--surface', '--card', '--overlay', '--field']) {
-      const bg = over([...hueRgb, tintPct], resolve(host));
+    for (const [host, hostRgb] of ['--surface', '--card', '--overlay', '--field'].flatMap(laid)) {
+      const bg = over([...hueRgb, tintPct], hostRgb);
       results.push({
         token: `${ink} on ${hue}-bg over ${host}`,
         floor: 4.5,
@@ -793,18 +798,18 @@ export function measureVariant(tokens) {
    * than the smallest structural step. --field is a control plane, not an
    * elevation rung: it is recessed in light and raised in dark, so it is
    * checked for separation rather than for order. */
-  const L = (t) => lstar(resolve(t));
+  const L = (t, host = '--surface') => lstar(new Map(laid(t)).get(`${t} over ${host}`) ?? resolve(t));
   const ladder = ['--ground', '--panel', '--surface', '--card', '--overlay'];
   const rising = L('--overlay') > L('--ground');
   const monotonic = ladder.every(
     (t, i) => i === 0 || (rising ? L(t) > L(ladder[i - 1]) : L(t) < L(ladder[i - 1]))
   );
   const separated =
-    Math.abs(L('--field') - L('--surface')) >= 2.5 && Math.abs(L('--field') - L('--card')) >= 2.5;
+    Math.abs(L('--field') - L('--surface')) >= 2.5 && Math.abs(L('--field', '--card') - L('--card')) >= 2.5;
   const steps = {
     'field vs surface': L('--field') - L('--surface'),
     'card vs surface': L('--card') - L('--surface'),
-    'card vs field': L('--card') - L('--field'),
+    'card vs field': L('--card') - L('--field', '--card'),
     'overlay vs card': L('--overlay') - L('--card'),
     'sel vs surface': L('--sel') - L('--surface'),
     'field-hover vs field': L('--field-hover') - L('--field'),

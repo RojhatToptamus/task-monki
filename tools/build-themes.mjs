@@ -39,7 +39,7 @@ export const GROUPS = {
 export const SEEDS = {
   Graphite: {
     light: { surface: '#FDFDFE', ink: '#14161A', accent: '#3B5BDB', selection: '#DDE1EA', added: '#1A8F5E', removed: '#CF4640', skill: '#8B6FD1' },
-    dark: { surface: '#08090A', ink: '#EDEEF0', accent: '#6E8BFF', selection: '#2E3138', added: '#3BA776', removed: '#E5615A', skill: '#A68CE0' }
+    dark: { surface: '#070709', ink: '#EDEDEF', accent: '#6680EA', selection: '#2E3138', added: '#3BA776', removed: '#E5615A', skill: '#A68CE0' }
   },
   Umber: {
     light: { surface: '#FDFBF8', ink: '#1B1917', accent: '#A9663A', selection: '#DED8CB', added: '#1E8258', removed: '#C24A3F', skill: '#8A5AC0' },
@@ -63,7 +63,7 @@ export const SEEDS = {
   },
   Axis: {
     light: { surface: '#f6f6f9', ink: '#1d1c26', accent: '#321f8e', selection: '#CFCBE4', added: '#277c4c', removed: '#a52f27', skill: '#9336ab' },
-    dark: { surface: '#111013', ink: '#e4e3e8', accent: '#7e6dd0', selection: '#302A48', added: '#65c387', removed: '#e56e61', skill: '#d692e7' }
+    dark: { surface: '#111013', ink: '#e4e3e8', accent: '#8675d8', selection: '#302A48', added: '#65c387', removed: '#e56e61', skill: '#d692e7' }
   },
   Paper: {
     light: { surface: '#fdfdfc', ink: '#22201d', accent: '#2f597f', selection: '#D4DCE3', added: '#277c4c', removed: '#a52f27', skill: '#6836ab' },
@@ -115,7 +115,7 @@ export const SECTIONS = [
   ['status', ['--waiting', '--waiting-ink', '--waiting-bg', '--blocked', '--blocked-ink', '--blocked-bg', '--blocked-bg-hover', '--verified', '--verified-ink', '--verified-bg', '--idle', '--idle-bg', '--diff-added-bg', '--diff-removed-bg', '--scrim']],
   ['categorical — derived from the skill seed, graphic use only', ['--id-1', '--id-2', '--id-3', '--id-4', '--id-5', '--id-6']],
   ['syntax — fixed hues, lightness solved on the code planes and the diff tints', SYNTAX_TOKENS],
-  ['elevation', ['--shadow-card', '--shadow-card-hover', '--shadow-panel', '--shadow-pop', '--shadow-modal']]
+  ['elevation', ['--edge-rest', '--shadow-card', '--shadow-card-hover', '--shadow-panel', '--shadow-pop', '--shadow-modal']]
 ];
 
 const INVARIANTS = [
@@ -210,6 +210,7 @@ export function buildAll() {
       variants[name][mode] = { tokens: derived.tokens, measured: measured };
       for (const token of SURFACE_PLANE_TOKENS) {
         const delta = derived.planeChromaDeltas[token];
+        if (delta === undefined) continue;
         if (delta > PLANE_CHROMA_LIFT[mode] + 0.00001) {
           problems.push(
             name + ' ' + mode + ': ' + token + ' chroma differs from its surface seed by ' +
@@ -220,6 +221,7 @@ export function buildAll() {
       const surfaceRgb = hexToRgb(SEEDS[name][mode].surface);
       if (surfaceRgb[0] === surfaceRgb[1] && surfaceRgb[1] === surfaceRgb[2]) {
         for (const token of SURFACE_PLANE_TOKENS) {
+          if (!derived.tokens[token].startsWith('#')) continue;
           const rgb = hexToRgb(derived.tokens[token]);
           if (rgb[0] !== rgb[1] || rgb[1] !== rgb[2]) {
             problems.push(name + ' ' + mode + ': neutral surface seed tinted ' + token);
