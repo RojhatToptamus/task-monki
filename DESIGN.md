@@ -1859,7 +1859,8 @@ finished review waits on the person in one of four words, as the board card
 says it too: Agent asked a question (an answer to a request needs their
 decision), Review failed, Fixes ready for review (the agent answered a request
 and the code changed), Needs changes. A review that finishes also says so in a
-toast, wherever the person is.
+toast, wherever the person is, but not on the Overview and the Review tab of its
+task, which show the result.
 
 **Agents.** Settings › Agents follows Repositories. Its head keeps Recheck,
 a sign, which reads the runtimes again and checks every connection.

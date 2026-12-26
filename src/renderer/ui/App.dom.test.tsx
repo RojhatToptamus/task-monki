@@ -155,6 +155,11 @@ it('goes back and forward through the places seen: a page, a task over it, and a
   expect(screen.getByRole('heading', { name: 'Repositories' })).toBeTruthy();
   fireEvent.keyDown(document.body, { code: 'BracketLeft', ctrlKey: true });
   expect(await screen.findByRole('region', { name: 'Current step' })).toBeTruthy();
+  // It comes back on the tab that showed last.
+  fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+  fireEvent.click(step('Forward'));
+  fireEvent.click(step('Back'));
+  expect((await screen.findByRole('tab', { name: 'Preview' })).getAttribute('aria-selected')).toBe('true');
   fireEvent.click(step('Back'));
   expect(title()).toBe('Tasks');
   expect(waits(step('Back'))).toBe(true);
@@ -163,6 +168,30 @@ it('goes back and forward through the places seen: a page, a task over it, and a
   fireEvent.keyDown(document.body, { code: 'BracketRight', ctrlKey: true });
   expect(screen.getByRole('heading', { name: 'Models' })).toBeTruthy();
   expect(waits(step('Forward'))).toBe(true);
+});
+
+it('says that a review ended, but not where the person sees its result', async () => {
+  const reviewed = (status: 'RUNNING' | 'PASSED') => ({ ...task, projection: { ...task.projection, agentReview: { status, effectiveStatus: status } } });
+  let shown = reviewed('RUNNING');
+  const getBoardSnapshot = vi.fn(async () => ({ ...board, tasks: [shown] }));
+  const host = localHost({ getBoardSnapshot });
+  const changes = async (status: 'RUNNING' | 'PASSED') => {
+    shown = reviewed(status);
+    const reads = getBoardSnapshot.mock.calls.length;
+    act(() => host.emit({ type: 'task.updated', scope: { kind: 'TASK', taskId: task.id }, at: TEST_NOW, payload: null } as never));
+    await waitFor(() => expect(getBoardSnapshot.mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => undefined);
+  };
+  renderApp(localTestPlatform(host));
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  await screen.findByRole('region', { name: 'Current step' });
+  await changes('PASSED');
+  expect(screen.queryByText(`Review passed for ${task.title}`)).toBeNull();
+  await changes('RUNNING');
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  await changes('PASSED');
+  expect(await screen.findByText(`Review passed for ${task.title}`)).toBeTruthy();
 });
 
 it('says once why archiving failed: in a toast, since the menu it was chosen in has closed', async () => {

@@ -243,7 +243,7 @@ export function App({ platform }: { platform: Platform }) {
   useLayoutEffect(() => {
     position.current = {
       view,
-      ...(shown?.hostId ? { openTask: { hostId: shown.hostId, taskId: shown.taskId } } : {})
+      ...(shown?.hostId ? { openTask: { hostId: shown.hostId, taskId: shown.taskId, ...(shown.tab ? { tab: shown.tab } : {}) } } : {})
     };
   });
   // The ways to elsewhere touch only state setters and refs, so they are made once: the workspace
@@ -286,15 +286,16 @@ export function App({ platform }: { platform: Platform }) {
         setNewTaskOpen(false);
       }
     };
-    return { showTask, showView, navigation };
+    const showTab = (tab: DetailTab) => setShown((task) => (task && task.tab !== tab ? { ...task, tab } : task));
+    return { showTask, showView, showTab, navigation };
   });
-  const { showTask, showView, navigation } = moves;
+  const { showTask, showView, showTab, navigation } = moves;
   const shared: AppViewShared = {
     platform, view, shown, history, settingsSection, selectedBoardId, views, viewsAtHub: Boolean(signedInStores), boards, reloadViews, boardEditor, newTaskOpen, newTaskTextDraft, taskModalOpen,
     settingsRequests, appearance, session, teamOffered: offersTeam(hub, account), runnerCreation,
     refs: { newTaskButtonRef, appRootRef, taskNavigationReturnFocusRef, taskNavigationReturnIdRef, lastTasksViewRef },
     setShown, setHistory, setSettingsSection, setSelectedBoardId, setView, setBoardEditor, setNewTaskOpen, setNewTaskTextDraft, setTaskModalOpen,
-    setSettingsRequests, setPreviewThemePreset, changeAppearance, showTask, showView
+    setSettingsRequests, setPreviewThemePreset, changeAppearance, showTask, showView, showTab
   };
   const frame = (local?: LocalParts) => <AppView shared={shared} local={local} />;
   return (
@@ -365,6 +366,8 @@ interface AppViewShared {
   changeAppearance(change: Partial<Appearance>): Promise<void>;
   showTask(task: ShownTask & TaskRef, trigger?: HTMLElement): void;
   showView(view: AppView): void;
+  /** The tab of the open task that shows now. */
+  showTab(tab: DetailTab): void;
 }
 
 /** The frame and what shows in it: the same on every platform, with This computer's parts where it has them. */
@@ -693,7 +696,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     localTask && engine ? ownPage(listedTasks.find((item) => item.id === openTask.taskId)?.task.title ?? 'Task', engine.content) : (
       <TaskPage key={`${openTask.hostId}:${openTask.taskId}`} hostId={openTask.hostId} taskId={openTask.taskId} onEffect={onTaskEffect}
         headingRef={taskDetailHeadingRef} titlebarSlot={taskTitlebarSlot}
-        {...(openTask.tab ? { initialTab: openTask.tab } : {})}
+        {...(openTask.tab ? { initialTab: openTask.tab } : {})} onTab={shared.showTab}
         covered={appModalOpen || shared.newTaskOpen || Boolean(local?.busy)} />
     )
   ) : shown ? (
