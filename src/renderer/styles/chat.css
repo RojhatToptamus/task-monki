@@ -288,3 +288,5 @@
 .tm-chats__bar[data-beside] { position: absolute; top: 0; right: var(--titlebar-end); bottom: 0; left: calc(var(--tm-rail-w) + var(--w-list)); margin-left: 16px; }
 .tm-chats__bar > .tm-chats__repo { padding-left: 4px; font-size: var(--t-label); }
 .tm-chats__name { width: min(320px, 40vw); height: var(--h-compact); padding: 0 6px; border: 0; border-radius: var(--r-xs); color: var(--text); font: inherit; font-size: var(--t-label); }
+/* While the agent asks for a decision, its Yes is the one button that is filled. */
+.tm-chat__dock:has(.tm-chat-request) { --p-send: var(--edge-raised); --p-send-ink: var(--text); }

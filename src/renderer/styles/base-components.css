@@ -77,7 +77,7 @@
   /* Movement goes; a surface still fades as it comes and leaves. */
   [data-presence],
   .tm-dialog { transform: none !important; }
-  :root:not([data-last-input='key']) :is([data-presence], .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation) { transition: opacity var(--motion-fast) var(--ease-out) !important; }
+  :root:not([data-last-input='key']) :is([data-presence], .tm-side-sheet:not(.tm-side-sheet--floating) :is(.tm-side-conversation, .p-pane)) { transition: opacity var(--motion-fast) var(--ease-out) !important; }
 }
 
 /* A page that scrolls keeps room for its scrollbar inside the gutter, so what it holds ends on the

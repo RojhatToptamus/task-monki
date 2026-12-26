@@ -11,6 +11,11 @@ import { Bone, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
 import { Notice } from './Notice';
 
+/** The files of one message, side by side. */
+export function Attachments({ label, children }: { label?: string | undefined; children: ReactNode }) {
+  return <ul className="task-attachments" aria-label={label}>{children}</ul>;
+}
+
 /** One file as a tile: its sign, its name and one fact of it, or the picture itself. A press opens it. This one is of a message that is being written, and `StoredAttachment` is one that its host keeps. */
 export function Attachment({ item, disabled, onRemove, onPreviewOpenChange }: {
   item: AttachmentComposerItem;

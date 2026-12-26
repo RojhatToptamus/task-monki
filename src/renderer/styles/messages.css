@@ -15,7 +15,6 @@
 .tm-side-conversation:focus { outline: 0; }
 
 /* The Preview renders its agent into the sheet's slot; the slot itself takes no box. */
-.tm-side-sheet__slot { display: contents; }
 
 /* Ask: what the next question is about, above the field, and what each asked one was about, above it. */
 .tm-ask__subject { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 6px 0 12px; color: var(--muted); font-size: var(--t-help); }
@@ -27,7 +26,6 @@
 :is(.tm-side-sheet, .tm-side-sheet__slot) > .tm-side-conversation { flex: 1; background: transparent; box-shadow: none; }
 /* Docked, the page makes room at once and the panel's content fades; floating,
    the sheet itself slides in (Surfaces enter and leave, base-components.css). */
-.tm-detail:has(> .tm-side-sheet--floating[data-expanded]:not([data-expand-motion])) > :is(.tm-detail__chrome, .tm-detail__body) { visibility: hidden; }
 
 /* A table in a message: hairlines between rows, a muted head, scrolling in its own frame. */
 .tm-message-markdown__table {

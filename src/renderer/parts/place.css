@@ -107,3 +107,17 @@
   --p-state-inset: 8px;
   --p-state-weight: var(--w-medium);
 }
+/* A composer in a form is one field among others: their ground and their lines, and its tools on a line of their own. */
+.p-field {
+  --p-composer: var(--field);
+  --p-composer-focus: var(--field-focus);
+  --p-composer-edge: inset 0 0 0 1px var(--field-edge);
+  --p-composer-halo: 0 0 0 3px var(--focus-ring);
+  --p-composer-inset: 12px;
+  --p-composer-under: 12px;
+  --p-composer-line: var(--lh-body);
+  --p-composer-font: var(--t-body)/var(--lh-body) var(--font-ui);
+  --p-tools-line: var(--hair);
+  --p-tools-gap: 8px;
+  --p-tools-pad: 6px 4px 7px;
+}

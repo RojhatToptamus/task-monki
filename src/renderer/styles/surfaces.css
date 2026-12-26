@@ -22,15 +22,13 @@
 .tm-side-conversation,
 .tm-design-canvas__stage,
 .interaction-answer { background-color: var(--panel); }
-.task-attachment-drop { border-color: var(--edge); background-color: var(--surface); }
 .tm-side-conversation { box-shadow: inset 1px 0 0 var(--edge); }
 
 /* Rests on the page: an object of its own, a framed list, a message field. */
 .tm-plan-card,
 .tm-drivebar,
 .tm-chat-request,
-.tm-chat-field,
-.tm-composer { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
+.tm-chat-field { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
 /* It shows another page, and on a plane that large the light would show as a gradient. */
 .tm-design-canvas__viewport { background-color: var(--card); box-shadow: var(--shadow-card); }
 
@@ -53,7 +51,6 @@
 .tm-thread__reply { box-shadow: inset 2px 0 0 var(--edge-raised); }
 
 /* Takes words, or a choice. */
-.p-field > .tm-composer { background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); }
 .segmented,
 .tm-chat-stack:has(> .tm-chat-tray:not(:empty)),
 .tm-chats__rename,
@@ -114,10 +111,6 @@
 .tm-chat-latest,
 .tm-canvas__content > .tm-chats__rail[data-floating] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
 .tm-side-sheet--floating { background-color: var(--surface); box-shadow: var(--shadow-pop); }
-
-/* On a picture. */
-.task-attachment[data-picture] > .task-attachment__remove { background-color: var(--card); }
-.task-attachment[data-picture] > .task-attachment__remove:hover { background-color: var(--overlay); }
 
 /* A sheet over the dimmed app. */
 .tm-dialog:not([data-width='find']) { background: var(--light-card) var(--dialog); box-shadow: var(--shadow-modal); }

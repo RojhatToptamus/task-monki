@@ -70,10 +70,6 @@
    pinned heads while it moves. A stand-in holds its place, so the page under it
    never reflows and collapsing finds it as it was; once covered, the page
    leaves the tab order and the accessibility tree. */
-.tm-canvas__content:has(> .tm-side-sheet[data-expanded]) {
-  position: relative;
-}
-
 .tm-canvas__content > .tm-detail {
   anchor-name: --tm-task-page;
 }
@@ -94,9 +90,12 @@
   z-index: var(--layer-overlay);
 }
 
-.tm-canvas__content:has(> .tm-side-sheet[data-expanded]:not([data-expand-motion])) > .tm-detail {
+.tm-canvas__content:has(> .tm-side-sheet[data-expanded]:not([data-expand-motion])) > :is(.tm-detail, .p-page) {
   visibility: hidden;
 }
+
+/* Floating, it covers the page that it floated over. */
+.tm-detail:has(> .tm-side-sheet--floating[data-expanded]:not([data-expand-motion])) > :is(.tm-detail__chrome, .tm-detail__body) { visibility: hidden; }
 
 .tm-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 

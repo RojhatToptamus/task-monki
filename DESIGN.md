@@ -1484,7 +1484,7 @@ movement keeps them. Durations and curves are tokens.
 | Submenu | opacity only; leaves at once | `--motion-small` 120ms | `--ease-out` |
 | Modal | scale 0.97; the scrim (every scrim) fades over `--motion-standard` | `--motion-modal` 220ms | `--ease-out` |
 | Floating side panel | 8% from its edge | `--motion-slow` 280ms | `--ease-drawer` |
-| Docked side panel | its content fades in; the page makes room at once | `--motion-standard` 180ms | `--ease-out` |
+| Docked side panel | its content fades in; the page makes room at once | `--motion-small` 120ms | `--ease-out` |
 | Title row in the top bar, as a reading tab's head scrolls away | 6px up while it fades in; leaves at 120ms; still when a tab opens | `--motion-standard` 180ms | `--ease-out` |
 | Disclosure content | nothing: it is there at once, and the chevron turns | — | — |
 | The list beside Chats and Designs | the page's sheet slides over it and off it; its words are laid out once and glide to their new middle | `--motion-move` 200ms | `--ease-in-out` |

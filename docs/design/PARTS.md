@@ -31,7 +31,7 @@ Also here: `RailItem`.
 
 ### Page
 
-What fills the window's sheet: its name, its tabs, one bar of tools, what is wrong with it, a list beside it, the content that scrolls, and a foot that stays. `read` keeps the lines of long words short, as in a chat, `form` keeps a name near its control, as in settings, and `work` stops where rows get too wide to follow. Beside a list with a name it has none: its first section says what the person chose there. With a `label` it is a part of another page, such as the preview of a task: its bar is its head, and stands over its tabs. With `titleScrolls` only its tabs stay while a person reads. What `fills` it scrolls itself.
+What fills the window's sheet: its name, its tabs, one bar of tools, what is wrong with it, a list beside it, the content that scrolls, and a foot that stays. `read` keeps the lines of long words short, as in a chat, `form` keeps a name near its control, as in settings, and `work` stops where rows get too wide to follow. Beside a list with a name it has none: its first section says what the person chose there. With a `label` it is a part of another page, such as the preview of a task: its bar is its head, and stands over its tabs. With `titleScrolls` only its tabs stay while a person reads. What `fills` it, as a chat does, scrolls itself.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -62,16 +62,20 @@ Also here: `PageHead`.
 
 ### Pane
 
-Another area of the window: its name with the buttons that change it, its content, and a foot that stays. `DockedPane` puts it beside the page, and `FloatingPane` over a page that has no room.
+Another area of the window: its name with the buttons that change it, its content, and a foot that stays. One that `fills` is filled by its content, which scrolls by itself, as a chat does, and without a `title` the page's own bar names it (`label`). `DockedPane` puts it beside the page, and `FloatingPane` over a page that has no room.
 
 | Property | Value | |
 | --- | --- | --- |
-| `title *` | `string` |  |
+| `ref` | `Ref<HTMLElement>` |  |
+| `title` | `ReactNode` |  |
+| `label` | `string` |  |
 | `steps` | `ReactNode` |  |
 | `foot` | `ReactNode` |  |
+| `fills` | `boolean` |  |
+| `onKeyDown` | `(event: KeyboardEvent<HTMLElement>) => void` |  |
 | `children *` | `ReactNode` |  |
 
-Also here: `DockedPane`, `FloatingPane`, `PanelHead`.
+Also here: `DockedPane`, `FloatingPane`, `PanelHead`, `PaneSlot`.
 
 ### SideList
 
@@ -458,10 +462,16 @@ Also here: `TabPanel`.
 
 ### Composer
 
-Where a person writes to an agent: the field, its files, and one row of tools with its button at the end. On a page it is an object, and in a form a field.
+Where a person writes to an agent: the files, the words in a `TextField`, and one row of tools with its button at the end. On a page it is an object, and in a form a field. `over` is what the word at the caret brings up, and `note` or `error` stands under the tools.
 
 | Property | Value | |
 | --- | --- | --- |
+| `message` | `boolean` | It is a message field of its own, so its menus stand clear of all of it. |
+| `over` | `ReactNode` |  |
+| `top` | `ReactNode` | What the words are about, and files that are kept already. |
+| `note` | `ReactNode` | Why nothing can be sent now. |
+| `error` | `ReactNode` | Why the words did not go. |
+| `errorId` | `string` |  |
 | `attachments` | `ComposerFiles` | The composer's files; a composer that takes none (a request to the driver) leaves it out. |
 | `canAdd` | `boolean` | False shows the files, to be removed, with no way to add more. |
 | `children *` | `ReactNode` |  |
@@ -477,7 +487,7 @@ Where a person writes to an agent: the field, its files, and one row of tools wi
 | `removeDisabled` | `boolean` |  |
 | `bindDropTarget` | `boolean` |  |
 
-Also here: `SendControl`.
+Also here: `ComposerStack`, `SendControl`.
 
 ### Attachment
 
@@ -490,7 +500,7 @@ One file as a tile: its sign, its name and one fact of it, or the picture itself
 | `onRemove *` | `() => void` |  |
 | `onPreviewOpenChange` | `(open: boolean) => void` |  |
 
-Also here: `StoredAttachment`.
+Also here: `Attachments`, `StoredAttachment`.
 
 ## States
 
