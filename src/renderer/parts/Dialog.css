@@ -1,11 +1,13 @@
 /* Dialogs. The panel ends inside the window, and its body scrolls between the head and the foot. */
 .tm-modal { position: fixed; inset: 0; z-index: var(--layer-modal); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .tm-modal[data-top] { align-items: flex-start; padding-block: max(48px, 10vh) 48px; }
-.tm-modal__scrim { position: absolute; inset: 0; }
-.tm-dialog { position: relative; display: flex; flex-direction: column; width: min(640px, 100%); max-height: 100%; overflow: hidden; border-radius: var(--r-lg); outline: 0; font-size: var(--t-body); transition: transform var(--motion-modal) var(--ease-out); }
+.tm-modal__scrim { position: absolute; inset: 0; background-color: var(--scrim); }
+@media (prefers-reduced-transparency: reduce) { .tm-modal__scrim { background-color: var(--ground); } }
+.tm-dialog { --p-copy-wrap: nowrap; background: var(--light-card) var(--dialog); box-shadow: var(--shadow-modal); position: relative; display: flex; flex-direction: column; width: min(640px, 100%); max-height: 100%; overflow: hidden; border-radius: var(--r-lg); outline: 0; font-size: var(--t-body); transition: transform var(--motion-modal) var(--ease-out); }
 .tm-dialog[data-width='question'] { width: min(440px, 100%); }
 .tm-dialog[data-width='file'] { width: min(880px, 100%); }
-.tm-dialog[data-width='find'] { width: min(520px, 100%); height: min(420px, 60vh); color: var(--text-soft); user-select: none; }
+/* It floats over the page as a menu does. */
+.tm-dialog[data-width='find'] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); width: min(520px, 100%); height: min(420px, 60vh); color: var(--text-soft); user-select: none; }
 /* As tall as the window lets it: the field for a long text takes what the others leave. */
 .tm-dialog[data-expanded] { height: 100%; }
 .tm-dialog[data-expanded] > .tm-dialog__body { --p-lines-grow: 1; --p-lines-max: none; display: flex; flex: 1 1 auto; flex-direction: column; }
@@ -29,3 +31,4 @@
 .tm-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
 .tm-dialog__start { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; }
 .tm-dialog__reason { min-width: 0; margin: 0; color: var(--muted); font-size: var(--t-help); }
+@media (prefers-reduced-motion: reduce) { .tm-dialog { transform: none !important; } }

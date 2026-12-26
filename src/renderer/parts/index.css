@@ -1,14 +1,15 @@
 /* The parts, each in the stylesheet beside its component (DESIGN.md §10). */
 @import './place.css';
+@import './presence.css';
 @import './State.css';
 @import './Avatar.css';
 @import './Icon.css';
 @import './Mark.css';
 @import './Pane.css';
-@import './Attachment.css';
 @import './Composer.css';
 @import './Attachment.css';
 @import './Tooltip.css';
+@import './Toast.css';
 @import './Table.css';
 @import './Skeleton.css';
 @import './Button.css';

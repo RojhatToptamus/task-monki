@@ -187,7 +187,7 @@ Words on a page, by what they are: `read` at length, `body`, the `name` of a thi
 | `id` | `string` |  |
 | `children *` | `ReactNode` |  |
 
-Also here: `Spoken`.
+Also here: `Spoken`, `Time`.
 
 ### Link
 
@@ -558,7 +558,6 @@ Who wrote something, beside their name: their initials on the avatar fallback pl
 | Property | Value | |
 | --- | --- | --- |
 | `name *` | `string \| undefined` |  |
-| `className` | `string` |  |
 
 ### Mark
 
@@ -587,7 +586,7 @@ The state of a thing: one word in its tone, with its sign where it needs a perso
 | `title` | `string \| undefined` |  |
 | `children *` | `ReactNode` |  |
 
-Also here: `Chip`, `StateWord`, `StatusGlyph`, `Stages`.
+Also here: `StatusGlyph`, `Stages`.
 
 ### Notice
 

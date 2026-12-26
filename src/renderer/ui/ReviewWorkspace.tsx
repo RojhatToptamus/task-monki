@@ -6,13 +6,12 @@ import { sameScope } from '../model/reviewScope';
 import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
 import { Menu, type MenuItem } from '../parts/Menu';
-import { MessageTime } from './Message';
 import { NearView, NearViewContext } from '../parts/nearView';
 import { FactLine, Line } from '../parts/Line';
 import { Page } from '../parts/Page';
 import { State } from '../parts/State';
 import { StepReasons, Steps, saidHere } from '../parts/steps';
-import { Spoken, Text } from '../parts/Text';
+import { Spoken, Text, Time } from '../parts/Text';
 import { OpenTargetContextMenu } from './OpenTargetMenu';
 import { Presence } from '../parts/presence';
 import { ReviewDiff } from './ReviewDiff';
@@ -121,13 +120,13 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
   const time = running
     // A review under way shows its time running, or none while it is only as last read.
     ? props.reviewing?.startedAt && !props.reviewing.still ? <Elapsed since={props.reviewing.startedAt} /> : null
-    : review?.reviewedAt && review.status !== 'NOT_RUN' && !review.working ? <Text role="note"><MessageTime value={review.reviewedAt} /></Text> : null;
+    : review?.reviewedAt && review.status !== 'NOT_RUN' && !review.working ? <Text role="note"><Time value={review.reviewedAt} /></Text> : null;
   const bar = props.historical ? (
     <Line end={<Button onPress={props.historical.onBack}>Back to current changes</Button>}>
       <Text role="name">{props.historical.capturedAt ? 'Earlier version' : 'Earlier version not kept'}</Text>
       {props.historical.capturedAt ? <Text role="note"><FactLine facts={[
         ...(props.historical.headSha ? [<Text key="sha" role="code" tone="quiet">{props.historical.headSha.slice(0, 8)}</Text>] : []),
-        <MessageTime key="at" value={props.historical.capturedAt} />
+        <Time key="at" value={props.historical.capturedAt} />
       ]} /></Text> : null}
       {heldReason}
     </Line>

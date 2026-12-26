@@ -498,8 +498,7 @@ together and passes data and actions. It has no element, class, style or stylesh
 - **Find an element by its role, its name or a reference.** Where none tells it apart, mark it with
   `piece`, in the code and in a test. Never find it by its class.
 
-`npm run check:themes` holds these rules. `tools/design-baseline.json` counts the places that still draw
-for themselves, and the count only goes down.
+`npm run check:themes` holds these rules.
 
 **Buttons.** Three looks: main (one on a page), plain, and danger. The step decides the look, and the
 place does the rest:

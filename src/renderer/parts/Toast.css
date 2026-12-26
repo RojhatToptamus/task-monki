@@ -1,0 +1,5 @@
+/* The one toast, at the bottom center of the window, over a field for a message or a foot (Toasts lifts it). One that is replaced
+   leaves from the cell that the new one enters. It rises in and leaves downward. */
+.tm-notifier { position: fixed; bottom: var(--tm-notifier-bottom, 24px); left: 50%; z-index: var(--layer-toast); display: grid; align-items: end; justify-items: center; width: min(420px, calc(100vw - 48px)); transform: translateX(-50%); pointer-events: none; }
+.tm-notifier__item { --presence-in: var(--motion-toast); --presence-from: translateY(8px); --presence-to: translateY(4px); display: inline-flex; grid-area: 1 / 1; align-items: center; gap: 8px; max-width: 100%; padding: 9px 12px; border-radius: var(--r-sm); background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); color: var(--text); font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-meta); pointer-events: auto; }
+.tm-notifier__item strong { font: inherit; }

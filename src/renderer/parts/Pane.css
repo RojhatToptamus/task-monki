@@ -32,6 +32,8 @@
   background: var(--hair);
 }
 
+.tm-panel-resize:hover::before,
+.app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus::before { background-color: var(--edge); }
 .app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus span {
   background: var(--accent);
 }
@@ -72,7 +74,10 @@
 .tm-side-sheet__resize span { background: transparent; }
 /* Hover and focus draw a 2px line on the sheet's own edge, not a band. */
 .tm-side-sheet__resize::before { left: 0; width: 2px; }
-.tm-side-sheet--floating { position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: var(--layer-overlay); display: flex; width: min(380px, calc(100% - 48px)); border-radius: var(--r-md); overflow: hidden; }
+/* It slides in from its edge. Docked, the page makes room at once, and only what the sheet holds fades. */
+.tm-side-sheet--floating { --presence-in: var(--motion-slow); --presence-ease: var(--ease-drawer); --presence-from: translateX(8%); }
+.tm-side-sheet[data-presence]:not(.tm-side-sheet--floating) { opacity: 1; transform: none; transition: none; }
+.tm-side-sheet--floating { background-color: var(--surface); box-shadow: var(--shadow-pop); position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: var(--layer-overlay); display: flex; width: min(380px, calc(100% - 48px)); border-radius: var(--r-md); overflow: hidden; }
 
 /* Docked, it is a sheet of its own width beside the sheet of the page. */
 .tm-side-sheet.tm-side-sheet:not(.tm-side-sheet--floating) { position: relative; display: flex; flex: 0 0 auto; }
@@ -94,3 +99,4 @@
 .tm-side-sheet[data-state='closed']:not(.tm-side-sheet--floating) .p-pane { opacity: 0; transition-duration: var(--motion-leave); }
 .p-pane__body { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; }
 .p-pane__foot { flex: none; padding: 0 16px 16px; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-last-input='key']) .tm-side-sheet:not(.tm-side-sheet--floating) .p-pane { transition: opacity var(--motion-fast) var(--ease-out) !important; } }

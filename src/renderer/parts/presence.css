@@ -1,0 +1,27 @@
+/* Surfaces enter and leave (DESIGN.md §12) through one mechanism, `presence.tsx`.
+   A surface enters by transition from its starting style, so reopening it
+   halfway turns it back from where it is, and leaves on data-state='closed',
+   over --motion-leave and out of the pointer's way, before it is removed. Each
+   names its entrance: --presence-in, --presence-ease, --presence-from, and
+   --presence-to where it leaves another way. A surface with none fades over
+   --motion-standard, as a scrim and a modal's dimmed app do. */
+[data-presence] {
+  transition:
+    opacity var(--presence-in, var(--motion-standard)) var(--presence-ease, var(--ease-out)),
+    transform var(--presence-in, var(--motion-standard)) var(--presence-ease, var(--ease-out));
+}
+@starting-style {
+  [data-presence] { opacity: 0; transform: var(--presence-from, none); }
+}
+[data-presence][data-state='closed'] {
+  opacity: 0;
+  transform: var(--presence-to, var(--presence-from, none));
+  transition-duration: var(--motion-leave);
+  transition-timing-function: var(--ease-out);
+  pointer-events: none;
+}
+/* With less movement a surface still fades as it comes and leaves. */
+@media (prefers-reduced-motion: reduce) {
+  [data-presence] { transform: none !important; }
+  :root:not([data-last-input='key']) [data-presence] { transition: opacity var(--motion-fast) var(--ease-out) !important; }
+}

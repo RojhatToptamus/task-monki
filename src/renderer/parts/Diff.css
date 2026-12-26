@@ -137,17 +137,20 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 /* The lines of one hunk, where no file is around them. Each row has both numbers and the mark of its change, so code stays in one column and a change never depends on its tint. */
 .tm-difflines { display: grid; width: max-content; min-width: 100%; }
 .tm-diffline { display: grid; grid-template-columns: 42px 42px 18px max-content; align-items: stretch; box-sizing: border-box; width: 100%; min-width: 100%; color: var(--text); font: var(--t-help)/var(--lh-body) var(--font-mono); }
-.tm-diffline__num { box-shadow: inset -1px 0 var(--hair); padding-right: 8px; color: var(--muted); font-size: var(--t-meta); text-align: right; user-select: none; }
+.tm-diffline__num { background-color: var(--well); box-shadow: inset -1px 0 var(--hair); padding-right: 8px; color: var(--muted); font-size: var(--t-meta); text-align: right; user-select: none; }
 .tm-diffline__marker { color: var(--muted); text-align: center; user-select: none; }
 .tm-diffline__change { user-select: none; }
 .tm-diffline--addition .tm-diffline__marker { color: var(--verified-ink); }
 .tm-diffline--deletion .tm-diffline__marker { color: var(--blocked-ink); }
 .tm-diffline code { min-width: max-content; padding-right: 24px; color: inherit; white-space: pre; }
-.tm-diffhunk { box-sizing: border-box; width: 100%; min-width: 100%; padding: 5px 18px; color: var(--muted); font: var(--t-meta)/1.6 var(--font-mono); white-space: pre; }
+.tm-diffhunk { background-color: var(--field); box-sizing: border-box; width: 100%; min-width: 100%; padding: 5px 18px; color: var(--muted); font: var(--t-meta)/var(--lh-ui) var(--font-mono); white-space: pre; }
 .tm-diffline--addition { background: var(--diff-added-bg); }
 .tm-diffline--addition .tm-diffline__num { color: var(--verified-ink); }
 .tm-diffline--deletion { background: var(--diff-removed-bg); }
 .tm-diffline--deletion .tm-diffline__num { color: var(--blocked-ink); }
+.tm-diffline:is(.tm-diffline--hunk, .tm-diffline--meta), .tm-diffline:is(.tm-diffline--hunk, .tm-diffline--meta) code,
+.tm-diffline--meta .tm-diffline__num { background-color: var(--field); }
+.tm-diffline--annotated.tm-diffline--selected .tm-diffline__num { background-color: var(--sel); }
 .tm-diffline--hunk code { color: var(--muted); font-weight: var(--w-medium); }
 .tm-diffline--meta code,
 .tm-diffline--meta .tm-diffline__num { color: var(--muted); }

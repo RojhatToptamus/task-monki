@@ -4,15 +4,15 @@
 .tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
 .tm-chip:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 .tm-chip[data-tone='blocked'] { color: var(--blocked-ink); }
-.tm-chip > :is(svg, .tm-icon) { flex: none; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }
-.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) > :is(svg, .tm-icon) { color: inherit; }
+.tm-chip > svg { flex: none; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }
+.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) > svg { color: inherit; }
 .tm-chip__words { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
 .tm-chip__more { flex: none; color: var(--muted); }
-.tm-chip.tm-chip--still:is(:hover, :active) { background: none; color: var(--text-soft); }
+.tm-chip.tm-chip--still:is(:hover, :active) { background-color: transparent; background-image: none; color: var(--text-soft); }
 
 /* Menus: one panel, one inset, one left edge for all words, one highlight. The highlight's corner is
    the panel's corner less the inset. */
-.tm-menu { z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; --from-x: min(var(--radix-popper-anchor-width, 0px) / 2, 100%); transform-origin: var(--from-x) 0; --presence-from: scale(0.97); }
+.tm-menu { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; --from-x: min(var(--radix-popper-anchor-width, 0px) / 2, 100%); transform-origin: var(--from-x) 0; --presence-from: scale(0.97); }
 /* It grows from the middle of its control, on the side where that stands. At the pointer it is there at once, as the system's is. */
 .tm-menu[data-side='top'] { transform-origin: var(--from-x) 100%; }
 .tm-menu[data-align='end'] { transform-origin: calc(100% - var(--from-x)) 0; }
@@ -35,7 +35,7 @@
    insets stay equal and a line reaches both edges. It shows while the pointer is in the list. */
 .tm-menu__body { position: relative; display: flex; flex: 1; min-height: 0; timeline-scope: --tm-menu; }
 .tm-menu__scroll { flex: 1; min-width: 0; min-height: 0; padding: 4px; overflow-x: hidden; overflow-y: auto; scroll-timeline: --tm-menu block; scrollbar-width: none; outline: none; scroll-padding-block: 4px; overscroll-behavior: contain; mask-image: linear-gradient(to bottom, transparent, black var(--tm-menu-above), black calc(100% - var(--tm-menu-below)), transparent); animation: tm-menu-above linear both, tm-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
-.tm-menu__body::after { position: absolute; top: 6px; right: 3px; width: 2px; height: 40px; border-radius: var(--r-pill); background: var(--edge); content: ''; visibility: hidden; opacity: 0; pointer-events: none; animation: tm-menu-bar linear both; animation-timeline: --tm-menu; }
+.tm-menu__body::after { position: absolute; top: 6px; right: 3px; width: 2px; height: var(--h-bar); border-radius: var(--r-pill); background: var(--edge); content: ''; visibility: hidden; opacity: 0; pointer-events: none; animation: tm-menu-bar linear both; animation-timeline: --tm-menu; }
 .tm-menu__body:hover::after { visibility: visible; }
 @keyframes tm-menu-bar { from { top: 6px; opacity: 0.6; } to { top: calc(100% - 46px); opacity: 0.6; } }
 @property --tm-menu-above { syntax: '<length>'; inherits: false; initial-value: 0px; }
@@ -67,10 +67,8 @@ svg.tm-menu__more { --air: 33%; }
 .tm-menu__more { flex: none; margin-left: auto; color: var(--muted); }
 /* A sentence under a row's words, where a step says what it does. */
 .tm-menu__copy { display: grid; flex: 1; min-width: 0; }
-.tm-menu__copy > small { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.tm-menu__copy > small { overflow: hidden; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; text-overflow: ellipsis; white-space: var(--p-copy-wrap, normal); }
 .tm-menu__copy ~ .tm-menu__note { flex: none; }
-/* What tells two choices apart, such as a folder, stays on one line. */
-:is(.tm-choices, .tm-dialog) .tm-menu__copy > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tm-menu__label { display: flex; align-items: center; gap: 10px; min-height: var(--h-row-dense); margin: 0; padding: 0 10px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 .tm-menu__group + .tm-menu__group { margin-top: 6px; }
@@ -86,3 +84,5 @@ svg.tm-menu__more { --air: 33%; }
 .tm-menu__step::before { display: block; height: 1px; margin: 0 -4px 4px; background: var(--hair); content: ''; }
 /* The point of a right click, that its menu opens from. */
 .tm-menu-anchor { position: fixed; width: 0; height: 0; pointer-events: none; }
+/* A sign at the end of a row ends on its line by its drawing. */
+.tm-menu__row > svg:last-child { translate: var(--air); }

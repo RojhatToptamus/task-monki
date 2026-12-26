@@ -1,5 +1,3 @@
 @import '../../themes.css';
 @import './styles/foundation.css';
-@import './styles/base-components.css';
 @import './parts/index.css';
-@import './styles/surfaces.css';

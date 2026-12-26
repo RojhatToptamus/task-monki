@@ -176,42 +176,6 @@ body {
   height: 100%;
 }
 
-/* The one toast, at the window's bottom center; Toasts lifts it above
-   a composer or the Review foot under it. A replaced toast leaves from the
-   same cell the new one enters. */
-.tm-notifier {
-  position: fixed;
-  left: 50%;
-  bottom: var(--tm-notifier-bottom, 24px);
-  transform: translateX(-50%);
-  z-index: var(--layer-toast);
-  display: grid;
-  align-items: end;
-  justify-items: center;
-  width: min(420px, calc(100vw - 48px));
-  pointer-events: none;
-}
-
-.tm-notifier__item {
-  grid-area: 1 / 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  padding: 9px 12px;
-  border: 0;
-  border-radius: var(--r-sm);
-  color: var(--text);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  line-height: 1.35;
-  pointer-events: auto;
-}
-
-.tm-notifier__item strong {
-  font: inherit;
-}
-
 ::-webkit-scrollbar {
   width: var(--scrollbar);
   height: var(--scrollbar);
@@ -250,16 +214,6 @@ body {
   }
 }
 
-/* Live text: a soft highlight crosses the words once per --motion-sweep. */
-@keyframes tm-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-
-  to {
-    background-position: -100% 0;
-  }
-}
 
 button,
 input,
@@ -412,9 +366,6 @@ summary,
   .tm-bone {
     animation: tm-wait 0.01ms var(--motion-wait) backwards !important;
   }
-
-  /* The shimmer's still fallback lives beside .tm-shimmer in
-     base-components.css, which loads after this file. */
 }
 
 /* More contrast: every line, field, control and object takes the 3:1 edge, and no height rests on tone or shadow

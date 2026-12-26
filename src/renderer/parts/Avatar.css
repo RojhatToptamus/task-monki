@@ -7,6 +7,7 @@
   width: var(--h-mark);
   height: var(--h-mark);
   border-radius: var(--r-pill);
+  background-color: var(--field);
   color: var(--muted);
   font-size: var(--t-meta);
   font-weight: var(--w-medium);

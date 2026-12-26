@@ -4,20 +4,6 @@ import { Icon, type IconName } from './Icon';
 import { piece, unseen } from './piece';
 import type { TextTone } from './Text';
 
-/** A badge: the state word on a tint of its tone. Nothing in it moves (DESIGN.md 6.6). */
-export function Chip({ tone, label }: { tone: Tone; label: string }) {
-  return (
-    <span className={`status-pill status-pill--${tone}`}>
-      <span className="status-pill__label">{label}</span>
-    </span>
-  );
-}
-
-/** A state as a word in its tone, at the end of a row or a head. Alone on its line, a state is a `Chip`. */
-export function StateWord({ tone, glyph, id, title, children }: { tone?: Tone | 'waiting' | 'blocked' | undefined; glyph?: StatusGlyphKind; id?: string | undefined; title?: string | undefined; children: ReactNode }) {
-  return <span id={id} className="tm-state" {...piece('state')} data-tone={tone} title={title}>{glyph ? <StatusGlyph kind={glyph} /> : null}<span>{children}</span></span>;
-}
-
 /**
  * The glyph beside a status word. A state that needs the user or has failed
  * takes its mark, and it outranks work in flight: a task that needs an approval

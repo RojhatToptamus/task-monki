@@ -8,7 +8,6 @@ import {
   type ReviewResponseOutcome
 } from '../../shared/contracts';
 import { REVIEW_OUTCOME_LABELS, requestItemLocation, requestItemText } from '../model/reviewRounds';
-import { MessageTime } from './Message';
 import { BAND } from './reviewPlace';
 import { Severity } from './Severity';
 import { FactLine, Line } from '../parts/Line';
@@ -17,7 +16,7 @@ import { List } from '../parts/List';
 import { Quote } from '../parts/Quote';
 import { Row } from '../parts/Row';
 import { Stack } from '../parts/Stack';
-import { Text, type TextTone } from '../parts/Text';
+import { Text, type TextTone, Time } from '../parts/Text';
 import { Button } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
@@ -111,7 +110,7 @@ export function AnswerState({ answer }: { answer: Pick<ItemAnswer, 'outcome' | '
 
 /** The agent's own words on an answer, quoted under its name and the time it answered. */
 export function AnswerQuote({ agent, at, note }: Pick<ItemAnswer, 'agent' | 'at'> & { note: string }) {
-  return <Quote from={agent || at ? <FactLine facts={[...(agent ? [agent] : []), ...(at ? [<MessageTime key="at" value={at} />] : [])]} /> : undefined}>{note}</Quote>;
+  return <Quote from={agent || at ? <FactLine facts={[...(agent ? [agent] : []), ...(at ? [<Time key="at" value={at} />] : [])]} /> : undefined}>{note}</Quote>;
 }
 
 /**

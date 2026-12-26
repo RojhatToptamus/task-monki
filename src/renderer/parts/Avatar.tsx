@@ -6,9 +6,9 @@ import { personInitials } from '../model/formatting';
  * fallback plane, or a person when the account is not known. The name beside
  * it is what assistive technology reads.
  */
-export function Avatar({ name, className }: { name: string | undefined; className?: string }) {
+export function Avatar({ name }: { name: string | undefined }) {
   return (
-    <span className={`tm-avatar${className ? ` ${className}` : ''}`} aria-hidden="true">
+    <span className="tm-avatar" aria-hidden="true">
       {name?.trim() ? personInitials(name) : <Icon name="person" size={13} />}
     </span>
   );

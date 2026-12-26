@@ -29,7 +29,7 @@
 
 .tm-rail { --icon-line: 1; --icon-mark: var(--waiting); display: flex; flex: 0 0 var(--tm-rail-w); flex-direction: column; align-items: center; gap: 4px; width: var(--tm-rail-w); padding-bottom: 8px; }
 .tm-rail__foot { display: grid; gap: 4px; margin-top: auto; }
-.tm-rail__item { position: relative; display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: var(--r); background: none; color: var(--muted); }
+.tm-rail__item { position: relative; display: grid; flex: none; place-items: center; width: var(--h-row); height: var(--h-row); border-radius: var(--r); background: none; color: var(--muted); }
 @media (hover: hover) { button.tm-rail__item:hover:not([aria-current]) { background-color: var(--hover); color: var(--text); } }
 button.tm-rail__item:active { background-image: linear-gradient(var(--press), var(--press)); color: var(--text); }
 .tm-rail__item[aria-current] { background-color: var(--sel); color: var(--text); }

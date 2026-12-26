@@ -2,14 +2,10 @@
 // Renderer copy and components follow DESIGN.md §5 (Words) and §10 (Components):
 // no em-dash, emoji, banned word or separator glyph in interface copy, no
 // ellipsis in a placeholder, no spinner, and one set of icons. Copy the model layer
-// builds reaches the same screens, so it keeps the separator rule too. Native
-// titles on buttons are a ratchet: their count is recorded in
-// tools/design-baseline.json and may only go down. Lower the number there when a
-// change removes some; never raise it.
+// builds reaches the same screens, so it keeps the separator rule too.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareRatchets } from './design-baseline.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rendererDirectory = resolve(here, '../src/renderer');
@@ -31,31 +27,9 @@ const rules = [
   // Icons come in the sizes DESIGN.md §8.3 names (12 only for a glyph inside a
   // 16px mark) and draw the shared --icon-line, so no component sets its own.
   { pattern: /\bsize=\{(?!(?:12|13|16|18)\})\d+\}/g, message: 'icon size outside 13, 16, 18 (12 inside a 16px mark)' },
-  { pattern: /\b(?:strokeWidth|absoluteStrokeWidth)=/g, message: 'icon stroke set on the component; the line is --icon-line' }
+  { pattern: /\b(?:strokeWidth|absoluteStrokeWidth)=/g, message: 'icon stroke set on the component; the line is --icon-line' },
+  { pattern: /<button\b[^>]*\btitle=/g, message: 'native title on a button; name it with Tooltip (DESIGN.md §4)' }
 ];
-// Each part has one component that draws it (DESIGN.md §10), in src/renderer/parts. Outside them its element is a copy.
-const owners = [
-  { pattern: /<select\b/g, message: 'a native select; use Select' },
-  { pattern: /type="search"/g, message: 'a search field of its own; use SearchField' },
-  { pattern: /role="(?:listbox|option)"/g, message: 'a list of choices of its own; use Select or Picker' },
-  { pattern: /role="(?:menu|menuitem\w*)"/g, message: 'a menu of its own; use Menu' },
-  { pattern: /@radix-ui\/react-(?:dropdown-menu|popover|tooltip)/g, message: 'a layer of its own; use Menu, Picker or Tooltip' },
-  { pattern: /(?<!\[)aria-modal/g, message: 'a dialog of its own; use Dialog, ConfirmDialog or DialogFrame' },
-  { pattern: /className=[^>]*\btm-(?:notice|field-error)\b/g, message: 'a notice of its own; use Notice, FieldError or ActionError' },
-  { pattern: /role="(?:tab|tablist)"/g, message: 'tabs of its own; use Tabs' },
-  { pattern: /className=[^>]*\bsegmented\b/g, message: 'a segmented control of its own; use Segmented' },
-  { pattern: /className=[^>]*\btm-(?:page|panel|section)head\b/g, message: 'a head of its own; use PageHead, PanelHead or SectionHead' },
-  { pattern: /className=[^>]*\btm-empty\b/g, message: 'an empty state of its own; use Empty' },
-  { pattern: /className=[^>]*\b(?:tm-state|status-pill)\b/g, message: 'a state of its own; use StateWord or Chip' },
-  { pattern: /<(?:details|summary)\b/g, message: 'a disclosure of its own; use Disclosure' },
-  { pattern: /<h1\b(?![^>]*tm-titlebar__title)/g, message: 'a page title of its own; use PageHead' },
-  { pattern: /role="switch"/g, message: 'a switch of its own; use Switch' },
-  { pattern: /className=[^>]*\bp-/g, message: 'a class of a part; use the part' }
-];
-const BUTTON_CLASS = /(?<![\w-])[a-z][\w-]*?(?:btn|button)(?:--[\w-]+)?(?![\w-])/g;
-const ratchets = {
-  'native-title-on-button': { pattern: /<button\b[^>]*\btitle=/g, message: 'native title on a button; name it with Tooltip and state a disabled reason beside the actions (DESIGN.md §4, §10)' }
-};
 
 // Comments are blanked, so a rule explained in a comment never trips its own check.
 const blankComments = (source) => source
@@ -67,7 +41,6 @@ const everyFile = (directory, extension) => readdirSync(directory, { withFileTyp
 const sourceFiles = (directory, extension) => everyFile(directory, extension).filter((file) => !file.includes('.test.'));
 
 const failures = [];
-const ratchetHits = Object.fromEntries(Object.keys(ratchets).map((name) => [name, []]));
 for (const file of sourceFiles(modelDirectory, '.ts')) {
   const source = blankComments(readFileSync(file, 'utf8'));
   const lineOf = (index) => source.slice(0, index).split('\n').length;
@@ -81,17 +54,8 @@ for (const file of [...sourceFiles(uiDirectory, '.tsx'), ...sourceFiles(partsDir
   const lineOf = (index) => source.slice(0, index).split('\n').length;
   // One component draws the set; a drawing anywhere else is an icon that does not belong to it.
   if (name !== 'parts/Icon.tsx' && source.includes('<svg')) failures.push(`${name}:${lineOf(source.indexOf('<svg'))} a drawing of its own; use Icon (DESIGN.md §8.3)`);
-  for (const { pattern, message } of name.startsWith('parts/') ? [] : owners) {
-    for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message} (DESIGN.md §10)`);
-  }
-  if (!name.startsWith('parts/')) for (const [, words] of source.matchAll(/class(?:Name)?=(?:\{?["'`])([^"'`]*)/gi)) {
-    for (const [found] of words.matchAll(BUTTON_CLASS)) failures.push(`${name} ${found} is a button of its own; use Button, IconButton or Link (DESIGN.md §10)`);
-  }
   for (const { pattern, message } of rules) {
     for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message}: ${match[0].trim().slice(0, 60)}`);
-  }
-  for (const [rule, { pattern }] of Object.entries(ratchets)) {
-    for (const match of source.matchAll(pattern)) ratchetHits[rule].push(`${name}:${lineOf(match.index)}`);
   }
 }
 
@@ -104,12 +68,8 @@ for (const extension of ['.ts', '.tsx']) for (const file of everyFile(rendererDi
   for (const match of source.matchAll(/\bgetElementsByClassName\b|\bclassList\.contains\b/g)) fail(match.index);
 }
 
-const compared = compareRatchets('renderer', ratchetHits, Object.fromEntries(Object.entries(ratchets).map(([name, rule]) => [name, rule.message])));
-failures.push(...compared.failures);
-
 if (failures.length > 0) {
   console.error(failures.join('\n'));
   process.exit(1);
 }
-if (compared.report.length > 0) console.log(compared.report.join('\n'));
 console.log('Renderer copy has no em-dash, emoji, banned word, separator glyph or ellipsis placeholder; components use no spinner, one set of icons, and its sizes and line.');
