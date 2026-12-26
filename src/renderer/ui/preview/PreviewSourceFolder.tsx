@@ -5,6 +5,7 @@ import { repositoryName } from '../../model/repositories';
 import { ActionMenu } from '../ActionMenu';
 import { useOpenTargetMenuItems } from '../OpenTargetMenu';
 import { useHost } from '../hostContext';
+import { FieldError } from '../Notice';
 
 /** Open a run's source folder on the desktop, or pick the app from the shared open-target menu. */
 export function SourceFolderActions({ source, target }: { source: string; target: OpenTargetRef }) {
@@ -31,7 +32,7 @@ export function SourceFolderActions({ source, target }: { source: string; target
 
   return (
     <>
-      {error ? <span className="tm-application-preview__error" role="alert">{error}</span> : null}
+      <FieldError>{error}</FieldError>
       <button type="button" className="ghost-button button--sm" disabled={opening}
         aria-label={`Open folder ${name}`} aria-busy={opening} onClick={() => void openFolder()}>
         Open folder

@@ -2540,9 +2540,8 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   resize: vertical;
 }
 
-.tm-reply > .tm-resolve-check,
-.tm-reply > .form-error {
-  padding-left: 24px;
+.tm-reply > :is(.tm-resolve-check, .tm-field-error) {
+  margin-left: 24px;
 }
 
 /* A reply that landed holds the checkbox's place with its mark. */

@@ -8,6 +8,7 @@ import { AGENT_PROFILE_STARTERS } from '../model/agentProfileStarters';
 import { SettingsPane, SettingsRow } from './SettingsPane';
 import { ActionButton, useAction } from './useAction';
 import { Select } from './Select';
+import { Notice } from './Notice';
 
 export interface AgentProfilesSettingsActions {
   onSaveAgentProfile(input: SaveAgentProfileRequest): Promise<void>;
@@ -110,11 +111,7 @@ export function AgentProfilesSettings({
           <small id={instructionHelpId}>
             Up to 16 KB.
           </small>
-          {error ? (
-            <p role="alert" className="form-warning">
-              {error}
-            </p>
-          ) : null}
+          <Notice>{error}</Notice>
           {deleting ? (
             <div
               className="tm-profile-editor__delete"

@@ -98,13 +98,6 @@
   transform: rotate(90deg);
 }
 
-.tm-design-canvas__error {
-  margin: 8px 0 0;
-  color: var(--blocked-ink);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
 /* Files and references */
 
 .tm-design-files {
@@ -422,21 +415,15 @@
 }
 
 .tm-design-files__empty,
-.tm-design-files__note,
-.tm-design-files__error {
+.tm-design-files__note {
   margin: 0;
   color: var(--muted);
   font-size: var(--t-meta);
   line-height: var(--lh-meta);
 }
 
-.tm-design-files__note,
-.tm-design-files__error {
+.tm-design-files__note {
   margin-top: 8px;
-}
-
-.tm-design-files__error {
-  color: var(--blocked-ink);
 }
 
 /* Native canvas placeholder */
@@ -620,16 +607,6 @@
 
 .tm-design-canvas__placeholder .primary-button {
   margin-top: 4px;
-}
-
-/* A full-bleed notice across the foot of the pane: square, in its tone. */
-.tm-design-canvas__error {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 8px 12px;
-  background: var(--blocked-bg);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
 }
 
 /* What the canvas waits for, after its versions. */

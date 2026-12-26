@@ -1,10 +1,10 @@
 import { useContext, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from 'react';
 import { errorDetail, HostRequestError } from '../api/hostTransports';
 import { refusalStep } from '../model/teamDriving';
-import { ErrorDetail } from './ErrorDetail';
 import { usePending } from './pending';
 import { StackedLabel } from './StackedLabel';
 import { HubSessionContext } from './team/useHubSession';
+import { Notice } from './Notice';
 
 /** The control that runs one step (DESIGN.md 6.5). */
 export interface ActionState {
@@ -108,18 +108,10 @@ export function refusalCode(caught: unknown): string | undefined {
  * A step's failure, where the step was taken, with the one step that resolves it beside it: `action`,
  * such as Retry, or, for one that needs the person's GitHub link, linking it again.
  */
-export function ActionError({ error, className, action }: { error: Error | undefined; className?: string; action?: ReactNode }) {
+export function ActionError({ error, place, action }: { error: Error | undefined; place?: 'page' | 'edge'; action?: ReactNode }) {
   const hub = useContext(HubSessionContext);
   if (!error) return null;
   const reconnect = hub && refusalStep(refusalCode(error) ?? '') === 'RECONNECT_GITHUB' ? hub.reconnectGitHub : undefined;
   const step = reconnect ? <button type="button" className="ghost-button button--sm" onClick={reconnect}>Reconnect GitHub</button> : action;
-  const detail = errorDetail(error);
-  const classes = ['tm-error', step ? 'tm-error--action' : '', className ?? ''].filter(Boolean).join(' ');
-  if (detail) return <div className={classes} role="alert">{error.message}<ErrorDetail text={detail} />{step}</div>;
-  return (
-    <p className={classes} role="alert">
-      {error.message}
-      {step}
-    </p>
-  );
+  return <Notice {...(place ? { place } : {})} action={step} detail={errorDetail(error)}>{error.message}</Notice>;
 }

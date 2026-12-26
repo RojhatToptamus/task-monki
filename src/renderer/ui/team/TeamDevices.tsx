@@ -6,6 +6,7 @@ import { clockOrDay } from '../../model/formatting';
 import { deviceLabel, orderedDevices, ownDeviceWord } from '../../model/teamAdmin';
 import { ActionMenu } from '../ActionMenu';
 import { SettingsSubsection } from '../SettingsPane';
+import { Notice } from '../Notice';
 
 /**
  * The person's own sessions at the hub: this app's first, named This computer or This browser
@@ -59,7 +60,7 @@ export function TeamDevices({ devices, change }: {
           </tbody>
         </table>
       </div>
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
     </SettingsSubsection>
   );
 }

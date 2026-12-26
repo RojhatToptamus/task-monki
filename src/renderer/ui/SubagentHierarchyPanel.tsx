@@ -10,6 +10,7 @@ import { buildRunActivityProjection } from '../model/runActivity';
 import { RawProviderMessage } from './RawProviderMessage';
 import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
+import { Notice } from './Notice';
 
 interface SubagentHierarchyPanelProps {
   sessions: AgentSessionRecord[];
@@ -74,12 +75,9 @@ export function SubagentHierarchyPanel({
           {subagents.length} {subagents.length === 1 ? 'child' : 'children'}
         </span>
       </div>
-      {unresolvedCount > 0 ? (
-        <p className="subagent-hierarchy__warning">
-          {unresolvedCount} relationship{unresolvedCount === 1 ? '' : 's'} need
-          review because provider identifiers were missing or contradictory.
-        </p>
-      ) : null}
+      <Notice tone="waiting">
+        {unresolvedCount > 0 ? `${unresolvedCount} relationship${unresolvedCount === 1 ? ' needs' : 's need'} review because provider identifiers were missing or contradictory.` : null}
+      </Notice>
       <div className="subagent-tree">
         {forest.map((node) => (
           <SubagentNode
@@ -150,7 +148,7 @@ function SubagentNode({
         </summary>
         <div className="subagent-node__body">
           {node.session.relationshipDetail ? (
-            <p className="subagent-node__problem">{node.session.relationshipDetail}</p>
+            <Notice tone="waiting">{node.session.relationshipDetail}</Notice>
           ) : null}
           <dl className="provider-item-kv">
             <dt>Delegated prompt</dt>

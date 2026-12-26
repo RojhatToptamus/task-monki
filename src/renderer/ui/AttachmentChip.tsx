@@ -8,6 +8,7 @@ import { Presence } from './presence';
 import { failureMessage } from './ErrorDetail';
 import { Bone, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
+import { Notice } from './Notice';
 
 /** A file of a message that is being written. */
 export function AttachmentChip({ item, disabled, onRemove, onPreviewOpenChange }: {
@@ -167,7 +168,7 @@ function AttachmentPreview({ name, picture, read, disabled, onOpenChange }: Prev
       }}>{name}</button>}
     <Presence>{preview ? <Dialog title={name} width="large" close={null} onClose={close} onOpenChange={onOpenChange}><div className="task-attachment-preview">
       {preview.loading ? <Skeleton><Bone size="long" /><Bone size="medium" /></Skeleton> : null}
-      {preview.error ? <p role="alert" className="tm-error">{preview.error}</p> : null}
+      <Notice>{preview.error}</Notice>
       {preview.image ? <img className="task-attachment-preview__image" src={preview.image} alt={name} /> : null}
       {preview.text !== undefined ? <pre className="task-attachment-preview__text">{preview.text}</pre> : null}
     </div></Dialog> : null}</Presence>

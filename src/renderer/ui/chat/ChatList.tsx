@@ -5,6 +5,7 @@ import { ActionContextMenu, ActionMenu, type ActionMenuItem } from '../ActionMen
 import { DisclosureChevron } from '../DisclosureChevron';
 import { Icon } from '../Icon';
 import { Presence } from '../presence';
+import { Notice } from '../Notice';
 import { SearchField } from '../SearchField';
 import { RowsSkeleton, Skeleton } from '../Skeleton';
 import { IS_MAC } from '../shortcut';
@@ -177,7 +178,7 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
         <Archived rows={archived} open={open} host={host} words={words} events={events} onBack={() => at.onArchive(false)} />
       ) : <>
         <div className="tm-chats__rows" ref={drag.scroller} aria-busy={steps.rows || error ? undefined : true}>
-          {error ? <p className="tm-chats__line" role="alert">{error} <button type="button" className="link-button" onClick={() => void host.refresh()}>Try again</button></p> : null}
+          {error ? <Notice action={<button type="button" className="ghost-button button--sm" onClick={() => void host.refresh()}>Try again</button>}>{error}</Notice> : null}
           {note ? <p className="tm-chats__line">{note}</p> : null}
           {steps.rows || error ? null : <Skeleton><RowsSkeleton row="tm-chats__row" rows={6} /></Skeleton>}
           {steps.rows && !live.length && !error ? <p className="tm-chats__line">No {words.many} yet</p> : null}

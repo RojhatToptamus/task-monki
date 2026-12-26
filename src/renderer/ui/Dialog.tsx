@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 import { usePresenceProps } from './presence';
 import { Tooltip } from './Tooltip';
 import { ActionButton, ActionError, type Action } from './useAction';
+import { Notice } from './Notice';
 
 /** How wide a dialog is (DESIGN.md §10): a question, a form, a form with writing or many rows, a page of its own; and a search over the app, one size whatever it finds. */
 export type DialogWidth = 'question' | 'form' | 'wide' | 'large' | 'find';
@@ -129,7 +130,7 @@ export function ConfirmDialog({ body, confirmLabel, busyLabel, action, held, dan
       action={action ? <ActionButton action={action} className={look} label={confirmLabel} busyLabel={busyLabel} disabled={Boolean(held)} onRun={async () => { await onConfirm(); }} />
         : <button type="button" className={look} onClick={() => void onConfirm()}>{confirmLabel}</button>}>
       {children}
-      {held ? <div className="tm-error">{held}</div> : null}
+      <Notice>{held}</Notice>
     </Dialog>
   );
 }

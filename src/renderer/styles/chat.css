@@ -184,8 +184,6 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-request__acts > input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--field-edge-focus), var(--focus-halo); }
 .tm-chat-request__form { display: grid; gap: 12px; margin-top: 10px; }
 .tm-chat-request__check { display: flex; align-items: center; gap: 8px; font-size: var(--t-body); }
-.tm-chat-request__error { margin-top: 8px; color: var(--blocked-ink); font-size: var(--t-help); }
-.tm-chat-request__error p { margin: 0; }
 .tm-chat-request:has(> .tm-chat-choice) { padding: 14px 6px 6px; }
 .tm-chat-request:has(> .tm-chat-choice) h2 { margin: 0 8px 6px; }
 .tm-chat-request:has(> .tm-chat-choice) .tm-chat-request__line { margin: 6px 8px; }
@@ -206,9 +204,8 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-field > textarea { display: block; width: 100%; min-height: 38px; max-height: min(320px, 40vh); padding: 12px 14px 4px; border: 0; outline: none; background: none; box-shadow: none; color: var(--text); font: var(--t-read)/var(--lh-read) var(--font-ui); resize: none; field-sizing: content; }
 .tm-chat-field > textarea::placeholder { color: var(--muted); }
 .tm-chat-field > .task-attachments { margin: 0; padding: 10px 10px 0; }
-.tm-chat-field__error,
-.tm-chat-field__note { margin: 0; padding: 0 14px 10px; color: var(--blocked-ink); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
-.tm-chat-field__note { color: var(--muted); }
+.tm-chat-field__note { margin: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.tm-chat-field > :is(.tm-chat-field__note, .tm-field-error) { display: block; margin: 0 14px 10px; }
 .tm-chat-tools { display: flex; align-items: center; gap: 2px; padding: 4px 8px 8px; }
 .tm-chat-tools__space { flex: 1; min-width: 0; }
 .tm-chat-when { margin-right: -2px; }

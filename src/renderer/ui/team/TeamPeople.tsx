@@ -13,6 +13,7 @@ import { Presence, } from '../presence';
 import { SettingsSubsection } from '../SettingsPane';
 import { ActionButton, useAction } from '../useAction';
 import { Select } from '../Select';
+import { Notice } from '../Notice';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const INVITED_ROLES = ['member', 'admin'] as const;
@@ -145,7 +146,7 @@ export function TeamPeople({ team, personId, change }: {
           </tbody>
         </table>
       </div>
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
     </SettingsSubsection>
     <Presence>{inviting ? (
       <InviteDialog

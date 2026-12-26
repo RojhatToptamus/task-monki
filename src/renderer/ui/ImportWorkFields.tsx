@@ -5,6 +5,7 @@ import { abbreviateHomePath } from '../model/repositories';
 import { formatStatusValue } from './display';
 import { Bone } from './Skeleton';
 import { ChoiceList, type ChoiceListHandle } from './ChoiceList';
+import { Notice } from './Notice';
 
 export function branchTaskTitle(branch?: string): string {
   return (branch?.split('/').at(-1) ?? '').replace(/[-_]+/g, ' ');
@@ -81,14 +82,13 @@ export function ImportWorkFields({
       <span className="field__header remote-work__header"><span>Checkout</span><small>{checkouts ? `${filtered.length} of ${checkouts.items.length}` : ''}</small></span>
       <div className="tm-choices">
         <ChoiceList ref={list} label="Checkout" disabled={locked} busy={!checkouts} onChoose={onSelect} search={{ placeholder: 'Filter by branch or folder', query, onQuery }}
-          empty={checkouts?.error ? <span className="form-error" role="alert">{checkouts.error}</span> : checkouts?.items.length ? 'No checkout matches' : 'No checkouts'}
+          empty={checkouts?.error ? <Notice action={<button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button>}>{checkouts.error}</Notice> : checkouts?.items.length ? 'No checkout matches' : 'No checkouts'}
           groups={[{ key: 'checkouts', choices: filtered.map((item) => ({
             value: item.worktreePath, label: item.branchName ?? 'Detached HEAD', spoken: `${item.branchName ?? 'Detached HEAD'} at ${item.worktreePath}`,
             detail: item.unavailableReason ?? abbreviateHomePath(item.worktreePath), chosen: selected?.worktreePath === item.worktreePath,
             ...(item.unavailableReason ? { blocked: 'Unavailable' } : { note: item.isPrimary ? 'Primary' : 'Worktree' })
           })) }]} />
       </div>
-      {checkouts?.error ? <button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button> : null}
       <small>The agent will work in this folder, not in a copy.</small>
     </div>
     <div className="field">

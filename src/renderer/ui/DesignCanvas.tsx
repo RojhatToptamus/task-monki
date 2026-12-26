@@ -406,7 +406,7 @@ export function DesignCanvas({
         </div>
       </div>}
 
-      <ActionError error={canvas.error} className="tm-design-canvas__error" />
+      <ActionError error={canvas.error} place="edge" />
     </section>
   );
 }

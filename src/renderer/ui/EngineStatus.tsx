@@ -1,5 +1,4 @@
-import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { LocalEngine } from '../api/platform/platform';
 import type { HostStatus } from '../../shared/host/desktopHost';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
@@ -11,9 +10,10 @@ import {
   type EngineNotReady,
   type EngineStep
 } from '../model/localEngine';
-import { DisclosureChevron } from './DisclosureChevron';
+import { ErrorDetail } from './ErrorDetail';
 import { Pending, usePending } from './pending';
 import { BusyButton } from './useAction';
+import { Notice } from './Notice';
 
 const READY: HostStatus = { state: 'ready' };
 const noChanges = () => () => undefined;
@@ -74,39 +74,14 @@ export function StoppedBlock({ title, fact, step, details }: { title: string; fa
         {fact ? <p>{fact}</p> : null}
       </div>
       {step ? <div className="tm-engine-stopped__actions">{step}</div> : null}
-      {details ? (
-        <details className="tm-raw">
-          <summary className="tm-disclosure__label"><DisclosureChevron />Details</summary>
-          <pre>{details}</pre>
-        </details>
-      ) : null}
+      {details ? <ErrorDetail text={details} /> : null}
     </div>
   );
 }
 
 /** The same state on a page that holds the team's tasks too: one notice above them, which stay usable. */
 export function StoppedNotice({ title, step, details }: { title: string; step: ReactNode; details?: string }) {
-  const [open, setOpen] = useState(false);
-  const detailsId = useId();
-  return (
-    <>
-      <div role="alert" className="tm-error tm-error--page tm-engine-notice">
-        <Icon name="failed" />
-        <span>{title}</span>
-        <span className="tm-engine-notice__actions">
-          {/* The page block's disclosure, in the notice's ink. */}
-          {details ? (
-            <button type="button" className="ghost-button button--sm tm-disclosure__label tm-engine-notice__toggle"
-              aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen((shown) => !shown)}>
-              <DisclosureChevron />Details
-            </button>
-          ) : null}
-          {step}
-        </span>
-      </div>
-      {open && details ? <pre id={detailsId} className="tm-engine-notice__details">{details}</pre> : null}
-    </>
-  );
+  return <Notice place="page" action={step} detail={details}>{title}</Notice>;
 }
 
 /** The step itself: pending on the control until the state it starts replaces it (DESIGN.md 6.1). */

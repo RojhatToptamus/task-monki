@@ -2,6 +2,7 @@ import type { AttachmentContent, TaskAttachmentRecord } from '../../../shared/at
 import type { Task, WorktreeSetup } from '../../../shared/contracts';
 import { StoredAttachmentChip } from '../AttachmentChip';
 import { ActionError, BusyButton, useAction, type ActionState } from '../useAction';
+import { Notice } from '../Notice';
 
 export interface TaskStartAction {
   label: string;
@@ -56,7 +57,7 @@ function FailedSetup({ setup, onRun }: { setup: WorktreeSetup; onRun?(intent: 'R
   const run = (intent: 'RUN' | 'SKIP') => { if (onRun) void action.run(() => onRun(intent), intent); };
   return (
     <div role="group" aria-label="Setup">
-      <p className="tm-error">{setup.exitCode !== undefined ? `Setup failed with exit code ${setup.exitCode}.` : 'Setup failed.'}</p>
+      <Notice>{setup.exitCode !== undefined ? `Setup failed with exit code ${setup.exitCode}.` : 'Setup failed.'}</Notice>
       {setup.log ? <pre className="tm-chat-output" tabIndex={0} aria-label="Setup output">{setup.log}</pre> : null}
       <ActionError error={action.error} />
       {onRun ? (

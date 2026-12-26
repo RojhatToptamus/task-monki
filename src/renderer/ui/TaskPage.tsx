@@ -11,6 +11,7 @@ import { useLocalWorkspace } from './local/localWorkspace';
 import { useHostTask } from './useHostTask';
 import { LiveOutputContext } from './liveOutputContext';
 import { useTaskActions, type TaskPageEffect } from './useTaskActions';
+import { Notice } from './Notice';
 
 interface TaskPageProps {
   /** The task, by its host and its id: This computer's host id is `local`. */
@@ -99,7 +100,7 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
             <span className="tm-main__subtitle">The task could not be loaded.</span>
           </div>
         </div>
-        <div className="tm-error tm-error--page">{read.error}</div>
+        <Notice place="page">{read.error}</Notice>
       </main>
     );
   }

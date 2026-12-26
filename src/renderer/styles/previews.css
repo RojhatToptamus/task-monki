@@ -133,16 +133,6 @@
   margin: 0;
 }
 
-/* On the page gutter, like the title, the tabs and the table. */
-.tm-previews__error {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 var(--tm-gutter) 12px;
-  color: var(--blocked-ink);
-  font-size: var(--t-help);
-}
-
 @media (max-width: 1100px) {
   .tm-previews__toolbar { gap: 12px; }
   .tm-previews__toolbar .tm-tab { margin-right: 6px; }

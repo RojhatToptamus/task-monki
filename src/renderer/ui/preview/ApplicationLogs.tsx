@@ -33,6 +33,7 @@ import { PanelResizeHandle } from '../PanelResizeHandle';
 import { Tooltip } from '../Tooltip';
 import { message } from './previewPresentation';
 import { SearchField } from '../SearchField';
+import { Notice } from '../Notice';
 
 const TERMINAL_MARKERS = new Set([
   'failed',
@@ -682,22 +683,7 @@ function RunLogs({
         </div>
       </div>
       {error ? (
-        <p role="alert" className="form-error tm-preview-logs__error">
-          {error.message}
-          {error.retry ? (
-            <>
-              {' '}
-              <button
-                type="button"
-                className="ghost-button button--sm"
-                disabled={!active}
-                onClick={() => setRetry((value) => value + 1)}
-              >
-                Reconnect logs
-              </button>
-            </>
-          ) : null}
-        </p>
+        <Notice action={error.retry ? <button type="button" className="ghost-button button--sm" disabled={!active} onClick={() => setRetry((value) => value + 1)}>Reconnect logs</button> : null}>{error.message}</Notice>
       ) : null}
       <div
         ref={surface}

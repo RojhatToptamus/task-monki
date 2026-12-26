@@ -6,6 +6,7 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
 import { Select } from './Select';
+import { Notice } from './Notice';
 
 /**
  * Repository selection belongs to creation; application setup belongs to Preview. The Design's
@@ -74,7 +75,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
         <button className="outline-button" disabled={busy || active}>Select application</button>
       </form>
     </section> : null}
-    {error ? <p className="form-error" role="alert">{error}</p> : null}
+    <Notice>{error}</Notice>
     {project.turns.some(turn => !turn.runId && !turn.outcome) ? <div>
       {setup?.blocker && !setup.workspaceChanged ? <p className="tm-application-preview__notice">{setup.blocker}</p> : null}
       <button className="primary-button" disabled={busy || active || Boolean(setup?.blocker)} title={setup?.blocker} onClick={() => void run(() => ops.startDesign({ designId: project.task.id }))}>Start Design</button>

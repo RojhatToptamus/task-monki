@@ -21,6 +21,7 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
 import { useAction } from './useAction';
 import { Select } from './Select';
+import { Notice } from './Notice';
 
 interface ProviderOverviewPanelProps {
   task: Task;
@@ -319,7 +320,7 @@ function NativeSessionControlsPanel({
         ))}
       </div>
       {update.state().pending ? <p className="muted">Updating provider session…</p> : null}
-      {update.error ? <p className="provider-warning">{update.error.message}</p> : null}
+      <Notice>{update.error?.message}</Notice>
     </div>
   );
 }

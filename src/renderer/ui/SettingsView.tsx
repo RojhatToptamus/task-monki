@@ -65,6 +65,7 @@ import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 import { keptModelNames } from './modelNames';
 import { Picker } from './Picker';
 import { Switch } from './Switch';
+import { Notice } from './Notice';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 
@@ -398,10 +399,9 @@ function ModelSettings({
   return (
     <SettingsPane id="models" title="Models">
       {cannotRun.length ? (
-        <div className="tm-error tm-error--action" role="status">
+        <Notice action={<button type="button" className="ghost-button button--sm" onClick={openAgents}>Go to Agents</button>}>
           <span className="tm-fact-line">{cannotRun.map((reason) => <span key={reason}>{reason}</span>)}</span>
-          <button type="button" className="ghost-button button--sm" onClick={openAgents}>Go to Agents</button>
-        </div>
+        </Notice>
       ) : null}
       <div className="tm-settings__list">
         {row({

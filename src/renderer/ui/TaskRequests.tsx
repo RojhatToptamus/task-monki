@@ -13,6 +13,7 @@ import { ThreadRow, ThreadText } from './TeamThread';
 import { SendControl } from './SendControl';
 import { Tooltip } from './Tooltip';
 import { personName } from '../model/formatting';
+import { Notice } from './Notice';
 
 const REQUEST_CHARACTERS = 4_000;
 const NOTE_CHARACTERS = 1_000;
@@ -102,7 +103,7 @@ function RequestRow(props: TaskRequestsProps & { request: TeamRequest }) {
       {action ? <RequestDecision place="row" request={request} action={action} delivery={props.delivery} pending={pending}
         reasonId={props.reasonId} onAccept={props.onAccept} onDecline={props.onDecline} onJudge={props.onJudge}
         {...(action === 'judge' && props.onViewDiff ? { onViewDiff: () => props.onViewDiff!(request) } : {})} /> : null}
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
     </ThreadRow>
   );
 }
@@ -291,7 +292,7 @@ export function RequestComposer(props: RequestComposerProps) {
     <div className="tm-agent-session__dock">
       <div className="tm-agent-session__footer">
         {body}
-        {props.error ? <p className="tm-error" role="alert">{props.error}</p> : null}
+        <Notice>{props.error}</Notice>
       </div>
     </div>
   );

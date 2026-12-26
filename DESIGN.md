@@ -999,7 +999,7 @@ copy.
   last answer to a read: `useKept`.
 - Entering and leaving: `Presence` around a surface its parent shows, or
   `usePresence` where the surface owns its open state.
-- Notices: `.tm-error` in its container, `.tm-error--page` on a page.
+- Notices: `Notice`, and `ActionError` for a step that failed. Under a field: `FieldError`.
 - Agents: their name. `ProviderMark` only in the list of agents (8.3).
 - Expand: `ExpandToggle`, at the end of a surface's head and before Close
   (named Expand and Collapse, or what it shows when the
@@ -1140,11 +1140,12 @@ treatment, easing at `--motion-fast`. It is the one place hue marks a control's
 boundary for something other than its value, because the drop is about to set
 the value.
 
-**Notices.** One inline notice for a warning or an error inside a surface:
-`--r-sm`, 8×12 padding, `--t-help` on `--lh-ui`, the tone's `-bg` and `-ink`, and
-an optional 16px glyph. Everything inside it, a quoted reason or a caption
-included, takes the tone's ink: `--muted` and `--text-soft` are not solved
-against tints. A full-bleed notice across a pane (Stale) is square.
+**Notices.** One notice for a warning or an error inside a surface: a tinted field in
+its tone, 8px 12px, `--r-sm`, 12/400, its one step at its end in its ink, and the
+words behind it under Details. It has no margin: its container's gap places it. A page's own
+stands on the page's text edge; one under a bar runs from edge to edge and is square.
+A field's error is text in the place of its help, because it belongs to the field. Red
+says that something failed, amber that something needs the person's eye.
 
 **Wells.** A code or payload block is `--well`, `--r-sm`, mono `--t-meta` on
 `--lh-meta` at 400, padded 8×12; inline code is `--r-2xs`. A well that is itself

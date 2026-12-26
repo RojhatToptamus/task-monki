@@ -18,6 +18,7 @@ import type { HubSession } from './useHubSession';
 import { useTeamAdmin, type TeamAdmin } from './useTeamAdmin';
 import { useManagedTeamRepositories, useTeamSetup } from './useTeamSetup';
 import { setupOpen } from '../../model/teamSetup';
+import { Notice } from '../Notice';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
@@ -65,7 +66,7 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
         <div className="tm-settings__list">
           <TeamSignIn hub={hub} step="primary" onError={setError} />
         </div>
-        {shown ? <p className="tm-error" role="alert">{shown}</p> : null}
+        <Notice>{shown}</Notice>
       </SettingsPane>
     );
   }
@@ -89,7 +90,7 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
         {github ? <TeamGitHub team={team} github={github} repositories={repositories} openHubPage={openHubPage} change={admin.change} /> : null}
         {team.role !== 'member' ? <TeamUsage team={team} session={session} /> : null}
       </> : null}
-      {admin?.error ? <p className="tm-error" role="alert">{admin.error}</p> : null}
+      <Notice>{admin?.error}</Notice>
     </SettingsPane>
   );
 }
@@ -122,10 +123,10 @@ function AccountPane({ paneRef, hub, hubUrl, session, admin, openHubPage }: {
             }} />
         ) : null}
       </div>
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
       <ActionError error={signOut.error} />
       {member && session && (member.memberships.length || member.invitations.length) ? <TeamsTable member={member} session={session} /> : null}
-      {admin?.error ? <p className="tm-error" role="alert">{admin.error}</p> : null}
+      <Notice>{admin?.error}</Notice>
       {admin?.devices.length ? <TeamDevices devices={admin.devices} change={admin.change} /> : null}
     </SettingsPane>
   );

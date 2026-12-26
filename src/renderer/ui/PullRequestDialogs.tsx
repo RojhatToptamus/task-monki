@@ -14,6 +14,7 @@ import { AnswerQuote } from './ReviewRound';
 import { StatusGlyph } from './StatusBadge';
 import { ActionButton, useAction } from './useAction';
 import { failureMessage } from './ErrorDetail';
+import { FieldError, Notice } from './Notice';
 
 /** A method's segment and the verb its merge button says, in the platform's words. */
 const METHOD_WORDS: Record<'GitHub' | 'GitLab', Record<PullRequestMergeMethod, { segment: string; action: string }>> = {
@@ -135,7 +136,7 @@ export function MergePullRequestModal({
       ) : null}
       </div>
       </div>
-      {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
+      <Notice>{loadError}</Notice>
     </Dialog>
   );
 }
@@ -245,7 +246,7 @@ export function ReplyToReviewersModal({
                   {draft.location ? <span className="tm-reply__where">{draft.location}</span> : null}
                   <span className="tm-reply__outcome">Replied</span>
                 </div>
-                <p className="form-error" role="alert">{failure.error}</p>
+                <FieldError>{failure.error}</FieldError>
               </section>
             ) : null;
           }
@@ -273,7 +274,7 @@ export function ReplyToReviewersModal({
                   ) : null}
                 </>
               ) : null}
-              {failure ? <p className="form-error" role="alert">{failure.error}</p> : null}
+              <FieldError>{failure?.error}</FieldError>
             </section>
           );
         })}
@@ -294,7 +295,7 @@ export function ReplyToReviewersModal({
         </div>
       ) : null}
       {failed.filter((failure) => failure.reviewer).map((failure) => (
-        <p key={failure.reviewer} className="form-error" role="alert">{failure.error}</p>
+        <Notice key={failure.reviewer}>{failure.error}</Notice>
       ))}
     </Dialog>
   );

@@ -9,6 +9,7 @@ import { ConfirmDialog, Dialog, DialogCheck } from './Dialog';
 import { ActionButton, useAction } from './useAction';
 import { failureMessage } from './ErrorDetail';
 import { Select } from './Select';
+import { Notice } from './Notice';
 
 export function ExistingWorkModal({
   mode, worktree, onListCheckouts, onSubmit, onCancel, fallbackReturnFocusRef
@@ -72,7 +73,7 @@ export function ExistingWorkModal({
           <small id="checkout-reconnect-help">It must be on the same branch of this repository.</small>
         </label>
       )}
-      {listError ? <p className="form-error" role="alert">{listError}</p> : null}
+      <Notice>{listError}</Notice>
     </Dialog>
   );
 }
@@ -168,8 +169,8 @@ export function CreateDraftPrModal({
         </div>
       ) : null}
 
-      {notes.map((note) => <p key={note} className="form-warning">{note}</p>)}
-      {disabled && disabledReason ? <p className="form-warning">{disabledReason}</p> : null}
+      {notes.map((note) => <Notice key={note} tone="waiting">{note}</Notice>)}
+      <Notice tone="waiting">{disabled ? disabledReason : null}</Notice>
     </Dialog>
   );
 }

@@ -3,8 +3,6 @@
 .tm-dialog[data-expanded] :is(.newtask-section, .field--prompt, .field--prompt > .tm-composer, .field.field--prompt textarea) { flex: 1 1 auto; }
 .tm-dialog[data-expanded] .field--prompt > .tm-composer { display: flex; flex-direction: column; }
 
-
-
 /* The panel head (DESIGN.md 9.1): 48 tall. */
 .newtask-modal__header {
   display: flex;
@@ -331,20 +329,6 @@
   pointer-events: none;
 }
 
-.task-attachment-message {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
-.task-attachment-message--error {
-  color: var(--blocked-ink);
-}
-
 /* The refined text shown as a proposal with Accept / Revert: a recessed group
    on the panel plane. It is prose, so not a code well and not mono. */
 .field__proposal {
@@ -461,9 +445,6 @@
 /* The label row keeps one height while the list loads and after it names the
    repository; the repository switcher gives back the height its target adds. */
 .remote-work__header { min-height: var(--lh-ui); }
-/* Why the list could not be read, with Retry at its end when retrying can help. */
-.remote-work__problem { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px; }
-.remote-work__problem code { color: inherit; font-size: var(--t-meta); }
 /* The title keeps at least half the row; a long branch name gives way first and
    the author and date stay whole. */
 .remote-work__meta { display: flex; flex: 0 1 auto; gap: 8px; max-width: 50%; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-meta); white-space: nowrap; }
@@ -493,29 +474,6 @@
 .muted {
   color: var(--muted);
   font-size: var(--t-help);
-}
-
-.form-error {
-  margin: 0;
-  color: var(--blocked-ink);
-  font-size: var(--t-help);
-}
-
-.form-warning {
-  margin: 0;
-  color: var(--waiting-ink);
-  font-size: var(--t-help);
-}
-
-.form-warning--action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.form-warning--action p {
-  margin: 0;
 }
 .task-attachment__open {
   padding: 0;

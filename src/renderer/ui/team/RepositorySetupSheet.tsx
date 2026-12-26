@@ -16,6 +16,7 @@ import { DialogFoot, DialogFrame } from '../Dialog';
 import { Tooltip } from '../Tooltip';
 import { BusyButton, ActionButton, ActionError, useAction, type Action, type ActionState } from '../useAction';
 import { useRepositorySetup } from './useRepositorySetup';
+import { Notice } from '../Notice';
 
 /**
  * A team's repository's setup, opened from its row in Settings › Repositories: owners and
@@ -43,7 +44,7 @@ export function RepositorySetupSheet({ client, organizationId, repository, canEd
       {!setup ? (
         <>
           <div className="tm-dialog__body">
-            {error ? <p className="tm-error" role="alert">{error}</p> : <p className="tm-repository-setup__quiet tm-shimmer">Reading setup…</p>}
+            {error ? <Notice>{error}</Notice> : <p className="tm-repository-setup__quiet tm-shimmer">Reading setup…</p>}
           </div>
           <DialogFoot>
             <button type="button" className="outline-button" onClick={onClose}>Close</button>
@@ -294,7 +295,7 @@ function SecretsEditor({ secrets, busy, onSet, onRemove }: {
             </button>
           </div>
         )}
-        {problem ? <p className="tm-error" role="alert">{problem}</p> : <ActionError error={step.error} />}
+        {problem ? <Notice>{problem}</Notice> : <ActionError error={step.error} />}
       </div>
       <small id={helpId}>Setup and preview runs on the team's runners get these. Nobody can read a value back.</small>
     </div>

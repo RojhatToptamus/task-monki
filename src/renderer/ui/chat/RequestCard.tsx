@@ -17,6 +17,7 @@ import { ActionButton, useAction, type Action } from '../useAction';
 import { IS_MAC, shortcut } from '../shortcut';
 import { WorkingMark } from './WorkingMark';
 import { Select } from '../Select';
+import { Notice } from '../Notice';
 
 const QUICK_KEYS = 9;
 
@@ -75,12 +76,7 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
       {held && request.status === 'PENDING' ? <p className="tm-chat-request__line">{held}</p>
         : request.status === 'RESPONDING' ? <p className="tm-chat-request__line">Answered. The agent has not confirmed it yet.</p>
           : more ? <p className="tm-chat-request__line">{more} more after this</p> : null}
-      {error ? (
-        <div role="alert" className="tm-chat-request__error">
-          <p>The answer was not sent. Try again.</p>
-          <details><summary className="tm-disclosure__label"><DisclosureChevron />Details</summary><pre>{error}</pre></details>
-        </div>
-      ) : null}
+      <Notice detail={error}>{error ? 'The answer was not sent. Try again.' : null}</Notice>
     </section>
   );
 }

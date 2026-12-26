@@ -27,6 +27,7 @@ import { DisclosureChevron } from '../DisclosureChevron';
 import { Tooltip } from '../Tooltip';
 import { commandText, GroupLabel, serviceTypeLabel, shortenPath } from './previewPresentation';
 import { Select } from '../Select';
+import { FieldError, Notice } from '../Notice';
 
 export interface PreviewEditorDraft {
   original?: PreviewConfigurationFile;
@@ -449,7 +450,7 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
           </div>
         </EditorField>
       ) : null}
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
       <div className="tm-preview-entry-editor__actions">
         <button type="button" className="outline-button button--sm" onClick={onDone}>Done</button>
       </div>
@@ -560,7 +561,7 @@ function CommandField({ id, command, busy, onCommit }: { id: string; command: st
           }
         }}
       />
-      {error ? <small id={`${id}-error`} className="form-error" role="alert">{error}</small> : null}
+      <FieldError id={`${id}-error`}>{error}</FieldError>
     </span>
   );
 }
@@ -715,7 +716,7 @@ function KeyField({ value, label, taken, busy, autoFocus, onCommit }: { value: s
           }
         }}
       />
-      {error ? <small id={id} className="form-error" role="alert">{error}</small> : null}
+      <FieldError id={id}>{error}</FieldError>
     </span>
   );
 }

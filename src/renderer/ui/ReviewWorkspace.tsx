@@ -18,6 +18,7 @@ import { Tooltip } from './Tooltip';
 import { BusyButton, ActionError } from './useAction';
 import { useReviewKeys } from './useReviewKeys';
 import { ReviewActionsProvider, ReviewBandsProvider, useReviewModel, type ReviewWorkspaceProps } from './useReviewModel';
+import { Notice } from './Notice';
 
 export type { ReviewWorkspaceProps } from './useReviewModel';
 
@@ -224,10 +225,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
           </div>
 
           {/* Running or stopping the review says why it failed under the bar, wherever its control sat. */}
-          <ActionError error={run?.state.error ?? props.reviewing?.stop.error} className="tm-review__error" />
+          <ActionError error={run?.state.error ?? props.reviewing?.stop.error} place="edge" />
           {/* The Guide reads the capture too until a walkthrough brings its own code. */}
           {model.incomplete && (diffMode || !model.guide.model) ? (
-            <p className="tm-review__notice" role="status">Some changes could not be read. Other files may have changed too.</p>
+            <Notice tone="waiting" place="edge">Some changes could not be read. Other files may have changed too.</Notice>
           ) : null}
           <div className="tm-review__work">
             {diffMode ? <ReviewNavigator model={model} rail={rail} onRailChange={setRail} filterRef={filterRef} /> : null}

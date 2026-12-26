@@ -381,35 +381,6 @@
   padding-top: 16px;
 }
 
-/* The inline notice (DESIGN.md 10), in the blocked tone. Inside a composer, card
-   or dialog it sits in its container's flow; on a page it takes the gutter. */
-.tm-error {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--r-sm);
-  background: var(--blocked-bg);
-  color: var(--blocked-ink);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-}
-
-.tm-error.tm-error--page {
-  margin: 0 var(--tm-gutter) 8px;
-}
-
-/* Under a page's tabs, a notice stands off their rule as the page's content does. */
-.tm-main__tabbar + .tm-error.tm-error--page {
-  margin-top: 12px;
-}
-
-/* A notice whose one step sits at its end (Retry, Choose repositories), on the notice's own line. */
-.tm-error.tm-error--action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 /* This computer's engine while it is not ready: only its parts say so, in place, under their own
    heads, so the frame, the rail and the team's tasks stay. On a page, its line or block takes the
    gutter; in Settings it sits in the section's pane. */
@@ -470,46 +441,6 @@
 
 .tm-engine-stopped .tm-raw pre {
   max-height: 240px;
-}
-
-/* On a page that holds the team's tasks too: the page's notice, its steps quiet in its ink. */
-.tm-engine-notice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 4px 4px 12px;
-}
-
-.tm-engine-notice > svg {
-  flex: none;
-}
-
-.tm-engine-notice > span:not(.tm-engine-notice__actions) {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* Its steps stand together at its end, their own padding apart. */
-.tm-engine-notice__actions {
-  display: flex;
-  flex: none;
-}
-
-.tm-engine-notice__toggle[aria-expanded='true'] .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
-/* Its Details open the output under it, as a well (DESIGN.md 10). */
-.tm-engine-notice__details {
-  max-height: 240px;
-  margin: 0 var(--tm-gutter) 12px;
-  padding: 8px 12px;
-  overflow: auto;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  color: var(--text-soft);
-  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
-  white-space: pre-wrap;
 }
 
 /* ---- Kanban board ---- */
@@ -1228,11 +1159,6 @@
 
 .tm-settings__row:first-child {
   border-top: 0;
-}
-
-/* A notice about one row sits under it, at the rows' inset. */
-.tm-settings__list > .tm-error {
-  margin: 0 16px 8px;
 }
 
 .tm-settings__label {

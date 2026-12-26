@@ -27,6 +27,7 @@ import { useConnections } from './useConnections';
 import { failureMessage } from './ErrorDetail';
 import { Select } from './Select';
 import { Switch } from './Switch';
+import { Notice } from './Notice';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {
@@ -128,7 +129,7 @@ export function AgentRows({ local, rows }: { local: ThisComputerAgents; rows: Op
     };
   }, [keys]);
   const body = local.cover ?? (!connections || (runtimes.length === 0 && local.runtimesLoading)
-    ? readError ? <p className="tm-settings__empty" role="alert">{readError}</p> : <SettingsSkeleton />
+    ? readError ? <Notice>{readError}</Notice> : <SettingsSkeleton />
     : (
       <div className="tm-settings__list">
         {runtimes.map((runtime) => (
@@ -139,7 +140,7 @@ export function AgentRows({ local, rows }: { local: ThisComputerAgents; rows: Op
     ));
   return <>
     {body}
-    {error ? <p className="tm-error" role="alert">{error}</p> : null}
+    <Notice>{error}</Notice>
     <ConfirmStep confirm={confirm} onClose={() => setConfirm(undefined)} />
   </>;
 }

@@ -123,7 +123,7 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
   return (
     <div className="tm-review__foot">
       {/* The foot's step says why it failed above it, until it runs again. */}
-      <ActionError error={(queued ? request?.state : finish?.state)?.error} className="tm-review__foot-error" />
+      <ActionError error={(queued ? request?.state : finish?.state)?.error} place="edge" />
       <div className="tm-review__request">
         <label className="tm-review__note">
           <span className="tm-visually-hidden">A note for the agent</span>

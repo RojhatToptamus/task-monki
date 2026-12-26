@@ -14,6 +14,7 @@ import { runnerStateWords } from '../model/team';
 import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
 import { SettingsDisclosureRow, SettingsRow, SettingsSkeleton, SettingsState, SettingsSubsection } from './SettingsPane';
 import { useConnections } from './useConnections';
+import { Notice } from './Notice';
 
 /** The person's own connections on their team's runners, as the hub carries them. */
 export interface RunnerConnectionsAccess {
@@ -57,10 +58,7 @@ export function TeamConnectionsSection({ team, alone, rows }: { team: TeamConnec
   return (
     <>
       {!runners && unread ? (
-        <div className="tm-error tm-error--action" role="alert">
-          <span>{RUNNER_CONNECTION_WORDS.runnersUnread}</span>
-          <button type="button" className="ghost-button button--sm" onClick={unread.retry}>Try again</button>
-        </div>
+        <Notice action={<button type="button" className="ghost-button button--sm" onClick={unread.retry}>Try again</button>}>{RUNNER_CONNECTION_WORDS.runnersUnread}</Notice>
       ) : !runners
         ? <SettingsSkeleton />
         : runners.length === 0 ? (alone ? <p className="tm-settings__empty">No runners</p> : null) : runners.map((runner) => (
@@ -132,7 +130,7 @@ function RunnerGroup({ runner, teamName, access, rows, onConfirm }: {
         // Never a bare title: why the group holds no row, in one line.
         <p className="tm-settings__empty" role="status">{facts ? RUNNER_CONNECTION_WORDS.noAgents : RUNNER_CONNECTION_WORDS.agentsUnreported}</p>
       )}
-      {error && !away ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{away ? null : error}</Notice>
     </SettingsSubsection>
   );
 }

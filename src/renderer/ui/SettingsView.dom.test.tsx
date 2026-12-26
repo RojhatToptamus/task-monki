@@ -206,7 +206,7 @@ describe('Model settings', () => {
 
     expect(screen.getByRole('button', { name: 'Preview agent: saved-model' }).getAttribute('aria-invalid')).toBeNull();
     // Every role runs on Codex: one notice, in Task Monki's words, the runtime's own in no line of the page.
-    const notice = screen.getByRole('button', { name: 'Go to Agents' }).closest('.tm-error') as HTMLElement;
+    const notice = screen.getByRole('button', { name: 'Go to Agents' }).closest('.tm-notice') as HTMLElement;
     expect(notice.textContent).toBe(`${runtimeFact({ ...readyCodexRuntime, preflight: { ...readyCodexRuntime.preflight,
       readiness: createRuntimeReadiness('AUTHENTICATION_REQUIRED', authenticationDetail) } }).text}Go to Agents`);
     expect(screen.queryByText(authenticationDetail)).toBeNull();

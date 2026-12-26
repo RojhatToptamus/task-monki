@@ -93,6 +93,7 @@ import { runnerPicker, type RunnerPicker } from '../model/runnerConnections';
 import { firstTurnChoice } from '../model/teamDriving';
 import { moveSegment } from './segmentedKeys';
 import { useHubAccount } from './team/useHubAccount';
+import { FieldError, Notice } from './Notice';
 
 /** Where a new task starts: a description, an issue, a pull request, or a local checkout. */
 type TaskSource = 'new' | 'issue' | 'pull' | 'checkout';
@@ -1292,10 +1293,8 @@ export function NewTaskPanel({
             {runnerSignIn.state === 'SIGNING_IN' && runnerSignIn.signIn
               ? `Waiting for approval on ${new URL(runnerSignIn.signIn.verificationUrl).host}` : 'Not signed in'}
           </p> : emptyNote && !fieldsShown ? <p className="newtask-runner__note">{emptyNote.words}</p> : <>
-            {runnerProblem && hubSession ? <div id="runner-task-problem" className="tm-error tm-error--action" role="alert">
-              <span>{runnerProblem}</span>
-              <button type="button" className="ghost-button button--sm" onClick={retryRunner}>Retry</button>
-            </div> : null}
+            {runnerProblem && hubSession ? <Notice id="runner-task-problem"
+              action={<button type="button" className="ghost-button button--sm" onClick={retryRunner}>Retry</button>}>{runnerProblem}</Notice> : null}
             {/* One list, This computer's and the teams' merged; where it runs follows the repository. */}
             {!(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
               <TaskRepositoryField idPrefix="new-task" rows={shownRows} {...(runnerHub.teams ? { teams: runnerHub.teams } : {})}
@@ -1381,30 +1380,9 @@ export function NewTaskPanel({
               />
             </AttachmentComposerShell>
             {runnerModelsNote}
-            {attachmentOverflowError ? (
-              <p
-                className="task-attachment-message task-attachment-message--error"
-                role="alert"
-              >
-                {attachmentOverflowError}
-              </p>
-            ) : null}
-            {selectedModelRejectsImages && !onRunner ? (
-              <p
-                className="task-attachment-message task-attachment-message--error"
-                role="alert"
-              >
-                {attachmentModelError}
-              </p>
-            ) : null}
-            {selectedRuntimeRejectsAttachments && !onRunner ? (
-              <p
-                className="task-attachment-message task-attachment-message--error"
-                role="alert"
-              >
-                This agent takes no files. Remove them or choose another agent.
-              </p>
-            ) : null}
+            <FieldError>{attachmentOverflowError}</FieldError>
+            <FieldError>{selectedModelRejectsImages && !onRunner ? attachmentModelError : null}</FieldError>
+            <FieldError>{selectedRuntimeRejectsAttachments && !onRunner ? 'This agent takes no files. Remove them or choose another agent.' : null}</FieldError>
             {source === 'new' ? proposalShown : null}
           </div>
           </> : null}
@@ -1420,37 +1398,26 @@ export function NewTaskPanel({
             </div>
           ) : null}
 
-        {error ? (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <Notice>{error}</Notice>
         {onRunner && runnerUnconfirmed ? (
-          <p className="form-error" role="alert">
+          <Notice>
             {runnerClient ? creationUnconfirmed({ retry: true, detail: runnerUnconfirmed })
               : creationUnconfirmed({ retry: false, where: 'the Tasks page', detail: runnerUnconfirmed })}
-          </p>
+          </Notice>
         ) : null}
-        {earlierRunnerCreation ? (
-          <p className="form-warning" role="status">
-            {creationUnconfirmed({ retry: false, where: 'the Tasks page', subject: 'Your last team task' })}
-          </p>
-        ) : null}
-        {source === 'new' && currentRefinementWarning ? (
-          <p className="form-warning">{currentRefinementWarning}</p>
-        ) : null}
+        <Notice tone="waiting">
+          {earlierRunnerCreation ? creationUnconfirmed({ retry: false, where: 'the Tasks page', subject: 'Your last team task' }) : null}
+        </Notice>
+        <Notice tone="waiting">{source === 'new' ? currentRefinementWarning : null}</Notice>
         {/* Creating still works; only starting waits for the runtime, so this is a warning. With no agent at all, the footer says it. */}
         {!onRunner && fieldsShown && !noConnection && (source === 'new' || source === 'issue') && selectedRuntime && !selectedRuntimeReadiness.canStart ? (
-          <div className="form-warning form-warning--action">
-            <p>
-              {selectedRuntimeReadiness.detail}
-              {selectedRuntimeReadiness.nextAction && !openConnections ? ` ${selectedRuntimeReadiness.nextAction}.` : ''}
-            </p>
-            {openConnections ? <button type="button" className="outline-button button--sm" onClick={() => openConnections(runtimeId)}>{`Connect ${selectedRuntime.preflight.runtime.displayName}`}</button> : null}
-          </div>
+          <Notice tone="waiting" action={openConnections ? <button type="button" className="ghost-button button--sm" onClick={() => openConnections(runtimeId)}>{`Connect ${selectedRuntime.preflight.runtime.displayName}`}</button> : null}>
+            {selectedRuntimeReadiness.detail}
+            {selectedRuntimeReadiness.nextAction && !openConnections ? ` ${selectedRuntimeReadiness.nextAction}.` : ''}
+          </Notice>
         ) : null}
         {!onRunner && (source === 'new' || source === 'issue') && selectedRuntime?.preflight.readiness.status === 'DEGRADED' ? (
-          <p className="form-warning">{selectedRuntimeReadiness.detail}</p>
+          <Notice tone="waiting">{selectedRuntimeReadiness.detail}</Notice>
         ) : null}
       </div>
 

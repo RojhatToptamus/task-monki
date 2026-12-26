@@ -40,7 +40,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .ghost-button[aria-pressed='true'] { background-color: var(--sel); }
 .ghost-button:is(:disabled, [aria-disabled='true']) { color: var(--text-disabled); }
 /* Inside a notice every step takes the notice's ink, which is solved against its tint. */
-.tm-error .ghost-button { color: inherit; }
+.tm-notice .ghost-button { color: inherit; }
 
 .tm-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background: none; color: var(--muted); -webkit-app-region: no-drag; }
 .tm-iconbtn--sm { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }

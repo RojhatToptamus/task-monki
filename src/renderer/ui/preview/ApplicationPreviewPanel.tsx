@@ -44,6 +44,7 @@ import { useHost } from '../hostContext';
 import { useKept } from '../kept';
 import { Bone, Skeleton } from '../Skeleton';
 import { serves } from '../../api/hostClient';
+import { Notice } from '../Notice';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
 
@@ -893,7 +894,7 @@ export function ApplicationPreviewPanel({
           ) : null}
         </header>
         <div className="tm-preview-body">
-          {(readError && (controls || runner?.online)) || error ? <p role="alert" className="form-error">{error ?? readError}</p> : null}
+          <Notice>{error ?? (controls || runner?.online ? readError : undefined)}</Notice>
           {controls && empty ? (
             <PreviewProjectFacts
               taskId={taskId}

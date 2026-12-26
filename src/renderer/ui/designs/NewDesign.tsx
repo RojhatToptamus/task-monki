@@ -23,6 +23,7 @@ import { FactLine } from '../FactLine';
 import { ActionButton, useAction } from '../useAction';
 import { useDownloads } from '../useDownloads';
 import { failureMessage } from '../ErrorDetail';
+import { FieldError } from '../Notice';
 
 /** A new Design on a runner, as its hub takes one: in one of its team's repositories, from a brief. */
 export interface RunnerDesignCreation {
@@ -273,7 +274,7 @@ export function NewDesign({ head, local, runners, starts }: {
               {local && !runner ? <AgentProfileSelect profiles={local.agentProfiles} value={agentProfileId} disabled={submitting} onChange={setAgentProfileId} /> : null}
             </>}
             onSend={send} onStop={() => undefined} />
-          {error ? <p className="tm-chat-field__error" role="alert">{error}</p> : null}
+          <FieldError>{error}</FieldError>
           {browser && downloads ? <BrowserDownload download={browser} store={downloads.store} /> : null}
         </div>
       </div>

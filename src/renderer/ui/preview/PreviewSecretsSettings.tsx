@@ -12,6 +12,7 @@ import { ActionMenu } from '../ActionMenu';
 import { Presence } from '../presence';
 import { ActionError, useAction } from '../useAction';
 import { SearchField } from '../SearchField';
+import { Notice } from '../Notice';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 type SecretPage = Awaited<ReturnType<RendererOperations['listPreviewSecrets']>>;
@@ -255,23 +256,10 @@ export function PreviewSecretsSettings() {
           </div>
         </>
       )}
-      {status?.state === 'unlocked' && status.warning ? (
-        <p role="status" className="form-warning">
-          {status.warning}
-        </p>
-      ) : null}
+      <Notice tone="waiting">{status?.state === 'unlocked' ? status.warning : null}</Notice>
       {removing ? null : <ActionError error={action.error} />}
       {error && !unlocking && !editing && !removing ? (
-        <p role="alert" className="tm-application-preview__error">
-          {error}{' '}
-          <button
-            className="ghost-button button--sm"
-            disabled={busy || loading}
-            onClick={() => setRefresh((value) => value + 1)}
-          >
-            Retry
-          </button>
-        </p>
+        <Notice action={<button className="ghost-button button--sm" disabled={busy || loading} onClick={() => setRefresh((value) => value + 1)}>Retry</button>}>{error}</Notice>
       ) : null}
       <Presence>{(unlocking || editing) && api ? <PreviewSecretDialog
         inPreview={false}

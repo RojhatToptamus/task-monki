@@ -3,6 +3,7 @@ import { Icon } from './Icon';
 import { DecisionSlot, type SlotAction, type SlotFact } from './TaskOverview';
 import { RequestDecision } from './TaskRequests';
 import { BusyButton } from './useAction';
+import { Notice } from './Notice';
 
 /**
  * Where a runner task runs, on the head's context line after the branch: the runner's glyph and
@@ -102,7 +103,7 @@ export function RequestSlot({ title, author, link, error, ...decision }: {
       {/* Keyed by the request, so a note begun on one never carries to the next that takes its place. */}
       <RequestDecision key={steps.request.id} place="slot" {...steps}
         onAccept={decide(steps.onAccept)} onDecline={decide(steps.onDecline)} onJudge={decide(steps.onJudge)} />
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
     </DecisionSlot>
   );
 }

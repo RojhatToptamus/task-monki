@@ -10,6 +10,7 @@ import type { RendererOperations } from '../../../shared/host/operations';
 import { Dialog, type DialogProps } from '../Dialog';
 import { message } from './previewPresentation';
 import { Select } from '../Select';
+import { Notice } from '../Notice';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 
@@ -348,23 +349,11 @@ export function PreviewSecretDialog({
         </>
       )}
       {error ? (
-        <div>
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-          <button
-            className="outline-button button--sm"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setError(undefined);
-              clearValue();
-              setRefresh((previous) => previous + 1);
-            }}
-          >
-            Try again
-          </button>
-        </div>
+        <Notice action={<button className="ghost-button button--sm" type="button" disabled={busy} onClick={() => {
+          setError(undefined);
+          clearValue();
+          setRefresh((previous) => previous + 1);
+        }}>Try again</button>}>{error}</Notice>
       ) : null}
     </Container>
   );

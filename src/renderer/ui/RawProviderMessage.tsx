@@ -4,6 +4,7 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
 import { Bone, Skeleton } from './Skeleton';
+import { Notice } from './Notice';
 
 export function RawProviderMessage({
   taskId,
@@ -47,7 +48,7 @@ export function RawProviderMessage({
       <summary>
         <DisclosureChevron /><span>Raw provider event #{reference.sequence}</span>
       </summary>
-      {error ? <p className="form-error">{error}</p> : null}
+      <Notice>{error}</Notice>
       <pre>{raw ?? <Skeleton><Bone size="medium" /></Skeleton>}</pre>
     </details>
   );

@@ -11,6 +11,7 @@ import { useHost } from './hostContext';
 import { useKept } from './kept';
 import { SearchField } from './SearchField';
 import { RowsSkeleton, Skeleton } from './Skeleton';
+import { Notice } from './Notice';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -127,10 +128,9 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
         </div>
         <SearchField ref={search} label="Search previews" value={state.query} onChange={(query) => onStateChange({ ...state, query })} />
       </div>
-      {readError ? <div className="tm-previews__error" role="alert">
-        <span>{readError}{instances?.length ? ' This was the last known state.' : ''}</span>
-        <button type="button" className="outline-button" disabled={reading} onClick={() => refresh.current()}>Retry</button>
-      </div> : null}
+      {readError ? <Notice place="page" action={<button type="button" className="ghost-button button--sm" disabled={reading} onClick={() => refresh.current()}>Retry</button>}>
+        {readError}{instances?.length ? ' This was the last known state.' : ''}
+      </Notice> : null}
       <div ref={scroll} className="tm-previews__list" id="previews-list" role="tabpanel" aria-busy={!loaded && !readError ? true : undefined}
         aria-labelledby={`previews-${state.filter}`}
         onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
@@ -160,7 +160,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
                     <button type="button" className="tm-iconbtn" aria-label={`View ${owner}: ${context}`}
                       onClick={(event) => openOwner(instance, event.currentTarget)}><Icon name="chevron-right" /></button>
                   </Tooltip>
-                </div>{actionError?.worktreeId === instance.worktreeId ? <p className="form-error" role="alert">{actionError.message}</p> : null}</td>
+                </div><Notice>{actionError?.worktreeId === instance.worktreeId ? actionError.message : null}</Notice></td>
               </tr>;
             })}</tbody>
           </table></div> : null}

@@ -13,6 +13,7 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { reviewedCode, reviewedCodeText, type ReviewedCode } from '../model/reviewedCode';
 import type { Tone } from '../model/viewTypes';
 import { ReportedQuote } from './ReportedQuote';
+import { Notice } from './Notice';
 
 export type ReviewActionPauseReason =
   | 'review-starting'
@@ -221,7 +222,7 @@ function RawReviewOutput({
           ) : textExcerpt.availableContent.kind === 'NOT_AVAILABLE' ? (
             <p>The rest was not kept.</p>
           ) : null}
-          {error ? <div className="tm-error">{error}</div> : null}
+          <Notice>{error}</Notice>
         </div>
       ) : null}
     </details>

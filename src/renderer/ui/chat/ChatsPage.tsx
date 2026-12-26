@@ -28,6 +28,7 @@ import { useChatStep } from './useChatStep';
 import { useChatList } from './useChatList';
 import { useListFrame, useWindowWidth, type BarSlots, type ListFrame } from './listFrame';
 import type { ListWords } from './useListSteps';
+import { Notice } from '../Notice';
 
 /** Below this width a side chat takes the list's place. */
 const LIST_AND_SIDE = 1_360;
@@ -199,7 +200,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
             action={{ label: 'Start work', busyLabel: 'Starting…', disabled: false, state: step.state('start'), onClick: () => void step.run(() => chat.writing!.send({
               chatId: taskId, id: crypto.randomUUID(), text: taskGoal(task), ...(task.initialAttachmentIds?.length ? { attachmentIds: task.initialAttachmentIds } : {})
             }), 'start') }} />} />
-      ) : read.error ? <p className="tm-error tm-error--page">{read.error}</p> : <Skeleton><ChatSkeleton placeholder="Write a message" /></Skeleton>}
+      ) : read.error ? <Notice place="page">{read.error}</Notice> : <Skeleton><ChatSkeleton placeholder="Write a message" /></Skeleton>}
       {modal}
       <Presence key={String(layout.docked)}>{side && !layout.docked ? <FloatingSidePanel>{side}</FloatingSidePanel> : null}</Presence>
     </main>

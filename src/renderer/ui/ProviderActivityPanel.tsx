@@ -19,6 +19,7 @@ import { RawProviderMessage } from './RawProviderMessage';
 import { DisclosureChevron } from './DisclosureChevron';
 import { PlanList } from './Plan';
 import { StructuredData, humanizeEnum } from './display';
+import { Notice } from './Notice';
 
 interface ProviderActivityPanelProps {
   runs: RunRecord[];
@@ -479,9 +480,7 @@ function ItemBody({
     const summaries = stringArray(payload.summary);
     return (
       <>
-        <p className="provider-label-warning">
-          Provider reasoning summary — not hidden chain-of-thought.
-        </p>
+        <Notice tone="waiting">A summary of its reasoning from the provider, not the reasoning itself.</Notice>
         {summaries.length > 0 ? (
           summaries.map((summary, index) => <p key={index}>{summary}</p>)
         ) : (

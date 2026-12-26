@@ -15,6 +15,7 @@ import { useDialogFocusBoundary } from './dialogFocus';
 import { Tooltip } from './Tooltip';
 import { useTaskAttachments } from './useTaskAttachments';
 import { ActionButton, ActionError, useAction } from './useAction';
+import { FieldError } from './Notice';
 
 export function DesignFilesDrawer({
   project,
@@ -172,16 +173,12 @@ export function DesignFilesDrawer({
               ))}
             </ul>
           ) : null}
-          {attachments.overflowError || attachments.modelError ? (
-            <p className="tm-design-files__error" role="alert">
-              {attachments.overflowError ?? attachments.modelError}
-            </p>
-          ) : null}
+          <FieldError>{attachments.overflowError ?? attachments.modelError}</FieldError>
           {attachments.activeItems.length > 0 ? (
             <ActionButton action={add} className="primary-button tm-design-reference-add__submit" label="Add references" busyLabel="Adding…"
               disabled={attachments.busy || attachments.hasErrors || Boolean(attachments.modelError)} onRun={addReferences} />
           ) : null}
-          <ActionError error={add.error} className="tm-design-files__error" />
+          <ActionError error={add.error} />
         </section>
 
         <section className="tm-design-files__section" aria-labelledby="design-active-references-title">
@@ -278,7 +275,7 @@ export function DesignFilesDrawer({
             <p className="tm-design-files__note">Only the first 500 files are shown.</p>
           ) : null}
         </details>
-        <ActionError error={referenceStep.error} className="tm-design-files__error" />
+        <ActionError error={referenceStep.error} />
       </div>
     </aside>
   );

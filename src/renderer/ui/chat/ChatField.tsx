@@ -15,6 +15,7 @@ import type { ChatHost } from './chatHost';
 import { useWriting, type OutgoingMessage, type WritingPlace } from './writing';
 import { ModelMenu } from '../ModelMenu';
 import { SuggestMenu, suggestWord, type SuggestMenuHandle, type SuggestWord } from './SuggestMenu';
+import { FieldError } from '../Notice';
 
 /** Longer pasted text becomes a file of the message, so the field stays readable. */
 const PASTE_AS_FILE = 3_000;
@@ -239,7 +240,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
             area.current?.focus({ preventScroll: true });
           }} />
       </div>
-      {problem ? <p id={errorId} className="tm-chat-field__error" role="alert">{problem}</p> : null}
+      <FieldError id={errorId}>{problem}</FieldError>
       {props.away && has ? <p className="tm-chat-field__note">{props.away}</p> : null}
     </div>
   );

@@ -21,6 +21,7 @@ import { FirstLaunchSetup } from './FirstLaunchSetup';
 import { HeadStatus, PageHead } from './PageHead';
 import { EmptyBoard } from './team/EmptyBoard';
 import { isTasksView, type NavView, type TasksView } from '../model/taskView';
+import { Notice } from './Notice';
 
 /**
  * This computer's part of the lists page: its setup until a repository is ready, its repositories,
@@ -161,7 +162,7 @@ export function MainColumn({
       ) : null}
 
       {wait && 'notice' in wait && view !== 'settings' ? wait.notice : null}
-      {error ? <div className="tm-error tm-error--page">{error}</div> : null}
+      <Notice place="page">{error}</Notice>
 
       {showRepositorySetup && local && setupState ? <FirstLaunchSetup state={setupState} {...local.setup} agents={thisComputerAgents({ ...local.settings, host: local.host })} /> : null}
       {setupStands && waitContent ? waitContent : null}

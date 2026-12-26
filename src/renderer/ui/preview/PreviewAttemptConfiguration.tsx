@@ -7,6 +7,7 @@ import { ConfigurationGroups, EntryRow } from './ApplicationConfiguration';
 import { message, StateWord } from './previewPresentation';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useHost } from '../hostContext';
+import { Notice } from '../Notice';
 
 /** The configuration one run started with, read-only, in the same groups and rows as the file view. */
 export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDirectory, onBack }: {
@@ -54,7 +55,7 @@ export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDi
           <button type="button" className="ghost-button button--sm" onClick={onBack}>Back to preview.yaml</button>
         </div>
       </div>
-      {error ? <p role="alert" className="form-error">{error}</p> : null}
+      <Notice>{error}</Notice>
       {!inspection && !error ? <p className="tm-preview-help" role="status">Reading the run’s configuration…</p> : null}
       {overview ? (
         <ConfigurationGroups

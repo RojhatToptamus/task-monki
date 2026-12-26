@@ -227,7 +227,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
           {group.folded ? option(foldKey(group.key), { label: group.folded.label }, () => unfold(group.key, group.folded!.choices), true) : null}
         </div>
       ))}
-      {shown.length ? null : busy ? <Skeleton><RowsSkeleton row="tm-menu__row" rows={4} /></Skeleton> : <p className="tm-menu__none" role="presentation">{empty ?? 'Nothing found'}</p>}
+      {shown.length ? null : busy ? <Skeleton><RowsSkeleton row="tm-menu__row" rows={4} /></Skeleton> : <div className="tm-menu__none" role="presentation">{empty ?? 'Nothing found'}</div>}
     </div></div>
     {step ? <StepRow step={step} id={optionId(STEP)} active={at === STEP} open={stepping} onPoint={() => point(STEP)} onStay={stay} onOpen={() => { stay(); setActive(STEP); setStepping(true); }} onLeave={leaveStep} /> : null}
   </>;

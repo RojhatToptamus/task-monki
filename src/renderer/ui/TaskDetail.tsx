@@ -223,6 +223,7 @@ import type { EarlierTurns } from './useHostTask';
 import type { DeliveryRequesters } from '../../shared/deliveryAttribution';
 import type { DeliveryAuthorship } from '../../shared/taskCommits';
 import { failureMessage } from './ErrorDetail';
+import { Notice } from './Notice';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -956,7 +957,7 @@ export function TaskDetail(props: TaskDetailProps) {
   /** What a shared task's own steps could not do, read whole on the page. */
   const teamErrors = (messages: Array<string | undefined>) => messages
     .filter((message): message is string => Boolean(message)).map((message) => (
-      <p key={message} className="tm-error tm-error--page" role="alert">{message}</p>
+      <Notice key={message} place="page">{message}</Notice>
     ));
   // The wheel's own outcome is the Now panel's fact; these are the task menu's steps.
   const teamStepErrors = team ? teamErrors([teamStepAction.error?.message]) : null;
@@ -1041,7 +1042,7 @@ export function TaskDetail(props: TaskDetailProps) {
           {/* The task is on its way: its tabs stand where they will be. */}
           {!shared.removed && !props.safe && !error && !stranded && online && shared.readsCode ? <TaskNav tab={tab} requests inert onSelect={() => undefined} /> : null}
         </div>
-        {shared.removed ? <p className="tm-error tm-error--page" role="alert">This task is no longer shared with you.</p> : <>
+        {shared.removed ? <Notice place="page">This task is no longer shared with you.</Notice> : <>
           {teamErrors([error])}
           {teamStepErrors}
           {props.safe ? teamRequests({ heading: true, lead: standing })
@@ -2359,11 +2360,11 @@ export function TaskDetail(props: TaskDetailProps) {
         inert={taskDetailModalOpen ? true : undefined}
         aria-hidden={taskDetailModalOpen ? true : undefined}
       >
-        {error ? <div className="tm-error tm-error--page">{error}</div> : null}
+        <Notice place="page">{error}</Notice>
         {teamStepErrors}
         {/* The title row's steps say why they failed under it, on the tabs that show them. */}
         {titleRowSteps.flatMap((step) => step.state?.error ?? []).map((failure) => (
-          <ActionError key={failure.message} error={failure} className="tm-error--page" />
+          <ActionError key={failure.message} error={failure} place="page" />
         ))}
 
         {/* The step and the request turn on what was said on the pull request and in the issue. */}

@@ -15,6 +15,7 @@ import { Presence, } from '../presence';
 import { SettingsSubsection } from '../SettingsPane';
 import { ActionError, useAction } from '../useAction';
 import type { HubSession } from './useHubSession';
+import { Notice } from '../Notice';
 
 /**
  * One team's runners, with the registration tokens not yet used among them for owners and
@@ -134,7 +135,7 @@ export function TeamRunners({ team, session, change }: {
           </table>
         </div>
       )}
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
       <ActionError error={steps.error} />
       <Presence>{registration ? <RegistrationDialog registration={registration} returnFocus={registerButton} onClose={() => setRegistration(undefined)} /> : null}</Presence>
       <Presence>{revoking ? (

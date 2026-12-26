@@ -10,7 +10,6 @@
 .tm-preview-logs__tools { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: auto; }
 .tm-preview-logs__matches { display: flex; align-items: center; gap: 2px; margin-right: 10px; }
 .tm-preview-log-count { padding: 0 6px; color: var(--muted); font-size: var(--t-meta); font-feature-settings: 'tnum'; white-space: nowrap; }
-.tm-preview-logs__error { display: flex; align-items: center; gap: 8px; margin: 0; }
 
 /* Surface — one well; side-by-side panes are columns inside it, split by --hair seams. */
 .tm-preview-log-surface { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); min-width: 0; min-height: 280px; height: clamp(280px, calc(100vh - 320px), 1600px); overflow: hidden; border-radius: var(--r-md); background: var(--well); --lane: 9ch; }
