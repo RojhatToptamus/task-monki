@@ -9,6 +9,8 @@ svg.tm-icon {
   stroke-linejoin: round;
   --air: 15%;
 }
+/* The part of a sign that says something waits. */
+.tm-icon__mark { color: var(--icon-mark, currentColor); }
 
 svg.tm-icon [data-solid] {
   fill: currentColor;
@@ -25,3 +27,7 @@ svg.tm-icon [data-solid] {
     --icon-line: 1.1;
   }
 }
+
+.p-tile { display: grid; flex: none; place-items: center; width: var(--h-toolbar); height: var(--h-toolbar); border-radius: var(--r-sm); background-color: var(--press); color: var(--muted); }
+.p-tile[data-tone='waiting'] { background-color: var(--waiting-bg); color: var(--waiting-ink); }
+.p-tile[data-tone='failed'] { background-color: var(--blocked-bg); color: var(--blocked-ink); }

@@ -43,7 +43,7 @@ export function Code({ label, from = 'start', fixed, copies, busy, children }: {
   return (
     <div className="p-code" data-copies={copies === undefined ? undefined : ''}>
       <pre ref={box} className="p-code__text" data-fixed={fixed || undefined} {...(copies === undefined ? { tabIndex: 0 } : {})} aria-label={label} aria-busy={busy || undefined}>{children}</pre>
-      {copies === undefined ? null : <IconButton copies={copies} label="Copy command" />}
+      {copies === undefined ? null : <IconButton copies={copies} label={label ?? 'Copy command'} />}
     </div>
   );
 }

@@ -28,21 +28,24 @@ The app's frame, the same on every platform: the window's top bar with Back, For
 
 ### Page
 
-What fills the window's sheet: its name, its tabs, one bar of tools, a list beside it, the content that scrolls, and a foot that stays. `read` keeps the lines of long words short, as in a chat, and `work` stops where rows get too wide to follow.
+What fills the window's sheet: its name, its tabs, one bar of tools, what is wrong with it, a list beside it, the content that scrolls, and a foot that stays. `read` keeps the lines of long words short, as in a chat, `form` keeps a name near its control, as in settings, and `work` stops where rows get too wide to follow. Beside a list with a name it has none: its first section says what the person chose there.
 
 | Property | Value | |
 | --- | --- | --- |
 | `title` | `ReactNode` |  |
 | `titleRef` | `Ref<HTMLHeadingElement>` |  |
 | `subtitle` | `ReactNode` |  |
-| `status` | `string` |  |
+| `status` | `string \| undefined` |  |
 | `actions` | `ReactNode` |  |
 | `tabs` | `ReactNode` |  |
+| `panel` | `{ id: string; tab: string }` | The ids of its content and of the tab that shows it. |
 | `bar` | `ReactNode` |  |
+| `notice` | `ReactNode` | What the person must know about the whole page. |
 | `side` | `ReactNode` |  |
 | `foot` | `ReactNode` |  |
-| `width` | `'read' \| 'work'` |  |
-| `children *` | `ReactNode` |  |
+| `width` | `'read' \| 'form' \| 'work'` |  |
+| `busy` | `boolean` | Its content is still read. |
+| `children` | `ReactNode` |  |
 
 Also here: `PageHead`.
 
@@ -72,11 +75,11 @@ Where a person can go, from edge to edge beside a page: a name, a search or step
 
 ### Columns
 
-Things beside each other: equal columns, a story with its facts at its side (`aside`), or two halves with a line that a person moves (`split`, the width of the first). In a narrow place the facts go under the story.
+Things beside each other: equal columns, as many things as fit in rows of one height (`grid`), a story with its facts at its side (`aside`), or two halves with a line that a person moves (`split`, the width of the first). In a narrow place the facts go under the story.
 
 | Property | Value | |
 | --- | --- | --- |
-| `kind` | `'aside' \| Split` |  |
+| `kind` | `'grid' \| 'aside' \| Split` |  |
 | `children *` | `ReactNode` |  |
 
 ### Stack
@@ -88,19 +91,25 @@ One thing under the other. The gap says how they belong together. With `list` a 
 | `gap` | `'lines' \| 'items' \| 'blocks' \| 'sections'` |  |
 | `list` | `boolean` |  |
 | `label` | `string` |  |
+| `onSubmit` | `() => void` | It is a form: Enter in one of its fields sends it. |
 | `children *` | `ReactNode` |  |
 
 ### Line
 
-Things side by side, and at the end of the line what belongs there. With `wraps` they go on in the next line, and with `list` a screen reader hears how many there are.
+Things side by side, and at the end of the line what belongs there. With `wraps` they go on in the next line, and with `list` a screen reader hears how many there are. Words that may be cut (`Text` with `lines`) give way to the others.
 
 | Property | Value | |
 | --- | --- | --- |
+| `ref` | `Ref<HTMLElement>` |  |
 | `wraps` | `boolean` |  |
 | `end` | `ReactNode` |  |
 | `list` | `boolean` |  |
+| `live` | `boolean` | Its words change by themselves, and a screen reader reads them out. |
 | `label` | `string` |  |
+| `onSubmit` | `() => void` | It is a form: Enter in its field sends it. |
 | `children` | `ReactNode` |  |
+
+Also here: `FactLine`.
 
 ## Words
 
@@ -189,12 +198,12 @@ Also here: `DiffLines`, `DiffStat`.
 
 ### Frame
 
-Another page inside this one, at the width of a device.
+Another page inside this one, at the width of a device, or the whole window drawn small (`window`).
 
 | Property | Value | |
 | --- | --- | --- |
 | `label *` | `string` |  |
-| `device *` | `'desktop' \| 'tablet' \| 'phone'` |  |
+| `device *` | `'desktop' \| 'tablet' \| 'phone' \| 'window'` |  |
 | `children *` | `ReactNode` |  |
 
 ## Controls
@@ -430,7 +439,7 @@ Also here: `StoredAttachment`.
 
 ### Icon
 
-One icon of the app's own set. Its name and its size decide how it looks, its row gives the ink. Beside words it is decoration; `label` says it where it stands for a word.
+One icon of the app's own set. Its name and its size decide how it looks, its row gives the ink. Beside words it is decoration; `label` says it where it stands for a word. With a `tone` it stands on a tint of it, before a thing that waits for the person.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -438,6 +447,7 @@ One icon of the app's own set. Its name and its size decide how it looks, its ro
 | `size` | `12 \| 13 \| 16 \| 18` |  |
 | `className` | `string` |  |
 | `label` | `string` |  |
+| `tone` | `'quiet' \| 'waiting' \| 'failed'` |  |
 
 ### Avatar
 
@@ -450,7 +460,7 @@ Who wrote something, beside their name: their initials on the avatar fallback pl
 
 ### Mark
 
-One of three marks: the `agent` in the list of agents, the agent at `work` (with the words that carry its light), and the dot of a saved view in its `color`.
+One of four marks: the `agent` in the list of agents, the agent at `work` (with the words that carry its light), the dot of a saved view in its `color`, and the dot of a theme in its `accent`.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -458,6 +468,7 @@ One of three marks: the `agent` in the list of agents, the agent at `work` (with
 | `or work *` | `WorkingMarkState` |  |
 | `or words` | `RefObject<HTMLElement \| null>` |  |
 | `or color *` | `Board['color']` |  |
+| `or accent *` | `string` |  |
 
 ### State
 
@@ -465,8 +476,10 @@ The state of a thing: one word in its tone, with its sign where it needs a perso
 
 | Property | Value | |
 | --- | --- | --- |
+| `id` | `string` |  |
 | `tone` | `'soft' \| 'quiet' \| 'waiting' \| 'failed' \| 'done' \| 'info'` |  |
 | `sign` | `boolean` |  |
+| `title` | `string \| undefined` |  |
 | `children *` | `ReactNode` |  |
 
 Also here: `Chip`, `StateWord`, `StatusGlyph`.
@@ -493,6 +506,7 @@ What a place says that holds nothing: one quiet fact where its first row would s
 | Property | Value | |
 | --- | --- | --- |
 | `size` | `'sm'` |  |
+| `live` | `boolean` | It says what the place waits for, and a screen reader reads it out. |
 | `action` | `ReactNode` |  |
 | `children *` | `ReactNode` |  |
 
@@ -510,16 +524,23 @@ Also here: `Bone`, `RowsSkeleton`, `CodeSkeleton`.
 
 ### Card
 
-A raised object: what a person acts on, or sets something in. Its steps stand under its text, the main one first, on the side that its place gives. With `onOpen` it opens as a whole. A card that holds only a list or a table is that list.
+A raised object: what a person acts on, or sets something in. Its steps stand under its text, the main one first, on the side that its place gives. With `onOpen` it opens as a whole: over its title stands where it belongs and its state, and its menu shows with the pointer or the focus. A card that holds only a list or a table is that list.
 
 | Property | Value | |
 | --- | --- | --- |
 | `title` | `ReactNode` |  |
 | `titleRef` | `Ref<HTMLHeadingElement>` | Its title takes the focus where nothing else in it does. |
+| `urgent` | `boolean` | It says at once that something failed. |
+| `place` | `ReactNode` | Where it belongs, in quiet words over its title. |
+| `state` | `ReactNode` | Its state, at the end of that line. |
+| `menu` | `ReactNode` | Its other steps, behind one sign at the end of its title. |
 | `note` | `ReactNode` |  |
 | `steps` | `ReactNode` |  |
 | `label` | `string` | Its name, where the title is not. |
-| `onOpen` | `() => void` |  |
+| `reading` | `boolean` | It is still read: its first lines stand where they will be, and its ground comes with them. |
+| `pressRef` | `Ref<HTMLButtonElement>` |  |
+| `press` | `Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'tabIndex' \| 'onFocus' \| 'onKeyDown'> & Readonly<Record<`data-${string}`, string>>` | What its press does among others of its kind, as on a board, and the marks by which its page finds it. |
+| `onOpen` | `(press: HTMLElement) => void` |  |
 | `children` | `ReactNode` |  |
 
 ### Group
@@ -534,11 +555,12 @@ Reference beside the work, on a quiet ground without an edge: a name, a step at 
 
 ### Section
 
-The story and a form, on the page itself: a quiet name, a step at the end of its line, and the content. A section in a section has its heading one level lower.
+The story and a form, on the page itself: a quiet name, a step at the end of its line, and the content. A section in a section has its heading one level lower. Beside a list with a name, the first one is what the person chose there.
 
 | Property | Value | |
 | --- | --- | --- |
 | `title` | `ReactNode` |  |
+| `count` | `number \| undefined` |  |
 | `steps` | `ReactNode` |  |
 | `label` | `string` |  |
 | `children *` | `ReactNode` |  |
@@ -557,31 +579,34 @@ Rows of one kind. Where it stands decides how high they are and what parts them.
 
 ### Row
 
-One thing of a list: a sign, its name, a line under it, and at its end a state, a time or controls. It opens a place (`onPress`, `href`), or with `opens` what stands under it, and then it ends in a chevron that turns.
+One thing of a list: a sign, its name, a line under it, and at its end a state, a time or controls. It opens a place (`onPress`, `href`), or with `opens` what stands under it, and then it ends in a chevron that turns. The whole line is its press, and its steps stand on it.
 
 | Property | Value | |
 | --- | --- | --- |
+| `ref` | `Ref<HTMLLIElement>` |  |
 | `lead` | `ReactNode` |  |
 | `name *` | `ReactNode` |  |
 | `code` | `boolean` | The name is a path or a branch. |
 | `note` | `ReactNode` |  |
-| `end` | `ReactNode` | What is read at its end. |
+| `end` | `ReactNode` | What is read at its end. A long state gives way to the name. |
 | `steps` | `ReactNode` | What is pressed at its end, beside the row's own press. |
 | `label` | `string` |  |
 | `current` | `boolean` |  |
 | `opens` | `boolean` |  |
 | `href` | `string` |  |
-| `onPress` | `() => void` |  |
+| `group` | `string` | What it holds belongs together, under this name. |
+| `and` | `Readonly<Record<`data-${string}`, string>>` | Marks of its press, by which its page finds it. |
+| `onPress` | `(press: HTMLElement) => void` |  |
 | `children` | `ReactNode` |  |
 
 ### Table
 
-Things compared in columns, each as wide as it needs. A state in it has a ground.
+Things compared in columns: the first takes the room that the others leave. A state in it has a ground. A menu at the end of a row shows with the pointer or the focus.
 
 | Property | Value | |
 | --- | --- | --- |
 | `label *` | `string` |  |
-| `columns *` | `readonly string[]` |  |
+| `columns *` | `readonly TableColumn[]` |  |
 | `rows *` | `readonly TableRow[]` |  |
 
 ### Facts
@@ -597,7 +622,7 @@ Also here: `Fact`.
 
 ### Disclosure
 
-A line that opens what stands under it: the chevron before its words, and after them a count or a state. `open` is how it begins; from then on it is the person's. A row that opens as a whole is `SettingsDisclosureRow`.
+A line that opens what stands under it: the chevron before its words, and after them a count or a state. `open` is how it begins; from then on it is the person's. A row that opens as a whole is a `Row` with `opens`.
 
 | Property | Value | |
 | --- | --- | --- |

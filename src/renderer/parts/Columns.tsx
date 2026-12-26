@@ -12,10 +12,10 @@ export interface Split {
 }
 
 /**
- * Things beside each other: equal columns, a story with its facts at its side (`aside`), or two halves with a line that a
+ * Things beside each other: equal columns, as many things as fit in rows of one height (`grid`), a story with its facts at its side (`aside`), or two halves with a line that a
  * person moves (`split`, the width of the first). In a narrow place the facts go under the story.
  */
-export function Columns({ kind, children }: { kind?: 'aside' | Split; children: ReactNode }) {
+export function Columns({ kind, children }: { kind?: 'grid' | 'aside' | Split; children: ReactNode }) {
   const split = typeof kind === 'object' ? kind : undefined;
   return (
     <div className="p-columns" data-kind={split ? 'split' : kind} style={split ? { '--p-split': `${split.width}px` } as CSSProperties : undefined}>

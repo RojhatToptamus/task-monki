@@ -8,6 +8,7 @@
   --p-row-align: center;
   --p-row-corner: var(--r-sm);
   --p-row-name: var(--w-regular);
+  --p-row-ink: var(--text);
   --p-control: var(--h-control);
   --p-control-inset: 12px;
   --p-control-corner: var(--r-sm);

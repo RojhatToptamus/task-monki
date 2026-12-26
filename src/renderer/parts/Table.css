@@ -32,6 +32,18 @@
 .p-table :is(th, td):last-child { padding-right: 16px; }
 .p-table thead th { height: var(--h-row); color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); white-space: nowrap; }
 .p-table tbody :is(th, td) { height: var(--h-row-tall); border-top: 1px solid var(--hair); color: var(--text-soft); font-weight: var(--w-regular); }
-.p-table tbody th { color: var(--text); font-weight: var(--w-medium); white-space: nowrap; }
+.p-table tbody th { color: var(--text); font-weight: var(--w-medium); }
+.p-table :is(th, td):first-child { width: 100%; max-width: 0; }
+.p-table :is(th, td):not(:first-child) { min-width: 96px; white-space: nowrap; }
+/* One fact alone stands nearer to the name. */
+.p-table tr > :nth-child(2):is(:last-child, :has(+ [data-kind='steps']:last-child)) { min-width: 220px; }
+.p-table [data-kind='number'] { text-align: end; font-variant-numeric: tabular-nums; }
+.p-table :is(th, td)[data-kind='steps'] { min-width: 0; padding-left: 0; }
+.p-table__steps { --p-hang: 1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.p-table__name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.p-table__words { display: grid; min-width: 0; }
+.p-table__cut { display: block; min-width: 0; overflow: hidden; line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
+.p-table__note { color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: var(--lh-ui); }
+@media (hover: hover) { .p-table tr:not(:hover) .p-table__steps > [aria-haspopup]:not(:focus-visible, [aria-expanded='true']) { opacity: 0; } }
 @media (hover: hover) { .p-table tr[data-opens]:hover > * { background-color: var(--hover); } }
 .p-table tr[data-opens]:active:not(:has(> td :is(button, a):active)) > * { background-image: linear-gradient(var(--press), var(--press)); }

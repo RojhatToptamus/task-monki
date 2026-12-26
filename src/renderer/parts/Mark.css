@@ -28,3 +28,4 @@
 .tm-board-color[data-board-color='green'] { background: var(--id-4); }
 .tm-board-color[data-board-color='rose'] { background: var(--id-5); }
 .tm-board-color[data-board-color='violet'] { background: var(--id-6); }
+.p-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--p-dot); }

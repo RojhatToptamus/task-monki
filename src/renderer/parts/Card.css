@@ -1,12 +1,24 @@
 .p-card { --p-row: var(--h-row-dense); --p-row-line: 0px; --p-row-gap: 2px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 16px; border-radius: var(--r-md); background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
 .p-card__head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.p-card__title { min-width: 0; margin: 0; outline: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.p-card__line { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.p-card__title { flex: 1; min-width: 0; margin: 0; outline: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .p-card__note { min-width: 0; color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
 /* It is a list: its rows go from edge to edge, and its corners cut them. */
 .p-card[data-flush] { --p-row: var(--h-row-tall); --p-row-inset: 16px; --p-row-line: 1px; --p-row-gap: 0px; --p-row-corner: 0; --p-row-name: var(--w-medium); gap: 0; padding: 0; overflow: clip; }
-.p-card[data-opens] { gap: 6px; padding: 12px; transition: background-color var(--motion-fast) var(--ease-out); }
+.p-card[data-opens] { display: flex; flex-direction: column; gap: 6px; padding: 12px; transition: background-color var(--motion-fast) var(--ease-out); }
 @media (hover: hover) { .p-card[data-opens]:hover { background-color: var(--card-hover); } }
-.p-card[data-opens] .p-card__title { font-size: var(--t-body); }
+.p-card[data-opens] .p-card__title { font-size: var(--t-body); line-height: var(--lh-ui); }
+/* A long state stands over the place, and neither is cut before it has a line of its own. */
+.p-card__top { display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 2px 8px; min-width: 0; min-height: var(--h-mark); }
+.p-card__place { min-width: 0; margin-right: auto; overflow: hidden; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-meta); text-overflow: ellipsis; white-space: nowrap; }
+/* What stands last ends every card of a row on one line. */
+.p-card[data-opens] > :last-child:not(header) { margin-top: auto; }
+/* Its menu takes no height from the title, and shows when somebody comes to the card. */
+.p-card__line > :not(.p-card__title) { position: relative; z-index: var(--layer-sticky); align-self: flex-start; margin-block: calc((var(--lh-ui) - var(--h-toolbar)) / 2); }
+@media (hover: hover) { .p-card[data-opens]:not(:hover, :focus-within) > * > .p-card__line > [aria-haspopup]:not([aria-expanded='true']) { opacity: 0; } }
+.app-shell[data-input-modality='keyboard'] .p-card__open:focus { box-shadow: var(--focus-halo); }
+.p-card[data-reading] { background: none; box-shadow: none; }
+.p-card[data-reading]:not([data-opens]) { padding-block: 0; }
 /* The whole card is the press, and its steps stand over it. */
 .p-card__steps { position: relative; z-index: var(--layer-sticky); min-width: 0; }
 .p-card__open { position: absolute; z-index: var(--layer-base); inset: 0; border-radius: inherit; }
