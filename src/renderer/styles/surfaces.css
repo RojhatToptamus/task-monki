@@ -8,8 +8,7 @@
 .app-shell,
 .tm-app,
 .tm-titlebar,
-.tm-rail,
-.tm-theme-preview__window { background-color: var(--ground); }
+.tm-rail { background-color: var(--ground); }
 
 /* The page, and what covers what scrolls under it. */
 .tm-canvas__content > :not(.tm-rail),
@@ -26,8 +25,7 @@
 .tm-preview-head,
 .tm-review-file__head,
 .tm-review__request,
-.tm-review-guide__line,
-.tm-theme-preview__sheet { background-color: var(--surface); }
+.tm-review-guide__line { background-color: var(--surface); }
 
 /* Beside or below the page: a list, a panel, a record, what is set aside. */
 .tm-settings__nav,
@@ -60,9 +58,7 @@
 .tm-settings__list,
 .tm-table,
 .settings-table,
-.tm-repository-setup__facts,
-.tm-theme-preview__card,
-.tm-theme-preview__composer { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
+.tm-repository-setup__facts { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
 .tm-card:hover { background-color: var(--card-hover); }
 /* It shows another page, and on a plane that large the light would show as a gradient. */
 .tm-design-canvas__viewport { background-color: var(--card); box-shadow: var(--shadow-card); }
@@ -73,7 +69,7 @@
 .tm-review-comment-composer { background-color: var(--card); }
 .tm-review-general,
 .tm-review-file { border-color: var(--edge-raised); }
-.tm-theme-preview__window { box-shadow: inset 0 0 0 1px var(--edge-raised); }
+.tm-theme-preview__window { box-shadow: 0 0 0 1px var(--edge-raised); }
 
 /* What a program wrote, or a string to copy. */
 .tm-chat-output,
@@ -150,7 +146,6 @@
 .tm-chats__item:hover > .tm-chats__row[aria-current]:where(:not([aria-pressed='true'])),
 .tm-settings__nav-item--active,
 .tm-settings__nav-item--active:hover,
-.tm-theme-preview__rail-item--active,
 .tm-review__feedback[aria-current],
 .tm-design-reference-row--selected,
 .tm-design-canvas__versions [aria-current='true'],

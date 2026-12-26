@@ -2,6 +2,16 @@ import { useId } from 'react';
 import { Tooltip } from './Tooltip';
 import { Icon, type IconName } from './Icon';
 
+/** The app's pages, as the rail names them, in its order. Settings stands at its foot. */
+export const RAIL = {
+  inbox: { label: 'Inbox', icon: 'inbox', waiting: 'inbox-waiting' },
+  tasks: { label: 'Tasks', icon: 'tasks' },
+  chats: { label: 'Chats', icon: 'chats' },
+  designs: { label: 'Designs', icon: 'designs' },
+  previews: { label: 'Previews', icon: 'previews' },
+  settings: { label: 'Settings', icon: 'settings' }
+} as const;
+
 /**
  * One destination on the icon rail. The rail never expands, so the name lives
  * in the accessible label and in a tooltip. Where something waits on the user, the

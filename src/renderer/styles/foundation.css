@@ -29,8 +29,10 @@
   --lh-title: 28px;
   --lh-prose: 1.55;
 
-  /* The page gutter: every page's title, tabs and content start here. */
+  /* The page gutter: every page's title, tabs and content start here, and end at --tm-gutter-end. */
   --tm-gutter: 32px;
+  --tm-gutter-end: var(--tm-gutter);
+  --scrollbar: 9px;
 
   /* The line of every icon, in px at any size (DESIGN.md 8.3). */
   --icon-line: 0.92;
@@ -206,8 +208,8 @@ body {
 }
 
 ::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: var(--scrollbar);
+  height: var(--scrollbar);
 }
 
 /* A scroll thumb shows only while the pointer is over its scroller, as on the

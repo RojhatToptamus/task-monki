@@ -36,7 +36,12 @@
 .tm-dialog__aside { min-width: 0; margin-right: auto; color: var(--muted); font-size: var(--t-help); }
 
 /* The head of a page: its title on the page's text edge, and what it can do at the end of the line. */
-.tm-pagehead { position: relative; flex: none; padding: 20px var(--tm-gutter) 12px; }
+/* A page that scrolls keeps room for its scrollbar inside the gutter, so what it holds ends on the
+   line of the heads and bars that do not scroll. */
+:is(.tm-board, .tm-grid, .tm-inbox, .tm-setup, .tm-settings__inner, .tm-previews__list, .tm-application-preview__main,
+  .tm-detail--overview, .tm-detail--debug, .tm-detail__body:not(.tm-detail__body--pane)) { --tm-gutter-end: calc(var(--tm-gutter) - var(--scrollbar)); scrollbar-gutter: stable; }
+
+.tm-pagehead { position: relative; flex: none; padding: 20px var(--tm-gutter-end) 12px var(--tm-gutter); }
 .tm-pagehead__line { display: flex; align-items: flex-start; gap: 12px; }
 .tm-pagehead h1 { min-width: 0; margin: 0; outline: 0; color: var(--text); font-size: var(--t-title); font-weight: var(--w-title); line-height: var(--lh-title); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .tm-pagehead__note { margin: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); font-variant-numeric: tabular-nums; }
@@ -48,8 +53,8 @@
 .tm-panelhead > h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
 .tm-panelhead__actions { display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; }
 
-/* The name of a group, as high with a step at its end as without one. The words of the step end on the group's edge. */
-.tm-sectionhead { display: flex; align-items: center; gap: 12px; min-width: 0; height: var(--h-compact); color: var(--muted); font-size: var(--t-help); }
+/* The name of a group, as high as a step at its end, with one or without. The words of the step end on the group's edge. */
+.tm-sectionhead { display: flex; align-items: center; gap: 12px; min-width: 0; height: var(--h-toolbar); color: var(--muted); font-size: var(--t-help); }
 .tm-sectionhead > h3 { flex: none; min-width: 0; max-width: 100%; margin: 0 auto 0 0; overflow: hidden; color: var(--muted); font-size: var(--t-group); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
 .tm-sectionhead > .ghost-button:last-child { margin-right: -12px; }
 
@@ -68,7 +73,7 @@
 .tm-notice[data-tone='waiting'] { background: var(--waiting-bg); color: var(--waiting-ink); }
 .tm-notice__words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tm-notice > .ghost-button { flex: none; margin-block: -5px; margin-right: -6px; }
-.tm-notice[data-place='page'] { margin: 0 var(--tm-gutter) 8px; }
+.tm-notice[data-place='page'] { margin: 0 var(--tm-gutter-end) 8px var(--tm-gutter); }
 /* Under tabs it stands off their line, as the page's content does. */
 .tm-main__tabbar + .tm-notice[data-place='page'] { margin-top: 12px; }
 /* About one row of a list, it stands under it on the rows' inset. */

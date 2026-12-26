@@ -67,6 +67,7 @@ import { Picker } from './Picker';
 import { Switch } from './Switch';
 import { Notice } from './Notice';
 import { Segmented } from './Segmented';
+import { ThemePreview } from './ThemePreview';
 import { PageHead } from './Heads';
 import { Chip } from './StatusBadge';
 
@@ -770,39 +771,5 @@ function ThemePresetPicker({
           <Icon name="chevron-down" size={13} />
         </button>
       } />
-  );
-}
-
-/** A miniature of the app in the chosen theme: the frame, the rail, a sheet with cards and a composer. */
-function ThemePreview({ preset, mode }: { preset: string; mode: 'light' | 'dark' }) {
-  return (
-    <section className="tm-theme-preview" aria-label={`Preview of ${preset}, ${mode}`}>
-      <div className="tm-theme-preview__window" aria-hidden="true">
-        <div className="tm-theme-preview__titlebar"><span className="tm-theme-preview__new">New task</span></div>
-        <div className="tm-theme-preview__body">
-          <div className="tm-theme-preview__rail">
-            <span className="tm-theme-preview__rail-item"><Icon name="inbox" size={12} /><i /></span>
-            <span className="tm-theme-preview__rail-item tm-theme-preview__rail-item--active"><Icon name="tasks" size={12} /></span>
-            <span className="tm-theme-preview__rail-item"><Icon name="designs" size={12} /></span>
-            <span className="tm-theme-preview__rail-item"><Icon name="previews" size={12} /></span>
-          </div>
-          <div className="tm-theme-preview__sheet">
-            <strong className="tm-theme-preview__title">Tasks</strong>
-            <div className="tm-theme-preview__tabs"><span className="tm-theme-preview__tab--active">All</span><span>Running</span><span>In review</span></div>
-            <div className="tm-theme-preview__cards">
-              <div className="tm-theme-preview__card">
-                <span className="tm-theme-preview__card-top"><span>acme-api</span><Chip tone="action" label="Needs approval" /></span>
-                <strong>Rate-limit the public API</strong>
-              </div>
-              <div className="tm-theme-preview__card">
-                <span className="tm-theme-preview__card-top"><span>cedar-notes</span><Chip tone="info" label="Running" /></span>
-                <strong>Add Focus Mode for long notes</strong>
-              </div>
-            </div>
-            <div className="tm-theme-preview__composer"><span>Ask for follow-up changes</span><span className="tm-theme-preview__send" /></div>
-          </div>
-        </div>
-      </div>
-    </section>
   );
 }
