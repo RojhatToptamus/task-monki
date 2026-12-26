@@ -27,10 +27,7 @@
   gap: 8px;
   height: var(--tm-titlebar-h);
   position: relative;
-  --titlebar-end: max(
-    12px,
-    calc(12px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
-  );
+  --titlebar-end: max(8px, calc(8px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
   padding: 0 var(--titlebar-end) 0 10px;
   flex: 0 0 auto;
   -webkit-app-region: drag;
@@ -376,9 +373,9 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(188px, 1fr));
+  grid-template-columns: repeat(4, minmax(180px, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: 16px;
   padding: 6px var(--tm-gutter-end) 24px var(--tm-gutter);
   overflow-x: auto;
 }
@@ -392,7 +389,7 @@
 
 .tm-col__head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   /* With the card list's 2px, the first card sits 12px below the label. */
   padding: 6px 0 10px;
@@ -416,9 +413,10 @@
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
-  /* Room for a card's shadow and halo, which the lane takes back: a card stands on the page's edge. */
-  margin-inline: -2px;
-  padding: 2px 2px 16px;
+  /* Room for a card's shadow and halo at the left and for the scrollbar at the right, which the lane takes back:
+     its cards stand on both edges of the page. */
+  margin-inline: -2px calc(-1 * var(--scrollbar));
+  padding: 2px 0 16px 2px;
   flex: 1;
   min-height: 0;
   scrollbar-gutter: stable;
@@ -624,7 +622,7 @@
 .tm-card__actions {
   flex: 0 0 auto;
   /* The 28px trigger centres on the 20px title line. */
-  margin: -4px -6px -4px 0;
+  margin-block: -4px;
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--motion-fast) var(--ease-out), visibility var(--motion-fast) var(--ease-out);
@@ -899,8 +897,8 @@
   flex: 0 0 212px;
   flex-direction: column;
   gap: 2px;
-  /* Item text starts on the page gutter: the items carry 8px of their own, the head all of it. */
-  --nav-inset: calc(var(--tm-gutter) - 8px);
+  /* Item text starts on the page gutter: the items carry 10px of their own, the head all of it. */
+  --nav-inset: calc(var(--tm-gutter) - 10px);
   padding: 0 12px 20px var(--nav-inset);
   overflow-y: auto;
 }
@@ -915,7 +913,7 @@
   align-items: center;
   flex: 0 0 auto;
   height: var(--h-toolbar);
-  padding: 0 8px;
+  padding: 0 10px;
   border-radius: var(--r-xs);
   color: var(--text-soft);
   font-size: var(--t-body);

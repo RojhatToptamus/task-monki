@@ -145,7 +145,7 @@
 .tm-preview-row--line .tm-preview-row__detail { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .tm-preview-row--line .tm-preview-row__end { align-self: center; }
 .tm-preview-row__muted { color: var(--muted); }
-.tm-preview-more { justify-self: start; margin-left: -8px; }
+.tm-preview-more { justify-self: start; }
 .tm-preview-agent__proposal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .tm-preview-secret-form { display: grid; gap: 10px; max-width: 480px; padding: 8px 0 6px; }
 .tm-preview-secret-form h4 { margin: 0; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); }

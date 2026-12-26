@@ -67,7 +67,6 @@ code.tm-preview-entry__name { flex: 0 1 auto; font-size: var(--t-help); }
 .tm-preview-env .field select { height: var(--h-toolbar); }
 .tm-preview-env__row > [role='cell']:last-child { display: flex; align-items: center; height: var(--h-toolbar); }
 .tm-preview-env__other { display: block; overflow: hidden; padding: 7px 0 0; color: var(--muted); font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
-.tm-preview-env__add { margin-left: -8px; }
 
 /* Fields the editor does not model. */
 .tm-preview-entry-editor__other { display: flex; align-items: flex-start; gap: 12px; padding-top: 6px; }

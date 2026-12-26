@@ -5,10 +5,10 @@
 .tm-chat__scroll:focus { outline: none; }
 .app-shell[data-input-modality='keyboard'] .tm-chat__scroll:focus-visible { border-radius: var(--r-md); box-shadow: var(--focus-halo-inset); }
 .tm-chat__thread,
-.tm-chat__column { width: min(var(--w-read), 100% - 40px); margin-inline: auto; }
+.tm-chat__column { width: min(var(--w-read), 100% - 32px); margin-inline: auto; }
 .tm-chat__column > .tm-settings__open-line { margin-top: 8px; }
 /* The scroll keeps room for its bar on both sides, so the words and the field share their edges. */
-.tm-chat__thread { width: min(var(--w-read), 100% - 22px); }
+.tm-chat__thread { width: min(var(--w-read), 100% - 14px); }
 .tm-chat__thread { padding: 24px 0 12px; font-size: var(--t-read); line-height: var(--lh-read); user-select: text; }
 .tm-chat__block { min-width: 0; margin-top: 16px; }
 .tm-chat__block:first-child { margin-top: 0; }
@@ -129,7 +129,7 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-needs { color: var(--waiting-ink); }
 
 /* The end of the page: what is asked, what waits, and the field */
-.tm-chat-find { position: absolute; top: 10px; right: 20px; z-index: var(--layer-sticky); display: flex; align-items: center; gap: 2px; width: min(360px, 100% - 40px); height: var(--h-bar); padding: 0 4px 0 12px; border-radius: var(--r-md); }
+.tm-chat-find { position: absolute; top: 10px; right: 16px; z-index: var(--layer-sticky); display: flex; align-items: center; gap: 2px; width: min(360px, 100% - 32px); height: var(--h-bar); padding: 0 4px 0 12px; border-radius: var(--r-md); }
 .tm-chat-find > input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; box-shadow: none; color: var(--text); font: inherit; }
 .tm-chat-find > input::placeholder { color: var(--muted); }
 .tm-chat-find__count { flex: none; margin: 0 6px; color: var(--muted); font-size: var(--t-help); font-variant-numeric: tabular-nums; }
@@ -200,7 +200,7 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-field > .task-attachments { margin: 0; padding: 10px 10px 0; }
 .tm-chat-field__note { margin: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 .tm-chat-field > :is(.tm-chat-field__note, .tm-field-error) { display: block; margin: 0 14px 10px; }
-.tm-chat-tools { display: flex; align-items: center; gap: 2px; padding: 4px 8px 8px; }
+.tm-chat-tools { display: flex; align-items: center; gap: 2px; padding: 4px 8px 8px 6px; }
 .tm-chat-tools__space { flex: 1; min-width: 0; }
 .tm-chat-when { margin-right: -2px; }
 /* One primary button at a time: while the agent asks, it is the card's. */
@@ -222,8 +222,7 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 /* Two branches that collide, said above the field of both chats. */
 .tm-chat-conflict { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h-control); padding: 0 4px 6px 14px; color: var(--text-soft); font-size: var(--t-help); line-height: var(--lh-ui); }
 .tm-chat-conflict > span { min-width: 0; overflow-wrap: anywhere; }
-/* The name with the menu of the others: its words stand where a name without a menu does. */
-.tm-side-conversation__title { max-width: 240px; margin-left: -8px; }
+.tm-side-conversation__title { max-width: 240px; }
 
 /* A page with a list: the list stands on the ground beside the rail, and each chat is a sheet. */
 .tm-canvas__content > .tm-chats__rail.tm-chats__rail { position: relative; flex: 0 0 var(--w-list); margin: 0; border-radius: 0; background: none; box-shadow: none; transition: flex-basis var(--motion-modal) var(--ease-in-out), opacity var(--motion-modal) var(--ease-in-out), visibility 0s; }

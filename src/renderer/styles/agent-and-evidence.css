@@ -4,7 +4,7 @@
 
 /* Changed files — the run's captured diff, shared by the conversation and Overview. */
 .tm-changes { min-width: 0; }
-.tm-changes__note { overflow: hidden; color: var(--muted); font-size: var(--t-meta); text-overflow: ellipsis; white-space: nowrap; }
+.tm-changes__note { overflow: hidden; color: var(--muted); font-size: var(--t-meta); line-height: var(--lh-meta); text-overflow: ellipsis; white-space: nowrap; }
 
 /* Composer — the queue, the draft and the delivery controls are one field. */
 /* A grid track of minmax(0, 1fr): a long hint in the composer never widens it past the conversation. */
@@ -65,7 +65,7 @@
   margin: 0;
 }
 
-.provider-kv dt {
+:is(.provider-kv, .provider-item-kv) dt {
   color: var(--muted);
   font-size: var(--t-meta);
   line-height: var(--lh-meta);
@@ -393,17 +393,11 @@
 
 .provider-item-kv {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
+  grid-template-columns: 112px minmax(0, 1fr);
   gap: 8px 12px;
   margin: 12px 0 0;
   padding-top: 12px;
   border-top: 1px solid var(--hair);
-}
-
-.provider-item-kv dt {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
 }
 
 .provider-item-kv dd {

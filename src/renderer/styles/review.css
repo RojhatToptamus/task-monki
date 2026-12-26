@@ -6,20 +6,19 @@
 /* --review-num is the review's gutter: wide enough for its largest line number and
    the comment "+" beside it, the same for every file. Threads start at the code
    column after the marker. */
-.tm-review { --review-index-width: 248px; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.tm-review { --review-index-width: 264px; display: flex; flex: 1; flex-direction: column; min-height: 0; }
 /* The marker column, wherever a file is read: in the Review, and on its own. */
 .tm-review, .tm-review-file { --review-marker: 18px; }
 
 /* The toolbar: the mode, in one place in both, then the review's state, and in
    the Diff what is compared and the view; then the review action. */
-/* The bar's controls start on the task's gutter, under the first tab's label and over the guide. */
 .tm-review__bar { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: var(--h-bar); padding: 0 var(--tm-gutter); border-bottom: 1px solid var(--hair); }
-.tm-review__rail-switch { flex: 0 0 auto; margin: 8px 8px 0; }
-.tm-review__headline { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); white-space: nowrap; }
+/* As high as the bar, so the state stands in its middle and the time shares the state's baseline. */
+.tm-review__headline { display: inline-flex; align-items: center; align-self: baseline; gap: 6px; margin-left: 8px; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); line-height: calc(var(--h-bar) - 1px); white-space: nowrap; }
 .tm-review__headline[data-tone='blocked'] { color: var(--blocked-ink); }
 .tm-review__headline[data-tone='waiting'] { color: var(--waiting-ink); }
 .tm-review__headline[data-tone='verified'] { color: var(--verified-ink); }
-.tm-review__meta { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--t-help); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tm-review__meta { display: inline-flex; align-items: center; align-self: baseline; gap: 8px; color: var(--muted); font-size: var(--t-help); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tm-review__meta code { font-family: var(--font-mono); }
 .tm-review__bar-end { margin-left: auto; }
 .tm-review__steps { display: inline-flex; flex: 0 0 auto; gap: 2px; }
@@ -27,21 +26,22 @@
 .tm-review__work { display: grid; flex: 1; grid-template-columns: var(--review-index-width) minmax(0, 1fr); min-height: 0; }
 .tm-review[data-review-mode='guide'] .tm-review__work { grid-template-columns: minmax(0, 1fr); }
 
-/* The rail: its switch on top, then files in reading order under their filter, or every finding and comment by what happens to it. */
-.tm-review__rail { display: flex; flex-direction: column; min-height: 0; }
-.tm-review__filter { flex: 0 0 auto; margin: 8px 8px 0; }
-.tm-review__index { display: flex; flex: 1; flex-direction: column; gap: 1px; min-height: 0; padding: 8px; overflow-y: auto; }
+/* The rail: its switch on top, then files in reading order under their filter, or every finding and comment by what happens to it.
+   The switch, the filter and the rows share the page's line, and what they hold shares the rows' inset. */
+.tm-review__rail { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 8px 0 0 var(--tm-gutter); }
+:is(.tm-review__rail-switch, .tm-review__filter) { flex: 0 0 auto; margin-right: 16px; }
+.tm-review__index { display: flex; flex: 1; flex-direction: column; gap: 1px; min-height: 0; padding: 0 calc(16px - var(--scrollbar)) 8px 0; overflow-y: auto; scrollbar-gutter: stable; }
 .tm-review__index-group { display: flex; flex-direction: column; }
 .tm-review__index-group + .tm-review__index-group { margin-top: 12px; }
 /* A group's label, its count after it; the settled group's label is its disclosure, folded at first. */
-.tm-review__index-label { display: flex; align-items: center; gap: 6px; height: var(--h-compact); margin: 0; padding: 0 8px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); }
+.tm-review__index-label { display: flex; align-items: center; gap: 6px; height: var(--h-compact); margin: 0; padding: 0 10px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); }
 .tm-review__index-count { color: var(--faint); font-weight: var(--w-regular); font-variant-numeric: tabular-nums; }
-.tm-review__index-fold { width: 100%; padding-left: 4px; border: 0; border-radius: var(--r-xs); background: transparent; text-align: left; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.tm-review__index-fold { width: 100%; border: 0; border-radius: var(--r-xs); background: transparent; text-align: left; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 .tm-review__index-fold:hover { background-color: var(--hover); color: var(--text-soft); }
 /* Files as rows over one --sel plane, which slides to the current row; the rows paint above it. */
 .tm-review-files { position: relative; display: flex; flex-direction: column; gap: 1px; }
 .tm-review-files__sel { position: absolute; top: 0; right: 0; left: 0; border-radius: var(--r-xs); pointer-events: none; transition: transform var(--motion-move) var(--ease-in-out); }
-.tm-review__index-file { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: var(--h-row-dense); padding: 0 8px; border-radius: var(--r-xs); color: var(--text-soft); text-align: left; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.tm-review__index-file { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: var(--h-row-dense); padding: 0 10px; border-radius: var(--r-xs); color: var(--text-soft); text-align: left; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 .tm-review__index-file[aria-current='true'] { color: var(--text); }
 .tm-review__index-file.tm-review__index-file--viewed { color: var(--muted); }
 .tm-review__index-file:hover { background-color: var(--hover); color: var(--text); }
@@ -55,7 +55,7 @@
 /* A feedback row is a list rail's row: what was said, then who said it (a finding's severity), its state and its
    place. On a short line the author gives way first, then the place; the state is cut last. */
 /* A remark in the review's list: what was said, then who said it and where. Two lines and the gap between them fill the 48px row: 6 + 16 + 4 + 16 + 6. */
-.tm-review__feedback { display: grid; gap: 4px; width: 100%; min-height: var(--h-row-tall); padding: 6px 8px; border-radius: var(--r-xs); color: var(--text-soft); text-align: start; }
+.tm-review__feedback { display: grid; gap: 4px; width: 100%; min-height: var(--h-row-tall); padding: 6px 10px; border-radius: var(--r-xs); color: var(--text-soft); text-align: start; }
 .tm-review__feedback:hover { background-color: var(--hover); }
 .tm-review__feedback[aria-current] { color: var(--text); }
 .tm-review__feedback-title { min-width: 0; overflow: hidden; font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-meta); text-overflow: ellipsis; white-space: nowrap; }
@@ -68,7 +68,7 @@
 .tm-review__feedback-state { flex: 0 0 auto; max-width: 70%; }
 .tm-review__feedback-state[data-tone='waiting'] { color: var(--waiting-ink); }
 .tm-review__feedback-place { flex: 0 1 auto; margin-left: auto; color: var(--faint); font-family: var(--font-mono); }
-.tm-review__index-more { padding: 5px 8px; border-radius: var(--r-xs); color: var(--accent-ink); font-size: var(--t-help); text-decoration: none; transition: background-color var(--motion-fast) var(--ease-out); }
+.tm-review__index-more { padding: 5px 10px; border-radius: var(--r-xs); color: var(--accent-ink); font-size: var(--t-help); text-decoration: none; transition: background-color var(--motion-fast) var(--ease-out); }
 .tm-review__index-more:hover { background-color: var(--hover); }
 
 /* A changed file's mark: a new or deleted file in the diff's own inks, any other in its row's. */
@@ -85,23 +85,22 @@
    and a travel lands what it moves to under that line; a part that pins something
    above its heads raises it. Its size is what the Guide reads its layout from. */
 .tm-review__scroller { --review-sticky-top: 0px; container: review-scroller / size; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; outline: none; }
-.tm-review__diff { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 24px; }
+.tm-review__diff { display: flex; flex-direction: column; gap: 10px; padding: 12px var(--tm-gutter-end) 24px var(--tm-gutter); }
 
 /* The brief: what was asked, what the agent reported, then the review. Folded, the request's first line. */
-.tm-review-brief { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 6px; align-items: start; padding: 2px 0 4px; }
+.tm-review-brief { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; align-items: start; padding: 2px 0 4px; }
 .tm-review-brief__toggle { display: flex; align-items: center; gap: 6px; min-width: 0; height: var(--h-compact); padding: 0; border: 0; background: none; color: var(--muted); text-align: left; }
-.tm-review-brief__toggle > svg { margin: 0 2px; }
 .tm-review-brief__toggle:hover { color: var(--text-soft); }
 .tm-review-brief[data-folded] .tm-review-brief__toggle { grid-column: 1 / -1; }
 .tm-review-brief__line { min-width: 0; overflow: hidden; font-size: var(--t-body); text-overflow: ellipsis; white-space: nowrap; }
 /* Facts share a row and wrap; the answers below take a row of their own, so they never narrow the facts to a column each. */
 .tm-review-brief__grid { display: flex; flex-wrap: wrap; gap: 12px 32px; }
 .tm-review-brief__block { display: grid; flex: 1 1 220px; align-content: start; gap: 2px; min-width: 0; }
-.tm-review-brief__label { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); line-height: 20px; }
+.tm-review-brief__label { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-body); }
 .tm-review-brief__label span { min-width: 0; overflow: hidden; color: var(--faint); font-weight: var(--w-regular); text-overflow: ellipsis; white-space: nowrap; }
-.tm-review-brief__text { max-width: 72ch; margin: 0; color: var(--text); line-height: 1.55; }
+.tm-review-brief__text { max-width: 72ch; margin: 0; color: var(--text); line-height: var(--lh-prose); }
 /* Provider text is quoted: attributed above, with a 2px rule along its left edge. */
-.tm-review-brief__quote { max-width: 72ch; margin: 0; padding-left: 12px; color: var(--text-soft); line-height: 1.55; }
+.tm-review-brief__quote { max-width: 72ch; margin: 0; padding-left: 12px; color: var(--text-soft); line-height: var(--lh-prose); }
 .tm-review-brief__clamped--2,
 .tm-review-brief__clamped--3 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
 .tm-review-brief__clamped--2 { -webkit-line-clamp: 2; }
@@ -122,7 +121,7 @@
 /* The edge is a border, not an inset ring: rows paint their tints to the card's
    sides, and a border stays above them while the clip rounds them at the corners. */
 .tm-review-file { --review-code-inset: calc(var(--review-num, 44px) + var(--review-marker)); flex: 0 0 auto; border: 1px solid; border-radius: var(--r-sm); overflow: clip; }
-.tm-review-file__head { position: sticky; top: var(--review-sticky-top); z-index: var(--layer-sticky); display: flex; align-items: center; gap: 8px; height: var(--h-row); padding: 0 8px 0 4px; border-bottom: 1px solid var(--hair); font-size: var(--t-help); }
+.tm-review-file__head { position: sticky; top: var(--review-sticky-top); z-index: var(--layer-sticky); display: flex; align-items: center; gap: 8px; --head: var(--h-row); --inset: 12px; height: var(--head); padding: 0 var(--inset); border-bottom: 1px solid var(--hair); font-size: var(--t-help); }
 .tm-review-file--collapsed .tm-review-file__head { position: static; border-bottom: 0; }
 /* Full screen: the file takes the whole page sheet. The task's tab bar (in
    TaskDetail), the toolbar, the navigator, the brief, findings without a
@@ -133,11 +132,11 @@
 .tm-review[data-file-full-screen] .tm-review__work { grid-template-columns: minmax(0, 1fr); }
 .tm-review[data-file-full-screen] .tm-review__diff { padding: 0; }
 .tm-review-file[data-expanded] { border: 0; border-radius: 0; }
-.tm-review-file[data-expanded] > .tm-review-file__head { height: var(--h-head); padding: 0 12px 0 8px; }
+.tm-review-file[data-expanded] > .tm-review-file__head { --head: var(--h-head); --inset: 16px; }
 .tm-review-file[data-expand-motion] { position: relative; z-index: var(--layer-overlay); }
-.tm-review-file__toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: var(--h-compact); padding: 0 6px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text); transition: background-color var(--motion-fast) var(--ease-out); }
+.tm-review-file__toggle { display: inline-flex; align-items: center; gap: calc((var(--review-code-inset) - var(--inset) - 26px) / 2); min-width: 0; height: var(--h-compact); margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text); transition: background-color var(--motion-fast) var(--ease-out); }
 .tm-review-file__toggle:hover { background-color: var(--hover); }
-/* The chevron, then the file's mark, then its path. */
+/* The chevron, then the file's mark (13px each), then its path, which starts on the code column. */
 .tm-review-file__toggle > svg { flex: 0 0 auto; color: var(--muted); }
 .tm-review-file__path { display: flex; min-width: 0; font-family: var(--font-mono); font-size: var(--t-help); white-space: nowrap; }
 .tm-review-file__dir { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; }
@@ -146,6 +145,7 @@
 .tm-review-file__word[data-tone='waiting'] { color: var(--waiting-ink); }
 .tm-review-file__word code { font-family: var(--font-mono); font-size: var(--t-meta); }
 .tm-review-file__spacer { flex: 1; }
+.tm-review-file__head > :is(.tm-review-file__word, .tm-review-file__count, .tm-diffstat) { align-self: baseline; line-height: calc(var(--head) - 1px); }
 .tm-review-file__count { color: var(--muted); white-space: nowrap; }
 .tm-review-file__count[data-tone='blocked'] { color: var(--blocked-ink); }
 .tm-review-file__viewed { display: grid; flex: 0 0 auto; place-items: center; width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
@@ -193,7 +193,7 @@
    its words on one reading column from the code column (720px at most) and each
    author's mark in the gutter. Nothing in it is a box of its own; the file's
    clip squares it (DESIGN.md §9). */
-:is(.tm-review-thread, .tm-review-comment, .tm-review-comment-composer) { --thread-end: max(8px, calc(100% - var(--review-code-inset) - 720px)); position: relative; padding: 6px var(--thread-end) 8px var(--review-code-inset); border-block: 1px solid var(--hair); color: var(--text); font-size: var(--t-body); outline: none; }
+:is(.tm-review-thread, .tm-review-comment, .tm-review-comment-composer) { --thread-end: max(12px, round(down, 100% - var(--review-code-inset) - 720px, 64px)); position: relative; padding: 6px var(--thread-end) 8px var(--review-code-inset); border-block: 1px solid var(--hair); color: var(--text); font-size: var(--t-body); outline: none; }
 /* Bands in a row share one seam; the file's head and edges are seams already. */
 :is(.tm-review-thread, .tm-review-comment, .tm-review-comment-composer) + :is(.tm-review-thread, .tm-review-comment, .tm-review-comment-composer),
 .tm-review-file__body > :first-child:is(.tm-review-thread, .tm-review-comment, .tm-review-comment-composer),
@@ -213,11 +213,12 @@
 
 /* A finding: its severity, title and actions on one line, the reasoning under it. */
 .tm-review-thread { display: flex; flex-direction: column; gap: 2px; }
-.tm-review-thread__head { display: flex; align-items: center; gap: 8px; min-height: var(--h-compact); }
-.tm-review-thread__head strong { flex: 0 1 auto; min-width: 0; color: var(--text); font-weight: var(--w-medium); }
+.tm-review-thread__head { display: flex; align-items: baseline; gap: 8px; min-height: var(--h-compact); line-height: var(--h-compact); }
+.tm-review-thread__head > .tm-review-thread__actions { align-self: center; }
+.tm-review-thread__head strong { flex: 0 1 auto; padding-block: 2px; min-width: 0; color: var(--text); font-weight: var(--w-medium); line-height: var(--lh-body); }
 .tm-review-thread__actions { display: inline-flex; align-items: center; gap: 2px; }
 .tm-review__mini { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
-.tm-review-thread__include { height: var(--h-compact); padding: 0 8px; border-radius: var(--r-xs); font-weight: var(--w-regular); }
+.tm-review-thread__include { margin-block: -2px; padding: 0 8px; border-radius: var(--r-xs); font-weight: var(--w-regular); }
 .tm-review-thread__include[aria-pressed='true'] { color: var(--text-soft); }
 .tm-review-thread__include svg { color: var(--verified-ink); }
 .tm-review-thread__location { color: var(--muted); font-family: var(--font-mono); font-size: var(--t-help); }
@@ -233,7 +234,7 @@
 .tm-review-thread--folded .tm-review__severity { color: var(--faint); }
 .tm-review-thread--folded > .tm-review-thread__author { color: var(--muted); }
 .tm-review-thread__struck { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--edge); }
-.tm-review-thread__undo { margin-left: auto; height: var(--h-compact); border-radius: var(--r-xs); }
+.tm-review-thread__undo { flex: none; margin-left: auto; border-radius: var(--r-xs); }
 
 /* A pull request discussion: other people's words, each comment under its author
    and their mark, replies under a hairline, and the reply row last. Resolved
@@ -284,8 +285,7 @@
 .tm-review-answer__by { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: var(--t-help); font-variant-numeric: tabular-nums; }
 .tm-review-answer__agent { color: var(--text); font-weight: var(--w-medium); }
 .tm-review-answer__quote blockquote { margin: 0; color: var(--text-soft); line-height: var(--lh-prose); overflow-wrap: anywhere; }
-/* The buttons' own padding sits in the gutter, so their words start on the code column (8px, a ghost button's side padding). */
-.tm-review-answer__actions { display: flex; align-items: center; gap: 4px; margin-left: -8px; }
+.tm-review-answer__actions { display: flex; align-items: center; gap: 4px; }
 .tm-review-answer__settled { color: var(--muted); }
 .tm-review-thread--folded > :is(.tm-review-answer__settled, .tm-review-thread__struck) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tm-reply > .tm-review-answer__quote { margin-left: 24px; }
@@ -299,8 +299,6 @@
 .tm-review-thread__reply-input { display: block; width: 100%; min-height: var(--h-toolbar); max-height: min(200px, 24vh); padding: 4px 10px; border: 0; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); font: var(--t-body)/var(--lh-body) var(--font-ui); resize: none; field-sizing: content; }
 :is(.tm-review-thread__reply-row--open, .tm-review-comment-composer) .tm-review-thread__reply-input { min-height: 64px; padding-block: 6px; }
 .tm-review-thread__reply-tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
-/* A choice leading the row hangs its padding in the gutter, so its mark starts on the code column. */
-.tm-review-thread__reply-tools > .ghost-button:first-child { margin-left: -8px; }
 .tm-resolve-check { display: flex; align-items: center; gap: 8px; min-height: var(--h-compact); color: var(--text-soft); font-size: var(--t-help); }
 .tm-review-comment-composer__spacer { flex: 1; }
 
@@ -320,7 +318,7 @@
    always here, and its controls end 16px above the sheet, on the same line as an
    open side panel's composer. */
 .tm-review__foot { position: relative; flex: 0 0 auto; }
-.tm-review__request { display: flex; align-items: flex-end; gap: 8px; padding: 16px; border-top: 1px solid var(--hair); }
+.tm-review__request { display: flex; align-items: flex-end; gap: 8px; padding: 16px var(--tm-gutter); border-top: 1px solid var(--hair); }
 .tm-review__request-summary { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; height: var(--h-control); padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); white-space: nowrap; font-variant-numeric: tabular-nums; transition: background-color var(--motion-fast) var(--ease-out); }
 .tm-review__request-summary:hover,
 .tm-review__request-summary[aria-expanded='true'] { background-color: var(--hover); }
@@ -331,10 +329,10 @@
 .tm-review__request-reason { align-self: center; max-width: 280px; color: var(--muted); font-size: var(--t-help); }
 
 /* The request sheet rises over the diff from the summary that opens it, without blocking it. */
-.tm-review-sheet { position: absolute; bottom: calc(100% + 8px); right: 16px; z-index: var(--layer-menu); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(600px, calc(100% - var(--review-index-width) - 32px)); max-height: min(520px, 54vh); border-radius: var(--r); transform-origin: bottom right; }
+.tm-review-sheet { position: absolute; bottom: calc(100% + 8px); right: var(--tm-gutter); z-index: var(--layer-menu); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(600px, calc(100% - var(--review-index-width) - 2 * var(--tm-gutter))); max-height: min(520px, 54vh); border-radius: var(--r); transform-origin: bottom right; }
 .tm-review-sheet__body { display: grid; align-content: start; gap: 12px; min-height: 0; padding: 8px 16px 12px; overflow-y: auto; }
 .tm-review-sheet__group { display: grid; gap: 1px; }
-.tm-review-sheet__item { display: grid; grid-template-columns: 16px 44px minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; min-height: var(--h-row-dense); margin: 0 -8px; padding: 0 0 0 8px; border-radius: var(--r-xs); }
+.tm-review-sheet__item { display: grid; grid-template-columns: 16px 44px minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; min-height: var(--h-row-dense); margin: 0 -8px; padding: 0 8px; border-radius: var(--r-xs); }
 .tm-review-sheet__item { transition: background-color var(--motion-fast) var(--ease-out); }
 .tm-review-sheet__item:hover { background-color: var(--hover); }
 .tm-review-sheet__item--comment { grid-template-columns: 16px minmax(0, 1fr) auto auto; }
@@ -346,12 +344,12 @@
 .tm-review-sheet__title { min-width: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--text); font-size: var(--t-body); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .tm-review-sheet__item--out .tm-review-sheet__title { color: var(--text-soft); }
 .tm-review-sheet__loc { color: var(--faint); font-family: var(--font-mono); font-size: var(--t-meta); white-space: nowrap; }
-.tm-review-sheet__foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px 10px 14px; border-top: 1px solid var(--hair); }
+.tm-review-sheet__foot { display: flex; align-items: center; gap: 8px; padding: 8px 16px 10px; border-top: 1px solid var(--hair); }
 .tm-review-sheet__spacer { flex: 1; }
 
 /* The page's own width decides: 1036 at the minimum window, less once a docked side panel takes its room. */
 @container task-body (max-width: 1036px) {
-  .tm-review { --review-index-width: 208px; }
+  .tm-review { --review-index-width: 224px; }
 }
 
 /* The agent's answers to the last request span the brief, under what was asked and reported. */
