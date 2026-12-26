@@ -95,6 +95,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 /* It has no fill to darken, so it presses by ink. */
 .segmented__btn:not(:disabled, [aria-pressed='true']):active,
 .segmented__btn[aria-pressed='true']:not(:disabled) { color: var(--text); }
+.segmented__btn:disabled { color: var(--text-disabled); }
 .segmented__count { color: var(--faint); font-variant-numeric: tabular-nums; }
 
 /* Text fields and selects share one body. */

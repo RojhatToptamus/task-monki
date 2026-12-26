@@ -152,7 +152,7 @@
 .tm-rail__item--active:hover,
 .tm-chats__row[aria-current]:where(:not([aria-pressed='true'])),
 .tm-chats__item:hover > .tm-chats__row[aria-current]:where(:not([aria-pressed='true'])) { background-color: var(--card); }
-.segmented__btn[aria-pressed='true']:where(:not(:disabled)) { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
+.segmented__btn[aria-pressed='true'] { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
 .app-shell[data-input-modality='keyboard'] .segmented__btn[aria-pressed='true']:focus { box-shadow: inset 0 0 0 1px var(--edge-raised), var(--focus-halo); }
 
 /* A small mark: a state, a name, a picture's place, a line that is no code. */

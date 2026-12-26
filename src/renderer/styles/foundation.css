@@ -311,7 +311,7 @@ summary,
   color: var(--text-disabled);
 }
 
-.app-shell :where(.outline-button, .danger-button, .segmented__btn):disabled {
+.app-shell :where(.outline-button, .danger-button):disabled {
   background: var(--field-disabled);
   color: var(--text-disabled);
 }
