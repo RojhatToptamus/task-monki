@@ -3,6 +3,7 @@
 :root {
   --p-row: var(--h-row-tall);
   --p-row-inset: 0px;
+  --p-row-air: 4px;
   --p-row-line: 1px;
   --p-row-gap: 0px;
   --p-row-align: center;

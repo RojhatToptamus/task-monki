@@ -3,7 +3,7 @@
 /* The grounds of two that can be pressed do not touch. */
 .p-row:has(.p-row__line > :is(button, a)) + .p-row:has(.p-row__line > :is(button, a)) { margin-top: var(--p-row-gap); }
 .p-row__line { --p-hang: 1; position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: var(--p-row-inset); border-radius: var(--p-row-corner); }
-.p-row__press { display: flex; flex: 1; align-items: var(--p-row-align); gap: 12px; min-width: 96px; min-height: var(--p-row); padding: 4px 0 4px var(--p-row-inset); border-radius: inherit; color: inherit; font: inherit; text-align: start; text-decoration: none; }
+.p-row__press { display: flex; flex: 1; align-items: var(--p-row-align); gap: 12px; min-width: 96px; min-height: var(--p-row); padding: var(--p-row-air) 0 var(--p-row-air) var(--p-row-inset); border-radius: inherit; color: inherit; font: inherit; text-align: start; text-decoration: none; }
 /* A sign stands in the middle of the first line, on the edges of the row by its drawing. A small one takes the place of
    a full one, so the words after either start on one line. */
 .p-row__press > svg { flex: none; height: var(--lh-body); }

@@ -136,7 +136,7 @@ surface beside it is built at this table, not at the mock.
 | Toolbar under a head (the Review bar) | `--h-bar` 40 | 28; a segmented track holds 24px segments | 16 | 13; meta 12 |
 | Content row, table head, file head | `--h-row` 36 | `--h-compact` 24 | 13 | 12 to 13 |
 | Dense row: rail, index, menu, diff gap | `--h-row-dense` 28 | 24 at most, usually none | 13 | 12 to 13 |
-| Two-line row, table row | `--h-row-tall` 48 | 28 | 16 | 13 with 11.5 meta |
+| Row of a list or a table on a card | `--h-row-tall` 48; with a second line 8 above and under its words | 32 | 16 | 13 with 11.5 meta |
 | Code line | `--lh-body` 20 | the 16px comment "+" in the gutter | 12 in the 16px mark | mono 12 |
 | Decision surface: form, modal, Now panel, Review foot | | `--h-control` 32 | 16 | 13/500 labels |
 

@@ -11,7 +11,7 @@
 .tm-samesize { display: grid; }
 .tm-samesize > * { grid-area: 1 / 1; min-width: 0; }
 .tm-samesize > .tm-samesize__holds { visibility: hidden; }
-.tm-rowbones { display: flex; align-items: center; min-height: var(--h-row-tall); padding-block: 4px; }
+.tm-rowbones { display: flex; align-items: center; min-height: var(--h-row-tall); padding-block: var(--p-row-air); }
 /* A column's part that is still read (data-reading) may end anywhere, so what stands under it in the
    column comes with it. */
 .tm-flow > :is([data-reading], :has([data-reading])) ~ * { visibility: hidden; }
