@@ -500,7 +500,6 @@ export interface AgentRuntimeStoreState {
   usageSnapshots: AgentRuntimeUsageSnapshotRecord[];
   settingsObservations: AgentRuntimeSettingsObservationRecord[];
   subagentObservations: AgentRuntimeSubagentObservationRecord[];
-  events: AgentRuntimeEventRecord[];
 }
 
 export function agentOwnerScopeKey(scope: AgentOwnerScope): string {

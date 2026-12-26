@@ -106,7 +106,8 @@ describe('a start that fails', () => {
     vi.spyOn(s.agent, 'resolveExecution').mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
     const first = await s.send('Round the total.');
     const second = await s.send('Then round the tax.', { delivery: 'AFTER_TURN' });
-    await vi.waitFor(() => expect(fail).toBeDefined());
+    // The turn starts after the last one's Git evidence, which takes about a second on a busy machine.
+    await vi.waitFor(() => expect(fail).toBeDefined(), { timeout: 15_000 });
     fail(new Error('The model list cannot be read now.'));
     expect(await s.settled(first.id)).toMatchObject({ state: 'NOT_SENT', detail: 'The model list cannot be read now.' });
     expect(await s.settled(second.id)).toMatchObject({ state: 'WAITING', held: true });

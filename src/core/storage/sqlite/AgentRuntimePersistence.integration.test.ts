@@ -15,6 +15,7 @@ import type {
 } from '../../agent/AgentRuntimeStore';
 import { SqliteAgentRuntimeStore } from '../SqliteAgentRuntimeStore';
 import { AgentRuntimeStateMapper } from './AgentRuntimeStateMapper';
+import { runtimeStateChange } from './runtimeStateChange';
 import { AppDatabase } from './AppDatabase';
 import { ManagedFileStore } from './ManagedFileStore';
 
@@ -110,7 +111,7 @@ describe('Agent runtime persistence across restarts and transactions', () => {
     } : artifact);
     const mapper = new AgentRuntimeStateMapper(fixture.database, fixture.managedFiles);
     await expect(fixture.database.write(async () => {
-      await mapper.persist(previous, next);
+      await mapper.persist(runtimeStateChange(previous, next), next);
       expect(
         fixture.database.get<{ storageKey: string }>(
           `SELECT mf.storage_key AS storageKey

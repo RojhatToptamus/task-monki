@@ -37,7 +37,7 @@ describe('Agent runtime persistence scale', () => {
 
       const loaded = await store.snapshot();
       expect(loaded.telemetryRecords).toHaveLength(SEEDED_RECORDS);
-      expect(loaded.events).toHaveLength(SEEDED_RECORDS);
+      expect(await eventCount(database)).toBe(SEEDED_RECORDS);
       expect(loaded.nextEventOrdinal).toBe(SEEDED_RECORDS + 1);
 
       for (let index = 0; index < TAIL_APPENDS; index += 1) {
@@ -56,7 +56,7 @@ describe('Agent runtime persistence scale', () => {
 
       const complete = await store.snapshot();
       expect(complete.telemetryRecords).toHaveLength(SEEDED_RECORDS + TAIL_APPENDS);
-      expect(complete.events).toHaveLength(SEEDED_RECORDS + TAIL_APPENDS + 1);
+      expect(await eventCount(database)).toBe(SEEDED_RECORDS + TAIL_APPENDS + 1);
       expect(complete.shutdownLatched).toBe(true);
       expect(shutdownLatchMilliseconds).toBeLessThan(10_000);
       expect(process.memoryUsage().heapUsed - heapBefore).toBeLessThan(512 * 1024 * 1024);
@@ -68,6 +68,9 @@ describe('Agent runtime persistence scale', () => {
     60_000
   );
 });
+
+const eventCount = (database: AppDatabase): Promise<number> =>
+  database.read((reader) => Number(reader.get<{ count: number | bigint }>('SELECT count(*) AS count FROM runtime_events')!.count));
 
 async function seedTelemetryHistory(database: AppDatabase, count: number): Promise<void> {
   await database.write((transaction) => {

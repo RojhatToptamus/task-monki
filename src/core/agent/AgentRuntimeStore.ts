@@ -194,17 +194,18 @@ export type CreateRuntimeSubagentObservationInput = Omit<
   'id' | 'requestFingerprint' | 'recordRevision' | 'observedAt'
 >;
 
+/** The records are the stored ones, frozen, and a list whose records did not change is the same list as before. */
 export interface TaskAgentRuntimeSnapshot {
-  runs: RunRecord[];
-  agentServers: AgentServerInstance[];
-  agentSessions: AgentSessionRecord[];
-  agentItems: AgentItemRecord[];
-  agentPlanRevisions: AgentPlanRevisionRecord[];
-  agentUsageSnapshots: AgentUsageSnapshotRecord[];
-  agentSettingsObservations: AgentSettingsObservationRecord[];
-  agentSubagentObservations: AgentSubagentObservationRecord[];
-  interactionRequests: InteractionRequestRecord[];
-  artifacts: ArtifactRecord[];
+  runs: readonly RunRecord[];
+  agentServers: readonly AgentServerInstance[];
+  agentSessions: readonly AgentSessionRecord[];
+  agentItems: readonly AgentItemRecord[];
+  agentPlanRevisions: readonly AgentPlanRevisionRecord[];
+  agentUsageSnapshots: readonly AgentUsageSnapshotRecord[];
+  agentSettingsObservations: readonly AgentSettingsObservationRecord[];
+  agentSubagentObservations: readonly AgentSubagentObservationRecord[];
+  interactionRequests: readonly InteractionRequestRecord[];
+  artifacts: readonly ArtifactRecord[];
 }
 
 export interface TaskObserveSubagentInput {

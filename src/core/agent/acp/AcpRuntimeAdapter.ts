@@ -170,7 +170,8 @@ import {
   AcpProtocolUnsupportedError,
   AcpStdioSupervisor,
   acpLaunchEnvironment,
-  type AcpLaunchPreparation
+  type AcpLaunchPreparation,
+  type RunningAcpAgent
 } from './AcpStdioSupervisor';
 import {
   acpConnectionLaunch,
@@ -459,6 +460,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private initialized = false;
   /** Initialization under way. No process starts before it ends: its recovery takes any it finds recorded for an earlier run's. */
   private initializing?: Promise<void>;
+  /** The runtime's own adapter: settles once the last start of a process, in any of its lanes, came to its end. */
+  private lastStart: Promise<void> = Promise.resolve();
+  /** This lane's start while it waits for its turn or runs. */
+  private nextStart?: { supervisor: AcpStdioSupervisor; running: Promise<RunningAcpAgent> };
   private nativeSessions = new Map<string, AcpNativeSessionState>();
   private models: AgentModel[];
   private preflightState: AgentPreflight;
@@ -3375,7 +3380,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     // An agent too old starts nothing and leaves no failure behind: an update ends it.
     if (!supervisor.currentClient && this.options.connectionId === undefined) await this.systemLaunchPreparation();
     try {
-      running = await supervisor.start();
+      running = await this.startInTurn(supervisor);
     } catch (cause) {
       if (cause instanceof Error && cause.cause instanceof AcpProtocolUnsupportedError && !supervisor.safetyFenceReason && this.replaceOwnExecutable()) {
         this.supervisor = undefined;
@@ -3409,6 +3414,24 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     this.setConnectedPreflight();
     await this.inboundQueue;
     return running.client;
+  }
+
+  /**
+   * Starts a lane's process once the last start of the runtime's lanes answered, failed or was stopped. Processes of
+   * one agent can share a home, and one that sets it up at its first start can fail beside another that does the same.
+   * A lane waits for the other's start alone, never for its work.
+   */
+  private startInTurn(supervisor: AcpStdioSupervisor): Promise<RunningAcpAgent> {
+    if (supervisor.started) return Promise.resolve(supervisor.started);
+    if (this.nextStart?.supervisor === supervisor) return this.nextStart.running;
+    const runtime = this.runtimeRoot();
+    const running = runtime.lastStart.then(() => supervisor.start());
+    const next = { supervisor, running };
+    this.nextStart = next;
+    runtime.lastStart = running.then(() => undefined, () => undefined).then(() => {
+      if (this.nextStart === next) this.nextStart = undefined;
+    });
+    return running;
   }
 
   /** Whether the download runs from now on in place of the person's own program, which speaks another protocol than Task Monki. */

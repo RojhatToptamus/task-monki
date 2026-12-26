@@ -166,6 +166,14 @@ export class AcpStdioSupervisor {
     );
   }
 
+  /** Its process where that runs and answered `initialize`: a start has nothing left to do. */
+  get started(): RunningAcpAgent | undefined {
+    const { client, server, initializeResponse: initialize, child } = this;
+    return client && server && initialize && child && child.exitCode === null && child.signalCode === null
+      ? { client, server, initialize }
+      : undefined;
+  }
+
   /**
    * A safety fence is permanent for this supervisor instance. Reusing a
    * supervisor after an unconfirmed termination or protocol violation could
@@ -184,20 +192,8 @@ export class AcpStdioSupervisor {
     if (this.shuttingDown) {
       return Promise.reject(new Error('ACP supervisor has been shut down.'));
     }
-    if (
-      this.client &&
-      this.server &&
-      this.initializeResponse &&
-      this.child &&
-      this.child.exitCode === null &&
-      this.child.signalCode === null
-    ) {
-      return Promise.resolve({
-        client: this.client,
-        server: this.server,
-        initialize: this.initializeResponse
-      });
-    }
+    const started = this.started;
+    if (started) return Promise.resolve(started);
     if (!this.startPromise) {
       const priorChild = this.child;
       const priorServerInstanceId = this.server?.id;
