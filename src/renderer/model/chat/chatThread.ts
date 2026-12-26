@@ -64,8 +64,8 @@ export interface ChatThread {
   working: boolean;
 }
 
-/** The turns of a chat as they were read last. One whose records and words are the same stays the same, so it is not drawn again. */
-export type KnownTurns = Map<string, { detail: ChatRecords; live: readonly LiveMessage[]; summary: boolean; names?: ReadonlyMap<string, string>; turn: ChatTurn }>;
+/** The turns of a chat as they were read last. One whose own records and words are the same stays the same, so it is not drawn again. */
+export type KnownTurns = Map<string, { from: readonly unknown[]; turn: ChatTurn }>;
 
 export interface ChatThreadOptions {
   live: LiveOutput;
@@ -101,19 +101,25 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
   const summarized = new Set(options.summaryRunIds);
   const requests = detail.interactionRequests.filter((request) =>
     ['PENDING', 'RESPONDING'].includes(request.status) && runs.some((run) => run.id === request.runId));
+  const [itemsOf, messagesOf, plansOf, interactionsOf] = [byRun(detail.agentItems), byRun(detail.chatMessages), byRun(detail.agentPlanRevisions), byRun(detail.interactionRequests)];
   const turns = runs.map((run, index) => {
     const words = options.live.get(run.id) ?? NO_WORDS;
     const summary = summarized.has(run.id);
-    const same = options.known?.get(run.id);
-    if (same && same.detail === detail && same.live === words && same.summary === summary && same.names === options.chatNames) return same.turn;
     const billedBefore = runs[index - 1]?.billing;
     const starter = starters.get(run.id)?.displayName;
-    const turn = chatTurn(run, sessionTurn(run, detail.agentItems, messages, {
-      cwd: cwd(run), plans: detail.agentPlanRevisions, interactions: detail.interactionRequests,
+    const folder = cwd(run);
+    const [items, own, plans, interactions] = [itemsOf.get(run.id) ?? [], [...messagesOf.get(run.id) ?? []], plansOf.get(run.id) ?? [], interactionsOf.get(run.id) ?? []];
+    // All that a turn is made of. The rest of the task can change without it.
+    const from = [run, words, summary, billedBefore, starter, folder, options.chatNames, items.length, own.length, plans.length, ...items, ...own, ...plans, ...interactions];
+    const same = options.known?.get(run.id);
+    if (same && same.from.length === from.length && same.from.every((value, at) => value === from[at])) return same.turn;
+    own.sort((left, right) => left.order - right.order);
+    const turn = chatTurn(run, sessionTurn(run, items, own, {
+      ...(folder ? { cwd: folder } : {}), plans, interactions,
       live: words, summary, ...(starter ? { startedBy: starter } : {}), ...(options.chatNames ? { chatNames: options.chatNames } : {})
-    }), messages, requests.some((request) => request.runId === run.id));
+    }), own, requests.some((request) => request.runId === run.id));
     const read = billedBefore ? { ...turn, billedBefore } : turn;
-    options.known?.set(run.id, { detail, live: words, summary, ...(options.chatNames ? { names: options.chatNames } : {}), turn: read });
+    options.known?.set(run.id, { from, turn: read });
     return read;
   });
   const last = turns.at(-1);
@@ -137,7 +143,7 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
   const loose = messages.filter((message) => !message.setAside && !(message.runId && known.has(message.runId) && message.state !== 'NOT_SENT') &&
     (message.state !== 'WAITING' || leaves(message)) && message.state !== 'READ');
   const blocks: Array<ChatBlock & { at: string }> = [
-    ...turns.filter((turn) => !unsentStart(turn, messages)).map((turn) => ({ kind: 'turn' as const, key: turn.run.id, turn, at: turn.message?.createdAt ?? turn.run.startedAt })),
+    ...turns.filter((turn) => !unsentStart(turn, messages)).map(turnBlock),
     ...loose.map((message) => ({ kind: 'message' as const, key: message.id, message, starting: message.state === 'WAITING', at: message.createdAt })),
     ...asideNotes(messages)
   ];
@@ -162,6 +168,34 @@ export function contextShare(detail: ChatRecords, chatId: string): number | unde
 }
 
 const NO_WORDS: readonly LiveMessage[] = [];
+
+const grouped = new WeakMap<readonly object[], Map<string, unknown[]>>();
+
+/** The records of each run, in their order. Read once for each list, however often the turns are made while words stream in. */
+function byRun<T extends { runId?: string | undefined }>(records: readonly T[]): ReadonlyMap<string, T[]> {
+  const known = grouped.get(records) as Map<string, T[]> | undefined;
+  if (known) return known;
+  const runs = new Map<string, T[]>();
+  for (const record of records) {
+    if (!record.runId) continue;
+    const own = runs.get(record.runId);
+    if (own) own.push(record);
+    else runs.set(record.runId, [record]);
+  }
+  grouped.set(records, runs);
+  return runs;
+}
+
+const turnBlocks = new WeakMap<ChatTurn, Extract<ChatBlock, { kind: 'turn' }> & { at: string }>();
+
+/** A turn's place in the chat, the same for as long as the turn is. */
+function turnBlock(turn: ChatTurn): Extract<ChatBlock, { kind: 'turn' }> & { at: string } {
+  const known = turnBlocks.get(turn);
+  if (known) return known;
+  const block = { kind: 'turn' as const, key: turn.run.id, turn, at: turn.message?.createdAt ?? turn.run.startedAt };
+  turnBlocks.set(turn, block);
+  return block;
+}
 
 /** A turn that failed before its agent had the words says so on the message, which stands alone. */
 function unsentStart(turn: ChatTurn, messages: readonly ChatMessage[]): boolean {

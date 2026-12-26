@@ -9,6 +9,7 @@ import { mainChat } from '../../shared/chat';
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, EMPTY_REVIEW_DRAFT, type AgentExecutionSettings, type AgentRuntimeState, type TaskDetailSnapshot } from '../../shared/contracts';
 import { mockOperations, testHost } from '../../testSupport/hostTestKit';
 import { makeChatRecords, makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
+import { LiveWords } from '../model/liveOutput';
 import { partitionAgentRecords } from '../model/agentRecords';
 import type { TaskDetailPage } from '../../shared/taskDetailPage';
 import type { HubHostClient } from '../api/hubHost';
@@ -49,7 +50,7 @@ function actions(connectionId?: string, onEffect: () => void | Promise<void> = v
   };
   const wrapper = ({ children }: { children: ReactNode }) => <LocalWorkspaceContext.Provider value={workspace}>{children}</LocalWorkspaceContext.Provider>;
   return renderHook(() => useTaskActions(host, task.id, {
-    read: { refresh: vi.fn(async () => undefined), reviewDraftSaved: vi.fn(), live: new Map() }, records, onEffect,
+    read: { refresh: vi.fn(async () => undefined), reviewDraftSaved: vi.fn(), live: new LiveWords() }, records, onEffect,
     fallbackFocus: { current: null }, covered: false
   }), { wrapper }).result.current;
 }
@@ -69,7 +70,7 @@ it('leads to the sign-in of the agent chosen in the chat, which is not the task\
     const detail = { ...makeChatRecords({ task, chats: [{ ...mainChat(task), ...(settings ? { settings } : {}) }] }), agentServers: [] } as unknown as TaskDetailSnapshot;
     const wrapper = ({ children }: { children: ReactNode }) => <OpenConnectionsContext.Provider value={openConnections}>{children}</OpenConnectionsContext.Provider>;
     renderHook(() => useTaskActions(testHost(mockOperations()), task.id, {
-      read: { refresh: vi.fn(async () => undefined), reviewDraftSaved: vi.fn(), live: new Map() }, detail, onEffect: vi.fn(), fallbackFocus: { current: null }, covered: false
+      read: { refresh: vi.fn(async () => undefined), reviewDraftSaved: vi.fn(), live: new LiveWords() }, detail, onEffect: vi.fn(), fallbackFocus: { current: null }, covered: false
     }), { wrapper }).result.current.chat!.signIn!();
   };
   signIn();

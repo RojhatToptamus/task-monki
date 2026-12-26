@@ -116,6 +116,26 @@ describe('the turns of a chat', () => {
   });
 });
 
+it('keeps a turn the same for as long as its own records are, and makes it anew with each of them', () => {
+  const known: ChatThreadOptions['known'] = new Map();
+  const records = makeChatRecords({
+    runs: [run({ id: 'old', startedAt: at(0) }), run({ id: 'now', status: 'RUNNING', startedAt: at(5) })],
+    chatMessages: [makeChatMessage({ runId: 'old' })], agentItems: [command('npm test', { runId: 'old' })]
+  });
+  const turns = (change: Partial<ChatRecords> = {}, live: ChatThreadOptions['live'] = new Map()) =>
+    chatThread({ ...records, ...change }, records.chats[0]!, { live, takesNextStep: true, known }).blocks;
+  const [old, now] = turns();
+  // Another turn's words and records, and a message that waits, are nothing of the old one.
+  const [same, written] = turns({ agentItems: [...records.agentItems, command('npm run lint', { runId: 'now' })], chatMessages: [...records.chatMessages, makeChatMessage({ id: 'next', order: 2, state: 'WAITING' })] },
+    new Map([['now', [{ itemId: 'live', text: 'Done', at: at(6), after: 0 }]]]));
+  expect(same).toBe(old);
+  expect(written).not.toBe(now);
+  for (const change of [
+    { agentItems: [...records.agentItems, command('npm run lint', { runId: 'old' })] }, { chatMessages: [makeChatMessage({ runId: 'old', text: 'Another request' })] },
+    { interactionRequests: [makeInteractionRequest({ runId: 'old' })] }, { runs: [{ ...records.runs[0]!, status: 'FAILED' as const }, records.runs[1]!] }
+  ]) expect(turns(change)[0]).not.toBe(turns()[0]);
+});
+
 describe('what a working turn does now', () => {
   const now = (status: RunRecord['status'], items: AgentItemRecord[], extra: Partial<ChatRecords> = {}, live: LiveMessage[] = []) =>
     thread({ runs: [run({ status })], agentItems: items, ...extra }, { live: new Map([['run-1', live]]) }).turn!;
