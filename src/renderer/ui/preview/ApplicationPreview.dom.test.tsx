@@ -913,6 +913,38 @@ it('names a new secret storage in one way on its row and in its form', async () 
   }
 });
 
+it('gives the review of a restart the focus when the step that asked for it is gone, so Escape cancels it', async () => {
+  const serving: ApplicationPreviewSnapshot = { name: 'fixture', hasConfigurationFile: true, configurationChanged: true, status: initial };
+  api.getApplicationPreview.mockResolvedValue(serving);
+  api.startApplicationPreview.mockImplementation(async () => {
+    api.getApplicationPreview.mockResolvedValue({ ...serving, restartReview: { id: 'review', description: inspected.description, affected: [] } });
+  });
+  api.cancelApplicationPreview.mockResolvedValue(undefined);
+  render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} />);
+  const restart = await screen.findByRole('button', { name: 'Restart with changes' });
+  restart.focus();
+  fireEvent.click(restart);
+  const title = await screen.findByRole('heading', { name: 'Approve this restart' });
+  await waitFor(() => expect(document.activeElement).toBe(title));
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  await waitFor(() => expect(api.cancelApplicationPreview).toHaveBeenCalledWith({ taskId: 'task', attemptId: 'review' }));
+  expect(api.approveApplicationPreview).not.toHaveBeenCalled();
+});
+
+it('leaves the focus where the person is when a review was already open or comes while they write', async () => {
+  const review = { id: 'review', description: inspected.description, affected: [] };
+  api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true, status: initial, restartReview: review });
+  render(<><input aria-label="Elsewhere" /><ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} /></>);
+  await screen.findByRole('heading', { name: 'Approve this restart' });
+  expect(document.activeElement).toBe(document.body);
+  const elsewhere = screen.getByRole('textbox', { name: 'Elsewhere' });
+  elsewhere.focus();
+  api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true, status: initial, restartReview: { ...review, id: 'next' } });
+  const reads = api.getApplicationPreview.mock.calls.length;
+  await waitFor(() => expect(api.getApplicationPreview.mock.calls.length).toBeGreaterThan(reads + 1), { timeout: 3000 });
+  expect(document.activeElement).toBe(elsewhere);
+});
+
 it('enters every missing value in one form, one reference after another', async () => {
   const references = ['fixture/dev/client-id', 'fixture/dev/client-secret'];
   const snapshot = (saved: number): ApplicationPreviewSnapshot => ({ name: 'fixture', hasConfigurationFile: true,

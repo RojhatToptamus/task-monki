@@ -368,6 +368,15 @@ export function ApplicationPreviewPanel({
     const arrived = !!seenAttention && ((!!attentionKey.review && attentionKey.review !== seenAttention.review) || (!!attentionKey.failure && attentionKey.failure !== seenAttention.failure && !dirty));
     if (arrived) setSection('Activity');
   }
+  // The step that asked for a review can go with the card it stood in. The review then takes the focus, so its keys work at once.
+  const shownReview = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!snapshot) return;
+    const arrived = shownReview.current !== undefined && Boolean(reviewId) && shownReview.current !== reviewId;
+    shownReview.current = reviewId ?? null;
+    const focused = document.activeElement;
+    if (arrived && (focused === document.body || focused === document.querySelector(pieces('app')))) attentionTitle.current?.focus();
+  }, [snapshot, reviewId]);
 
   async function run(action: () => Promise<unknown>) {
     setRunning(true);
