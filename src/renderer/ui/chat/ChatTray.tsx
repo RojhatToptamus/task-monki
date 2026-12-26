@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { ChatConflict, ChatMessage, ChatWaitCause } from '../../../shared/chat';
 import { otherAgentsModel, takesWork, type ModelChoice } from '../../model/chat/chatAgents';
 import { causeWords } from '../../model/chat/chatThread';
 import { pluralize } from '../../model/formatting';
-import { Tooltip } from '../Tooltip';
+import { Tooltip } from '../../parts/Tooltip';
 import type { ChatHost, GoingBack } from './chatHost';
 import { useChatStep } from './useChatStep';
-import { unseen } from '../piece';
+import { unseen } from '../../parts/piece';
 
 /**
  * What waits, on one ground with the field: each message under its cause, and beside the cause the

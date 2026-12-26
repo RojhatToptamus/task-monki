@@ -23,7 +23,8 @@ import {
 } from '../../model/designs';
 import { creationRequiresUnchangedRetry } from '../../model/taskAttachmentComposer';
 import { createUpdateRefreshScheduler } from '../../model/updateRefreshScheduler';
-import { failureMessage, failureNotice } from '../ErrorDetail';
+import { failureMessage } from '../../model/failureMessage';
+import { failureNotice } from '../failure';
 import type { Notify } from '../NotifyContext';
 
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;

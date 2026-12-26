@@ -20,7 +20,7 @@ import type { LocalEngine, Platform } from '../api/platform/platform';
 import { HostRequestError } from '../api/hostTransports';
 import { App } from './App';
 import { AppProviders } from './AppProviders';
-import { pieces } from './piece';
+import { pieces } from '../parts/piece';
 
 beforeEach(() => {
   HTMLElement.prototype.scrollTo = vi.fn();

@@ -1,10 +1,10 @@
 import { useId, useRef, type ComponentProps, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { DecisionSlot, type SlotAction, type SlotFact } from './TaskOverview';
 import { RequestDecision } from './TaskRequests';
-import { BusyButton } from './useAction';
-import { Notice } from './Notice';
-import { piece } from './piece';
+import { BusyButton } from '../parts/Button';
+import { Notice } from '../parts/Notice';
+import { piece } from '../parts/piece';
 
 /**
  * Where a runner task runs, on the head's context line after the branch: the runner's glyph and

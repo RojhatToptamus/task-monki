@@ -1,7 +1,7 @@
 import type { TaskCardVM } from '../model/taskView';
-import { AppFrame } from './AppFrame';
+import { Window } from '../parts/Window';
 import { RAIL, RailItem } from './AppNavigation';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { TaskCard } from './TaskLists';
 import { TasksHead } from './TasksHead';
 
@@ -20,7 +20,7 @@ export function ThemePreview({ preset, mode }: { preset: string; mode: 'light' |
   return (
     <section className="tm-theme-preview" aria-label={`Preview of ${preset}, ${mode}`}>
       <div className="tm-theme-preview__window" inert aria-hidden="true">
-        <AppFrame inert={false} chromeInert={false} railInert={false} back={held} forward={held}
+        <Window inert={false} chromeInert={false} railInert={false} back={held} forward={held}
           newTask={<button type="button" className="primary-button button--sm tm-newtask"><Icon name="plus" size={13} /><span>New task</span></button>}
           rail={(
             <>
@@ -35,7 +35,7 @@ export function ThemePreview({ preset, mode }: { preset: string; mode: 'light' |
               <div className="tm-grid"><div className="tm-grid__inner">{CARDS.map((card) => <TaskCard key={card.id} vm={card} onSelect={nothing} />)}</div></div>
             </div>
           </div>
-        </AppFrame>
+        </Window>
       </div>
     </section>
   );

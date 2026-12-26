@@ -1,4 +1,4 @@
-import { CopyIconButton } from './CopyIconButton';
+import { CopyIconButton } from '../parts/IconButton';
 
 /** A command the person runs in a terminal of their own: its text in a well, with Copy at its end. */
 export function CommandWell({ command }: { command: string }) {

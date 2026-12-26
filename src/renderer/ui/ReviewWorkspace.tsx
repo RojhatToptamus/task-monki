@@ -1,26 +1,27 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { AgentReviewGateStatus } from '../../shared/contracts';
 import type { ReviewMode } from '../model/reviewNavigation';
 import { sameScope } from '../model/reviewScope';
-import { ActionMenu, type ActionMenuItem } from './ActionMenu';
+import { Menu, type MenuItem } from '../parts/Menu';
 import { MessageTime } from './Message';
 import { NearView, NearViewContext } from './nearView';
 import { OpenTargetContextMenu } from './OpenTargetMenu';
-import { Presence } from './presence';
+import { Presence } from '../parts/presence';
 import { ReviewDiff } from './ReviewDiff';
 import { ReviewGuide } from './ReviewGuide';
 import { ReviewNavigator, type ReviewRail } from './ReviewNavigator';
 import { ReviewOutcome } from './ReviewRequest';
 import { useClock } from './chat/useClock';
-import { Tooltip } from './Tooltip';
-import { BusyButton, ActionError } from './useAction';
+import { Tooltip } from '../parts/Tooltip';
+import { BusyButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
 import { useReviewKeys } from './useReviewKeys';
 import { ReviewActionsProvider, ReviewBandsProvider, useReviewModel, type ReviewWorkspaceProps } from './useReviewModel';
-import { Notice } from './Notice';
-import { Segmented } from './Segmented';
-import { unseen, piece } from './piece';
+import { Notice } from '../parts/Notice';
+import { Segmented } from '../parts/Segmented';
+import { unseen, piece } from '../parts/piece';
 
 export type { ReviewWorkspaceProps } from './useReviewModel';
 
@@ -75,8 +76,8 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
 
   // Commits are numbered in the menu; every other choice keeps their column, as the stages' menu does.
   const numbered = model.scopeChoices.some((choice) => choice.lead);
-  const scopeItems: ActionMenuItem[] = [
-    ...model.scopeChoices.map((choice): ActionMenuItem => ({
+  const scopeItems: MenuItem[] = [
+    ...model.scopeChoices.map((choice): MenuItem => ({
       id: choice.scope.kind === 'commit' ? `commit:${choice.scope.sha}` : choice.scope.kind,
       label: choice.label,
       ...(numbered ? { lead: choice.lead ?? '' } : {}),
@@ -90,7 +91,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
       disabled: Boolean(props.comparison.disabledReason), disabledReason: props.comparison.disabledReason, onSelect: props.comparison.onChange
     }] : [])
   ];
-  const viewItems: ActionMenuItem[] = [
+  const viewItems: MenuItem[] = [
     { id: 'importance', label: 'By importance', description: 'Findings, then code with its tests', pressed: model.order === 'importance', onSelect: () => actions.setOrder('importance') },
     { id: 'path', label: 'By path', pressed: model.order === 'path', onSelect: () => actions.setOrder('path') },
     { id: 'expand', label: 'Expand all files', separated: true, onSelect: () => actions.setAllCollapsed(false) },
@@ -181,7 +182,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                 <span className="tm-review__bar-end" />
                 {diffMode ? (
                   <>
-                    <ActionMenu
+                    <Menu
                       look="chip"
                       label="Changes to show"
                       selection="single"
@@ -205,7 +206,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                         </Tooltip>
                       </span>
                     ) : null}
-                    <ActionMenu
+                    <Menu
                       label="View options"
                       tooltip="View"
                       side="bottom"

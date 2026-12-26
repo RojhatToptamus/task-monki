@@ -13,7 +13,7 @@ import {
   imageAttachmentModelError,
   shouldPreventDefaultAttachmentPaste
 } from '../model/taskAttachmentComposer';
-import { AttachmentChip } from './AttachmentChip';
+import { Attachment } from '../parts/Attachment';
 import { NewTaskPanel } from './NewTaskPanel';
 
 describe('NewTaskPanel', () => {
@@ -106,7 +106,7 @@ describe('NewTaskPanel', () => {
 
   it('announces attachment validation errors with the file', () => {
     const failedAttachment = renderToStaticMarkup(
-      <AttachmentChip
+      <Attachment
         item={{
           clientId: 'attachment-1',
           clientToken: 'client-token-renderer-0001',

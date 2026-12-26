@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { pieces } from '../piece';
+import { pieces } from '../../parts/piece';
 
 /** Within this distance of the end, new words keep the view at the end. */
 const AT_END = 24;

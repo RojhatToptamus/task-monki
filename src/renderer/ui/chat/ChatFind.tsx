@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import { textMatches } from '../../model/chat/textMatches';
-import { Tooltip } from '../Tooltip';
+import { Tooltip } from '../../parts/Tooltip';
 import type { EarlierTurns } from '../useHostTask';
-import { pieces } from '../piece';
+import { pieces } from '../../parts/piece';
 
 /** Text is read again this long after the thread changed under the search. */
 const REREAD_MS = 150;

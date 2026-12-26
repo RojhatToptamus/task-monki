@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import { RUNNER_CONNECTION_WORDS } from '../../../shared/connections';
 import { takesOwnAccounts } from '../../../shared/host/hubLink';
 import type { RunnerRegistration, TeamRunnerEntry, TeamView } from '../../../shared/teamAdmin';
@@ -8,16 +8,17 @@ import { HostRequestError } from '../../api/hostTransports';
 import { clockOrDay, personName } from '../../model/formatting';
 import { refusalFailure, runnerFailureWords } from '../../model/runnerConnections';
 import { runnerStateWords } from '../../model/team';
-import { ActionMenu } from '../ActionMenu';
-import { ConfirmDialog, Dialog } from '../Dialog';
-import { CopyIconButton } from '../CopyIconButton';
-import { Presence, } from '../presence';
+import { Menu } from '../../parts/Menu';
+import { ConfirmDialog, Dialog } from '../../parts/Dialog';
+import { CopyIconButton } from '../../parts/IconButton';
+import { Presence, } from '../../parts/presence';
 import { SettingsSubsection } from '../SettingsPane';
-import { ActionError, useAction } from '../useAction';
+import { ActionError } from '../../parts/Notice';
+import { useAction } from '../../parts/useAction';
 import type { HubSession } from './useHubSession';
-import { Notice } from '../Notice';
-import { Empty } from '../Empty';
-import { unseen } from '../piece';
+import { Notice } from '../../parts/Notice';
+import { Empty } from '../../parts/Empty';
+import { unseen } from '../../parts/piece';
 
 /**
  * One team's runners, with the registration tokens not yet used among them for owners and
@@ -106,7 +107,7 @@ export function TeamRunners({ team, session, change }: {
                     <td><span className={away ? 'tm-team-word tm-team-word--waiting' : 'tm-team-word'}>{runnerStateWords(runner)}</span></td>
                     {manages ? (
                       <td className="tm-table__actions">
-                        <ActionMenu className="tm-table__menu" label={`Actions for ${runner.name}`} tooltip="More actions" side="bottom"
+                        <Menu className="tm-table__menu" label={`Actions for ${runner.name}`} tooltip="More actions" side="bottom"
                           trigger={<Icon name="more" />}
                           items={[...members, { label: 'Revoke runner…', danger: true, separated: members.length > 0, onSelect: () => setRevoking(runner) }]} />
                       </td>
@@ -126,7 +127,7 @@ export function TeamRunners({ team, session, change }: {
                     </td>
                     <td><span className="tm-team-word">Expires {clockOrDay(token.expiresAt)?.text ?? ''}</span></td>
                     <td className="tm-table__actions">
-                      <ActionMenu className="tm-table__menu" label={`Actions for the token ${maker} made`} tooltip="More actions" side="bottom"
+                      <Menu className="tm-table__menu" label={`Actions for the token ${maker} made`} tooltip="More actions" side="bottom"
                         trigger={<Icon name="more" />}
                         items={[{ label: 'Withdraw token', danger: true, onSelect: () => void act((client) => client.withdrawRunnerToken(organizationId, token.id), 'withdraw') }]} />
                     </td>

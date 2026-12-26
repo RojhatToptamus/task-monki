@@ -14,7 +14,7 @@ import type { ProgramDownload, ProgramDownloadStates } from '../../shared/progra
 import { RUNNER_CLAUDE, RUNNER_CODEX } from '../test/runnerIdentity';
 import { AgentsSettings } from './AgentsSettings';
 import { pick } from '../../testSupport/pick';
-import { pieces } from './piece';
+import { pieces } from '../parts/piece';
 import { rankOf } from '../test/rank';
 
 const THIS_COMPUTER = { kind: 'THIS_COMPUTER' } as const;

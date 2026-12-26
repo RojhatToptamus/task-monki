@@ -1,6 +1,7 @@
 import type { ExternalToolInstall } from '../../shared/contracts';
-import { CopyIconButton } from './CopyIconButton';
-import { ActionButton, type useAction } from './useAction';
+import { CopyIconButton } from '../parts/IconButton';
+import { ActionButton } from '../parts/Button';
+import { type useAction } from '../parts/useAction';
 
 /** The one step for a missing Git: the system's installer, or its maker's page with the command of this computer's package manager. Why the installer did not open, its list says under itself. */
 export function GitInstall({ install, action, onInstall }: { install: ExternalToolInstall; action: ReturnType<typeof useAction>; onInstall(): Promise<void> }) {

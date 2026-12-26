@@ -1,8 +1,8 @@
 import { Children, useId, type ReactNode, type Ref } from 'react';
-import { DisclosureChevron } from './DisclosureChevron';
-import { RowsSkeleton, Skeleton } from './Skeleton';
-import { SectionHead } from './Heads';
-import { StateWord } from './StatusBadge';
+import { DisclosureChevron } from '../parts/Disclosure';
+import { RowsSkeleton, Skeleton } from '../parts/Skeleton';
+import { SectionHead } from '../parts/Section';
+import { StateWord } from '../parts/State';
 
 /** One Settings section: a heading, an optional action on its line, then rows or a table. */
 export function SettingsPane({

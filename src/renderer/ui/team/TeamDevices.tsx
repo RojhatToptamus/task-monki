@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { SignedInDevice } from '../../../shared/teamAdmin';
 import type { HubClient } from '../../api/hubClient';
 import { clockOrDay } from '../../model/formatting';
 import { deviceLabel, orderedDevices, ownDeviceWord } from '../../model/teamAdmin';
-import { ActionMenu } from '../ActionMenu';
+import { Menu } from '../../parts/Menu';
 import { SettingsSubsection } from '../SettingsPane';
-import { Notice } from '../Notice';
-import { unseen } from '../piece';
+import { Notice } from '../../parts/Notice';
+import { unseen } from '../../parts/piece';
 
 /**
  * The person's own sessions at the hub: this app's first, named This computer or This browser
@@ -51,7 +51,7 @@ export function TeamDevices({ devices, change }: {
                 <td><span className="tm-team-word" title={new Date(device.createdAt).toLocaleString()}>{clockOrDay(device.createdAt)?.text}</span></td>
                 <td className="tm-table__actions">
                   {device.current ? null : (
-                    <ActionMenu className="tm-table__menu" label={`Actions for ${deviceLabel(device.userAgent)}`} tooltip="More actions" side="bottom"
+                    <Menu className="tm-table__menu" label={`Actions for ${deviceLabel(device.userAgent)}`} tooltip="More actions" side="bottom"
                       trigger={<Icon name="more" />}
                       items={[{ label: 'Sign out', danger: true, onSelect: () => signOut(device) }]} />
                   )}

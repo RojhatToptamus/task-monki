@@ -12,13 +12,13 @@ import {
   type CompletedChangeFile,
   type CompletedChangeSummary
 } from '../model/completedChangeSummary';
-import { DiffStat } from './DiffStat';
-import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
+import { DiffStat } from '../parts/Diff';
+import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import { useDiffArtifact } from './useDiffArtifact';
 import { plural, pluralize } from '../model/formatting';
-import { SectionHead } from './Heads';
-import { Empty } from './Empty';
-import { Disclosure } from './Disclosure';
+import { SectionHead } from '../parts/Section';
+import { Empty } from '../parts/Empty';
+import { Disclosure } from '../parts/Disclosure';
 
 interface CompletedChangeSummaryPanelProps {
   run?: RunRecord;

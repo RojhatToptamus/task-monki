@@ -28,13 +28,3 @@ export function PageHead({ title, titleRef, subtitle, status, actions, inert, ch
     </header>
   );
 }
-
-/** The head of a panel beside a page or over it: its name, and at its end the buttons that change the panel. It is as high as the page's tabs, so their lines meet. */
-export function PanelHead({ title, id, children }: { title: ReactNode; id?: string; children?: ReactNode }) {
-  return <header className="tm-panelhead"><h2 id={id}>{title}</h2><span className="tm-panelhead__actions">{children}</span></header>;
-}
-
-/** The name of a group on a page, and at the end of its line a fact or the one step it has. It is as high with a step as without one. */
-export function SectionHead({ title, id, children }: { title: ReactNode; id?: string; children?: ReactNode }) {
-  return <div className="tm-sectionhead"><h3 id={id}>{title}</h3>{children}</div>;
-}

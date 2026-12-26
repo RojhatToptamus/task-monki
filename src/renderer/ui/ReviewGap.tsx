@@ -1,13 +1,13 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { gapSteps } from '../model/reviewContext';
 import type { ReviewDiffRow } from '../model/reviewWorkspace';
-import { Tooltip } from './Tooltip';
+import { Tooltip } from '../parts/Tooltip';
 import { pluralize } from '../model/formatting';
 import { keepInView } from './travel';
 import { useOptionalReviewActions } from './useReviewModel';
-import { piece, pieces } from './piece';
+import { piece, pieces } from '../parts/piece';
 
 type GapRow = Extract<ReviewDiffRow, { kind: 'gap' }>;
 

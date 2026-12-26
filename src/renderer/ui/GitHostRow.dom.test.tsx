@@ -6,7 +6,7 @@ import type { RemoteProvider } from '../../shared/remoteWork';
 import type { GitHostLinksBridge } from '../api/platform/platform';
 import { GitHostLinksProvider } from './gitHostLinks';
 import { RepositorySettings } from './RepositorySettings';
-import { pieces } from './piece';
+import { pieces } from '../parts/piece';
 
 /** The links in main as the page reaches them through the desktop's bridge: `provider`'s is `first`, then what `push` says. */
 function links(provider: RemoteProvider, first: GitHostLinkStatus) {

@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppProviders } from './AppProviders';
+import { AppProviders } from '../ui/AppProviders';
 import { ConfirmDialog } from './Dialog';
-import { useNotify } from './NotifyContext';
+import { useNotify } from '../ui/NotifyContext';
 import { Presence } from './presence';
 import { pieces } from './piece';
 

@@ -1,5 +1,5 @@
 import { scrollTopFor } from './travel';
-import { pieces } from './piece';
+import { pieces } from '../parts/piece';
 
 /**
  * Places in the Review tab's scroller: where a move lands, the rows of a line,

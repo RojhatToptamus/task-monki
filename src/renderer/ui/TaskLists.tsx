@@ -24,17 +24,17 @@ import {
   type TaskCardSource,
   type TaskCardVM
 } from '../model/taskView';
-import { Icon, type IconName } from './Icon';
+import { Icon, type IconName } from '../parts/Icon';
 import { RunnerTag } from './RunnerTaskParts';
 import { formatShortAge } from '../model/timeAgo';
 import { PullRequestStateIcon } from './PullRequestIcon';
-import { Chip } from './StatusBadge';
+import { Chip } from '../parts/State';
 import { TaskActionsMenu } from './TaskActionsMenu';
 import { HostContext } from './hostContext';
-import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
+import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import type { HostClient } from '../api/hostClient';
-import { Empty } from './Empty';
-import { unseen } from './piece';
+import { Empty } from '../parts/Empty';
+import { unseen } from '../parts/piece';
 
 /** A task to open, and where it lives: this computer opens its own page, a runner the hub's view. */
 export interface TaskTarget {

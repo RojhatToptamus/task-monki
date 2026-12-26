@@ -12,7 +12,7 @@ import type { ChatRecords } from '../../model/chat/chatThread';
 import { ChatView, type ChatViewProps } from './ChatView';
 import type { ChatHost } from './chatHost';
 import { NotifyProvider } from '../NotifyContext';
-import { pieces } from '../piece';
+import { pieces } from '../../parts/piece';
 
 afterEach(() => vi.useRealTimers());
 

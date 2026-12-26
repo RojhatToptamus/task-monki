@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cubicBezier, expandFrames, type Box, type ExpandFrame } from './expandMotion';
+import { cubicBezier, expandFrames, type Box, type ExpandFrame } from '../parts/expandMotion';
 
 const drawer = cubicBezier(0.32, 0.72, 0, 1);
 

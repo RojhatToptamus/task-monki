@@ -1,21 +1,21 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { PointedElement } from '../../shared/collab/previewMessages';
 import type { RequestVerdict } from '../../shared/collab/domain';
 import type { TeamRequest, TeamRequestList } from '../api/hubClient';
 import { runTime } from '../model/applicationPreviewRuns';
 import { pointedSummary } from '../model/teamPreview';
 import { requestAction, requestStatus, type RequestDelivery } from '../model/teamRequests';
-import { AttachmentComposerShell } from './AttachmentComposerShell';
-import { CopyIconButton } from './CopyIconButton';
-import { DisclosureChevron } from './DisclosureChevron';
+import { Composer } from '../parts/Composer';
+import { CopyIconButton } from '../parts/IconButton';
+import { DisclosureChevron } from '../parts/Disclosure';
 import { ThreadRow, ThreadText } from './TeamThread';
-import { SendControl } from './SendControl';
-import { Tooltip } from './Tooltip';
+import { SendControl } from '../parts/Composer';
+import { Tooltip } from '../parts/Tooltip';
 import { personName } from '../model/formatting';
-import { Notice } from './Notice';
-import { Empty } from './Empty';
-import { piece, pieces, unseen } from './piece';
+import { Notice } from '../parts/Notice';
+import { Empty } from '../parts/Empty';
+import { piece, pieces, unseen } from '../parts/piece';
 
 const REQUEST_CHARACTERS = 4_000;
 const NOTE_CHARACTERS = 1_000;
@@ -276,7 +276,7 @@ export function RequestComposer(props: RequestComposerProps) {
   const pointed = props.pointed ? <PointedContext pointed={props.pointed} onDismiss={props.onDismissPointed} /> : null;
   const body = <form className="tm-agent-session__composer" aria-busy={props.sending}
     onSubmit={(event) => { event.preventDefault(); if (props.draft.trim() && !props.sending) props.onSend(); }}>
-    <AttachmentComposerShell toolbarAction={
+    <Composer toolbarAction={
       <SendControl state={props.sending ? 'sending' : 'send'} label="Send request" disabled={!props.sending && !props.draft.trim()} />}>
       <label {...unseen} htmlFor={fieldId}>Request</label>
       <textarea id={fieldId} className="tm-composer__input" rows={3} value={props.draft} maxLength={REQUEST_CHARACTERS}
@@ -288,7 +288,7 @@ export function RequestComposer(props: RequestComposerProps) {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
         }} />
       {pointed}
-    </AttachmentComposerShell>
+    </Composer>
   </form>;
   return (
     <div className="tm-agent-session__dock">

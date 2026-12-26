@@ -1,14 +1,15 @@
 import { useId, useRef, useState } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { remoteProviderName, type RemoteProvider } from '../../shared/remoteWork';
 import { gitHostRowView, type GitHostLine, type GitHostLinkAction } from '../model/gitHostLink';
-import { ActionMenu } from './ActionMenu';
+import { Menu } from '../parts/Menu';
 import type { GitHostLinks } from './gitHostLinks';
 import { KeyForm } from './KeyForm';
 import { SettingsItem } from './SettingsPane';
-import { ActionButton, useAction } from './useAction';
+import { ActionButton } from '../parts/Button';
+import { useAction } from '../parts/useAction';
 import { useNextStepFocus } from './useNextStepFocus';
-import { StateWord } from './StatusBadge';
+import { StateWord } from '../parts/State';
 
 /**
  * A Git host's row in Settings › Repositories' Hosts: its name, its state at the right and its one
@@ -47,7 +48,7 @@ export function GitHostRow({ provider, links }: { provider: RemoteProvider; link
             <button type="button" className="outline-button" data-next-step="" onClick={() => setAsked(true)}>{view.tokenField}</button>
           ) : null}
           {view.manage ? (
-            <ActionMenu label={`More for ${host}`} tooltip="More" side="bottom"
+            <Menu label={`More for ${host}`} tooltip="More" side="bottom"
               trigger={<Icon name="more" />}
               items={[{ label: `Manage on ${host}`, onSelect: () => void window.open(view.manage, '_blank', 'noopener,noreferrer') }]} />
           ) : null}

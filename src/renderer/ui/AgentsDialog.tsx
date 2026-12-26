@@ -1,5 +1,5 @@
 import { AgentRows, agentRowId, useOpenRow, type ThisComputerAgents } from './AgentsSettings';
-import { Dialog } from './Dialog';
+import { Dialog } from '../parts/Dialog';
 
 /**
  * This computer's agents over the page that needs one, with that agent's row open: a sign-in or a

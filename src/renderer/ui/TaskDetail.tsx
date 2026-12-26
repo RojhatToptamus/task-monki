@@ -16,7 +16,7 @@ import {
   type RefObject
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import {
   EMPTY_REVIEW_DRAFT,
   formatRemoteWorkNumber,
@@ -87,17 +87,19 @@ import { TaskStart } from './chat/TaskStart';
 import { useChatStep } from './chat/useChatStep';
 import { PointedContext } from './TaskRequests';
 import { withPointedElement } from '../../shared/pointedInstruction';
-import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
+import { BusyButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction, type ActionState } from '../parts/useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
 import { type AskSubject, type ChatMessage } from '../../shared/chat';
 import { taskGoal } from '../../shared/promptTemplates';
-import { DockedSidePanel, FloatingSidePanel, useTaskSidePanelLayout } from './TaskSidePanel';
-import { Presence } from './presence';
+import { DockedPane, FloatingPane, useTaskSidePanelLayout } from '../parts/Pane';
+import { Presence } from '../parts/presence';
 import { OverviewSkeleton } from './TaskPageSkeleton';
 import { TaskMasthead, TaskNav, TaskRepository, type DetailTab } from './TaskHead';
-import { Bone, Skeleton } from './Skeleton';
+import { Bone, Skeleton } from '../parts/Skeleton';
 import { InteractionAuditPanel } from './InteractionAuditPanel';
 import { ProviderActivityPanel } from './ProviderActivityPanel';
 import { ProviderOverviewPanel } from './ProviderOverviewPanel';
@@ -211,8 +213,8 @@ import { archiveHeld } from '../model/teamDriving';
 import { runsPreview } from '../model/applicationPreviewPanel';
 import { previewButtons } from '../model/teamPreview';
 import { requestAction, requestDelivery, requestOnItsWay, requestsOwed, requestToTake, teamRequestNote } from '../model/teamRequests';
-import type { ActionMenuItem } from './ActionMenu';
-import { ConfirmDialog } from './Dialog';
+import type { MenuItem } from '../parts/Menu';
+import { ConfirmDialog } from '../parts/Dialog';
 import { RequestSlot, RunnerDriveBar, RunnerPlace } from './RunnerTaskParts';
 import { RequestComposer, TaskRequests } from './TaskRequests';
 import type { TeamTaskState } from './team/useTeamTask';
@@ -222,13 +224,13 @@ import { useHost } from './hostContext';
 import type { EarlierTurns } from './useHostTask';
 import type { DeliveryRequesters } from '../../shared/deliveryAttribution';
 import type { DeliveryAuthorship } from '../../shared/taskCommits';
-import { failureMessage } from './ErrorDetail';
-import { Notice } from './Notice';
-import { SectionHead } from './Heads';
-import { Empty } from './Empty';
-import { Fact, Facts } from './Fact';
-import { Tooltip } from './Tooltip';
-import { piece, pieces, unseen } from './piece';
+import { failureMessage } from '../model/failureMessage';
+import { Notice } from '../parts/Notice';
+import { SectionHead } from '../parts/Section';
+import { Empty } from '../parts/Empty';
+import { Fact, Facts } from '../parts/Facts';
+import { Tooltip } from '../parts/Tooltip';
+import { piece, pieces, unseen } from '../parts/piece';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -820,7 +822,7 @@ export function TaskDetail(props: TaskDetailProps) {
    * implementation otherwise prepares the default one), Change base… to prepare it again from
    * another (`worktreeBaseChangeBlocker`).
    */
-  const baseSteps = (): ActionMenuItem[] => {
+  const baseSteps = (): MenuItem[] => {
     if (!task || !props.onPrepareWorktree) return [];
     // A pull request's task starts from its head, whatever the base.
     const unprepared = startPreparesWorktree(task, worktree) && task.remoteSource?.kind !== 'PULL_REQUEST';
@@ -834,7 +836,7 @@ export function TaskDetail(props: TaskDetailProps) {
     }];
   };
   /** A shared task's steps in its menu: Archive, or Reopen once archived; Delete and Keep for an admin. */
-  const teamSteps = (projection?: Task['projection']): ActionMenuItem[] => {
+  const teamSteps = (projection?: Task['projection']): MenuItem[] => {
     if (!team) return [];
     const archived = team.entry.workflowPhase === 'ARCHIVED';
     const held = (reason: string | undefined) => (reason ? { disabled: true, disabledReason: reason } : {});
@@ -2801,11 +2803,11 @@ export function TaskDetail(props: TaskDetailProps) {
       ) : null}</Presence>
 
       {/* Docking or floating as the window changes moves the panel at once; closing it, it leaves. */}
-      <Presence key={String(sidePanelLayout.docked)}>{sidePanel && !sidePanelLayout.docked ? <FloatingSidePanel>{sidePanel.element}</FloatingSidePanel> : null}</Presence>
+      <Presence key={String(sidePanelLayout.docked)}>{sidePanel && !sidePanelLayout.docked ? <FloatingPane>{sidePanel.element}</FloatingPane> : null}</Presence>
       <ReadOnOpen taskId={task.id} due={readsOnOpen} lastRead={pullRequest?.observedAt} onRead={() => readPullRequest(true)} />
     </main>,
     <Presence key={String(sidePanelLayout.docked)}>{sidePanel && sidePanelLayout.docked ? (
-      <DockedSidePanel width={sidePanelLayout.width} maxWidth={sidePanelLayout.maxWidth} onWidthChange={sidePanelLayout.setWidth} label={sidePanel.label}>{sidePanel.element}</DockedSidePanel>
+      <DockedPane width={sidePanelLayout.width} maxWidth={sidePanelLayout.maxWidth} onWidthChange={sidePanelLayout.setWidth} label={sidePanel.label}>{sidePanel.element}</DockedPane>
     ) : null}</Presence>
   );
 }

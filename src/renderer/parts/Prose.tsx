@@ -5,7 +5,7 @@ import { gfm } from 'micromark-extension-gfm';
 import type { Definition, List, Nodes, Root, RootContent, Table } from 'mdast';
 import { Icon } from './Icon';
 import { codeLanguagePath, fileReference, type FileReference } from '../model/chat/markdownLinks';
-import { SyntaxCode } from './SyntaxCode';
+import { SyntaxCode } from './Code';
 import { Tooltip } from './Tooltip';
 import { useSyntaxLines } from './useSyntaxLines';
 
@@ -13,7 +13,7 @@ import { useSyntaxLines } from './useSyntaxLines';
 export const MarkdownFiles = createContext<((file: FileReference) => void) | undefined>(undefined);
 
 /** Parsed again only when its text changes: threads and conversations render it for every message. */
-export const MessageMarkdown = memo(function MessageMarkdown({ text }: { text: string }) {
+export const Prose = memo(function Prose({ text }: { text: string }) {
   const { blocks, definitions } = useMemo(() => parse(text), [text]);
   return (
     <div className="tm-message-markdown">

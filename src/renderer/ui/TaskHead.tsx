@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { PageHead } from './Heads';
-import { Icon } from './Icon';
-import { Tabs } from './Tabs';
+import { PageHead } from '../parts/Page';
+import { Icon } from '../parts/Icon';
+import { Tabs } from '../parts/Tabs';
 
 export type DetailTab = 'agent' | 'overview' | 'review' | 'preview' | 'debug' | 'requests';
 

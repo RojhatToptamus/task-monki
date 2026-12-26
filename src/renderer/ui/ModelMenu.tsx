@@ -2,9 +2,9 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import type { AgentExecutionSettings, AgentModel } from '../../shared/contracts';
 import { keptReasoningEffort } from '../model/agentExecutionSettings';
 import { effortWords, findModel, modelGroups, modelLabel, modelNameOf, modelWords, MODELS_SHOWN, type AgentCatalog, type ModelChoice, type ModelLimits } from '../model/chat/chatAgents';
-import type { Choice, ChoiceGroup } from './ChoiceList';
-import { Icon } from './Icon';
-import { Picker } from './Picker';
+import type { Choice, ChoiceGroup } from '../parts/choiceList';
+import { Icon } from '../parts/Icon';
+import { Picker } from '../parts/picker';
 import { recentModels, rememberModel } from './recentModels';
 import { useOpenConnections } from './useConnections';
 

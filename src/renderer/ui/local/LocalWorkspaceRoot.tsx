@@ -40,14 +40,16 @@ import { agentOffReason } from '../../model/runtimeReadiness';
 import { createTaskDataReadCoordinator, type TaskDataReadCoordinator } from '../../model/taskDataReadCoordinator';
 import type { AppView, LocalView } from '../../model/taskView';
 import { createUpdateRefreshScheduler, taskDataRefreshPlan, type UpdateRefreshScheduler } from '../../model/updateRefreshScheduler';
-import { DesignExternalLinkModal, RepositoryDisconnectModal, type NotificationTone } from '../AppOverlays';
+import { DesignExternalLinkModal, RepositoryDisconnectModal } from '../AppOverlays';
+import { type NotificationTone } from '../../parts/Toast';
 import type { LocalDesigns } from '../DesignsPage';
 import { engineView, useEngineStatus, type EngineView } from '../EngineStatus';
 import { localNewTaskWait } from '../../model/localEngine';
 import { HostContext } from '../hostContext';
 import type { LocalColumnProps } from '../MainColumn';
 import type { NewTaskLocalProps } from '../NewTaskPanel';
-import { failureMessage, failureNotice } from '../ErrorDetail';
+import { failureMessage } from '../../model/failureMessage';
+import { failureNotice } from '../failure';
 import { useNotify } from '../NotifyContext';
 import { draftChat, localChatAgents, type KeptWords } from '../chat/chatHostBinding';
 import { keepModelNames } from '../modelNames';
@@ -71,7 +73,7 @@ import { NO_ACTIVE_SOURCES, promptRefinementSelection, withConnectionModels } fr
 import { setActiveConnection } from '../../api/connections';
 import type { LocalWorkspace } from './localWorkspace';
 import { useLocalDesigns } from './useLocalDesigns';
-import { Presence } from '../presence';
+import { Presence } from '../../parts/presence';
 import { SettingsSkeleton } from '../SettingsPane';
 
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;

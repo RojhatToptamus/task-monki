@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, AgentItemRecord, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
@@ -7,8 +7,8 @@ import { ableSettings, agentName, agentsThat, chosenSettings, withModel, type Mo
 import { chatThread, contextShare, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
 import { pluralize } from '../../model/formatting';
 import { chatsNamedByTools } from '../../model/runActivity';
-import { MarkdownFiles } from '../MessageMarkdown';
-import { Tooltip } from '../Tooltip';
+import { MarkdownFiles } from '../../parts/Prose';
+import { Tooltip } from '../../parts/Tooltip';
 import { useLiveOutput } from '../liveOutputContext';
 import type { EarlierTurns } from '../useHostTask';
 import type { ChatHost, GoingBack } from './chatHost';
@@ -24,7 +24,7 @@ import { useLatest } from './useLatest';
 import { useChatStep } from './useChatStep';
 import { useThreadScroll } from './useThreadScroll';
 import { useLeaving, type OutgoingMessage, type Revising } from './writing';
-import { piece } from '../piece';
+import { piece } from '../../parts/piece';
 
 function isFindKey(event: globalThis.KeyboardEvent): boolean {
   return (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';

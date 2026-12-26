@@ -11,7 +11,7 @@ import type {
   PreviewDescription,
   PreviewStatus
 } from 'previewhost';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import {
   appendLogBuffer,
   failureWord,
@@ -23,20 +23,20 @@ import {
   type ApplicationLogBuffer,
   type ApplicationLogLine
 } from '../../model/applicationPreviewLogs';
-import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
+import { Menu, type MenuItem } from '../../parts/Menu';
 import { applicationAttempts, previewRunRows, runTime } from '../../model/applicationPreviewRuns';
-import { CopyGlyph, useCopied } from '../CopyIconButton';
+import { CopyGlyph, useCopied } from '../../parts/IconButton';
 import { ApplicationLogStream } from './ApplicationLogStream';
 import { PreviewLogUnavailable } from '../../api/previewReads';
 import { usePreviewData } from './previewData';
-import { PanelResizeHandle } from '../PanelResizeHandle';
-import { Tooltip } from '../Tooltip';
+import { PanelResizeHandle } from '../../parts/resizeHandle';
+import { Tooltip } from '../../parts/Tooltip';
 import { message } from './previewPresentation';
-import { SearchField } from '../SearchField';
-import { Notice } from '../Notice';
-import { Empty } from '../Empty';
-import { StateWord } from '../StatusBadge';
-import { pieces } from '../piece';
+import { SearchField } from '../../parts/SearchField';
+import { Notice } from '../../parts/Notice';
+import { Empty } from '../../parts/Empty';
+import { StateWord } from '../../parts/State';
+import { pieces } from '../../parts/piece';
 
 const TERMINAL_MARKERS = new Set([
   'failed',
@@ -498,7 +498,7 @@ function RunLogs({
         .join('\n')
     );
   }
-  const more: ActionMenuItem[] = [
+  const more: MenuItem[] = [
     ...(!full && sources.length > 1
       ? [{
           label: 'Side by side',
@@ -544,7 +544,7 @@ function RunLogs({
     >
       <div ref={toolbar} className="tm-preview-logs__toolbar">
         {attempts.length > 1 ? (
-          <ActionMenu
+          <Menu
             look="chip"
             label="Log run"
             selection="single"
@@ -562,7 +562,7 @@ function RunLogs({
           />
         ) : null}
         {sources.length > 1 ? (
-          <ActionMenu
+          <Menu
             look="chip"
             label="Log sources"
             align="start"
@@ -675,7 +675,7 @@ function RunLogs({
             </button></Tooltip>
           ) : null}
           {more.length ? (
-            <ActionMenu
+            <Menu
               label="More log actions"
               tooltip="More actions"
               side="bottom"

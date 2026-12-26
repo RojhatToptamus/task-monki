@@ -1,7 +1,7 @@
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
-import { Tooltip } from './Tooltip';
-import { Icon } from './Icon';
-import { unseen } from './piece';
+import { Tooltip } from '../parts/Tooltip';
+import { Icon } from '../parts/Icon';
+import { unseen } from '../parts/piece';
 
 export interface SoftwareUpdateNoticeProps {
   state: SoftwareUpdateState;

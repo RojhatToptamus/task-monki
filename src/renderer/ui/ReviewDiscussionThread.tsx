@@ -1,19 +1,21 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { remoteProviderName, type RemoteWorkComment } from '../../shared/contracts';
 import { commentParts, discussionAuthor, discussionCommentText, discussionSummary, reviewVerdictWords, type DiscussionView, type ReplyDraft } from '../model/pullRequestFeedback';
 import { discussionStateWord } from '../model/reviewRounds';
 import { formatShortAge } from '../model/timeAgo';
-import { Avatar } from './Avatar';
-import { DisclosureChevron } from './DisclosureChevron';
-import { MessageMarkdown } from './MessageMarkdown';
+import { Avatar } from '../parts/Avatar';
+import { DisclosureChevron } from '../parts/Disclosure';
+import { Prose } from '../parts/Prose';
 import { AnswerState, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
-import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
-import { useClampOverflow } from './useClampOverflow';
-import { ActionButton, ActionError, useAction } from './useAction';
+import { SUBMIT_SHORTCUT, Tooltip } from '../parts/Tooltip';
+import { useClampOverflow } from '../parts/useClampOverflow';
+import { ActionButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
-import { Notice } from './Notice';
-import { piece, unseen } from './piece';
+import { Notice } from '../parts/Notice';
+import { piece, unseen } from '../parts/piece';
 
 /** Replies shown before the rest fold behind a count. */
 const REPLIES_SHOWN = 3;
@@ -387,7 +389,7 @@ export function CommentText({ text, replaced, children }: {
     <div className="tm-review-thread__body">
       <div ref={textRef} id={textId} className={`tm-review-thread__text${expanded ? '' : ' tm-review-thread__text--clamped'}`}>
         {commentParts(text).map((part, index) => part.kind === 'text'
-          ? <MessageMarkdown key={index} text={part.text} />
+          ? <Prose key={index} text={part.text} />
           : <SuggestedChange key={index} lines={part.lines} replaced={replaced?.(part.above, part.below)} />)}
       </div>
       {overflowing || expanded ? (

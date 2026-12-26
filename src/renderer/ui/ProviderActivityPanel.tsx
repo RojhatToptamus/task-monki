@@ -18,10 +18,10 @@ import {
 import { RawProviderMessage } from './RawProviderMessage';
 import { PlanList } from './Plan';
 import { StructuredData, humanizeEnum } from './display';
-import { Notice } from './Notice';
-import { Empty } from './Empty';
-import { Chip, StateWord } from './StatusBadge';
-import { Disclosure } from './Disclosure';
+import { Notice } from '../parts/Notice';
+import { Empty } from '../parts/Empty';
+import { Chip, StateWord } from '../parts/State';
+import { Disclosure } from '../parts/Disclosure';
 import { pluralize } from '../model/formatting';
 
 interface ProviderActivityPanelProps {

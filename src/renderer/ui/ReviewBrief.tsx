@@ -3,8 +3,8 @@ import type { ReviewRequestItem, ReviewRequestRecord, ReviewResponseAnswer, Task
 import { shortSha } from '../model/formatting';
 import { formatShortAge } from '../model/timeAgo';
 import { ReviewAnswers } from './ReviewRound';
-import { useClampOverflow } from './useClampOverflow';
-import { DisclosureChevron } from './DisclosureChevron';
+import { useClampOverflow } from '../parts/useClampOverflow';
+import { DisclosureChevron } from '../parts/Disclosure';
 
 export interface ReviewBriefContent {
   /** The task as asked. */

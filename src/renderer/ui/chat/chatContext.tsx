@@ -1,9 +1,9 @@
 import { createContext, useContext, useRef, type ReactNode } from 'react';
-import { DisclosureChevron } from '../DisclosureChevron';
+import { DisclosureChevron } from '../../parts/Disclosure';
 import type { ChatMessage } from '../../../shared/chat';
 import type { TaskAttachmentRecord } from '../../../shared/contracts';
 import type { ChatHost } from './chatHost';
-import { piece } from '../piece';
+import { piece } from '../../parts/piece';
 
 /** What every part of a thread reads of its chat. */
 export interface ChatViewContext {

@@ -1,20 +1,20 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { chatGroups, heldGroups, mayRename, needsWords, NEEDS_YOU, PINNED, rowWord, type ChatGroup, type ChatOrder, type ChatRow } from '../../model/chat/chatList';
 import type { ListView } from '../../model/workspaceLayout';
-import { ActionContextMenu, ActionMenu, type ActionMenuItem } from '../ActionMenu';
-import { DisclosureChevron } from '../DisclosureChevron';
-import { Icon } from '../Icon';
-import { Presence } from '../presence';
-import { Notice } from '../Notice';
-import { SearchField } from '../SearchField';
-import { RowsSkeleton, Skeleton } from '../Skeleton';
-import { IS_MAC } from '../shortcut';
-import { Tooltip } from '../Tooltip';
+import { ContextMenu, Menu, type MenuItem } from '../../parts/Menu';
+import { DisclosureChevron } from '../../parts/Disclosure';
+import { Icon } from '../../parts/Icon';
+import { Presence } from '../../parts/presence';
+import { Notice } from '../../parts/Notice';
+import { SearchField } from '../../parts/SearchField';
+import { RowsSkeleton, Skeleton } from '../../parts/Skeleton';
+import { IS_MAC } from '../../parts/shortcut';
+import { Tooltip } from '../../parts/Tooltip';
 import { NameField } from './NameField';
 import { useFound } from './useChatList';
 import type { ListHost, ListSteps, ListWords } from './useListSteps';
-import { Empty } from '../Empty';
-import { piece, pieces } from '../piece';
+import { Empty } from '../../parts/Empty';
+import { piece, pieces } from '../../parts/piece';
 
 const ORDERS: ReadonlyArray<{ order: ChatOrder; label: string }> = [{ order: 'TIME', label: 'By time' }, { order: 'REPOSITORY', label: 'By repository' }];
 /** So far the pointer moves before a press on a pinned row is a drag. */
@@ -194,7 +194,7 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
                     <span>{group.label}</span><DisclosureChevron />
                   </button></h3>
                   {group === first ? (
-                    <ActionMenu look="icon-sm" className="tm-chats__order" label={`Group ${words.many}`} tooltip="Group" trigger={<Icon name="view" size={13} />} selection="single" side="bottom" onOpenChange={setRowMenu}
+                    <Menu look="icon-sm" className="tm-chats__order" label={`Group ${words.many}`} tooltip="Group" trigger={<Icon name="view" size={13} />} selection="single" side="bottom" onOpenChange={setRowMenu}
                       items={ORDERS.map(({ order, label }) => ({ id: order, label, pressed: view.order === order, onSelect: () => onView({ order }) }))} />
                   ) : null}
                 </div>
@@ -211,14 +211,14 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
         {chosen.length > 1 ? (
           <div className="tm-chats__foot">
             <span role="status">{chosen.length} chosen</span>
-            <ActionMenu look="icon-sm" label={`Steps for ${chosen.length} ${words.many}`} tooltip="More" trigger={<Icon name="more" />} side="top" align="end" onOpenChange={setRowMenu} items={steps.items(chosen, at.onRenaming)} />
+            <Menu look="icon-sm" label={`Steps for ${chosen.length} ${words.many}`} tooltip="More" trigger={<Icon name="more" />} side="top" align="end" onOpenChange={setRowMenu} items={steps.items(chosen, at.onRenaming)} />
             <Tooltip label="Choose none"><button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Choose none" onClick={() => at.onChosen(new Set())}><Icon name="close" size={13} /></button></Tooltip>
           </div>
         ) : archived.length ? (
           <button type="button" className="tm-chats__archive" onClick={() => at.onArchive(true)}>Archived<Icon name="chevron-right" size={13} /></button>
         ) : null}
       </>}
-      <Presence>{menu ? <ActionContextMenu label={`Steps for ${menu.rows.length === 1 ? menu.rows[0]!.title : `${menu.rows.length} ${words.many}`}`} position={menu} items={steps.items(menu.rows, at.onRenaming)} onClose={() => setMenu(undefined)} /> : null}</Presence>
+      <Presence>{menu ? <ContextMenu label={`Steps for ${menu.rows.length === 1 ? menu.rows[0]!.title : `${menu.rows.length} ${words.many}`}`} position={menu} items={steps.items(menu.rows, at.onRenaming)} onClose={() => setMenu(undefined)} /> : null}</Presence>
     </nav>
   );
 }
@@ -256,7 +256,7 @@ interface RowEvents {
   side(id: string, sideId: string): void;
   rename(id: string): void;
   named(id: string, name: string | undefined): void;
-  items(id: string): ActionMenuItem[];
+  items(id: string): MenuItem[];
   menu(open: boolean): void;
   context(id: string, event: MouseEvent<HTMLElement>): void;
   drag(id: string, event: ReactPointerEvent<HTMLElement>): void;
@@ -303,7 +303,7 @@ const Row = memo(function Row({ row, open, sideChatId, asks, stop, chosen, renam
           </button>
         )}
         {items.length && !renaming ? (
-          <ActionMenu look="icon-sm" className="tm-chats__more" label={`Steps for ${row.title}`} trigger={<Icon name="more" />} side="bottom" align="start" items={items}
+          <Menu look="icon-sm" className="tm-chats__more" label={`Steps for ${row.title}`} trigger={<Icon name="more" />} side="bottom" align="start" items={items}
             onOpenChange={(shown) => { setMenu(shown); events.menu(shown); }} />
         ) : null}
       </div>

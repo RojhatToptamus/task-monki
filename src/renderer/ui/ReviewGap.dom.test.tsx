@@ -5,7 +5,7 @@ import { EMPTY_REVIEW_DRAFT, type ArtifactDescriptor, type TaskReviewDraft, type
 import { planReviewRequest } from '../model/reviewFollowUp';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
-import { pieces } from './piece';
+import { pieces } from '../parts/piece';
 
 const api = { readArtifact: vi.fn(), readWorktreeFile: vi.fn(), inspectOpenTarget: vi.fn() };
 // The checkout's file: 61 lines, line 10 changed and line 41 added since the base.

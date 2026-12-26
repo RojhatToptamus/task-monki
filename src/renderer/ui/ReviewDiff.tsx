@@ -1,9 +1,9 @@
 import { GeneralBands } from './ReviewBands';
 import { ReviewBrief, ReviewCommitBrief } from './ReviewBrief';
 import { ReviewFileUnit, fileUnitProps } from './ReviewFileUnit';
-import { CodeSkeleton, Skeleton } from './Skeleton';
+import { CodeSkeleton, Skeleton } from '../parts/Skeleton';
 import type { ReviewModel } from './useReviewModel';
-import { Empty } from './Empty';
+import { Empty } from '../parts/Empty';
 
 /**
  * The Diff: the complete review, file by file in the order that matters. The

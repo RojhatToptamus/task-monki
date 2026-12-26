@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { filterRepositoryOptions, type RepositoryOption } from '../model/repositories';
-import { SHORT_LIST } from './ChoiceList';
-import { SearchField } from './SearchField';
-import { Select } from './Select';
-import { Empty } from './Empty';
+import { SHORT_LIST } from '../parts/choiceList';
+import { SearchField } from '../parts/SearchField';
+import { Select } from '../parts/Select';
+import { Empty } from '../parts/Empty';
 
 /** The repository of new work: its name, and where it is. */
 export function RepositorySelect({ options, selectedId, disabled = false, label, emptyLabel = 'No repositories available', describedBy, optionNotes, onChange }: {

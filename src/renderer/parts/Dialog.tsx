@@ -4,7 +4,9 @@ import { useDialogFocusBoundary } from './dialogFocus';
 import { Icon } from './Icon';
 import { usePresenceProps } from './presence';
 import { Tooltip } from './Tooltip';
-import { ActionButton, ActionError, type Action } from './useAction';
+import { ActionButton } from './Button';
+import { ActionError } from './Notice';
+import { type Action } from './useAction';
 import { Notice } from './Notice';
 import { piece, pieces } from './piece';
 

@@ -7,7 +7,7 @@ import { sortedDesignProjects } from '../model/designs';
 import { listedDesigns, runnerDesignRights, type RunnerDesignRights } from '../model/runnerDesigns';
 import { runnerPresence, strandedExit } from '../model/team';
 import { teamLabel } from '../model/teamAdmin';
-import { ConfirmDialog } from './Dialog';
+import { ConfirmDialog } from '../parts/Dialog';
 import { useListFrame, type BarSlots } from './chat/listFrame';
 import type { ListWords } from './chat/useListSteps';
 import { DesignExternalLinkModal } from './AppOverlays';
@@ -20,8 +20,8 @@ import type { HubSession } from './team/useHubSession';
 import { useNotify } from './NotifyContext';
 import { useRunnerDesign, type RunnerDesignParts } from './designs/useRunnerDesign';
 import type { HubHostClient } from '../api/hubHost';
-import { Presence } from './presence';
-import { failureMessage } from './ErrorDetail';
+import { Presence } from '../parts/presence';
+import { failureMessage } from '../model/failureMessage';
 
 /** This computer's Designs as its workspace serves them: the workspace's props, and its host. */
 export interface LocalDesigns {

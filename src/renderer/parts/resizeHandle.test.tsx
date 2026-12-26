@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PanelResizeHandle } from './PanelResizeHandle';
+import { PanelResizeHandle } from './resizeHandle';
 
 describe('PanelResizeHandle', () => {
   it('supports arrow, range, and reset interactions without owning panel state', () => {

@@ -12,13 +12,15 @@ import {
   formatDesignUpdatedAt,
   type DesignProjectDetail
 } from '../model/designs';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { DesignFrame, type DesignFrameSource } from './DesignFrame';
-import { StateWord } from './StatusBadge';
-import { Tooltip } from './Tooltip';
-import { ActionButton, ActionError, useAction } from './useAction';
-import { Segmented } from './Segmented';
-import { unseen, piece } from './piece';
+import { StateWord } from '../parts/State';
+import { Tooltip } from '../parts/Tooltip';
+import { ActionButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
+import { Segmented } from '../parts/Segmented';
+import { unseen, piece } from '../parts/piece';
 
 /** What the canvas asks to show; whoever serves the Design's host adds which host it is. */
 export type DesignCanvasShowRequest = ShowDesignCanvasRequest;

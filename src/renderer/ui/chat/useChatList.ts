@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatListEntry } from '../../../shared/chat';
 import type { HostClient } from '../../api/hostClient';
-import { failureMessage } from '../ErrorDetail';
+import { failureMessage } from '../../model/failureMessage';
 
 const READ_DELAY_MS = 250;
 const CHANGES = new Set(['chat.updated', 'run.state.updated', 'task.updated', 'task.deleted', 'interaction.updated', 'host.reconnected']);

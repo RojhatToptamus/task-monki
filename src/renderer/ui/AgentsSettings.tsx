@@ -16,19 +16,21 @@ import {
 } from '../model/connections';
 import { runtimeReadinessView } from '../model/runtimeReadiness';
 import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
-import { CopyIconButton } from './CopyIconButton';
+import { CopyIconButton } from '../parts/IconButton';
 import { ExecutableSetting } from './ExecutableSetting';
 import { FactLine } from './FactLine';
 import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
-import { ActionButton, ActionError, useAction } from './useAction';
+import { ActionButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
 import { TeamConnectionsSection, type TeamConnections } from './TeamConnections';
 import { useConnections } from './useConnections';
-import { failureMessage } from './ErrorDetail';
-import { Select } from './Select';
-import { Switch } from './Switch';
-import { Notice } from './Notice';
-import { StateWord } from './StatusBadge';
-import { Disclosure } from './Disclosure';
+import { failureMessage } from '../model/failureMessage';
+import { Select } from '../parts/Select';
+import { Switch } from '../parts/Switch';
+import { Notice } from '../parts/Notice';
+import { StateWord } from '../parts/State';
+import { Disclosure } from '../parts/Disclosure';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {

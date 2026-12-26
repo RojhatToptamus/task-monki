@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cubicBezier } from './expandMotion';
+import { cubicBezier } from '../parts/expandMotion';
 import { isTraveling, planTravel, travel, travelPosition } from './travel';
 
 const ease = cubicBezier(0.77, 0, 0.175, 1);

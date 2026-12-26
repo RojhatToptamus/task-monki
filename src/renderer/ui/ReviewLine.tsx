@@ -1,10 +1,10 @@
 import { memo } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { diffLineCode, type DiffLine } from '../model/diffEvidence';
 import type { TokenLine } from '../model/syntaxHighlight';
-import { SyntaxCode } from './SyntaxCode';
+import { SyntaxCode } from '../parts/Code';
 import { useOptionalReviewActions } from './useReviewModel';
-import { piece } from './piece';
+import { piece } from '../parts/piece';
 
 /**
  * One row of a file's diff: the line number (the old side's on a removed line),

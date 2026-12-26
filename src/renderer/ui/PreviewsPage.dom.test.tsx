@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { PreviewsPage, type PreviewsPageState } from './PreviewsPage';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
-import { piece } from './piece';
+import { piece } from '../parts/piece';
 
 const api = { listApplicationPreviews: vi.fn(), openApplicationPreview: vi.fn() };
 const open = vi.fn();

@@ -14,7 +14,7 @@ import { ChatJump } from './ChatJump';
 import { ChatsPage, type ChatsPlace } from './ChatsPage';
 import { WritingDesk, WritingDeskProvider } from './writing';
 import { savedListView } from '../../model/workspaceLayout';
-import { pieces } from '../piece';
+import { pieces } from '../../parts/piece';
 
 beforeEach(() => window.localStorage.clear());
 

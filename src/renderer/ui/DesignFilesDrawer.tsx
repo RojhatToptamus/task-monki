@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { isWorkRepository, type AgentModel, type TaskAttachmentRecord } from '../../shared/contracts';
 import {
   type AttachmentDraftSnapshot,
@@ -9,15 +9,18 @@ import {
 } from '../../shared/attachments';
 import type { DesignProjectDetail } from '../model/designs';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
-import { AttachmentChip } from './AttachmentChip';
-import { useDialogFocusBoundary } from './dialogFocus';
-import { Tooltip } from './Tooltip';
+import { Attachment } from '../parts/Attachment';
+import { useDialogFocusBoundary } from '../parts/dialogFocus';
+import { Tooltip } from '../parts/Tooltip';
 import { useTaskAttachments } from './useTaskAttachments';
-import { ActionButton, ActionError, useAction } from './useAction';
-import { FieldError } from './Notice';
-import { PanelHead, SectionHead } from './Heads';
-import { Empty } from './Empty';
-import { Disclosure } from './Disclosure';
+import { ActionButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
+import { FieldError } from '../parts/Field';
+import { PanelHead } from '../parts/Pane';
+import { SectionHead } from '../parts/Section';
+import { Empty } from '../parts/Empty';
+import { Disclosure } from '../parts/Disclosure';
 
 export function DesignFilesDrawer({
   project,
@@ -161,7 +164,7 @@ export function DesignFilesDrawer({
           {attachments.items.length > 0 ? (
             <ul className="task-attachments" aria-label="References to add">
               {attachments.items.map((item) => (
-                <AttachmentChip
+                <Attachment
                 onPreviewOpenChange={onPreviewOpenChange}
                   key={item.clientId}
                   item={item}

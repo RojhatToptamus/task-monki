@@ -1,9 +1,9 @@
 import type { Board } from '../../shared/contracts';
 import type { TasksView } from '../model/taskView';
-import { PageHead } from './Heads';
-import { Icon } from './Icon';
-import { Tabs } from './Tabs';
-import { Tooltip } from './Tooltip';
+import { PageHead } from '../parts/Page';
+import { Icon } from '../parts/Icon';
+import { Tabs } from '../parts/Tabs';
+import { Tooltip } from '../parts/Tooltip';
 
 /** The Tasks page's built-in views, in tab order. Saved views follow them. */
 const TASKS_VIEWS: Array<{ view: TasksView; label: string }> = [

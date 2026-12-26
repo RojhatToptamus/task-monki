@@ -1,7 +1,7 @@
 import { useState, type Ref } from 'react';
-import type { ChoiceGroup } from './ChoiceList';
+import type { ChoiceGroup } from './choiceList';
 import { Icon } from './Icon';
-import { Picker } from './Picker';
+import { Picker } from './picker';
 
 export interface SelectOption<T extends string = string> {
   value: T;

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { ReviewComment } from '../../shared/contracts';
 import { formatFindingLocation } from '../model/findings';
 import { isBlockingFinding, remoteProviderName } from '../../shared/contracts';
@@ -7,13 +7,15 @@ import { formatCommentLocation } from '../model/formatting';
 import { discussionAuthor, discussionSummary, formatDiscussionLocation } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
-import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
-import { Presence, usePresenceProps } from './presence';
-import { ActionError, type ActionState } from './useAction';
-import { PanelHead, SectionHead } from './Heads';
-import { StateWord } from './StatusBadge';
-import { Disclosure } from './Disclosure';
-import { piece, unseen } from './piece';
+import { SUBMIT_SHORTCUT, Tooltip } from '../parts/Tooltip';
+import { Presence, usePresenceProps } from '../parts/presence';
+import { ActionError } from '../parts/Notice';
+import { type ActionState } from '../parts/useAction';
+import { PanelHead } from '../parts/Pane';
+import { SectionHead } from '../parts/Section';
+import { StateWord } from '../parts/State';
+import { Disclosure } from '../parts/Disclosure';
+import { piece, unseen } from '../parts/piece';
 
 export interface ReviewRequestAction {
   disabledReason?: string;

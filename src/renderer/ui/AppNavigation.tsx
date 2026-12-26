@@ -1,7 +1,7 @@
 import { useId } from 'react';
-import { Tooltip } from './Tooltip';
-import { Icon, type IconName } from './Icon';
-import { unseen } from './piece';
+import { Tooltip } from '../parts/Tooltip';
+import { Icon, type IconName } from '../parts/Icon';
+import { unseen } from '../parts/piece';
 
 /** The app's pages, as the rail names them, in its order. Settings stands at its foot. */
 export const RAIL = {

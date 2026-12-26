@@ -1,6 +1,6 @@
 import { useRef, type ReactElement, type ReactNode } from 'react';
 import * as Popover from '@radix-ui/react-popover';
-import { ChoiceList, type ChoiceGroup, type ChoiceListHandle, type ChoiceStep } from './ChoiceList';
+import { ChoiceList, type ChoiceGroup, type ChoiceListHandle, type ChoiceStep } from './choiceList';
 import { menuPlace, useLayerContainer } from './layerContainer';
 import { usePresence } from './presence';
 import { Tooltip } from './Tooltip';

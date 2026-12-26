@@ -4,7 +4,7 @@ import { inspectGitDiffEvidence, parseGitDiffEvidenceForScope, type DiffEvidence
 import { runnerAwayWords } from '../model/team';
 import { useHost } from './hostContext';
 import { useReviewData } from './reviewData';
-import { failureMessage } from './ErrorDetail';
+import { failureMessage } from '../model/failureMessage';
 import { keep, kept } from './kept';
 
 type LoadState =

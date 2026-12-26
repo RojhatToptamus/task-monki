@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { AgentProtocolMessageReference } from '../../shared/contracts';
 import { useHost } from './hostContext';
-import { failureMessage } from './ErrorDetail';
-import { Bone, Skeleton } from './Skeleton';
-import { Notice } from './Notice';
-import { Chip } from './StatusBadge';
-import { Disclosure } from './Disclosure';
+import { failureMessage } from '../model/failureMessage';
+import { Bone, Skeleton } from '../parts/Skeleton';
+import { Notice } from '../parts/Notice';
+import { Chip } from '../parts/State';
+import { Disclosure } from '../parts/Disclosure';
 
 export function RawProviderMessage({
   taskId,

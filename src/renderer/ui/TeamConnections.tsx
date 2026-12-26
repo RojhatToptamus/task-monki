@@ -1,4 +1,4 @@
-import { Bone, Skeleton } from './Skeleton';
+import { Bone, Skeleton } from '../parts/Skeleton';
 import { useEffect, useState, type ReactNode } from 'react';
 import { RUNNER_CONNECTION_WORDS, type ConnectionSummary } from '../../shared/connections';
 import type { SealedValue, SealPurpose } from '../../shared/seal';
@@ -14,9 +14,9 @@ import { runnerStateWords } from '../model/team';
 import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
 import { SettingsDisclosureRow, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
 import { useConnections } from './useConnections';
-import { Notice } from './Notice';
-import { Empty } from './Empty';
-import { StateWord } from './StatusBadge';
+import { Notice } from '../parts/Notice';
+import { Empty } from '../parts/Empty';
+import { StateWord } from '../parts/State';
 
 /** The person's own connections on their team's runners, as the hub carries them. */
 export interface RunnerConnectionsAccess {

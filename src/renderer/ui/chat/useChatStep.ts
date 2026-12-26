@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { failureNotice } from '../ErrorDetail';
+import { failureNotice } from '../failure';
 import { useNotify } from '../NotifyContext';
 
 /** Runs one of the person's steps in a chat. What its host refused is said in a notice, with the step's own words. */

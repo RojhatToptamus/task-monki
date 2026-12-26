@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { PreviewConfigurationFile } from '../../../shared/applicationPreview';
 import {
   configurationDiff,
@@ -21,15 +21,16 @@ import {
   type EnvironmentBinding,
   type EnvironmentKind
 } from '../../model/previewConfigurationModel';
-import { ActionMenu } from '../ActionMenu';
-import { DiffLines } from '../DiffLines';
-import { DisclosureChevron } from '../DisclosureChevron';
-import { Tooltip } from '../Tooltip';
+import { Menu } from '../../parts/Menu';
+import { DiffLines } from '../../parts/Diff';
+import { DisclosureChevron } from '../../parts/Disclosure';
+import { Tooltip } from '../../parts/Tooltip';
 import { commandText, GroupLabel, serviceTypeLabel, shortenPath } from './previewPresentation';
-import { Select } from '../Select';
-import { FieldError, Notice } from '../Notice';
-import { Segmented } from '../Segmented';
-import { unseen } from '../piece';
+import { Select } from '../../parts/Select';
+import { FieldError } from '../../parts/Field';
+import { Notice } from '../../parts/Notice';
+import { Segmented } from '../../parts/Segmented';
+import { unseen } from '../../parts/piece';
 
 export interface PreviewEditorDraft {
   original?: PreviewConfigurationFile;
@@ -342,7 +343,7 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
       ) : null}
       {fields.dependsOn ? (
         <EditorField label="Starts after" labelId={`${id}-depends`}>
-          <ActionMenu
+          <Menu
             look="field"
             align="start"
             closeOnSelect={false}

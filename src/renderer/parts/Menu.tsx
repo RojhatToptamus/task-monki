@@ -17,7 +17,7 @@ const LOOKS = {
   ghost: 'ghost-button button--sm'
 } as const;
 
-export interface ActionMenuItem {
+export interface MenuItem {
   id?: string;
   label: string;
   /** What the step does, in one sentence under its words, where the words cannot say it. */
@@ -40,7 +40,7 @@ export interface ActionMenuItem {
   /** Another kind of step than the one above it: a line divides them. */
   separated?: boolean;
   /** A submenu ("Open with"): the item opens these instead of acting. */
-  items?: ActionMenuItem[];
+  items?: MenuItem[];
   onSelect?(): void;
 }
 
@@ -59,11 +59,11 @@ function MenuBody({ children }: { children: ReactNode }) {
 }
 
 /** Items, groups and submenus, shared by the button menu and the context menu. */
-function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuBodyOptions }) {
+function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOptions }) {
   const { id, selection, closeOnSelect } = options;
   const selected = items.find((item) => item.pressed);
   const selectedValue = selected?.id ?? selected?.label;
-  const renderItem = (item: ActionMenuItem, index: number) => {
+  const renderItem = (item: MenuItem, index: number) => {
     const key = `${id}-${index}`;
     const description = item.disabled ? item.disabledReason ?? item.description : item.description;
     const note = item.on === undefined ? item.meta ?? item.shortcut : item.on ? 'On' : 'Off';
@@ -140,7 +140,7 @@ function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuB
  * The one menu of steps (DESIGN.md 10), on Radix: a button and what it opens. A menu of choices that a
  * person searches is a `Picker`.
  */
-export function ActionMenu({ className, look = 'icon', selection = 'multiple', choices, align = 'end', side = 'top', wide = false, disabled, label, tooltip, trigger, icon, items, note, open, closeOnSelect = true, onOpenChange }: {
+export function Menu({ className, look = 'icon', selection = 'multiple', choices, align = 'end', side = 'top', wide = false, disabled, label, tooltip, trigger, icon, items, note, open, closeOnSelect = true, onOpenChange }: {
   /** Places the button in its row; its look is `look`. */
   className?: string;
   look?: keyof typeof LOOKS;
@@ -160,7 +160,7 @@ export function ActionMenu({ className, look = 'icon', selection = 'multiple', c
   trigger: ReactNode;
   /** A chip's sign for what its value is, where the value alone does not say it. */
   icon?: IconName;
-  items: ActionMenuItem[];
+  items: MenuItem[];
   /** One quiet line under the items that explains a limit shared by several of them, or an error. */
   note?: string;
   open?: boolean;
@@ -198,10 +198,10 @@ export function ActionMenu({ className, look = 'icon', selection = 'multiple', c
  * stands in for the trigger. Scrolling anything outside the menu closes it. Its owner shows it in a
  * `Presence`, so it leaves as the button menu does.
  */
-export function ActionContextMenu({ label, position, items, onClose }: {
+export function ContextMenu({ label, position, items, onClose }: {
   label: string;
   position: { x: number; y: number };
-  items: ActionMenuItem[];
+  items: MenuItem[];
   onClose(): void;
 }) {
   const id = useId();

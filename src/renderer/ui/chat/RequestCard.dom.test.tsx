@@ -5,7 +5,7 @@ import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
 import { makeInteractionRequest, makeQuestionRequest } from '../../../testSupport/rendererRecords';
 import type { HostFacts } from '../../api/hostClient';
 import { questionInField, RequestCard } from './RequestCard';
-import { piece } from '../piece';
+import { piece } from '../../parts/piece';
 
 type Respond = React.ComponentProps<typeof RequestCard>['onRespond'];
 

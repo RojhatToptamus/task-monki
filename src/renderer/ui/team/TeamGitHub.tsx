@@ -5,16 +5,18 @@ import type { HubClient } from '../../api/hubClient';
 import { clockOrDay } from '../../model/formatting';
 import { gitHubInstallationPageToOpen, repositoryReachView } from '../../model/gitHostLink';
 import { emptyRepositoriesNote, repositoryCount } from '../../model/teamRepositories';
-import { ActionMenu } from '../ActionMenu';
-import { ConfirmDialog } from '../Dialog';
-import { Presence } from '../presence';
+import { Menu } from '../../parts/Menu';
+import { ConfirmDialog } from '../../parts/Dialog';
+import { Presence } from '../../parts/presence';
 import { SettingsRow, SettingsSubsection } from '../SettingsPane';
-import { StackedLabel } from '../StackedLabel';
-import { Chip } from '../StatusBadge';
+import { StackedLabel } from '../../parts/stackedLabel';
+import { Chip } from '../../parts/State';
 import { useReadAgainOnReturn } from '../useReadAgainOnReturn';
-import { ActionButton, ActionError, useAction } from '../useAction';
+import { ActionButton } from '../../parts/Button';
+import { ActionError } from '../../parts/Notice';
+import { useAction } from '../../parts/useAction';
 import type { TeamRepositoryLists } from './useTeamRepositories';
-import { unseen } from '../piece';
+import { unseen } from '../../parts/piece';
 
 /**
  * Opens one of the hub's pages: on the desktop in the system browser, in the browser app in place.
@@ -125,7 +127,7 @@ export function TeamGitHub({ team, github, repositories, openHubPage, change }: 
             <button type="button" className="outline-button" disabled={busy} onClick={() => setDisconnecting(true)}>Disconnect…</button>
           ) : (
             // One step: it opens a menu only when the account has several installations to choose from.
-            <ActionMenu label="Connect GitHub" side="bottom" look="outline" disabled={busy}
+            <Menu label="Connect GitHub" side="bottom" look="outline" disabled={busy}
               open={Boolean(choices)} onOpenChange={(open) => { if (open) connect(); else setChoices(undefined); }}
               trigger={<StackedLabel shown={steps.state().pending ? 'Connecting…' : 'Connect GitHub'} labels={['Connect GitHub', 'Connecting…']} centred />}
               items={[

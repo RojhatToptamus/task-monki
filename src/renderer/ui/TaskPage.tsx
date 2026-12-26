@@ -11,8 +11,8 @@ import { useLocalWorkspace } from './local/localWorkspace';
 import { useHostTask } from './useHostTask';
 import { LiveOutputContext } from './liveOutputContext';
 import { useTaskActions, type TaskPageEffect } from './useTaskActions';
-import { Notice } from './Notice';
-import { PageHead } from './Heads';
+import { Notice } from '../parts/Notice';
+import { PageHead } from '../parts/Page';
 
 interface TaskPageProps {
   /** The task, by its host and its id: This computer's host id is `local`. */

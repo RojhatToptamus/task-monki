@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { OpenTargetInspection, OpenTargetRef } from '../../shared/contracts';
 import { buildOpenTargetMenuModel, type OpenTargetMenuItem } from '../model/openTargetMenu';
-import { ActionContextMenu, type ActionMenuItem } from './ActionMenu';
+import { ContextMenu, type MenuItem } from '../parts/Menu';
 import { useHost } from './hostContext';
 import type { RendererOperations } from '../../shared/host/operations';
-import { failureMessage } from './ErrorDetail';
+import { failureMessage } from '../model/failureMessage';
 
 /**
  * The open-target actions as menu items: Open, an Open with submenu, then Copy path and
@@ -16,7 +16,7 @@ export function useOpenTargetMenuItems(
   target: OpenTargetRef | undefined,
   active: boolean,
   onError?: (message: string) => void
-): ActionMenuItem[] {
+): MenuItem[] {
   const { ops } = useHost();
   const targetKey = target ? JSON.stringify(target) : '';
   const [state, setState] = useState<{ key: string; inspection?: OpenTargetInspection; error?: string }>({ key: '' });
@@ -47,7 +47,7 @@ export function useOpenTargetMenuItems(
     ];
   }
   const model = buildOpenTargetMenuModel(inspection);
-  const toItem = (item: OpenTargetMenuItem): ActionMenuItem => ({
+  const toItem = (item: OpenTargetMenuItem): MenuItem => ({
     id: item.id,
     label: item.label,
     meta: item.meta,
@@ -70,7 +70,7 @@ export function OpenTargetContextMenu({ target, position, onClose, onError }: {
   onError?(message: string): void;
 }) {
   const items = useOpenTargetMenuItems(target, true, onError);
-  return <ActionContextMenu label="Open target" position={position} items={items} onClose={onClose} />;
+  return <ContextMenu label="Open target" position={position} items={items} onClose={onClose} />;
 }
 
 async function executeOpenTargetAction(ops: RendererOperations, target: OpenTargetRef, item: OpenTargetMenuItem): Promise<void> {

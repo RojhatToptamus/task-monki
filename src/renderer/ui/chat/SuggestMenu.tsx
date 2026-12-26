@@ -1,8 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ChatReference } from '../../../shared/chat';
-import { ChoiceList, type Choice, type ChoiceListHandle } from '../ChoiceList';
+import { ChoiceList, type Choice, type ChoiceListHandle } from '../../parts/choiceList';
 import type { ChatSuggestions } from './chatHost';
-import { piece } from '../piece';
+import { piece } from '../../parts/piece';
 
 /** The word at the caret that opens a menu: a command at the start of the message, or something to point at. */
 export interface SuggestWord {

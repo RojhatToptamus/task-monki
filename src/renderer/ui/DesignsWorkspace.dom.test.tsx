@@ -17,11 +17,11 @@ import { codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import { mainChat } from '../../shared/chat';
 import type { ConversationRecords } from '../../shared/contracts';
 import type { DesignProjectDetail } from '../model/designs';
-import { ActionMenu } from './ActionMenu';
+import { Menu } from '../parts/Menu';
 import { DesignsWorkspace, type DesignsWorkspaceProps } from './DesignsWorkspace';
 import { localTestPlatform, mockOperations, renderApp, renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import { makeChatMessage, makeInteractionRequest, makeQuestionRequest, makeRunRecord } from '../../testSupport/rendererRecords';
-import { pieces } from './piece';
+import { pieces } from '../parts/piece';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -1938,7 +1938,7 @@ describe('mounted Design workspace', () => {
 
 /** The window's bar as the page around the workspace draws it: what is open, its own steps, and its end. */
 const bar: DesignsWorkspaceProps['bar'] = ({ name, more, end }) => (
-  <header><h1>{name}</h1>{more?.length ? <ActionMenu label="More" trigger="More" items={[...more]} /> : null}{end}</header>
+  <header><h1>{name}</h1>{more?.length ? <Menu label="More" trigger="More" items={[...more]} /> : null}{end}</header>
 );
 
 const NO_CHAT: ConversationRecords = { runs: [], items: [], chats: [], messages: [], interactions: [], sessions: [], plans: [] };

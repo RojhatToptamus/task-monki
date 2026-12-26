@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { isBusy, type ChatRow, type ListStep } from '../../model/chat/chatList';
-import type { ActionMenuItem } from '../ActionMenu';
-import { ConfirmDialog, DialogCheck } from '../Dialog';
-import { failureNotice } from '../ErrorDetail';
+import type { MenuItem } from '../../parts/Menu';
+import { ConfirmDialog, DialogCheck } from '../../parts/Dialog';
+import { failureNotice } from '../failure';
 import { useNotify } from '../NotifyContext';
-import { Presence } from '../presence';
-import { keysName, keysPressed, type Keys } from '../shortcut';
+import { Presence } from '../../parts/presence';
+import { keysName, keysPressed, type Keys } from '../../parts/shortcut';
 
 /** What a page's host does with the rows of its list. */
 export interface ListHost {
@@ -51,7 +51,7 @@ export interface ListSteps {
   /** Counts the person's own steps: each one shows at once, also under the pointer. */
   moved: number;
   /** The one set of steps, for a row's menu, a right click and the title of the open chat. */
-  items(rows: readonly ChatRow[], onRename: (id: string) => void): ActionMenuItem[];
+  items(rows: readonly ChatRow[], onRename: (id: string) => void): MenuItem[];
   run(step: ListStep, rows: readonly ChatRow[], onRename: (id: string) => void): void;
   rename(id: string, title: string): void;
   move(id: string, before: string | undefined): Promise<void>;

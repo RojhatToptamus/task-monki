@@ -1,7 +1,8 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HostRequestError } from '../api/hostTransports';
-import { ActionError, useAction } from './useAction';
+import { ActionError } from './Notice';
+import { useAction } from './useAction';
 
 describe('a surface\'s steps', () => {
   beforeEach(() => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import {
   formatRemoteWorkNumber,
   remoteWorkLabel,
@@ -10,11 +10,11 @@ import {
   type RemoteWorkListing,
   type RemoteWorkSummary
 } from '../../shared/contracts';
-import { ActionMenu } from './ActionMenu';
+import { Menu } from '../parts/Menu';
 import { formatStatusValue } from './display';
 import { formatShortAge } from '../model/timeAgo';
-import { ChoiceList, type ChoiceListHandle } from './ChoiceList';
-import { Notice } from './Notice';
+import { ChoiceList, type ChoiceListHandle } from '../parts/choiceList';
+import { Notice } from '../parts/Notice';
 
 /**
  * Open issues or pull requests of the checkout's remote repository: one list,
@@ -83,7 +83,7 @@ export function RemoteWorkFields({
     <span className="field__header remote-work__header">
       <span>{label}</span>
       {remote && repositories.length > 1 ? (
-        <ActionMenu look="chip" selection="single" side="bottom" align="end" label="Remote repository"
+        <Menu look="chip" selection="single" side="bottom" align="end" label="Remote repository"
           disabled={locked} trigger={remote.path}
           items={repositories.map((option) => ({
             id: `${option.host}/${option.path}`,

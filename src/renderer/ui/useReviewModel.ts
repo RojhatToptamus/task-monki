@@ -49,8 +49,8 @@ import {
 } from '../model/reviewWorkspace';
 import type { ReviewBriefContent } from './ReviewBrief';
 import type { ReviewFinishAction, ReviewRequestAction } from './ReviewRequest';
-import type { ActionState } from './useAction';
-import { changeWithMotion, type ExpandMotion } from './expandMotion';
+import type { ActionState } from '../parts/useAction';
+import { changeWithMotion, type ExpandMotion } from '../parts/expandMotion';
 import { useNotify } from './NotifyContext';
 import { BAND, landing, linesOf, quoted, readPlace } from './reviewPlace';
 import { keepInView, stopTravel, travel } from './travel';
@@ -59,7 +59,7 @@ import { noWholeFile, useReviewContext } from './useReviewContext';
 import { useReviewScope } from './useReviewScope';
 import { useScrollSpy } from './useScrollSpy';
 import type { WalkthroughView } from './useWalkthrough';
-import { pieces } from './piece';
+import { pieces } from '../parts/piece';
 
 /**
  * The Review tab's state and data, held once for the bar, the navigator, the

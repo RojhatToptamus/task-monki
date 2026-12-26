@@ -2,7 +2,7 @@ import {
   humanizeEnum,
   looksLikeInternalEnum
 } from '../model/formatting';
-import { Disclosure } from './Disclosure';
+import { Disclosure } from '../parts/Disclosure';
 
 export {
   formatStatusValue,

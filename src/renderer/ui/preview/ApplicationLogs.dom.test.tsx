@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PreviewStatus } from 'previewhost';
 import { ApplicationLogs } from './ApplicationLogs';
 import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
-import { pieces } from '../piece';
+import { pieces } from '../../parts/piece';
 
 const api = {
   inspectApplicationPreviewConfiguration: vi.fn(),

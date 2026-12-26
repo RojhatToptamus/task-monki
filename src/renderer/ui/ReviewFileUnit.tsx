@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { isBlockingFinding, type WorktreeRecord } from '../../shared/contracts';
 import type { DiffBlock, DiffFile } from '../model/diffEvidence';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
@@ -7,8 +7,8 @@ import type { WholeFileState } from '../model/reviewContext';
 import type { OrderedReviewFile } from '../model/reviewOrder';
 import type { ReviewAnchors } from '../model/reviewReading';
 import { buildReviewDiffRows, fileLineAnchor, lineAnchorKey, linePlace, reviewRowRange, selectionRange, type ReviewDiffRow, type ReviewFindingView } from '../model/reviewWorkspace';
-import { ActionMenu, type ActionMenuItem } from './ActionMenu';
-import { DiffStat } from './DiffStat';
+import { Menu, type MenuItem } from '../parts/Menu';
+import { DiffStat } from '../parts/Diff';
 import { ExpandToggle } from './ExpandToggle';
 import { FileMark, fileStatusLabel } from './FileMark';
 import { NearBox } from './nearView';
@@ -17,11 +17,11 @@ import { ReviewBands } from './ReviewBands';
 import { severityLabel } from './ReviewFindingThread';
 import { ReviewGap } from './ReviewGap';
 import { ReviewLine } from './ReviewLine';
-import { Tooltip } from './Tooltip';
-import { useDiffSyntax } from './useSyntaxLines';
+import { Tooltip } from '../parts/Tooltip';
+import { useDiffSyntax } from '../parts/useSyntaxLines';
 import { useReviewActions, type LineSelection, type ReviewLanding, type ReviewModel } from './useReviewModel';
-import { DisclosureChevron } from './DisclosureChevron';
-import { piece } from './piece';
+import { DisclosureChevron } from '../parts/Disclosure';
+import { piece } from '../parts/piece';
 
 /** A run of one block's rows shown on its own, by line identity (`diffLineId`), under its caption. */
 export interface ReviewFileSegment {
@@ -366,12 +366,12 @@ function FileMenu({ file, worktree, canComment, askable, wholeFile }: {
   const [open, setOpen] = useState(false);
   const target = worktree ? { type: 'worktreeFile' as const, taskId: worktree.taskId, worktreeId: worktree.id, relativePath: file.path } : undefined;
   const openTargetItems = useOpenTargetMenuItems(target, open, actions.notifyError);
-  const whole: ActionMenuItem | undefined = wholeFile.kind === 'unavailable'
+  const whole: MenuItem | undefined = wholeFile.kind === 'unavailable'
     ? { id: 'whole-file', label: 'Show whole file', disabled: true, disabledReason: wholeFile.reason }
     : wholeFile.kind === 'partial' ? { id: 'whole-file', label: 'Show whole file', onSelect: () => actions.setWholeFile(file.id, true) }
       : wholeFile.kind === 'whole' ? { id: 'whole-file', label: 'Show changes only', onSelect: () => actions.setWholeFile(file.id, false) }
         : undefined;
-  const items: ActionMenuItem[] = [
+  const items: MenuItem[] = [
     ...(canComment ? [{ id: 'comment', label: 'Comment on file', onSelect: () => actions.commentOnFile(file.id) }] : []),
     ...(askable ? [{ id: 'ask', label: 'Ask about this file', onSelect: () => actions.askAboutFile(file.id) }] : []),
     ...(whole ? [whole] : []),
@@ -379,7 +379,7 @@ function FileMenu({ file, worktree, canComment, askable, wholeFile }: {
   ];
   if (!items.length) return null;
   return (
-    <ActionMenu
+    <Menu
       look="icon-sm"
       label={`Options for ${file.path}`}
       tooltip="File options"

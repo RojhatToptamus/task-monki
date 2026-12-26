@@ -7,7 +7,7 @@ import { ConfigurationGroups, EntryRow } from './ApplicationConfiguration';
 import { message, ServiceState } from './previewPresentation';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useHost } from '../hostContext';
-import { Notice } from '../Notice';
+import { Notice } from '../../parts/Notice';
 
 /** The configuration one run started with, read-only, in the same groups and rows as the file view. */
 export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDirectory, onBack }: {

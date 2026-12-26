@@ -7,10 +7,10 @@ import type {
 } from '../model/taskActivity';
 import { summarizeEvent } from '../model/eventSummary';
 import { OverviewSection } from './TaskOverview';
-import { SectionHead } from './Heads';
-import { Empty } from './Empty';
-import { Disclosure } from './Disclosure';
-import { Fact, Facts } from './Fact';
+import { SectionHead } from '../parts/Section';
+import { Empty } from '../parts/Empty';
+import { Disclosure } from '../parts/Disclosure';
+import { Fact, Facts } from '../parts/Facts';
 
 type PersonNamer = (person: NonNullable<TaskActivityItem['person']>) => string;
 

@@ -9,7 +9,7 @@ import type { ReviewRoundView } from '../model/reviewRounds';
 import { lineAnchor, type ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
-import { pieces } from './piece';
+import { pieces } from '../parts/piece';
 import { rankOf } from '../test/rank';
 
 const api = { readArtifact: vi.fn(), readReviewChanges: vi.fn() };

@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AttachmentDescriptor } from '../../shared/attachments';
-import { StoredAttachmentChip } from './AttachmentChip';
+import { StoredAttachment } from './Attachment';
 
 it('allows selecting a filename without opening its preview, then restores focus after preview', async () => {
   const attachment = { id: 'file', displayName: 'requirements.txt', kind: 'text', byteCount: 5 } as AttachmentDescriptor;
   const onRead = vi.fn().mockResolvedValue({ ...attachment, bytes: new TextEncoder().encode('Hello').buffer });
-  render(<ul><StoredAttachmentChip attachment={attachment} onRead={onRead} /></ul>);
+  render(<ul><StoredAttachment attachment={attachment} onRead={onRead} /></ul>);
   const name = screen.getByRole('button', { name: attachment.displayName });
   const selection = window.getSelection()!;
   const range = document.createRange();
@@ -49,7 +49,7 @@ it('shows every picture of a message, although the host lets few reads run at on
     return { attachmentId: 'file', displayName: 'shot.png', kind: 'image' as const, mediaType: 'image/png', byteCount: 1, bytes: new ArrayBuffer(1) };
   });
   const files = ['one.png', 'two.png', 'three.png', 'four.png'].map((displayName) => ({ id: displayName, displayName, kind: 'image', byteCount: 5 } as AttachmentDescriptor));
-  const { container } = render(<ul>{files.map((file) => <StoredAttachmentChip key={file.id} attachment={file} onRead={onRead} />)}</ul>);
+  const { container } = render(<ul>{files.map((file) => <StoredAttachment key={file.id} attachment={file} onRead={onRead} />)}</ul>);
   await waitFor(() => expect(drawImage).toHaveBeenCalledTimes(4), { timeout: 3_000 });
   // The sign of a picture that is not there yet has gone from each.
   await waitFor(() => expect(container.querySelectorAll('svg')).toHaveLength(0));

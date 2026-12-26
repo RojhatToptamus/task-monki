@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { SyntaxCode } from './SyntaxCode';
+import { SyntaxCode } from './Code';
 
 /** What the line reads as, its tags gone. */
 const textOf = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");

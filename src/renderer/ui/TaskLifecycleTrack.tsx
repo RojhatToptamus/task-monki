@@ -1,7 +1,7 @@
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { TaskLifecycleStep } from '../model/taskLifecycle';
-import { StatusGlyph, statusGlyphFor } from './StatusBadge';
-import { unseen } from './piece';
+import { StatusGlyph, statusGlyphFor } from '../parts/State';
+import { unseen } from '../parts/piece';
 
 /**
  * The task's path through the board's lanes, always in the same four words.

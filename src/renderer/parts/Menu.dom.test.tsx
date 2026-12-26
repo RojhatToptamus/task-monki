@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ActionMenu } from './ActionMenu';
+import { Menu } from './Menu';
 
 describe('Menu trigger dismissal', () => {
   it('closes when its trigger is clicked from the focused menu', async () => {
-    render(<ActionMenu label="Conversation actions" trigger="Options" items={[{ label: 'Archive', onSelect: vi.fn() }]} />);
+    render(<Menu label="Conversation actions" trigger="Options" items={[{ label: 'Archive', onSelect: vi.fn() }]} />);
     const trigger = screen.getByRole('button');
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     const menu = screen.getByRole('menu');
@@ -21,7 +21,7 @@ describe('Menu trigger dismissal', () => {
 
   it('focuses the selected delivery choice, navigates with arrow keys, and returns focus on Escape', async () => {
     const onSelect = vi.fn();
-    render(<ActionMenu label="Instruction delivery" selection="single" trigger="After run" items={[
+    render(<Menu label="Instruction delivery" selection="single" trigger="After run" items={[
       { label: 'Queue after run', pressed: true, onSelect },
       { label: 'Send now', pressed: false, onSelect }
     ]} />);

@@ -3,7 +3,7 @@ import { repositoryDisplayPath, type RepositoryOption } from '../../model/reposi
 import { oneTeamRows, placeKey, rowNotes, type RepositoryRow, type TaskPlace } from '../../model/repositoryRows';
 import { runnerAwayWords } from '../../model/team';
 import { RepositorySelect } from '../RepositoryPicker';
-import { Select } from '../Select';
+import { Select } from '../../parts/Select';
 
 /** One placeholder for the description a task's agent reads, wherever it is written. */
 export const TASK_DESCRIPTION_PLACEHOLDER = 'What the agent should do';

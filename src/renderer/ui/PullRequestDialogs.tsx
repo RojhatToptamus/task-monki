@@ -8,14 +8,16 @@ import type {
 import { mergeHoldLine } from '../model/prStatus';
 import type { ReplyDraft } from '../model/pullRequestFeedback';
 import { REVIEW_OUTCOME_LABELS } from '../model/reviewRounds';
-import { Dialog, DialogCheck } from './Dialog';
-import { Bone, Skeleton } from './Skeleton';
+import { Dialog, DialogCheck } from '../parts/Dialog';
+import { Bone, Skeleton } from '../parts/Skeleton';
 import { AnswerQuote } from './ReviewRound';
-import { StatusGlyph } from './StatusBadge';
-import { ActionButton, useAction } from './useAction';
-import { failureMessage } from './ErrorDetail';
-import { FieldError, Notice } from './Notice';
-import { Segmented } from './Segmented';
+import { StatusGlyph } from '../parts/State';
+import { ActionButton } from '../parts/Button';
+import { useAction } from '../parts/useAction';
+import { failureMessage } from '../model/failureMessage';
+import { FieldError } from '../parts/Field';
+import { Notice } from '../parts/Notice';
+import { Segmented } from '../parts/Segmented';
 
 /** A method's segment and the verb its merge button says, in the platform's words. */
 const METHOD_WORDS: Record<'GitHub' | 'GitLab', Record<PullRequestMergeMethod, { segment: string; action: string }>> = {

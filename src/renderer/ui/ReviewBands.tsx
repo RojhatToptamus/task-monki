@@ -1,18 +1,18 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { ReviewComment } from '../../shared/contracts';
 import type { DiffFile } from '../model/diffEvidence';
 import { formatFindingLocation } from '../model/findings';
 import { discussionSummary, formatDiscussionLocation, type DiscussionView } from '../model/pullRequestFeedback';
 import type { BandAnswer } from '../model/reviewRounds';
 import { sideLines, type ReviewFindingView } from '../model/reviewWorkspace';
-import { Avatar } from './Avatar';
+import { Avatar } from '../parts/Avatar';
 import { CommentText, ReviewDiscussionThread } from './ReviewDiscussionThread';
 import { ReviewFindingThread } from './ReviewFindingThread';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
-import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
+import { SUBMIT_SHORTCUT, Tooltip } from '../parts/Tooltip';
 import { useReviewActions, useReviewBands, type CommentDraft } from './useReviewModel';
-import { piece, unseen } from './piece';
+import { piece, unseen } from '../parts/piece';
 
 /** Where a band sits: under the last line it is about, at its file's top, or above the files. */
 type BandPlace = 'line' | 'file' | 'general';

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { focusedPanelWidth, persistFocusedPanelWidth } from '../model/workspaceLayout';
 import { changeWithMotion, type ExpandMotion } from './expandMotion';
-import { PanelResizeHandle } from './PanelResizeHandle';
+import { PanelResizeHandle } from './resizeHandle';
 import { usePresenceProps } from './presence';
 
 const PANEL_DEFAULT_WIDTH = 360;
@@ -108,7 +108,7 @@ export function useSideSheetExpansion(): {
  * Expanded, it covers the page as well as its own place; a stand-in keeps the
  * page's width, so nothing under it reflows and collapsing finds it as it was.
  */
-export function DockedSidePanel({ width, maxWidth, onWidthChange, label, children }: {
+export function DockedPane({ width, maxWidth, onWidthChange, label, children }: {
   width: number;
   maxWidth: number;
   onWidthChange(width: number): void;
@@ -140,7 +140,7 @@ export function DockedSidePanel({ width, maxWidth, onWidthChange, label, childre
 }
 
 /** The same panel over the page when the window is too narrow to dock it; expanded, it covers the page. */
-export function FloatingSidePanel({ children }: { children: ReactNode }) {
+export function FloatingPane({ children }: { children: ReactNode }) {
   const { expanded } = useSideSheetState();
   const presence = usePresenceProps();
   return (
@@ -148,4 +148,9 @@ export function FloatingSidePanel({ children }: { children: ReactNode }) {
       {children}
     </div>
   );
+}
+
+/** The head of a panel beside a page or over it: its name, and at its end the buttons that change the panel. It is as high as the page's tabs, so their lines meet. */
+export function PanelHead({ title, id, children }: { title: ReactNode; id?: string; children?: ReactNode }) {
+  return <header className="tm-panelhead"><h2 id={id}>{title}</h2><span className="tm-panelhead__actions">{children}</span></header>;
 }

@@ -1,20 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { applicationPreviewStatus } from '../model/applicationPreviewStatus';
 import { visiblePreviewInstances, type PreviewInstanceFilter } from '../model/previewInstances';
-import { Tabs } from './Tabs';
-import { Chip } from './StatusBadge';
-import { Tooltip } from './Tooltip';
+import { Tabs } from '../parts/Tabs';
+import { Chip } from '../parts/State';
+import { Tooltip } from '../parts/Tooltip';
 import { message } from './preview/previewPresentation';
 import { useHost } from './hostContext';
 import { useKept } from './kept';
-import { SearchField } from './SearchField';
-import { RowsSkeleton, Skeleton } from './Skeleton';
-import { Notice } from './Notice';
-import { PageHead } from './Heads';
-import { Empty } from './Empty';
-import { pieces, unseen } from './piece';
+import { SearchField } from '../parts/SearchField';
+import { RowsSkeleton, Skeleton } from '../parts/Skeleton';
+import { Notice } from '../parts/Notice';
+import { PageHead } from '../parts/Page';
+import { Empty } from '../parts/Empty';
+import { pieces, unseen } from '../parts/piece';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']

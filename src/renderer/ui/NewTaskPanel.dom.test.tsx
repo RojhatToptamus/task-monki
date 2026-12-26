@@ -23,7 +23,7 @@ import { NewTaskPanel } from './NewTaskPanel';
 import { OpenConnectionsContext } from './useConnections';
 import type { ConnectionSummary } from '../../shared/connections';
 import type { ConnectionModel } from '../../shared/connectionCatalog';
-import { pieces } from './piece';
+import { pieces } from '../parts/piece';
 
 type RefinePromptInput = Parameters<
   NonNullable<React.ComponentProps<typeof NewTaskPanel>['onRefinePrompt']>

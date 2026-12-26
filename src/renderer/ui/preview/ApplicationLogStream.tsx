@@ -1,11 +1,11 @@
 import { useLayoutEffect, useReducer, useRef } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import {
   logLineKey,
   markerWord,
   type ApplicationLogLine
 } from '../../model/applicationPreviewLogs';
-import { piece, pieces } from '../piece';
+import { piece, pieces } from '../../parts/piece';
 
 export function ApplicationLogStream({
   name,

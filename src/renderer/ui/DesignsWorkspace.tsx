@@ -1,4 +1,4 @@
-import { Icon, type IconName } from './Icon';
+import { Icon, type IconName } from '../parts/Icon';
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
 import {
   useContext,
@@ -41,7 +41,7 @@ import {
 } from './DesignCanvas';
 import type { DesignFrameSource } from './DesignFrame';
 import { DesignRepositorySetup } from './DesignRepositorySetup';
-import { Tooltip } from './Tooltip';
+import { Tooltip } from '../parts/Tooltip';
 import type { PreviewAgentChat, PreviewProposalActions } from './preview/PreviewAgentProps';
 import { useWriting, useWritingDesk } from './chat/writing';
 import { DesignChat } from './designs/DesignChat';
@@ -50,10 +50,10 @@ import { HostContext } from './hostContext';
 import { DesignFilesDrawer } from './DesignFilesDrawer';
 import { NewDesign, type CreateDesignInput, type RunnerDesignPlaces } from './designs/NewDesign';
 import { ChatSkeleton } from './ChatSkeleton';
-import { Skeleton } from './Skeleton';
+import { Skeleton } from '../parts/Skeleton';
 import type { ListFrame } from './chat/listFrame';
-import { PanelResizeHandle } from './PanelResizeHandle';
-import { Segmented } from './Segmented';
+import { PanelResizeHandle } from '../parts/resizeHandle';
+import { Segmented } from '../parts/Segmented';
 import {
   focusedPanelWidth,
   persistDesignLayout,

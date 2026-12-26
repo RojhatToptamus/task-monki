@@ -9,7 +9,7 @@ import { piece } from './piece';
  * Forward, a task's title row and New task, the rail, and the page beside it, with the app's own
  * dialogs over all of it. What each place offers is its own; the frame is not.
  */
-export function AppFrame(props: {
+export function Window(props: {
   rootRef?: Ref<HTMLDivElement>;
   inputModality?: string;
   /** The desktop window's chrome: macOS keeps room for its traffic lights. A browser tab has none. */

@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { Repository } from '../../shared/contracts';
 import { abbreviateHomePath } from '../model/repositories';
 import { repositoryRows, rowOwnerNote, type RepositoryRow } from '../model/repositoryRows';
 import { GitHostRow } from './GitHostRow';
 import { useGitHostLinks } from './gitHostLinks';
-import { ActionMenu, type ActionMenuItem } from './ActionMenu';
+import { Menu, type MenuItem } from '../parts/Menu';
 import { SettingsDisclosureRow, SettingsPane, SettingsSubsection } from './SettingsPane';
-import { Empty } from './Empty';
+import { Empty } from '../parts/Empty';
 
 export interface RepositorySettingsActions {
   addingRepository: boolean;
@@ -74,7 +74,7 @@ export function RepositorySettings({
 type RowActions = Omit<RepositorySettingsActions, 'addingRepository' | 'onAddRepository'>;
 
 /** Each row's menu: its folder's steps. */
-function rowActions(repository: Repository, actions: RowActions): ActionMenuItem[] {
+function rowActions(repository: Repository, actions: RowActions): MenuItem[] {
   const available = repository.status === 'AVAILABLE';
   return [
     ...(!available ? [{ label: 'Reconnect…', onSelect: () => void actions.onReconnectRepository(repository.id) }] : []),
@@ -108,7 +108,7 @@ function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
                 {tasks === 1 ? '1 task' : `${tasks} tasks`}
               </p>
               <div className="tm-settings__steps">
-                <ActionMenu label={`Actions for ${row.name}`} tooltip="More actions" side="bottom"
+                <Menu label={`Actions for ${row.name}`} tooltip="More actions" side="bottom"
                   trigger={<Icon name="more" />} items={rowActions(repository, actions)} />
               </div>
             </div>

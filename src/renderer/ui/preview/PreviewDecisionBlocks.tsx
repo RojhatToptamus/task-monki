@@ -4,15 +4,15 @@ import type { ApplicationPreviewSnapshot, PreviewDiagnosis, PreviewProjectFact }
 import type { WorktreeRecord } from '../../../shared/contracts';
 import { previewFolderUsage, previewSecretsToResolve, type PreviewWorktreeAvailability } from '../../model/applicationPreviewPanel';
 import type { PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
-import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
+import { Menu, type MenuItem } from '../../parts/Menu';
 import { DecisionBlock } from '../DecisionBlock';
 import { basename, CopyPath, expected, GroupLabel, message, parentPath, PreviewRunReview, Row, shortenPath } from './previewPresentation';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { useNotify } from '../NotifyContext';
 import { useHost } from '../hostContext';
 import { serves } from '../../api/hostClient';
-import { Disclosure } from '../Disclosure';
-import { Tooltip } from '../Tooltip';
+import { Disclosure } from '../../parts/Disclosure';
+import { Tooltip } from '../../parts/Tooltip';
 
 /** The worktree is gone, broken or not yet created: the block carries the consent the restore needs. The primary is in the status row. */
 export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: WorktreeRecord; availability: Exclude<PreviewWorktreeAvailability, { state: 'available' }> }) {
@@ -330,7 +330,7 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
   /** The recovery, where the reader may recover the preview; other readers only read why. */
   primary?: { label: string; onSelect(): void; disabled?: boolean; disabledReason?: string };
   secondary?: { label: string; onSelect(): void; disabled?: boolean; disabledReason?: string };
-  more?: ActionMenuItem[];
+  more?: MenuItem[];
   onOpenLogs(): void;
 }) {
   return (
@@ -344,7 +344,7 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
         <>
           <Tooltip label={primary.disabledReason}><button className="outline-button button--sm" disabled={primary.disabled} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button></Tooltip>
           {secondary ? <Tooltip label={secondary.disabledReason}><button className="ghost-button button--sm" disabled={secondary.disabled} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button></Tooltip> : null}
-          {more?.length ? <ActionMenu look="chip" label="More steps" trigger="More" items={more} /> : null}
+          {more?.length ? <Menu look="chip" label="More steps" trigger="More" items={more} /> : null}
         </>
       ) : undefined}
       details={

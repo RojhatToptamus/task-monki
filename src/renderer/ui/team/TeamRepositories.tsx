@@ -1,19 +1,19 @@
 import { useRef, useState } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { TeamRepository } from '../../../shared/teamAdmin';
 import type { HubClient, TeamMembership } from '../../api/hubClient';
 import { gitHubInstallationPageToOpen } from '../../model/gitHostLink';
 import { teamLabel } from '../../model/teamAdmin';
 import { emptyRepositoriesNote, type TeamRepositoryList } from '../../model/teamRepositories';
-import { ActionMenu } from '../ActionMenu';
+import { Menu } from '../../parts/Menu';
 import { SettingsSubsection } from '../SettingsPane';
-import { Chip } from '../StatusBadge';
+import { Chip } from '../../parts/State';
 import { useReadAgainOnReturn } from '../useReadAgainOnReturn';
 import { RepositorySetupSheet } from './RepositorySetupSheet';
 import type { TeamRepositoryLists } from './useTeamRepositories';
-import { Presence } from '../presence';
-import { Empty } from '../Empty';
-import { unseen } from '../piece';
+import { Presence } from '../../parts/presence';
+import { Empty } from '../../parts/Empty';
+import { unseen } from '../../parts/piece';
 
 /** The repository whose setup sheet is open, its team, and the menu that opened it. */
 interface OpenSetup {
@@ -103,7 +103,7 @@ function TeamRepositoryTable({ list, canEdit, onSetup }: {
               {/* As This computer's rows: only a repository that needs saying carries a chip. */}
               <td>{repository.canPush ? <span className="tm-table__quiet">Ready</span> : <Chip tone="neutral" label="Read only" />}</td>
               <td className="tm-table__actions" ref={(cell) => { if (cell) menus.current.set(repository.id, cell); else menus.current.delete(repository.id); }}>
-                <ActionMenu
+                <Menu
                   className="tm-table__menu"
                   label={`Actions for ${repository.name}`}
                   tooltip="More actions"

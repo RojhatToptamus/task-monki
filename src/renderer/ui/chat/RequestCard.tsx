@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type {
   AgentCommandApprovalRequest, AgentFileChangeApprovalRequest, AgentInteractionDecision, AgentJsonValue, AgentMcpElicitationRequest,
   AgentPermissionApprovalRequest, AgentSessionRecord, AgentUserInputRequest, InteractionRequestRecord
@@ -10,16 +10,17 @@ import { serves } from '../../api/hostClient';
 import { availableProviderCommandOptions, requestedEdits } from '../../model/agentPermissions';
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../../model/approvalCommand';
 import { abbreviateHomePath } from '../../model/repositories';
-import { ActionMenu } from '../ActionMenu';
+import { Menu } from '../../parts/Menu';
 import { useHost } from '../hostContext';
-import { ActionButton, useAction, type Action } from '../useAction';
-import { IS_MAC, shortcut } from '../shortcut';
-import { WorkingMark } from './WorkingMark';
-import { Select } from '../Select';
-import { Notice } from '../Notice';
-import { Disclosure } from '../Disclosure';
-import { Fact, Facts } from '../Fact';
-import { piece, pieces, unseen } from '../piece';
+import { ActionButton } from '../../parts/Button';
+import { useAction, type Action } from '../../parts/useAction';
+import { IS_MAC, shortcut } from '../../parts/shortcut';
+import { WorkingMark } from '../../parts/Mark';
+import { Select } from '../../parts/Select';
+import { Notice } from '../../parts/Notice';
+import { Disclosure } from '../../parts/Disclosure';
+import { Fact, Facts } from '../../parts/Facts';
+import { piece, pieces, unseen } from '../../parts/piece';
 
 const QUICK_KEYS = 9;
 
@@ -156,7 +157,7 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
   return (
     <div className="tm-chat-request__acts">
       {others.length ? (
-        <ActionMenu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
+        <Menu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
           items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
       ) : null}
       <span className="tm-chat-tools__space" />

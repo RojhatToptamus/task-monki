@@ -12,10 +12,10 @@ import { RunHeader } from './RunHeader';
 import { reviewedCode, reviewedCodeText, type ReviewedCode } from '../model/reviewedCode';
 import type { Tone } from '../model/viewTypes';
 import { ReportedQuote } from './ReportedQuote';
-import { Notice } from './Notice';
-import { SectionHead } from './Heads';
-import { StateWord } from './StatusBadge';
-import { Disclosure } from './Disclosure';
+import { Notice } from '../parts/Notice';
+import { SectionHead } from '../parts/Section';
+import { StateWord } from '../parts/State';
+import { Disclosure } from '../parts/Disclosure';
 
 export type ReviewActionPauseReason =
   | 'review-starting'

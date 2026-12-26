@@ -1,22 +1,22 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
 import { accessChoices, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
-import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
-import { AttachmentChip } from '../AttachmentChip';
+import { Menu, type MenuItem } from '../../parts/Menu';
+import { Attachment } from '../../parts/Attachment';
 import { pastedTextName } from '../../model/attachmentWords';
-import { SendControl } from '../SendControl';
-import { Bone } from '../Skeleton';
-import { SUBMIT_SHORTCUT, Tooltip } from '../Tooltip';
+import { SendControl } from '../../parts/Composer';
+import { Bone } from '../../parts/Skeleton';
+import { SUBMIT_SHORTCUT, Tooltip } from '../../parts/Tooltip';
 import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
 import type { ChatHost } from './chatHost';
 import { useWriting, type OutgoingMessage, type WritingPlace } from './writing';
 import { ModelMenu } from '../ModelMenu';
 import { SuggestMenu, suggestWord, type SuggestMenuHandle, type SuggestWord } from './SuggestMenu';
-import { FieldError } from '../Notice';
-import { piece } from '../piece';
+import { FieldError } from '../../parts/Field';
+import { piece } from '../../parts/piece';
 
 /** Longer pasted text becomes a file of the message, so the field stays readable. */
 const PASTE_AS_FILE = 3_000;
@@ -145,7 +145,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     setWord((shown) => (shown && next && shown.kind === next.kind && shown.query === next.query && shown.start === next.start ? shown : next));
   };
   const afterTurn = `When ${props.agent} is done`;
-  const when: ActionMenuItem[] = [
+  const when: MenuItem[] = [
     { id: 'now', label: 'Send now', shortcut: '↵', disabled: isAgentCommand(text) || hasFiles, disabledReason: `Commands and files go ${afterTurn.toLowerCase()}`, onSelect: () => send() },
     { id: 'after', label: afterTurn, shortcut: SUBMIT_SHORTCUT, onSelect: () => send({ delivery: 'AFTER_TURN' }) },
     { id: 'stop', label: 'Stop and send', onSelect: () => send({ stopFirst: true }) }
@@ -179,7 +179,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
       {props.top}
       {hasFiles ? (
         <ul className="task-attachments" aria-label="Files of this message">
-          {files.items.map((item) => <AttachmentChip key={item.clientId} item={item} disabled={files.removeBlocked} onRemove={() => void files.remove(item.clientId)} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
+          {files.items.map((item) => <Attachment key={item.clientId} item={item} disabled={files.removeBlocked} onRemove={() => void files.remove(item.clientId)} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
         </ul>
       ) : null}
       <textarea ref={area} rows={1} autoFocus={props.autoFocus} value={text} aria-label={props.label} placeholder={props.placeholder} spellCheck maxLength={CHAT_MESSAGE_MAX_LENGTH}
@@ -227,14 +227,14 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
           onChange={(choice) => props.onSettings(withModel(host.agents!, settings, choice))} {...(props.withEffort === false ? {} : { onEffort: (reasoningEffort: string) => props.onSettings({ ...settings, reasoningEffort }) })}
           {...(props.fills !== undefined ? { note: `This chat fills ${props.fills}% of the model’s context` } : {})} /> : null}
         {access.length > 1 ? (
-          <ActionMenu look="chip" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
+          <Menu look="chip" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
             trigger={access.find((choice) => choice.selected)?.label ?? 'Own access'}
             items={access.map((choice) => ({ id: choice.key, label: choice.label, pressed: choice.selected, onSelect: () => props.onSettings({ ...settings, ...choice.settings }) }))} />
         ) : null}
         <span className="tm-chat-tools__space" />
         {props.after}
         {props.choosesWhen && has ? (
-          <ActionMenu className="tm-chat-when" look="icon-sm" label="When to send" tooltip="When to send" trigger={<Icon name="chevron-down" />} items={when} />
+          <Menu className="tm-chat-when" look="icon-sm" label="When to send" tooltip="When to send" trigger={<Icon name="chevron-down" />} items={when} />
         ) : null}
         <SendControl state={!has && props.working ? 'stop' : 'send'} label="Send" shortcut="↵" stopShortcut="Esc Esc" disabled={choosing || (!can && (has || !props.working))}
           onStop={() => { props.onStop(); area.current?.focus({ preventScroll: true }); }}

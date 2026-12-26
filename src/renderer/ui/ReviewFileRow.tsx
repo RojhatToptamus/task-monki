@@ -1,9 +1,9 @@
 import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { DiffFile } from '../model/diffEvidence';
-import { DiffStat } from './DiffStat';
+import { DiffStat } from '../parts/Diff';
 import { FileMark } from './FileMark';
-import { unseen, piece } from './piece';
+import { unseen, piece } from '../parts/piece';
 
 /**
  * Files as navigator rows, with one `--sel` plane under the current row. When

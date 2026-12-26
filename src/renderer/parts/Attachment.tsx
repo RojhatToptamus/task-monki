@@ -5,13 +5,13 @@ import type { AttachmentContent, AttachmentDescriptor, AttachmentKind } from '..
 import { attachmentWords } from '../model/attachmentWords';
 import { Dialog } from './Dialog';
 import { Presence } from './presence';
-import { failureMessage } from './ErrorDetail';
+import { failureMessage } from '../model/failureMessage';
 import { Bone, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
 import { Notice } from './Notice';
 
 /** A file of a message that is being written. */
-export function AttachmentChip({ item, disabled, onRemove, onPreviewOpenChange }: {
+export function Attachment({ item, disabled, onRemove, onPreviewOpenChange }: {
   item: AttachmentComposerItem;
   disabled: boolean;
   onRemove(): void;
@@ -28,7 +28,7 @@ export function AttachmentChip({ item, disabled, onRemove, onPreviewOpenChange }
 }
 
 /** A file that its host keeps. */
-export function StoredAttachmentChip({ attachment, label, disabled = false, onRemove, onRead, onPreviewOpenChange }: {
+export function StoredAttachment({ attachment, label, disabled = false, onRemove, onRead, onPreviewOpenChange }: {
   attachment: AttachmentDescriptor;
   label?: string;
   disabled?: boolean;

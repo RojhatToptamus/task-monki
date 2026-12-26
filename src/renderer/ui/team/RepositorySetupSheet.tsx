@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { GitHostRepositoryId, GitHubRepositoryName } from '../../../shared/gitHostRepository';
 import {
   REPOSITORY_SECRET_LIMITS,
@@ -12,12 +12,14 @@ import {
 } from '../../../shared/repositorySetup';
 import { clockOrDay } from '../../model/formatting';
 import type { HubClient } from '../../api/hubClient';
-import { DialogFoot, DialogFrame } from '../Dialog';
-import { Tooltip } from '../Tooltip';
-import { BusyButton, ActionButton, ActionError, useAction, type Action, type ActionState } from '../useAction';
+import { DialogFoot, DialogFrame } from '../../parts/Dialog';
+import { Tooltip } from '../../parts/Tooltip';
+import { BusyButton, ActionButton } from '../../parts/Button';
+import { ActionError } from '../../parts/Notice';
+import { useAction, type Action, type ActionState } from '../../parts/useAction';
 import { useRepositorySetup } from './useRepositorySetup';
-import { Notice } from '../Notice';
-import { Empty } from '../Empty';
+import { Notice } from '../../parts/Notice';
+import { Empty } from '../../parts/Empty';
 
 /**
  * A team's repository's setup, opened from its row in Settings › Repositories: owners and

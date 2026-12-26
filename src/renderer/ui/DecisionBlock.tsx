@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Disclosure } from './Disclosure';
+import { Disclosure } from '../parts/Disclosure';
 
 /** The shared decision anatomy: one reason for attention, optional context, one next action. */
 export function DecisionBlock({

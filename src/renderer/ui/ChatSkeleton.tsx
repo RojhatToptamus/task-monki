@@ -1,5 +1,5 @@
-import { Icon } from './Icon';
-import { Bone } from './Skeleton';
+import { Icon } from '../parts/Icon';
+import { Bone } from '../parts/Skeleton';
 
 /**
  * A chat while it is read, in the chat's own frame: what was said as bones, and its field at its

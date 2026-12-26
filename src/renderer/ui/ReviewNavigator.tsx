@@ -7,13 +7,13 @@ import { discussionStateWord } from '../model/reviewRounds';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
-import { RowsSkeleton, Skeleton } from './Skeleton';
+import { RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import type { ReviewModel } from './useReviewModel';
-import { SearchField } from './SearchField';
-import { Segmented } from './Segmented';
-import { Empty } from './Empty';
-import { DisclosureChevron } from './DisclosureChevron';
-import { unseen, piece } from './piece';
+import { SearchField } from '../parts/SearchField';
+import { Segmented } from '../parts/Segmented';
+import { Empty } from '../parts/Empty';
+import { DisclosureChevron } from '../parts/Disclosure';
+import { unseen, piece } from '../parts/piece';
 
 export type ReviewRail = 'files' | 'feedback';
 
