@@ -20,7 +20,7 @@ import { latestRunMeta, previewAddress, previewRunRows, primaryService, type Pre
 import { isTurnUnderWay } from '../../../shared/chat';
 import { DRAFT_REQUEST, investigationRequest, proposalSummary } from '../../model/previewAgentRequests';
 import { previewConfigurationChanges, type PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
-import { AccessibleTab } from '../AccessibleTabs';
+import { Tabs } from '../Tabs';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { DecisionBlock } from '../DecisionBlock';
 import { Chip } from '../StatusBadge';
@@ -876,21 +876,11 @@ export function ApplicationPreviewPanel({
             </div> : null}
           </div>
           {tabs.length ? (
-            <nav className="tm-tabs tm-preview-sections" role="tablist" aria-label="Preview sections">
-              {tabs.map((item) => (
-                <AccessibleTab
-                  key={item}
-                  id={`preview-tab-${item}`}
-                  panelId={`preview-panel-${item}`}
-                  label={item}
-                  selected={section === item}
-                  onSelect={() => {
-                    if (item === 'Configuration' && !draft && !asRun) void run(() => loadFile());
-                    else setSection(item);
-                  }}
-                />
-              ))}
-            </nav>
+            <Tabs label="Preview sections" value={section} options={tabs.map((item) => ({ value: item, label: item, id: `preview-tab-${item}`, panelId: `preview-panel-${item}` }))}
+              onChange={(item) => {
+                if (item === 'Configuration' && !draft && !asRun) void run(() => loadFile());
+                else setSection(item);
+              }} />
           ) : null}
         </header>
         <div className="tm-preview-body">

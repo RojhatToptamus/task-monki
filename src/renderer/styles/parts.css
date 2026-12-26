@@ -35,6 +35,15 @@
 .tm-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
 .tm-dialog__aside { min-width: 0; margin-right: auto; color: var(--muted); font-size: var(--t-help); }
 
+/* Tabs: words on the hairline of their bar. The chosen one changes its ink and takes the line under it. */
+.tm-tabs { display: flex; gap: 24px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tm-tab { position: relative; display: inline-flex; flex: none; align-items: center; height: var(--h-bar); padding: 0; background: none; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; transition: color var(--motion-fast) var(--ease-out); }
+.tm-tab:hover { color: var(--text-soft); }
+.tm-tab:is(:active, [aria-selected='true']) { color: var(--text); }
+.tm-tab[aria-selected='true']::after { position: absolute; right: 0; bottom: 0; left: 0; height: 1px; background: var(--text); content: ''; }
+/* The row scrolls where it is narrow, so an outside halo would be cut. */
+.app-shell[data-input-modality='keyboard'] .tm-tab:focus { outline: 0; border-radius: var(--r-xs); box-shadow: inset 0 0 0 2px var(--focus-ring); }
+
 /* A notice: what went wrong, or what the person must know now, with its one step at the end. Its step
    keeps the height of the line, and its container's gap places it. */
 .tm-notice { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--blocked-bg); color: var(--blocked-ink); font-size: var(--t-help); line-height: var(--lh-ui); }

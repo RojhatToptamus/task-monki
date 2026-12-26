@@ -3,7 +3,7 @@ import { Icon } from './Icon';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { applicationPreviewStatus } from '../model/applicationPreviewStatus';
 import { visiblePreviewInstances, type PreviewInstanceFilter } from '../model/previewInstances';
-import { AccessibleTab } from './AccessibleTabs';
+import { Tabs } from './Tabs';
 import { Chip } from './StatusBadge';
 import { Tooltip } from './Tooltip';
 import { message } from './preview/previewPresentation';
@@ -121,11 +121,8 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
         </Tooltip>
       </header>
       <div className="tm-previews__toolbar">
-        <div className="tm-tabs" role="tablist" aria-label="Filter previews">
-          {filters.map(([value, label]) => <AccessibleTab key={value} id={`previews-${value}`}
-            panelId="previews-list" label={label} selected={state.filter === value}
-            onSelect={() => onStateChange({ ...state, filter: value })} />)}
-        </div>
+        <Tabs label="Filter previews" value={state.filter} onChange={(filter) => onStateChange({ ...state, filter })}
+          options={filters.map(([value, label]) => ({ value, label, id: `previews-${value}`, panelId: 'previews-list' }))} />
         <SearchField ref={search} label="Search previews" value={state.query} onChange={(query) => onStateChange({ ...state, query })} />
       </div>
       {readError ? <Notice place="page" action={<button type="button" className="ghost-button button--sm" disabled={reading} onClick={() => refresh.current()}>Retry</button>}>

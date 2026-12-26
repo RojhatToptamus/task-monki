@@ -53,6 +53,7 @@ import { ChatSkeleton } from './ChatSkeleton';
 import { Skeleton } from './Skeleton';
 import type { ListFrame } from './chat/listFrame';
 import { PanelResizeHandle } from './PanelResizeHandle';
+import { Segmented } from './Segmented';
 import {
   focusedPanelWidth,
   persistDesignLayout,
@@ -601,13 +602,7 @@ function DesignLayouts({ layout, available, filesOpen, references, onLayout, onF
 }) {
   return (
     <div className="tm-designs-tools" inert={onLayout ? undefined : true}>
-      <div className="segmented tm-design-layout" role="group" aria-label="Design layout">
-        {available.map((option) => (
-          <Tooltip key={option} label={LAYOUTS[option].label}>
-            <button type="button" className="segmented__btn" aria-pressed={layout === option} aria-label={LAYOUTS[option].label} onClick={() => onLayout?.(option)}><Icon name={LAYOUTS[option].icon} /></button>
-          </Tooltip>
-        ))}
-      </div>
+      <Segmented label="Design layout" size="sm" value={layout} onChange={(option) => onLayout?.(option)} options={available.map((option) => ({ value: option, ...LAYOUTS[option] }))} />
       <button type="button" className="ghost-button button--sm" aria-expanded={filesOpen} aria-controls="design-files-drawer" onClick={onFiles}>
         References{references ? <span className="tm-designs-tools__count">{references}</span> : null}
       </button>

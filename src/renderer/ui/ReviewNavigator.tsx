@@ -11,6 +11,7 @@ import { RowsSkeleton, Skeleton } from './Skeleton';
 import type { ReviewModel } from './useReviewModel';
 import { Icon } from './Icon';
 import { SearchField } from './SearchField';
+import { Segmented } from './Segmented';
 
 export type ReviewRail = 'files' | 'feedback';
 
@@ -39,16 +40,10 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
   const matches = query.trim() ? model.ordered.filter(({ file }) => matchesFileQuery(file.path, query)) : model.ordered;
   return (
     <div className="tm-review__rail">
-      <div className="segmented segmented--fill tm-review__rail-switch" role="group" aria-label="Show">
-        <button type="button" className="segmented__btn" aria-pressed={rail === 'files'} onClick={() => onRailChange('files')}>
-          Files<span className="tm-review__rail-count">
-            {model.reading ? null : viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span className="tm-visually-hidden">{viewedCount} of {fileCount} viewed</span></> : fileCount}
-          </span>
-        </button>
-        <button type="button" className="segmented__btn" aria-pressed={rail === 'feedback'} onClick={() => onRailChange('feedback')}>
-          Feedback<span className="tm-review__rail-count">{feedbackCount}</span>
-        </button>
-      </div>
+      <div className="tm-review__rail-switch"><Segmented label="Show" size="sm" fills value={rail} onChange={onRailChange} options={[
+        { value: 'files', label: 'Files', count: model.reading ? null : viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span className="tm-visually-hidden">{viewedCount} of {fileCount} viewed</span></> : fileCount },
+        { value: 'feedback', label: 'Feedback', count: feedbackCount }
+      ]} /></div>
       {rail === 'files' ? (
         <>
           <div className="tm-review__filter">

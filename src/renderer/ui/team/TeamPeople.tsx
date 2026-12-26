@@ -14,6 +14,7 @@ import { SettingsSubsection } from '../SettingsPane';
 import { ActionButton, useAction } from '../useAction';
 import { Select } from '../Select';
 import { Notice } from '../Notice';
+import { Segmented } from '../Segmented';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const INVITED_ROLES = ['member', 'admin'] as const;
@@ -273,12 +274,7 @@ function Choice<T extends string>({ label, values, chosen, name, disabled, onCho
   return (
     <div className="field">
       <span id={labelId}>{label}</span>
-      <div className="segmented" role="group" aria-labelledby={labelId}>
-        {values.map((value) => (
-          <button key={value} type="button" className="segmented__btn" aria-pressed={chosen === value} disabled={disabled}
-            onClick={() => onChoose(value)}>{name(value)}</button>
-        ))}
-      </div>
+      <Segmented labelledBy={labelId} value={chosen} disabled={disabled} onChange={onChoose} options={values.map((value) => ({ value, label: name(value) }))} />
     </div>
   );
 }

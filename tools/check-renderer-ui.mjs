@@ -41,6 +41,8 @@ const owners = [
   { pattern: /@radix-ui\/react-popover/g, owner: ['Picker.tsx', 'ChoiceList.tsx'], message: 'a panel of its own; use Picker' },
   { pattern: /(?<!\[)aria-modal/g, owner: 'Dialog.tsx', message: 'a dialog of its own; use Dialog, ConfirmDialog or DialogFrame' },
   { pattern: /className=[^>]*\btm-(?:notice|field-error)\b/g, owner: 'Notice.tsx', message: 'a notice of its own; use Notice, FieldError or ActionError' },
+  { pattern: /role="(?:tab|tablist)"/g, owner: 'Tabs.tsx', message: 'tabs of its own; use Tabs' },
+  { pattern: /className=[^>]*\bsegmented\b/g, owner: 'Segmented.tsx', message: 'a segmented control of its own; use Segmented' },
   { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
 ];
 const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'tm-iconbtn--panel', 'segmented__btn']);

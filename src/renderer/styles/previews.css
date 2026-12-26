@@ -2,7 +2,7 @@
   margin-left: auto;
 }
 
-/* The same bar as the Tasks page: tabs on a hairline baseline, search at the end. */
+/* The same bar as the Tasks page, with the search at its end. */
 .tm-previews__toolbar {
   display: flex;
   align-items: center;
@@ -10,10 +10,6 @@
   /* The list under it keeps room for its scroll bar, so both end on one edge. */
   padding: 0 calc(var(--tm-gutter) + 9px) 0 var(--tm-gutter);
   box-shadow: inset 0 -1px 0 var(--hair);
-}
-
-.tm-previews__toolbar .tm-tabs {
-  flex-shrink: 0;
 }
 
 /* What finds a row stands at the right, clear of the line that the tabs stand on. */
@@ -135,7 +131,6 @@
 
 @media (max-width: 1100px) {
   .tm-previews__toolbar { gap: 12px; }
-  .tm-previews__toolbar .tm-tab { margin-right: 6px; }
   .tm-previews__context > span { display: none; }
   .tm-previews__context code { max-width: 100%; }
   .tm-previews__table .tm-previews__status-col { width: 172px; }

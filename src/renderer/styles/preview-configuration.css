@@ -55,7 +55,6 @@ code.tm-preview-entry__name { flex: 0 1 auto; font-size: var(--t-help); }
 .tm-preview-entry-editor .field > input.tm-preview-entry-editor__mono { font-family: var(--font-mono); font-size: var(--t-help); }
 .tm-preview-entry-editor .field > input[aria-invalid='true'] { box-shadow: inset 0 0 0 1px var(--blocked); }
 .tm-preview-entry-editor .field select { padding-left: 8px; font-size: var(--t-help); }
-.tm-preview-entry-editor .segmented { margin-top: 0; }
 .tm-preview-entry-editor__help { display: block; margin-top: 4px; color: var(--muted); font-size: var(--t-help); line-height: 1.4; }
 .tm-preview-entry-editor__actions { display: flex; padding-left: 156px; }
 

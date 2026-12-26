@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type {
   PullRequestMergeMethod,
   PullRequestMergeOptions,
@@ -15,6 +15,7 @@ import { StatusGlyph } from './StatusBadge';
 import { ActionButton, useAction } from './useAction';
 import { failureMessage } from './ErrorDetail';
 import { FieldError, Notice } from './Notice';
+import { Segmented } from './Segmented';
 
 /** A method's segment and the verb its merge button says, in the platform's words. */
 const METHOD_WORDS: Record<'GitHub' | 'GitLab', Record<PullRequestMergeMethod, { segment: string; action: string }>> = {
@@ -88,16 +89,6 @@ export function MergePullRequestModal({
   const submit = () => {
     if (method && !held) void merge.run(() => onSubmit(method, offersDelete && deleteBranch));
   };
-  const moveMethod = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!options || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const index = method ? options.methods.indexOf(method) : 0;
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.methods.length - 1
-      : (index + (event.key === 'ArrowLeft' ? -1 : 1) + options.methods.length) % options.methods.length;
-    setMethod(options.methods[next]);
-    event.currentTarget.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
-  };
-
   return (
     <Dialog title={`Merge ${noun}`} step={merge} onClose={onCancel} onSubmit={submit} aria-busy={reading || undefined} fallbackReturnFocusRef={fallbackReturnFocusRef}
       action={<ActionButton action={merge} type="submit" className="primary-button" label={method ? words[method].action : 'Merge'} busyLabel="Merging…" otherLabels={Object.values(words).map(({ action }) => action)}
@@ -112,7 +103,7 @@ export function MergePullRequestModal({
       <div className="tm-samesize">
       {/* Every choice the platform may allow holds the dialog's size, whatever it then allows. */}
       <div className="tm-samesize__holds tm-merge-modal__choices" aria-hidden="true">
-        <div className="segmented"><span className="segmented__btn">{words.MERGE.segment}</span></div>
+        <Segmented label="Merge method" value="MERGE" onChange={() => undefined} options={[{ value: 'MERGE', label: words.MERGE.segment }]} />
         {ownBranch ? <div className="tm-dialog__check"><span>Delete <code>branch</code></span></div> : null}
       </div>
       <div className="tm-merge-modal__choices">
@@ -122,14 +113,7 @@ export function MergePullRequestModal({
         </p>
       ) : null}
       {options && !held && options.methods.length > 1 ? (
-        <div className="segmented" role="group" aria-label="Merge method" onKeyDown={moveMethod}>
-          {options.methods.map((candidate) => (
-            <button key={candidate} type="button" className="segmented__btn" aria-pressed={method === candidate}
-              disabled={busy} tabIndex={method === candidate ? 0 : -1} onClick={() => setMethod(candidate)}>
-              {words[candidate].segment}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Merge method" value={method} onChange={setMethod} disabled={busy} options={options.methods.map((value) => ({ value, label: words[value].segment }))} />
       ) : null}
       {offersDelete && options?.head ? (
         <DialogCheck checked={deleteBranch} disabled={busy} onChange={setDeleteBranch}>Delete <code>{options.head}</code></DialogCheck>

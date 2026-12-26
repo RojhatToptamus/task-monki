@@ -47,8 +47,8 @@
   background: var(--surface);
 }
 
-/* The task's tab bar is the same 48px line as an open side panel's head, so the
-   two titles and the hairlines under them meet; the assistant toggle sits at its right end. */
+/* The task's tabs stand on the same line as an open side panel's head, so the hairlines
+   under the two meet; the side chat's button stands at its right end. */
 .tm-detail__nav {
   display: flex;
   align-items: center;
@@ -57,10 +57,6 @@
   padding: 0 var(--tm-gutter);
   background: var(--surface);
   box-shadow: inset 0 -1px 0 var(--hair);
-}
-
-.tm-detail__nav .tm-tab {
-  height: var(--h-head);
 }
 
 .tm-detail--agent,
@@ -210,60 +206,6 @@
 .tm-detail__attention:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.tm-tabs {
-  display: flex;
-  gap: 22px;
-}
-
-.tm-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  /* A tab bar under a head is a bar (DESIGN.md §3); a task's own nav, a head, sets its own. */
-  height: var(--h-bar);
-  padding: 0 1px;
-  margin: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: var(--t-body);
-  font-weight: var(--w-regular);
-  white-space: nowrap;
-  transition: color var(--motion-fast) var(--ease-out);
-}
-
-.tm-tab:hover {
-  color: var(--text-soft);
-}
-
-.tm-tab:active {
-  color: var(--text);
-}
-
-.app-shell[data-input-modality='keyboard'] .tm-tab:focus {
-  outline: 0;
-  border-radius: var(--r-xs);
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.tm-tab--active,
-.tm-tab--active:hover {
-  color: var(--text);
-}
-
-/* The selected tab changes ink, never weight, and takes the bar's 1px baseline
-   in that ink: the underline covers the hairline rather than sitting on it. */
-.tm-tab--active::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 1px;
-  background: var(--text);
 }
 
 .tm-detail__body {
@@ -1979,14 +1921,6 @@
 
   .tm-detail__body:not(.tm-detail__body--pane) {
     padding: 14px 14px 24px;
-  }
-
-  .tm-tabs {
-    overflow-x: auto;
-  }
-
-  .tm-tab {
-    flex: 0 0 auto;
   }
 
   .tm-diffline {

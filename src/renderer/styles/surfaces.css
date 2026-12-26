@@ -1,6 +1,12 @@
 /* What a thing stands on (DESIGN.md §7): its ground, its edge and its shadow, by its kind. A part says
    here which kind it is, and no other stylesheet gives one a ground, an edge or a shadow. */
 
+/* Takes a choice. */
+.segmented { background: var(--field); }
+/* The one that is chosen on it. */
+.segmented__btn[aria-pressed='true']:where(:not(:disabled)) { background: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
+.app-shell[data-input-modality='keyboard'] .segmented__btn[aria-pressed='true']:focus { box-shadow: inset 0 0 0 1px var(--edge-raised), var(--focus-halo); }
+
 /* Lies over what is there: a menu, a search. */
 .tm-menu,
 .tm-dialog[data-width='find'] { background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); }

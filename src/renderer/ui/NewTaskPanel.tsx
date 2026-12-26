@@ -91,7 +91,7 @@ import { readRunnerConnectionsAgain, useRunnerConnections } from './team/hubRunn
 import { ActionError, BusyButton, useAction } from './useAction';
 import { runnerPicker, type RunnerPicker } from '../model/runnerConnections';
 import { firstTurnChoice } from '../model/teamDriving';
-import { moveSegment } from './segmentedKeys';
+import { Segmented } from './Segmented';
 import { useHubAccount } from './team/useHubAccount';
 import { FieldError, Notice } from './Notice';
 
@@ -1261,18 +1261,9 @@ export function NewTaskPanel({
     >
       <header className="newtask-modal__header">
         {!headingShown ? <div className="newtask-modal__choices">
-          <div className="segmented" role="group" aria-label="Task source" onKeyDown={moveSegment}>
-            {sources.map((value) => (
-              <button key={value} type="button" className="segmented__btn"
-                aria-pressed={source === value}
-                disabled={locked || attachmentsBusy || activeAttachmentItems.length > 0}
-                title={activeAttachmentItems.length > 0 ? 'Remove the files first.' : undefined}
-                onClick={() => changeSource(value)}>
-                {value === 'new' ? 'New work' : value === 'issue' ? 'Issue'
-                  : value === 'pull' ? remoteWorkLabel(remoteProvider, 'PULL_REQUEST') : 'Checkout'}
-              </button>
-            ))}
-          </div>
+          <Segmented label="Task source" value={source} onChange={changeSource} disabled={locked || attachmentsBusy || activeAttachmentItems.length > 0}
+            hint={activeAttachmentItems.length > 0 ? 'Remove the files first.' : undefined}
+            options={sources.map((value) => ({ value, label: value === 'new' ? 'New work' : value === 'issue' ? 'Issue' : value === 'pull' ? remoteWorkLabel(remoteProvider, 'PULL_REQUEST') : 'Checkout' }))} />
         </div> : <div className="newtask-modal__heading">
           {/* Without This computer: its title says who sees the task. */}
           <strong id="new-task-heading">{dialogName}</strong>

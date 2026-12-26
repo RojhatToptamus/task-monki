@@ -978,8 +978,8 @@ copy.
   `tm-iconbtn--sm`; one that opens a panel beside the page (`tm-iconbtn--panel`) has no
   ground while the panel is open. Icon-only controls wrap in `Tooltip`. `SendControl` sends and stops.
 - Menus of steps: `ActionMenu` (`ActionContextMenu` at the pointer). Choices: `Select`,
-  or a `Picker` where the control is not a field, both on `ChoiceList`; `.segmented`
-  (`.segmented--fill` in a list column) for a few. Search: `SearchField`. On or off:
+  or a `Picker` where the control is not a field, both on `ChoiceList`; `Segmented`
+  for a few. The parts of a page: `Tabs`. Search: `SearchField`. On or off:
   `Switch`, and the native checkbox in a form.
 - Badges: `Chip`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
   `ConfirmDialog` for a question; `DialogFrame` where the head and the foot are the
@@ -1182,8 +1182,8 @@ optional shortcut, never information the decision needs.
 
 **Segmented vs menu.** Segmented for 2–4 options whose labels fit on one line at
 the narrowest width the container reaches; a dropdown for anything longer or
-open-ended. A wrapping segmented control is a bug. There is one segmented
-control (`.segmented`).
+open-ended. A wrapping segmented control is a bug. `Segmented` is the one: one stop for
+Tab, the arrow keys choose, 32 tall where a decision is made and 28 in a bar.
 
 **Menus.** Every menu, select and list of suggestions is one panel (`tm-menu`):
 `--overlay` with the `--edge-raised` rim and `--shadow-pop`, `--r-md`.

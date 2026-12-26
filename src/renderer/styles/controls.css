@@ -80,8 +80,22 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 
 /* Every button settles by a fraction on press and returns on release, or holds it while its step
    runs (DESIGN.md 6.5, 12). Fill and ink move with it, its size never does. */
-:where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn, .tm-chip, .segmented__btn) { transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+:where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn, .tm-chip, .segmented__btn) { transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
 :where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn):is(:not(:disabled):active, [aria-busy='true']) { transform: scale(0.97); }
+
+/* One of a few: a track without a rim, words that change their ink on hover, and the chosen one raised. The
+   weight never changes, so nothing moves. In a bar it is one step lower. */
+.segmented { display: inline-flex; flex: none; align-items: center; justify-self: start; gap: 2px; padding: 2px; border-radius: var(--r-sm); }
+.segmented__btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-toolbar); padding: 0 12px; border-radius: var(--r-xs); background: none; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
+.segmented__btn:has(> svg) { width: var(--h-toolbar); padding: 0; }
+.segmented[data-size='sm'] > .segmented__btn { height: var(--h-compact); font-size: var(--t-help); }
+.segmented[data-fills] { display: flex; justify-self: stretch; }
+.segmented[data-fills] > .segmented__btn { flex: 1; min-width: 0; padding: 0 8px; }
+.segmented__btn:not(:disabled, [aria-pressed='true']):hover { color: var(--text-soft); }
+/* It has no fill to darken, so it presses by ink. */
+.segmented__btn:not(:disabled, [aria-pressed='true']):active,
+.segmented__btn[aria-pressed='true']:not(:disabled) { color: var(--text); }
+.segmented__count { color: var(--faint); font-variant-numeric: tabular-nums; }
 
 /* Text fields and selects share one body. */
 .field > input,

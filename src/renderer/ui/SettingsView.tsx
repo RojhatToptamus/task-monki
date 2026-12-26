@@ -66,6 +66,7 @@ import { keptModelNames } from './modelNames';
 import { Picker } from './Picker';
 import { Switch } from './Switch';
 import { Notice } from './Notice';
+import { Segmented } from './Segmented';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 
@@ -731,19 +732,8 @@ function AppearanceSettings({
             />
           </SettingsRow>
           <SettingsRow label="Mode" description={theme === 'device' ? `Follows the system, now ${resolvedPreviewMode}` : undefined}>
-            <div className="segmented" role="group" aria-label="Theme mode">
-              {(['light', 'dark', 'device'] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className="segmented__btn"
-                  aria-pressed={theme === option}
-                  onClick={() => void onChange({ theme: option })}
-                >
-                  {option === 'device' ? 'Device' : option === 'light' ? 'Light' : 'Dark'}
-                </button>
-              ))}
-            </div>
+            <Segmented label="Theme mode" value={theme} onChange={(option) => void onChange({ theme: option })}
+              options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'device', label: 'Device' }]} />
           </SettingsRow>
           <ThemePreview preset={themePresetDefinition(activeThemePreset).label} mode={resolvedPreviewMode} />
         </div>

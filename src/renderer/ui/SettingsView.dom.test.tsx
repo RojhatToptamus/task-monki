@@ -289,8 +289,8 @@ describe('Appearance settings', () => {
     // The theme changes in place, so no toast repeats it.
     expect(onSetAppearance).toHaveBeenCalledWith({ themePreset: 'nocturne' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
-    expect(onSetAppearance).toHaveBeenCalledWith({ theme: 'dark' });
+    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
+    expect(onSetAppearance).toHaveBeenCalledWith({ theme: 'light' });
   });
 
   it('previews keyboard navigation and restores the persisted theme on Escape', async () => {

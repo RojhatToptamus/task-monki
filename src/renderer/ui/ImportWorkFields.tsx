@@ -6,6 +6,7 @@ import { formatStatusValue } from './display';
 import { Bone } from './Skeleton';
 import { ChoiceList, type ChoiceListHandle } from './ChoiceList';
 import { Notice } from './Notice';
+import { Segmented } from './Segmented';
 
 export function branchTaskTitle(branch?: string): string {
   return (branch?.split('/').at(-1) ?? '').replace(/[-_]+/g, ' ');
@@ -93,19 +94,8 @@ export function ImportWorkFields({
     </div>
     <div className="field">
       <span>Compare against</span>
-      <div className="segmented import-work__comparison" role="group" aria-label="Compare against" onKeyDown={(event) => {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
-        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
-          : (index + (event.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length;
-        buttons[next]?.focus(); buttons[next]?.click();
-      }}>
-        {(['local', 'head', 'commit'] as const).map((value) => <button type="button" key={value}
-          className="segmented__btn" aria-pressed={comparison === value} disabled={locked}
-          onClick={() => onComparison(value)}>{value === 'local' ? 'Local branch' : value === 'head' ? 'Last commit' : 'A commit'}</button>)}
-      </div>
+      <Segmented label="Compare against" fills value={comparison} onChange={onComparison} disabled={locked}
+        options={[{ value: 'local', label: 'Local branch' }, { value: 'head', label: 'Last commit' }, { value: 'commit', label: 'A commit' }]} />
       {comparison === 'commit' ? <input ref={commitInputRef} aria-label="Branch or commit" className="import-work__commit"
         placeholder="Branch or commit id" value={commitRef} disabled={locked}
         aria-invalid={Boolean(previewError)} onChange={(event) => onCommitRef(event.target.value)} /> : null}

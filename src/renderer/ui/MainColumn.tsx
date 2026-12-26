@@ -9,7 +9,7 @@ import type {
 import { shouldShowTaskRepository } from '../model/boards';
 import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
-import { AccessibleTab } from './AccessibleTabs';
+import { Tabs } from './Tabs';
 import { Icon } from './Icon';
 import { Bone, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
@@ -237,29 +237,14 @@ function TasksHead({
         ) : null}
       </div>
       <div className="tm-main__tabbar">
-        <div className="tm-tabs" role="tablist" aria-label="Task views">
-          {TASKS_VIEWS.map((item) => (
-            <AccessibleTab
-              key={item.view}
-              id={tasksTabId(item.view)}
-              panelId="tasks-view-panel"
-              label={item.label}
-              selected={!board && view === item.view}
-              onSelect={() => onShowTasksView(item.view)}
-            />
-          ))}
-          {boards.map((saved) => (
-            <AccessibleTab
-              key={saved.id}
-              id={tasksTabId('board', saved)}
-              panelId="tasks-view-panel"
-              label={saved.name}
-              marker={<span className="tm-board-color" data-board-color={saved.color.toLowerCase()} aria-hidden="true" />}
-              selected={board?.id === saved.id}
-              onSelect={() => onShowBoard?.(saved.id)}
-            />
-          ))}
-        </div>
+        <Tabs label="Task views" value={board ? tasksTabId('board', board) : tasksTabId(view)} onChange={(id) => {
+          const saved = boards.find((candidate) => tasksTabId('board', candidate) === id);
+          if (saved) onShowBoard?.(saved.id);
+          else onShowTasksView(TASKS_VIEWS.find((item) => tasksTabId(item.view) === id)!.view);
+        }} options={[
+          ...TASKS_VIEWS.map((item) => ({ value: tasksTabId(item.view), label: item.label })),
+          ...boards.map((saved) => ({ value: tasksTabId('board', saved), label: saved.name, marker: <span className="tm-board-color" data-board-color={saved.color.toLowerCase()} aria-hidden="true" /> }))
+        ].map((option) => ({ ...option, id: option.value, panelId: 'tasks-view-panel' }))} />
         {onNewBoard ? (
           <Tooltip label="New view">
             <button type="button" className="tm-iconbtn tm-main__tab-add" aria-label="New view" onClick={onNewBoard}>

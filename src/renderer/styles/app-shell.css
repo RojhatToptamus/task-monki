@@ -346,12 +346,6 @@
   box-shadow: inset 0 -1px 0 var(--hair);
 }
 
-.tm-main__tabbar .tm-tabs {
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
 .tm-main__tab-add {
   width: var(--h-compact);
   height: var(--h-compact);
@@ -1601,10 +1595,6 @@ button.tm-settings__item-head:hover {
 @media (max-width: 760px) {
   .tm-settings {
     padding-inline: 16px;
-  }
-
-  .tm-settings__nav.tm-tabs {
-    overflow-x: auto;
   }
 
   .tm-settings__pane-head {

@@ -23,6 +23,7 @@ import { ProviderMark } from './ProviderMark';
 import { BusyButton, useAction } from './useAction';
 import { useNextStepFocus } from './useNextStepFocus';
 import { Presence } from './presence';
+import { Segmented } from './Segmented';
 
 /**
  * One agent's row in Settings › Agents, the same on This computer and on each
@@ -116,17 +117,8 @@ export function SourceWays({ agent, options, chosenId, held, onChoose }: {
 }) {
   if (options.length < 2) return null;
   return (
-    <div className="segmented" role="group" aria-label={`How ${agent.displayName} connects`}>
-      {options.map((connection) => {
-        const disabled = held?.connectionId === connection.id;
-        return (
-          <button key={connection.id} type="button" className="segmented__btn" aria-pressed={connection.id === chosenId} disabled={disabled}
-            {...(disabled ? { 'aria-describedby': held.reasonId } : {})} onClick={() => onChoose(connection)}>
-            {sourceName(connection, agent)}
-          </button>
-        );
-      })}
-    </div>
+    <Segmented label={`How ${agent.displayName} connects`} value={chosenId} onChange={(id) => onChoose(options.find((connection) => connection.id === id)!)}
+      options={options.map((connection) => ({ value: connection.id, label: sourceName(connection, agent), ...(held?.connectionId === connection.id ? { disabled: true, describedBy: held.reasonId } : {}) }))} />
   );
 }
 

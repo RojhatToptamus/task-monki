@@ -19,6 +19,7 @@ import { BusyButton, ActionError } from './useAction';
 import { useReviewKeys } from './useReviewKeys';
 import { ReviewActionsProvider, ReviewBandsProvider, useReviewModel, type ReviewWorkspaceProps } from './useReviewModel';
 import { Notice } from './Notice';
+import { Segmented } from './Segmented';
 
 export type { ReviewWorkspaceProps } from './useReviewModel';
 
@@ -114,15 +115,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
         <section className="tm-review" aria-label="Review" data-review-mode={mode} data-file-full-screen={model.focusedFile ? '' : undefined} onKeyDown={onKeyDown}>
           <div className="tm-review__bar">
             {props.historical ? null : (
-              <div className="segmented tm-review__modes" role="group" aria-label="Read as">
-                {MODES.map(({ mode: value, label }) => (
-                  <Tooltip key={value} label={label} shortcut="G">
-                    <button type="button" className="segmented__btn" aria-pressed={mode === value} aria-keyshortcuts="G" onClick={() => actions.setMode(value)}>
-                      {label}
-                    </button>
-                  </Tooltip>
-                ))}
-              </div>
+              <Segmented label="Read as" size="sm" shortcut="G" value={mode} onChange={(next) => actions.setMode(next)} options={MODES.map(({ mode: value, label }) => ({ value, label }))} />
             )}
             {props.historical ? (
               <>

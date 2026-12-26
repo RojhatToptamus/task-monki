@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import { Icon } from './Icon';
-import { AccessibleTab } from './AccessibleTabs';
+import { Tabs } from './Tabs';
 
 export type DetailTab = 'agent' | 'overview' | 'review' | 'preview' | 'debug' | 'requests';
 
@@ -53,12 +53,8 @@ export function TaskNav({ tab, requests = false, onSelect, inert, children }: {
   const tabs = [...TABS, ...(requests ? [['requests', 'Requests'] as const] : []), ...(tab === 'debug' ? [['debug', 'Debug'] as const] : [])];
   return (
     <div className="tm-detail__nav" inert={inert ? true : undefined} aria-hidden={inert ? true : undefined}>
-      <div className="tm-tabs" role="tablist" aria-label="Task sections">
-        {tabs.map(([key, label]) => (
-          <AccessibleTab key={key} id={`task-detail-tab-${key}`} panelId="task-detail-panel" label={label}
-            selected={tab === key} onSelect={() => onSelect(key)} />
-        ))}
-      </div>
+      <Tabs label="Task sections" value={tab} onChange={onSelect}
+        options={tabs.map(([value, label]) => ({ value, label, id: `task-detail-tab-${value}`, panelId: 'task-detail-panel' }))} />
       {children}
     </div>
   );

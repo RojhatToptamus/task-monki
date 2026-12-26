@@ -417,8 +417,6 @@
   font: inherit;
   line-height: var(--lh-meta);
 }
-.import-work__comparison { display: flex; }
-.import-work__comparison .segmented__btn { flex: 1; }
 .import-work__commit { font-family: var(--font-mono); }
 .import-work__preview { border-radius: var(--r-sm); background: var(--well); font-size: var(--t-help); }
 .import-work__preview-summary { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--text-soft); }

@@ -7,17 +7,6 @@
   overflow: hidden;
 }
 
-/* The layout and device switches are the shared segmented control with icon
-   items: each item is a 28px square around a 16px glyph. Track, hover, press,
-   the chosen item and its focus all come from .segmented. */
-.tm-design-layout .segmented__btn,
-.tm-design-canvas__devices .segmented__btn {
-  display: grid;
-  place-items: center;
-  width: var(--h-toolbar);
-  padding: 0;
-}
-
 /* The sheet of a Design: its chat and its canvas */
 
 .tm-designs-main {
@@ -78,13 +67,13 @@
 /* The toolbar under a head is 40px (DESIGN.md 9.1): 28px controls, words from
    the 16px edge of the stage below. */
 .tm-design-canvas__toolbar {
-  min-height: var(--h-bar);
+  height: var(--h-bar);
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--hair);
   background: var(--surface);
   overflow: hidden;
@@ -515,10 +504,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.tm-design-canvas__devices {
-  flex: 0 0 auto;
 }
 
 .tm-design-canvas__device-size {

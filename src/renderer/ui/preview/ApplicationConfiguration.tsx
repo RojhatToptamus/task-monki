@@ -28,6 +28,7 @@ import { Tooltip } from '../Tooltip';
 import { commandText, GroupLabel, serviceTypeLabel, shortenPath } from './previewPresentation';
 import { Select } from '../Select';
 import { FieldError, Notice } from '../Notice';
+import { Segmented } from '../Segmented';
 
 export interface PreviewEditorDraft {
   original?: PreviewConfigurationFile;
@@ -362,36 +363,10 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
       ) : null}
       {fields.run ? (
         <EditorField label="Repeat" labelId={`${id}-run`}>
-          <div
-            className="segmented"
-            role="group"
-            aria-labelledby={`${id}-run`}
-            onKeyDown={(event) => {
-              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-              event.preventDefault();
-              const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
-              const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-              const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length;
-              buttons[next]?.focus();
-              buttons[next]?.click();
-            }}
-          >
-            {(['always', 'once'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                className="segmented__btn"
-                aria-pressed={entry.run === value}
-                aria-describedby={value === 'once' && !once ? `${id}-once` : undefined}
-                disabled={busy || (value === 'once' && !once && entry.run !== 'once')}
-                onClick={() => {
-                  if (entry.run !== value) field('run', value);
-                }}
-              >
-                {value === 'always' ? 'Every start' : 'Once'}
-              </button>
-            ))}
-          </div>
+          <Segmented labelledBy={`${id}-run`} value={entry.run} disabled={busy} onChange={(value) => field('run', value)} options={[
+            { value: 'always', label: 'Every start' },
+            { value: 'once', label: 'Once', ...(once ? {} : { describedBy: `${id}-once`, disabled: entry.run !== 'once' }) }
+          ]} />
           {!once ? <small id={`${id}-once`} className="tm-preview-entry-editor__help">Once needs this step to start after a managed database.</small> : null}
         </EditorField>
       ) : null}

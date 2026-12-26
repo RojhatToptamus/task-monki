@@ -21,7 +21,7 @@
  * task page's side sheet (TaskDetail). __main is positioned so visually hidden labels inside it
  * scroll with it instead of extending the document (see .tm-app in app-shell.css).
  */
-.tm-application-preview { --preview-head-top: 8px; --preview-statusrow: 44px; --preview-sections: 32px; position: relative; display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; font-size: var(--t-body); }
+.tm-application-preview { --preview-head-top: 8px; --preview-statusrow: 44px; position: relative; display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; font-size: var(--t-body); }
 .tm-application-preview__main { position: relative; container: application-preview / inline-size; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 /* The top padding gives the status row's controls the same space above as below, before the sections. */
 .tm-preview-head { position: sticky; top: 0; z-index: var(--layer-sticky); padding: var(--preview-head-top) var(--tm-gutter) 0; background: var(--surface); box-shadow: inset 0 -1px 0 var(--hair); }
@@ -29,9 +29,6 @@
 .tm-preview-statusrow__actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
 /* Why the steps wait, such as an offline runner: said once, before them. */
 .tm-preview-statusrow__held { margin-right: 4px; color: var(--muted); font-size: var(--t-meta); white-space: nowrap; }
-/* The tabs fill the bar, so the selected underline lies on the head's hairline. */
-.tm-preview-sections { height: var(--preview-sections); align-items: stretch; }
-.tm-preview-sections .tm-tab { height: auto; }
 .tm-preview-body { display: grid; align-content: start; gap: 16px; min-width: 0; padding: 16px var(--tm-gutter) 32px; }
 .tm-preview-attention { min-width: 0; border-radius: var(--r-md); outline: 0; }
 .app-shell[data-input-modality='keyboard'] .tm-preview-attention:focus { box-shadow: 0 0 0 3px var(--focus-ring); }
