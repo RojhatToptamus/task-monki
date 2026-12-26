@@ -31,7 +31,7 @@ Also here: `RailItem`.
 
 ### Page
 
-What fills the window's sheet: its name, its tabs, one bar of tools, what is wrong with it, a list beside it, the content that scrolls, and a foot that stays. `read` keeps the lines of long words short, as in a chat, `form` keeps a name near its control, as in settings, and `work` stops where rows get too wide to follow. Beside a list with a name it has none: its first section says what the person chose there. With a `label` it is a part of another page, such as the preview of a task: its bar is its head, and stands over its tabs.
+What fills the window's sheet: its name, its tabs, one bar of tools, what is wrong with it, a list beside it, the content that scrolls, and a foot that stays. `read` keeps the lines of long words short, as in a chat, `form` keeps a name near its control, as in settings, and `work` stops where rows get too wide to follow. Beside a list with a name it has none: its first section says what the person chose there. With a `label` it is a part of another page, such as the preview of a task: its bar is its head, and stands over its tabs. With `titleScrolls` only its tabs stay while a person reads. What `fills` it scrolls itself.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -39,6 +39,7 @@ What fills the window's sheet: its name, its tabs, one bar of tools, what is wro
 | `title` | `ReactNode` |  |
 | `titleRef` | `Ref<HTMLHeadingElement>` |  |
 | `subtitle` | `ReactNode` |  |
+| `about` | `ReactNode` | Under its title, what the page is about: where the work stands, a link. |
 | `status` | `string \| undefined` |  |
 | `actions` | `ReactNode` |  |
 | `tabs` | `ReactNode` |  |
@@ -48,6 +49,8 @@ What fills the window's sheet: its name, its tabs, one bar of tools, what is wro
 | `side` | `ReactNode` |  |
 | `foot` | `ReactNode` |  |
 | `width` | `'read' \| 'form' \| 'work'` |  |
+| `titleScrolls` | `boolean` | Its title leaves with what is read, and its tabs stay at the top. |
+| `fills` | `boolean` | Its content takes the whole of its room, and scrolls in itself. |
 | `busy` | `boolean` | Its content is still read. |
 | `keeps` | `RefObject<number>` | How far it was scrolled, kept by the one who opens it: it opens there again. |
 | `onKeyDown` | `(event: KeyboardEvent) => void` | Keys that count for all of it, such as Escape. |
