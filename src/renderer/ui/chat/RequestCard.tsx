@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../../parts/Icon';
 import type {
   AgentCommandApprovalRequest, AgentFileChangeApprovalRequest, AgentInteractionDecision, AgentJsonValue, AgentMcpElicitationRequest,
@@ -15,9 +15,9 @@ import { useHost } from '../hostContext';
 import { ActionButton } from '../../parts/Button';
 import { useAction, type Action } from '../../parts/useAction';
 import { IS_MAC, shortcut } from '../../parts/shortcut';
-import { Mark } from '../../parts/Mark';
 import { Select } from '../../parts/Select';
 import { Notice } from '../../parts/Notice';
+import { ChatAsk, ChatAskSteps } from './ChatAsk';
 import { Disclosure } from '../../parts/Disclosure';
 import { Fact, Facts } from '../../parts/Facts';
 import { piece, pieces, unseen } from '../../parts/piece';
@@ -61,15 +61,13 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
   respond: Respond;
 }) {
   const answer = useAction();
-  const title = useId();
   const card = useRef<HTMLElement>(null);
   const waits = request.status === 'PENDING' && !answer.running;
   const error = errorDetail(answer.error) ?? answer.error?.message;
   const parts = { request, worktreePath, answer, respond, enabled: waits && held === undefined };
   const warnings = request.type === 'USER_INPUT' ? [] : request.policyWarnings;
   return (
-    <section ref={card} className="tm-chat-request" {...piece('request')} aria-labelledby={title} data-kind={request.type === 'USER_INPUT' ? 'question' : 'permission'} id="action-required">
-      <h2 id={title}><Mark work="waiting" />{requestTitle(request, worktreePath)}</h2>
+    <ChatAsk ref={card} title={requestTitle(request, worktreePath)} data-kind={request.type === 'USER_INPUT' ? 'question' : 'permission'} id="action-required">
       {request.type === 'COMMAND_APPROVAL' ? <Command {...parts} warnings={warnings} />
         : request.type === 'FILE_CHANGE_APPROVAL' ? <FileChange {...parts} warnings={warnings} />
           : request.type === 'PERMISSION_APPROVAL' ? <Access {...parts} warnings={warnings} />
@@ -80,7 +78,7 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
         : request.status === 'RESPONDING' ? <p className="tm-chat-request__line">Answered. The agent has not confirmed it yet.</p>
           : more ? <p className="tm-chat-request__line">{more} more after this</p> : null}
       <Notice detail={error}>{error ? 'The answer was not sent. Try again.' : null}</Notice>
-    </section>
+    </ChatAsk>
   );
 }
 
@@ -155,18 +153,16 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
     );
   }
   return (
-    <div className="tm-chat-request__acts">
-      {others.length ? (
+    <ChatAskSteps lead={others.length ? (
         <Menu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
           items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
-      ) : null}
-      <span className="tm-chat-tools__space" />
+      ) : null}>
       {no ? <>
         <button ref={back} type="button" className="outline-button button--sm" disabled={!enabled} onClick={() => setBecause(true)}>{no.label}, because…</button>
         <ActionButton action={answer} step="no" className="outline-button button--sm" label={no.label} disabled={!enabled} onRun={() => respond(no.decision)} />
       </> : null}
       {yes ? <ActionButton action={answer} step="yes" className="primary-button button--sm" label={yes.label} disabled={!enabled} onRun={() => respond(yes.decision)} /> : null}
-    </div>
+    </ChatAskSteps>
   );
 }
 

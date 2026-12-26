@@ -146,18 +146,12 @@
 .tm-preview-row--line .tm-preview-row__end { align-self: center; }
 .tm-preview-row__muted { color: var(--muted); }
 .tm-preview-more { justify-self: start; }
-.tm-preview-agent__proposal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .tm-preview-secret-form { display: grid; gap: 10px; max-width: 480px; padding: 8px 0 6px; }
 .tm-preview-secret-form h4 { margin: 0; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); }
 .tm-preview-secret-form p { margin: 0; color: var(--muted); font-size: var(--t-help); line-height: 1.5; }
 .tm-preview-secret-form__progress code { color: var(--text); font-size: var(--t-help); }
 /* Inline, the row or the progress line names what the form is for; the heading only names the form. */
 .tm-preview-secret-form > h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-.tm-preview-agent__proposal { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; padding: 10px 12px; border-radius: var(--r-sm); }
-.tm-preview-agent__proposal strong { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); }
-.tm-preview-agent__proposal span { color: var(--muted); font: var(--t-meta) var(--font-mono); }
-.tm-preview-agent__proposal .ghost-button { margin-left: auto; }
 
 /* Narrow Preview tabs drop the least needed service column and stack rows. */
 @container application-preview (max-width: 760px) {
