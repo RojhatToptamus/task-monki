@@ -41,7 +41,7 @@
 .p-low,
 .p-page__bar .p-steps,
 :is(.tm-thread__actions, .tm-drivebar),
-:is(.tm-review-guide__step, .tm-design-canvas__tools, .tm-design-canvas__revision-actions),
+:is(.tm-design-canvas__tools, .tm-design-canvas__revision-actions),
 :is(.tm-chat-wait, .tm-chat-conflict, .tm-chat-start, .tm-chat-end__left, .tm-chat-request) {
   --p-hang: 0;
   --p-control: var(--h-toolbar);
@@ -63,7 +63,6 @@
 .tm-main .tm-pagehead__actions,
 :is(.tm-panelhead, .tm-detail__nav, .tm-chats__bar, .tm-designs-tools),
 :is(.tm-pointed__row),
-:is(.tm-review__bar, .tm-review__rail-switch, .tm-review-brief__label, .tm-review-file__head, .tm-review-gap__steps, .tm-review-guide__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-thread__reply-tools, .tm-review-thread__dismiss, .tm-review-answer__actions, .tm-review-sheet__item, .tm-review-sheet__foot),
 :is(.tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-chat-find, .tm-chat-stack, .tm-chat-tools, .tm-chat-me__under, .tm-chat-end__row, .tm-ask__subject, .tm-design-reference-row__actions) {
   --p-hang: 1;
   --p-control: var(--h-toolbar);
@@ -82,7 +81,6 @@
 /* On a line of words: the lowest control, with the small sign. */
 .p-tight,
 :is(.tm-pointed__row),
-:is(.tm-review-file__head, .tm-review-gap__steps, .tm-review-guide__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item),
 :is(.tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-ask__subject, .tm-design-reference-row__actions) {
   --p-control: var(--h-compact);
   --p-control-inset: 8px;
@@ -92,9 +90,8 @@
   --p-sign-small: block;
 }
 /* A plain step that begins its line stands on it by its words. */
-:is(.tm-review-thread__reply-tools, .tm-review-answer__actions) { --p-hang-start: 1; }
 /* These end before the end of their line. */
-:is(.tm-search, .tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-chat-end__row, .tm-chat-me__under, .tm-chat-stack, .tm-chat-tools, .tm-chat-find, .tm-review-gap__steps, .tm-review-guide__head, .tm-ask__subject, .tm-pointed__row, .tm-notifier__item, .tm-chats__bar, .tm-designs-tools) { --p-hang: 0; }
+:is(.tm-search, .tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-chat-end__row, .tm-chat-me__under, .tm-chat-stack, .tm-chat-tools, .tm-chat-find, .tm-ask__subject, .tm-pointed__row, .tm-notifier__item, .tm-chats__bar, .tm-designs-tools) { --p-hang: 0; }
 
 /* A box over the page with a search in it is the field itself, and has its own way to close. */
 .p-float[data-at='top'],

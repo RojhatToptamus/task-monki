@@ -119,12 +119,12 @@ async function open(element: React.ReactElement) {
   return result;
 }
 
-const scroller = () => document.querySelector<HTMLElement>(pieces('review-files'))!;
+const scroller = () => document.querySelector<HTMLElement>(pieces('page-scroller'))!;
 const press = (key: string) => fireEvent.keyDown(scroller(), { key });
 const stage = (title: string) => screen.getByRole('region', { name: title });
 /** The file a stage's list holds as the one being read. */
-const reading = (title: string) => within(within(stage(title)).getByRole('group', { name: 'Files' })).queryAllByRole('button')
-  .find((row) => row.getAttribute('aria-current') === 'true')?.querySelector(pieces('review-file-name'))?.textContent;
+const reading = (title: string) => within(within(stage(title)).getByRole('list', { name: 'Files' })).queryAllByRole('button')
+  .find((row) => row.getAttribute('aria-current') === 'true')?.dataset.file;
 const rows = (anchor: string) => [...document.querySelectorAll(`[data-line-anchor="${anchor}"]`)];
 const modePressed = (mode: 'Guide' | 'Diff') => screen.getByRole('tab', { name: mode }).getAttribute('aria-selected') === 'true';
 
@@ -150,7 +150,7 @@ describe('the Guide', () => {
     expect(modePressed('Guide')).toBe(true);
 
     const overview = stage('Overview');
-    expect(within(overview).getByText('Codex')).toBeDefined();
+    expect(within(overview).getByText('Walkthrough by Codex')).toBeDefined();
     expect(within(overview).getByRole('button', { name: '1. Fetch remote work, 0 of 3 viewed' }).textContent).toContain('0/3');
     // The fact names the finding, which leads it with its severity and lands on it.
     fireEvent.click(within(overview).getByRole('button', { name: /Clearing leaves the cache in place/ }));
@@ -177,19 +177,19 @@ describe('the Guide', () => {
 
     // The stage's list names every file of the intent, those the code shows first; pressing one among
     // the others opens them and the file.
-    const list = within(fetching).getByRole('group', { name: 'Files' });
+    const list = within(fetching).getByRole('list', { name: 'Files' });
     const listed = within(list).getAllByRole('button');
-    expect(listed.map((row) => row.querySelector(pieces('review-file-name'))?.textContent)).toEqual(['service.ts', 'reader.ts', 'service.test.ts']);
+    expect(listed.map((row) => row.dataset.file)).toEqual(['service.ts', 'reader.ts', 'service.test.ts']);
     fireEvent.click(listed[2]!);
     const test = within(fetching).getByRole('region', { name: TEST });
     expect(within(test).getByRole('button', { name: `Collapse ${TEST}` })).toBeDefined();
-    expect(within(fetching).getByRole('button', { name: /more files?$/u }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(fetching).getByText(/more files?$/u).closest('details')!.open).toBe(true);
   });
 
   it('keeps the code where it is read when a comment is written there, laid out by what was said when the person arrived', async () => {
     await open(<Harness />);
     const fetching = stage('Fetch remote work');
-    fireEvent.click(within(fetching).getByRole('button', { name: '1 more file' }));
+    fireEvent.click(within(fetching).getByText('1 more file'));
     fireEvent.click(within(fetching).getByRole('button', { name: `Expand ${TEST}` }));
     const test = within(fetching).getByRole('region', { name: TEST });
     fireEvent.click(within(test).getByRole('button', { name: 'Comment on line 2' }));
@@ -199,7 +199,7 @@ describe('the Guide', () => {
     // The comment lands under its line, and its file stays among the stage's other files, still open.
     expect(within(test).getByText('Check the snapshot too.')).toBeDefined();
     expect([...fetching.querySelectorAll('[data-file-id]')].map((unit) => unit.getAttribute('data-file-id'))).toEqual([SERVICE, READER, TEST]);
-    expect(within(fetching).getByRole('button', { name: '1 more file' }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(fetching).getByText('1 more file').closest('details')!.open).toBe(true);
   });
 
   it('keeps the code where it is read when a finding there is settled, laid out by what was said when the person arrived', async () => {
@@ -306,6 +306,15 @@ describe('the Guide', () => {
     expect(document.activeElement?.getAttribute('data-discussion-id')).toBe(thread.id);
   });
 
+  it('keeps the keys in the review when G leaves the finding that held them', async () => {
+    await open(<Harness />);
+    press('n');
+    expect(document.activeElement?.getAttribute('data-finding-id')).toBe('cache');
+    fireEvent.keyDown(document.activeElement!, { key: 'g' });
+    expect(modePressed('Diff')).toBe(true);
+    expect(document.activeElement).toBe(scroller());
+  });
+
   it('switches modes with G and keeps the file and line read, at the same height, both ways', async () => {
     await open(<Harness />);
     const element = scroller();
@@ -315,7 +324,7 @@ describe('the Guide', () => {
     // Line 24 is the first under service.ts's stuck head: 50px down in the Guide, then 300px down in the Diff.
     let lineTop = { guide: 150, diff: 400 };
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const mode = document.querySelector('[data-review-mode]')?.getAttribute('data-review-mode') as 'guide' | 'diff';
+      const mode = document.querySelector('section[aria-label="Diff"]') ? 'diff' : 'guide';
       const box = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) });
       if (this === element) return box(100, 700);
       if (this.matches(pieces('review-file-head'))) return box(100, 136);

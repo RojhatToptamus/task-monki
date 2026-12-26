@@ -18,9 +18,9 @@ const KIND_ICONS: Record<ReviewFileKind, IconName> = {
  * file shows what it is, in its row's ink.
  */
 export function FileMark({ file }: { file: Pick<DiffFile, 'path' | 'status'> }) {
-  if (file.status === 'added') return <Icon name="file-added" size={13} className="tm-file-mark tm-file-mark--added" label={fileStatusLabel(file)} />;
-  if (file.status === 'deleted') return <Icon name="file-deleted" size={13} className="tm-file-mark tm-file-mark--deleted" label={fileStatusLabel(file)} />;
-  return <Icon name={KIND_ICONS[reviewFileKind(file.path)]} size={13} className="tm-file-mark" />;
+  if (file.status === 'added') return <Icon name="file-added" size={13} mark="done" label={fileStatusLabel(file)} />;
+  if (file.status === 'deleted') return <Icon name="file-deleted" size={13} mark="failed" label={fileStatusLabel(file)} />;
+  return <Icon name={KIND_ICONS[reviewFileKind(file.path)]} size={13} />;
 }
 
 /** What a new or deleted file's mark says, for a control whose own name hides the mark's. */

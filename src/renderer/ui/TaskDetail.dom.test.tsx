@@ -212,7 +212,8 @@ describe('imported task actions', () => {
     expect(await screen.findByRole('tab', { name: 'Review', selected: true })).toBeDefined();
     // It opens on the request sheet, so the person sees what will be sent.
     const sheet = screen.getByRole('dialog', { name: 'Request changes' });
-    expect(within(sheet).getByRole('button', { name: 'Request changes' })).toHaveProperty('disabled', false);
+    expect(sheet).toBeDefined();
+    expect(waits(screen.getByRole('button', { name: 'Request changes' }))).toBe(false);
 
     mounted.rerender(<Page {...props} task={{ ...props.task!, projection: { ...props.task!.projection,
       agentReview: { ...props.task!.projection.agentReview!, status: 'STALE' } } }} />);
@@ -239,7 +240,8 @@ describe('imported task actions', () => {
     render(<Page {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));
     expect(await screen.findByRole('tab', { name: 'Review', selected: true })).toBeDefined();
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Request changes' })).getByRole('button', { name: 'Request changes' }));
+    expect(screen.getByRole('dialog', { name: 'Request changes' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));
     // The first turn carries the request item by item, so its answers read as a round.
     await waitFor(() => expect(told(props)).toEqual([expect.objectContaining({
       chatId: 'task-1', text: expect.stringContaining('Invalid input accepted'),
@@ -672,7 +674,7 @@ describe('Pull request feedback', () => {
     expect(within(within(sheet).getByRole('region', { name: 'From GitHub' })).getByText('Handle a null layout.')).toBeDefined();
     // Nothing went to the agent: sending is the sheet's own step.
     expect(told(props)).toEqual([]);
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Address comments' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Address comments' }));
     await waitFor(() => expect(told(props)).toEqual([expect.objectContaining({
       chatId: 'task-1', text: expect.stringContaining('----- BEGIN GITHUB REVIEW 00000000 -----'),
       reviewRequest: expect.objectContaining({ items: [expect.objectContaining({ kind: 'DISCUSSION', discussionId: 'PRRT_1', author: 'alice' })] })
@@ -813,7 +815,8 @@ describe('Pull request feedback', () => {
     const props = feedbackDetail(REVIEW_REQUEST_ITEM_LIMIT + 1);
     // A hundred comments are a page of buttons whose names jsdom computes slowly, so the controls are found by their words.
     fireEvent.click(await within(await screen.findByRole('region', { name: 'Current step' })).findByText('Address comments', { selector: 'button' }));
-    const send = within(await screen.findByRole('dialog', { name: 'Address comments' })).getByText('Address comments', { selector: 'button' });
+    await screen.findByRole('dialog', { name: 'Address comments' });
+    const send = screen.getByText('Address comments', { selector: 'button' });
     expect(waits(send)).toBe(true);
     expect(document.getElementById(send.getAttribute('aria-describedby')!)?.textContent).toBe(`${REVIEW_REQUEST_ITEM_LIMIT + 1} items, ${REVIEW_REQUEST_ITEM_LIMIT} at most`);
     fireEvent.click(send);

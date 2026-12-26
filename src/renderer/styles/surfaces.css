@@ -14,20 +14,13 @@
 .tm-design-canvas__toolbar,
 .tm-design-canvas__revision-actions,
 .tm-design-canvas__native-host,
-.tm-design-canvas__frame,
-.tm-review-file__head,
-.tm-review__request,
-.tm-review-guide__line { background-color: var(--surface); }
+.tm-design-canvas__frame { background-color: var(--surface); }
 
 /* Beside or below the page: a list, a panel, a record, what is set aside. */
 .tm-canvas__content > .tm-chats__rail,
-.tm-review__rail,
 .tm-design-files,
 .tm-side-conversation,
 .tm-design-canvas__stage,
-.tm-review-gap,
-.tm-review-thread--earlier,
-.tm-review-thread--folded,
 .interaction-answer { background-color: var(--panel); }
 .task-attachment-drop { border-color: var(--edge); background-color: var(--surface); }
 .tm-side-conversation { box-shadow: inset 1px 0 0 var(--edge); }
@@ -41,13 +34,6 @@
 /* It shows another page, and on a plane that large the light would show as a gradient. */
 .tm-design-canvas__viewport { background-color: var(--card); box-shadow: var(--shadow-card); }
 
-/* A band or a frame in the files of a review, where the code is the page. */
-.tm-review-thread:not(.tm-review-thread--earlier, .tm-review-thread--folded),
-.tm-review-comment,
-.tm-review-comment-composer { background-color: var(--card); }
-.tm-review-general,
-.tm-review-file { border-color: var(--edge-raised); }
-
 /* What a program wrote, or a string to copy. */
 .tm-chat-output,
 .tm-chat-live,
@@ -58,20 +44,12 @@
 .tm-message-markdown__code,
 .tm-message-markdown__copy,
 .tm-disclosure__body > pre,
-.tm-review-guide__explanation code,
-.tm-review-guide__summary code,
-.tm-review-guide__fact-text code,
-.tm-review-guide__map-lead code,
-.tm-suggestion__lines,
 .tm-pointed__well,
 .tm-diffline__num { background-color: var(--well); }
 
 /* Somebody's words, repeated. */
 .tm-message-markdown blockquote,
 .tm-chat-from,
-.tm-review-brief__quote,
-.tm-review-answer__quote,
-.tm-review-guide__summary,
 .tm-thread__reply { box-shadow: inset 2px 0 0 var(--edge-raised); }
 
 /* Takes words, or a choice. */
@@ -91,7 +69,7 @@
 /* A row that is pressed (DESIGN.md §7.3). The ground comes by one step and the ink goes to full, words and signs
    together, and both come and go at once: a fade would leave a trail behind the pointer. Pressed, it goes one step
    further. A chosen one keeps its own ground. The parts say the same for themselves. */
-:is(.tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button, .tm-review__index-file, .tm-review__index-fold, .tm-review__feedback, .tm-review__request-summary, .tm-review-file__toggle, .tm-review-checkpoint, .tm-review-gap__all, .tm-review-thread__fold, .tm-review-sheet__item, .tm-review-guide__fact, .tm-review-guide__map-row, .tm-review-guide__more-files) {
+:is(.tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button) {
   transition: none;
   &:not(:disabled, [aria-disabled='true']):is(button, a, label, :has(> button, > a, > label)) {
     @media (hover: hover) {
@@ -102,17 +80,12 @@
     &:is(button, a, label):active { background-image: linear-gradient(var(--press), var(--press)); color: var(--text); }
   }
 }
-/* A button, what covers a whole card or row, and a control over a log or a diff. */
-:where(.tm-review-line__comment, .tm-review-sheet__title):not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 
 /* The one that is chosen among others: two steps from its host, and no object of its own. */
 .tm-chats__item.tm-chats__item > .tm-chats__row:is([aria-current], [aria-pressed='true']),
 .tm-chats__item[data-dragged] > .tm-chats__row,
-.tm-review__feedback[aria-current],
 .tm-design-reference-row--selected,
 .tm-design-canvas__versions [aria-current='true'],
-.tm-review-files__sel,
-.tm-review-guide .tm-diffline[data-marked] .tm-diffline__num,
 .tm-diffline--annotated.tm-diffline--selected .tm-diffline__num { background-color: var(--sel); }
 
 /* A small mark: a state, a name, a picture's place, a line that is no code. */
@@ -129,7 +102,6 @@
 .status-pill--action { background-color: var(--waiting-bg); }
 .status-pill--error { background-color: var(--blocked-bg); }
 .status-pill--info { background-color: var(--accent-soft); }
-.tm-review-thread__avatar,
 .tm-panel-resize:hover::before,
 .app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus::before { background-color: var(--edge); }
 
@@ -138,13 +110,10 @@
 .tm-dialog[data-width='find'],
 .tm-tooltip,
 .tm-notifier__item,
-.tm-review-sheet,
 .tm-chat-find,
 .tm-chat-latest,
 .tm-canvas__content > .tm-chats__rail[data-floating] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
 .tm-side-sheet--floating { background-color: var(--surface); box-shadow: var(--shadow-pop); }
-/* A button in the numbers of a diff, over the number. */
-.tm-review-line__comment { background-color: var(--overlay); box-shadow: var(--shadow-control); }
 
 /* On a picture. */
 .task-attachment[data-picture] > .task-attachment__remove { background-color: var(--card); }

@@ -1,25 +1,28 @@
-import { useEffect, useLayoutEffect, useId, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { StepReasons, saidHere } from '../parts/steps';
 import { TextField } from '../parts/TextField';
 import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
-import { Icon } from '../parts/Icon';
 import type { ReviewComment } from '../../shared/contracts';
 import { formatFindingLocation } from '../model/findings';
 import { isBlockingFinding, remoteProviderName } from '../../shared/contracts';
 import { formatCommentLocation } from '../model/formatting';
 import { discussionAuthor, discussionSummary, formatDiscussionLocation } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
-import { settledLabel, severityLabel } from './ReviewFindingThread';
+import { settledLabel, Severity } from './Severity';
 import { SUBMIT_SHORTCUT } from '../parts/Tooltip';
-import { Presence, usePresenceProps } from '../parts/presence';
 import { ActionError } from '../parts/Notice';
 import { type ActionState } from '../parts/useAction';
-import { PanelHead } from '../parts/Pane';
-import { SectionHead } from '../parts/Section';
-import { StateWord } from '../parts/State';
+import { Composer } from '../parts/Composer';
+import { Code } from '../parts/Code';
 import { Disclosure } from '../parts/Disclosure';
-import { piece, unseen } from '../parts/piece';
+import { Float } from '../parts/Float';
+import { List } from '../parts/List';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
+import { State } from '../parts/State';
+import { Text } from '../parts/Text';
 
 export interface ReviewRequestAction {
   disabledReason?: string;
@@ -65,16 +68,12 @@ function count(value: number, one: string, many: string): string {
 }
 
 /**
- * The foot of the Review tab: what the request holds, a note for the agent, and
- * the tab's one decision. It is always here while a decision is possible, so it
- * never appears under the reader; it changes its words. With something queued
- * the decision is Request changes; with nothing, it is the step that finishes
- * the task. The summary opens the request sheet.
+ * The foot of the Review tab: the message to the agent, and in its tools what the request holds and the tab's one decision. It
+ * is always here while a decision is possible, so it never appears under the reader; it changes its words. With something queued
+ * the decision is Request changes; with nothing, it is the step that finishes the task.
  */
-export function ReviewOutcome(props: ReviewOutcomeProps) {
+export function ReviewOutcome(props: ReviewOutcomeProps & { sheetId: string; summaryRef: RefObject<HTMLButtonElement | null> }) {
   const { plan, comments, request, finish } = props;
-  const sheetId = useId();
-  const summaryRef = useRef<HTMLButtonElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // A sheet that closes on its own, once sent or emptied, takes the focus it held with it; the note gets it back.
   const sheetWasOpen = useRef(props.sheetOpen);
@@ -84,196 +83,98 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
     }
     sheetWasOpen.current = props.sheetOpen;
   }, [props.sheetOpen]);
-  const findings = plan.send;
   const queued = plan.queued;
-  const discussions = plan.discussions;
-  const platform = discussions[0] ? remoteProviderName(discussions[0].provider) : '';
-  const verb = requestVerb(plan, comments);
-  const summary = findings.length || discussions.length || comments.length
-    ? [
-      findings.length ? count(findings.length, 'fix', 'fixes') : '',
-      discussions.length ? count(discussions.length, `${platform} comment`, `${platform} comments`) : '',
-      comments.length ? count(comments.length, 'comment', 'comments') : ''
-    ].filter(Boolean).join(', ')
-    : plan.reviewNotes ? 'Review notes' : 'Note';
-  const primary = queued && request ? (
-    <>
-      {request.disabledReason ? <span className="tm-review__request-reason" aria-hidden="true">{request.disabledReason}</span> : null}
-      <Button look={props.sheetOpen ? 'plain' : 'main'} shortcut={SUBMIT_SHORTCUT} state={request.state} held={request.disabledReason} onPress={request.onSubmit}>{verb}</Button>
-    </>
-  ) : !queued && finish ? (
-    <>
-      {finish.disabledReason ? <span className="tm-review__request-reason" aria-hidden="true">{finish.disabledReason}</span> : null}
-      <Button look={props.leads ? 'main' : 'plain'} state={finish.state} held={finish.disabledReason} onPress={finish.onRun}>{finish.label}</Button>
-    </>
-  ) : null;
-
+  const step = queued ? request : finish;
   return (
-    <div className="tm-review__foot" {...piece('sheet-foot')}>
+    <Stack gap="items">
       {/* The foot's step says why it failed above it, until it runs again. */}
-      <ActionError error={(queued ? request?.state : finish?.state)?.error} place="edge" />
-      <div className="tm-review__request">
-        <label className="tm-review__note">
-          <span {...unseen}>A note for the agent</span>
-          <TextField ref={noteRef} lines={1} value={props.note} placeholder="Add a note" onChange={props.onNoteChange} onKeyDown={(event) => {
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && queued && request && !request.disabledReason) {
-                event.preventDefault();
-                request.onSubmit();
-              }
-            }}
-          />
-        </label>
-        {/* The summary sits by the decision, so the note's edge never moves. */}
-        {queued ? (
-          <button
-            ref={summaryRef}
-            type="button"
-            className="tm-review__request-summary"
-            aria-expanded={props.sheetOpen}
-            aria-controls={props.sheetOpen ? sheetId : undefined}
-            onClick={() => props.onSheetOpenChange(!props.sheetOpen)}
-          >
-            {summary}
-            <Icon name="chevron-up" size={13} />
-          </button>
+      <ActionError error={step?.state?.error} />
+      <Composer
+        hint={step?.disabledReason}
+        toolbarStart={queued ? (
+          <Button ref={props.summaryRef} icon="chevron-up" opens={props.sheetOpen} controls={props.sheetId} onPress={() => props.onSheetOpenChange(!props.sheetOpen)}>{requestSummary(plan, comments)}</Button>
         ) : null}
-        <StepReasons.Provider value={saidHere}>{primary}</StepReasons.Provider>
-      </div>
-      <Presence>{props.sheetOpen ? <ReviewRequestSheet {...props} id={sheetId} summaryRef={summaryRef} /> : null}</Presence>
-    </div>
+        toolbarAction={step ? <StepReasons.Provider value={saidHere}>{queued && request
+          ? <Button look="main" shortcut={SUBMIT_SHORTCUT} state={request.state} held={request.disabledReason} onPress={request.onSubmit}>{requestVerb(plan, comments)}</Button>
+          : !queued && finish ? <Button look={props.leads ? 'main' : 'plain'} state={finish.state} held={finish.disabledReason} onPress={finish.onRun}>{finish.label}</Button> : null}</StepReasons.Provider> : null}
+      >
+        <TextField ref={noteRef} label="A note for the agent" lines={1} value={props.note} placeholder="Add a note" onChange={props.onNoteChange} onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && queued && request && !request.disabledReason) {
+            event.preventDefault();
+            request.onSubmit();
+          }
+        }} />
+      </Composer>
+    </Stack>
   );
 }
 
+/** What the request holds, in words: "2 fixes, 1 comment". */
+function requestSummary(plan: ReviewRequestPlan, comments: readonly ReviewComment[]): string {
+  const platform = plan.discussions[0] ? remoteProviderName(plan.discussions[0].provider) : '';
+  const held = [
+    plan.send.length ? count(plan.send.length, 'fix', 'fixes') : '',
+    plan.discussions.length ? count(plan.discussions.length, `${platform} comment`, `${platform} comments`) : '',
+    comments.length ? count(comments.length, 'comment', 'comments') : ''
+  ].filter(Boolean).join(', ');
+  return held || (plan.reviewNotes ? 'Review notes' : 'Note');
+}
+
 /**
- * Exactly what Request changes sends, in send order: the findings to fix, the
- * person's comments, and what is left out on purpose, with the exact instruction
- * one disclosure away. It rises over the diff without blocking it.
+ * Exactly what Request changes sends, in send order: the findings to fix, the person's comments, and what is left out on
+ * purpose, with the exact instruction one disclosure away. It stands over the diff without blocking it, and the step that sends
+ * it stays in the foot under it.
  */
-function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; summaryRef: RefObject<HTMLButtonElement | null> }) {
+export function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; summaryRef: RefObject<HTMLButtonElement | null> }) {
   const { plan, comments, request, onSheetOpenChange, summaryRef } = props;
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const findings = plan.send;
   const leftOut = [...plan.suggestions, ...plan.settled];
-  const discussions = plan.discussions;
-  const platform = [...discussions, ...plan.discussionsLeftOut][0];
+  const platform = [...plan.discussions, ...plan.discussionsLeftOut][0];
   const platformName = platform ? remoteProviderName(platform.provider) : '';
   const instruction = request?.instruction() ?? '';
-  const verb = requestVerb(plan, comments);
-  // It grows from the summary that opened it.
-  useLayoutEffect(() => {
-    const from = summaryRef.current?.getBoundingClientRect();
-    const sheet = sheetRef.current;
-    if (from && sheet) sheet.style.transformOrigin = `${from.left + from.width / 2 - sheet.getBoundingClientRect().right + sheet.offsetWidth}px 100%`;
-  }, [summaryRef]);
-
-  // Escape and a click outside close the sheet; the summary toggles it itself.
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (sheetRef.current?.contains(target) || summaryRef.current?.contains(target)) return;
-      onSheetOpenChange(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); onSheetOpenChange(false); summaryRef.current?.focus(); }
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [onSheetOpenChange, summaryRef]);
-
-  const presence = usePresenceProps();
   let position = 0;
+  const number = () => <Text role="note">{(position += 1)}</Text>;
+  const place = (location: string | undefined) => (location ? { note: <Text role="code" tone="quiet">{location}</Text> } : {});
   return (
-    <div ref={sheetRef} id={props.id} {...presence} className="tm-review-sheet" role="dialog" aria-label={verb}>
-      <PanelHead title={verb}>
-        <IconButton icon="close" label="Close" onPress={() => onSheetOpenChange(false)} />
-      </PanelHead>
-      <div className="tm-review-sheet__body">
-        {findings.length ? (
-          <section className="tm-review-sheet__group" aria-label="To fix">
-            <SectionHead title="To fix" />
-            {findings.map((finding) => (
-              <div key={finding.id} className="tm-review-sheet__item">
-                <span className="tm-review-sheet__n">{(position += 1)}</span>
-                <span className="tm-review__severity" data-severity={finding.severity}>{severityLabel(finding)}</span>
-                <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowFinding(finding.id)}>{finding.title}</button>
-                <code className="tm-review-sheet__loc">{formatFindingLocation(finding)}</code>
-                <IconButton icon="close" label={isBlockingFinding(finding) ? `Dismiss ${finding.title}` : `Take ${finding.title} out of the request`} onPress={() => (isBlockingFinding(finding) ? props.onDismissFinding(finding.id) : props.onIncludeFinding(finding.id, false))} />
-              </div>
-            ))}
-          </section>
-        ) : null}
-        {discussions.length ? (
-          <section className="tm-review-sheet__group" aria-label={`From ${platformName}`}>
-            <SectionHead title={`From ${platformName}`} />
-            {discussions.map((discussion) => {
-              const location = formatDiscussionLocation(discussion);
-              return (
-                <div key={discussion.id} className="tm-review-sheet__item tm-review-sheet__item--discussion">
-                  <span className="tm-review-sheet__n">{(position += 1)}</span>
-                  <span className="tm-review-sheet__who">{discussionAuthor(discussion) ?? 'Unknown'}</span>
-                  <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowDiscussion(discussion.id)}>{discussionSummary(discussion)}</button>
-                  {location ? <code className="tm-review-sheet__loc">{location}</code> : <span />}
-                  <IconButton icon="close" label={`Take the comment by ${discussionAuthor(discussion) ?? 'unknown'} out of the request`} onPress={() => props.onIncludeDiscussion(discussion.id, false)} />
-                </div>
-              );
-            })}
-          </section>
-        ) : null}
-        {comments.length ? (
-          <section className="tm-review-sheet__group" aria-label="Your comments">
-            <SectionHead title="Your comments" />
-            {comments.map((comment) => (
-              <div key={comment.id} className="tm-review-sheet__item tm-review-sheet__item--comment">
-                <span className="tm-review-sheet__n">{(position += 1)}</span>
-                <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowComment(comment.id)}>{comment.text}</button>
-                <code className="tm-review-sheet__loc">{formatCommentLocation(comment)}</code>
-                <IconButton icon="close" label="Delete comment" onPress={() => props.onDeleteComment(comment.id)} />
-              </div>
-            ))}
-          </section>
-        ) : null}
-        {leftOut.length || plan.discussionsLeftOut.length ? (
-          <section className="tm-review-sheet__group" aria-label="Left out">
-            <SectionHead title="Left out" />
-            {plan.discussionsLeftOut.map((discussion) => (
-              <div key={discussion.id} className="tm-review-sheet__item tm-review-sheet__item--out tm-review-sheet__item--discussion-out">
-                <span className="tm-review-sheet__who">{discussionAuthor(discussion) ?? 'Unknown'}</span>
-                <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowDiscussion(discussion.id)}>{discussionSummary(discussion)}</button>
-                {formatDiscussionLocation(discussion) ? <code className="tm-review-sheet__loc">{formatDiscussionLocation(discussion)}</code> : <span />}
-                <Button onPress={() => props.onIncludeDiscussion(discussion.id, true)}>Add</Button>
-              </div>
-            ))}
-            {leftOut.map((finding) => (
-              <div key={finding.id} className="tm-review-sheet__item tm-review-sheet__item--out">
-                <span className="tm-review__severity" data-severity={finding.severity}>{severityLabel(finding)}</span>
-                <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowFinding(finding.id)}>{finding.title}</button>
-                <StateWord>{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</StateWord>
-                {finding.state === 'OPEN' ? (
-                  <Button onPress={() => props.onIncludeFinding(finding.id, true)}>Add</Button>
-                ) : <span />}
-              </div>
-            ))}
-          </section>
-        ) : null}
-        {instruction ? (
-          <Disclosure label="Instruction">
-            <pre>{instruction}</pre>
-          </Disclosure>
-        ) : null}
-      </div>
-      {/* A disabled send states its reason once, in the foot below. */}
-      <div className="tm-review-sheet__foot">
-        <span className="tm-review-sheet__spacer" />
-        <Button onPress={() => onSheetOpenChange(false)}>Cancel</Button>
-        {request ? (
-          <StepReasons.Provider value={saidHere}><Button look="main" state={request.state} held={request.disabledReason} disabled={!plan.queued} onPress={request.onSubmit}>{verb}</Button></StepReasons.Provider>
-        ) : null}
-      </div>
-    </div>
+    <Float id={props.id} at="foot" label={requestVerb(plan, comments)} title={requestVerb(plan, comments)} opener={summaryRef} onClose={() => onSheetOpenChange(false)}>
+      {plan.send.length ? (
+        <Section title="To fix"><List>
+          {plan.send.map((finding) => (
+            <Row key={finding.id} lead={number()} name={<><Severity finding={finding} /> {finding.title}</>} {...place(formatFindingLocation(finding))} label={finding.title} onPress={() => props.onShowFinding(finding.id)}
+              steps={<IconButton icon="close" label={isBlockingFinding(finding) ? `Dismiss ${finding.title}` : `Take ${finding.title} out of the request`} onPress={() => (isBlockingFinding(finding) ? props.onDismissFinding(finding.id) : props.onIncludeFinding(finding.id, false))} />} />
+          ))}
+        </List></Section>
+      ) : null}
+      {plan.discussions.length ? (
+        <Section title={`From ${platformName}`}><List>
+          {plan.discussions.map((discussion) => (
+            <Row key={discussion.id} lead={number()} name={<><Text role="note" strong>{discussionAuthor(discussion) ?? 'Unknown'}</Text> {discussionSummary(discussion)}</>} {...place(formatDiscussionLocation(discussion))} label={discussionSummary(discussion)} onPress={() => props.onShowDiscussion(discussion.id)}
+              steps={<IconButton icon="close" label={`Take the comment by ${discussionAuthor(discussion) ?? 'unknown'} out of the request`} onPress={() => props.onIncludeDiscussion(discussion.id, false)} />} />
+          ))}
+        </List></Section>
+      ) : null}
+      {comments.length ? (
+        <Section title="Your comments"><List>
+          {comments.map((comment) => (
+            <Row key={comment.id} lead={number()} name={comment.text} {...place(formatCommentLocation(comment))} label={comment.text} onPress={() => props.onShowComment(comment.id)}
+              steps={<IconButton icon="close" label="Delete comment" onPress={() => props.onDeleteComment(comment.id)} />} />
+          ))}
+        </List></Section>
+      ) : null}
+      {leftOut.length || plan.discussionsLeftOut.length ? (
+        <Section title="Left out"><List>
+          {plan.discussionsLeftOut.map((discussion) => (
+            <Row key={discussion.id} name={<><Text role="note" strong>{discussionAuthor(discussion) ?? 'Unknown'}</Text> {discussionSummary(discussion)}</>} {...place(formatDiscussionLocation(discussion))} label={discussionSummary(discussion)} onPress={() => props.onShowDiscussion(discussion.id)}
+              steps={<Button onPress={() => props.onIncludeDiscussion(discussion.id, true)}>Add</Button>} />
+          ))}
+          {leftOut.map((finding) => (
+            <Row key={finding.id} name={<><Severity finding={finding} quiet={finding.state !== 'OPEN'} /> {finding.title}</>} label={finding.title} onPress={() => props.onShowFinding(finding.id)}
+              end={<State>{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</State>}
+              {...(finding.state === 'OPEN' ? { steps: <Button onPress={() => props.onIncludeFinding(finding.id, true)}>Add</Button> } : {})} />
+          ))}
+        </List></Section>
+      ) : null}
+      {instruction ? <Disclosure label="Instruction"><Code>{instruction}</Code></Disclosure> : null}
+    </Float>
   );
 }
 
