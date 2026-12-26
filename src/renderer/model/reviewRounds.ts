@@ -12,7 +12,7 @@ import {
   type ReviewResponseOutcome,
   type RunRecord
 } from '../../shared/contracts';
-import { sessionTurn, type SessionTurn } from './agentSession';
+import { isActiveRunStatus, sessionTurn, type SessionTurn } from './agentSession';
 import { formatCommentLocation } from './formatting';
 import { formatDiscussionLocation, type DiscussionView, type ReviewRequestRound } from './pullRequestFeedback';
 
@@ -119,6 +119,21 @@ export function currentReviewRound(
     answeredAt: round.answeredAt,
     accepted: acceptedRequestItems(gate.requestItemDecisions ?? [], round.messageId)
   };
+}
+
+/**
+ * The findings that went with the latest request after the gate's review, while the agent has it: until it starts, and while it
+ * works. Once its turn ended they are open again as the review left them, so one that failed can be asked for again.
+ */
+export function findingsWithAgent(
+  messages: readonly Pick<ChatMessage, 'reviewRequest' | 'state' | 'held' | 'setAside' | 'order' | 'runId'>[],
+  runs: readonly Pick<RunRecord, 'id' | 'status'>[],
+  reviewRunId: string | undefined
+): ReadonlySet<string> {
+  const latest = reviewRunId ? latestReviewRequest(messages, reviewRunId) : undefined;
+  const run = latest?.runId ? runs.find((candidate) => candidate.id === latest.runId) : undefined;
+  if (!latest || (run && !isActiveRunStatus(run.status))) return new Set();
+  return new Set(latest.reviewRequest?.items.flatMap((item) => (item.kind === 'FINDING' ? [item.findingId] : [])));
 }
 
 /** The agent's answer to one item, on the item's band, and whether the person accepted it. */

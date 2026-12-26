@@ -91,6 +91,7 @@ export function ReviewBands({ place, at, file, row, findings, discussions, comme
           focused={state.focusedFindingId === finding.id}
           actionable={state.findingsActionable}
           inRequest={state.included.has(finding.id)}
+          sent={state.sent.has(finding.id)}
           dismissing={state.dismissingId === finding.id}
           onDismissingChange={(open) => actions.setDismissing(open ? finding.id : undefined)}
           onFocus={() => actions.focusFinding(finding.id)}

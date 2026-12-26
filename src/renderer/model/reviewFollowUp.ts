@@ -27,6 +27,8 @@ import type { ReviewFindingView } from './reviewWorkspace';
 export interface ReviewRequestPlan {
   /** Open Blocker and Major findings, and the Minor and Nit findings the person added. */
   send: ReviewFindingView[];
+  /** Open findings that the agent has: they went with a request that it still works on. */
+  sent: ReviewFindingView[];
   /** Open Minor and Nit findings not added: not sent. */
   suggestions: ReviewFindingView[];
   /** Dismissed findings. */
@@ -44,16 +46,18 @@ export interface ReviewRequestPlan {
 export function planReviewRequest(
   findings: readonly ReviewFindingView[],
   draft: Pick<TaskReviewDraft, 'includedFindingIds' | 'includedDiscussionIds' | 'reviewRunId' | 'comments' | 'note'>,
-  review: { runId?: string; findingsSendable: boolean; asksForChanges: boolean },
+  review: { runId?: string; findingsSendable: boolean; asksForChanges: boolean; withAgent?: ReadonlySet<string>; working?: boolean },
   discussions: readonly DiscussionView[] = []
 ): ReviewRequestPlan {
   // Inclusions belong to the review they were made in; a new review starts without them.
   const included = new Set(draft.reviewRunId === review.runId ? draft.includedFindingIds : []);
   const send: ReviewFindingView[] = [];
+  const sent: ReviewFindingView[] = [];
   const suggestions: ReviewFindingView[] = [];
   const settled: ReviewFindingView[] = [];
   for (const finding of review.findingsSendable ? findings : []) {
     if (finding.state !== 'OPEN') settled.push(finding);
+    else if (review.withAgent?.has(finding.id)) sent.push(finding);
     else if (isBlockingFinding(finding) || included.has(finding.id)) send.push(finding);
     else suggestions.push(finding);
   }
@@ -62,9 +66,9 @@ export function planReviewRequest(
   const sendDiscussions = discussions.filter((discussion) => addedDiscussions.has(discussion.id) && !discussion.resolved);
   const discussionsLeftOut = discussions.filter((discussion) =>
     discussion.open && !discussion.sent && !addedDiscussions.has(discussion.id));
-  const reviewNotes = review.findingsSendable && review.asksForChanges && findings.length === 0;
+  const reviewNotes = review.findingsSendable && review.asksForChanges && findings.length === 0 && !review.working;
   const queued = send.length > 0 || sendDiscussions.length > 0 || draft.comments.length > 0 || Boolean(draft.note.trim()) || reviewNotes;
-  return { send, suggestions, settled, discussions: sendDiscussions, discussionsLeftOut, reviewNotes, queued };
+  return { send, sent, suggestions, settled, discussions: sendDiscussions, discussionsLeftOut, reviewNotes, queued };
 }
 
 /** A discussion's latest comment time, canonical, in the platform's clock. */

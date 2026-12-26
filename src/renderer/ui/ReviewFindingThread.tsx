@@ -34,7 +34,7 @@ const DISMISS_REASON_LABELS: Record<ReviewFindingDismissReason, string> = {
  * keys stay on it when it folds or opens.
  */
 export function ReviewFindingThread({
-  finding, location, about, round, answer, focused, actionable, inRequest, dismissing, onDismissingChange, onFocus, onDismiss, onRestore, onAsk, onToggleInclude, held
+  finding, location, about, round, answer, focused, actionable, inRequest, sent, dismissing, onDismissingChange, onFocus, onDismiss, onRestore, onAsk, onToggleInclude, held
 }: {
   finding: ReviewFindingView;
   /** Its file and lines, above the files where no row says them. */
@@ -48,6 +48,8 @@ export function ReviewFindingThread({
   focused: boolean;
   actionable: boolean;
   inRequest: boolean;
+  /** The agent works on it. */
+  sent: boolean;
   dismissing: boolean;
   onDismissingChange(open: boolean): void;
   onFocus(): void;
@@ -108,10 +110,10 @@ export function ReviewFindingThread({
         {round ? <Text role="note">{round === 'STILL_OPEN' ? 'Still open' : 'New'}</Text> : null}
         <Text role="name">{finding.title}</Text>
         {about ? <Text role="note">{about}</Text> : null}
-        {answer ? <AnswerState answer={answer} /> : null}
+        {answer ? <AnswerState answer={answer} /> : sent ? <Text role="note">Sent</Text> : null}
       </>} steps={actionable ? <>
         {/* Blocker and Major are in the request already; a suggestion is added here, or under the agent's answer once it has one. */}
-        {!blocking && (!answer || inRequest) && onToggleInclude ? (
+        {!blocking && !sent && (!answer || inRequest) && onToggleInclude ? (
           <Button {...(inRequest ? { icon: 'check' } : {})} shortcut="F" pressed={inRequest} onPress={() => onToggleInclude(finding.id)}>{inRequest ? 'In request' : 'Add to request'}</Button>
         ) : null}
         {onAsk ? <IconButton icon="side-chat" label="Ask about this finding" shortcut="A" onPress={() => onAsk(finding.id)} /> : null}

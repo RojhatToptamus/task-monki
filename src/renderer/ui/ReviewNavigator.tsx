@@ -42,7 +42,7 @@ export function ReviewNavigator({ model, state: { rail, query }, onState, filter
   const openFile = useCallback((fileId: string) => actions.showFile(fileId, { open: true }), [actions]);
   const viewedCount = model.ordered.filter(({ file }) => model.viewedIds.has(file.id)).length;
   const fileCount = model.ordered.length;
-  const feedbackCount = (props.findingsSendable ? props.plan.send.length + props.plan.suggestions.length : model.openFindings.length) +
+  const feedbackCount = (props.findingsSendable ? props.plan.send.length + props.plan.sent.length + props.plan.suggestions.length : model.openFindings.length) +
     comments.length + model.discussions.filter((discussion) => !discussion.resolved).length;
   const matches = query.trim() ? model.ordered.filter(({ file }) => matchesFileQuery(file.path, query)) : model.ordered;
   return (
@@ -160,6 +160,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
   const groups: Array<{ label: string; rows: ReactElement[]; end?: ReactElement }> = findingsSendable
     ? [
       { label: 'To send', rows: [...plan.send.map((finding) => findingRow(finding)), ...plan.discussions.map(discussionRow), ...comments.map(commentRow)] },
+      { label: 'Sent', rows: plan.sent.map((finding) => findingRow(finding)) },
       { label: 'Suggestions', rows: plan.suggestions.map((finding) => findingRow(finding)) },
       ...onPlatformGroup
     ]

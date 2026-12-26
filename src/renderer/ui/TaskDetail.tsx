@@ -120,7 +120,7 @@ import { baseMovedLine, personName } from '../model/formatting';
 import { AskedComments, FailingChecks, PullRequestRecord } from './PullRequestRecord';
 import { PrStatusCard } from './PrStatusCard';
 import { MergePullRequestModal, ReplyToReviewersModal } from './PullRequestDialogs';
-import { currentReviewRound, reviewRequestRounds } from '../model/reviewRounds';
+import { currentReviewRound, findingsWithAgent, reviewRequestRounds } from '../model/reviewRounds';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
 import {
   findReviewSourceRun,
@@ -638,6 +638,8 @@ export function TaskDetail(props: TaskDetailProps) {
     [props.messages, requestRounds, reviewGate?.runId, reviewGate?.requestItemDecisions]
   );
   const reviewPending = reviewStartPending && !reviewIsRunning;
+  // What the agent works on now waits for its answer, not to be sent again.
+  const sentFindings = useMemo(() => findingsWithAgent(props.messages, props.runs, reviewGate?.runId), [props.messages, props.runs, reviewGate?.runId]);
   const reviewRoundAuthor = reviewRound
     ? props.messages.find((instruction) => instruction.id === reviewRound.messageId)?.author?.displayName
     : undefined;
@@ -1244,7 +1246,9 @@ export function TaskDetail(props: TaskDetailProps) {
   const reviewPlan = planReviewRequest(reviewFindingViews, props.reviewDraft, {
     runId: reviewGate.runId,
     findingsSendable: reviewIsCurrent,
-    asksForChanges: reviewHasActionableFindings
+    asksForChanges: reviewHasActionableFindings,
+    withAgent: sentFindings,
+    working: Boolean(activeImplementationRun)
   }, discussionViews);
   // A request holds at most so many numbered items; past it, sending is held with the count.
   const requestItemCount = reviewPlan.send.length + reviewPlan.discussions.length + props.reviewDraft.comments.length;
