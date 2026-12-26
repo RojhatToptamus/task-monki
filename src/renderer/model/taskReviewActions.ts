@@ -1,5 +1,7 @@
-import type { RunRecord, Task, WorktreeRecord } from '../../shared/contracts';
+import type { GitSnapshotRecord, RunRecord, Task, WorktreeRecord } from '../../shared/contracts';
 import { startsFromExistingWork } from '../../shared/promptTemplates';
+import { isTurnUnderWay } from '../../shared/chat';
+import { isImplementationRunMode } from '../../shared/contracts';
 import { isCompletedCurrentImplementationRun } from './nextAction';
 import { isClosedPhase, isReviewPhase } from './taskPhase';
 
@@ -17,5 +19,21 @@ export function shouldShowMoveToReviewHeaderAction(
     isCompletedCurrentImplementationRun(task, run) &&
     !isReviewPhase(task.workflowPhase) &&
     !isClosedPhase(task.workflowPhase)
+  );
+}
+
+/**
+ * Whether the person can take what a turn left into Review although it was stopped or failed: it changed files, and
+ * the host moves the task on their word alone.
+ */
+export function canMoveUnfinishedWorkToReview(
+  task: Pick<Task, 'currentRunId' | 'workflowPhase'>,
+  run: Pick<RunRecord, 'id' | 'mode' | 'status'> | undefined,
+  git: Pick<GitSnapshotRecord, 'committedDiffFileCount' | 'workingDiffFileCount'> | undefined
+): boolean {
+  return Boolean(
+    run && run.id === task.currentRunId && isImplementationRunMode(run.mode) && run.status !== 'COMPLETED' && !isTurnUnderWay(run.status) &&
+    !isReviewPhase(task.workflowPhase) && !isClosedPhase(task.workflowPhase) &&
+    git && git.committedDiffFileCount + git.workingDiffFileCount > 0
   );
 }

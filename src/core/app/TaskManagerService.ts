@@ -246,6 +246,7 @@ import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
 import { chatTitleFrom, isTurnUnderWay } from '../../shared/chat';
+import { lastCompletedTurn } from '../../shared/finishedWork';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
 import { ChatLinks } from '../chat/ChatLinks';
 import { ChatService, type ChatMessageOrigin } from '../chat/ChatService';
@@ -5033,7 +5034,7 @@ export class TaskManagerService {
     const prBodyContent = buildPullRequestBody({
       task,
       gitDiffStat: latestGit.diffStat,
-      agentSummary: snapshot.runs.find((run) => run.id === task.currentRunId)?.finalMessage,
+      agentSummary: lastCompletedTurn(task, snapshot.runs.filter((run) => run.taskId === task.id))?.finalMessage,
       issueLine: issueReferenceLine(task, input.closeIssue !== false)
     });
     const bodyArtifact = await this.store.recordPullRequestBodyArtifact(task, prBodyContent);
@@ -5896,10 +5897,11 @@ export class TaskManagerService {
       { afterGitSnapshotId: snapshot.id },
       `post-run-git-snapshot:${run.id}:${snapshot.id}`
     );
-    if (isImplementationRunMode(run.mode) && run.status === 'COMPLETED') {
+    if (!isImplementationRunMode(run.mode)) return;
+    if (run.status === 'COMPLETED') {
       await this.reconcileImplementationOutcome(run, snapshot);
       await this.recordReviewRequestAnswer(run);
-    }
+    } else if (!isTurnUnderWay(run.status)) await this.reconcileImplementationOutcome(run, snapshot);
   }
 
   /** A finished reply to a review request, with the items whose answer the agent left to the person. */
@@ -5933,7 +5935,8 @@ export class TaskManagerService {
   /**
    * Task Monki's Git outcome of a completed implementation turn, decided once from its post-run
    * snapshot: with changes against its base the task enters Review, without any it stays where it
-   * is. A provider's completion leaves the phase alone.
+   * is. A provider's completion leaves the phase alone. A turn that was stopped or failed decides one
+   * thing: where it left the files as the last completed turn did, that turn's work is in Review again.
    */
   private async reconcileImplementationOutcome(
     run: RunRecord,
@@ -5956,7 +5959,7 @@ export class TaskManagerService {
   ): Promise<void> {
     const state = await this.store.snapshot();
     const task = state.tasks.find((candidate) => candidate.id === run.taskId);
-    if (!task || task.currentRunId !== run.id || run.status !== 'COMPLETED' ||
+    if (!task || task.currentRunId !== run.id || isTurnUnderWay(run.status) ||
         state.events.some((event) => event.runId === run.id && event.type === 'IMPLEMENTATION_OUTCOME_READY')) {
       return;
     }
@@ -5964,6 +5967,11 @@ export class TaskManagerService {
     if (!before) throw new Error(`Run ${run.id} is missing its pre-run Git evidence.`);
     const turnChanged = before.headSha !== after.headSha || before.dirtyFingerprint !== after.dirtyFingerprint;
     if (turnChanged) await this.recordTurnFilesChanged(run);
+    if (run.status !== 'COMPLETED') {
+      const done = lastCompletedTurn(task, state.runs.filter((candidate) => candidate.taskId === task.id));
+      const left = state.gitSnapshots.find((candidate) => candidate.id === done?.afterGitSnapshotId);
+      if (!left || left.headSha !== after.headSha || left.dirtyFingerprint !== after.dirtyFingerprint) return;
+    }
     // A turn that only answered moves nothing: there is still nothing to review, or it was reviewable before.
     const current = await this.requireTask(task.id);
     if (current.workflowPhase !== 'IN_PROGRESS' || (after.committedDiffFileCount === 0 && after.workingDiffFileCount === 0)) return;

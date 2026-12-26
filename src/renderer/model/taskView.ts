@@ -237,7 +237,8 @@ export function describeTaskStatus(task: TaskCardSource): { label: string; tone:
   ) {
     return describeAttentionStatus(attention);
   }
-  if (task.projection.agentRun === 'INTERRUPTED') {
+  // In Review, a turn that the person stopped left the finished work as it was: the task waits on its review still.
+  if (task.projection.agentRun === 'INTERRUPTED' && !isReviewPhase(task.workflowPhase)) {
     return { label: 'Interrupted', tone: 'action' };
   }
 

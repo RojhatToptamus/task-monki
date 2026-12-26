@@ -86,6 +86,8 @@ describe('selectOverviewDecisionOwner', () => {
     expect(place('requests')).toEqual({ section: false, createWithFinishing: true });
     // Ready work with something to publish keeps PR Status as a section.
     expect(place('setup')).toEqual({ section: true, createWithFinishing: false });
+    // A turn that failed beside finished work holds the panel, and that work can still be shipped below it.
+    expect(place('recovery', { holdsFinishedWork: true })).toEqual({ section: false, createWithFinishing: true });
     // While running work, a request, recovery or the checkout holds the panel, nothing is ready to ship.
     expect(place('running')).toEqual({ section: false, createWithFinishing: false });
     expect(place('interaction')).toEqual({ section: false, createWithFinishing: false });

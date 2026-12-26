@@ -78,6 +78,8 @@ export interface PullRequestPlacementInput {
   canCreateDraftPr: boolean;
   /** The person pushes the branch themselves, which PR Status says how. */
   pushYourself?: boolean;
+  /** The task is in Review with finished work, whatever the turn after it came to. */
+  holdsFinishedWork?: boolean;
 }
 
 export interface PullRequestPlacement {
@@ -105,7 +107,9 @@ export function selectPullRequestPlacement(input: PullRequestPlacementInput): Pu
   const none = { section: false, createWithFinishing: false };
   if (input.owner === 'delivery' || !input.overviewRelevant) return none;
   if (input.prKind !== 'NO_PR') return { section: true, createWithFinishing: false };
-  if (!input.owner || OWNERS_BEFORE_SHIPPING.has(input.owner)) return none;
-  if (!input.pushYourself && (input.owner === 'finish' || input.owner === 'requests')) return { section: false, createWithFinishing: input.canCreateDraftPr };
+  // A turn that failed beside finished work holds the panel, and that work's steps stay in the section below it.
+  const beside = input.owner === 'recovery' && input.holdsFinishedWork;
+  if (!input.owner || (OWNERS_BEFORE_SHIPPING.has(input.owner) && !beside)) return none;
+  if (!input.pushYourself && (beside || input.owner === 'finish' || input.owner === 'requests')) return { section: false, createWithFinishing: input.canCreateDraftPr };
   return { section: true, createWithFinishing: false };
 }

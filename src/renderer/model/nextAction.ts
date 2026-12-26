@@ -5,6 +5,7 @@ import type {
   Task
 } from '../../shared/contracts';
 import { isImplementationRunMode } from '../../shared/contracts';
+import { holdsFinishedWork } from '../../shared/finishedWork';
 import type { FinishEvidenceState } from './taskFinish';
 import { isMerged, isReviewPhase } from './taskPhase';
 
@@ -42,7 +43,7 @@ export interface NextActionInput {
   task: Task;
   reviewStatus: AgentReviewGateStatus;
   finishEvidence: FinishEvidenceState;
-  /** A completed non-review run exists to review / attach findings to. */
+  /** The task holds finished work to review and deliver (`holdsFinishedWork`). */
   hasReviewSource: boolean;
   /** Findings the current review recorded (drives request-changes availability). */
   reviewHasActionableFindings: boolean;
@@ -118,11 +119,12 @@ export function isCompletedCurrentImplementationRun(
   );
 }
 
-export function findCompletedCurrentImplementationRun(
-  task: Pick<Task, 'currentRunId'>,
+/** The turn a review and the steps after it start from: the current one, where the task holds finished work. */
+export function findReviewSourceRun(
+  task: Pick<Task, 'currentRunId' | 'workflowPhase'>,
   runs: readonly RunRecord[]
 ): RunRecord | undefined {
-  return runs.find((run) => isCompletedCurrentImplementationRun(task, run));
+  return runs.find((run) => run.id === task.currentRunId && holdsFinishedWork(task.workflowPhase, run));
 }
 
 export function selectNextAction(input: NextActionInput): NextActionModel {
