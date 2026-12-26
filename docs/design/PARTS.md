@@ -409,7 +409,7 @@ The one menu of steps, on Radix: a button and what it opens. With `trigger` the 
 | `label *` | `string` |  |
 | `tooltip` | `string` | Names a sign; a button that shows its value or its words needs none. |
 | `trigger` | `ReactNode` | The value or the words of the button. |
-| `icon` | `IconName` | The sign: the whole button, or before a value that does not say what it is. |
+| `icon` | `IconName` | The sign, where the button has no words. |
 | `items *` | `MenuItem[]` |  |
 | `note` | `string` | One quiet line under the items that explains a limit shared by several of them, or an error. |
 | `open` | `boolean` |  |

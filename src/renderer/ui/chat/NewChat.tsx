@@ -70,12 +70,12 @@ export function NewChat({ client, repositories, agents: everyAgent, agentsReadin
     <Thread starts foot={<ChatField starts host={host} chatId={NEW} place={place} {...(starts ? { away: 'The chat starts' } : {})} about={JSON.stringify([repository.id, settings])} label="New chat" placeholder={PLACEHOLDER} settings={settings} onSettings={setChoice}
       working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus
       before={available.length > 1 ? (
-        <Menu look="chip" icon="folder" selection="single" align="start" label={`Repository: ${repository.name}`} trigger={repository.name}
+        <Menu look="chip" selection="single" align="start" label={`Repository: ${repository.name}`} trigger={repository.name}
           items={available.map((candidate) => ({ id: candidate.id, label: candidate.name, pressed: candidate.id === repository.id, onSelect: () => {
             setChosen(candidate.id);
             keep(LAST_REPOSITORY, candidate.id);
           } }))} />
-      ) : <StillChip icon="folder">{repository.name}</StillChip>}
+      ) : <StillChip>{repository.name}</StillChip>}
       onSend={async (message) => {
         const { taskId } = await ops.startTalk({
           repositoryId: repository.id, id: message.id, text: message.text, settings, ...(message.references.length ? { references: chatReferences(message.references) } : {}),
