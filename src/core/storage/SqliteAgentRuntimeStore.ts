@@ -77,6 +77,14 @@ import type {
   SqlReader
 } from './sqlite/AppDatabase';
 import { AgentRuntimeStateMapper } from './sqlite/AgentRuntimeStateMapper';
+import {
+  changedNothing,
+  draftOf,
+  frozen,
+  runtimeStateChange,
+  type RuntimeCollection,
+  type RuntimeStateChange
+} from './sqlite/runtimeStateChange';
 import type {
   ManagedFileReference,
   ManagedFileStore
@@ -474,7 +482,8 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       assertAgentServer(stored);
       draft.servers[index] = stored;
       return stored;
-    }, true);
+      // Only a server that ended can be one that nothing needs any more.
+    }, update.status !== undefined && isTerminalAgentServerStatus(update.status));
   }
 
   async appendProtocolMessage(
@@ -1574,9 +1583,9 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       }
 
       transaction.afterCommit(() => {
-        state.telemetryRecords.push(record);
+        state.telemetryRecords.push(frozen(record));
         if (compactedEvent) state.events.shift();
-        state.events.push(event);
+        state.events.push(frozen(event));
         state.revision = nextRevision;
         state.nextEventOrdinal = nextEventOrdinal;
       });
@@ -3297,7 +3306,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
 
       transaction.afterCommit(() => {
         if (compactedEvent) state.events.shift();
-        state.events.push(event);
+        state.events.push(frozen(event));
         state.revision = nextRevision;
         state.nextEventOrdinal = nextEventOrdinal;
         state.shutdownLatched = latched;
@@ -3391,13 +3400,13 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
     await this.stateMapper.verifyArtifacts(loaded.artifacts);
     await this.stateMapper.retryPendingGarbageCollection();
 
-    const initial = clone(loaded);
+    const initial = draftOf(loaded);
     const prunedServerIds = pruneUnreferencedTerminalAgentServers(loaded);
     if (prunedServerIds.length > 0) {
       loaded.revision += 1;
       validateState(loaded);
     }
-    await this.stateMapper.persist(initial, loaded);
+    await this.stateMapper.persist(runtimeStateChange(initial, loaded), loaded);
     this.state = loaded;
     await cleanupPrunedServerJournals(this.protocolJournal, prunedServerIds);
     await this.protocolJournal.reconcileServers(
@@ -3446,18 +3455,19 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       await this.ensureInitialized();
       const stored = await this.database.write(async (transaction) => {
         const previous = this.state;
-        const draft = clone(previous);
+        const draft = draftOf(previous);
         const result = await operation(draft, transaction);
         const prunedServerIds = collectTerminalServers
           ? pruneUnreferencedTerminalAgentServers(draft)
           : [];
-        if (sameRecord(draft, previous)) return clone(result);
+        const change = runtimeStateChange(previous, draft);
+        if (changedNothing(change) && sameMetadata(draft, previous)) return clone(result);
         draft.revision += 1;
-        validateState(draft);
-        await this.stateMapper.persist(previous, draft);
+        validateChange(draft, change);
+        await this.stateMapper.persist(change, draft);
         persistRuntimeOperationReceipts(
           transaction,
-          draft.events.filter((event) => event.ordinal >= previous.nextEventOrdinal)
+          change.events.written.map(({ record }) => record)
         );
         transaction.setLocal(this.transactionStateKey, { state: draft });
         transaction.afterCommit(() => {
@@ -4050,7 +4060,19 @@ function readsTaskWorktreeSnapshot(session: AgentRuntimeSessionRecord): boolean 
   );
 }
 
-function validateState(state: AgentRuntimeStoreState): void {
+const COLLECTION_LABELS = [
+  ['servers', 'servers'], ['sessions', 'sessions'], ['runs', 'runs'], ['artifacts', 'artifacts'],
+  ['telemetryRecords', 'telemetry records'], ['items', 'items'], ['interactions', 'interactions'],
+  ['planRevisions', 'plan revisions'], ['usageSnapshots', 'usage snapshots'],
+  ['settingsObservations', 'settings observations'], ['subagentObservations', 'subagent observations'],
+  ['queueEntries', 'queue entries'], ['events', 'events']
+] as const satisfies ReadonlyArray<readonly [RuntimeCollection, string]>;
+
+function sameMetadata(left: AgentRuntimeStoreState, right: AgentRuntimeStoreState): boolean {
+  return (['nextEventOrdinal', 'nextQueueOrdinal', 'shutdownLatched'] as const).every((key) => left[key] === right[key]);
+}
+
+function validateMetadata(state: AgentRuntimeStoreState): void {
   if (
     !state ||
     typeof state !== 'object' ||
@@ -4099,13 +4121,96 @@ function validateState(state: AgentRuntimeStoreState): void {
   ) {
     throw new Error('Agent runtime store collection exceeds its safety limit.');
   }
-  uniqueIds(state.servers, 'servers');
-  for (const server of state.servers) assertAgentServer(server);
-  const sessionIds = uniqueIds(state.sessions, 'sessions');
-  const sessions = new Map(state.sessions.map((session) => [session.id, session]));
+}
+
+/** Checks a state as a whole, as at each start: every record, what it refers to, and that no key is there twice. */
+function validateState(state: AgentRuntimeStoreState): void {
+  validateMetadata(state);
+  for (const [key, label] of COLLECTION_LABELS) uniqueIds(state[key], label);
+  validateRecords(state, state, {
+    sessions: new Map(state.sessions.map((session) => [session.id, session])),
+    runs: new Map(state.runs.map((run) => [run.id, run])),
+    artifacts: new Map(state.artifacts.map((artifact) => [artifact.id, artifact]))
+  });
+  validatePlanRevisionOrder(state.planRevisions);
+  let priorOrdinal = 0;
+  for (const event of state.events) {
+    if (event.ordinal <= priorOrdinal) throw new Error('Agent runtime event ordinals are invalid.');
+    priorOrdinal = event.ordinal;
+  }
+  if (state.nextEventOrdinal <= priorOrdinal) {
+    throw new Error('Agent runtime next event ordinal is invalid.');
+  }
+  if (state.nextQueueOrdinal <= state.queueEntries.reduce((highest, entry) => Math.max(highest, entry.enqueueOrdinal), 0)) {
+    throw new Error('Agent runtime next queue ordinal is invalid.');
+  }
+}
+
+/**
+ * Checks what a write changed in a state that was valid before it. An unchanged record stays valid as long as all
+ * that it refers to is still there and still belongs to the same owner, session and run. Where a write takes such a
+ * record away or moves it, the whole state is checked. The schema refuses a second record with the same key in the
+ * same transaction.
+ */
+function validateChange(state: AgentRuntimeStoreState, change: RuntimeStateChange): void {
+  if (movesReferences(change)) return validateState(state);
+  validateMetadata(state);
+  for (const [key, label] of COLLECTION_LABELS) {
+    for (const { record, before } of change[key].written) {
+      if (!record.id || (!before && state[key].some((other) => other !== record && other.id === record.id))) {
+        throw new Error(`Agent runtime ${label} contain an invalid or duplicate id.`);
+      }
+    }
+  }
+  const written = Object.fromEntries(
+    COLLECTION_LABELS.map(([key]) => [key, change[key].written.map(({ record }) => record)])
+  ) as unknown as Pick<AgentRuntimeStoreState, RuntimeCollection>;
+  validateRecords(state, written, {
+    sessions: { get: (id) => state.sessions.find((session) => session.id === id) },
+    runs: { get: (id) => state.runs.find((run) => run.id === id) },
+    artifacts: { get: (id) => state.artifacts.find((artifact) => artifact.id === id) }
+  });
+  const planned = new Set(written.planRevisions.map((record) => record.runId));
+  if (planned.size) validatePlanRevisionOrder(state.planRevisions.filter((record) => planned.has(record.runId)));
+  if (written.events.some((event) => event.ordinal >= state.nextEventOrdinal)) {
+    throw new Error('Agent runtime next event ordinal is invalid.');
+  }
+  if (written.queueEntries.some((entry) => entry.enqueueOrdinal >= state.nextQueueOrdinal)) {
+    throw new Error('Agent runtime next queue ordinal is invalid.');
+  }
+}
+
+function movesReferences(change: RuntimeStateChange): boolean {
+  return (
+    COLLECTION_LABELS.some(([key]) => key !== 'events' && change[key].removed.length > 0) ||
+    change.sessions.written.some(({ record, before }) => before &&
+      !(sameRecord(before.owner, record.owner) && before.accessEpoch.epoch === record.accessEpoch.epoch && before.runtimeId === record.runtimeId)) ||
+    change.runs.written.some(({ record, before }) => before &&
+      !(sameRecord(before.owner, record.owner) && sameRecord(before.scope, record.scope) && before.sessionId === record.sessionId &&
+        before.sessionAccessEpoch === record.sessionAccessEpoch &&
+        (['promptArtifactId', 'outputArtifactId', 'diagnosticArtifactId', 'finalArtifactId'] as const)
+          .every((key) => before[key] === undefined || before[key] === record[key]))) ||
+    change.artifacts.written.some(({ record, before }) => before && before.runId !== record.runId)
+  );
+}
+
+/** Where a check finds the records that another one refers to. */
+interface RuntimeRecordsById {
+  sessions: { get(id: string): AgentRuntimeSessionRecord | undefined };
+  runs: { get(id: string): AgentRuntimeRunRecord | undefined };
+  artifacts: { get(id: string): AgentRuntimeArtifactRecord | undefined };
+}
+
+/** Checks each record of `checked`, by itself and with those of `state` that it refers to. */
+function validateRecords(
+  state: AgentRuntimeStoreState,
+  checked: Pick<AgentRuntimeStoreState, RuntimeCollection>,
+  { sessions, runs, artifacts }: RuntimeRecordsById
+): void {
+  for (const server of checked.servers) assertAgentServer(server);
   const sessionOperations = new Set<string>();
   const providerSessionIds = new Set<string>();
-  for (const session of state.sessions) {
+  for (const session of checked.sessions) {
     assertAgentOwnerScope(session.owner);
     assertAccessEpochMatches({ epoch: session.accessEpoch, owner: session.owner, sessionId: session.id });
     assertExecutionContextMatchesEpoch(session);
@@ -4156,11 +4261,8 @@ function validateState(state: AgentRuntimeStoreState): void {
     }
     sessionOperations.add(operationKey);
   }
-  void sessionIds;
-  uniqueIds(state.runs, 'runs');
-  const runs = new Map(state.runs.map((run) => [run.id, run]));
   const runOperations = new Set<string>();
-  for (const run of state.runs) {
+  for (const run of checked.runs) {
     assertAgentOwnerScope(run.owner);
     assertAgentRunScope(run.scope, run.owner);
     assertAgentRuntimePurposeScope(run.purpose, run.scope);
@@ -4225,9 +4327,8 @@ function validateState(state: AgentRuntimeStoreState): void {
     }
     runOperations.add(operationKey);
   }
-  uniqueIds(state.artifacts, 'artifacts');
   const artifactOperations = new Set<string>();
-  for (const artifact of state.artifacts) {
+  for (const artifact of checked.artifacts) {
     assertAgentOwnerScope(artifact.owner);
     const run = runs.get(artifact.runId);
     if (
@@ -4253,9 +4354,8 @@ function validateState(state: AgentRuntimeStoreState): void {
     }
     artifactOperations.add(operationKey);
   }
-  uniqueIds(state.telemetryRecords, 'telemetry records');
   const telemetryOperations = new Set<string>();
-  for (const record of state.telemetryRecords) {
+  for (const record of checked.telemetryRecords) {
     requireSafeId(record.id, 'telemetry id');
     if (!TELEMETRY_KINDS.has(record.kind)) {
       throw new Error('Agent runtime telemetry kind is invalid.');
@@ -4275,16 +4375,15 @@ function validateState(state: AgentRuntimeStoreState): void {
     }
     telemetryOperations.add(operationKey);
   }
-  validateItems(state, sessions, runs);
-  validateInteractions(state, sessions, runs);
-  validatePlanRevisions(state, sessions, runs);
-  validateUsageSnapshots(state, sessions, runs);
-  validateSettingsObservations(state, sessions, runs);
-  validateSubagentObservations(state, sessions, runs);
-  uniqueIds(state.queueEntries, 'queue entries');
+  validateItems(checked.items, sessions, runs, artifacts);
+  validateInteractions(checked.interactions, sessions, runs);
+  validatePlanRevisions(checked.planRevisions, sessions, runs);
+  validateUsageSnapshots(checked.usageSnapshots, sessions, runs);
+  validateSettingsObservations(checked.settingsObservations, sessions, runs);
+  validateSubagentObservations(checked.subagentObservations, sessions, runs);
   const queueRuns = new Set<string>();
   const queueOrdinals = new Set<number>();
-  for (const entry of state.queueEntries) {
+  for (const entry of checked.queueEntries) {
     const run = runs.get(entry.runId);
     if (
       !run ||
@@ -4305,20 +4404,11 @@ function validateState(state: AgentRuntimeStoreState): void {
     requireRevision(entry.recordRevision);
     requireTimestamp(entry.enqueuedAt);
   }
-  uniqueIds(state.events, 'events');
-  let priorOrdinal = 0;
-  for (const event of state.events) {
-    if (event.ordinal <= priorOrdinal || !Number.isSafeInteger(event.ordinal)) {
+  for (const event of checked.events) {
+    if (!Number.isSafeInteger(event.ordinal) || event.ordinal < 1) {
       throw new Error('Agent runtime event ordinals are invalid.');
     }
-    priorOrdinal = event.ordinal;
     requireTimestamp(event.occurredAt);
-  }
-  if (state.nextEventOrdinal <= priorOrdinal) {
-    throw new Error('Agent runtime next event ordinal is invalid.');
-  }
-  if (state.nextQueueOrdinal <= Math.max(0, ...queueOrdinals)) {
-    throw new Error('Agent runtime next queue ordinal is invalid.');
   }
 }
 
@@ -4334,13 +4424,13 @@ function typedRecordCount(state: AgentRuntimeStoreState): number {
 }
 
 function validateItems(
-  state: AgentRuntimeStoreState,
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>,
-  runs: ReadonlyMap<string, AgentRuntimeRunRecord>
+  records: AgentRuntimeStoreState['items'],
+  sessions: RuntimeRecordsById['sessions'],
+  runs: RuntimeRecordsById['runs'],
+  artifacts: RuntimeRecordsById['artifacts']
 ): void {
-  uniqueIds(state.items, 'items');
   const providerItems = new Set<string>();
-  for (const item of state.items) {
+  for (const item of records) {
     const { run } = assertTypedRunRecord(item, sessions, runs, 'item');
     const providerKey = `${item.runId}:${item.providerItemId}`;
     if (
@@ -4360,9 +4450,7 @@ function validateItems(
     assertTelemetryPayload(item.payload);
     if (item.rawMessage) assertProtocolReferenceShape(item.rawMessage);
     if (item.outputArtifactId) {
-      const artifact = state.artifacts.find(
-        (candidate) => candidate.id === item.outputArtifactId
-      );
+      const artifact = artifacts.get(item.outputArtifactId);
       if (!artifact || artifact.runId !== run.id) {
         throw new Error('Agent runtime item output artifact is invalid.');
       }
@@ -4371,13 +4459,12 @@ function validateItems(
 }
 
 function validateInteractions(
-  state: AgentRuntimeStoreState,
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>,
-  runs: ReadonlyMap<string, AgentRuntimeRunRecord>
+  records: AgentRuntimeStoreState['interactions'],
+  sessions: RuntimeRecordsById['sessions'],
+  runs: RuntimeRecordsById['runs']
 ): void {
-  uniqueIds(state.interactions, 'interactions');
   const activeProviderIds = new Set<string>();
-  for (const interaction of state.interactions) {
+  for (const interaction of records) {
     assertTypedRunRecord(interaction, sessions, runs, 'interaction');
     if (
       !isInteractionStatus(interaction.status) ||
@@ -4421,18 +4508,22 @@ function validateInteractions(
 }
 
 function validatePlanRevisions(
-  state: AgentRuntimeStoreState,
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>,
-  runs: ReadonlyMap<string, AgentRuntimeRunRecord>
+  records: AgentRuntimeStoreState['planRevisions'],
+  sessions: RuntimeRecordsById['sessions'],
+  runs: RuntimeRecordsById['runs']
 ): void {
-  uniqueIds(state.planRevisions, 'plan revisions');
-  const revisionsByRun = new Map<string, number[]>();
-  for (const record of state.planRevisions) {
+  for (const record of records) {
     assertTypedRunRecord(record, sessions, runs, 'plan revision');
     requireTimestamp(record.observedAt);
     requireRevision(record.revision);
     assertProtocolReferenceShape(record.rawMessage);
     assertTelemetryPayload(record.steps);
+  }
+}
+
+function validatePlanRevisionOrder(records: AgentRuntimeStoreState['planRevisions']): void {
+  const revisionsByRun = new Map<string, number[]>();
+  for (const record of records) {
     const revisions = revisionsByRun.get(record.runId) ?? [];
     revisions.push(record.revision);
     revisionsByRun.set(record.runId, revisions);
@@ -4446,12 +4537,11 @@ function validatePlanRevisions(
 }
 
 function validateUsageSnapshots(
-  state: AgentRuntimeStoreState,
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>,
-  runs: ReadonlyMap<string, AgentRuntimeRunRecord>
+  records: AgentRuntimeStoreState['usageSnapshots'],
+  sessions: RuntimeRecordsById['sessions'],
+  runs: RuntimeRecordsById['runs']
 ): void {
-  uniqueIds(state.usageSnapshots, 'usage snapshots');
-  for (const record of state.usageSnapshots) {
+  for (const record of records) {
     assertTypedOptionalRunRecord(record, sessions, runs, 'usage snapshot');
     requireTimestamp(record.observedAt);
     assertTokenUsage(record.total);
@@ -4467,12 +4557,11 @@ function validateUsageSnapshots(
 }
 
 function validateSettingsObservations(
-  state: AgentRuntimeStoreState,
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>,
-  runs: ReadonlyMap<string, AgentRuntimeRunRecord>
+  records: AgentRuntimeStoreState['settingsObservations'],
+  sessions: RuntimeRecordsById['sessions'],
+  runs: RuntimeRecordsById['runs']
 ): void {
-  uniqueIds(state.settingsObservations, 'settings observations');
-  for (const record of state.settingsObservations) {
+  for (const record of records) {
     const session = assertTypedOptionalRunRecord(
       record,
       sessions,
@@ -4489,12 +4578,11 @@ function validateSettingsObservations(
 }
 
 function validateSubagentObservations(
-  state: AgentRuntimeStoreState,
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>,
-  runs: ReadonlyMap<string, AgentRuntimeRunRecord>
+  records: AgentRuntimeStoreState['subagentObservations'],
+  sessions: RuntimeRecordsById['sessions'],
+  runs: RuntimeRecordsById['runs']
 ): void {
-  uniqueIds(state.subagentObservations, 'subagent observations');
-  for (const record of state.subagentObservations) {
+  for (const record of records) {
     const child = assertTypedSessionRecord(record, sessions, 'subagent observation');
     const parent = sessions.get(record.parentSessionId);
     if (
@@ -4528,8 +4616,8 @@ function assertTypedRunRecord(
     requestFingerprint: string;
     recordRevision: number;
   },
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>,
-  runs: ReadonlyMap<string, AgentRuntimeRunRecord>,
+  sessions: RuntimeRecordsById['sessions'],
+  runs: RuntimeRecordsById['runs'],
   label: string
 ): { session: AgentRuntimeSessionRecord; run: AgentRuntimeRunRecord } {
   const session = assertTypedSessionRecord(record, sessions, label);
@@ -4554,8 +4642,8 @@ function assertTypedOptionalRunRecord(
     requestFingerprint: string;
     recordRevision: number;
   },
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>,
-  runs: ReadonlyMap<string, AgentRuntimeRunRecord>,
+  sessions: RuntimeRecordsById['sessions'],
+  runs: RuntimeRecordsById['runs'],
   label: string
 ): AgentRuntimeSessionRecord {
   const session = assertTypedSessionRecord(record, sessions, label);
@@ -4577,7 +4665,7 @@ function assertTypedSessionRecord(
     requestFingerprint: string;
     recordRevision: number;
   },
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>,
+  sessions: RuntimeRecordsById['sessions'],
   label: string
 ): AgentRuntimeSessionRecord {
   requireSafeId(record.id, `${label} id`);

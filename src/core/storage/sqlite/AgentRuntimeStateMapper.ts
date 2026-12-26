@@ -10,17 +10,9 @@ import type {
   SqlValue
 } from './AppDatabase';
 import type { ManagedFileStore } from './ManagedFileStore';
-import { sameRecord } from './sameRecord';
+import { frozen, type CollectionChange, type RuntimeCollection, type RuntimeStateChange } from './runtimeStateChange';
 
-type RuntimeCollectionKey = Exclude<
-  keyof AgentRuntimeStoreState,
-  | 'schemaVersion'
-  | 'revision'
-  | 'nextEventOrdinal'
-  | 'nextQueueOrdinal'
-  | 'shutdownLatched'
-  | 'artifacts'
->;
+type RuntimeCollectionKey = Exclude<RuntimeCollection, 'artifacts'>;
 type RuntimeRecord = { id: string } & Record<string, unknown>;
 type RowValues = Record<string, SqlValue>;
 
@@ -313,36 +305,22 @@ export class AgentRuntimeStateMapper {
     });
   }
 
-  async persist(
-    previous: AgentRuntimeStoreState,
-    next: AgentRuntimeStoreState
-  ): Promise<void> {
+  /** Writes the rows of what changed, and the metadata of the state that this makes. */
+  async persist(change: RuntimeStateChange, next: AgentRuntimeStoreState): Promise<void> {
     await this.database.write((transaction) => {
       for (const codec of [...COLLECTIONS].reverse()) {
-        deleteRemoved(transaction, codec, records(previous, codec.key), records(next, codec.key));
+        for (const { id } of change[codec.key].removed) transaction.run(`DELETE FROM ${codec.table} WHERE id = ?`, [id]);
       }
-      this.deleteRemovedArtifacts(transaction, previous.artifacts, next.artifacts);
+      this.deleteRemovedArtifacts(transaction, change.artifacts);
 
       for (const codec of COLLECTIONS) {
         if (codec.key === 'events') continue;
-        upsertChanged(
-          transaction,
-          codec,
-          records(previous, codec.key),
-          records(next, codec.key),
-          next
-        );
+        upsertWritten(transaction, codec, change, next);
       }
-      this.upsertChangedArtifacts(transaction, previous.artifacts, next.artifacts);
+      this.upsertWrittenArtifacts(transaction, change.artifacts);
       const eventCodec = COLLECTIONS.find((codec) => codec.key === 'events');
       if (!eventCodec) throw new Error('Runtime event persistence codec is missing.');
-      upsertChanged(
-        transaction,
-        eventCodec,
-        records(previous, eventCodec.key),
-        records(next, eventCodec.key),
-        next
-      );
+      upsertWritten(transaction, eventCodec, change, next);
       transaction.run(
         `INSERT INTO store_metadata (
            domain, record_revision, next_event_ordinal, next_queue_ordinal,
@@ -462,16 +440,12 @@ export class AgentRuntimeStateMapper {
       });
   }
 
-  private upsertChangedArtifacts(
+  private upsertWrittenArtifacts(
     transaction: AppDatabaseTransaction,
-    previous: readonly AgentRuntimeArtifactRecord[],
-    next: readonly AgentRuntimeArtifactRecord[]
+    change: CollectionChange<AgentRuntimeArtifactRecord>
   ): void {
-    const previousById = new Map(previous.map((record) => [record.id, record]));
     const publishedStorageKeys: string[] = [];
-    for (const artifact of next) {
-      const prior = previousById.get(artifact.id);
-      if (prior && sameRecord(prior, artifact)) continue;
+    for (const { record: artifact, before: prior } of change.written) {
       if (!prior || prior.storageKey !== artifact.storageKey) {
         publishedStorageKeys.push(artifact.storageKey);
       }
@@ -519,12 +493,9 @@ export class AgentRuntimeStateMapper {
 
   private deleteRemovedArtifacts(
     transaction: AppDatabaseTransaction,
-    previous: readonly AgentRuntimeArtifactRecord[],
-    next: readonly AgentRuntimeArtifactRecord[]
+    change: CollectionChange<AgentRuntimeArtifactRecord>
   ): void {
-    const nextIds = new Set(next.map((record) => record.id));
-    for (const artifact of previous) {
-      if (nextIds.has(artifact.id)) continue;
+    for (const artifact of change.removed) {
       queueFileDeletion(transaction, artifact.storageKey, 'RUNTIME_ARTIFACT_REMOVED');
       transaction.run('DELETE FROM runtime_artifacts WHERE id = ?', [artifact.id]);
       transaction.run('DELETE FROM managed_files WHERE id = ?', [
@@ -556,7 +527,7 @@ function parseRecord(payload: string, table: string): RuntimeRecord {
   ) {
     throw new Error(`Runtime persistence table ${table} contains an invalid logical record.`);
   }
-  return value as RuntimeRecord;
+  return frozen(value as RuntimeRecord);
 }
 
 function parseIndexedRecord(
@@ -581,33 +552,14 @@ function parseIndexedRecord(
   return record;
 }
 
-function deleteRemoved(
+function upsertWritten(
   transaction: AppDatabaseTransaction,
   codec: RuntimeCollectionCodec,
-  previous: readonly RuntimeRecord[],
-  next: readonly RuntimeRecord[]
-): void {
-  const nextIds = new Set(next.map((record) => record.id));
-  for (const record of previous) {
-    if (!nextIds.has(record.id)) {
-      transaction.run(`DELETE FROM ${codec.table} WHERE id = ?`, [record.id]);
-    }
-  }
-}
-
-function upsertChanged(
-  transaction: AppDatabaseTransaction,
-  codec: RuntimeCollectionCodec,
-  previous: readonly RuntimeRecord[],
-  next: readonly RuntimeRecord[],
+  change: RuntimeStateChange,
   state: AgentRuntimeStoreState
 ): void {
-  const previousById = new Map(previous.map((record) => [record.id, record]));
-  for (const record of next) {
-    const prior = previousById.get(record.id);
-    if (prior && sameRecord(prior, record)) continue;
-    const values = indexedValues(codec, record, state);
-    upsertRow(transaction, codec.table, values);
+  for (const { record } of change[codec.key].written) {
+    upsertRow(transaction, codec.table, indexedValues(codec, record as unknown as RuntimeRecord, state));
   }
 }
 
