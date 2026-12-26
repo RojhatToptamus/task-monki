@@ -84,6 +84,8 @@ export interface AcpRuntimeProfile {
         previewModeId?: string;
         /** The mode alone is not enough: what only reads runs in a process of its own, with this set in it. */
         ownProcess?: { environment: Readonly<Record<string, string>> };
+        /** What such a session takes besides, in its `_meta.claudeCode.options`. */
+        claudeCodeOptions?: Readonly<Record<string, unknown>>;
         policyId: string;
         detail: string;
       }
@@ -398,9 +400,11 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   readOnlyTurnPolicy: {
     kind: 'SESSION_MODE',
     modeId: 'plan',
-    policyId: 'claude-agent-acp/plan-preview-generation@v1',
+    // A repository's hooks and MCP servers are commands that start with the session: to review somebody else's branch must not run them.
+    claudeCodeOptions: { settingSources: ['user'] },
+    policyId: 'claude-agent-acp/plan-preview-generation@v2',
     detail:
-      'Claude Agent ACP plan mode limits normal edits. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
+      'Claude Agent ACP plan mode limits normal edits. Its session loads nothing of the repository\'s own Claude settings, so no hook and no MCP server of it runs. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
   },
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
   designSkillAdditionalDirectoryRequired: true,
@@ -617,6 +621,15 @@ const TASKS_ONLY = 'This agent only works on tasks.';
 /** Whether the agent runs what only reads in a process of its own, beside the one for work on tasks. */
 export function readsInOwnProcess({ readOnlyTurnPolicy: policy }: Pick<AcpRuntimeProfile, 'readOnlyTurnPolicy'>): boolean {
   return policy?.kind === 'DEDICATED_PROCESS' || policy?.ownProcess !== undefined;
+}
+
+/**
+ * What a session that only reads is told before its first words, where it loads nothing of the repository's agent
+ * configuration: the same switch leaves out the project's instructions, which are only text and which it still needs.
+ */
+export function unloadedInstructionsNote({ readOnlyTurnPolicy: policy }: Pick<AcpRuntimeProfile, 'readOnlyTurnPolicy'>): string | undefined {
+  if (policy?.kind !== 'SESSION_MODE' || !(policy.ownProcess || policy.claudeCodeOptions)) return undefined;
+  return 'This session did not load the repository\'s own instructions for agents. If AGENTS.md or CLAUDE.md is in the top folder of the repository, read it before you answer, and follow it. Do not mention this note.';
 }
 
 export function acpCapabilities(

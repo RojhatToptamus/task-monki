@@ -143,6 +143,16 @@ describe('a chat with an ACP agent', () => {
   }, TIMEOUT);
 
   // Such a chat can read in the person's own folder, and nothing compares it afterwards.
+  it('loads nothing of a repository\'s Claude settings where it only reads, and points once to the instructions that this leaves out', async () => {
+    const s = await chatHost({ readOnlyTurnPolicy: { ...CLAUDE_AGENT_ACP_PROFILE.readOnlyTurnPolicy as Extract<AcpRuntimeProfile['readOnlyTurnPolicy'], { kind: 'SESSION_MODE' }>, modeId: 'read-only' } });
+    const chat = randomUUID();
+    for (const text of ['[agent-test:answer] What is here?', '[agent-test:answer] And why?']) await s.ended((await s.ask(chat, text)).id);
+    await s.ended((await s.turn('[agent-test:answer] Work on it.')).id);
+    expect((await s.received('session/new')).map((entry) => entry.meta)).toEqual([{ claudeCode: { options: { settingSources: ['user'] } } }, undefined]);
+    const blocks = (await s.prompts()).map((prompt) => prompt!.filter((block) => block.includes('did not load')).length);
+    expect(blocks).toEqual([1, 0, 0]);
+  }, TIMEOUT);
+
   it('ends a chat that only reads where its agent leaves the read-only mode, and no turn on a task', async () => {
     const s = await chatHost();
     const run = await s.ask(randomUUID(), '[agent-test:leave-read-only] What is here?');

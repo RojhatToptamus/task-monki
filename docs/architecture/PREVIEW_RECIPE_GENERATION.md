@@ -59,7 +59,7 @@ agent, in a process that loads no configuration or plugin of the repository, und
 Task Monki's rules: they deny edits, commands, delegation and web
 tools, allow reads and questions, and ask before external paths. Its
 process is not confined and keeps provider network access. Claude ACP uses plan
-mode. In live qualification it read a file outside the worktree without a
+mode, in a session that runs no hook and no MCP server of the repository. In live qualification it read a file outside the worktree without a
 permission request, so only the instructions limit those reads. Plan mode
 provides no OS sandbox or offline guarantee.
 

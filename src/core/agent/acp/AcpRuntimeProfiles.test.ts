@@ -243,7 +243,7 @@ describe('ACP runtime profiles', () => {
   it('uses proven native read-only modes without executable version allowlists', () => {
     expect(CLAUDE_AGENT_ACP_PROFILE.readOnlyTurnPolicy).toMatchObject({
       modeId: 'plan',
-      policyId: 'claude-agent-acp/plan-preview-generation@v1'
+      policyId: 'claude-agent-acp/plan-preview-generation@v2'
     });
     expect(acpCapabilities(CLAUDE_AGENT_ACP_PROFILE)).toMatchObject({
       readOnlyTurns: {

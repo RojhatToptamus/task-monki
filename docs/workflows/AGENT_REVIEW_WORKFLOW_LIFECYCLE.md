@@ -186,7 +186,8 @@ OpenCode uses an agent whose native rules deny everything but reads in the workt
 in a process that runs no plugin of the repository.
 Grok Build on macOS uses its native read-only sandbox in a dedicated process.
 Claude Agent ACP uses plan mode, but a packaged probe showed that this mode can
-still complete a Write tool call. The OpenCode and Claude processes are
+still complete a Write tool call. Its session runs no hook and no MCP server of the
+repository. The OpenCode and Claude processes are
 not operating-system sandboxes. Task Monki tells every review agent not to modify
 files and uses repository comparison as the final acceptance boundary.
 Managed attachments use the shared provider delivery path.

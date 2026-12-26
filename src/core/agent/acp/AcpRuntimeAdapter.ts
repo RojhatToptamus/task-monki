@@ -154,6 +154,7 @@ import {
   acpModelValue,
   defaultAcpModel,
   readsInOwnProcess,
+  unloadedInstructionsNote,
   type AcpConnectionLaunchContract,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
@@ -1464,9 +1465,18 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     );
   }
 
-  /** The session's `_meta`: what its connection pins where a repository cannot override it, and its standing rules. */
-  private sessionMeta(standingRules?: string): { _meta: Record<string, unknown> } | Record<string, never> {
-    const meta = { ...this.connectionSessionMeta(), ...(standingRules ? this.profile.standingRulesMeta?.(standingRules) : {}) };
+  /**
+   * The session's `_meta`: what its connection pins where a repository cannot override it, what a session that only
+   * reads leaves out, and its standing rules.
+   */
+  private sessionMeta(standingRules?: string, settings?: AgentExecutionSettings): { _meta: Record<string, unknown> } | Record<string, never> {
+    const pinned = this.connectionSessionMeta();
+    const policy = settings && isAcpReadOnlySettings(settings) ? this.profile.readOnlyTurnPolicy : undefined;
+    const reading = policy?.kind === 'SESSION_MODE' ? policy.claudeCodeOptions : undefined;
+    const meta = {
+      ...pinned, ...(reading ? { claudeCode: { options: { ...(pinned?.claudeCode as { options?: object } | undefined)?.options, ...reading } } } : {}),
+      ...(standingRules ? this.profile.standingRulesMeta?.(standingRules) : {})
+    };
     return Object.keys(meta).length ? { _meta: meta } : {};
   }
 
@@ -1567,7 +1577,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           cwd,
           mcpServers,
           ...(additionalDirectories ? { additionalDirectories } : {}),
-          ...this.sessionMeta(standingRules)
+          ...this.sessionMeta(standingRules, settings)
         },
         'The provider may have created a session, but its identity was not confirmed.'
       );
@@ -1840,7 +1850,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           cwd,
           mcpServers,
           ...(additionalDirectories ? { additionalDirectories } : {}),
-          ...this.sessionMeta(standingRules)
+          ...this.sessionMeta(standingRules, settings)
         },
         `The outcome of loading provider session ${providerSessionId} could not be confirmed.`
       );
@@ -2154,7 +2164,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         'session/prompt',
         {
           sessionId: materialized.state.sessionId,
-          prompt: attachmentDelivery.prompt
+          prompt: [...(input.session.providerSessionId ? [] : this.readingNote(expectedSettings)).map(wordsForTheAgent), ...attachmentDelivery.prompt]
         },
         { timeoutMs: null }
       );
@@ -2408,8 +2418,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (isAcpReadOnlySettings(settings)) await assertDedicatedReadOnlyRoots(this.profile, [session.worktreePath]);
     const toolSet = this.toolSetFor(input.mode);
     const profileInstructions = this.profileInstructions(input);
-    const rules = !this.profile.standingRulesMeta && session.standingRules && await this.isFirstTurn(session.id, input.localRunId)
-      ? session.standingRules : undefined;
+    const before = await this.isFirstTurn(session.id, input.localRunId) ? [
+      ...(!this.profile.standingRulesMeta && session.standingRules ? [session.standingRules] : []), ...this.readingNote(settings)
+    ] : [];
     const attachmentDelivery = await this.prepareAttachmentDelivery({
       settings,
       prompt: profileInstructions
@@ -2520,9 +2531,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     try {
       started = await client.startMutation<unknown>('session/prompt', {
         sessionId: session.providerSessionId,
-        prompt: rules
-          ? [{ type: 'text', text: rules, annotations: { audience: ['assistant'] } }, ...attachmentDelivery.prompt]
-          : attachmentDelivery.prompt
+        prompt: [...before.map(wordsForTheAgent), ...attachmentDelivery.prompt]
       }, { timeoutMs: null });
     } catch (cause) {
       this.activePromptRunIds.delete(input.localRunId);
@@ -2587,6 +2596,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const served = this.serveConnection(await this.sessionLane(ref.localSessionId), false, (lane) => lane.listCommands(ref));
     if (served) return served;
     return this.commands;
+  }
+
+  private readingNote(settings: AgentExecutionSettings): string[] {
+    const note = isAcpReadOnlySettings(settings) ? unloadedInstructionsNote(this.profile) : undefined;
+    return note ? [note] : [];
   }
 
   private async isFirstTurn(sessionId: string, runId: string): Promise<boolean> {
@@ -8070,6 +8084,10 @@ export function normalizeAcpReadOnlyExecutionSettings(
   return settings.approvalPolicy === 'NEVER' || settings.sandbox === 'READ_ONLY'
     ? acpReadOnlyExecutionSettings(profile, settings)
     : settings;
+}
+
+function wordsForTheAgent(text: string) {
+  return { type: 'text' as const, text, annotations: { audience: ['assistant' as const] } };
 }
 
 function isAcpReadOnlySettings(settings: AgentExecutionSettings): boolean {

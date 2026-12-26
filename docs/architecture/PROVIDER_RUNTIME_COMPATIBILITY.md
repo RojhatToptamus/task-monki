@@ -217,6 +217,13 @@ only when their live initialization and session checks succeed.
   the repository's configuration names is not there either. Work on a task loads that
   configuration. OpenCode 2.6.7 was tested both ways with a repository that has a plugin
   (`AcpOpenCodeLaunch.real.test.ts`).
+- Claude Agent ACP sessions that only read load the person's own Claude settings alone
+  (`settingSources`). A repository's hooks and the MCP servers of its `.mcp.json` are
+  commands that otherwise run as the session opens, without a question. The project's
+  skills and slash commands are not there either. Work on a task loads them all.
+- The same two switches leave out the repository's instructions for agents. The first
+  message of such a session therefore tells the agent to read `AGENTS.md` or `CLAUDE.md`
+  in the top folder (`unloadedInstructionsNote`).
 - In that process, read-only work runs in an agent that Task Monki adds,
   `task-monki-read-only`, which can only read inside the worktree, and no `.env` file. The Preview
   conversation runs in OpenCode's own `plan` agent, which can also ask the person

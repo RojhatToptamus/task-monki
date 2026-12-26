@@ -343,7 +343,9 @@ the person's and the repository's configuration:
   schedules.
 - Everything that only reads runs in a process of its own (`ownProcess`), which loads
   nothing of the repository's OpenCode configuration: a plugin of the repository is
-  code, and it would run as the session opens.
+  code, and it would run as the session opens. Claude has a switch for each session in
+  its place (`claudeCodeOptions`). Both leave out the project's instructions too, so
+  the first message points the agent to them (`unloadedInstructionsNote`).
 - Reviews, prompt refinement, side chats and chats without a task run in
   `task-monki-read-only`, an agent that Task Monki adds and that only reads in the
   worktree, except `.env` files. It asks for nothing,
