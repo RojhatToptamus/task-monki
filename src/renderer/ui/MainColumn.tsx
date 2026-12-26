@@ -9,13 +9,13 @@ import type {
 import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
 import { Bone, Skeleton } from '../parts/Skeleton';
-import { TasksHead, tasksTabId } from './TasksHead';
+import { tasksHead, tasksTabId } from './TasksHead';
 import { InboxSkeleton, inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
 import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
 import type { TeamSettingsProps } from './team/TeamSettings';
 import type { RunnerIdentities } from '../api/runnerConnections';
 import { FirstLaunchSetup } from './FirstLaunchSetup';
-import { PageHead } from '../parts/Page';
+import { Page } from '../parts/Page';
 import { EmptyBoard } from './team/EmptyBoard';
 import { isTasksView, type NavView, type TasksView } from '../model/taskView';
 import { Notice } from '../parts/Notice';
@@ -62,8 +62,8 @@ interface MainColumnProps {
   runnerIdentities?: RunnerIdentities;
   /** The person's appearance: Settings › Appearance. */
   appearance: AppearanceSettingsProps;
-  /** Settings opens at this section; a new request (its count) opens it there again. */
-  settingsRequest?: { section: SettingsSection; count: number };
+  /** The page of Settings that shows; a new request opens it there again. */
+  settings: { section?: SettingsSection; requests: number; onSection(section: SettingsSection): void };
   /** This computer's engine while it is not ready. */
   wait?: ListsWait;
   /** The empty board's step: a team's section in Settings. */
@@ -93,18 +93,17 @@ export function MainColumn({
   team,
   runnerIdentities,
   appearance,
-  settingsRequest,
+  settings,
   wait,
   onSetUpTeam
 }: MainColumnProps) {
-  const tasksPage = isTasksView(view);
   const taskTitles = new Map(items.map((item) => [item.id, item.task.title]));
   // Setup stands in for the lists until this computer is set up, unless the team is signed in and this
   // computer has no repository yet, or is still reading its own: then the lists show the team's
   // runner tasks.
   const setupState = local?.repositorySetupState;
-  const waitContent = wait && 'content' in wait ? <div className="tm-engine-page">{wait.content}</div> : undefined;
-  const waitStatus = wait && 'status' in wait ? wait.status : undefined;
+  const waitContent = wait && 'content' in wait ? wait.content : undefined;
+  const status = wait && 'status' in wait ? wait.status : undefined;
   const reading = Boolean(wait && 'reading' in wait);
   // Holding the team's tasks while This computer's are missing, the lists say no count and no all-clear.
   const whole = !wait;
@@ -112,75 +111,61 @@ export function MainColumn({
   // under its own head where it is known to stand, under the lists' while that is not yet read.
   const setupStands = Boolean(setupState && setupState !== 'complete' && !((waitContent || reading) && setupState === 'loading')) && view !== 'settings'
     && !(local?.teamSignedIn && (setupState === 'needsRepository' || setupState === 'loading'));
-  const showRepositorySetup = setupStands && !waitContent;
   const cards = local ? {
     host: local.host, repositories: local.repositories,
     ...(local.onArchive && local.onRequestDelete ? { onArchive: local.onArchive, onRequestDelete: local.onRequestDelete } : {})
   } : undefined;
+  const failed = error ? <Notice>{error}</Notice> : null;
+  const notice = failed || (wait && 'notice' in wait) ? <>{wait && 'notice' in wait ? wait.notice : null}{failed}</> : null;
 
+  if (setupStands && local && setupState) {
+    return (
+      <Page title="Set up Task Monki" width="form" notice={notice}>
+        {waitContent ?? <FirstLaunchSetup state={setupState} {...local.setup} agents={thisComputerAgents({ ...local.settings, host: local.host })} />}
+      </Page>
+    );
+  }
+  if (view === 'settings') {
+    return (
+      <SettingsView
+        key={settings.requests}
+        {...(settings.section ? { initialSection: settings.section } : {})}
+        onSection={settings.onSection}
+        {...(local ? { local: { ...local.settings, host: local.host } } : {})}
+        {...(team ? { team } : {})}
+        {...(runnerIdentities ? { runnerIdentities } : {})}
+        appearance={appearance}
+        notice={failed}
+      />
+    );
+  }
+  if (!isTasksView(view)) {
+    return (
+      <Page title="Inbox" width="work" status={status} notice={notice} busy={reading}
+        subtitle={waitContent ? undefined : reading ? <Bone size="short" /> : inboxSubtitle(items, personId)}>
+        {waitContent ?? (reading ? <InboxSkeleton /> : (
+          <TaskInbox
+            items={items}
+            personId={personId}
+            {...(cards ? { local: cards } : {})}
+            {...(local?.onRespondToInteraction ? { interactionRequests: local.interactionRequests, onRespondToInteraction: local.onRespondToInteraction } : {})}
+            onSelect={onSelect}
+          />
+        ))}
+      </Page>
+    );
+  }
   // The view's own lists; while they are read, the same lists stand as their skeleton (DESIGN.md §6.6).
-  const lists = <>
-    {view === 'board' ? (
-      <TaskBoard items={items} taskTitles={taskTitles} whole={whole} reading={reading}
-        // A saved view with no task filters them out; only the whole board is a team's first run.
-        {...(!board && onSetUpTeam ? { empty: <EmptyBoard {...(team?.session ? { session: team.session } : {})} onSetUp={onSetUpTeam} /> } : {})}
-        {...(cards ? { local: cards } : {})} onSelect={onSelect} />
-    ) : null}
-    {view === 'active' || view === 'review' || view === 'done' ? (
-      <TaskCardGrid items={items} taskTitles={taskTitles} view={view} whole={whole} reading={reading} {...(cards ? { local: cards } : {})} onSelect={onSelect} />
-    ) : null}
-  </>;
-
+  const lists = view === 'board' ? (
+    <TaskBoard items={items} taskTitles={taskTitles} whole={whole} reading={reading}
+      // A saved view with no task filters them out; only the whole board is a team's first run.
+      {...(!board && onSetUpTeam ? { empty: <EmptyBoard {...(team?.session ? { session: team.session } : {})} onSetUp={onSetUpTeam} /> } : {})}
+      {...(cards ? { local: cards } : {})} onSelect={onSelect} />
+  ) : <TaskCardGrid items={items} taskTitles={taskTitles} view={view} whole={whole} reading={reading} {...(cards ? { local: cards } : {})} onSelect={onSelect} />;
   return (
-    <main className="tm-main">
-      {setupStands ? (
-        <PageHead title="Set up Task Monki" />
-      ) : tasksPage ? (
-        <TasksHead
-          status={waitStatus}
-          view={view}
-          board={board}
-          boards={boards}
-          onShowTasksView={onShowTasksView}
-          {...(onShowBoard ? { onShowBoard } : {})}
-          {...(onNewBoard ? { onNewBoard } : {})}
-          {...(onEditBoard ? { onEditBoard } : {})}
-        />
-      ) : view === 'inbox' ? (
-        <PageHead title="Inbox" subtitle={waitContent ? undefined : reading ? <Bone size="short" /> : inboxSubtitle(items, personId)} status={waitStatus} />
-      ) : null}
-
-      {wait && 'notice' in wait && view !== 'settings' ? wait.notice : null}
-      <Notice place="page">{error}</Notice>
-
-      {showRepositorySetup && local && setupState ? <FirstLaunchSetup state={setupState} {...local.setup} agents={thisComputerAgents({ ...local.settings, host: local.host })} /> : null}
-      {setupStands && waitContent ? waitContent : null}
-      {!setupStands && tasksPage ? (
-        <div className="tm-main__panel" id="tasks-view-panel" role="tabpanel" aria-labelledby={tasksTabId(view, board)} aria-busy={reading || undefined}>
+    <Page {...tasksHead({ view, board, boards, onShowTasksView, onShowBoard, onNewBoard, onEditBoard })} status={status} notice={notice} busy={reading}
+      panel={{ id: 'tasks-view-panel', tab: tasksTabId(view, board) }}>
       {waitContent ?? (reading ? <Skeleton>{lists}</Skeleton> : lists)}
-        </div>
-      ) : null}
-      {!setupStands && view === 'inbox' && waitContent ? waitContent : null}
-      {!setupStands && reading && view === 'inbox' ? <InboxSkeleton /> : null}
-      {!setupStands && !waitContent && !reading && view === 'inbox' ? (
-        <TaskInbox
-          items={items}
-          personId={personId}
-          {...(cards ? { local: cards } : {})}
-          {...(local?.onRespondToInteraction ? { interactionRequests: local.interactionRequests, onRespondToInteraction: local.onRespondToInteraction } : {})}
-          onSelect={onSelect}
-        />
-      ) : null}
-      {!setupStands && view === 'settings' ? (
-        <SettingsView
-          key={settingsRequest?.count ?? 0}
-          {...(settingsRequest ? { initialSection: settingsRequest.section } : {})}
-          {...(local ? { local: { ...local.settings, host: local.host } } : {})}
-          {...(team ? { team } : {})}
-          {...(runnerIdentities ? { runnerIdentities } : {})}
-          appearance={appearance}
-        />
-      ) : null}
-    </main>
+    </Page>
   );
 }

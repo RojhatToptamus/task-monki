@@ -1,5 +1,5 @@
 /* An icon (DESIGN.md 8.3). It is drawn on a grid of its own, so its line is given in px and turned
-   into units of that grid. The rail's icons stand alone, and a screen that is not sharp needs more ink. */
+   into units of that grid. A place whose signs stand alone gives them more, and so does a screen that is not sharp. */
 svg.tm-icon {
   flex: none;
   fill: none;
@@ -9,19 +9,20 @@ svg.tm-icon {
   stroke-linejoin: round;
   --air: 15%;
 }
+/* The part of a sign that says something waits. */
+.tm-icon__mark { color: var(--icon-mark, currentColor); }
 
 svg.tm-icon [data-solid] {
   fill: currentColor;
   stroke: none;
 }
 
-.tm-rail {
-  --icon-line: 1;
-}
-
 @media (max-resolution: 1.2dppx) {
-  :root,
-  .tm-rail {
+  :root {
     --icon-line: 1.1;
   }
 }
+
+.p-tile { display: grid; flex: none; place-items: center; width: var(--h-toolbar); height: var(--h-toolbar); border-radius: var(--r-sm); background-color: var(--press); color: var(--muted); }
+.p-tile[data-tone='waiting'] { background-color: var(--waiting-bg); color: var(--waiting-ink); }
+.p-tile[data-tone='failed'] { background-color: var(--blocked-bg); color: var(--blocked-ink); }

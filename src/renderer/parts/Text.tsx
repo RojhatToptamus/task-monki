@@ -17,5 +17,5 @@ export function Text({ role = 'body', tone, block, lines, title, id, children }:
 }) {
   const Element = block ? 'p' : 'span';
   const small = role === 'note' || role === 'code';
-  return <Element id={id} title={title} className="p-text" data-role={role} data-tone={tone} {...(lines ? { 'data-lines': '', style: { WebkitLineClamp: lines } as CSSProperties } : {})}>{small ? <span className="p-small">{children}</span> : children}</Element>;
+  return <Element id={id} title={title} className="p-text" data-role={role} data-tone={tone} {...(lines ? { 'data-lines': '', style: { WebkitLineClamp: lines } as CSSProperties } : {})}>{role === 'code' ? <code className="p-small">{children}</code> : small ? <span className="p-small">{children}</span> : children}</Element>;
 }

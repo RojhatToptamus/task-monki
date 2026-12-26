@@ -6,8 +6,13 @@ import { GitHostRow } from './GitHostRow';
 import { useGitHostLinks } from './gitHostLinks';
 import { Button } from '../parts/Button';
 import { Menu, type MenuItem } from '../parts/Menu';
-import { SettingsDisclosureRow, SettingsPane, SettingsSubsection } from './SettingsPane';
 import { Empty } from '../parts/Empty';
+import { Line } from '../parts/Line';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { State } from '../parts/State';
+import { Text } from '../parts/Text';
+import { SettingsList, settingTone } from './settingsList';
 
 export interface RepositorySettingsActions {
   addingRepository: boolean;
@@ -50,21 +55,21 @@ export function RepositorySettings({
   // This computer's own; a team's are its section's.
   const own = <RepositoryList rows={repositoryRows({ repositories })} taskCounts={taskCounts} {...actions} />;
   const hosts = links ? (
-    <SettingsSubsection title="Hosts">
-      <div className="tm-settings__list">
+    <Section title="Hosts">
+      <SettingsList>
         <GitHostRow provider="GITHUB" links={links} />
         <GitHostRow provider="GITLAB" links={links} />
-      </div>
-    </SettingsSubsection>
+      </SettingsList>
+    </Section>
   ) : null;
   const addFolder = (
     <Button icon="plus" disabled={addingRepository} onPress={() => void onAddRepository()}>Add folder</Button>
   );
   return (
-    <SettingsPane id="repositories" title="Repositories" action={addFolder}>
-      {teamSections ? <>{teamSections}<SettingsSubsection title="This computer">{own}</SettingsSubsection></> : own}
+    <Section title="Repositories" steps={addFolder}>
+      {teamSections ? <>{teamSections}<Section title="This computer">{own}</Section></> : own}
       {hosts}
-    </SettingsPane>
+    </Section>
   );
 }
 
@@ -91,27 +96,21 @@ function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
   const [open, setOpen] = useState<string>();
   if (rows.length === 0) return <Empty>No repositories</Empty>;
   return (
-    <div className="tm-settings__list">
+    <SettingsList>
       {rows.map((row) => {
         const { repository } = row.local!;
         const tasks = taskCounts.get(repository.id) ?? 0;
         const condition = CONDITION[repository.status];
         return (
-          <SettingsDisclosureRow key={row.key} name={row.name} label={row.name} state={condition?.label ?? rowOwnerNote(row, { oneTeam: false }) ?? row.owner}
-            tone={condition?.tone} open={open === row.key} onToggle={() => setOpen((shown) => (shown === row.key ? undefined : row.key))}>
-            <div className="tm-settings__open-line">
-              <span className="tm-settings__path" dir="ltr" title={repository.path}>{abbreviateHomePath(repository.path)}</span>
-              <p className="tm-settings__line">
-                {tasks === 1 ? '1 task' : `${tasks} tasks`}
-              </p>
-              <div className="tm-settings__steps">
-                <Menu label={`Actions for ${row.name}`} tooltip="More actions" side="bottom"
-                  items={rowActions(repository, actions)} />
-              </div>
-            </div>
-          </SettingsDisclosureRow>
+          <Row key={row.key} group={row.name} name={row.name} opens={open === row.key} onPress={() => setOpen((shown) => (shown === row.key ? undefined : row.key))}
+            end={<State tone={settingTone(condition?.tone)}>{condition?.label ?? rowOwnerNote(row, { oneTeam: false }) ?? row.owner}</State>}>
+            <Line end={<Menu label={`Actions for ${row.name}`} tooltip="More actions" side="bottom" items={rowActions(repository, actions)} />}>
+              <Text role="code" tone="quiet" lines={1} title={repository.path}>{abbreviateHomePath(repository.path)}</Text>
+              <Text role="note">{tasks === 1 ? '1 task' : `${tasks} tasks`}</Text>
+            </Line>
+          </Row>
         );
       })}
-    </div>
+    </SettingsList>
   );
 }

@@ -3,3 +3,6 @@
 .p-frame__page { position: relative; width: min(1280px, 100%); min-width: 280px; display: flex; min-height: 100%; overflow: hidden; border: 1px solid transparent; border-radius: var(--r-md); background-color: var(--card); box-shadow: var(--shadow-card); }
 .p-frame__page[data-device='tablet'] { width: min(768px, 100%); }
 .p-frame__page[data-device='phone'] { width: min(390px, 100%); }
+.p-frame[data-device='window'] { padding: 0; overflow: visible; background: none; scrollbar-gutter: auto; }
+.p-frame__page[data-device='window'] { width: 100%; height: 320px; min-height: 0; border-color: var(--edge-raised); box-shadow: none; zoom: 0.7; }
+.p-frame__page[data-device='window'] > * { flex: 1; height: 100%; }

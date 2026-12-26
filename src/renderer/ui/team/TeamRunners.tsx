@@ -7,18 +7,21 @@ import { HostRequestError } from '../../api/hostTransports';
 import { clockOrDay, personName } from '../../model/formatting';
 import { refusalFailure, runnerFailureWords } from '../../model/runnerConnections';
 import { runnerStateWords } from '../../model/team';
-import { IconButton } from '../../parts/IconButton';
 import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
 import { ConfirmDialog, Dialog } from '../../parts/Dialog';
 import { Presence } from '../../parts/presence';
-import { SettingsSubsection } from '../SettingsPane';
 import { ActionError } from '../../parts/Notice';
 import { useAction } from '../../parts/useAction';
 import type { HubSession } from './useHubSession';
 import { Notice } from '../../parts/Notice';
 import { Empty } from '../../parts/Empty';
-import { unseen } from '../../parts/piece';
+import { Card } from '../../parts/Card';
+import { Code } from '../../parts/Code';
+import { Field } from '../../parts/Field';
+import { Section } from '../../parts/Section';
+import { State } from '../../parts/State';
+import { Table } from '../../parts/Table';
 
 /**
  * One team's runners, with the registration tokens not yet used among them for owners and
@@ -57,79 +60,48 @@ export function TeamRunners({ team, session, change, registerButton }: {
     }
   };
   return (
-    <SettingsSubsection
+    <Section
       title="Runners"
-      action={manages ? (
+      steps={manages ? (
         <Button ref={registerButton} icon="plus" state={steps.state('register')} disabled={busy} onPress={() => void act(async (client) => setRegistration(await client.registerRunner(organizationId)), 'register')}>Register runner</Button>
       ) : undefined}
     >
       {team.runners.length === 0 && tokens.length === 0 ? <Empty>No runners</Empty> : (
-        <div className="tm-table tm-team-table">
-          <table>
-            <colgroup>
-              <col />
-              <col className="tm-team-table__state" />
-              {manages ? <col className="tm-team-table__actions" /> : null}
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Runner</th>
-                <th scope="col">State</th>
-                {manages ? <th scope="col"><span {...unseen}>Actions</span></th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {team.runners.map((runner) => {
-                // Away is something an owner or admin may act on: the waiting ink, for them alone.
-                const away = manages && runner.state !== 'ONLINE';
-                const facts = session.teamRunners.find((candidate) => candidate.hostId === runner.hostId)?.connections;
-                const kept = facts ? facts.membersOwnAccounts !== false : undefined;
-                const answer = answered[runner.hostId];
-                // The runner's answer stands only while its facts still say what they said before it.
-                const allowed = answer && answer.was === kept ? answer.allowed : kept;
-                const members = manages && runner.state === 'ONLINE' && takesOwnAccounts(facts) && allowed !== undefined ? [{
-                  label: RUNNER_CONNECTION_WORDS.membersOwnAccounts,
-                  on: allowed,
-                  onSelect: () => void allowMembers(runner.hostId, !allowed, kept === true, facts?.personalKeys)
-                }] : [];
-                return (
-                  <tr key={runner.hostId} className={manages ? undefined : 'tm-table__row--static'}>
-                    <td>
-                      <span className="tm-team-person tm-team-person--plain">
-                        <span className="tm-table__primary">{runner.name}</span>
-                      </span>
-                    </td>
-                    <td><span className={away ? 'tm-team-word tm-team-word--waiting' : 'tm-team-word'}>{runnerStateWords(runner)}</span></td>
-                    {manages ? (
-                      <td className="tm-table__actions">
-                        <Menu className="tm-table__menu" label={`Actions for ${runner.name}`} tooltip="More actions" side="bottom"
-                          items={[...members, { label: 'Revoke runner…', danger: true, separated: members.length > 0, onSelect: () => setRevoking(runner) }]} />
-                      </td>
-                    ) : null}
-                  </tr>
-                );
-              })}
-              {tokens.map((token) => {
-                const maker = token.createdBy ? personName(token.createdBy) : 'a former member';
-                return (
-                  <tr key={token.id}>
-                    <td>
-                      <span className="tm-team-person tm-team-person--plain">
-                        <span className="tm-table__primary">Registration token</span>
-                        <span className="tm-team-person__sub">Made by {maker}</span>
-                      </span>
-                    </td>
-                    <td><span className="tm-team-word">Expires {clockOrDay(token.expiresAt)?.text ?? ''}</span></td>
-                    <td className="tm-table__actions">
-                      <Menu className="tm-table__menu" label={`Actions for the token ${maker} made`} tooltip="More actions" side="bottom"
-                        items={[{ label: 'Withdraw token', danger: true, onSelect: () => void act((client) => client.withdrawRunnerToken(organizationId, token.id), 'withdraw') }]} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <Card>
+          <Table label="Runners" columns={['Runner', 'State', ...(manages ? [{ label: 'Actions', kind: 'steps' as const }] : [])]} rows={[
+            ...team.runners.map((runner) => {
+              // Away is something an owner or admin may act on: the waiting ink, for them alone.
+              const away = manages && runner.state !== 'ONLINE';
+              const facts = session.teamRunners.find((candidate) => candidate.hostId === runner.hostId)?.connections;
+              const kept = facts ? facts.membersOwnAccounts !== false : undefined;
+              const answer = answered[runner.hostId];
+              // The runner's answer stands only while its facts still say what they said before it.
+              const allowed = answer && answer.was === kept ? answer.allowed : kept;
+              const members = manages && runner.state === 'ONLINE' && takesOwnAccounts(facts) && allowed !== undefined ? [{
+                label: RUNNER_CONNECTION_WORDS.membersOwnAccounts,
+                on: allowed,
+                onSelect: () => void allowMembers(runner.hostId, !allowed, kept === true, facts?.personalKeys)
+              }] : [];
+              return {
+                key: runner.hostId,
+                cells: [runner.name, <State key="state" tone={away ? 'waiting' : 'quiet'}>{runnerStateWords(runner)}</State>, ...(manages ? [
+                  <Menu key="menu" label={`Actions for ${runner.name}`} tooltip="More actions" side="bottom"
+                    items={[...members, { label: 'Revoke runner…', danger: true, separated: members.length > 0, onSelect: () => setRevoking(runner) }]} />
+                ] : [])]
+              };
+            }),
+            ...tokens.map((token) => {
+              const maker = token.createdBy ? personName(token.createdBy) : 'a former member';
+              return {
+                key: token.id, note: `Made by ${maker}`,
+                cells: ['Registration token', `Expires ${clockOrDay(token.expiresAt)?.text ?? ''}`, (
+                  <Menu key="menu" label={`Actions for the token ${maker} made`} tooltip="More actions" side="bottom"
+                    items={[{ label: 'Withdraw token', danger: true, onSelect: () => void act((client) => client.withdrawRunnerToken(organizationId, token.id), 'withdraw') }]} />
+                )]
+              };
+            })
+          ]} />
+        </Card>
       )}
       <Notice>{error}</Notice>
       <ActionError error={steps.error} />
@@ -146,7 +118,7 @@ export function TeamRunners({ team, session, change, registerButton }: {
           }}
         />
       ) : null}</Presence>
-    </SettingsSubsection>
+    </Section>
   );
 }
 
@@ -159,11 +131,7 @@ function RegistrationDialog({ registration, returnFocus, onClose }: {
   const until = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(registration.expiresAt));
   return (
     <Dialog title="Register a runner" detail={`The token registers one runner until ${until} and is shown only now.`} close="Done" onClose={onClose} fallbackReturnFocusRef={returnFocus}>
-      <div className="tm-team-registration__well">
-        <span>Token</span>
-        <code>{registration.token}</code>
-        <IconButton copies={registration.token} label="Copy token" />
-      </div>
+      <Field label="Token"><Code copies={registration.token} label="Copy token">{registration.token}</Code></Field>
     </Dialog>
   );
 }

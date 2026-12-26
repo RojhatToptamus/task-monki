@@ -3,7 +3,7 @@ import { Icon } from './Icon';
 
 /**
  * A line that opens what stands under it (DESIGN.md §10): the chevron before its words, and after them a count or a
- * state. `open` is how it begins; from then on it is the person's. A row that opens as a whole is `SettingsDisclosureRow`.
+ * state. `open` is how it begins; from then on it is the person's. A row that opens as a whole is a `Row` with `opens`.
  */
 export function Disclosure({ label, end, open, onOpen, children }: { label: ReactNode; end?: ReactNode; open?: boolean; onOpen?(): void; children: ReactNode }) {
   return (

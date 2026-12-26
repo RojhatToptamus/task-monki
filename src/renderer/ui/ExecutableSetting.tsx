@@ -2,13 +2,15 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { ExternalToolId, ExternalToolProbeResult, TestExternalToolRequest } from '../../shared/contracts';
 import { buildExecutableTestRequest, selectExecutableDisplayStatus } from '../model/executableSettings';
 import type { SettingFact } from '../model/toolFacts';
-import { SettingsRow } from './SettingsPane';
 import { TextField } from '../parts/TextField';
 import { Button } from '../parts/Button';
 import { Bone } from '../parts/Skeleton';
 import { useAction } from '../parts/useAction';
 import { failureMessage } from '../model/failureMessage';
 import { Select } from '../parts/Select';
+import { Line } from '../parts/Line';
+import { Row } from '../parts/Row';
+import { Text } from '../parts/Text';
 
 /**
  * An executable's row (DESIGN.md 10, settings row): its name and what was found under it, and at the
@@ -72,45 +74,37 @@ export function ExecutableSetting({
   };
 
   // The row's one line: a test under way once it lasts, the last test's result while it stands, else what was found and where.
-  const line = testing.state().pending ? <span role="status">Testing…</span> : feedback ? (
-    <span className={feedback.state === 'failed' ? 'tm-row__detail--blocked' : undefined} role={feedback.state === 'failed' ? 'alert' : 'status'}>
-      {feedback.state === 'passed' ? 'Test passed' : `Test failed: ${feedback.message}`}
-    </span>
-  ) : fact || resolvedPath ? (
-    <span className="tm-fact-line">
-      {fact ? <span className={fact.blocked ? 'tm-row__detail--blocked' : undefined} title={fact.title}>{fact.text}</span> : null}
-      {resolvedPath ? <span className="tm-settings__path" title={resolvedPath}>{resolvedPath}</span> : null}
-    </span>
-  ) : test ? <Bone size="medium" /> : undefined;
+  const line = testing.state().pending ? <Text role="note">Testing…</Text> : feedback ? (
+    <Text role="note" tone={feedback.state === 'failed' ? 'failed' : 'quiet'}>{feedback.state === 'passed' ? 'Test passed' : `Test failed: ${feedback.message}`}</Text>
+  ) : fact || resolvedPath ? <>
+    {fact ? <Text role="note" tone={fact.blocked ? 'failed' : 'quiet'} {...(fact.title ? { title: fact.title } : {})}>{fact.text}</Text> : null}
+    {resolvedPath ? <Text role="code" tone="quiet" lines={1} title={resolvedPath}>{resolvedPath}</Text> : null}
+  </> : test ? <Bone size="medium" /> : undefined;
 
   return (
-    <SettingsRow label={title} {...(line ? { description: line } : {})}>
-      <div className="tm-settings__steps tm-settings__steps--wrap">
-        <Select
-          label={`${label} mode`}
-          value={mode}
-          options={[{ value: 'auto', label: 'Auto' }, { value: 'custom', label: 'Custom' }]}
-          onChange={(nextMode) => {
-            setMode(nextMode);
-            setTestResult(undefined);
-            setFeedback(undefined);
-            if (nextMode === 'auto') setDraftPath('');
-          }}
-        />
-        {mode === 'custom' ? (
-          <TextField code label={`${label} path`} value={draftPath} placeholder="/path/to/executable" onChange={(path) => {
-            setDraftPath(path);
-            setTestResult(undefined);
-            setFeedback(undefined);
-          }} />
-        ) : null}
-        {canSave ? <Button look="main" onPress={() => onSetPath(pendingPath)}>Save</Button> : null}
-        {test ? (
-          <Button state={testing.state()} onPress={() => void testing.run(() => runTest(test))}>Test</Button>
-        ) : null}
-        {install}
-      </div>
-    </SettingsRow>
+    <Row name={title} note={line ? <Line live>{line}</Line> : undefined} steps={<>
+      <Select
+        label={`${label} mode`}
+        value={mode}
+        options={[{ value: 'auto', label: 'Auto' }, { value: 'custom', label: 'Custom' }]}
+        onChange={(nextMode) => {
+          setMode(nextMode);
+          setTestResult(undefined);
+          setFeedback(undefined);
+          if (nextMode === 'auto') setDraftPath('');
+        }}
+      />
+      {mode === 'custom' ? (
+        <TextField code label={`${label} path`} value={draftPath} placeholder="/path/to/executable" onChange={(path) => {
+          setDraftPath(path);
+          setTestResult(undefined);
+          setFeedback(undefined);
+        }} />
+      ) : null}
+      {canSave ? <Button look="main" onPress={() => onSetPath(pendingPath)}>Save</Button> : null}
+      {test ? <Button state={testing.state()} onPress={() => void testing.run(() => runTest(test))}>Test</Button> : null}
+      {install}
+    </>} />
   );
 }
 

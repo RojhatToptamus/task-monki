@@ -20,7 +20,7 @@ import { Group } from '../renderer/parts/Group';
 import { Icon } from '../renderer/parts/Icon';
 import { IconButton } from '../renderer/parts/IconButton';
 import { LARGE_ICONS, type IconName } from '../renderer/parts/iconSet';
-import { Line } from '../renderer/parts/Line';
+import { FactLine, Line } from '../renderer/parts/Line';
 import { Link } from '../renderer/parts/Link';
 import { List } from '../renderer/parts/List';
 import { LongText } from '../renderer/parts/LongText';
@@ -48,7 +48,7 @@ import { Text, type TextTone } from '../renderer/parts/Text';
 import { TextField } from '../renderer/parts/TextField';
 import { Toast } from '../renderer/parts/Toast';
 import { Tooltip, TooltipProvider } from '../renderer/parts/Tooltip';
-import { Window } from '../renderer/parts/Window';
+import { RailItem, Window } from '../renderer/parts/Window';
 import SET from '../renderer/parts/set.json';
 import type { DiffLine } from '../renderer/model/diffEvidence';
 
@@ -112,6 +112,11 @@ const work = (
   </List>
 );
 const places = (current: string) => <List label="Settings">{['Repositories', 'Agents', 'Models', 'Appearance'].map((name) => <Row key={name} name={name} current={name === current} onPress={no} />)}</List>;
+const cards = [
+  <Card key="round" title="Round the total" label="Round the total" place="storefront" state={<State tone="waiting">Needs approval</State>} menu={<Menu label="Task options" side="bottom" items={[{ label: 'Archive' }]} />} onOpen={no}><Line><Icon name="pull-request" size={13} label="open" /><Text role="note">#42</Text></Line></Card>,
+  <Card key="tax" title="Show the tax of each line in the summary of an order" label="Show the tax" place="storefront" onOpen={no} />,
+  <Card key="read" reading title={<Bone />} onOpen={no}><Text role="note"><Bone size="short" /></Text></Card>
+];
 const tabs = <Try from="overview">{(value, set) => <Tabs label="Task" value={value} onChange={set} options={['Overview', 'Agent', 'Review'].map((label) => ({ value: label.toLowerCase(), label, id: `tab-${label}`, panelId: 'panel' }))} />}</Try>;
 const details = <Facts><Fact label="Agent">Codex</Fact><Fact label="Access" note="Network off">Can edit</Fact><Fact label="Base"><code>main</code></Fact></Facts>;
 const story = (
@@ -150,7 +155,8 @@ function Stage({ name }: { name: string }) {
 export const EXAMPLES: Record<string, () => ReactNode> = {
   Window: () => (
     <Window inert={false} chromeInert={false} railInert={false} back={{ disabled: false, onClick: no }} forward={{ disabled: true, onClick: no }}
-      newTask={<Button icon="plus">New task</Button>} rail={<Stack gap="items"><IconButton icon="tasks" label="Tasks" pressed /><IconButton icon="chats" label="Chats" /><IconButton icon="settings" label="Settings" /></Stack>}>
+      newTask={<Button icon="plus">New task</Button>} rail={<><RailItem icon="inbox-waiting" label="Inbox" note="2 tasks waiting" onPress={no} /><RailItem icon="tasks" label="Tasks" current onPress={no} /><RailItem icon="chats" label="Chats" onPress={no} /></>}
+      railFoot={<><RailItem icon="failed" label="Update failed" dot failed onPress={no} /><RailItem icon="update" label="Downloading, 42%" dot progress={42} /><RailItem icon="settings" label="Settings" onPress={no} /></>}>
       <Page title="Tasks">{work}</Page>
     </Window>
   ),
@@ -160,10 +166,10 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   ),
   Pane: () => <Page title="Round the total"><FloatingPane><Pane title="Side chat" steps={<><IconButton icon="expand" label="Expand" /><IconButton icon="close" label="Close" /></>} foot={<Text role="note">Answers do not change the task.</Text>}><Bubble>What is net?</Bubble></Pane></FloatingPane></Page>,
   SideList: () => <Line><SideList label="Settings" title="Settings" head={<SearchField label="Find a setting" value="" onChange={no} />}>{places('Agents')}</SideList></Line>,
-  Columns: () => <Stack gap="sections"><Columns><Card title="One" /><Card title="Two" /><Card title="Three" /></Columns><Columns kind="aside">{story}<Group title="Details">{details}</Group></Columns>
+  Columns: () => <Stack gap="sections"><Columns>{['Ready', 'In progress', 'Done'].map((name, index) => <Section key={name} title={name} count={index}><Stack gap="items">{cards.slice(0, index)}</Stack></Section>)}</Columns><Columns kind="grid">{cards}</Columns><Columns kind="aside">{story}<Group title="Details">{details}</Group></Columns>
     <Try from={220}>{(width, set) => <Columns kind={{ label: 'Resize the chat', width, min: 160, max: 420, usual: 220, onWidth: set }}><Text block>The first half</Text><Text block>The second half</Text></Columns>}</Try></Stack>,
   Stack: () => <Columns>{(['lines', 'items', 'blocks', 'sections'] satisfies Gap[]).map((gap) => <Stack key={gap} gap={gap}><Text role="name">{gap}</Text><Text>One</Text><Text>Two</Text></Stack>)}</Columns>,
-  Line: () => <Stack><Line end={<Button>At the end</Button>}><Avatar name="Nora Lind" /><Text>Nora Lind</Text><Text role="note">2 hours ago</Text></Line><Line wraps list label="Labels">{['parser', 'storefront', 'needs a test'].map((word) => <Text key={word} role="code">{word}</Text>)}</Line></Stack>,
+  Line: () => <Stack><Line onSubmit={no}><TextField label="Token" value="" placeholder="Access token" onChange={no} /><Button submits>Connect</Button></Line><Line live end={<Button>Cancel</Button>}><Text role="note"><FactLine facts={['Downloading 42%', 'You can go on']} owed /></Text></Line><Line end={<Button>At the end</Button>}><Avatar name="Nora Lind" /><Text>Nora Lind</Text><Text role="note">2 hours ago</Text></Line><Line wraps list label="Labels">{['parser', 'storefront', 'needs a test'].map((word) => <Text key={word} role="code">{word}</Text>)}</Line></Stack>,
   Text: () => <Stack><Stack gap="items"><Text block role="read">read: an answer that a person reads at length</Text><Text block>body: everything else</Text><Text block role="name">name: the name of a thing</Text><Text block role="note">note: what belongs to it</Text><Text block role="code">code: src/cart/total.ts</Text></Stack>
     <Line wraps>{(['soft', 'quiet', 'waiting', 'failed', 'done', 'info'] satisfies TextTone[]).map((tone) => <Text key={tone} tone={tone}>{tone}</Text>)}</Line><Text block lines={1}>{'One line of a text that is longer than its place. '.repeat(6)}</Text></Stack>,
   Link: () => <Line wraps><Text>Changed in <Link onPress={no}>rateLimit.ts</Link></Text><See as="hover"><Link href="https://example.com">Open the guide</Link></See><See as="focus"><Link onPress={no}>Show more</Link></See></Line>,
@@ -172,7 +178,7 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   Prose: () => <Prose text={'The total is rounded **once** now, after the sum.\n\n- `src/cart/total.ts` keeps the cents\n- a test covers a cart with two rates\n\n```ts\nreturn roundMoney(total);\n```'} />,
   Code: () => <Stack><Code>{'$ npm test\n\n  6 passed (6)\n  Duration 1.2s'}</Code><Code copies="npm run gate">npm run gate</Code><Code label="The end of the log" fixed from="end">{Array.from({ length: 30 }, (_, line) => `line ${line + 1}`).join('\n')}</Code></Stack>,
   Diff: () => <Diff path="src/cart/total.ts" additions={1} deletions={1} steps={<IconButton icon="more" label="More" />} lines={lines(' const total = lines.reduce(sum, 0);\n-return Math.round(total);\n+return roundMoney(total);')}><Line><Avatar name="Nora Lind" /><Text>Does this keep the cents?</Text></Line></Diff>,
-  Frame: () => <>{(['tablet', 'phone'] as const).map((device) => <Frame key={device} label={`Checkout on a ${device}`} device={device}><Page title="Checkout"><Text>2 items</Text></Page></Frame>)}</>,
+  Frame: () => <>{(['tablet', 'phone', 'window'] as const).map((device) => <Frame key={device} label={`Checkout, ${device}`} device={device}><Page title="Checkout"><Text>2 items</Text></Page></Frame>)}</>,
   Button: () => <Stack>
     {(['main', 'plain', 'danger'] as const).map((look) => <Line key={look} wraps><See as="rest"><Button look={look}>{look}</Button></See><See as="hover"><Button look={look}>{look}</Button></See><See as="press"><Button look={look}>{look}</Button></See><See as="focus"><Button look={look}>{look}</Button></See><See as="held"><Button look={look} held={HELD}>{look}</Button></See><See as="busy"><Button look={look} state={RUNS} busy="Working…">{look}</Button></See></Line>)}
     <Line><Button icon="plus">New task</Button><Button disabled>While another runs</Button></Line>
@@ -191,25 +197,25 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   Tabs: () => tabs,
   Composer: () => <Stack><Composer attachments={files} toolbarStart={<Menu look="chip" label="Access" trigger="Can edit" selection="single" items={[{ label: 'Can read', pressed: false }, { label: 'Can edit', pressed: true }]} />} toolbarAction={<SendControl state="send" label="Send" onSend={no} />} hint="Codex is ready"><textarea className="tm-composer__input" aria-label="Message" placeholder="What the agent does" /></Composer><Line><See as="busy"><SendControl state="stop" label="Send" onStop={no} /></See><See as="held"><SendControl state="send" label="Send" disabled onSend={no} /></See></Line></Stack>,
   Attachment: () => <ul className="task-attachments" aria-label="Files"><Attachment item={file('receipt.csv', 'id,total\n1,20')} disabled={false} onRemove={no} /><Attachment item={file('page.svg', '<svg/>', { kind: 'image', previewUrl: picture })} disabled={false} onRemove={no} /><Attachment item={file('archive.zip', 'x', { kind: 'file', status: 'error', error: 'This file is too large' })} disabled={false} onRemove={no} /><StoredAttachment attachment={{ id: 'a', displayName: 'notes.txt', kind: 'text', mediaType: 'text/plain', byteCount: 2048, ordinal: 0, sha256: '', createdAt: '' }} /></ul>,
-  Icon: () => <Stack><Line wraps>{(Object.keys(LARGE_ICONS) as IconName[]).map((name) => <Tooltip key={name} label={name}><span><Icon name={name} label={name} /></span></Tooltip>)}</Line><Line wraps>{(['done', 'failed', 'needs-you', 'working', 'branch', 'chevron-down'] as const).map((name) => <Icon key={name} name={name} size={13} label={name} />)}</Line></Stack>,
+  Icon: () => <Stack><Line wraps>{(Object.keys(LARGE_ICONS) as IconName[]).map((name) => <Tooltip key={name} label={name}><span><Icon name={name} label={name} /></span></Tooltip>)}</Line><Line wraps>{(['done', 'failed', 'needs-you', 'working', 'branch', 'chevron-down'] as const).map((name) => <Icon key={name} name={name} size={13} label={name} />)}</Line><Line>{(['quiet', 'waiting', 'failed'] as const).map((tone) => <Icon key={tone} name="review" tone={tone} label={tone} />)}</Line></Stack>,
   Avatar: () => <Line><Avatar name="Nora Lind" /><Avatar name="Ben" /><Avatar name={undefined} /></Line>,
-  Mark: () => <Stack><Line>{(['codex', 'claude-agent-acp', 'opencode', 'grok-acp', 'antigravity-acp'] as const).map((agent) => <Mark key={agent} agent={agent} />)}</Line><Line>{(['thinking', 'running', 'waiting', 'done'] as const).map((state) => <Mark key={state} work={state} />)}</Line><Line>{(['NEUTRAL', 'BLUE', 'AMBER', 'GREEN', 'ROSE', 'VIOLET'] as const).map((color) => <Mark key={color} color={color} />)}</Line></Stack>,
+  Mark: () => <Stack><Line>{(['codex', 'claude-agent-acp', 'opencode', 'grok-acp', 'antigravity-acp'] as const).map((agent) => <Mark key={agent} agent={agent} />)}</Line><Line>{(['thinking', 'running', 'waiting', 'done'] as const).map((state) => <Mark key={state} work={state} />)}</Line><Line><Mark accent="var(--accent)" /></Line><Line>{(['NEUTRAL', 'BLUE', 'AMBER', 'GREEN', 'ROSE', 'VIOLET'] as const).map((color) => <Mark key={color} color={color} />)}</Line></Stack>,
   State: () => <Stack><Line wraps><State>Not connected</State><State tone="waiting" sign>Needs you</State><State tone="failed" sign>Failed</State><State tone="done" sign>Passed</State><State tone="info" sign>Working</State></Line>
     <Columns>{([['waiting', 'Needs approval'], ['info', 'Running'], ['failed', 'Push failed'], ['done', 'Completed'], ['quiet', 'Merged']] as const).map(([tone, word]) => <Card key={word} title={word} onOpen={no}><State tone={tone}>{word}</State></Card>)}</Columns></Stack>,
   Notice: () => <Stack><Notice action={<Button>Retry</Button>} detail="ENOENT: no such file or directory">The checkouts could not be read.</Notice><Notice tone="waiting">Two commits are from another author.</Notice></Stack>,
-  Empty: () => <Stack><Empty action={<Button>New Design</Button>}>No Designs</Empty><Empty size="sm">No files</Empty></Stack>,
+  Empty: () => <Stack><Empty live>This computer is starting</Empty><Empty action={<Button>New Design</Button>}>No Designs</Empty><Empty size="sm">No files</Empty></Stack>,
   Skeleton: () => <Columns><Stack gap="lines"><Skeleton><RowsSkeleton lines={2} /></Skeleton></Stack><Stack gap="items"><Bone size="short" /><Bone size="medium" /><Bone /></Stack></Columns>,
   Card: () => <Stack>
     <Card title="Push failed" note="The remote branch has commits that are not here." steps={[<Button key="pull" look="main">Pull and push</Button>, <Button key="open">Open conversation</Button>]} />
     <Card title="Needs changes" note="Committed, not pushed" steps={[<Button key="ask" look="main" held={HELD}>Request changes</Button>, <Button key="again">Run review again</Button>]}><Text role="note">2 findings</Text></Card>
-    <Columns><Card label="Round the total" title="Round the total" onOpen={no}><State tone="waiting">Needs you</State></Card><Card label="Show the tax" title="Show the tax" onOpen={no}><State>Ready</State></Card></Columns>
+    <Columns><Card label="Round the total" title="Round the total" onOpen={no}><State tone="waiting">Needs you</State></Card><Card label="Show the tax" title="Show the tax" onOpen={no}><State>Ready</State></Card></Columns><Columns kind="grid">{cards}</Columns>
     <Card>{settings}</Card>
   </Stack>,
   Group: () => <Columns><Group title="Details">{details}</Group><Group title="History" steps={<Button>Show all</Button>}><List label="History"><Row lead={<Icon name="done" size={13} />} name="Pushed" end="2h" /><Row lead={<Icon name="failed" size={13} />} name="Checks failed" end="1h" /></List></Group></Columns>,
-  Section: () => <Stack gap="sections"><Section title="Request" steps={<Button>Edit</Button>}><Text block>Round the total once for each order.</Text></Section><Section title="Result"><Section title="Files"><Text role="code">src/cart/total.ts</Text></Section></Section></Stack>,
+  Section: () => <Stack gap="sections"><Section title="Review" count={28}><Text role="note">What it holds</Text></Section><Section title="Request" steps={<Button>Edit</Button>}><Text block>Round the total once for each order.</Text></Section><Section title="Result"><Section title="Files"><Text role="code">src/cart/total.ts</Text></Section></Section></Stack>,
   List: () => <Stack gap="sections">{work}<Card>{settings}</Card><Group title="In a group">{work}</Group></Stack>,
-  Row: () => <Card><List><Row name="Only a name" /><Row lead={<Icon name="branch" />} name="codex/round-total" code end={<State tone="done">Merged</State>} /><Row name="A place" note="With a line under it" end="2h" onPress={no} /><Row name="The chosen one" current onPress={no} /><Try from={true}>{(open, set) => <Row name="Opens" end={<State>Signed in</State>} opens={open} onPress={() => set(!open)}><Text block>What stands under it</Text></Row>}</Try><Row name="Out of the app" href="https://example.com" steps={<IconButton icon="more" label="More" />} /></List></Card>,
-  Table: () => <Card><Table label="People" columns={['Person', 'Role', 'State']} rows={[{ key: 'nora', cells: ['Nora Lind', 'Owner', <State key="state" tone="done">Active</State>], onOpen: no }, { key: 'ben', cells: ['Ben Ode', 'Member', <State key="state" tone="waiting">Invited</State>], onOpen: no }]} /></Card>,
+  Row: () => <Card><List><Row name="Only a name" /><Row lead={<Icon name="branch" />} name="codex/round-total" code end={<State tone="done">Merged</State>} /><Row name="A place" note="With a line under it" end="2h" onPress={no} /><Row lead={<Icon name="permission" tone="waiting" />} name="A place with steps on it" note="Needs approval" steps={<><Button>Deny</Button><Button look="main">Allow once</Button><Text role="note">4h</Text></>} onPress={no} /><Row name="The chosen one" current onPress={no} /><Try from={true}>{(open, set) => <Row name="Opens" end={<State>Signed in</State>} opens={open} onPress={() => set(!open)}><Text block>What stands under it</Text></Row>}</Try><Row name="Out of the app" href="https://example.com" steps={<IconButton icon="more" label="More" />} /></List></Card>,
+  Table: () => <Stack><Card><Table label="Usage" columns={['Person', { label: 'Requests', kind: 'number' }, { label: 'Actions', kind: 'steps' }]} rows={[{ key: 'nora', lead: <Avatar name="Nora Lind" />, note: 'nora@example.com', cells: ['Nora Lind', '1.2K', <Menu key="menu" label="Actions for Nora" side="bottom" items={[{ label: 'Remove', danger: true }]} />] }]} /></Card><Card><Table label="People" columns={['Person', 'Role', 'State']} rows={[{ key: 'nora', cells: ['Nora Lind', 'Owner', <State key="state" tone="done">Active</State>], onOpen: no }, { key: 'ben', cells: ['Ben Ode', 'Member', <State key="state" tone="waiting">Invited</State>], onOpen: no }]} /></Card></Stack>,
   Facts: () => <Columns>{details}<Facts wraps><Fact label="Folder">{'/Users/nora/Projects/storefront/worktrees/round-the-total-once-for-each-order'}</Fact></Facts></Columns>,
   Disclosure: () => <Stack gap="items"><Disclosure label="Ran npm test" end="12 lines"><Code>6 passed</Code></Disclosure><Disclosure label="Instruction" open><Text block>Fix only the findings above.</Text></Disclosure></Stack>,
   Bubble: () => <Stack><Bubble>Round the total once, not per line.</Bubble><Bubble from="Ben Ode">And keep the receipts as they are.</Bubble></Stack>,

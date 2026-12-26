@@ -1,12 +1,13 @@
-import { useState, type FormEvent, type Ref } from 'react';
+import { useState, type Ref } from 'react';
 import { TextField } from '../../parts/TextField';
 import type { HubAccount } from '../../api/platform/platform';
 import { groupedCode } from '../../model/formatting';
-import { SettingsRow } from '../SettingsPane';
-import { IconButton } from '../../parts/IconButton';
 import { Button } from '../../parts/Button';
 import { useAction } from '../../parts/useAction';
 import { useHubAccount } from './useHubAccount';
+import { Code } from '../../parts/Code';
+import { Line } from '../../parts/Line';
+import { Row } from '../../parts/Row';
 
 /**
  * The desktop's sign-in to its team's hub, by the hub's device sign-in: the hub's address
@@ -36,8 +37,7 @@ export function TeamSignIn({ hub, stepRef, onError }: {
       onError(caught instanceof Error ? caught.message : 'That did not work.');
     }
   };
-  const signIn = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const signIn = () => {
     const start = hub.signIn;
     // The hub's page approves every device sign-in: it opens as soon as there is a code.
     if (hubUrl.trim() && start) {
@@ -51,22 +51,17 @@ export function TeamSignIn({ hub, stepRef, onError }: {
   // The code is compared with the hub's page, and copied where that page is open elsewhere.
   const code = pending ? groupedCode(pending.userCode) : '';
   return pending ? (
-    <SettingsRow label="Waiting for approval" description={`Approve this code on ${new URL(pending.verificationUrl).host}`}>
-      <div className="tm-team-settings__steps">
-        <span className="tm-team-settings__code">
-          <code className="tm-team-settings__user-code">{code}</code>
-          <IconButton copies={code} label="Copy code" />
-        </span>
-        <Button state={codeStep.state('cancel')} disabled={Boolean(codeStep.running)} onPress={() => void codeStep.run(reported(async () => hub.cancelSignIn?.()), 'cancel')}>Cancel</Button>
-        <Button ref={stepRef} state={codeStep.state('open')} disabled={Boolean(codeStep.running)} onPress={() => void codeStep.run(reported(async () => hub.openSignInPage?.()), 'open')}>Open hub</Button>
-      </div>
-    </SettingsRow>
+    <Row name="Waiting for approval" note={`Approve this code on ${new URL(pending.verificationUrl).host}`} steps={<>
+      <Code copies={code} label="Copy code">{code}</Code>
+      <Button state={codeStep.state('cancel')} disabled={Boolean(codeStep.running)} onPress={() => void codeStep.run(reported(async () => hub.cancelSignIn?.()), 'cancel')}>Cancel</Button>
+      <Button ref={stepRef} state={codeStep.state('open')} disabled={Boolean(codeStep.running)} onPress={() => void codeStep.run(reported(async () => hub.openSignInPage?.()), 'open')}>Open hub</Button>
+    </>} />
   ) : (
-    <SettingsRow label="Hub" description="Not signed in">
-      <form className="tm-team-settings__form" onSubmit={signIn}>
+    <Row name="Hub" note="Not signed in" steps={(
+      <Line onSubmit={signIn}>
         <TextField label="Hub" value={hubUrl} placeholder="https://hub.example.com" disabled={Boolean(starting.running)} autoComplete="url" onChange={setHubUrl} />
         <Button ref={stepRef} look="main" state={starting.state()} submits disabled={!hubUrl.trim()}>Sign in</Button>
-      </form>
-    </SettingsRow>
+      </Line>
+    )} />
   );
 }

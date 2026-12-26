@@ -20,7 +20,6 @@ import {
   shouldShowInboxRepository,
   tasksSpanMultipleRepositories,
   type NavView,
-  type TaskCardPullRequest,
   type TaskCardSource,
   type TaskCardVM
 } from '../model/taskView';
@@ -28,14 +27,22 @@ import { Button } from '../parts/Button';
 import { Icon, type IconName } from '../parts/Icon';
 import { RunnerTag } from './RunnerTaskParts';
 import { formatShortAge } from '../model/timeAgo';
-import { PullRequestStateIcon } from './PullRequestIcon';
-import { Chip } from '../parts/State';
+import { pullRequestIcon } from './PullRequestIcon';
+import { State } from '../parts/State';
+import { Card } from '../parts/Card';
+import { Columns } from '../parts/Columns';
+import { Line } from '../parts/Line';
+import { List } from '../parts/List';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
+import { inkOf } from './ink';
 import { TaskActionsMenu } from './TaskActionsMenu';
 import { HostContext } from './hostContext';
 import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import type { HostClient } from '../api/hostClient';
 import { Empty } from '../parts/Empty';
-import { unseen } from '../parts/piece';
 
 /** A task to open, and where it lives: this computer opens its own page, a runner the hub's view. */
 export interface TaskTarget {
@@ -109,19 +116,15 @@ export function TaskBoard({
   };
 
   return (
-    <div className="tm-board">
+    <Columns>
       {BOARD_COLUMNS.map((column, columnIndex) => {
         const cards = cardsByColumn[columnIndex] ?? [];
         const activeTaskId = cards.some((task) => task.id === activeTaskByColumn[column.key])
           ? activeTaskByColumn[column.key]
           : cards[0]?.id;
         return (
-          <section className="tm-col" key={column.key}>
-            <div className="tm-col__head">
-              <h2 className="tm-col__label">{column.label}</h2>
-              {whole ? <span className="tm-col__count">{cards.length}</span> : null}
-            </div>
-            <div className="tm-col__cards">
+          <Section key={column.key} title={column.label} count={whole ? cards.length : undefined}>
+            <Stack gap="items">
               {columnIndex === 0 && whole && items.length === 0 ? empty : null}
               {/* A column that already holds cards counts them; a skeleton there would read as one more. */}
               {reading && cards.length === 0 ? <CardSkeleton /> : null}
@@ -134,7 +137,6 @@ export function TaskBoard({
                     mixed,
                     ...repositoryIdentity(item, repositoriesById, showRepository)
                   })}
-                  headingLevel={3}
                   tabIndex={item.id === activeTaskId ? 0 : -1}
                   buttonRef={(button) => {
                     if (button) taskButtonRefs.current.set(item.id, button);
@@ -146,25 +148,16 @@ export function TaskBoard({
                   {...(local ? { local } : {})}
                 />
               ))}
-            </div>
-          </section>
+            </Stack>
+          </Section>
         );
       })}
-    </div>
+    </Columns>
   );
 }
 
 /** A card while its task is not read: its title and one fact as bones. */
-function CardSkeleton() {
-  return (
-    <article className="tm-card tm-unframed" aria-hidden="true">
-      <div className="tm-card__body">
-        <div className="tm-card__titlerow"><span className="tm-card__title"><Bone /></span></div>
-        <div className="tm-card__fact"><Bone size="short" /></div>
-      </div>
-    </article>
-  );
-}
+const CardSkeleton = () => <Card reading title={<Bone />} onOpen={() => undefined}><Text role="note"><Bone size="short" /></Text></Card>;
 
 /** Running, In review or Done: the view's tasks of both locations as cards. */
 export function TaskCardGrid({
@@ -191,29 +184,24 @@ export function TaskCardGrid({
   const repositoriesById = new Map((local?.repositories ?? NO_REPOSITORIES).map((repository) => [repository.id, repository]));
   const mixed = listMixesLocations(shown);
   return (
-    <div className="tm-grid">
-      {reading ? <div className="tm-grid__inner"><CardSkeleton /><CardSkeleton /></div> : shown.length === 0 ? (
-        whole ? <Empty>Nothing here right now.</Empty> : null
-      ) : (
-        <div className="tm-grid__inner">
-          {shown.map((item) => (
-            <TaskCard
-              key={item.id}
-              vm={listedCardVM(item, {
-                showReviewCount: view === 'review',
-                taskTitles,
-                columnKey: view === 'active' ? 'progress' : view,
-                mixed,
-                ...repositoryIdentity(item, repositoriesById, showRepo)
-              })}
-              headingLevel={2}
-              onSelect={(_id, trigger) => onSelect({ id: item.id, hostId: item.hostId, location: item.location }, trigger)}
-              {...(local ? { local } : {})}
-            />
-          ))}
-        </div>
-      )}
-    </div>
+    reading || shown.length ? (
+      <Columns kind="grid">
+        {reading ? <><CardSkeleton /><CardSkeleton /></> : shown.map((item) => (
+          <TaskCard
+            key={item.id}
+            vm={listedCardVM(item, {
+              showReviewCount: view === 'review',
+              taskTitles,
+              columnKey: view === 'active' ? 'progress' : view,
+              mixed,
+              ...repositoryIdentity(item, repositoriesById, showRepo)
+            })}
+            onSelect={(_id, trigger) => onSelect({ id: item.id, hostId: item.hostId, location: item.location }, trigger)}
+            {...(local ? { local } : {})}
+          />
+        ))}
+      </Columns>
+    ) : whole ? <Empty>Nothing here right now.</Empty> : null
   );
 }
 
@@ -223,7 +211,6 @@ export function TaskCardGrid({
  */
 export function TaskCard({
   vm,
-  headingLevel = 3,
   tabIndex = 0,
   buttonRef,
   onFocus,
@@ -232,7 +219,6 @@ export function TaskCard({
   local: actions
 }: {
   vm: TaskCardVM & { location?: ListedTask['location']; runner?: RunnerPlaceVM };
-  headingLevel?: 2 | 3;
   tabIndex?: number;
   buttonRef?(button: HTMLButtonElement | null): void;
   onFocus?(): void;
@@ -241,76 +227,36 @@ export function TaskCard({
   /** This computer's card actions, where the list offers them. */
   local?: Omit<LocalListActions, 'repositories'>;
 }) {
-  const TitleHeading = headingLevel === 2 ? 'h2' : 'h3';
-  const local = vm.location !== 'RUNNER';
-  return (
-    <article className="tm-card" data-location={local ? undefined : 'runner'}>
-      {/* Full-card click target sits behind the content so the kebab can be a
-          real sibling next to the title (a button can't nest inside a button). */}
-      <button
-        ref={buttonRef}
-        type="button"
-        className="tm-card__hit"
-        aria-label={`Open ${vm.title}`}
-        data-task-id={vm.id}
-        tabIndex={tabIndex}
-        onFocus={onFocus}
-        onKeyDown={onKeyDown}
-        onClick={(event) => onSelect(vm.id, event.currentTarget)}
+  const menu = vm.location !== 'RUNNER' && actions?.onArchive && actions.onRequestDelete ? (
+    <HostContext.Provider value={actions.host}>
+      <TaskActionsMenu
+        taskId={vm.id}
+        title={vm.title}
+        archived={vm.archived}
+        openTarget={{ type: 'repository', repositoryId: vm.repositoryId }}
+        onArchive={actions.onArchive}
+        onRequestDelete={actions.onRequestDelete}
       />
-      <div className="tm-card__body">
-        {vm.meta || vm.runner || vm.showState ? (
-          <div className="tm-card__top">
-            {vm.runner ? <RunnerTag className="tm-card__meta" name={vm.runner.name} {...(vm.runner.state ? { state: vm.runner.state } : {})} />
-              : vm.meta ? <span className="tm-card__meta">{vm.meta}</span> : null}
-            {vm.showState ? (
-              <Chip tone={vm.stateInFlight && vm.stateTone === 'neutral' ? 'info' : vm.stateTone} label={vm.stateLabel} />
-            ) : null}
-          </div>
-        ) : null}
-        <div className="tm-card__titlerow">
-          <TitleHeading className="tm-card__title">{vm.title}</TitleHeading>
-          {local && actions?.onArchive && actions.onRequestDelete ? (
-            <HostContext.Provider value={actions.host}>
-              <TaskActionsMenu
-                taskId={vm.id}
-                title={vm.title}
-                archived={vm.archived}
-                openTarget={{ type: 'repository', repositoryId: vm.repositoryId }}
-                onArchive={actions.onArchive}
-                onRequestDelete={actions.onRequestDelete}
-                className="tm-card__actions"
-              />
-            </HostContext.Provider>
-          ) : null}
-        </div>
-        {vm.lineage ? (
-          <div className="tm-card__fact">
-            <Icon name="branch" size={13} />
-            <span>{vm.lineage}</span>
-          </div>
-        ) : null}
-        {vm.findings ? <div className="tm-card__fact">{vm.findings}</div> : null}
-        {vm.pullRequest ? (
-          <div className="tm-card__foot">
-            <CardPullRequest pullRequest={vm.pullRequest} />
-          </div>
-        ) : null}
-      </div>
-    </article>
-  );
-}
-
-/** GitHub's convention: the icon carries the state, the number names the PR. */
-function CardPullRequest({ pullRequest }: { pullRequest: TaskCardPullRequest }) {
-  const name = pullRequest.label;
+    </HostContext.Provider>
+  ) : null;
+  const pullRequest = vm.pullRequest;
   return (
-    <span className="tm-card__pr">
-      <PullRequestStateIcon state={pullRequest.state} />
-      <span className="tm-card__pr-name">{name}</span>
-      <span {...unseen}>, {pullRequest.state}</span>
-      {pullRequest.note ? <span className="tm-card__pr-note">{pullRequest.note}</span> : null}
-    </span>
+    <Card title={vm.title} label={vm.title} menu={menu}
+      place={vm.runner ? <RunnerTag name={vm.runner.name} {...(vm.runner.state ? { state: vm.runner.state } : {})} /> : vm.meta}
+      state={vm.showState ? <State tone={vm.stateInFlight && vm.stateTone === 'neutral' ? 'info' : inkOf(vm.stateTone)}>{vm.stateLabel}</State> : null}
+      {...(buttonRef ? { pressRef: buttonRef } : {})} press={{ 'data-task-id': vm.id, tabIndex, onFocus, onKeyDown }}
+      onOpen={(press) => onSelect(vm.id, press)}>
+      {vm.lineage ? <Line><Icon name="branch" size={13} /><Text role="note" lines={1}>{vm.lineage}</Text></Line> : null}
+      {vm.findings ? <Text role="note">{vm.findings}</Text> : null}
+      {/* GitHub's convention: the sign carries the state, the number names it. */}
+      {pullRequest ? (
+        <Line>
+          <Icon name={pullRequestIcon(pullRequest.state)} size={13} label={pullRequest.state} />
+          <Text role="note">{pullRequest.label}</Text>
+          {pullRequest.note ? <Text role="note" lines={1}>{pullRequest.note}</Text> : null}
+        </Line>
+      ) : null}
+    </Card>
   );
 }
 
@@ -336,11 +282,7 @@ function runnerTagOf(place: RunnerPlaceVM | undefined): ReactNode {
 
 /** The Inbox while its tasks are read, in its own list's place. */
 export function InboxSkeleton() {
-  return (
-    <div className="tm-inbox" aria-busy="true"><div className="tm-inbox__inner">
-      <Skeleton><RowsSkeleton row="tm-inbox-row" lines={2} /></Skeleton>
-    </div></div>
-  );
+  return <Skeleton><Card reading><RowsSkeleton lines={2} /></Card></Skeleton>;
 }
 
 /**
@@ -371,28 +313,26 @@ export function TaskInbox({
   const mixed = listMixesLocations(decisions);
 
   return (
-    <div className="tm-inbox">
-      <div className="tm-inbox__inner">
-        {/* Nothing waiting: the title says so, and the list adds nothing. */}
-        {decisions.length === 0 ? null : (
-          <ul className="tm-inbox__list" aria-label="Waiting on you">
-            {decisions.map((item) => (
-              <InboxRow
-                key={item.id}
-                item={item}
-                personId={personId}
-                place={item.location === 'LOCAL'
-                  ? (showRepository || mixed ? repositoryNames.get(item.task.repositoryId) ?? 'Missing repository' : undefined)
-                  : runnerTagOf(runnerPlace(item.task, mixed))}
-                interaction={item.location === 'LOCAL' ? activeInteractionForTask(interactionRequests, item.id) : undefined}
-                onSelect={onSelect}
-                onRespondToInteraction={onRespondToInteraction}
-              />
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    // Nothing waiting: the title says so, and the page adds nothing.
+    decisions.length === 0 ? null : (
+      <Card>
+        <List label="Waiting on you">
+          {decisions.map((item) => (
+            <InboxRow
+              key={item.id}
+              item={item}
+              personId={personId}
+              place={item.location === 'LOCAL'
+                ? (showRepository || mixed ? repositoryNames.get(item.task.repositoryId) ?? 'Missing repository' : undefined)
+                : runnerTagOf(runnerPlace(item.task, mixed))}
+              interaction={item.location === 'LOCAL' ? activeInteractionForTask(interactionRequests, item.id) : undefined}
+              onSelect={onSelect}
+              onRespondToInteraction={onRespondToInteraction}
+            />
+          ))}
+        </List>
+      </Card>
+    )
   );
 }
 
@@ -410,14 +350,7 @@ const ATTENTION_ICONS: Record<TaskAttentionKind, IconName> = {
   finish: 'done'
 };
 
-/** The kind of decision as one glyph on a tint of its tone. */
-function AttentionTile({ kind, tone }: { kind: TaskAttentionKind; tone: TaskAttentionTone }) {
-  return (
-    <span className="tm-attention-tile" data-tone={tone} aria-hidden="true">
-      <Icon name={ATTENTION_ICONS[kind]} />
-    </span>
-  );
-}
+const INKS: Record<TaskAttentionTone, 'waiting' | 'failed' | 'quiet'> = { warning: 'waiting', error: 'failed', info: 'quiet' };
 
 /**
  * One task waiting on the person: what it needs, then the task. The whole row opens it; a plain
@@ -461,50 +394,28 @@ export function InboxRow({
   };
 
   return (
-    <li className="tm-inbox-row">
-      <button
-        type="button"
-        className="tm-inbox-row__hit"
-        aria-label={`Open ${item.task.title}`}
-        data-task-id={item.id}
-        onClick={(event) => onSelect({ id: item.id, hostId: item.hostId, location: item.location }, event.currentTarget)}
-      />
-      <AttentionTile kind={attention.kind} tone={attention.tone} />
-      <div className="tm-inbox-row__main">
-        <h2 className="tm-inbox-row__title">{item.task.title}</h2>
-        <p className="tm-inbox-row__why">
-          <span className="tm-inbox-row__status" data-tone={attention.tone}>{attention.label}</span>
-          {inline.subject ? (
-            <code id={subjectId} className="tm-inbox-row__subject">{inline.subject}</code>
-          ) : inline.question ? (
-            <span className="tm-inbox-row__detail">
-              {inline.question.text}
-              {inline.question.more > 0 ? (
-                <span className="tm-inbox-row__more">
-                  {inline.question.more} more question{inline.question.more === 1 ? '' : 's'}
-                </span>
-              ) : null}
-            </span>
-          ) : attention.detail ? (
-            <span className="tm-inbox-row__detail">{attention.detail}</span>
-          ) : null}
-        </p>
-      </div>
-      {inline.approve || inline.deny ? (
-        <div className="tm-inbox-row__actions">
-          {/* Same order as the Agent tab: refusal first, the default beside it. */}
-          {inline.deny ? (
-            <Button describedBy={inline.subject ? subjectId : undefined} disabled={busy} onPress={() => void respond(inline.deny!.decision)}>{inline.deny.label}</Button>
-          ) : null}
-          {inline.approve ? (
-            <Button look="main" describedBy={inline.subject ? subjectId : undefined} disabled={busy} onPress={() => void respond(inline.approve!.decision)}>{inline.approve.label}</Button>
-          ) : null}
-        </div>
-      ) : null}
-      {place ? <span className="tm-inbox-row__repo">{place}</span> : null}
-      {age && updatedAt ? (
-        <time className="tm-inbox-row__age" dateTime={updatedAt} title={new Date(updatedAt).toLocaleString()}>{age}</time>
-      ) : null}
-    </li>
+    <Row
+      label={`Open ${item.task.title}`}
+      and={{ 'data-task-id': item.id }}
+      onPress={(press) => onSelect({ id: item.id, hostId: item.hostId, location: item.location }, press)}
+      lead={<Icon name={ATTENTION_ICONS[attention.kind]} tone={INKS[attention.tone]} />}
+      name={item.task.title}
+      note={(
+        <Line>
+          <Text role="note" tone={INKS[attention.tone]}>{attention.label}</Text>
+          {inline.subject ? <Text role="code" tone="soft" lines={1} id={subjectId}>{inline.subject}</Text>
+            : inline.question ? <Text role="note" lines={1}>{inline.question.text}</Text>
+              : attention.detail ? <Text role="note" lines={1}>{attention.detail}</Text> : null}
+          {inline.question && inline.question.more > 0 ? <Text role="note">{inline.question.more} more question{inline.question.more === 1 ? '' : 's'}</Text> : null}
+        </Line>
+      )}
+      steps={<>
+        {/* Same order as the Agent tab: refusal first, the default beside it. */}
+        {inline.deny ? <Button describedBy={inline.subject ? subjectId : undefined} disabled={busy} onPress={() => void respond(inline.deny!.decision)}>{inline.deny.label}</Button> : null}
+        {inline.approve ? <Button look="main" describedBy={inline.subject ? subjectId : undefined} disabled={busy} onPress={() => void respond(inline.approve!.decision)}>{inline.approve.label}</Button> : null}
+        {place ? <Text role="note" lines={1}>{place}</Text> : null}
+        {age && updatedAt ? <Text role="note" title={new Date(updatedAt).toLocaleString()}>{age}</Text> : null}
+      </>}
+    />
   );
 }

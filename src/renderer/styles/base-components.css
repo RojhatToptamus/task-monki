@@ -7,19 +7,6 @@
   color: var(--text);
 }
 
-/* An agent's name led by its mark, 8px apart (DESIGN.md 8.3): the name sets the
-   baseline its row aligns to, and the mark centres on the name's line. */
-.tm-agent-name {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.tm-agent-name > :first-child {
-  align-self: center;
-}
-
 /* Live text, such as a conversation's working line: at most one per surface.
    The fill colour, not `color`, clears the glyphs, so a label's own ink or a
    hover ink never paints over the highlight. Reduced motion leaves the words
@@ -49,20 +36,6 @@
 .card {
   border-radius: var(--r-md);
   padding: 16px;
-}
-
-/* Prompt & config card */
-
-/* FactLine: one fact per span, 8px apart; inline, so a parent's ellipsis still applies. */
-.tm-fact-line > span + span::before {
-  content: " ";
-  display: inline-block;
-  width: 8px;
-  white-space: pre;
-}
-
-.tm-fact-line__owed {
-  color: var(--waiting-ink);
 }
 
 .interaction-answer { min-width: 0; padding: 12px; border-radius: var(--r-sm); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
@@ -117,19 +90,18 @@
 
 /* A page that scrolls keeps room for its scrollbar inside the gutter, so what it holds ends on the
    line of the heads and bars that do not scroll. */
-:is(.tm-board, .tm-grid, .tm-inbox, .tm-setup, .tm-settings__inner, .tm-previews__list, .tm-application-preview__main,
-  .tm-review__scroller, .tm-detail--overview, .tm-detail--debug, .tm-detail__body:not(.tm-detail__body--pane)) { --tm-gutter-end: calc(var(--tm-gutter) - var(--scrollbar)); scrollbar-gutter: stable; }
+:is(.tm-previews__list, .tm-application-preview__main, .tm-review__scroller, .tm-detail--overview, .tm-detail--debug, .tm-detail__body:not(.tm-detail__body--pane)) { --tm-gutter-end: calc(var(--tm-gutter) - var(--scrollbar)); scrollbar-gutter: stable; }
 
 /* The lines of §9.2 for what the pages still draw: a part keeps them itself, so each name here goes with its page. */
 /* What has no ground at rest stands on a line by its words or its sign, and its hover ground hangs over
    it by --hang. A head or a bar ends on its line with one of these or with a button that has a ground. */
 .tm-chip { --hang: 8px; }
-:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-prstatus__refreshline, .tm-notice, .tm-detail__nav, .tm-slot__line, .tm-prstep__check, .tm-card__titlerow, .tm-previews__actions, .tm-preview-statusrow__actions, .tm-review__bar, .tm-review-file__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item, .newtask-modal__head-actions, .field__header-actions, .tm-settings__steps) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
+:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-prstatus__refreshline, .tm-notice, .tm-detail__nav, .tm-slot__line, .tm-prstep__check, .tm-previews__actions, .tm-preview-statusrow__actions, .tm-review__bar, .tm-review-file__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item, .newtask-modal__head-actions, .field__header-actions) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
 :is(.tm-review-thread__reply-tools, .tm-review-answer__actions, .tm-review-guide__step, .tm-preview-env__add, .tm-repository-setup__add) > .tm-chip:first-child,
 .tm-side-conversation__title { margin-inline-start: calc(-1 * var(--hang)); }
 /* A sign has air inside its box (--air, a share of its width). At the start or the end of a line it moves
    by that, so its drawing stands on the line and nothing beside it moves. */
-:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-card__fact, .tm-card__pr, .tm-prrecord__identity, .tm-prrecord__check, .tm-prstep__checktoggle, .tm-prstep__comment, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label, .tm-application-secrets__empty) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
+:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-prrecord__identity, .tm-prrecord__check, .tm-prstep__checktoggle, .tm-prstep__comment, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
 /* A small sign takes the place of a full one, so the words after either start on one line. */
 :is(.tm-disclosure > summary, .tm-review__index-file) > svg.tm-icon[width='13']:first-child { margin-inline-end: 3px; }
-:is(.tm-row, .tm-settings__steps, .tm-menu__row, .tm-chats__archive) > svg.tm-icon:last-child { translate: var(--air); }
+:is(.tm-menu__row, .tm-chats__archive) > svg.tm-icon:last-child { translate: var(--air); }

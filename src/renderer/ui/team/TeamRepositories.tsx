@@ -6,21 +6,21 @@ import { teamLabel } from '../../model/teamAdmin';
 import { emptyRepositoriesNote, type TeamRepositoryList } from '../../model/teamRepositories';
 import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
-import { SettingsSubsection } from '../SettingsPane';
-import { Chip } from '../../parts/State';
 import { useReadAgainOnReturn } from '../useReadAgainOnReturn';
 import { RepositorySetupSheet } from './RepositorySetupSheet';
 import type { TeamRepositoryLists } from './useTeamRepositories';
 import { Presence } from '../../parts/presence';
 import { Empty } from '../../parts/Empty';
-import { unseen } from '../../parts/piece';
+import { Card } from '../../parts/Card';
+import { Section } from '../../parts/Section';
+import { State } from '../../parts/State';
+import { Table } from '../../parts/Table';
 
-/** The repository whose setup sheet is open, its team, and the menu that opened it. */
+/** The repository whose setup sheet is open, and its team. */
 interface OpenSetup {
   organizationId: string;
   repository: TeamRepository;
   canEdit: boolean;
-  trigger: HTMLElement | null;
 }
 
 /**
@@ -47,7 +47,7 @@ export function TeamRepositorySections({ client, teams, read }: { client: HubCli
       const canEdit = team.role !== 'member';
       const page = canEdit ? gitHubInstallationPageToOpen(list?.choose) : undefined;
       return (
-        <SettingsSubsection key={team.organizationId} title={teamLabel(team)} action={page ? (
+        <Section key={team.organizationId} title={teamLabel(team)} steps={page ? (
           <Button onPress={() => {
             chosen.current.add(team.organizationId);
             readAgain();
@@ -55,14 +55,13 @@ export function TeamRepositorySections({ client, teams, read }: { client: HubCli
           }}>Choose repositories</Button>
         ) : undefined}>
           {list ? <TeamRepositoryTable list={list} canEdit={canEdit}
-            onSetup={(repository, trigger) => setSetup({ organizationId: team.organizationId, repository, canEdit, trigger })} />
+            onSetup={(repository) => setSetup({ organizationId: team.organizationId, repository, canEdit })} />
             : error ? <Empty>{error}</Empty> : null}
-        </SettingsSubsection>
+        </Section>
       );
     })}
     <Presence>{setup ? (
       <RepositorySetupSheet client={client} organizationId={setup.organizationId} repository={setup.repository} canEdit={setup.canEdit}
-        returnFocus={setup.trigger}
         onClose={() => {
           setSetup(undefined);
           // The row says Setup from the team's list: read it again for what was saved or removed.
@@ -76,48 +75,19 @@ export function TeamRepositorySections({ client, teams, read }: { client: HubCli
 function TeamRepositoryTable({ list, canEdit, onSetup }: {
   list: TeamRepositoryList;
   canEdit: boolean;
-  onSetup(repository: TeamRepository, trigger: HTMLElement | null): void;
+  onSetup(repository: TeamRepository): void;
 }) {
-  // Each row's menu cell, so that closing the sheet returns focus to the menu that opened it.
-  const menus = useRef(new Map<string, HTMLElement>());
   if (list.repositories.length === 0) return <Empty>{emptyRepositoriesNote([list], () => false).words}</Empty>;
   return (
-    <div className="tm-table">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Owner</th>
-            <th scope="col"><span className="tm-table__status">Status</span></th>
-            <th scope="col"><span {...unseen}>Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.repositories.map((repository) => (
-            <tr key={repository.id}>
-              <td className="tm-table__primary">
-                {repository.name}
-                {repository.setup ? <span className="tm-table__quiet tm-table__aside">Setup</span> : null}
-              </td>
-              <td>{repository.owner}</td>
-              {/* As This computer's rows: only a repository that needs saying carries a chip. */}
-              <td>{repository.canPush ? <span className="tm-table__quiet">Ready</span> : <Chip tone="neutral" label="Read only" />}</td>
-              <td className="tm-table__actions" ref={(cell) => { if (cell) menus.current.set(repository.id, cell); else menus.current.delete(repository.id); }}>
-                <Menu
-                  className="tm-table__menu"
-                  label={`Actions for ${repository.name}`}
-                  tooltip="More actions"
-                  side="bottom"
-                  items={[{
-                    label: canEdit ? 'Edit setup' : 'Setup',
-                    onSelect: () => onSetup(repository, menus.current.get(repository.id)?.querySelector('button') ?? null)
-                  }]}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Card>
+      <Table label="Repositories" columns={['Name', 'Owner', 'Status', { label: 'Actions', kind: 'steps' }]} rows={list.repositories.map((repository) => ({
+        key: repository.id, note: repository.setup ? 'Setup' : undefined,
+        // Only a repository that needs saying carries a state.
+        cells: [repository.name, repository.owner, <State key="state">{repository.canPush ? 'Ready' : 'Read only'}</State>, (
+          <Menu key="menu" label={`Actions for ${repository.name}`} tooltip="More actions" side="bottom"
+            items={[{ label: canEdit ? 'Edit setup' : 'Setup', onSelect: () => onSetup(repository) }]} />
+        )]
+      }))} />
+    </Card>
   );
 }

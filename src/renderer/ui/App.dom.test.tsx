@@ -120,11 +120,11 @@ it('lays the board out while it is read, whatever the agents and tools take, and
   const host = localHost({ getBoardSnapshot, getTaskDetail, getAgentRuntimeCatalog, getExternalToolStatus: never });
   const platform = localTestPlatform(host);
   renderApp({ ...platform, preferences: { ...platform.preferences!, known: () => ({ theme: 'dark', themePreset: 'graphite' }) } });
-  const lanes = (await screen.findAllByRole('heading', { level: 2 })).map((lane) => lane.textContent);
+  const lanes = (await screen.findAllByRole('heading', { level: 3 })).map((lane) => lane.textContent);
   expect(lanes).toContain('In progress');
   await waitFor(() => expect(getBoardSnapshot).toHaveBeenCalled());
   await act(async () => answer(board));
-  expect(screen.getAllByRole('heading', { level: 2 }).map((lane) => lane.textContent)).toEqual(lanes);
+  expect(screen.getAllByRole('heading', { level: 3 }).filter((name) => !name.closest('[data-opens]')).map((lane) => lane.textContent)).toEqual(lanes);
   fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
   // The task is read and written in meanwhile. Only the step that starts its agent waits, and nothing
   // is said of an agent that was not asked yet.
@@ -138,6 +138,31 @@ it('lays the board out while it is read, whatever the agents and tools take, and
   getTaskDetail.mockImplementation(never as never);
   fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
   expect(screen.getByRole('region', { name: 'Current step' })).toBeTruthy();
+});
+
+it('goes back and forward through the places seen: a page, a task over it, and a page of Settings', async () => {
+  renderApp(localTestPlatform(localHost()));
+  const step = (name: 'Back' | 'Forward') => screen.getByRole('button', { name });
+  const title = () => screen.getAllByRole('heading')[0]!.textContent;
+  await screen.findByRole('button', { name: `Open ${task.title}` });
+  expect(waits(step('Back'))).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: `Open ${task.title}` }));
+  await screen.findByRole('region', { name: 'Current step' });
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Models' }));
+  expect(screen.getByRole('heading', { name: 'Models' })).toBeTruthy();
+  fireEvent.click(step('Back'));
+  expect(screen.getByRole('heading', { name: 'Repositories' })).toBeTruthy();
+  fireEvent.keyDown(document.body, { code: 'BracketLeft', ctrlKey: true });
+  expect(await screen.findByRole('region', { name: 'Current step' })).toBeTruthy();
+  fireEvent.click(step('Back'));
+  expect(title()).toBe('Tasks');
+  expect(waits(step('Back'))).toBe(true);
+  fireEvent.click(step('Forward'));
+  fireEvent.click(step('Forward'));
+  fireEvent.keyDown(document.body, { code: 'BracketRight', ctrlKey: true });
+  expect(screen.getByRole('heading', { name: 'Models' })).toBeTruthy();
+  expect(waits(step('Forward'))).toBe(true);
 });
 
 it('says once why archiving failed: in a toast, since the menu it was chosen in has closed', async () => {
@@ -218,6 +243,23 @@ it('offers data it cannot read only its folder, and keeps New task in place sayi
   expect(screen.queryByRole('dialog')).toBeNull();
   act(() => newTask.focus());
   expect((await screen.findByRole('tooltip')).textContent).toContain('Task Monki could not read this computer\'s data');
+});
+
+it('says once that this computer could not start, with the cause in Details, also when a call met it on its way down', async () => {
+  const stopped: HostStatus = { state: 'stopped', reason: 'STARTUP', message: 'EACCES: permission denied, open \'storage\'', details: '' };
+  const restart = vi.fn(async () => undefined);
+  const engine = { status: () => stopped, onStatus: () => () => undefined, restart, startFresh: vi.fn(async () => undefined), revealData: vi.fn(async () => undefined) };
+  const stopping = () => vi.fn(async () => { throw new HostRequestError('Task Monki is stopping.', 'HOST_STOPPING', true, 503); });
+  const getBoardSnapshot = stopping();
+  const platform = localTestPlatform(localHost({ getAppSettings: stopping(), getBoardSnapshot, getAgentRuntimeCatalog: stopping(), getExternalToolStatus: stopping() }));
+  renderApp({ ...platform, local: { host: platform.local!.host, engine } });
+  await waitFor(() => expect(getBoardSnapshot).toHaveBeenCalled());
+  const said = within(await screen.findByRole('alert'));
+  expect(said.getByRole('heading', { name: 'Task Monki could not start on this computer' })).toBeTruthy();
+  expect(said.getByText(stopped.message)).toBeTruthy();
+  expect(screen.queryByText('Task Monki is stopping.')).toBeNull();
+  fireEvent.click(said.getByRole('button', { name: 'Restart' }));
+  expect(restart).toHaveBeenCalledOnce();
 });
 
 /** The app as main.tsx mounts it, with each commit recorded as what it then showed. */

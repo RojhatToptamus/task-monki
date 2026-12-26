@@ -1,5 +1,7 @@
 .tm-picker { display: contents; }
 .tm-select { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--p-control); padding: 0 8px 0 var(--p-control-inset); text-align: start; white-space: nowrap; }
+/* The names in some are not known before: they are all as wide as the place says, so they stand under each other. */
+.tm-select:not([data-fills]):has(> .tm-select__value:not([data-widest])) { width: var(--p-select-width, 100%); }
 .tm-select[data-fills] { display: flex; width: 100%; }
 .tm-select[data-empty] { color: var(--muted); }
 .tm-select > svg { flex: none; margin-left: auto; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }

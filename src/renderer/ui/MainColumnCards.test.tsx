@@ -31,7 +31,7 @@ describe('TaskCard', () => {
     expect(html).toContain('Review the repository change');
     expect(html).toContain('repo-secondary');
     // A status that needs the user is a badge in the waiting tone, stated once.
-    expect(html).toContain('status-pill--action');
+    expect(html).toMatch(/data-tone="waiting"[^>]*>(?:<[^>]+>)*Needs approval</u);
     expect(html.match(/Needs approval/g)).toHaveLength(1);
     expect(html).toContain('#42');
     expect(html).toContain('checks pending');
@@ -74,7 +74,7 @@ describe('InboxRow', () => {
 
     expect(html).toContain('<li');
     expect(html).toContain('>Needs approval</span>');
-    expect(html).toContain('>Awaiting approval</h2>');
+    expect(html).toContain('>Awaiting approval</span>');
     expect(html).toContain('aria-label="Open Awaiting approval"');
     // No per-row "Open task" button, and no sentence restating the status.
     expect(html.replace(/<[^>]+>/gu, '')).toMatch(/^Awaiting approvalNeeds approval\w+ \d+$/u);
@@ -103,7 +103,7 @@ describe('InboxRow', () => {
       />
     );
 
-    const subjectId = /<code id="([^"]+)"[^>]*>npm test<\/code>/.exec(html)?.[1];
+    const subjectId = /id="([^"]+)"[^>]*data-role="code"[^>]*>(?:<[^>]+>)*npm test</.exec(html)?.[1];
     expect(subjectId).toBeTruthy();
     // Both decisions name the command they apply to.
     expect(html).toMatch(new RegExp(`aria-describedby="${subjectId}"[^>]*>Deny</button>`));
@@ -188,6 +188,6 @@ describe('TaskBoard while its tasks are read', () => {
       <TaskBoard items={boardTasks({ local: [makeTaskRecord({ workflowPhase: 'REVIEW' })] })} taskTitles={new Map()}
         reading onSelect={() => {}} />
     );
-    expect(html.match(/<article [^>]*aria-hidden="true"/g)).toHaveLength(3);
+    expect(html.match(/<section [^>]*aria-hidden="true"/g)).toHaveLength(3);
   });
 });

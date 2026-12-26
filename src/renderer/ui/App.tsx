@@ -6,6 +6,7 @@ import type { AppPlace, Appearance, Platform, Preferences, SavedViews } from '..
 import { engineWait } from '../model/localEngine';
 import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
+import { NO_PLACES, step, visit, type Place, type PlaceHistory } from '../model/placeHistory';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
 import { Button } from '../parts/Button';
@@ -19,8 +20,9 @@ import type { LocalNavigation, LocalParts, LocalPosition } from './local/LocalWo
 import { MainColumn, type ListsWait } from './MainColumn';
 import { NewTaskPanel, type NewTaskTextDraft } from './NewTaskPanel';
 import { TaskPageSkeleton } from './TaskPageSkeleton';
-import { PageHead } from '../parts/Page';
+import { Page } from '../parts/Page';
 import { Skeleton } from '../parts/Skeleton';
+import { keysName, keysPressed, type Keys } from '../parts/shortcut';
 import { useNotify } from './NotifyContext';
 import type { SettingsSection } from './SettingsView';
 import { GitHostLinksProvider } from './gitHostLinks';
@@ -144,7 +146,8 @@ export function App({ platform }: { platform: Platform }) {
     const task = location?.read().task;
     return task ? { taskId: task } : undefined;
   });
-  const [lastTask, setLastTask] = useState<TaskRef>();
+  const [history, setHistory] = useState(NO_PLACES);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | undefined>(platform.initialSettings);
   const [selectedBoardId, setSelectedBoardId] = useState<string>();
   const [boardEditor, setBoardEditor] = useState<Board | 'new'>();
   const [newTaskOpen, setNewTaskOpen] = useState(false);
@@ -152,9 +155,7 @@ export function App({ platform }: { platform: Platform }) {
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   // Settings opens at a section on request (New task's Go to Settings opens the team's first: Team
   // to sign in, Account to link GitHub); each request also asks the section's next step for the focus.
-  const [settingsRequest, setSettingsRequest] = useState<{ section: SettingsSection; count: number } | undefined>(
-    () => (platform.initialSettings ? { section: platform.initialSettings, count: 1 } : undefined)
-  );
+  const [settingsRequests, setSettingsRequests] = useState(platform.initialSettings ? 1 : 0);
   const [previewThemePreset, setPreviewThemePreset] = useState<ThemePreset | null>(null);
   const newTaskButtonRef = useRef<HTMLButtonElement>(null);
   const appRootRef = useRef<HTMLDivElement>(null);
@@ -178,7 +179,6 @@ export function App({ platform }: { platform: Platform }) {
   // A runner task needs the hub: signing out closes it, so signing in again does not reopen it.
   const needsHub = (task: { hostId?: string } | undefined) => Boolean(task?.hostId && task.hostId !== localHostId);
   if (!account?.client && needsHub(shown)) setShown(undefined);
-  if (!account?.client && needsHub(lastTask)) setLastTask(undefined);
 
   // A person signed in to a hub keeps their saved views and appearance there, on every client;
   // signed out, the platform's own keep them (This computer's); neither until where the account
@@ -243,8 +243,7 @@ export function App({ platform }: { platform: Platform }) {
   useLayoutEffect(() => {
     position.current = {
       view,
-      ...(shown?.hostId ? { openTask: { hostId: shown.hostId, taskId: shown.taskId } } : {}),
-      ...(lastTask ? { lastTask } : {})
+      ...(shown?.hostId ? { openTask: { hostId: shown.hostId, taskId: shown.taskId } } : {})
     };
   });
   // The ways to elsewhere touch only state setters and refs, so they are made once: the workspace
@@ -254,13 +253,15 @@ export function App({ platform }: { platform: Platform }) {
       if (trigger) taskNavigationReturnFocusRef.current = trigger;
       taskNavigationReturnIdRef.current = task.taskId;
       setShown(task);
-      setLastTask({ hostId: task.hostId, taskId: task.taskId });
     };
     const showView = (next: AppView) => {
       if (isTasksView(next)) lastTasksViewRef.current = { view: next };
       setView(next);
       setShown(undefined);
-      if (next !== 'settings') setPreviewThemePreset(null);
+      if (next !== 'settings') {
+        setPreviewThemePreset(null);
+        setSettingsSection(undefined);
+      }
       setSelectedBoardId(undefined);
     };
     const navigation: LocalNavigation = {
@@ -276,15 +277,12 @@ export function App({ platform }: { platform: Platform }) {
         showTask({ hostId: localHostId, taskId, ...(tab ? { tab } : {}) });
       },
       forgetTask: (taskId) => {
-        const gone = <T extends { hostId?: string; taskId: string }>(task: T | undefined) =>
-          (task?.hostId === localHostId && task?.taskId === taskId ? undefined : task);
-        setShown(gone);
-        setLastTask(gone);
+        setShown((task) => (task?.hostId === localHostId && task?.taskId === taskId ? undefined : task));
       },
       showView,
       reset: () => {
         setShown(undefined);
-        setLastTask(undefined);
+        setHistory(NO_PLACES);
         setNewTaskOpen(false);
       }
     };
@@ -292,11 +290,11 @@ export function App({ platform }: { platform: Platform }) {
   });
   const { showTask, showView, navigation } = moves;
   const shared: AppViewShared = {
-    platform, view, shown, lastTask, selectedBoardId, views, viewsAtHub: Boolean(signedInStores), boards, reloadViews, boardEditor, newTaskOpen, newTaskTextDraft, taskModalOpen,
-    settingsRequest, appearance, session, teamOffered: offersTeam(hub, account), runnerCreation,
+    platform, view, shown, history, settingsSection, selectedBoardId, views, viewsAtHub: Boolean(signedInStores), boards, reloadViews, boardEditor, newTaskOpen, newTaskTextDraft, taskModalOpen,
+    settingsRequests, appearance, session, teamOffered: offersTeam(hub, account), runnerCreation,
     refs: { newTaskButtonRef, appRootRef, taskNavigationReturnFocusRef, taskNavigationReturnIdRef, lastTasksViewRef },
-    setShown, setLastTask, setSelectedBoardId, setView, setBoardEditor, setNewTaskOpen, setNewTaskTextDraft, setTaskModalOpen,
-    setSettingsRequest, setPreviewThemePreset, changeAppearance, showTask, showView
+    setShown, setHistory, setSettingsSection, setSelectedBoardId, setView, setBoardEditor, setNewTaskOpen, setNewTaskTextDraft, setTaskModalOpen,
+    setSettingsRequests, setPreviewThemePreset, changeAppearance, showTask, showView
   };
   const frame = (local?: LocalParts) => <AppView shared={shared} local={local} />;
   return (
@@ -311,6 +309,10 @@ export function App({ platform }: { platform: Platform }) {
   );
 }
 
+/** Back and Forward, as in every window that shows one page after another. */
+const BACK_KEYS: Keys = { code: 'BracketLeft', name: '[' };
+const FORWARD_KEYS: Keys = { code: 'BracketRight', name: ']' };
+
 /** Whether two addresses name one place: the same task, or with none the same view, the board by default. */
 function samePlace(a: AppPlace, b: AppPlace): boolean {
   return a.task || b.task ? a.task === b.task : (a.view ?? 'board') === (b.view ?? 'board');
@@ -321,7 +323,10 @@ interface AppViewShared {
   platform: Platform;
   view: AppView;
   shown?: ShownTask;
-  lastTask?: TaskRef;
+  /** The places that the person saw, for Back and Forward. */
+  history: PlaceHistory;
+  /** The page of Settings that shows, once the person or a link chose one. */
+  settingsSection?: SettingsSection;
   selectedBoardId?: string;
   /** Where the saved views are kept now: the hub's for a person signed in (`viewsAtHub`), else This computer's. */
   views?: SavedViews;
@@ -333,7 +338,8 @@ interface AppViewShared {
   newTaskOpen: boolean;
   newTaskTextDraft: NewTaskTextDraft;
   taskModalOpen: boolean;
-  settingsRequest?: { section: SettingsSection; count: number };
+  /** How often a link or a step opened Settings at a page of it. */
+  settingsRequests: number;
   appearance?: Appearance;
   session?: HubSession;
   teamOffered: boolean;
@@ -346,14 +352,15 @@ interface AppViewShared {
     lastTasksViewRef: RefObject<{ view: TasksView; boardId?: string }>;
   };
   setShown(task: ShownTask | undefined): void;
-  setLastTask(update: (current: TaskRef | undefined) => TaskRef | undefined): void;
+  setHistory(update: PlaceHistory | ((current: PlaceHistory) => PlaceHistory)): void;
+  setSettingsSection(section: SettingsSection | undefined): void;
   setSelectedBoardId(boardId: string | undefined): void;
   setView(view: AppView): void;
   setBoardEditor(board: Board | 'new' | undefined): void;
   setNewTaskOpen(open: boolean): void;
   setNewTaskTextDraft(draft: NewTaskTextDraft): void;
   setTaskModalOpen(open: boolean): void;
-  setSettingsRequest(update: (current: { section: SettingsSection; count: number } | undefined) => { section: SettingsSection; count: number }): void;
+  setSettingsRequests(update: (current: number) => number): void;
   setPreviewThemePreset(preset: ThemePreset | null): void;
   changeAppearance(change: Partial<Appearance>): Promise<void>;
   showTask(task: ShownTask & TaskRef, trigger?: HTMLElement): void;
@@ -422,9 +429,12 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     shared.showTask({ hostId: target.hostId, taskId: target.id }, trigger);
   };
-  // Back: from an open task to the view it was opened from.
-  const goBack = () => {
+  // From an open task to the view it was opened from, with the focus where it was.
+  const closeTask = () => {
     setShown(undefined);
+    focusOpener();
+  };
+  const focusOpener = () => {
     if (view === 'previews') {
       // The preview list restores its row after the inventory request completes.
       refs.appRootRef.current?.focus({ preventScroll: true });
@@ -439,10 +449,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       )?.focus({ preventScroll: true });
     });
   };
-  // Forward: re-open the last task that was viewed.
-  const goForward = () => {
-    if (shared.lastTask) shared.showTask(shared.lastTask);
-  };
   const showBoard = (boardId: string) => {
     refs.lastTasksViewRef.current = { view: 'board', boardId };
     shared.setSelectedBoardId(boardId);
@@ -455,9 +461,10 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     if (last.boardId && boards.some((board) => board.id === last.boardId)) showBoard(last.boardId);
     else shared.showView(last.view);
   };
-  const openSettingsAt = (section: SettingsSection) => {
+  const openSettingsAt = (section?: SettingsSection) => {
     shared.showView('settings');
-    shared.setSettingsRequest((request) => ({ section, count: (request?.count ?? 0) + 1 }));
+    shared.setSettingsSection(section);
+    shared.setSettingsRequests((count) => count + 1);
   };
   // This computer's agents open over the page; without This computer, Settings has the runners'.
   const [agentsShown, setAgentsShown] = useState<{ runtimeId?: string | undefined }>();
@@ -468,6 +475,45 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     newTaskReturnFocusRef.current = refs.newTaskButtonRef.current;
     shared.setNewTaskOpen(true);
   };
+
+  // Back and Forward lead through the places that the person saw. A task, chat, Design or saved view that is gone is skipped.
+  const place: Place = openTask ? { view, task: { hostId: openTask.hostId, taskId: openTask.taskId }, ...(openTask.tab ? { tab: openTask.tab } : {}) }
+    : { view, ...(view === 'board' && selectedBoard ? { boardId: selectedBoard.id } : {}), ...(view === 'settings' && shared.settingsSection ? { section: shared.settingsSection } : {}),
+      ...(view === 'chats' && local?.open ? { chat: local.open.chat } : {}), ...(view === 'designs' && local?.open?.designId ? { designId: local.open.designId } : {}) };
+  const placeNow = shown && !openTask ? undefined : JSON.stringify(place);
+  const { setHistory } = shared;
+  useEffect(() => { if (placeNow) setHistory((history) => visit(history, JSON.parse(placeNow) as Place)); }, [placeNow, setHistory]);
+  const there = (seen: Place) => (seen.task ? listedTasks.some((item) => item.id === seen.task!.taskId) || Boolean(session?.tasks.some((task) => task.taskId === seen.task!.taskId))
+    : seen.boardId ? boards.some((board) => board.id === seen.boardId) : isLocalView(seen.view) ? Boolean(local) && (local?.open?.has(seen) ?? true) : true);
+  const canGo = (by: -1 | 1) => Boolean(step(shared.history, by, there));
+  const go = (by: -1 | 1) => {
+    const next = step(shared.history, by, there);
+    if (!next) return;
+    const { task, tab, boardId, section, chat, designId } = next.place;
+    shared.setHistory(next.history);
+    if (task) shared.setShown({ ...task, ...(tab ? { tab: tab as DetailTab } : {}) });
+    else if (boardId) showBoard(boardId);
+    else if (next.place.view === 'settings') openSettingsAt(section as SettingsSection | undefined);
+    else shared.showView(next.place.view);
+    if (task) shared.setView(next.place.view);
+    if (chat || designId) local?.open?.show(next.place);
+    if (shown && !task) focusOpener();
+    // What had the focus went with its page.
+    else window.requestAnimationFrame(() => { if (document.activeElement === document.body) refs.appRootRef.current?.focus({ preventScroll: true }); });
+  };
+  const keysBlocked = appModalOpenRef.current || shared.taskModalOpen;
+  useEffect(() => {
+    if (keysBlocked) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      const by = keysPressed(event, BACK_KEYS) ? -1 : keysPressed(event, FORWARD_KEYS) ? 1 : undefined;
+      // An editor with the focus takes these keys for its own.
+      if (!by || event.defaultPrevented) return;
+      event.preventDefault();
+      go(by);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
 
   // Cmd+K finds a chat and Cmd+N begins one, from everywhere but a dialog and a page whose own list does it.
   const chats = appModalOpenRef.current || !local || (!shown && (view === 'chats' || view === 'designs')) ? undefined : local.chats;
@@ -533,10 +579,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
         if (!shows(effect)) return;
         if (!effect.deleted) {
           // Back to the lists, with the focus where Back puts it.
-          goBack();
+          closeTask();
           return;
         }
-        shared.setLastTask((current) => (current?.hostId === effect.hostId && current.taskId === effect.taskId ? undefined : current));
         setShown(undefined);
         // Its card goes as the lists are read again, so the focus goes to the app, as a dialog's
         // does when what opened it has gone.
@@ -558,7 +603,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   // were while its engine is not ready, and changed once it is; the hub's do not wait for it.
   const storesWait = shared.viewsAtHub ? undefined : engine?.content;
   const ownPage = (title: string | undefined, content: ReactNode) => (
-    <main className="tm-main">{title ? <PageHead title={title} /> : null}<div className="tm-engine-page">{content}</div></main>
+    <Page title={title}>{content}</Page>
   );
   // The lists hold only This computer's tasks while no hub session lists the team's. With no engine
   // to wait for, they stand as their skeleton until their first read answers: This computer's, or
@@ -566,6 +611,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const listsWait: ListsWait | undefined = engine ? (session ? engine.mixed : { content: engine.content })
     : local?.loading && session?.loaded ? { status: engineWait({ state: 'starting' }).mixed }
       : (local ? local.loading : session && !session.loaded) ? { reading: true } : undefined;
+  const error = local?.error ?? session?.error;
   const showsView = !openTask;
   // Designs where a host offers them: This computer, or a runner of the person's team.
   const runnersOfferDesigns = Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
@@ -584,7 +630,10 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
           onClick={local ? local.rail.showDesigns : () => shared.showView('designs')} />
       ) : null}
       {local ? <LocalRailItems navigation={{ view, openTask, showView: shared.showView }} /> : null}
-      <div className="tm-rail__spacer" />
+    </>
+  );
+  const railFoot = (
+    <>
       {local?.railNotice}
       <RailItem
         {...RAIL.settings}
@@ -599,7 +648,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       />
     </>
   );
-  const team = shared.teamOffered ? { hub: platform.hub, ...(session ? { session } : {}), focusRequest: shared.settingsRequest?.count ?? 0 } : undefined;
+  const team = shared.teamOffered ? { hub: platform.hub, ...(session ? { session } : {}), focusRequest: shared.settingsRequests } : undefined;
   const overlays = (
     <>
       <Presence>{shared.newTaskOpen ? (
@@ -650,7 +699,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   ) : shown ? (
     <TaskPageSkeleton tab={shown.tab} titlebarSlot={taskTitlebarSlot} />
   ) : neverRead && local?.loading && !engine && view !== 'settings' && !isLocalView(view) ? (
-    <main className="tm-main" aria-busy="true"><Skeleton /></main>
+    <Page busy><Skeleton /></Page>
   ) : designsShow ? (
     <DesignsPage
       thisComputer={Boolean(platform.local)}
@@ -680,11 +729,11 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       })}
       items={visibleTasks}
       {...(personId ? { personId } : {})}
-      {...(local?.error ?? session?.error ? { error: local?.error ?? session?.error } : {})}
+      {...(error ? { error } : {})}
       onSelect={selectTask}
       {...(team ? { team } : {})}
       {...(platform.runnerIdentities ? { runnerIdentities: platform.runnerIdentities } : {})}
-      {...(shared.settingsRequest ? { settingsRequest: shared.settingsRequest } : {})}
+      settings={{ requests: shared.settingsRequests, onSection: shared.setSettingsSection, ...(shared.settingsSection ? { section: shared.settingsSection } : {}) }}
       appearance={{
         appearance: shared.appearance ?? UNREAD_APPEARANCE,
         onChange: shared.changeAppearance,
@@ -710,14 +759,15 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       inert={appModalOpen || shared.newTaskOpen}
       chromeInert={backgroundModalOpen}
       railInert={shared.taskModalOpen}
-      back={{ disabled: !shown, onClick: goBack }}
-      forward={{ disabled: Boolean(shown) || !shared.lastTask, onClick: goForward }}
+      back={{ shortcut: keysName(BACK_KEYS), disabled: !canGo(-1), onClick: () => go(-1) }}
+      forward={{ shortcut: keysName(FORWARD_KEYS), disabled: !canGo(1), onClick: () => go(1) }}
       {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}
       newTask={listPage ? undefined : (
         // The top bar has no filled button where the page has its own main step (DESIGN.md §4).
         <Button ref={refs.newTaskButtonRef} look={newTaskLeads ? 'main' : 'plain'} icon="plus" held={newTaskWait} disabled={newTaskClosed && !newTaskWait} onPress={openNewTask}>New task</Button>
       )}
       rail={rail}
+      railFoot={railFoot}
       overlays={overlays}
     >
       {page}

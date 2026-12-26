@@ -1,8 +1,11 @@
 import { teamGitHostOf, type TeamView } from '../../../shared/teamAdmin';
 import type { SetupRow } from '../../model/teamSetup';
-import { SettingsRow, SettingsSubsection } from '../SettingsPane';
 import type { OpenHubPage } from './TeamGitHub';
 import { Button } from '../../parts/Button';
+import { Row } from '../../parts/Row';
+import { Section } from '../../parts/Section';
+import { Text } from '../../parts/Text';
+import { SettingsList } from '../settingsList';
 
 /**
  * A team's setup, at the top of its section for its owners and admins until every row is done:
@@ -30,18 +33,13 @@ export function TeamSetup({ rows, team, press, openHubPage, openAgents }: {
     }
   };
   return (
-    <SettingsSubsection title="Setup">
-      <div className="tm-settings__list">
+    <Section title="Setup">
+      <SettingsList>
         {rows.map((row) => {
           const action = step(row);
-          return (
-            <SettingsRow key={row.step} label={row.label}
-              description={<span className={row.done ? undefined : 'tm-team-word--waiting'}>{row.fact}</span>}>
-              {action ? <Button onPress={action.run}>{action.label}</Button> : null}
-            </SettingsRow>
-          );
+          return <Row key={row.step} name={row.label} note={<Text role="note" tone={row.done ? 'quiet' : 'waiting'}>{row.fact}</Text>} steps={action ? <Button onPress={action.run}>{action.label}</Button> : null} />;
         })}
-      </div>
-    </SettingsSubsection>
+      </SettingsList>
+    </Section>
   );
 }

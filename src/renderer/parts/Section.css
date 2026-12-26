@@ -2,5 +2,14 @@
 .tm-sectionhead { display: flex; align-items: baseline; gap: 12px; min-width: 0; height: var(--h-toolbar); color: var(--muted); font-size: var(--t-help); }
 .tm-sectionhead > :is(h3, h4, h5) { flex: none; min-width: 0; max-width: 100%; margin: 0 auto 0 0; overflow: hidden; color: var(--muted); font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--h-toolbar); text-overflow: ellipsis; white-space: nowrap; }
 .tm-sectionhead > svg { align-self: center; }
+/* How many it holds stands beside its name. */
+.tm-sectionhead:has(> .tm-sectionhead__count) > :is(h3, h4, h5) { flex: 0 1 auto; margin-right: 0; }
+.tm-sectionhead__count { flex: 1; margin-left: -4px; font-variant-numeric: tabular-nums; }
 
 .p-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+/* What the person chose in the list beside it: the name of a thing, and its sections stand apart. */
+.tm-sectionhead[data-level='2'] { --p-hang: 1; align-items: center; }
+.tm-sectionhead[data-level='2'] > h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
+.tm-sectionhead[data-level='2'] .p-small { font-size: inherit; line-height: inherit; }
+.p-section[data-level='2'] { gap: 16px; }
+.p-section[data-level='2'] > .p-section:not(:nth-child(2)) { margin-top: 8px; }

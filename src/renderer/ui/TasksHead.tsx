@@ -2,7 +2,6 @@ import type { Board } from '../../shared/contracts';
 import type { TasksView } from '../model/taskView';
 import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
-import { PageHead } from '../parts/Page';
 import { Mark } from '../parts/Mark';
 import { Tabs } from '../parts/Tabs';
 
@@ -19,11 +18,10 @@ export function tasksTabId(view: TasksView, board?: Board): string {
 }
 
 /**
- * The Tasks page: one title, then the views as tabs. The built-in views come
- * first; saved views follow with their marker, and the last control adds one.
+ * The head of the Tasks page: its views as tabs. The built-in ones come first, saved ones follow with their marker, and the
+ * last control adds one.
  */
-export function TasksHead({
-  status,
+export function tasksHead({
   view,
   board,
   boards,
@@ -32,33 +30,27 @@ export function TasksHead({
   onNewBoard,
   onEditBoard
 }: {
-  status?: string | undefined;
   view: TasksView;
-  board?: Board;
+  board?: Board | undefined;
   boards: Board[];
   onShowTasksView(view: TasksView): void;
-  onShowBoard?(boardId: string): void;
-  onNewBoard?(): void;
-  onEditBoard?(board: Board): void;
+  onShowBoard?: ((boardId: string) => void) | undefined;
+  onNewBoard?: (() => void) | undefined;
+  onEditBoard?: ((board: Board) => void) | undefined;
 }) {
-  return (
-    <>
-      <PageHead title="Tasks" status={status} actions={board && onEditBoard ? (
-        <Button onPress={() => onEditBoard(board)}>Edit view</Button>
-      ) : null} />
-      <div className="tm-main__tabbar">
-        <Tabs label="Task views" value={board ? tasksTabId('board', board) : tasksTabId(view)} onChange={(id) => {
-          const saved = boards.find((candidate) => tasksTabId('board', candidate) === id);
-          if (saved) onShowBoard?.(saved.id);
-          else onShowTasksView(TASKS_VIEWS.find((item) => tasksTabId(item.view) === id)!.view);
-        }} options={[
-          ...TASKS_VIEWS.map((item) => ({ value: tasksTabId(item.view), label: item.label })),
-          ...boards.map((saved) => ({ value: tasksTabId('board', saved), label: saved.name, marker: <Mark color={saved.color} /> }))
-        ].map((option) => ({ ...option, id: option.value, panelId: 'tasks-view-panel' }))} />
-        {onNewBoard ? (
-          <IconButton icon="plus" label="New view" onPress={onNewBoard} />
-        ) : null}
-      </div>
+  return {
+    title: 'Tasks',
+    actions: board && onEditBoard ? <Button onPress={() => onEditBoard(board)}>Edit view</Button> : null,
+    tabs: <>
+      <Tabs label="Task views" value={board ? tasksTabId('board', board) : tasksTabId(view)} onChange={(id) => {
+        const saved = boards.find((candidate) => tasksTabId('board', candidate) === id);
+        if (saved) onShowBoard?.(saved.id);
+        else onShowTasksView(TASKS_VIEWS.find((item) => tasksTabId(item.view) === id)!.view);
+      }} options={[
+        ...TASKS_VIEWS.map((item) => ({ value: tasksTabId(item.view), label: item.label })),
+        ...boards.map((saved) => ({ value: tasksTabId('board', saved), label: saved.name, marker: <Mark color={saved.color} /> }))
+      ].map((option) => ({ ...option, id: option.value, panelId: 'tasks-view-panel' }))} />
+      {onNewBoard ? <IconButton icon="plus" label="New view" onPress={onNewBoard} /> : null}
     </>
-  );
+  };
 }

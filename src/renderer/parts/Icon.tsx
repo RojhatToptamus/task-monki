@@ -5,13 +5,14 @@ export type { IconName } from './iconSet';
 
 /**
  * One icon of the app's own set. Its name and its size decide how it looks, its row gives the ink.
- * Beside words it is decoration; `label` says it where it stands for a word.
+ * Beside words it is decoration; `label` says it where it stands for a word. With a `tone` it stands on a tint of it, before a
+ * thing that waits for the person.
  */
-export function Icon({ name, size = 16, className, label }: { name: IconName; size?: 12 | 13 | 16 | 18; className?: string; label?: string }) {
+export function Icon({ name, size = 16, className, label, tone }: { name: IconName; size?: 12 | 13 | 16 | 18; className?: string; label?: string; tone?: 'quiet' | 'waiting' | 'failed' }) {
   const small = size <= 13 ? (SMALL_ICONS as Partial<Record<IconName, IconDrawing>>)[name] : undefined;
   const drawing: IconDrawing = small ?? LARGE_ICONS[name];
   const grid = small ? 16 : 20;
-  return (
+  const drawn = (
     <svg className={className ? `tm-icon ${className}` : 'tm-icon'} width={size} height={size} viewBox={`0 0 ${grid} ${grid}`}
       style={{ '--icon-grid': grid / size } as CSSProperties} focusable="false" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
       {drawing.map(([kind, path]) => (
@@ -19,4 +20,5 @@ export function Icon({ name, size = 16, className, label }: { name: IconName; si
       ))}
     </svg>
   );
+  return tone ? <span className="p-tile" data-tone={tone}>{drawn}</span> : drawn;
 }

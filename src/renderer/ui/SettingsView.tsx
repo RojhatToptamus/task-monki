@@ -1,4 +1,4 @@
-import { SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
+import { SettingsList, SettingsSkeleton } from './settingsList';
 import { Button } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
@@ -16,7 +16,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  type CSSProperties,
   type ReactNode
 } from 'react';
 import type { HostClient } from '../api/hostClient';
@@ -69,7 +68,15 @@ import { Switch } from '../parts/Switch';
 import { Notice } from '../parts/Notice';
 import { Segmented } from '../parts/Segmented';
 import { ThemePreview } from './ThemePreview';
-import { PageHead } from '../parts/Page';
+import { Page } from '../parts/Page';
+import { IconButton } from '../parts/IconButton';
+import { FactLine, Line } from '../parts/Line';
+import { List } from '../parts/List';
+import { Mark } from '../parts/Mark';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { SideList } from '../parts/SideList';
+import { Text } from '../parts/Text';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 
@@ -133,6 +140,8 @@ export interface AppearanceSettingsProps {
 export interface SettingsViewProps {
   /** The section shown first, for links that open Settings at a specific place. */
   initialSection?: SettingsSection;
+  /** The person went to another section. */
+  onSection?(section: SettingsSection): void;
   /** This computer's settings, where the app has This computer. */
   local?: LocalSettingsProps;
   /** The team's hub, where the app offers one: Team signs in; signed in, Account and each team. */
@@ -140,6 +149,8 @@ export interface SettingsViewProps {
   appearance: AppearanceSettingsProps;
   /** The desktop's pins of runners' host keys, which Agents' Team cards seal keys under. */
   runnerIdentities?: RunnerIdentities;
+  /** What is wrong with the whole page. */
+  notice?: ReactNode;
 }
 
 const LOCAL_SECTIONS = new Set<SettingsSection>(['models', 'profiles', 'secrets', 'tools', 'updates']);
@@ -158,45 +169,39 @@ export function SettingsView(props: SettingsViewProps) {
   // Agents and Appearance on every platform; Repositories where there is This computer or a team;
   // This computer's other sections where it is.
   const own = APP_SECTIONS.filter((item) => item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && session) || Boolean(local));
-  const items = (local ? [own, team] : [team, own]).filter((group) => group.length)
-    .flatMap((group, index) => group.map((item, at) => ({ ...item, grouped: index > 0 && at === 0 })));
+  const items = local ? [...own, ...team] : [...team, ...own];
   const [wanted, setWanted] = useState<SettingsSection>(props.initialSection ?? items[0]!.id);
+  const go = (next: SettingsSection) => {
+    setWanted(next);
+    if (next !== section) props.onSection?.(next);
+  };
   const section = items.some((item) => item.id === wanted) ? wanted : isTeamSection(wanted) && team[0] ? team[0].id : items[0]!.id;
 
+  const groups = local ? [own, team] : [team, own];
   return (
-    <div className="tm-settings">
-      <nav className="tm-settings__nav" aria-label="Settings">
-        <PageHead title="Settings" />
-        {items.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`tm-settings__nav-item${item.grouped ? ' tm-settings__nav-item--group' : ''}${section === item.id ? ' tm-settings__nav-item--active' : ''}`}
-            aria-current={section === item.id ? 'page' : undefined}
-            onClick={() => setWanted(item.id)}
-          >
-            <span className="tm-settings__nav-label">{item.label}</span>
-          </button>
+    <Page width="form" notice={props.notice} side={(
+      <SideList label="Settings" title="Settings">
+        {groups.filter((group) => group.length).map((group, index) => (
+          <List key={index}>{group.map((item) => <Row key={item.id} name={item.label} current={section === item.id} onPress={() => go(item.id)} />)}</List>
         ))}
-      </nav>
-      <div className="tm-settings__inner">
-        {isTeamSection(section) && props.team ? <TeamSettings {...props.team} section={section} openAgents={() => setWanted('agents')} /> : null}
-        {section === 'repositories' ? <RepositoriesPane {...(local ? { local } : {})} {...(session?.member ? { session } : {})} /> : null}
-        {section === 'agents' ? (
-          <AgentsPane
-            {...(local ? { local } : {})}
-            {...(session ? { session } : {})}
-            {...(props.runnerIdentities ? { identities: props.runnerIdentities } : {})}
-          />
-        ) : null}
-        {section === 'appearance' ? (props.appearance.cover ? coveredPane(section, props.appearance.cover) : <AppearanceSettings {...props.appearance} />) : null}
-        {local && LOCAL_SECTIONS.has(section) ? (local.cover ? coveredPane(section, local.cover) : (
-          <HostContext.Provider value={local.host}>
-            <LocalSettingsSection section={section} local={local} openAgents={() => setWanted('agents')} />
-          </HostContext.Provider>
-        )) : null}
-      </div>
-    </div>
+      </SideList>
+    )}>
+      {isTeamSection(section) && props.team ? <TeamSettings {...props.team} section={section} openAgents={() => go('agents')} /> : null}
+      {section === 'repositories' ? <RepositoriesPane {...(local ? { local } : {})} {...(session?.member ? { session } : {})} /> : null}
+      {section === 'agents' ? (
+        <AgentsPane
+          {...(local ? { local } : {})}
+          {...(session ? { session } : {})}
+          {...(props.runnerIdentities ? { identities: props.runnerIdentities } : {})}
+        />
+      ) : null}
+      {section === 'appearance' ? (props.appearance.cover ? coveredPane(section, props.appearance.cover) : <AppearanceSettings {...props.appearance} />) : null}
+      {local && LOCAL_SECTIONS.has(section) ? (local.cover ? coveredPane(section, local.cover) : (
+        <HostContext.Provider value={local.host}>
+          <LocalSettingsSection section={section} local={local} openAgents={() => go('agents')} />
+        </HostContext.Provider>
+      )) : null}
+    </Page>
   );
 }
 
@@ -246,7 +251,7 @@ export function thisComputerAgents(local: LocalSettingsProps): ThisComputerAgent
 
 /** A section kept by This computer while its engine is not ready: its head, and the engine's line or block. */
 function coveredPane(section: SettingsSection, cover: ReactNode) {
-  return <SettingsPane id={section} title={APP_SECTIONS.find((item) => item.id === section)?.label ?? ''}>{cover}</SettingsPane>;
+  return <Section title={APP_SECTIONS.find((item) => item.id === section)?.label ?? ''}>{cover}</Section>;
 }
 
 /**
@@ -258,13 +263,13 @@ function RepositoriesPane({ local, session }: { local?: LocalSettingsProps; sess
   const memberships = orderedTeams(session?.member?.memberships ?? []);
   const read = useTeamRepositories(session?.client, memberships.map((team) => team.organizationId));
   const sections = session ? <TeamRepositorySections client={session.client} teams={memberships} read={read} /> : undefined;
-  if (!local) return <SettingsPane id="repositories" title="Repositories">{sections}</SettingsPane>;
+  if (!local) return <Section title="Repositories">{sections}</Section>;
   if (local.cover) {
     return sections ? (
-      <SettingsPane id="repositories" title="Repositories">
+      <Section title="Repositories">
         {sections}
-        <SettingsSubsection title="This computer">{local.cover}</SettingsSubsection>
-      </SettingsPane>
+        <Section title="This computer">{local.cover}</Section>
+      </Section>
     ) : coveredPane('repositories', local.cover);
   }
   return (
@@ -307,8 +312,7 @@ function LocalSettingsSection({ section, local, openAgents }: { section: Setting
 /**
  * Settings › Models: the five role defaults, each a row with its picker at the right, on its
  * agent's active source. An agent that cannot run is said once, in a notice above them, with Go to
- * Agents; the pickers keep their neutral rim. A role whose agent is off keeps it and says so under
- * its picker; nothing falls back.
+ * Agents. A role whose agent is off keeps it and says so under its name; nothing falls back.
  */
 function ModelSettings({
   host,
@@ -357,7 +361,7 @@ function ModelSettings({
     model: AgentModel | undefined;
     effort?: string;
     fallback?: string;
-    /** Under the picker: the agent is off, or the chosen model is no longer offered. */
+    /** Under its name: the agent is off, or the chosen model is no longer offered. */
     note?: string;
     /** Its own choice of having no model. */
     onNone?(): void;
@@ -369,27 +373,22 @@ function ModelSettings({
     const note = input.note ?? agentOffReason(appSettings, runtimes, input.runtimeId);
     const fallback = input.fallback ?? agentDefault(input.runtimeId);
     return (
-      <SettingsRow label={input.label}>
-        <div className="tm-model-row">
-          <div className="tm-model-row__picker">
-            <ModelMenu
-              label={input.label}
-              look="field"
-              side="bottom"
-              agents={picker}
-              value={{ runtimeId: input.runtimeId, ...(input.model ? { model: input.model.model, modelProvider: input.model.modelProvider } : {}), reasoningEffort: input.effort }}
-              {...(fallback ? { none: fallback } : {})} {...(input.onNone ? { onNone: input.onNone } : {})}
-              {...(input.operation ? { limits: {
-                agent: (runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!),
-                model: (model: AgentModel, runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!, { model })
-              } } : {})}
-              onChange={(choice, model, effort) => input.onSelect(model ?? selectModel(enabledModels, undefined, choice.runtimeId), choice.runtimeId, effort)}
-              {...(input.onEffort ? { onEffort: input.onEffort } : {})}
-            />
-            {note ? <small className="tm-model-row__note" role="status">{note}</small> : null}
-          </div>
-        </div>
-      </SettingsRow>
+      <Row name={input.label} note={note ? <Line live><Text role="note" tone="failed">{note}</Text></Line> : null} steps={(
+        <ModelMenu
+          label={input.label}
+          look="field"
+          side="bottom"
+          agents={picker}
+          value={{ runtimeId: input.runtimeId, ...(input.model ? { model: input.model.model, modelProvider: input.model.modelProvider } : {}), reasoningEffort: input.effort }}
+          {...(fallback ? { none: fallback } : {})} {...(input.onNone ? { onNone: input.onNone } : {})}
+          {...(input.operation ? { limits: {
+            agent: (runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!),
+            model: (model: AgentModel, runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!, { model })
+          } } : {})}
+          onChange={(choice, model, effort) => input.onSelect(model ?? selectModel(enabledModels, undefined, choice.runtimeId), choice.runtimeId, effort)}
+          {...(input.onEffort ? { onEffort: input.onEffort } : {})}
+        />
+      )} />
     );
   };
   // A Preview agent or model the person chose that the catalog no longer offers; an agent that cannot
@@ -401,13 +400,13 @@ function ModelSettings({
   // The agents say what each role shows, and whether a notice stands above them.
   if (agentRuntimesLoading || (!connections && !connectionsError)) return coveredPane('models', <SettingsSkeleton />);
   return (
-    <SettingsPane id="models" title="Models">
+    <Section title="Models">
       {cannotRun.length ? (
         <Notice action={<Button onPress={openAgents}>Go to Agents</Button>}>
-          <span className="tm-fact-line">{cannotRun.map((reason) => <span key={reason}>{reason}</span>)}</span>
+          <FactLine facts={cannotRun} />
         </Notice>
       ) : null}
-      <div className="tm-settings__list">
+      <SettingsList>
         {row({
           label: 'Implementation',
           runtimeId: selected.defaultRuntimeId,
@@ -463,8 +462,8 @@ function ModelSettings({
           }),
           onEffort: (reasoningEffort) => void onSetAppSettings({ reviewReasoningEffort: reasoningEffort || null })
         })}
-      </div>
-    </SettingsPane>
+      </SettingsList>
+    </Section>
   );
 }
 
@@ -589,13 +588,9 @@ function ToolSettings({
   const installGit = useAction();
 
   return (
-    <SettingsPane
-      id="tools"
-      title="Tools"
-      action={<Button state={recheck.state()} busy="Checking…" onPress={() => void recheck.run(onRefreshExternalTools)}>Recheck</Button>}
-    >
+    <Section title="Tools" steps={<IconButton icon="again" label="Recheck" busy={recheck.state().busy} onPress={() => void recheck.run(onRefreshExternalTools)} />}>
       <ActionError error={recheck.error} />
-      <div className="tm-settings__list">
+      <SettingsList>
         <ExecutableSetting
           title="Git"
           // Its state is its fact: the version, "Not found" or "Could not run".
@@ -606,9 +601,9 @@ function ToolSettings({
           {...(install ? { install: <GitInstall install={install} action={installGit} onInstall={onInstallGit} /> } : {})}
           onSetPath={(gitExecutablePath) => onSetAppSettings({ externalExecutables: { gitExecutablePath } })}
         />
-      </div>
+      </SettingsList>
       <ActionError error={installGit.error} />
-    </SettingsPane>
+    </Section>
   );
 }
 
@@ -637,41 +632,25 @@ function UpdateSettings({
         : undefined;
 
   return (
-    <SettingsPane
-      id="updates"
-      title="Updates"
-      action={canCheck ? (
-        <Button state={check.state()} busy="Checking…" disabled={busy} onPress={() => void check.run(onCheckForSoftwareUpdates)}>Check now</Button>
-      ) : undefined}
-    >
-      <div className="tm-settings__list" aria-live="polite">
-        <SettingsRow label="Installed version" description={updateStatusText(softwareUpdateState)}>
-          <div className="tm-update-settings__value">
-            {softwareUpdateState.currentVersion || 'Development build'}
-          </div>
-        </SettingsRow>
+    <Section title="Updates" steps={canCheck ? (
+      <Button state={check.state()} busy="Checking…" disabled={busy} onPress={() => void check.run(onCheckForSoftwareUpdates)}>Check now</Button>
+    ) : undefined}>
+      <SettingsList>
+        <Row name="Installed version" note={<Line live>{updateStatusText(softwareUpdateState)}</Line>} end={softwareUpdateState.currentVersion || 'Development build'} />
         {version && softwareUpdateState.status !== 'up-to-date' ? (
-          <SettingsRow label={`Version ${version}`} description={updateAvailableDetail(softwareUpdateState)}>
-            {updateAction ? (
-              <Button look="main" state={update.state()} onPress={() => void update.run(updateAction.run)}>{updateAction.label}</Button>
-            ) : softwareUpdateState.status === 'downloading' ? (
-              <span className="tm-update-settings__value">
-                {Math.round(softwareUpdateState.progress?.percent ?? 0)}%
-              </span>
-            ) : null}
-          </SettingsRow>
+          <Row name={`Version ${version}`} note={<Line live>{updateAvailableDetail(softwareUpdateState)}</Line>}
+            {...(!updateAction && softwareUpdateState.status === 'downloading' ? { end: `${Math.round(softwareUpdateState.progress?.percent ?? 0)}%` } : {})}
+            steps={updateAction ? <Button look="main" state={update.state()} onPress={() => void update.run(updateAction.run)}>{updateAction.label}</Button> : null} />
         ) : null}
-        <SettingsRow label="Install on quit" description="Install a downloaded update when Task Monki closes normally.">
+        <Row name="Install on quit" note="Install a downloaded update when Task Monki closes normally." steps={(
           <Switch
             label="Automatically install downloaded updates when Task Monki quits"
             checked={appSettings.autoInstallUpdatesOnQuit}
-            onChange={(autoInstallUpdatesOnQuit) =>
-              void onSetAppSettings({ autoInstallUpdatesOnQuit })
-            }
+            onChange={(autoInstallUpdatesOnQuit) => void onSetAppSettings({ autoInstallUpdatesOnQuit })}
           />
-        </SettingsRow>
-      </div>
-    </SettingsPane>
+        )} />
+      </SettingsList>
+    </Section>
   );
 }
 
@@ -723,25 +702,23 @@ function AppearanceSettings({
     onPreviewThemePreset?.(themePreset);
   }, [onPreviewThemePreset]);
   return (
-    <SettingsPane id="appearance" title="Appearance">
-      <>
-        <div className="tm-settings__list tm-appearance">
-          <SettingsRow label="Theme">
-            <ThemePresetPicker
-              value={persistedThemePreset}
-              mode={resolvedPreviewMode}
-              onPreview={previewTheme}
-              onChange={(themePreset) => onChange({ themePreset })}
-            />
-          </SettingsRow>
-          <SettingsRow label="Mode" description={theme === 'device' ? `Follows the system, now ${resolvedPreviewMode}` : undefined}>
-            <Segmented label="Theme mode" value={theme} onChange={(option) => void onChange({ theme: option })}
-              options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'device', label: 'Device' }]} />
-          </SettingsRow>
-          <ThemePreview preset={themePresetDefinition(activeThemePreset).label} mode={resolvedPreviewMode} />
-        </div>
-      </>
-    </SettingsPane>
+    <Section title="Appearance">
+      <SettingsList>
+        <Row name="Theme" steps={(
+          <ThemePresetPicker
+            value={persistedThemePreset}
+            mode={resolvedPreviewMode}
+            onPreview={previewTheme}
+            onChange={(themePreset) => onChange({ themePreset })}
+          />
+        )} />
+        <Row name="Mode" note={theme === 'device' ? `Follows the system, now ${resolvedPreviewMode}` : undefined} steps={(
+          <Segmented label="Theme mode" value={theme} onChange={(option) => void onChange({ theme: option })}
+            options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'device', label: 'Device' }]} />
+        )} />
+      </SettingsList>
+      <ThemePreview preset={themePresetDefinition(activeThemePreset).label} mode={resolvedPreviewMode} />
+    </Section>
   );
 }
 
@@ -759,7 +736,7 @@ function ThemePresetPicker({
   const [open, setOpen] = useState(false);
   const preview = useCallback((preset: string | undefined) => onPreview(preset as ThemePreset), [onPreview]);
   useEffect(() => () => onPreview(null), [onPreview]);
-  const dot = (preset: ThemePreset) => <span className="tm-theme-dot" style={{ '--theme-option-accent': themeTokens(preset, mode)['--accent'] } as CSSProperties} />;
+  const dot = (preset: ThemePreset) => <Mark accent={themeTokens(preset, mode)['--accent']} />;
   return (
     <Picker label="Theme" open={open} width="field" onHighlight={preview}
       onOpenChange={(next) => { setOpen(next); if (!next) onPreview(null); }}

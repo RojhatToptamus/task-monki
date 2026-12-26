@@ -12,12 +12,17 @@ import { agentSourceState } from '../model/agentSourceState';
 import type { DeclaredAgent } from '../model/connections';
 import { refusalFailure, runnerCard, runnerFailureWords, sealBlocked, type RunnerCard, type RunnerFailure, type RunnerKeyFacts, type Sealing } from '../model/runnerConnections';
 import { runnerStateWords } from '../model/team';
-import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
-import { SettingsDisclosureRow, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
+import { ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
 import { useConnections } from './useConnections';
 import { Notice } from '../parts/Notice';
 import { Empty } from '../parts/Empty';
-import { StateWord } from '../parts/State';
+import { Line } from '../parts/Line';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { State } from '../parts/State';
+import { Text } from '../parts/Text';
+import { agentMark } from './AgentRow';
+import { SettingsList, SettingsSkeleton, settingTone } from './settingsList';
 
 /** The person's own connections on their team's runners, as the hub carries them. */
 export interface RunnerConnectionsAccess {
@@ -107,12 +112,12 @@ function RunnerGroup({ runner, teamName, access, rows, onConfirm }: {
   const teamKeys = useTeamKeys(facts?.personalKeys === 'AVAILABLE' ? team?.ops : undefined,
     (caught) => setError(refusal(caught, 'FAILED', facts).message));
   return (
-    <SettingsSubsection title={runner.name} {...(teamName ? { action: <StateWord>{teamName}</StateWord> } : {})}>
+    <Section title={runner.name} steps={teamName ? <State>{teamName}</State> : null}>
       {away ? (
         // Said once for the runner, and read out as it goes or comes back.
         <Empty>{online ? 'Unreachable' : runnerStateWords(runner)}</Empty>
       ) : facts?.agents.length ? (
-        <div className="tm-settings__list">
+        <SettingsList>
           {/* Its agents, as its `facts` declare them: none until the hub hears from it. */}
           {facts.agents.map((agent) => {
             const keyWay = agent.ways.find((way) => way.runner && way.way === 'KEY');
@@ -128,13 +133,13 @@ function RunnerGroup({ runner, teamName, access, rows, onConfirm }: {
               </RunnerAgentRow>
             );
           })}
-        </div>
+        </SettingsList>
       ) : (
         // Never a bare title: why the group holds no row, in one line.
         <Empty>{facts ? RUNNER_CONNECTION_WORDS.noAgents : RUNNER_CONNECTION_WORDS.agentsUnreported}</Empty>
       )}
       <Notice>{away ? null : error}</Notice>
-    </SettingsSubsection>
+    </Section>
   );
 }
 
@@ -254,35 +259,29 @@ function RunnerAgentRow({ agent, runner, card, steps, rows, onConfirm, onError, 
 }) {
   const id = `${runner.hostId}:${agent.id}`;
   const name = `${agent.displayName} on ${runner.name}`;
-  const label = <AgentName agent={agent} />;
   if (card.kind === 'SOURCES' && steps) {
     const state = agentSourceState(card.connections.find((connection) => connection.id === card.chosen?.id), agent);
     return (
-      <SettingsDisclosureRow name={name} label={label} state={state.text} tone={state.tone} open={rows.open === id} onToggle={() => rows.toggle(id)}>
+      <Row group={name} lead={agentMark(agent)} name={agent.displayName} end={<State tone={settingTone(state.tone)}>{state.text}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
         <RunnerSources agent={agent} runner={runner} card={card} steps={steps} onConfirm={onConfirm} onError={onError} />
         {children}
-      </SettingsDisclosureRow>
+      </Row>
     );
   }
   if (card.kind === 'TEAM') {
     return (
-      <SettingsDisclosureRow name={name} label={label} state={RUNNER_CONNECTION_WORDS.teamAccount} open={rows.open === id} onToggle={() => rows.toggle(id)}>
-        <p className="tm-settings__line">{RUNNER_CONNECTION_WORDS.teamAccountOnly}</p>
+      <Row group={name} lead={agentMark(agent)} name={agent.displayName} end={<State>{RUNNER_CONNECTION_WORDS.teamAccount}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
+        <Text block role="note">{RUNNER_CONNECTION_WORDS.teamAccountOnly}</Text>
         {children}
-      </SettingsDisclosureRow>
+      </Row>
     );
   }
   return (
-    <SettingsRow name={name} label={label}>
-      {card.kind === 'UNREAD' ? (
-        <div className="tm-settings__steps">
-          <StateWord tone="blocked">{RUNNER_CONNECTION_WORDS.unread}</StateWord>
-          {steps ? <Button onPress={() => void steps.reads.store.refresh({ check: true })}>Try again</Button> : null}
-        </div>
-      ) : card.kind === 'CHECKING'
-        ? <StateWord><Skeleton><Bone size="short" /></Skeleton></StateWord>
-        : <StateWord>{RUNNER_CONNECTION_WORDS.teamAccount}</StateWord>}
-    </SettingsRow>
+    <Row group={name} lead={agentMark(agent)} name={agent.displayName}
+      end={card.kind === 'UNREAD' ? <State tone="failed">{RUNNER_CONNECTION_WORDS.unread}</State>
+        : card.kind === 'CHECKING' ? <State><Skeleton><Bone size="short" /></Skeleton></State>
+          : <State>{RUNNER_CONNECTION_WORDS.teamAccount}</State>}
+      steps={card.kind === 'UNREAD' && steps ? <Button onPress={() => void steps.reads.store.refresh({ check: true })}>Try again</Button> : null} />
   );
 }
 
@@ -357,7 +356,7 @@ function RunnerSources({ agent, runner, card, steps, onConfirm, onError }: {
   const ways = <SourceWays agent={agent} options={card.sources} chosenId={chosenId} onChoose={(connection) => void choose(connection)} />;
   return chosen
     ? <SourceArea key={chosen.id} agent={agent} connection={chosen} steps={sourceSteps} lead={ways} onConfirm={onConfirm} />
-    : <div className="tm-settings__open-line">{ways}</div>;
+    : <Line>{ways}</Line>;
 }
 
 /**
@@ -394,9 +393,9 @@ function TeamKey({ agent, runner, connection, steps, ops, keys, onConfirm, onErr
     } : {})
   };
   return (
-    <div className="tm-settings__part" role="group" aria-label={RUNNER_CONNECTION_WORDS.teamAccount}>
+    <Section label={RUNNER_CONNECTION_WORDS.teamAccount}>
       <SourceArea key={connection.id} agent={agent} connection={connection} steps={keySteps}
-        lead={<span className="tm-row__name">{RUNNER_CONNECTION_WORDS.teamAccount}</span>} onConfirm={onConfirm} />
-    </div>
+        lead={<Text role="name">{RUNNER_CONNECTION_WORDS.teamAccount}</Text>} onConfirm={onConfirm} />
+    </Section>
   );
 }
