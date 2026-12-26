@@ -15,7 +15,7 @@
    outrank the sheet's clip (app-shell.css), which would otherwise stop the wheel. */
 .tm-detail--overview,
 .tm-detail--debug,
-.tm-canvas__content > :is(.tm-detail--overview, .tm-detail--debug) { overflow-y: auto; scrollbar-gutter: stable; }
+.tm-canvas__content > :is(.tm-detail--overview, .tm-detail--debug) { overflow-y: auto; }
 .tm-detail--overview > .tm-detail__body,
 .tm-detail--debug > .tm-detail__body { flex: 0 0 auto; overflow: visible; }
 
@@ -30,12 +30,20 @@
 .tm-detail:is(.tm-detail--overview, .tm-detail--debug) > .tm-detail__chrome > * { flex: 0 0 auto; }
 .tm-detail:is(.tm-detail--overview, .tm-detail--debug) .tm-detail__nav { position: sticky; top: 0; z-index: var(--layer-sticky); }
 
-/* The Overview scrolls as a whole and reserves a scrollbar gutter; the tab bar
-   of a tab whose panes scroll on their own reserves the same, so the assistant
-   toggle at its right end never shifts between tabs. */
-.tm-detail:not(.tm-detail--overview, .tm-detail--debug) > .tm-detail__chrome {
-  overflow: hidden;
-  scrollbar-gutter: stable;
+/* A head that sticks inside its scroller ends before the scrollbar's room, where nothing the
+   scroller holds can draw. The box around the scroller draws the rest of its line. */
+.tm-detail:is(.tm-detail--overview, .tm-detail--debug) .tm-detail__nav,
+.tm-preview-head { anchor-name: --stuck-head; }
+.tm-canvas__content:has(> :is(.tm-detail--overview, .tm-detail--debug))::after,
+.tm-application-preview::after {
+  content: '';
+  position: absolute;
+  position-anchor: --stuck-head;
+  bottom: anchor(bottom);
+  left: anchor(right);
+  width: var(--scrollbar);
+  height: 1px;
+  background: var(--hair);
 }
 
 /* The task's tabs stand on the same line as an open side panel's head, so the hairlines
@@ -45,7 +53,7 @@
   align-items: center;
   gap: 12px;
   flex: 0 0 auto;
-  padding: 0 var(--tm-gutter);
+  padding: 0 var(--tm-gutter-end) 0 var(--tm-gutter);
   box-shadow: inset 0 -1px 0 var(--hair);
 }
 
@@ -168,20 +176,17 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 24px var(--tm-gutter) 40px;
-  scrollbar-gutter: stable;
+  padding: 24px var(--tm-gutter-end) 40px var(--tm-gutter);
   /* The page's own width decides its columns, so a docked side panel counts. */
   container: task-body / inline-size;
 }
 
-/* The Agent, Preview and Review bodies never scroll; their own panes do, so
-   they reserve no gutter. */
+/* The Agent, Preview and Review bodies never scroll; their own panes do. */
 .tm-detail__body--pane {
   display: flex;
   flex-direction: column;
   padding: 0;
   overflow: hidden;
-  scrollbar-gutter: auto;
 }
 
 /* The story beside the record. The record column is a fixed measure so the

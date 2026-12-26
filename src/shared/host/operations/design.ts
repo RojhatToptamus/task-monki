@@ -18,7 +18,7 @@ export interface DesignRequest { designId: string }
  */
 export const DESIGN_OPERATIONS = {
   /** Every Design of this host; with a query, those whose name or words hold it. */
-  listDesigns: query<{ query?: string }, DesignListItem[]>({ parse: object('the request') }),
+  listDesigns: query<{ query?: string }, DesignListItem[]>({ parse: object('the request'), fromStores: true }),
   /**
    * Through a hub, without the runner's addresses or its own folders, and within
    * `DESIGN_VIEW_MAX_BYTES`, its older entries read through `listDesignConversation`.

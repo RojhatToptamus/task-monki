@@ -16,13 +16,14 @@ function taskDetailInput(value: unknown): TaskDetailInput {
 
 /** Tasks, boards and the task list: create, read, import, draft and move. */
 export const TASKS_OPERATIONS = {
-  getBoardSnapshot: query<void, BoardSnapshot>({ parse: none }),
+  getBoardSnapshot: query<void, BoardSnapshot>({ parse: none, fromStores: true }),
   /**
    * A page of the task's detail: its newest whole runs within 1 MiB, or those before
    * `beforeRunId`. Through a hub a member without repository read gets the safe view.
    */
   getTaskDetail: query<TaskDetailInput, TaskDetailRead, TaskDetailInput>({
     parse: taskDetailInput,
+    fromStores: true,
     remote: { access: 'read' }
   }),
   createBoard: command<CreateBoardRequest, Board>({ parse: object('the request') }),

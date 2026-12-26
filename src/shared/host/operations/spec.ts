@@ -72,6 +72,8 @@ export interface OperationSpec<I, O, R = never, A = void> {
   readonly maxInputBytes: number;
   /** Structural checks only; an identity claimed inside the input is refused. */
   readonly parse: (input: unknown) => I;
+  /** A read the stores alone answer: it runs no program, so it is served while the host still recovers. */
+  readonly fromStores: boolean;
   /** Present exactly when `access` is a remote class. */
   readonly remote?: RemoteSpec<R, A>;
   /** Type only: what the operation answers. */
@@ -95,6 +97,10 @@ interface Declared<I> {
   parse: (input: unknown) => I;
 }
 
+interface DeclaredQuery<I> extends Declared<I> {
+  fromStores?: true;
+}
+
 interface RemoteDeclared<R, A> {
   access: RemoteAccess;
   delivery?: Delivery | ((input: R) => Delivery);
@@ -105,7 +111,7 @@ interface RemoteDeclared<R, A> {
 
 /** A read: answers from the host's state and changes nothing. A call on the host may say what of its value crosses the hub. */
 export function query<I, O, R = never, A = void>(
-  declared: Declared<I> & { remote?: Omit<RemoteDeclared<R, A>, 'delivery'> }
+  declared: DeclaredQuery<I> & { remote?: Omit<RemoteDeclared<R, A>, 'delivery'> }
 ): OperationSpec<I, O, R, A> {
   return spec<I, O, R, A>('query', declared);
 }
@@ -117,7 +123,7 @@ export function command<I, O, R = never, A = void>(
   return spec<I, O, R, A>('command', declared);
 }
 
-function spec<I, O, R, A>(kind: 'query' | 'command', declared: Declared<I> & { remote?: RemoteDeclared<R, A> }): OperationSpec<I, O, R, A> {
+function spec<I, O, R, A>(kind: 'query' | 'command', declared: DeclaredQuery<I> & { remote?: RemoteDeclared<R, A> }): OperationSpec<I, O, R, A> {
   const { remote } = declared;
   const delivery = remote?.delivery;
   // A call on the host is for the operation's own class: the hub and the runner authorize it by either.
@@ -127,6 +133,7 @@ function spec<I, O, R, A>(kind: 'query' | 'command', declared: Declared<I> & { r
     access: remote?.access ?? declared.access ?? 'owner',
     maxInputBytes: declared.maxInputBytes ?? DEFAULT_MAX_INPUT_BYTES,
     parse: declared.parse,
+    fromStores: declared.fromStores === true,
     ...(remote ? {
       remote: {
         ...(delivery ? { delivery: typeof delivery === 'function' ? delivery : () => delivery } : {}),

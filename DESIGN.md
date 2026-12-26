@@ -132,7 +132,7 @@ surface beside it is built at this table, not at the mock.
 | Page head | title line `--lh-title` | `--h-control` buttons, `--h-icon` icon buttons | 16 | 22/500 title |
 | New task's head | `--h-head` 48 | a 32px track, 28px icon buttons | 16 | 13 |
 | Tabs, and the head of a panel beside them or over the page | `--h-bar` 40 | `--h-toolbar` 28 | 16 | 13; a panel's name 13/500 |
-| Name of a group | `--h-compact` 24 | a 28px ghost step that overlaps its edges | 13 | 12/500 `--muted` |
+| Name of a group | `--h-toolbar` 28, with a step or without | a 28px step | 13 | 12/500 `--muted` |
 | Toolbar under a head (the Review bar) | `--h-bar` 40 | 28; a segmented track holds 24px segments | 16 | 13; meta 12 |
 | Content row, table head, file head | `--h-row` 36 | `--h-compact` 24 | 13 | 12 to 13 |
 | Dense row: rail, index, menu, diff gap | `--h-row-dense` 28 | 24 at most, usually none | 13 | 12 to 13 |
@@ -941,7 +941,7 @@ These are settled. Use the value, don't re-derive it.
 | Secondary list column | 268 default, resizable 220–360 |
 | Workspace / panel head | 48 tall |
 | Toolbar under a head | 40 tall (the Review bar) |
-| Page gutter | 24 at minimum width · 32 wide |
+| Page gutter | 24 at minimum width · 32 wide; the room of a scrollbar is part of it, so what scrolls ends on the line of what does not (`--tm-gutter-end`) |
 | Reading column (settings, prose) | 880 max; tables and lists go full width |
 | Row | 28 in rails, indexes and menus · 36 in content lists and table heads · 48 two-line and table rows · 60 Inbox items (title, detail and inline approvals) |
 | Button | 32 tall with 12 horizontal pad and 64 min width; `button--sm` 28 tall with the same pad |

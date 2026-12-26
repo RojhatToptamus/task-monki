@@ -5,7 +5,7 @@ import type { ExternalToolProbeResult, ExternalToolStatusReport, TestExternalToo
 
 /** The host's settings, external tools, agent runtimes and agent profiles. */
 export const SETTINGS_OPERATIONS = {
-  getAppSettings: query<void, import('../../agent').TaskManagerAppSettings>({ parse: none }),
+  getAppSettings: query<void, import('../../agent').TaskManagerAppSettings>({ parse: none, fromStores: true }),
   updateAppSettings: command<UpdateAppSettingsRequest, import('../../agent').TaskManagerAppSettings>({ parse: object('the request') }),
   getExternalToolStatus: query<void, ExternalToolStatusReport>({ parse: none }),
   /** Opens the system's own installer for Git (`ExternalToolInstall`); `tool.updated` says when Git runs. */

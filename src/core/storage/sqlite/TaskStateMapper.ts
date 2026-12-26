@@ -353,13 +353,6 @@ export class TaskStateMapper {
     }
   }
 
-  async verifyArtifactIntegrity(): Promise<void> {
-    const records = await this.database.read((reader) => this.loadArtifacts(reader));
-    for (const record of records) {
-      await this.artifactFiles.verify(record);
-    }
-  }
-
   async retryPendingArtifactGarbageCollection(): Promise<void> {
     const storageKeys = await this.database.read((reader) =>
       reader.all<{ storage_key: string }>(

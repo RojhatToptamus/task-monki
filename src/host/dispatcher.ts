@@ -44,11 +44,15 @@ const GATED: ReadonlySet<OperationName> = new Set(['stageTaskAttachmentBatch', '
  * Serves the host's operations, in order: look the operation up, check its input's size,
  * parse it, authorize the session for its access class, admit it by the host's state, and run
  * it. Calls run concurrently: a Design cutover waits on main while main resolves the canvas
- * route here. Before the host is ready only main's shell operations are admitted, since a
- * recovery cutover can need them during `init`; once it stops, nothing is.
+ * route here. Once the stores are open, what reads only them (`OperationSpec.fromStores`) is
+ * answered; every other call waits in its place until the host recovered. Before that, and once
+ * the host stops, nothing is admitted.
  */
 export class HostDispatcher {
-  private state: 'starting' | 'ready' | 'stopping' = 'starting';
+  private state: 'starting' | 'recovering' | 'ready' | 'stopping' = 'starting';
+  private settle!: () => void;
+  /** Resolves when recovery ends, or when the host stops before it did. */
+  private readonly recovered = new Promise<void>((resolve) => { this.settle = resolve; });
   private readonly attachments = new AttachmentOperationGate();
   private readonly leases = new Map<string, NonNullable<ResolvedPreviewRoute['networkLease']>>();
   private nextLease = 0;
@@ -61,13 +65,20 @@ export class HostDispatcher {
     this.operations = asOperations(service);
   }
 
+  /** The stores are open, and recovery begins. */
+  open(): void {
+    if (this.state === 'starting') this.state = 'recovering';
+  }
+
   ready(): void {
-    if (this.state === 'starting') this.state = 'ready';
+    if (this.state !== 'stopping') this.state = 'ready';
+    this.settle();
   }
 
   /** Refuses every later call, then closes the canvas routes main still holds. */
   async stop(): Promise<void> {
     this.state = 'stopping';
+    this.settle();
     const leases = [...this.leases.values()];
     this.leases.clear();
     await Promise.allSettled(leases.map((lease) => lease.close()));
@@ -79,11 +90,12 @@ export class HostDispatcher {
     if (inputBytes(raw) > spec.maxInputBytes) throw new HostError('INVALID', `The input of ${op} is too large.`);
     const input = spec.parse(raw);
     authorize(spec, session);
-    this.admit(spec);
+    if (this.state === 'recovering' && !spec.fromStores) await this.recovered;
+    this.admit();
     return this.run(op, input);
   }
 
-  private admit(spec: OperationSpec<unknown, unknown, unknown>): void {
+  private admit(): void {
     if (this.state === 'stopping') throw new HostError('HOST_STOPPING', 'Task Monki is stopping.');
     if (this.state === 'starting') throw new HostError('HOST_STARTING', 'Task Monki is starting.', true);
   }
