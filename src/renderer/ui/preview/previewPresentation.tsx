@@ -8,11 +8,13 @@ import type { OpenTargetRef } from '../../../shared/contracts';
 import { HostRequestError } from '../../api/hostTransports';
 import { serviceOutcome } from '../../model/applicationPreviewRuns';
 import { commandRejection } from '../../model/teamDriving';
+import type { Tone } from '../../model/viewTypes';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { FactLine } from '../FactLine';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useNotify } from '../NotifyContext';
 import { failureMessage } from '../ErrorDetail';
+import { StateWord } from '../StatusBadge';
 
 /** What failed, in the person's words: a runner's refusal of a step by that step, else the error's own. */
 export const message = (error: unknown) =>
@@ -124,15 +126,12 @@ export function DisclosureSummary({ children }: { children: ReactNode }) {
 }
 
 /** One state word per service, in a table or at the end of a row; the deciding fact follows it. */
-export function StateWord({ service }: { service: Pick<ServiceStatus, 'type' | 'state' | 'waitingFor' | 'error'> }) {
+export function ServiceState({ service }: { service: Pick<ServiceStatus, 'type' | 'state' | 'waitingFor' | 'error'> }) {
   const outcome = serviceOutcome(service);
-  return (
-    <span className="tm-application-preview__state" data-state={service.state}>
-      {outcome.word}
-      {outcome.detail ? <span className="tm-application-preview__state-detail">{outcome.detail}</span> : null}
-    </span>
-  );
+  return <StateWord tone={SERVICE_TONES[service.state]}>{outcome.word}{outcome.detail ? <span>{outcome.detail}</span> : null}</StateWord>;
 }
+
+const SERVICE_TONES: Partial<Record<ServiceStatus['state'], Tone>> = { ready: 'success', succeeded: 'success', failed: 'error', starting: 'info', waiting: 'info' };
 
 /** Name, one line of detail, the value or action on the right. The one row shape in Preview. */
 export function Row({ name, detail, end, children, title, expansion, className }: {
@@ -226,7 +225,7 @@ export function PreviewRunReview({ description, projectDirectory, outcomes, sour
               key={id}
               name={id}
               detail={'command' in service && service.command ? <code>{commandText(service.command)}</code> : <span>{serviceSummary(service)}</span>}
-              end={outcomes?.[id] ? <StateWord service={outcomes[id]!} /> : undefined}
+              end={outcomes?.[id] ? <ServiceState service={outcomes[id]!} /> : undefined}
             >
               {facts.length ? <FactLine facts={facts} /> : undefined}
             </Row>

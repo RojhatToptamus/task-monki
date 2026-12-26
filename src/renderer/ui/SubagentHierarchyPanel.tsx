@@ -12,6 +12,8 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
+import { Empty } from './Empty';
+import { Chip, StateWord } from './StatusBadge';
 
 interface SubagentHierarchyPanelProps {
   sessions: AgentSessionRecord[];
@@ -67,7 +69,7 @@ export function SubagentHierarchyPanel({
 
   return (
     <section className="card subagent-hierarchy">
-      <SectionHead title="Subagent hierarchy"><span className="count-pill">{subagents.length} {subagents.length === 1 ? 'child' : 'children'}</span></SectionHead>
+      <SectionHead title="Subagent hierarchy"><span>{subagents.length} {subagents.length === 1 ? 'child' : 'children'}</span></SectionHead>
       <Notice tone="waiting">
         {unresolvedCount > 0 ? `${unresolvedCount} relationship${unresolvedCount === 1 ? ' needs' : 's need'} review because provider identifiers were missing or contradictory.` : null}
       </Notice>
@@ -133,10 +135,8 @@ function SubagentNode({
             </span>
           </span>
           <span className="subagent-node__badges">
-            <span className={`relationship-badge relationship-badge--${node.session.relationshipState.toLowerCase()}`}>
-              {humanizeEnum(node.session.relationshipState)}
-            </span>
-            <span className="provider-status">{humanizeEnum(status)}</span>
+            <Chip tone={node.session.relationshipState === 'RESOLVED' ? 'success' : 'action'} label={humanizeEnum(node.session.relationshipState)} />
+            <StateWord>{humanizeEnum(status)}</StateWord>
           </span>
         </summary>
         <div className="subagent-node__body">
@@ -162,7 +162,7 @@ function SubagentNode({
           </dl>
           <div className="subagent-node__activity">
             {sessionRuns.length === 0 ? (
-              <p className="muted">No child turn activity has been correlated yet.</p>
+              <Empty size="sm">No child turn activity has been correlated yet</Empty>
             ) : (
               sessionRuns.map((run) => (
                 <SubagentRunSummary
@@ -178,9 +178,7 @@ function SubagentNode({
           </div>
           {latestObservation ? (
             <footer className="subagent-node__provenance">
-              <span className="provenance-badge">
-                Latest source: {humanizeEnum(latestObservation.source)}
-              </span>
+              <Chip tone="neutral" label={`Latest source: ${humanizeEnum(latestObservation.source)}`} />
               <RawProviderMessage taskId={latestObservation.taskId} reference={latestObservation.rawMessage} />
             </footer>
           ) : null}
@@ -248,7 +246,7 @@ function SubagentRunSummary({
             </p>
           ))
         ) : (
-          <p className="muted">No curated activity rows for this turn.</p>
+          <Empty size="sm">No curated activity rows for this turn</Empty>
         )}
       </div>
     </details>

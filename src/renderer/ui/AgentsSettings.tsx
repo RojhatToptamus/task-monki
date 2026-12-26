@@ -28,6 +28,7 @@ import { failureMessage } from './ErrorDetail';
 import { Select } from './Select';
 import { Switch } from './Switch';
 import { Notice } from './Notice';
+import { StateWord } from './StatusBadge';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {
@@ -268,7 +269,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
       <div className="tm-settings__foot">
         {on ? <AgentOptions runtime={runtime} agent={agent} executable={executable} open={Boolean(executable && blocked)} local={local} /> : <span />}
         <div className="tm-settings__steps">
-          {held ? <span id={heldId} className="tm-settings__state">{held}</span> : null}
+          {held ? <StateWord id={heldId}>{held}</StateWord> : null}
           <Switch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
             onChange={(enabled) => void turn(enabled)} />
         </div>

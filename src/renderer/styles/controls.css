@@ -190,7 +190,6 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 /* One hairline, from edge to edge, between things of another kind. */
 .tm-menu__line,
 .tm-menu__group[data-apart]::before { display: block; height: 1px; margin: 4px -4px; background: var(--hair); content: ''; }
-.tm-menu__none { margin: 0; padding: 4px 10px; color: var(--muted); }
 .tm-menu__foot { flex: none; margin: 0; padding: 7px 14px 8px; border-top: 1px solid var(--hair); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 /* The search of a menu: only words, on the edge of the rows' words, and a line under them. */
 .tm-menu__search { flex: none; width: 100%; height: var(--h-row); padding: 0 14px; border: 0; border-bottom: 1px solid var(--hair); outline: 0; background: none; color: var(--text); font: inherit; }

@@ -12,6 +12,7 @@ import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { Presence, usePresenceProps } from './presence';
 import { ActionError, type ActionState } from './useAction';
 import { PanelHead, SectionHead } from './Heads';
+import { StateWord } from './StatusBadge';
 
 export interface ReviewRequestAction {
   disabledReason?: string;
@@ -286,7 +287,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
               <div key={finding.id} className="tm-review-sheet__item tm-review-sheet__item--out">
                 <span className="tm-review__severity" data-severity={finding.severity}>{severityLabel(finding)}</span>
                 <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowFinding(finding.id)}>{finding.title}</button>
-                <span className="tm-review-sheet__state">{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</span>
+                <StateWord>{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</StateWord>
                 {finding.state === 'OPEN' ? (
                   <button type="button" className="ghost-button button--sm" onClick={() => props.onIncludeFinding(finding.id, true)}>Add</button>
                 ) : <span />}

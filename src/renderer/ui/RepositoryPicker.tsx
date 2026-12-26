@@ -3,6 +3,7 @@ import { filterRepositoryOptions, type RepositoryOption } from '../model/reposit
 import { SHORT_LIST } from './ChoiceList';
 import { SearchField } from './SearchField';
 import { Select } from './Select';
+import { Empty } from './Empty';
 
 /** The repository of new work: its name, and where it is. */
 export function RepositorySelect({ options, selectedId, disabled = false, label, emptyLabel = 'No repositories available', describedBy, optionNotes, onChange }: {
@@ -50,7 +51,7 @@ export function RepositoryPicker({ options, selectedIds, disabled = false, label
             <span className="tm-repository-picker__path" title={option.path}>{option.status === 'AVAILABLE' ? option.displayPath : option.status === 'MISSING' ? 'Missing' : 'Invalid'}</span>
           </label>
         ))}
-        {found.length === 0 ? <p className="tm-menu__none" role="status">Nothing found</p> : null}
+        {found.length === 0 ? <Empty size="sm">Nothing found</Empty> : null}
       </div>
     </div>
   );

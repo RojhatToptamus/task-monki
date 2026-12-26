@@ -243,7 +243,7 @@ function NameRow({ session, saved, onError }: {
         event.preventDefault();
         void save();
       }}>
-        <input className="tm-settings__input tm-team-settings__name" aria-label="Name" value={name}
+        <input className="tm-input tm-team-settings__name" aria-label="Name" value={name}
           maxLength={PROFILE_NAME_CHARACTERS} disabled={Boolean(saving.running)} autoComplete="name" onChange={(event) => setName(event.target.value)} onBlur={() => void save()} />
       </form>
     </SettingsRow>

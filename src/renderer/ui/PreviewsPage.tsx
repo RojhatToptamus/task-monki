@@ -13,6 +13,7 @@ import { SearchField } from './SearchField';
 import { RowsSkeleton, Skeleton } from './Skeleton';
 import { Notice } from './Notice';
 import { PageHead } from './Heads';
+import { Empty } from './Empty';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -127,10 +128,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
         aria-labelledby={`previews-${state.filter}`}
         onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
         {!loaded && !readError ? <Skeleton><RowsSkeleton lines={2} /></Skeleton>
-          : !instances?.length && !readError ? <p className="tm-previews__empty">No previews</p> : !visible.length && loaded ? <div className="tm-previews__empty">
-            <p>No previews match</p>
-            <button type="button" className="outline-button" onClick={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</button>
-          </div> : visible.length ? <div className="tm-table tm-previews__table"><table>
+          : !instances?.length && !readError ? <Empty>No previews</Empty> : !visible.length && loaded ? <Empty action={<button type="button" className="outline-button button--sm" onClick={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</button>}>No previews match</Empty> : visible.length ? <div className="tm-table tm-previews__table"><table>
             <thead><tr><th scope="col">Project</th><th scope="col" className="tm-previews__status-col">Status</th><th scope="col" className="tm-table__actions"><span className="tm-visually-hidden">Actions</span></th></tr></thead>
             <tbody>{visible.map((instance) => {
               const status = applicationPreviewStatus(instance.status, instance.approvalPending);

@@ -71,13 +71,6 @@
   font-size: var(--t-help);
 }
 
-.tm-requests__empty {
-  margin: 0;
-  padding: 24px 0;
-  color: var(--muted);
-  font-size: var(--t-body);
-}
-
 .tm-pointed__group {
   display: grid;
   gap: 4px;
@@ -239,35 +232,14 @@
   white-space: nowrap;
 }
 
-.tm-thread__state {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-}
-
-.tm-thread__state[data-tone='action'] { color: var(--waiting-ink); }
-.tm-thread__state[data-tone='info'] { color: var(--accent-ink); }
-.tm-thread__state[data-tone='error'] { color: var(--blocked-ink); }
-.tm-thread__state[data-tone='success'] { color: var(--verified-ink); }
-.tm-thread__state[data-tone='quiet'] { color: var(--text-soft); font-weight: var(--w-regular); }
-
 /* The row's menu: a compact button at the head's end, shown on hover and focus, its place held at rest. */
 .tm-thread__menu {
   flex: none;
   display: inline-flex;
 }
 
-.tm-thread__state + .tm-thread__menu {
-  margin-left: 0;
-}
-
-.tm-thread__head > .tm-thread__menu:not(.tm-thread__state + .tm-thread__menu) {
+/* The state, or else the menu, begins the end of the line. */
+.tm-thread__head > :is(.tm-state, .tm-thread__time + .tm-thread__menu) {
   margin-left: auto;
 }
 

@@ -12,6 +12,7 @@ import { useReadAgainOnReturn } from '../useReadAgainOnReturn';
 import { RepositorySetupSheet } from './RepositorySetupSheet';
 import type { TeamRepositoryLists } from './useTeamRepositories';
 import { Presence } from '../presence';
+import { Empty } from '../Empty';
 
 /** The repository whose setup sheet is open, its team, and the menu that opened it. */
 interface OpenSetup {
@@ -54,7 +55,7 @@ export function TeamRepositorySections({ client, teams, read }: { client: HubCli
         ) : undefined}>
           {list ? <TeamRepositoryTable list={list} canEdit={canEdit}
             onSetup={(repository, trigger) => setSetup({ organizationId: team.organizationId, repository, canEdit, trigger })} />
-            : error ? <p className="tm-settings__empty">{error}</p> : null}
+            : error ? <Empty>{error}</Empty> : null}
         </SettingsSubsection>
       );
     })}
@@ -78,7 +79,7 @@ function TeamRepositoryTable({ list, canEdit, onSetup }: {
 }) {
   // Each row's menu cell, so that closing the sheet returns focus to the menu that opened it.
   const menus = useRef(new Map<string, HTMLElement>());
-  if (list.repositories.length === 0) return <p className="tm-settings__empty">{emptyRepositoriesNote([list], () => false).words}</p>;
+  if (list.repositories.length === 0) return <Empty>{emptyRepositoriesNote([list], () => false).words}</Empty>;
   return (
     <div className="tm-table">
       <table>

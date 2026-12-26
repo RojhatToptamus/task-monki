@@ -16,6 +16,7 @@ import { SettingsSubsection } from '../SettingsPane';
 import { ActionError, useAction } from '../useAction';
 import type { HubSession } from './useHubSession';
 import { Notice } from '../Notice';
+import { Empty } from '../Empty';
 
 /**
  * One team's runners, with the registration tokens not yet used among them for owners and
@@ -65,7 +66,7 @@ export function TeamRunners({ team, session, change }: {
         </button>
       ) : undefined}
     >
-      {team.runners.length === 0 && tokens.length === 0 ? <p className="tm-settings__empty">No runners</p> : (
+      {team.runners.length === 0 && tokens.length === 0 ? <Empty>No runners</Empty> : (
         <div className="tm-table tm-team-table">
           <table>
             <colgroup>

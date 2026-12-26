@@ -14,6 +14,7 @@ import { SendControl } from './SendControl';
 import { Tooltip } from './Tooltip';
 import { personName } from '../model/formatting';
 import { Notice } from './Notice';
+import { Empty } from './Empty';
 
 const REQUEST_CHARACTERS = 4_000;
 const NOTE_CHARACTERS = 1_000;
@@ -70,7 +71,7 @@ export function TaskRequests(props: TaskRequestsProps) {
       </div> : null}
       {list.requests.length ? <ul ref={listRef} className="tm-threads">
         {list.requests.map((request) => <RequestRow key={request.id} request={request} {...props} />)}
-      </ul> : list.driving ? <p className="tm-requests__empty">No requests</p> : null}
+      </ul> : list.driving ? <Empty>No requests</Empty> : null}
       {list.others > 0 ? <p className="tm-requests__others">
         {list.others === 1 ? '1 request from others' : `${list.others} requests from others`}
       </p> : null}

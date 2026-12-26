@@ -17,6 +17,7 @@ import { useTaskAttachments } from './useTaskAttachments';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { FieldError } from './Notice';
 import { PanelHead, SectionHead } from './Heads';
+import { Empty } from './Empty';
 
 export function DesignFilesDrawer({
   project,
@@ -189,7 +190,7 @@ export function DesignFilesDrawer({
           </SectionHead>
           {activeReferences.length > 0 ? <p className="tm-design-files__note">Selected files go with your next message.</p> : null}
           {activeReferences.length === 0 ? (
-            <p className="tm-design-files__empty">No references in this Design.</p>
+            <Empty size="sm">No references in this Design.</Empty>
           ) : (
             <ul className="tm-design-reference-list">
               {activeReferences.map((reference) => (
@@ -249,7 +250,7 @@ export function DesignFilesDrawer({
             <span>{project.projectFiles.length}</span>
           </summary>
           {project.projectFiles.length === 0 ? (
-            <p className="tm-design-files__empty">No project files found.</p>
+            <Empty size="sm">No project files found.</Empty>
           ) : (
             <ul className="tm-design-project-files">
               {project.projectFiles.map((file) => (

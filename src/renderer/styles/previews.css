@@ -113,20 +113,6 @@
   min-height: var(--h-control);
 }
 
-.tm-previews__empty {
-  display: flex;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 12px;
-  padding: 24px 0;
-  color: var(--muted);
-  font-size: var(--t-body);
-}
-
-.tm-previews__empty p {
-  margin: 0;
-}
-
 @media (max-width: 1100px) {
   .tm-previews__toolbar { gap: 12px; }
   .tm-previews__context > span { display: none; }

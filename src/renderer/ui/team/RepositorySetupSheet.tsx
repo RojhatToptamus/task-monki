@@ -17,6 +17,7 @@ import { Tooltip } from '../Tooltip';
 import { BusyButton, ActionButton, ActionError, useAction, type Action, type ActionState } from '../useAction';
 import { useRepositorySetup } from './useRepositorySetup';
 import { Notice } from '../Notice';
+import { Empty } from '../Empty';
 
 /**
  * A team's repository's setup, opened from its row in Settings › Repositories: owners and
@@ -167,7 +168,7 @@ function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secret
   return (
     <>
       <div className="tm-dialog__body">
-        {!saved ? <p className="tm-repository-setup__quiet">No setup saved.</p> : <>
+        {!saved ? <Empty size="sm">No setup saved</Empty> : <>
           <section className="tm-repository-setup__section">
             <h4>Script</h4>
             {setup.script.trim()
@@ -175,7 +176,7 @@ function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secret
                 <pre className="tm-repository-setup__well">{setup.script}</pre>
                 <p className="tm-repository-setup__quiet">{SCRIPT_RUNS}</p>
               </>
-              : <p className="tm-repository-setup__quiet">No script.</p>}
+              : <Empty size="sm">No script</Empty>}
           </section>
           <section className="tm-repository-setup__section">
             <h4 id={variablesId}>Variables</h4>
@@ -185,7 +186,7 @@ function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secret
                   <div key={variable.name}><dt>{variable.name}</dt><dd>{variable.value}</dd></div>
                 ))}
               </dl>
-              : <p className="tm-repository-setup__quiet">No variables.</p>}
+              : <Empty size="sm">No variables</Empty>}
           </section>
           <section className="tm-repository-setup__section">
             <h4 id={secretsId}>Secrets</h4>
@@ -195,7 +196,7 @@ function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secret
                   <div key={secret.name}><dt>{secret.name}</dt><dd className="tm-repository-setup__when">{setWords(secret.updatedAt)}</dd></div>
                 ))}
               </dl>
-              : <p className="tm-repository-setup__quiet">No secrets.</p>}
+              : <Empty size="sm">No secrets</Empty>}
           </section>
         </>}
       </div>

@@ -5,6 +5,7 @@ import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
 import { Bone, Skeleton } from './Skeleton';
 import { Notice } from './Notice';
+import { Chip } from './StatusBadge';
 
 export function RawProviderMessage({
   taskId,
@@ -20,7 +21,7 @@ export function RawProviderMessage({
   const [loading, setLoading] = useState(false);
 
   if (!reference || !taskId) {
-    return <span className="provenance-badge">Journaled provider response</span>;
+    return <Chip tone="neutral" label="Journaled provider response" />;
   }
 
   const load = async () => {

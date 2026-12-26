@@ -68,6 +68,7 @@ import { Switch } from './Switch';
 import { Notice } from './Notice';
 import { Segmented } from './Segmented';
 import { PageHead } from './Heads';
+import { Chip } from './StatusBadge';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 
@@ -793,11 +794,11 @@ function ThemePreview({ preset, mode }: { preset: string; mode: 'light' | 'dark'
             <div className="tm-theme-preview__tabs"><span className="tm-theme-preview__tab--active">All</span><span>Running</span><span>In review</span></div>
             <div className="tm-theme-preview__cards">
               <div className="tm-theme-preview__card">
-                <span className="tm-theme-preview__card-top"><span>acme-api</span><span className="status-pill status-pill--action">Needs approval</span></span>
+                <span className="tm-theme-preview__card-top"><span>acme-api</span><Chip tone="action" label="Needs approval" /></span>
                 <strong>Rate-limit the public API</strong>
               </div>
               <div className="tm-theme-preview__card">
-                <span className="tm-theme-preview__card-top"><span>cedar-notes</span><span className="status-pill status-pill--info">Running</span></span>
+                <span className="tm-theme-preview__card-top"><span>cedar-notes</span><Chip tone="info" label="Running" /></span>
                 <strong>Add Focus Mode for long notes</strong>
               </div>
             </div>

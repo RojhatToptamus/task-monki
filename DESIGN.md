@@ -984,7 +984,7 @@ copy.
   for a few. The parts of a page: `Tabs`.
 - Heads: `PageHead`, `PanelHead` and, for the name of a group, `SectionHead`. Search: `SearchField`. On or off:
   `Switch`, and the native checkbox in a form.
-- Badges: `Chip`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
+- States: `Chip` and `StateWord`. A place that holds nothing: `Empty`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
   `ConfirmDialog` for a question; `DialogFrame` where the head and the foot are the
   surface's own (New task, Find).
 - Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`.
@@ -1127,10 +1127,13 @@ failure, and a chat's and a Design's also through a restart. Sending empties the
 once. A message that takes longer to arrive stands above the field under "Sending". One
 that did not arrive stands in the field again, with the reason under it.
 
-**Counts.** One neutral count: 18 tall, `--r-pill`, `--field` with `--muted`
-ink, `--t-meta`/500 with tabular figures. A plain-text count in `--faint` is
-allowed only beside a heading, a segment's label, or inside a filled button
-(where a pill would have no edge against the button's own fill).
+**Counts and state words.** A count is quiet text beside what it counts, with tabular
+figures, never a pill. A state at the end of a row or a head is a `StateWord`: 12/400 in
+its tone. Alone on its line, or on a card, a state is a `Chip`. A key is quiet text beside
+the words of its step (`kbd`).
+
+**Empty places.** `Empty` stands where the first row would: as high as that row, on its
+text edge, never centered, with at most the one step that fills it.
 
 **Files.** One file is one tile, 48 tall, `--press` on `--r`: its sign, its name and one fact
 of it (how long pasted text is, or its size). A picture is the picture itself, 72 by 48, and

@@ -34,6 +34,8 @@ import { Tooltip } from '../Tooltip';
 import { message } from './previewPresentation';
 import { SearchField } from '../SearchField';
 import { Notice } from '../Notice';
+import { Empty } from '../Empty';
+import { StateWord } from '../StatusBadge';
 
 const TERMINAL_MARKERS = new Set([
   'failed',
@@ -89,7 +91,7 @@ export function ApplicationLogs(props: {
     props.status?.latest?.id;
   const attempt = attempts.find((item) => item.id === id);
   if (!id || !attempt)
-    return <p className="tm-application-preview__empty">No runs</p>;
+    return <Empty>No runs</Empty>;
   return <RunLogs key={id} {...props} attempt={attempt} attempts={attempts} runLabel={runLabel} />;
 }
 
@@ -714,9 +716,7 @@ function RunLogs({
                 {side ? (
                   <header className="tm-preview-log-pane__head">
                     <span className="tm-preview-log-pane__name">{displayName(source)}</span>
-                    <span className="tm-preview-log-pane__state" data-state={sourceState(source)}>
-                      {stateWord(source)}
-                    </span>
+                    <StateWord tone={sourceState(source) === 'failed' ? 'error' : undefined}>{stateWord(source)}</StateWord>
                     <Tooltip label={paused.includes(source) ? 'Resume logs' : 'Pause logs'}><button
                       type="button"
                       className="tm-iconbtn"

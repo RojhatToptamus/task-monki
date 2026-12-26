@@ -33,6 +33,7 @@ import { TaskActionsMenu } from './TaskActionsMenu';
 import { HostContext } from './hostContext';
 import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import type { HostClient } from '../api/hostClient';
+import { Empty } from './Empty';
 
 /** A task to open, and where it lives: this computer opens its own page, a runner the hub's view. */
 export interface TaskTarget {
@@ -190,7 +191,7 @@ export function TaskCardGrid({
   return (
     <div className="tm-grid">
       {reading ? <div className="tm-grid__inner"><CardSkeleton /><CardSkeleton /></div> : shown.length === 0 ? (
-        whole ? <div className="tm-grid__empty">Nothing here right now.</div> : null
+        whole ? <Empty>Nothing here right now.</Empty> : null
       ) : (
         <div className="tm-grid__inner">
           {shown.map((item) => (

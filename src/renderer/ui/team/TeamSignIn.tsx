@@ -65,7 +65,7 @@ export function TeamSignIn({ hub, step, onError }: {
   ) : (
     <SettingsRow label="Hub" description="Not signed in">
       <form className="tm-team-settings__form" onSubmit={signIn}>
-        <input className="tm-settings__input tm-team-settings__hub" aria-label="Hub" value={hubUrl} placeholder="https://hub.example.com" disabled={Boolean(starting.running)} spellCheck={false} autoComplete="url"
+        <input className="tm-input tm-team-settings__hub" aria-label="Hub" value={hubUrl} placeholder="https://hub.example.com" disabled={Boolean(starting.running)} spellCheck={false} autoComplete="url"
           onChange={(event) => setHubUrl(event.target.value)} />
         <ActionButton action={starting} type="submit" className={step === 'primary' ? 'primary-button' : 'outline-button'} data-next-step label="Sign in"
           disabled={!hubUrl.trim()} />

@@ -12,6 +12,7 @@ import type { ReviewModel } from './useReviewModel';
 import { Icon } from './Icon';
 import { SearchField } from './SearchField';
 import { Segmented } from './Segmented';
+import { Empty } from './Empty';
 
 export type ReviewRail = 'files' | 'feedback';
 
@@ -68,7 +69,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
                   />
                 ))}
               </ReviewFileList>
-            ) : model.reading ? <Skeleton><RowsSkeleton row="tm-review__index-file" /></Skeleton> : fileCount ? <p className="tm-review__index-empty">No files match</p> : null}
+            ) : model.reading ? <Skeleton><RowsSkeleton row="tm-review__index-file" /></Skeleton> : fileCount ? <Empty size="sm">No files match</Empty> : null}
           </nav>
         </>
       ) : (
@@ -175,7 +176,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
     ...discussions.filter((discussion) => discussion.resolved).map(discussionRow)
   ];
   const shown = groups.filter((group) => group.rows.length > 0 || group.end);
-  if (!shown.length && !settled.length) return <p className="tm-review__index-empty">No feedback</p>;
+  if (!shown.length && !settled.length) return <Empty size="sm">No feedback</Empty>;
   return (
     <>
       {shown.map((group) => (

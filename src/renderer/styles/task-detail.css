@@ -568,8 +568,7 @@
 }
 
 /* Blocks in a section sit 12 apart: the section's 8 and this. */
-.tm-oresult__report + .tm-changes,
-.tm-oresult__report + .tm-changes__none {
+.tm-oresult__report + .tm-changes {
   margin-top: 4px;
 }
 
@@ -912,25 +911,6 @@
 }
 
 .tm-reviewcard__run .tm-runheader { margin-bottom: 0; }
-
-/* The state word carries the review's tone. */
-.tm-reviewcard__status {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-}
-
-.tm-reviewcard__status--success {
-  color: var(--verified-ink);
-}
-
-.tm-reviewcard__status--action {
-  color: var(--waiting-ink);
-}
-
-.tm-reviewcard__status--error {
-  color: var(--blocked-ink);
-}
 
 .tm-reviewcard__body {
   padding: 10px 0 0;
@@ -1468,22 +1448,6 @@
   color: var(--waiting);
 }
 
-.tm-plan__state {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: 18px;
-  text-align: right;
-}
-
-.tm-plan__step[data-state='failed'] .tm-plan__state {
-  color: var(--blocked-ink);
-}
-
-.tm-plan__step[data-state='stopped'] .tm-plan__state {
-  color: var(--waiting-ink);
-}
-
 .tm-change-summary {
   margin-top: 9px;
   padding-top: 8px;
@@ -1548,8 +1512,7 @@
   font-size: var(--t-meta);
 }
 
-.tm-change-summary__notice,
-.tm-change-summary__empty {
+.tm-change-summary__notice {
   margin: 0 0 8px;
   color: var(--text-soft);
   font-size: var(--t-help);
@@ -1803,10 +1766,6 @@
 
   .tm-plan__step {
     flex-wrap: wrap;
-  }
-
-  .tm-plan__state {
-    margin-left: auto;
   }
 
   .tm-change-summary__head {

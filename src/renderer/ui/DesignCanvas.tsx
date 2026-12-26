@@ -14,7 +14,7 @@ import {
 } from '../model/designs';
 import { Icon } from './Icon';
 import { DesignFrame, type DesignFrameSource } from './DesignFrame';
-import { StatusGlyph } from './StatusBadge';
+import { StateWord } from './StatusBadge';
 import { Tooltip } from './Tooltip';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { Segmented } from './Segmented';
@@ -349,7 +349,7 @@ export function DesignCanvas({
               v{latestRevision.ordinal + 1}
             </span>
           ) : null}
-          {canvasStatus ? <span className="tm-design-canvas__state" data-tone={canvasStatus.tone} role="status"><StatusGlyph kind={canvasStatus.tone} />{canvasStatus.label}</span> : null}
+          {canvasStatus ? <span role="status"><StateWord tone={canvasStatus.tone === 'working' ? 'info' : canvasStatus.tone} glyph={canvasStatus.tone}>{canvasStatus.label}</StateWord></span> : null}
         </nav>}
         <div className="tm-design-canvas__tools">
           {setup ? <button

@@ -3,6 +3,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { Icon } from './Icon';
 import { useLayerContainer } from './layerContainer';
 import { RowsSkeleton, Skeleton } from './Skeleton';
+import { Empty } from './Empty';
 
 /** One thing to choose: its words, and at most one quiet note at the right edge. */
 export interface Choice {
@@ -227,7 +228,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
           {group.folded ? option(foldKey(group.key), { label: group.folded.label }, () => unfold(group.key, group.folded!.choices), true) : null}
         </div>
       ))}
-      {shown.length ? null : busy ? <Skeleton><RowsSkeleton row="tm-menu__row" rows={4} /></Skeleton> : <div className="tm-menu__none" role="presentation">{empty ?? 'Nothing found'}</div>}
+      {shown.length ? null : busy ? <Skeleton><RowsSkeleton row="tm-menu__row" rows={4} /></Skeleton> : <Empty size="sm">{empty ?? 'Nothing found'}</Empty>}
     </div></div>
     {step ? <StepRow step={step} id={optionId(STEP)} active={at === STEP} open={stepping} onPoint={() => point(STEP)} onStay={stay} onOpen={() => { stay(); setActive(STEP); setStepping(true); }} onLeave={leaveStep} /> : null}
   </>;

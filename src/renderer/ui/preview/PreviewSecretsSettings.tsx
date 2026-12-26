@@ -13,6 +13,7 @@ import { Presence } from '../presence';
 import { ActionError, useAction } from '../useAction';
 import { SearchField } from '../SearchField';
 import { Notice } from '../Notice';
+import { Empty } from '../Empty';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 type SecretPage = Awaited<ReturnType<RendererOperations['listPreviewSecrets']>>;
@@ -125,7 +126,7 @@ export function PreviewSecretsSettings() {
       }
     >
       {!api ? (
-        <p className="tm-settings__empty">Secrets open only in the desktop app.</p>
+        <Empty>Secrets open only in the desktop app.</Empty>
       ) : !status ? (
         <SettingsSkeleton />
       ) : status.state !== 'unlocked' ? (
@@ -229,9 +230,7 @@ export function PreviewSecretsSettings() {
                 </div>
               ))
             ) : (
-              <div className="tm-settings__empty">
-                {search ? 'No matching secrets' : 'No secrets'}
-              </div>
+              <Empty>{search ? 'No matching secrets' : 'No secrets'}</Empty>
             )}
           </div>
           <div className="tm-application-preview__toolbar">

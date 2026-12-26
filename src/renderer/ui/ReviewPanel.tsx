@@ -15,6 +15,7 @@ import type { Tone } from '../model/viewTypes';
 import { ReportedQuote } from './ReportedQuote';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
+import { StateWord } from './StatusBadge';
 
 export type ReviewActionPauseReason =
   | 'review-starting'
@@ -113,7 +114,7 @@ export function ReviewPanel({
       ) : (
         <SectionHead title="Agent review">
           {showVerdict ? (
-            <span className={`tm-reviewcard__status tm-reviewcard__status--${ui.tone}`}>{ui.label}</span>
+            <StateWord tone={ui.tone}>{ui.label}</StateWord>
           ) : null}
           {onOpenReview && findings.length > 0 ? (
             <button type="button" className="ghost-button button--sm" onClick={onOpenReview}>Open review</button>

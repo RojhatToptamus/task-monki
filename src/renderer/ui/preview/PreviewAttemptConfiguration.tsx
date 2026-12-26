@@ -4,7 +4,7 @@ import type { OpenTargetRef } from '../../../shared/contracts';
 import { previewRunRows } from '../../model/applicationPreviewRuns';
 import { configurationOverview, describedEntries, describedSecrets } from '../../model/previewConfigurationModel';
 import { ConfigurationGroups, EntryRow } from './ApplicationConfiguration';
-import { message, StateWord } from './previewPresentation';
+import { message, ServiceState } from './previewPresentation';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useHost } from '../hostContext';
 import { Notice } from '../Notice';
@@ -63,7 +63,7 @@ export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDi
           projectDirectory={projectDirectory}
           entry={(entry) => {
             const outcome = attempt.services?.[entry.id];
-            return <EntryRow entry={entry} projectDirectory={projectDirectory} end={outcome ? <StateWord service={outcome} /> : undefined} />;
+            return <EntryRow entry={entry} projectDirectory={projectDirectory} end={outcome ? <ServiceState service={outcome} /> : undefined} />;
           }}
           folderEnd={(path) => (sourceTargets[path] ? <SourceFolderActions source={path} target={sourceTargets[path]!} /> : null)}
         />

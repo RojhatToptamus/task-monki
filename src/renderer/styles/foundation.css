@@ -154,8 +154,11 @@ body {
 :where(h1, h2, h3, h4) { text-wrap-style: balance; }
 :where(pre, code) { text-wrap-style: auto; }
 
+/* A key beside the words of its step. */
+:where(kbd) { color: var(--muted); font: inherit; }
+
 /* Code-like text is always the app's mono, never the browser's generic one. */
-:where(code, kbd, samp, pre) {
+:where(code, samp, pre) {
   font-family: var(--font-mono);
 }
 

@@ -308,8 +308,7 @@
   transform: rotate(90deg);
 }
 
-.tm-design-project-files-section > .tm-design-project-files,
-.tm-design-project-files-section > .tm-design-files__empty {
+.tm-design-project-files-section > .tm-design-project-files {
   margin-top: 8px;
 }
 
@@ -352,7 +351,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.tm-design-files__empty,
 .tm-design-files__note {
   margin: 0;
   color: var(--muted);
@@ -541,21 +539,6 @@
 
 .tm-design-canvas__placeholder .primary-button {
   margin-top: 4px;
-}
-
-/* What the canvas waits for, after its versions. */
-.tm-design-canvas__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tm-design-canvas__state[data-tone='working'] {
-  color: var(--accent-ink);
-}
-
-.tm-design-canvas__state[data-tone='waiting'] {
-  color: var(--waiting-ink);
 }
 
 .tm-designs-state {

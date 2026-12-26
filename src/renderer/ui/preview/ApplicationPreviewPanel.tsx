@@ -45,6 +45,7 @@ import { useKept } from '../kept';
 import { Bone, Skeleton } from '../Skeleton';
 import { serves } from '../../api/hostClient';
 import { Notice } from '../Notice';
+import { Empty } from '../Empty';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
 
@@ -898,7 +899,7 @@ export function ApplicationPreviewPanel({
           {tabs.length ? (
             <>
               <div role="tabpanel" id="preview-panel-Activity" aria-labelledby="preview-tab-Activity" hidden={section !== 'Activity'}>
-                {readWaits ? <p className="tm-application-preview__empty" role="status">{readWaits}</p> : null}
+                {readWaits ? <Empty>{readWaits}</Empty> : null}
                 {attention}
                 {readWaits ? null : <ApplicationActivity
                   status={status}

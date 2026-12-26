@@ -18,6 +18,7 @@ import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import { useDiffArtifact } from './useDiffArtifact';
 import { plural, pluralize } from '../model/formatting';
 import { SectionHead } from './Heads';
+import { Empty } from './Empty';
 
 interface CompletedChangeSummaryPanelProps {
   run?: RunRecord;
@@ -143,8 +144,8 @@ export function CompletedChangeSummaryCard({
   if (compact) {
     if (captureStatus === 'NOT_CAPTURED') return null;
     // A finished run that changed nothing is worth saying, not an empty list.
-    if (captureStatus === 'TURN_UNCHANGED') return <p className="tm-changes__none">{TURN_UNCHANGED_WORDS}</p>;
-    if (captureStatus === 'NO_CHANGES') return <p className="tm-changes__none">No file changes</p>;
+    if (captureStatus === 'TURN_UNCHANGED') return <Empty>{TURN_UNCHANGED_WORDS}</Empty>;
+    if (captureStatus === 'NO_CHANGES') return <Empty>No file changes</Empty>;
     if (!summary) return <CaptureStatusMessage status={captureStatus} incomplete={incomplete} away={away} />;
     const note = [
       historical ? 'Changed since' : undefined,
@@ -268,9 +269,7 @@ function CaptureStatusMessage({
   }
 
   return (
-    <p className="tm-change-summary__empty" role="status" aria-live="polite">
-      {message}
-    </p>
+    <Empty>{message}</Empty>
   );
 }
 

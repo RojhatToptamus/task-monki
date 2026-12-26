@@ -40,7 +40,7 @@ export function Tooltip({ label, shortcut, side = 'bottom', quiet = false, child
       <RadixTooltip.Portal container={container}>
         <RadixTooltip.Content className="tm-tooltip" side={side} sideOffset={4} collisionPadding={8}>
           {label}
-          {shortcut ? <kbd className="tm-tooltip__shortcut">{shortcut}</kbd> : null}
+          {shortcut ? <kbd>{shortcut}</kbd> : null}
         </RadixTooltip.Content>
       </RadixTooltip.Portal>
     )}

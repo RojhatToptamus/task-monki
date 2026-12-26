@@ -23,8 +23,6 @@
 .tm-preview-log-surface--4 .tm-preview-log-pane:nth-child(4) { box-shadow: inset 1px 0 0 var(--hair), inset 0 1px 0 var(--hair); }
 .tm-preview-log-pane__head { display: flex; flex: 0 0 var(--h-toolbar); align-items: center; gap: 8px; min-width: 0; padding: 0 4px 0 12px; box-shadow: inset 0 -1px 0 var(--hair); font-size: var(--t-help); }
 .tm-preview-log-pane__name { overflow: hidden; min-width: 0; color: var(--text); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
-.tm-preview-log-pane__state { flex: 0 0 auto; color: var(--muted); font-size: var(--t-meta); white-space: nowrap; }
-.tm-preview-log-pane__state[data-state='failed'] { color: var(--blocked-ink); }
 .tm-preview-log-pane__head > button { margin-left: auto; }
 .tm-preview-log-surface__empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; color: var(--muted); font-size: var(--t-body); text-align: center; pointer-events: none; }
 

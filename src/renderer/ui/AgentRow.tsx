@@ -266,7 +266,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
         {page ? <a className="outline-button" href={page} target="_blank" rel="noopener noreferrer" data-next-step="">Open page</a> : null}
         {step?.kind === 'PASTE_CODE' ? (
           <form className="tm-key-form" onSubmit={submitCode}>
-            <input className="tm-settings__input tm-key-form__code" aria-label="Code from the sign-in page" value={code} disabled={busy}
+            <input className="tm-input tm-key-form__code" aria-label="Code from the sign-in page" value={code} disabled={busy}
               aria-invalid={Boolean(step.rejected)} aria-describedby={lineId}
               autoComplete="off" spellCheck={false} data-next-step="" onChange={(event) => setCode(event.target.value)} />
             <BusyButton type="submit" className="primary-button" state={action.state('SUBMIT_CODE')} label="Sign in" busyLabel="Signing in…" disabled={busy || !code.trim()} />

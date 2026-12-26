@@ -23,6 +23,7 @@ import { useAction } from './useAction';
 import { Select } from './Select';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
+import { Empty } from './Empty';
 
 interface ProviderOverviewPanelProps {
   task: Task;
@@ -273,7 +274,7 @@ export function ProviderOverviewPanel({
             <RawProviderMessage taskId={task.id} reference={usage.rawMessage} />
           </>
         ) : (
-          <p className="muted">No provider usage notification observed.</p>
+          <Empty size="sm">No provider usage notification observed</Empty>
         )}
       </div>
     </section>

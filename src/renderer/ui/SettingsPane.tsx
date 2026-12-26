@@ -2,6 +2,7 @@ import { Children, useId, type ReactNode, type Ref } from 'react';
 import { DisclosureChevron } from './DisclosureChevron';
 import { RowsSkeleton, Skeleton } from './Skeleton';
 import { SectionHead } from './Heads';
+import { StateWord } from './StatusBadge';
 
 /** One Settings section: a heading, an optional action on its line, then rows or a table. */
 export function SettingsPane({
@@ -55,11 +56,6 @@ export function SettingsSkeleton() {
   return <div aria-busy="true" data-reading=""><Skeleton><RowsSkeleton row="tm-settings__row" lines={2} /></Skeleton></div>;
 }
 
-/** A row's state at its right, in muted ink, or the tone of a step the person owes or a failure. */
-export function SettingsState({ text, tone, id }: { text: string; tone?: 'waiting' | 'blocked' | undefined; id?: string }) {
-  return <span id={id} className={tone ? `tm-settings__state tm-settings__state--${tone}` : 'tm-settings__state'}>{text}</span>;
-}
-
 /**
  * A row that opens in place (Settings › Agents, Repositories): its label, its state at the right and
  * a chevron; open, what it holds under it. Which row is open is its list's, so one opens at a time.
@@ -79,7 +75,7 @@ export function SettingsDisclosureRow({ name, label, state, tone, open, onToggle
     <div className="tm-settings__item" role="group" aria-label={name}>
       <button type="button" className="tm-settings__item-head" aria-expanded={open} {...(open ? { 'aria-controls': bodyId } : {})} onClick={onToggle}>
         <span className="tm-settings__k">{label}</span>
-        {state ? <SettingsState text={state} tone={tone} /> : null}
+        {state ? <StateWord tone={tone}>{state}</StateWord> : null}
         <DisclosureChevron />
       </button>
       {open ? <div id={bodyId} className="tm-settings__item-body">{children}</div> : null}

@@ -225,6 +225,7 @@ import type { DeliveryAuthorship } from '../../shared/taskCommits';
 import { failureMessage } from './ErrorDetail';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
+import { Empty } from './Empty';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -1068,7 +1069,7 @@ export function TaskDetail(props: TaskDetailProps) {
     return (
       <main className="tm-detail">
         <div className="tm-detail__body">
-          <div className="tm-grid__empty">No task selected</div>
+          <Empty>No task selected</Empty>
         </div>
       </main>
     );
@@ -2925,7 +2926,7 @@ function TaskHealthFindings({ findings }: { findings: Finding[] }) {
 
   return (
     <section className="card tm-healthfindings">
-      <SectionHead title="Task health"><span className="count-pill">{findings.length}</span></SectionHead>
+      <SectionHead title="Task health"><span>{findings.length}</span></SectionHead>
       <div className="tm-reviewfindings__list tm-healthfindings__list">
         {sorted.map((finding, index) => {
           const tone = healthFindingTone(finding.severity);

@@ -20,6 +20,8 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { PlanList } from './Plan';
 import { StructuredData, humanizeEnum } from './display';
 import { Notice } from './Notice';
+import { Empty } from './Empty';
+import { Chip, StateWord } from './StatusBadge';
 
 interface ProviderActivityPanelProps {
   runs: RunRecord[];
@@ -86,7 +88,7 @@ export function ProviderActivityPanel({
             <DisclosureChevron />
             <span className="provider-activity__copy"><strong>Provider activity</strong></span>
           </span>
-          <span className="count-pill">{runs.length} turns</span>
+          <span>{runs.length} turns</span>
         </summary>
         <div className="provider-turns provider-activity__body">
           {runForest.map((node, index) => (
@@ -170,9 +172,7 @@ function ProviderRunView({
               </small>
             </span>
           </span>
-          <span className={`provider-status provider-status--${run.status.toLowerCase()}`}>
-            {humanizeEnum(run.status)}
-          </span>
+          <StateWord tone={run.status === 'COMPLETED' ? 'success' : run.status === 'FAILED' || run.status === 'LOST' ? 'error' : run.status === 'RUNNING' ? 'info' : undefined}>{humanizeEnum(run.status)}</StateWord>
         </summary>
         <div className="provider-turn__body">
           {session?.role === 'SUBAGENT' ? (
@@ -192,14 +192,7 @@ function ProviderRunView({
             </div>
           ) : null}
           <div className="provider-turn__provenance">
-            <span className="provenance-badge">
-              Status source:{' '}
-              {run.providerTerminalSource
-                ? humanizeEnum(run.providerTerminalSource)
-                : run.origin === 'PROVIDER_SUBAGENT'
-                  ? 'Observed provider child lifecycle'
-                  : 'Task Monki lifecycle'}
-            </span>
+            <Chip tone="neutral" label={`Status source: ${run.providerTerminalSource ? humanizeEnum(run.providerTerminalSource) : run.origin === 'PROVIDER_SUBAGENT' ? 'Observed provider child lifecycle' : 'Task Monki lifecycle'}`} />
             {run.providerTerminalRawMessage ? (
               <RawProviderMessage taskId={run.taskId} reference={run.providerTerminalRawMessage} />
             ) : null}
@@ -234,7 +227,7 @@ function ProviderRunView({
             </details>
           ) : null}
           {runItems.length === 0 && plans.length === 0 && runInteractions.length === 0 ? (
-            <p className="muted">No materialized provider items for this turn.</p>
+            <Empty size="sm">No materialized provider items for this turn</Empty>
           ) : null}
         </div>
       </details>
@@ -351,9 +344,7 @@ function ProviderActivityRowView({ row }: { row: RunActivityRow }) {
             'No detail reported'
           )}
         </span>
-        <span className={`provider-activity-row__status provider-activity-row__status--${row.status}`}>
-          {humanizeEnum(row.status)}
-        </span>
+        <StateWord tone={row.status === 'active' ? 'info' : row.status === 'failed' ? 'error' : undefined}>{humanizeEnum(row.status)}</StateWord>
       </div>
       {row.grouped && row.children && row.children.length > 0 ? (
         <details className="provider-activity-row__children">
@@ -484,7 +475,7 @@ function ItemBody({
         {summaries.length > 0 ? (
           summaries.map((summary, index) => <p key={index}>{summary}</p>)
         ) : (
-          <p className="muted">No readable summary was included.</p>
+          <Empty size="sm">No readable summary was included</Empty>
         )}
       </>
     );
@@ -629,7 +620,7 @@ function ItemBody({
       </dl>
     );
   }
-  return <p className="muted">Provider item type: {stringValue(payload.type) || type}</p>;
+  return <Empty size="sm">Provider item type: {stringValue(payload.type) || type}</Empty>;
 }
 
 function itemTitle(

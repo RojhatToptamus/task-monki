@@ -9,6 +9,7 @@ import { SettingsPane, SettingsRow } from './SettingsPane';
 import { ActionButton, useAction } from './useAction';
 import { Select } from './Select';
 import { Notice } from './Notice';
+import { Empty } from './Empty';
 
 export interface AgentProfilesSettingsActions {
   onSaveAgentProfile(input: SaveAgentProfileRequest): Promise<void>;
@@ -192,7 +193,7 @@ export function AgentProfilesSettings({
           ))}
         </div>
       ) : (
-        <p className="tm-settings__empty">No profiles</p>
+        <Empty>No profiles</Empty>
       )}
     </SettingsPane>
   );

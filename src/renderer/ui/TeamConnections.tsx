@@ -12,9 +12,11 @@ import type { DeclaredAgent } from '../model/connections';
 import { refusalFailure, runnerCard, runnerFailureWords, sealBlocked, type RunnerCard, type RunnerFailure, type RunnerKeyFacts, type Sealing } from '../model/runnerConnections';
 import { runnerStateWords } from '../model/team';
 import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
-import { SettingsDisclosureRow, SettingsRow, SettingsSkeleton, SettingsState, SettingsSubsection } from './SettingsPane';
+import { SettingsDisclosureRow, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
 import { useConnections } from './useConnections';
 import { Notice } from './Notice';
+import { Empty } from './Empty';
+import { StateWord } from './StatusBadge';
 
 /** The person's own connections on their team's runners, as the hub carries them. */
 export interface RunnerConnectionsAccess {
@@ -61,7 +63,7 @@ export function TeamConnectionsSection({ team, alone, rows }: { team: TeamConnec
         <Notice action={<button type="button" className="ghost-button button--sm" onClick={unread.retry}>Try again</button>}>{RUNNER_CONNECTION_WORDS.runnersUnread}</Notice>
       ) : !runners
         ? <SettingsSkeleton />
-        : runners.length === 0 ? (alone ? <p className="tm-settings__empty">No runners</p> : null) : runners.map((runner) => (
+        : runners.length === 0 ? (alone ? <Empty>No runners</Empty> : null) : runners.map((runner) => (
           <RunnerGroup key={runner.hostId} runner={runner} {...(team.teams?.[runner.organizationId] ? { teamName: team.teams[runner.organizationId] } : {})}
             {...(team.connections ? { access: team.connections } : {})} rows={rows} onConfirm={setConfirm} />
         ))}
@@ -104,10 +106,10 @@ function RunnerGroup({ runner, teamName, access, rows, onConfirm }: {
   const teamKeys = useTeamKeys(facts?.personalKeys === 'AVAILABLE' ? team?.ops : undefined,
     (caught) => setError(refusal(caught, 'FAILED', facts).message));
   return (
-    <SettingsSubsection title={runner.name} {...(teamName ? { action: <SettingsState text={teamName} /> } : {})}>
+    <SettingsSubsection title={runner.name} {...(teamName ? { action: <StateWord>{teamName}</StateWord> } : {})}>
       {away ? (
         // Said once for the runner, and read out as it goes or comes back.
-        <p className="tm-settings__empty" role="status">{online ? 'Unreachable' : runnerStateWords(runner)}</p>
+        <Empty>{online ? 'Unreachable' : runnerStateWords(runner)}</Empty>
       ) : facts?.agents.length ? (
         <div className="tm-settings__list">
           {/* Its agents, as its `facts` declare them: none until the hub hears from it. */}
@@ -128,7 +130,7 @@ function RunnerGroup({ runner, teamName, access, rows, onConfirm }: {
         </div>
       ) : (
         // Never a bare title: why the group holds no row, in one line.
-        <p className="tm-settings__empty" role="status">{facts ? RUNNER_CONNECTION_WORDS.noAgents : RUNNER_CONNECTION_WORDS.agentsUnreported}</p>
+        <Empty>{facts ? RUNNER_CONNECTION_WORDS.noAgents : RUNNER_CONNECTION_WORDS.agentsUnreported}</Empty>
       )}
       <Notice>{away ? null : error}</Notice>
     </SettingsSubsection>
@@ -273,12 +275,12 @@ function RunnerAgentRow({ agent, runner, card, steps, rows, onConfirm, onError, 
     <SettingsRow name={name} label={label}>
       {card.kind === 'UNREAD' ? (
         <div className="tm-settings__steps">
-          <SettingsState text={RUNNER_CONNECTION_WORDS.unread} tone="blocked" />
+          <StateWord tone="blocked">{RUNNER_CONNECTION_WORDS.unread}</StateWord>
           {steps ? <button type="button" className="outline-button" onClick={() => void steps.reads.store.refresh({ check: true })}>Try again</button> : null}
         </div>
       ) : card.kind === 'CHECKING'
-        ? <span className="tm-settings__state"><Skeleton><Bone size="short" /></Skeleton></span>
-        : <SettingsState text={RUNNER_CONNECTION_WORDS.teamAccount} />}
+        ? <StateWord><Skeleton><Bone size="short" /></Skeleton></StateWord>
+        : <StateWord>{RUNNER_CONNECTION_WORDS.teamAccount}</StateWord>}
     </SettingsRow>
   );
 }

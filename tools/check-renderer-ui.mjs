@@ -44,6 +44,8 @@ const owners = [
   { pattern: /role="(?:tab|tablist)"/g, owner: 'Tabs.tsx', message: 'tabs of its own; use Tabs' },
   { pattern: /className=[^>]*\bsegmented\b/g, owner: 'Segmented.tsx', message: 'a segmented control of its own; use Segmented' },
   { pattern: /className=[^>]*\btm-(?:page|panel|section)head\b/g, owner: 'Heads.tsx', message: 'a head of its own; use PageHead, PanelHead or SectionHead' },
+  { pattern: /className=[^>]*\btm-empty\b/g, owner: 'Empty.tsx', message: 'an empty state of its own; use Empty' },
+  { pattern: /className=[^>]*\b(?:tm-state|status-pill)\b/g, owner: 'StatusBadge.tsx', message: 'a state of its own; use StateWord or Chip' },
   { pattern: /<h1\b(?![^>]*tm-titlebar__title)/g, owner: 'Heads.tsx', message: 'a page title of its own; use PageHead' },
   { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
 ];

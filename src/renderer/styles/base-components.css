@@ -305,18 +305,6 @@ svg.tm-icon [data-solid] {
   padding: 16px;
 }
 
-.count-pill {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  background: var(--field);
-  color: var(--muted);
-  font: var(--w-medium) var(--t-meta)/18px var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
 /* Prompt & config card */
 
 /* FactLine: one fact per span, 8px apart; inline, so a parent's ellipsis still applies. */
@@ -474,7 +462,6 @@ svg.tm-icon [data-solid] {
    while the pointer moves between neighbours. */
 .tm-tooltip { z-index: var(--layer-tooltip); display: inline-flex; align-items: center; gap: 8px; max-width: 280px; padding: 5px 8px; border-radius: var(--r-xs); background: var(--overlay); color: var(--text); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); font-size: var(--t-help); font-weight: var(--w-medium); line-height: 1.35; transform-origin: var(--radix-tooltip-content-transform-origin); user-select: none; }
 .tm-tooltip[data-state='delayed-open'] { animation: tm-tooltip-in var(--motion-fast) var(--ease-out); }
-.tm-tooltip__shortcut { color: var(--muted); font: inherit; }
 @keyframes tm-tooltip-in { from { opacity: 0; transform: scale(0.97); } }
 
 /* Table: one container for every comparable list (DESIGN.md A.5) — the object

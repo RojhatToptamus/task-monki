@@ -496,13 +496,6 @@
   width: 100%;
 }
 
-.tm-grid__empty {
-  text-align: center;
-  padding: 60px 16px;
-  color: var(--muted);
-  font-size: var(--t-body);
-}
-
 /* ---- Task card ---- */
 
 /* A task card: the repository and the state badge on top, the title, then
@@ -1056,12 +1049,6 @@
   box-shadow: inset 0 0 0 1px var(--edge-raised);
 }
 
-.tm-settings__empty {
-  padding: 16px 2px;
-  color: var(--muted);
-  font-size: var(--t-help);
-}
-
 .tm-settings__subsection {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1070,12 +1057,6 @@
 
 .tm-settings__subsection + .tm-settings__subsection {
   margin-top: 8px;
-}
-
-/* Under its label, as a table would be: the subsection's gap places it, not a paragraph's margins. */
-.tm-settings__subsection > .tm-settings__empty {
-  margin: 0;
-  padding-top: 0;
 }
 
 /* A table row (DESIGN.md 9.1): 48 tall, so a 32px control has 8px above and below. */
@@ -1280,27 +1261,6 @@
   color: var(--blocked-ink);
 }
 
-/* A row's state at its right: a value in muted ink, the waiting ink where the person owes a step,
-   the blocked ink where it failed. */
-.tm-settings__state {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--muted);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-  white-space: nowrap;
-}
-
-.tm-settings__state--waiting {
-  color: var(--waiting-ink);
-}
-
-.tm-settings__state--blocked {
-  color: var(--blocked-ink);
-}
-
 /* A row that opens in place, or holds a line under it (Settings › Agents, Repositories): its head
    is a settings row, and what it opens to stands under it at the same inset. */
 .tm-settings__item {
@@ -1478,7 +1438,6 @@ button.tm-settings__item-head:hover {
 }
 
 /* An executable path beside its select. */
-.tm-settings__input { flex: 1 1 260px; width: auto; min-width: 180px; }
 
 /* A key and a pasted sign-in code: strings the person pastes, so mono, at a field's width, with
    their one step beside them. */
@@ -1586,18 +1545,4 @@ button.tm-settings__item-head:hover {
   flex-basis: 100%;
   margin: 0;
   font-size: var(--t-help);
-}
-
-/* The board with no task: one fact and its one step, where the first task will appear (DESIGN.md 5). */
-.tm-board__empty {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-  padding: 8px 0;
-  color: var(--muted);
-  font-size: var(--t-body);
-}
-
-.tm-board__empty p {
-  margin: 0;
 }

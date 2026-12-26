@@ -4,7 +4,6 @@
 
 /* Changed files — the run's captured diff, shared by the conversation and Overview. */
 .tm-changes { min-width: 0; }
-.tm-changes__none { margin: 0; color: var(--muted); font-size: var(--t-body); }
 .tm-changes__note { overflow: hidden; color: var(--muted); font-size: var(--t-meta); text-overflow: ellipsis; white-space: nowrap; }
 .tm-changes__files .tm-change-summary__file { min-height: var(--h-compact); padding: 2px 0 2px 22px; border-top: 0; }
 .tm-changes__more > summary { display: flex; align-items: center; gap: 6px; min-height: var(--h-compact); padding-left: 22px; color: var(--muted); font-size: var(--t-help); }
@@ -38,35 +37,6 @@
 .provider-meta__id {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
-}
-
-/* Badges (DESIGN.md 10): 20 tall, --r-xs, meta/500 on a tint of the tone. */
-.provenance-badge,
-.relationship-badge {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  max-width: 100%;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: var(--r-xs);
-  background: var(--field);
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.relationship-badge--resolved {
-  background: var(--verified-bg);
-  color: var(--verified-ink);
-}
-
-.relationship-badge--contradictory,
-.relationship-badge--unresolved {
-  background: var(--waiting-bg);
-  color: var(--waiting-ink);
 }
 
 .provider-section {
@@ -423,26 +393,6 @@
   line-height: var(--lh-meta);
 }
 
-/* A status word is a word: the interface face, in its tone's ink. */
-.provider-status {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  white-space: nowrap;
-}
-
-.provider-status--completed {
-  color: var(--verified-ink);
-}
-
-.provider-status--failed,
-.provider-status--lost {
-  color: var(--blocked-ink);
-}
-
-.provider-status--running {
-  color: var(--accent-ink);
-}
-
 .provider-turn__body {
   display: grid;
   gap: 8px;
@@ -522,20 +472,6 @@
   min-width: 0;
   color: var(--muted);
   overflow-wrap: anywhere;
-}
-
-.provider-activity-row__status {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  white-space: nowrap;
-}
-
-.provider-activity-row__status--active {
-  color: var(--waiting-ink);
-}
-
-.provider-activity-row__status--failed {
-  color: var(--blocked-ink);
 }
 
 .provider-activity-row__children {

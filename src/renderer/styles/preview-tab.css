@@ -48,11 +48,6 @@
 .tm-application-preview__endpoint > .tm-preview-address { max-width: 320px; }
 .tm-application-preview__muted,
 .tm-application-preview__notice { margin: 0; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: 1.5; }
-.tm-application-preview__state { font-size: var(--t-help); color: var(--muted); white-space: nowrap; }
-.tm-application-preview__state-detail { margin-left: 8px; color: var(--muted); }
-.tm-application-preview__state:is([data-state='ready'], [data-state='succeeded']) { color: var(--verified-ink); }
-.tm-application-preview__state[data-state='failed'] { color: var(--blocked-ink); }
-.tm-application-preview__state:is([data-state='starting'], [data-state='running'], [data-state='waiting']) { color: var(--accent-ink); }
 .tm-application-preview__service-name { display: block; max-width: 320px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-application-preview__services { table-layout: fixed; }
 .tm-application-preview__services :is(th, td):first-child { width: 26%; }
@@ -71,7 +66,6 @@
 .tm-application-secrets__identity details code { display: block; margin-top: 6px; }
 .tm-application-secrets__empty { display: grid; justify-items: start; gap: 12px; padding: 24px 0; }
 .tm-application-secrets__empty p { margin: 0; color: var(--muted); font-size: var(--t-body); }
-.tm-application-preview__empty { margin: 0; color: var(--muted); font-size: var(--t-help); }
 @container application-preview (max-width: 680px) {
   .tm-application-preview__table :is(th, td) { padding: 8px; }
   .tm-application-preview__endpoint > .tm-preview-address { max-width: 100%; }

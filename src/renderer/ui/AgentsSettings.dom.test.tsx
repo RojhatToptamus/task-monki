@@ -122,7 +122,7 @@ async function cardShown(agent: string) {
 
 /** The state an agent's row says at its right. */
 function rowState(agent: string) {
-  return screen.getByRole('group', { name: agent }).querySelector('[aria-expanded] .tm-settings__state')?.textContent;
+  return screen.getByRole('group', { name: agent }).querySelector('[aria-expanded] .tm-state')?.textContent;
 }
 
 /** The ways an open row offers, and whether each is chosen. */

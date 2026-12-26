@@ -13,6 +13,7 @@ import { Tooltip } from '../Tooltip';
 import { NameField } from './NameField';
 import { useFound } from './useChatList';
 import type { ListHost, ListSteps, ListWords } from './useListSteps';
+import { Empty } from '../Empty';
 
 const ORDERS: ReadonlyArray<{ order: ChatOrder; label: string }> = [{ order: 'TIME', label: 'By time' }, { order: 'REPOSITORY', label: 'By repository' }];
 /** So far the pointer moves before a press on a pinned row is a drag. */
@@ -181,7 +182,7 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
           {error ? <Notice action={<button type="button" className="ghost-button button--sm" onClick={() => void host.refresh()}>Try again</button>}>{error}</Notice> : null}
           {note ? <p className="tm-chats__line">{note}</p> : null}
           {steps.rows || error ? null : <Skeleton><RowsSkeleton row="tm-chats__row" rows={6} /></Skeleton>}
-          {steps.rows && !live.length && !error ? <p className="tm-chats__line">No {words.many} yet</p> : null}
+          {steps.rows && !live.length && !error ? <Empty size="sm">No {words.many} yet</Empty> : null}
           {groups.map((group) => {
             const folded = view.folded.includes(group.label);
             const rows = group.label === PINNED ? drag.order(group.rows) : group.rows;
@@ -244,7 +245,7 @@ function Archived({ rows, open, host, words, events, onBack }: {
         <ul>{shown.map((row, index) => (
           <Row key={row.id} row={row} open={row.id === open} sideChatId={undefined} asks={false} stop={index === 0} chosen={false} renaming={false} dragged={false} pinned={false} events={events} />
         ))}</ul>
-      ) : <p className="tm-chats__line">{query.trim() ? 'Nothing found' : 'Nothing is archived'}</p>}
+      ) : <Empty size="sm">{query.trim() ? 'Nothing found' : 'Nothing is archived'}</Empty>}
     </div>
   </>;
 }

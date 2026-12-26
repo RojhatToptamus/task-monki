@@ -10,6 +10,7 @@ import { summarizeEvent } from '../model/eventSummary';
 import { DisclosureChevron } from './DisclosureChevron';
 import { OverviewSection } from './TaskOverview';
 import { SectionHead } from './Heads';
+import { Empty } from './Empty';
 
 type PersonNamer = (person: NonNullable<TaskActivityItem['person']>) => string;
 
@@ -127,11 +128,11 @@ function DebugTaskActivity({
       className="card card--activity tm-taskactivity-panel tm-taskactivity-panel--debug"
       aria-label="Task activity"
     >
-      <SectionHead title="Task activity"><span className="count-pill">{view.totalCount} key events</span></SectionHead>
+      <SectionHead title="Task activity"><span>{view.totalCount} key events</span></SectionHead>
       {view.items.length ? (
         <TaskActivityList items={view.items} />
       ) : (
-        <p className="muted">No key activity yet.</p>
+        <Empty size="sm">No key activity yet</Empty>
       )}
       {rawEvents.length > view.totalCount ? <RawEventAudit events={rawEvents} /> : null}
     </section>

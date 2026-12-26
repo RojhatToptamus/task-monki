@@ -40,7 +40,6 @@
 .tm-review__index-fold:hover { background-color: var(--hover); color: var(--text-soft); }
 .tm-review__index-fold > svg { flex: 0 0 auto; transition: transform var(--motion-fast) var(--ease-out); }
 .tm-review__index-fold[aria-expanded='true'] > svg { transform: rotate(90deg); }
-.tm-review__index-empty { margin: 6px 8px; color: var(--muted); font-size: var(--t-help); }
 /* Files as rows over one --sel plane, which slides to the current row; the rows paint above it. */
 .tm-review-files { position: relative; display: flex; flex-direction: column; gap: 1px; }
 .tm-review-files__sel { position: absolute; top: 0; right: 0; left: 0; border-radius: var(--r-xs); background: var(--sel); pointer-events: none; transition: transform var(--motion-move) var(--ease-in-out); }
@@ -89,7 +88,6 @@
    above its heads raises it. Its size is what the Guide reads its layout from. */
 .tm-review__scroller { --review-sticky-top: 0px; container: review-scroller / size; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; outline: none; }
 .tm-review__diff { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 24px; }
-.tm-review__empty { margin: 0; padding: 12px 0; color: var(--muted); font-size: var(--t-body); }
 
 /* The brief: what was asked, what the agent reported, then the review. Folded, the request's first line. */
 .tm-review-brief { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 6px; align-items: start; padding: 2px 0 4px; }
@@ -355,7 +353,6 @@
 .tm-review-sheet__title { min-width: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--text); font-size: var(--t-body); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .tm-review-sheet__item--out .tm-review-sheet__title { color: var(--text-soft); }
 .tm-review-sheet__loc { color: var(--faint); font-family: var(--font-mono); font-size: var(--t-meta); white-space: nowrap; }
-.tm-review-sheet__state { color: var(--muted); font-size: var(--t-help); white-space: nowrap; }
 .tm-review-sheet__instruction > summary { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); }
 .tm-review-sheet__instruction > summary:hover { color: var(--text-soft); }
 .tm-review-sheet__instruction pre { max-height: 220px; margin: 6px 0 0; padding: 10px 12px; overflow: auto; border-radius: var(--r-sm); background: var(--well); color: var(--text-soft); font: var(--t-meta)/1.55 var(--font-mono); white-space: pre-wrap; }

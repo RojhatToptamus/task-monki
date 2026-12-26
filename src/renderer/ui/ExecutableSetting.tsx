@@ -97,7 +97,7 @@ export function ExecutableSetting({
         />
         {mode === 'custom' ? (
           <input
-            className="tm-input tm-input--mono tm-settings__input"
+            className="tm-input tm-input--mono tm-input"
             value={draftPath}
             placeholder="/path/to/executable"
             aria-label={`${label} path`}
