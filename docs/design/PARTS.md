@@ -18,8 +18,8 @@ The app's frame, the same on every platform: the window's top bar with Back, For
 | `inert *` | `boolean` | Behind an app dialog, the frame and the page take no input. |
 | `chromeInert *` | `boolean` | Behind a task page's own dialog, the top bar and the rail take none. |
 | `railInert *` | `boolean` |  |
-| `back *` | `{ disabled: boolean; onClick(): void }` |  |
-| `forward *` | `{ disabled: boolean; onClick(): void }` |  |
+| `back *` | `{ shortcut?: string; disabled: boolean; onClick(): void }` |  |
+| `forward *` | `{ shortcut?: string; disabled: boolean; onClick(): void }` |  |
 | `titlebarSlot` | `Ref<HTMLDivElement>` | Where a page puts its title row (TaskDetail, a page with a list). |
 | `newTask` | `ReactNode` |  |
 | `rail *` | `ReactNode` |  |

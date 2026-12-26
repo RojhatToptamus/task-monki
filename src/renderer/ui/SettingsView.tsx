@@ -140,6 +140,8 @@ export interface AppearanceSettingsProps {
 export interface SettingsViewProps {
   /** The section shown first, for links that open Settings at a specific place. */
   initialSection?: SettingsSection;
+  /** The person went to another section. */
+  onSection?(section: SettingsSection): void;
   /** This computer's settings, where the app has This computer. */
   local?: LocalSettingsProps;
   /** The team's hub, where the app offers one: Team signs in; signed in, Account and each team. */
@@ -169,6 +171,10 @@ export function SettingsView(props: SettingsViewProps) {
   const own = APP_SECTIONS.filter((item) => item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && session) || Boolean(local));
   const items = local ? [...own, ...team] : [...team, ...own];
   const [wanted, setWanted] = useState<SettingsSection>(props.initialSection ?? items[0]!.id);
+  const go = (next: SettingsSection) => {
+    setWanted(next);
+    if (next !== section) props.onSection?.(next);
+  };
   const section = items.some((item) => item.id === wanted) ? wanted : isTeamSection(wanted) && team[0] ? team[0].id : items[0]!.id;
 
   const groups = local ? [own, team] : [team, own];
@@ -176,11 +182,11 @@ export function SettingsView(props: SettingsViewProps) {
     <Page width="form" notice={props.notice} side={(
       <SideList label="Settings" title="Settings">
         {groups.filter((group) => group.length).map((group, index) => (
-          <List key={index}>{group.map((item) => <Row key={item.id} name={item.label} current={section === item.id} onPress={() => setWanted(item.id)} />)}</List>
+          <List key={index}>{group.map((item) => <Row key={item.id} name={item.label} current={section === item.id} onPress={() => go(item.id)} />)}</List>
         ))}
       </SideList>
     )}>
-      {isTeamSection(section) && props.team ? <TeamSettings {...props.team} section={section} openAgents={() => setWanted('agents')} /> : null}
+      {isTeamSection(section) && props.team ? <TeamSettings {...props.team} section={section} openAgents={() => go('agents')} /> : null}
       {section === 'repositories' ? <RepositoriesPane {...(local ? { local } : {})} {...(session?.member ? { session } : {})} /> : null}
       {section === 'agents' ? (
         <AgentsPane
@@ -192,7 +198,7 @@ export function SettingsView(props: SettingsViewProps) {
       {section === 'appearance' ? (props.appearance.cover ? coveredPane(section, props.appearance.cover) : <AppearanceSettings {...props.appearance} />) : null}
       {local && LOCAL_SECTIONS.has(section) ? (local.cover ? coveredPane(section, local.cover) : (
         <HostContext.Provider value={local.host}>
-          <LocalSettingsSection section={section} local={local} openAgents={() => setWanted('agents')} />
+          <LocalSettingsSection section={section} local={local} openAgents={() => go('agents')} />
         </HostContext.Provider>
       )) : null}
     </Page>

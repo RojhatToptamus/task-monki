@@ -62,8 +62,8 @@ interface MainColumnProps {
   runnerIdentities?: RunnerIdentities;
   /** The person's appearance: Settings › Appearance. */
   appearance: AppearanceSettingsProps;
-  /** Settings opens at this section; a new request (its count) opens it there again. */
-  settingsRequest?: { section: SettingsSection; count: number };
+  /** The page of Settings that shows; a new request opens it there again. */
+  settings: { section?: SettingsSection; requests: number; onSection(section: SettingsSection): void };
   /** This computer's engine while it is not ready. */
   wait?: ListsWait;
   /** The empty board's step: a team's section in Settings. */
@@ -93,7 +93,7 @@ export function MainColumn({
   team,
   runnerIdentities,
   appearance,
-  settingsRequest,
+  settings,
   wait,
   onSetUpTeam
 }: MainColumnProps) {
@@ -128,8 +128,9 @@ export function MainColumn({
   if (view === 'settings') {
     return (
       <SettingsView
-        key={settingsRequest?.count ?? 0}
-        {...(settingsRequest ? { initialSection: settingsRequest.section } : {})}
+        key={settings.requests}
+        {...(settings.section ? { initialSection: settings.section } : {})}
+        onSection={settings.onSection}
         {...(local ? { local: { ...local.settings, host: local.host } } : {})}
         {...(team ? { team } : {})}
         {...(runnerIdentities ? { runnerIdentities } : {})}

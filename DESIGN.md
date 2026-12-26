@@ -1402,6 +1402,9 @@ it. A tab's weight never changes and a tab never carries a count.
   the page's own New.
 - **Back stands at one place on every page**, on the line where the page's words begin,
   or after the window's own buttons where they reach further.
+  Back and Forward lead through the places that the person saw: a page, a saved view, a
+  task, a chat, a Design, a page of Settings. One that is gone is skipped. Cmd+[ and Cmd+]
+  do the same.
 - Every boundary between two panels is a resize handle: an 8px hit area on the
   boundary's `--hair` seam that draws a 2px `--edge` line on hover and focus, with a
   keyboard-reachable equivalent. A handle on the edge of a

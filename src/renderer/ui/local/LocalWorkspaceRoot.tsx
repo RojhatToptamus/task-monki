@@ -26,6 +26,7 @@ import type { SoftwareUpdateState } from '../../../shared/softwareUpdate';
 import type { HostStatus } from '../../../shared/host/desktopHost';
 import { connectionsStore } from '../../api/connections';
 import { isHostOffline, isHostReconnected } from '../../api/hostTransports';
+import type { Place } from '../../model/placeHistory';
 import type { LocalPlatform, NativeAdapters } from '../../api/platform/platform';
 import { resolveModelExecutionSettings, selectModel } from '../../model/agentExecutionSettings';
 import { eligibleDesignRuntimeCatalog, supportedDesignModels } from '../../model/designs';
@@ -108,7 +109,6 @@ function reviewFinishedNotice(task: BoardTaskSummary): { message: string; tone: 
 export interface LocalPosition {
   view: AppView;
   openTask?: TaskRef;
-  lastTask?: TaskRef;
 }
 
 /**
@@ -125,10 +125,10 @@ export interface LocalNavigation {
   showTask(taskId: string, options?: { trigger?: HTMLElement; tab?: DetailTab }): void;
   /** Shows the task New task made; the next draft starts afresh unless the task used its own text. */
   showCreated(taskId: string, options: { clearDraft: boolean; tab?: DetailTab }): void;
-  /** A task of This computer's is gone: its page closes, and Forward forgets it. */
+  /** A task of This computer's is gone: its page closes. */
   forgetTask(taskId: string): void;
   showView(view: AppView): void;
-  /** Back to the lists with no task open, New task closed and nothing to go Forward to. */
+  /** Back to the lists with no task open, New task closed and no place to go back to. */
   reset(): void;
 }
 
@@ -151,6 +151,8 @@ export interface LocalParts {
   railNotice: ReactNode;
   /** The page of one of its own views but Designs, which the app's own page shows. */
   page(view: Exclude<LocalView, 'designs'>, slot?: HTMLElement | null): ReactNode;
+  /** The chat and the Design that its own pages have open, and the way back to one of them (`Place`), while it is still there. */
+  open?: { chat: ChatsPlace; designId?: string; has(place: Place): boolean; show(place: Place): void };
   /** Finds a chat, and begins a new one. */
   chats: { find(): void; begin(): void };
   /** Its Designs, once its workspace has loaded, which the Designs page lists beside runners'. */
@@ -241,6 +243,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     return !openTask && view === 'designs';
   } });
   const selectedDesignIdRef = designs.selectedDesignIdRef;
+  // Chats deleted while the window is open: Back does not lead to them.
+  const deletedRef = useRef(new Set<string>());
 
   /** A step the person took failed: said where they are, whatever the engine's state. */
   const reportActionError = useCallback((caught: unknown, fallback: string) => {
@@ -388,6 +392,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     const runtimeCatalogRefresh = schedule(100, async () => setRuntimeCatalog(await ops.getAgentRuntimeCatalog()));
     const unsubscribe = host.onEvent((event) => {
       if (isHostReconnected(event)) setHostReads((count) => count + 1);
+      if (event.type === 'task.deleted' && event.scope.kind === 'TASK') deletedRef.current.add(event.scope.taskId);
       // The open Design's own events are its workspace's (useLocalDesigns).
       const selectedDesignId = selectedDesignIdRef.current;
       if (event.scope.kind === 'DESIGN' || (event.scope.kind === 'TASK' && event.scope.taskId === selectedDesignId)) return;
@@ -438,16 +443,14 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     }
   }, [snapshot.tasks, notify]);
 
-  // A task of This computer's that its board no longer lists closes, and Forward forgets it: read
+  // A task of This computer's that its board no longer lists closes: read
   // as each board arrives, against where the person is then, so a list read before a task opened
   // (one New task just made, an alternative a fork just started) never closes it.
   const hostId = host.facts.hostId;
   useEffect(() => {
     if (isLoading) return;
-    const { openTask, lastTask } = navRef.current.now();
-    for (const task of new Set([openTask, lastTask])) {
-      if (task?.hostId === hostId && !snapshot.tasks.some((listed) => listed.id === task.taskId)) navRef.current.forgetTask(task.taskId);
-    }
+    const { openTask } = navRef.current.now();
+    if (openTask?.hostId === hostId && !snapshot.tasks.some((listed) => listed.id === openTask.taskId)) navRef.current.forgetTask(openTask.taskId);
   }, [hostId, isLoading, snapshot.tasks]);
 
   const disabledRuntimeIds = useMemo(() => new Set(appSettings.disabledRuntimeIds), [appSettings.disabledRuntimeIds]);
@@ -862,6 +865,15 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
             else if (effect.kind === 'closed') setChatsPlace({});
           }} />
     ) : <HostContext.Provider value={host}>{previewsPage}</HostContext.Provider>),
+    open: {
+      chat: chatsPlace,
+      ...(designs.selectedDesignId ? { designId: designs.selectedDesignId } : {}),
+      has: ({ chat, designId }) => (chat?.taskId ? !deletedRef.current.has(chat.taskId) : !designId || designs.designs.some((design) => design.id === designId)),
+      show: ({ chat, designId }) => {
+        if (chat) setChatsPlace(chat);
+        if (designId && designId !== designs.selectedDesignId) void designs.loadDesign(designId, { select: true, showLoading: true });
+      }
+    },
     chats: {
       find: () => setFindingChat(true),
       begin: () => {

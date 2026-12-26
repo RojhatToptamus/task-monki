@@ -140,6 +140,31 @@ it('lays the board out while it is read, whatever the agents and tools take, and
   expect(screen.getByRole('region', { name: 'Current step' })).toBeTruthy();
 });
 
+it('goes back and forward through the places seen: a page, a task over it, and a page of Settings', async () => {
+  renderApp(localTestPlatform(localHost()));
+  const step = (name: 'Back' | 'Forward') => screen.getByRole('button', { name });
+  const title = () => screen.getAllByRole('heading')[0]!.textContent;
+  await screen.findByRole('button', { name: `Open ${task.title}` });
+  expect(waits(step('Back'))).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: `Open ${task.title}` }));
+  await screen.findByRole('region', { name: 'Current step' });
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Models' }));
+  expect(screen.getByRole('heading', { name: 'Models' })).toBeTruthy();
+  fireEvent.click(step('Back'));
+  expect(screen.getByRole('heading', { name: 'Repositories' })).toBeTruthy();
+  fireEvent.keyDown(document.body, { code: 'BracketLeft', ctrlKey: true });
+  expect(await screen.findByRole('region', { name: 'Current step' })).toBeTruthy();
+  fireEvent.click(step('Back'));
+  expect(title()).toBe('Tasks');
+  expect(waits(step('Back'))).toBe(true);
+  fireEvent.click(step('Forward'));
+  fireEvent.click(step('Forward'));
+  fireEvent.keyDown(document.body, { code: 'BracketRight', ctrlKey: true });
+  expect(screen.getByRole('heading', { name: 'Models' })).toBeTruthy();
+  expect(waits(step('Forward'))).toBe(true);
+});
+
 it('says once why archiving failed: in a toast, since the menu it was chosen in has closed', async () => {
   const transitionTask = vi.fn(async () => { throw new Error('Stop the running turn before archiving.'); });
   renderApp(localTestPlatform(localHost({ transitionTask })));

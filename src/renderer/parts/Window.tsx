@@ -21,8 +21,8 @@ export function Window(props: {
   /** Behind a task page's own dialog, the top bar and the rail take none. */
   chromeInert: boolean;
   railInert: boolean;
-  back: { disabled: boolean; onClick(): void };
-  forward: { disabled: boolean; onClick(): void };
+  back: { shortcut?: string; disabled: boolean; onClick(): void };
+  forward: { shortcut?: string; disabled: boolean; onClick(): void };
   /** Where a page puts its title row (TaskDetail, a page with a list). */
   titlebarSlot?: Ref<HTMLDivElement>;
   newTask?: ReactNode;
@@ -39,8 +39,8 @@ export function Window(props: {
         <header className="tm-titlebar p-low" inert={props.chromeInert ? true : undefined} aria-hidden={props.chromeInert ? true : undefined}>
           {props.windowChrome === 'macos' ? <div className="tm-titlebar__traffic-spacer" aria-hidden="true" /> : null}
           <div className="tm-titlebar__nav">
-            <IconButton icon="back" label="Back" disabled={props.back.disabled} onPress={props.back.onClick} />
-            <IconButton icon="forward" label="Forward" disabled={props.forward.disabled} onPress={props.forward.onClick} />
+            <IconButton icon="back" label="Back" {...(props.back.shortcut ? { shortcut: props.back.shortcut } : {})} disabled={props.back.disabled} onPress={props.back.onClick} />
+            <IconButton icon="forward" label="Forward" {...(props.forward.shortcut ? { shortcut: props.forward.shortcut } : {})} disabled={props.forward.disabled} onPress={props.forward.onClick} />
           </div>
           {/* The task page renders its title row here (TaskDetail). */}
           {props.titlebarSlot ? <div ref={props.titlebarSlot} className="tm-titlebar__slot" /> : null}
