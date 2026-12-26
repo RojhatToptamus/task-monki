@@ -28,6 +28,11 @@ Task Monki is a desktop app that runs coding agents on your own computer. Each t
 3. Read the changes, run them in a Preview, and ask another agent for a review. Send findings back to be fixed.
 4. Commit under your own name. Then open a draft pull request on GitHub or a merge request on GitLab, or push the branch yourself.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/assets/task-monki-review-dark.jpg" />
+  <img src="./.github/assets/task-monki-review-light.jpg" alt="A review in Task Monki: what the change does, its parts in reading order, and the code of each part" />
+</picture>
+
 Task Monki reads Git and GitHub itself. What an agent reports about its own work is shown as a report.
 
 There is more when you need it:
