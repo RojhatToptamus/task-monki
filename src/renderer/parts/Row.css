@@ -47,6 +47,8 @@
 .p-row__line:has(> :is(button, a).p-row__press) { --p-row-over: max(0px, 10px - 100 * var(--p-row-inset)); margin-inline: calc(-1 * var(--p-row-over)); padding-inline: var(--p-row-over) calc(var(--p-row-inset) + var(--p-row-over)); }
 /* A form can stand under a row, and in a form a select is a field. */
 .p-row__under { --p-select: var(--field); --p-select-hover: var(--field-hover); --p-select-shadow: inset 0 0 0 1px var(--field-edge); }
+/* A row of nothing but words takes a second line where its place says so (--p-row-lines), before they are cut. */
+.p-row__press > .p-row__words:first-child > .p-row__name:not([data-code]) { display: var(--p-row-box, block); white-space: var(--p-row-wrap, nowrap); -webkit-box-orient: vertical; -webkit-line-clamp: var(--p-row-lines, none); }
 /* All of a name that has to be read, with its signs and steps on its first line. */
 .p-row[data-whole] > .p-row__line > .p-row__press > .p-row__words > .p-row__name { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
 .p-row[data-whole] > .p-row__line,
