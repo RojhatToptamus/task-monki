@@ -857,9 +857,8 @@ its label's or a 24px wrapper's.
 
 ## 9. Spacing, radii and geometry
 
-Use the shared spacing and geometry defaults below. Align related headings,
-content, fields, and actions to common edges: whatever sits under a head (a
-tab bar, a toolbar, the body) starts on the head's first label. Keep spacing within a group smaller
+Use the shared spacing and geometry defaults below, and place everything on the
+lines of §9.2. Keep spacing within a group smaller
 than spacing between groups. Give containers consistent internal padding,
 including expanded and error states. Place actions beside the content they affect
 or in its established footer. Add a container only when it communicates a
@@ -876,7 +875,7 @@ which keeps the visual distance on the scale, and a value derived for alignment
 |---|---|
 | Card | 12 pad, 6–8 internal gap |
 | Panel / settings block | 16 pad, 16 row rhythm |
-| List row | 8 horizontal |
+| List row | 10 horizontal, as in a menu |
 | Sheet | 16 pad |
 | Between cards | 12 |
 | Section separation | 24–32 |
@@ -955,10 +954,27 @@ These are settled. Use the value, don't re-derive it.
 | Modal | 440 a question · 560 a form · 640 a form with writing or many rows · 880 a file, or New task expanded (remembered) |
 | Side panel | 380 docked, resizable 320–560; floats over the content below a 560px content floor |
 | Settings section list | 212 |
-| Review index | 248 (208 when the task page is 1036 or narrower: the minimum window, or a docked side panel) |
+| Review index | 264 (224 when the task page is 1036 or narrower: the minimum window, or a docked side panel) |
 
 Widths are the design intent, not a hard cap: a panel may be resized by the user,
 but it opens at these values and never below the minimum.
+
+### 9.2 Lines
+
+- **A page has one left and one right line,** its gutter. Title, tabs, bars, content
+  and foot stand on them. What stands beside a list begins one gutter after it.
+- **What has a ground stands on a line by its edge, everything else by its ink:**
+  words by their letters, a sign by its drawing (`--air`). A control without a ground
+  at rest ends its line with its words or its sign, and its hover ground hangs over
+  the line (`--hang`).
+- **In one column all grounds share an edge and all words share another.** The first
+  thing in the column stands on the page's line.
+- **A thing has one inset, the same at both ends:** 16 in a panel, 12 in a control, a
+  card and a file, 10 in a row of a list or a menu.
+- **Words after a sign start on one line.** A 13px sign takes the place of a 16px one.
+- **Words of two sizes in one group share a baseline.** Signs and controls beside them
+  are centered.
+- **The title bar belongs to the window:** its last control ends at the sheet's edge.
 
 ---
 
@@ -1386,7 +1402,7 @@ it. A tab's weight never changes and a tab never carries a count.
 - Cards reflow by column count, never by shrinking below their minimum: 3 → 2 →
   1, and a one-column card is full width.
 - The board is not a card grid: its four phase lanes stay side by side at every
-  supported window width, with a 188px lane floor. When a wide rail leaves less
+  supported window width, with a 180px lane floor. When a wide rail leaves less
   than that floor, the lanes scroll horizontally; phases never stack inside the
   app's minimum window. A card's status keeps its whole word; in a lane too
   narrow for both, the pull request wraps beneath it rather than clipping either.

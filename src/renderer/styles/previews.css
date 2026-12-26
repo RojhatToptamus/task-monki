@@ -12,8 +12,7 @@
 /* What finds a row stands at the right, clear of the line that the tabs stand on. */
 .tm-previews__toolbar > .tm-search {
   flex: 0 1 240px;
-  align-self: flex-start;
-  margin: 0 0 8px auto;
+  margin-left: auto;
 }
 
 .tm-previews__list {

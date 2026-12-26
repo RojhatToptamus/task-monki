@@ -21,7 +21,7 @@
   color: var(--muted);
   font-size: var(--t-meta);
   font-weight: var(--w-medium);
-  line-height: 1;
+  line-height: var(--lh-meta);
   white-space: nowrap;
 }
 
@@ -50,7 +50,16 @@ svg.tm-icon {
   stroke-width: calc(var(--icon-line) * var(--icon-grid));
   stroke-linecap: round;
   stroke-linejoin: round;
+  --air: 15%;
 }
+
+/* A sign has air inside its box (--air, a share of its width). At the start or the end of a line it moves
+   by that, so its drawing stands on the line and nothing beside it moves. */
+svg:is(.tm-disclosure__chevron, .tm-menu__more) { --air: 33%; }
+:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-card__fact, .tm-card__pr, .tm-prrecord__identity, .tm-prrecord__check, .tm-prstep__checktoggle, .tm-prstep__comment, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label, .tm-application-secrets__empty) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
+/* A small sign takes the place of a full one, so the words after either start on one line. */
+:is(.tm-disclosure > summary, .tm-review__index-file) > svg.tm-icon[width='13']:first-child { margin-inline-end: 3px; }
+:is(.tm-row, .tm-settings__steps, .tm-menu__row) > svg.tm-icon:last-child { translate: var(--air); }
 
 svg.tm-icon [data-solid] {
   fill: currentColor;
@@ -344,7 +353,7 @@ svg.tm-icon [data-solid] {
 }
 
 /* The toolbar sits inside the same fill, divided by a hair: configuration left, keyboard hint and the primary action right. */
-.tm-composer__toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 42px; padding: 6px 8px; border-top: 1px solid var(--hair); }
+.tm-composer__toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 42px; padding: 6px 4px; border-top: 1px solid var(--hair); }
 /* The hint takes only the room the chips and actions leave, so it is the first
    thing to truncate; it sits against the actions it describes. */
 .tm-composer__hint { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-meta); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
