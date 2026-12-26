@@ -1,7 +1,7 @@
 import { useRef, type ReactElement, type ReactNode } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { ChoiceList, type ChoiceGroup, type ChoiceListHandle } from './ChoiceList';
-import { useLayerContainer } from './layerContainer';
+import { menuPlace, useLayerContainer } from './layerContainer';
 import { usePresence } from './presence';
 import { Tooltip } from './Tooltip';
 
@@ -52,7 +52,7 @@ export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, on
       <span ref={(element) => { place.current = element; anchor(element); }} className="tm-picker">{tooltip ? <Tooltip label={tooltip}>{control}</Tooltip> : control}</span>
       {presence.mounted ? (
         <Popover.Portal forceMount container={container}>
-          <Popover.Content forceMount className="tm-menu" data-width={width} aria-label={label} side={side} align={align} sideOffset={4} collisionPadding={8} {...presence.props}
+          <Popover.Content forceMount className="tm-menu" data-width={width} aria-label={label} align={align} {...menuPlace(place.current?.querySelector('button'), side, true)} collisionPadding={8} {...presence.props}
             onOpenAutoFocus={(event) => { event.preventDefault(); list.current?.focus(); }}
             onEscapeKeyDown={(event) => { event.preventDefault(); if (!list.current?.clear()) close(); }}
             // The surface around the control has its own Escape.

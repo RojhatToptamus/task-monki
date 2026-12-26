@@ -189,7 +189,7 @@ describe('the files of a message', () => {
 
   it('hold a message whose picture the chosen model does not take', async () => {
     const { onSend } = renderField({ draftFiles: kept(['shot.png'], 'image') }, withFiles(staging()));
-    expect(await screen.findByRole('button', { name: 'shot.png' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Preview shot.png' })).toBeTruthy();
     await press('Enter');
     expect(onSend).not.toHaveBeenCalled();
     expect((await screen.findByRole('alert')).textContent).toMatch(/image/iu);
@@ -198,7 +198,7 @@ describe('the files of a message', () => {
   it('may be pictures where the agent runs on its own default model, which the chat does not name', async () => {
     const seeing = { ...makeModel('codex', 'gpt-5.5', { isDefault: true }), inputModalities: ['text', 'image'] };
     const { onSend } = renderField({ settings: { runtimeId: 'codex' }, draftFiles: kept(['shot.png'], 'image') }, { ...withFiles(staging()), agents: { ...chatAgents(), models: [seeing] } });
-    expect(await screen.findByRole('button', { name: 'shot.png' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Preview shot.png' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     await press('Enter');
     expect(sent(onSend)).toMatchObject([{ attachmentDraftId: 'draft-1' }]);
@@ -222,14 +222,14 @@ describe('the menus of / and @', () => {
   it('finds a command by its first letters, puts it into the field with Enter, and sends nothing yet', async () => {
     const { onSend } = renderField({}, { suggest });
     write('/view');
-    expect(await options()).toEqual([['/review', 'true'], ['/previewShow it', 'false']]);
+    expect(await options()).toEqual([['Review/review', 'true'], ['Show it/preview', 'false']]);
     write('/pre');
-    await waitFor(async () => expect(await options()).toEqual([['/previewShow it', 'true']]));
+    await waitFor(async () => expect(await options()).toEqual([['Show it/preview', 'true']]));
     write('/re');
     // Those that begin with the letters stand first.
-    await waitFor(() => expect(active()).toBe('/review'));
+    await waitFor(() => expect(active()).toBe('Review/review'));
     await press('ArrowDown');
-    expect(active()).toBe('/previewShow it');
+    expect(active()).toBe('Show it/preview');
     await press('ArrowDown');
     await press('Enter');
     expect(field().value).toBe('/review ');
@@ -253,6 +253,14 @@ describe('the menus of / and @', () => {
     expect(second!.references).toEqual(first!.references);
   });
 
+  it('names a command whose description is written for the agent by its own name, without its package', async () => {
+    renderField({}, { suggest: { ...suggest, commands: async () => [
+      { name: 'release-notes', description: 'Collect every commit since the last tag, and write the notes from them.' }, { name: 'draw:draw-code-connect' }, { name: 'app-69fb9378663481919a68e8a2109644e5:find-people' }
+    ] } });
+    write('/');
+    expect(await options()).toEqual([['Release notes/release-notes', 'true'], ['Code connect/draw:draw-code-connect', 'false'], ['Find people/find-people', 'false']]);
+  });
+
   it('runs the app\'s own command without sending it to the agent', async () => {
     const onOwnCommand = vi.fn();
     const { onSend } = renderField({ onOwnCommand }, { suggest });
@@ -272,7 +280,7 @@ describe('the menus of / and @', () => {
     const { onSend } = renderField({ onOwnCommand }, { suggest: { ...suggest, commands } });
     write('/c');
     await act(async () => answers.at(-1)!());
-    expect(await options()).toEqual([['/clear', 'true'], ['/compact', 'false']]);
+    expect(await options()).toEqual([['Clear/clear', 'true'], ['Compact/compact', 'false']]);
     write('/compact');
     await press('Enter');
     expect(field().value).toBe('/compact');

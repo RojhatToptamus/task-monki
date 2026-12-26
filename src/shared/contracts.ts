@@ -924,7 +924,6 @@ export interface TaskSnapshot {
   attachments: TaskAttachmentRecord[];
 }
 
-/** The records of one task's Preview conversation, apart from its own agent work. */
 /** A chat of a Design with everything its page shows of it: its own chat, or the one of its preview. */
 export interface ConversationRecords {
   runs: RunRecord[];
@@ -934,6 +933,14 @@ export interface ConversationRecords {
   interactions: InteractionRequestRecord[];
   sessions: AgentSessionRecord[];
   plans: AgentPlanRevisionRecord[];
+}
+
+/** A page of a Design's conversation. */
+export interface DesignConversationPage {
+  entries: DesignConversationEntry[];
+  /** The same turns as a chat. */
+  chat: ConversationRecords;
+  previousCursor?: string;
 }
 
 export interface DesignDetailSnapshot {

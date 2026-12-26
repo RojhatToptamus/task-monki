@@ -69,7 +69,7 @@ export class ChatVersions {
       if (tree) await this.options.filesChanged(taskId);
     });
     return this.options.chats.send({
-      taskId, id: input.id, text: input.text, ...(message.attachmentIds?.length ? { attachmentIds: message.attachmentIds } : {}),
+      taskId, id: input.id, text: input.text, ...(input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {}), ...(message.attachmentIds?.length ? { attachmentIds: message.attachmentIds } : {}),
       ...(message.references?.length ? { references: message.references } : {})
     });
   }

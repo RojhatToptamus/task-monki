@@ -3595,14 +3595,18 @@ export class TaskManagerService {
     return typeof diff === 'string' ? { diff } : {};
   }
 
-  /** What `/` offers: the app's own command, and those of the agent the chat is with. */
+  /** What `/` offers: the app's own commands, and those of the agent the chat is with. */
   async listChatCommands(input: ChatRequest): Promise<ChatCommand[]> {
     const chatId = input.chatId ?? input.taskId;
     const [task, chat] = await Promise.all([this.requireTask(input.taskId), this.store.getChat(input.taskId, chatId)]);
     const sessionId = chat?.sessionId ?? task.currentAgentSessionId;
     const session = sessionId ? (await this.store.getTaskDetail(task.id)).agentSessions.find((candidate) => candidate.id === sessionId) : undefined;
     const theirs = session ? await this.agents.listCommands(session).catch(() => []) : [];
-    return [{ name: 'clear', description: 'The next message starts without the earlier words', own: true }, ...theirs.filter((command) => command.name !== 'clear')];
+    const own: ChatCommand[] = [
+      ...(chatId === input.taskId ? [{ name: 'side', description: 'Side chat', own: true as const }, { name: 'back', description: 'Change an earlier message', own: true as const }] : []),
+      { name: 'clear', description: 'Start the next message fresh', own: true }
+    ];
+    return [...own, ...theirs.filter((command) => !own.some((known) => known.name === command.name))];
   }
 
   /** Files of the chat's folder by a part of their path, the closest first. */

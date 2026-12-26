@@ -78,11 +78,13 @@ import {
   canStartRun
 } from '../model/selectors';
 import { describeHealthFinding } from '../model/debugDiagnostics';
+import { branchSteps } from './chat/branchStep';
 import { ChatView } from './chat/ChatView';
 import type { ChatHost } from './chat/chatHost';
 import type { TaskDetailSnapshot } from '../../shared/contracts';
 import { SideChat } from './chat/SideChat';
 import { TaskStart } from './chat/TaskStart';
+import { useChatStep } from './chat/useChatStep';
 import { PointedContext } from './TaskRequests';
 import { withPointedElement } from '../../shared/pointedInstruction';
 import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
@@ -517,6 +519,7 @@ export function TaskDetail(props: TaskDetailProps) {
   const prRead = useAction();
   const readHoldsTask = task?.remoteSource?.kind === 'PULL_REQUEST' || worktree?.ownership === 'EXTERNAL';
   const reviewActionBusy = Boolean(review.running);
+  const chatStep = useChatStep();
   const deliveryActionBusy = Boolean(delivery.running) || (readHoldsTask && Boolean(prRead.running));
   const [reviewStartPending, setReviewStartPending] = useState(false);
   const detailRootRef = useRef<HTMLElement>(null);
@@ -944,7 +947,7 @@ export function TaskDetail(props: TaskDetailProps) {
       onReopen={!team && drive ? (id) => void drive.onReopen(id) : undefined}
       onRequestDelete={props.onRequestDelete}
       onOpenDebug={readable ? () => setTab('debug') : undefined}
-      steps={[...baseSteps(), ...teamSteps(subject.projection)]}
+      steps={[...baseSteps(), ...(task && props.chat ? branchSteps(task, props.runs, props.chat, chatStep) : []), ...teamSteps(subject.projection)]}
       className={place === 'head' ? 'tm-detail__taskmenu' : 'tm-titlebar__taskmenu'}
       align={place === 'head' ? 'end' : 'start'}
     />
@@ -2248,11 +2251,11 @@ export function TaskDetail(props: TaskDetailProps) {
       subjectNames={askSubjectNames}
       // On Review an answer joins the request being written; elsewhere it goes to the main chat's field.
       answerStep={(answer) => (tab === 'review' && hasActionableReviewSource ? (
-        <button type="button" className="link-button" onClick={() => {
+        <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => {
           props.onReviewDraftChange({ ...props.reviewDraft, note: appendToDraft(props.reviewDraft.note, answer) });
           setRequestSheetPending(true);
         }}>Add to request</button>
-      ) : drives ? <button type="button" className="link-button" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to chat</button> : null)}
+      ) : drives ? <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to my message</button> : null)}
     />
   ) : null;
   // One assistant panel at a time: Ask, or the Preview agent on Preview
@@ -2514,7 +2517,7 @@ export function TaskDetail(props: TaskDetailProps) {
         {tab === 'agent' ? <>
           <div className="tm-detail__chrome">{taskNav}</div>
           {chat && detail ? <ChatView
-            key={task.id} detail={detail} chatId={task.id} host={chat} label="Conversation with the agent" seen focusToken={chatFocus}
+            key={task.id} detail={detail} chatId={task.id} host={chat} label="Conversation with the agent" seen focusToken={chatFocus} onSideChat={() => openAsk()}
             {...(chatOrigin ? { cameFrom: { title: chatOrigin.title, ...(props.onOpenTask ? { onOpen: () => props.onOpenTask!(chatOrigin.chatId) } : {}) } } : {})}
             {...(props.earlier ? { earlier: props.earlier } : {})} {...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})}
             empty={<TaskStart task={task} attachments={props.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}

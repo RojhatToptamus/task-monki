@@ -17,9 +17,10 @@ import { useHostTask } from '../useHostTask';
 import { useTaskActions, type TaskPageEffect } from '../useTaskActions';
 import { quotedAnswer, appendToDraft } from '../../model/sideQuestions';
 import type { ChatAgents } from './chatHost';
+import { branchSteps } from './branchStep';
 import { ChatView } from './ChatView';
 import { NewChat } from './NewChat';
-import { SideChat } from './SideChat';
+import { SideChat, sideChatItems, sideChats } from './SideChat';
 import { TaskStart } from './TaskStart';
 import { useChatStep } from './useChatStep';
 import { useChatList } from './useChatList';
@@ -142,7 +143,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
   const task = detail?.task;
   const talk = task?.kind === 'TALK';
   const started = Boolean(detail?.chatMessages.some((message) => message.chatId === taskId));
-  const sides = detail?.chats.filter((candidate) => candidate.kind === 'SIDE').sort((left, right) => right.createdAt.localeCompare(left.createdAt)) ?? [];
+  const sides = detail ? sideChats(detail) : [];
   const openSide = (id?: string) => onPlace({ taskId, sideChatId: id ?? crypto.randomUUID() });
   const toggleSide = () => (place.sideChatId ? onPlace({ taskId }) : openSide(sides[0]?.id));
   const onSideKey = useEffectEvent((event: KeyboardEvent) => {
@@ -156,15 +157,19 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
     return () => document.removeEventListener('keydown', onKey);
   }, []);
   const side = place.sideChatId && chat && detail ? (
-    <SideChat detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
-      answerStep={(answer) => <button type="button" className="link-button" onClick={() => chat.onDraft(taskId, appendToDraft(chat.draft(taskId).text, quotedAnswer(answer)))}>Add to chat</button>} />
+    <SideChat bare detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
+      answerStep={(answer) => <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => chat.onDraft(taskId, appendToDraft(chat.draft(taskId).text, quotedAnswer(answer)))}>Add to my message</button>} />
   ) : null;
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>
     <main className="tm-detail tm-chats">
       {bar({
         name: task?.title ?? '', ...(task ? { repository: repositoryName(task.repositoryId) ?? '' } : {}),
-        more: started ? [{ id: 'clear', label: 'Start the next message fresh', onSelect: () => act(chat?.update({ chatId: taskId, fresh: true })) }] : [],
+        more: started && task && detail ? [
+          { id: 'clear', label: 'Start the next message fresh', onSelect: () => act(chat?.update({ chatId: taskId, fresh: true })) },
+          ...branchSteps(task, detail.runs, chat, act).map((item) => ({ ...item, separated: false })),
+          ...(chat && sides.length ? [{ id: 'sides', label: 'Side chats', items: sideChatItems({ detail, host: chat, chatId: place.sideChatId, onChat: openSide, act }) }] : [])
+        ] : [],
         end: task ? <>
           {step.error ? <span className="tm-chat-needs" role="alert">{failureMessage(step.error, 'That did not work.')}</span> : null}
           {talk ? (
@@ -183,7 +188,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
         </> : null
       })}
       {chat && detail && task ? (
-        <ChatView detail={detail} chatId={taskId} host={chat} label={`Chat: ${task.title}`} seen autoFocus
+        <ChatView detail={detail} chatId={taskId} host={chat} label={`Chat: ${task.title}`} seen autoFocus onSideChat={() => openSide(sides[0]?.id)}
           {...(origin ? { cameFrom: { title: origin.title, onOpen: () => onPlace({ taskId: origin.chatId }) } } : {})}
           {...(read.earlier ? { earlier: read.earlier } : {})}
           empty={talk ? undefined : <TaskStart task={task} attachments={detail.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}

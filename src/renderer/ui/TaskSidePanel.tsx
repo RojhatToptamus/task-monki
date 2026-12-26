@@ -4,7 +4,7 @@ import { changeWithMotion, type ExpandMotion } from './expandMotion';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import { usePresenceProps } from './presence';
 
-const PANEL_DEFAULT_WIDTH = 380;
+const PANEL_DEFAULT_WIDTH = 360;
 const PANEL_MIN_WIDTH = 320;
 const PANEL_MAX_WIDTH = 560;
 /** The rail, the gap between sheets, and the window margin around them. */

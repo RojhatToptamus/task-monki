@@ -130,6 +130,13 @@ describe('what a working turn does now', () => {
     expect(turn.parts.map((part) => part.kind === 'steps' && part.words)).toEqual(['Ran git status']);
   });
 
+  it('still names the step while words that the person sent meanwhile stand after it', () => {
+    const joined = makeChatMessage({ id: 'joined', runId: 'run-1', joined: true, state: 'HANDED_OVER', text: 'Keep the cents.', createdAt: at(3) });
+    const turn = now('RUNNING', [command('npm test', { createdAt: at(2), status: 'IN_PROGRESS', payload: { command: 'npm test' } })], { chatMessages: [joined] });
+    expect(turn.working?.words).toBe('Running npm test');
+    expect(turn.parts.map((part) => part.kind)).toEqual(['message']);
+  });
+
   it('says that it starts, thinks, writes or stops, and nothing while it waits for the person or once it ended', () => {
     const said = makeAgentItemRecord({ status: 'IN_PROGRESS', payload: { text: 'I will' } });
     expect(words(now('STARTING', []))).toBe('Starting');

@@ -32,7 +32,7 @@ Chats without a task are not on the board.
 - Side chat opens on Overview, Agent and Review once the task's work has begun. A
   question can be about a finding, lines, a file, a section of the walkthrough or a
   pull request discussion. An answer reaches the main chat only when the person puts
-  it there: **Add to chat**, or **Add to request** on Review.
+  it there: **Add to my message**, or **Add to request** on Review.
 - Settings › Agents sets how many agents work at once, whether agents use other
   chats, and notifications.
 
@@ -867,7 +867,8 @@ The detailed PR Status source of truth is
 
 ## Branches from an answer
 
-**Branch into a new task**, on a finished answer of a task's chat, creates a separate
+**Branch into a new task**, in the menu beside a task's name for its last answer and in the
+right-click menu of any finished answer, creates a separate
 task with its own worktree and branch. The files are those of that turn, and the
 chat goes on with the agent's memory until then (`docs/workflows/CHAT.md`). The
 source task records the new task's id, and the new task records its source task and

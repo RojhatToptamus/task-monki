@@ -62,7 +62,9 @@ decides nothing itself.
 
 Stop, a failure, a limit, a sign-out and a restart hold what waits. The chat keeps
 the cause (`ChatPause`), and the agent that ran into it. Held messages go out only
-after **Resume**. What the person writes after a Stop or a failure goes out at once,
+after the person's step beside the cause. The step is **Sign in** while the agent is
+signed out, and **Send with** another ready agent while a limit lasts. In every other
+case it is **Resume**. What the person writes after a Stop or a failure goes out at once,
 before the held ones. A Stop belongs to the turn that it ends, however long the agent
 takes. Archiving a task holds what waits in all its chats.
 
@@ -102,6 +104,9 @@ records how much of it the agent got (`TurnHandover`), and the chat shows it. A 
 session begins when the person chooses another agent, when the agent lost its
 session, or after `/clear`. After `/clear` it gets the facts and no earlier words.
 
+The app has commands of its own, which no agent gets: `/side` opens a side chat, `/back`
+puts the last message into the field to go back to it, and `/clear`.
+
 Another model of the same agent goes on in the same session.
 
 ## Files of a turn
@@ -124,7 +129,8 @@ as a native copy, with its whole memory. Another agent gets the story.
 and the files of that time. What stands after a place follows the order of the turns,
 as the agent's memory and the files do, not the order in which messages were written.
 The person chooses whether the files go back too, and sees their own changes in the
-list first. **Return to it** brings back every message that stood in the older
+list first. New files can go with the changed words, beside those that the old message
+had. **Return to it** brings back every message that stood in the older
 version, and what was held in it. Nothing is lost on either way. The first message
 that stands in a task's chat is the task's goal.
 

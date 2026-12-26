@@ -92,8 +92,7 @@ export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onCha
       rows.set(id, { model, choice: { runtimeId: model.runtimeId, model: model.model, ...(model.modelProvider ? { modelProvider: model.modelProvider } : {}) } });
       const reason = limits?.model?.(model, runtime);
       return {
-        value: id, label: modelLabel(model).label, spoken: `${modelLabel(model).label} in ${group.name}`, finds: model.model, chosen: isChosen(model),
-        ...(model.isDefault && group.models.length > 1 && !/\bdefault\b/iu.test(modelLabel(model).label) ? { note: 'Default' } : {}), ...(reason ? { blocked: reason } : {})
+        value: id, label: modelLabel(model).label, spoken: `${modelLabel(model).label} in ${group.name}`, finds: model.model, chosen: isChosen(model), ...(reason ? { blocked: reason } : {})
       };
     };
     const near = group.models.filter((model, index) => index < MODELS_SHOWN || isChosen(model) ||

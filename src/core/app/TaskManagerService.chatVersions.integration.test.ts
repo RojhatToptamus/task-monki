@@ -87,6 +87,17 @@ describe('Going back in a chat', () => {
     expect(next.sessionId).toBe(second.sessionId);
   }, TIMEOUT);
 
+  it('sends new files with the changed words', async () => {
+    const s = await scenario();
+    const chat = await s.worked('Write one.', 'a.txt', 'one\n');
+    const old = (await chat.detail()).chatMessages[0]!;
+    const draft = await s.service.stageTaskAttachmentBatch({ attachments: [{ clientToken: randomUUID(), displayName: 'rules.txt', bytes: new TextEncoder().encode('Per line.\n').buffer }] });
+    const id = randomUUID();
+    await s.service.goBackInChat({ taskId: chat.task.id, messageId: old.id, id, text: 'Write eins.', attachmentDraftId: draft.id });
+    await settledMessage(s.service, chat.task.id, id);
+    expect(s.agent.startedTurns.at(-1)!.attachments?.map((file) => file.displayName)).toEqual(['rules.txt']);
+  }, TIMEOUT);
+
   it('branches from an answer into a task with its own branch and the files of that turn', async () => {
     const s = await scenario();
     const chat = await s.worked('Write one.', 'a.txt', 'one\n');

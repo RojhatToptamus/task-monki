@@ -214,7 +214,9 @@ function activeStep(turn: SessionTurn): { step?: SessionStep; working: Omit<Chat
   if (run.status === 'INTERRUPTING') return { working: { state: 'thinking', words: 'Stopping' } };
   const last = turn.entries.at(-1);
   if (last?.kind === 'message' && last.author === 'Agent') return { working: { state: 'writing', words: 'Writing' } };
-  const step = last?.kind === 'steps' ? last.steps.at(-1) : undefined;
+  // The person's words that arrive meanwhile end no step.
+  const latest = [...turn.entries].reverse().find((entry) => entry.kind !== 'message' || entry.author === 'Agent');
+  const step = latest?.kind === 'steps' ? latest.steps.at(-1) : undefined;
   if (step?.kind !== 'tool' || step.row.status !== 'active') return { working: { state: 'thinking', words: 'Thinking' } };
   const { row } = step;
   const object = objectOf(row.detail, row.detailKind);
@@ -309,7 +311,7 @@ export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => 
     case 'CAPACITY': return { words: `${pluralize(cause.working, 'agent')} ${cause.working === 1 ? 'works' : 'work'} now`, needsPerson: false };
     case 'PAUSED': switch (cause.pause?.cause) {
       case 'SIGNED_OUT': return { words: `${stopped} is signed out`, needsPerson: true };
-      case 'LIMIT': return { words: cause.pause.until ? `${stopped}’s limit ends at ${options.time(cause.pause.until)}` : `${stopped} reached its limit`, needsPerson: true };
+      case 'LIMIT': return { words: cause.pause.until ? `${stopped}’s limit ends at ${options.time(cause.pause.until)}` : `${stopped} reached its limit`, needsPerson: false };
       case 'APP_CLOSED': return { words: 'Task Monki was closed', needsPerson: false };
       case 'FAILED': return { words: 'Held after the failure', needsPerson: false };
       default: return { words: 'Paused', needsPerson: false };

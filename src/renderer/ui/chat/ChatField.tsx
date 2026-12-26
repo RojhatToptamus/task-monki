@@ -8,6 +8,7 @@ import { selectModel } from '../../model/agentExecutionSettings';
 import { accessChoices, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { AttachmentChip } from '../AttachmentChip';
+import { pastedTextName } from '../../model/attachmentWords';
 import { SendControl } from '../SendControl';
 import { SUBMIT_SHORTCUT, Tooltip } from '../Tooltip';
 import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
@@ -75,6 +76,8 @@ export interface ChatFieldProps {
   top?: ReactNode;
   /** Opens a place to choose files from in place of the file dialog. */
   onAdd?: { label: string; onOpen(): void };
+  /** False where files come by paste and drop alone. */
+  offersFiles?: boolean;
   autoFocus?: boolean;
   /** The model that takes the files, where the field has no choice of one. */
   fileModel?: AgentModel;
@@ -195,6 +198,8 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     { id: 'after', label: afterTurn, shortcut: SUBMIT_SHORTCUT, onSelect: () => send({ delivery: 'AFTER_TURN' }) },
     { id: 'stop', label: 'Stop and send', onSelect: () => send({ stopFirst: true }) }
   ];
+  // Enter takes the command under the highlight then, and sends nothing.
+  const choosing = word?.kind === '/' && !emptyMenu;
   const problem = error ?? files.overflowError ?? files.modelError ?? files.draftError ?? draft.error;
   return (
     <div className="tm-chat-field" data-dragging={files.isDragging || undefined}
@@ -259,9 +264,9 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
       <div className="tm-chat-tools">
         {host.writing?.files ? <>
           <input ref={files.inputRef} className="task-attachment-input" type="file" multiple tabIndex={-1} aria-hidden="true" onChange={files.selectFiles} />
-          <Tooltip label={props.onAdd?.label ?? 'Add files'} side="top">
+          {props.offersFiles === false ? null : <Tooltip label={props.onAdd?.label ?? 'Add files'} side="top">
             <button type="button" className="tm-iconbtn" aria-label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onClick={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())}><Icon name="plus" /></button>
-          </Tooltip>
+          </Tooltip>}
         </> : null}
         {props.before}
         {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(props.limits ? { limits: props.limits } : {})}
@@ -277,7 +282,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
         {props.choosesWhen && has ? (
           <ActionMenu className="tm-chat-when" look="icon-sm" label="When to send" tooltip="When to send" trigger={<Icon name="chevron-down" />} items={when} />
         ) : null}
-        <SendControl state={!has && props.working ? 'stop' : 'send'} label="Send" shortcut="↵" stopShortcut="Esc Esc" disabled={!can && (has || !props.working)}
+        <SendControl state={!has && props.working ? 'stop' : 'send'} label="Send" shortcut="↵" stopShortcut="Esc Esc" disabled={choosing || (!can && (has || !props.working))}
           onStop={() => { props.onStop(); area.current?.focus({ preventScroll: true }); }}
           onSend={(event) => {
             send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
@@ -305,7 +310,7 @@ function fileOptions(host: ChatHost, chatId: string, apart: boolean, initialDraf
 /** Long pasted text as a file of the message, through the same way as a chosen file. */
 async function addText(files: ReturnType<typeof useTaskAttachments>, text: string): Promise<void> {
   const transfer = new DataTransfer();
-  transfer.items.add(new File([text], 'Pasted text.txt', { type: 'text/plain' }));
+  transfer.items.add(new File([text], pastedTextName(text), { type: 'text/plain' }));
   const input = files.inputRef.current;
   if (!input) return;
   input.files = transfer.files;

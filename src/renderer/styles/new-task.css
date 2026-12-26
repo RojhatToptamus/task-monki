@@ -283,11 +283,6 @@
   display: none;
 }
 
-.app-shell[data-input-modality='keyboard'] .task-attachment__remove:focus {
-  outline: 0;
-  box-shadow: var(--focus-halo);
-}
-
 .task-attachments {
   display: flex;
   flex-wrap: wrap;
@@ -300,104 +295,63 @@
 
 .tm-composer > .task-attachments { padding: 8px 12px 12px; }
 
+/* One file is one tile: its sign, its name and one fact, or the picture itself. */
 .task-attachment {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
-  width: max-content;
-  max-width: min(280px, 100%);
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 48px;
-  padding: 6px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
+  max-width: min(220px, 100%);
+  height: var(--h-row-tall);
+  padding: 0 12px;
+  border-radius: var(--r);
+  background: var(--press);
+  font-size: var(--t-body);
+  line-height: var(--lh-ui);
 }
 
-/* 6px inside the chip's 8px corner: the nested radius floors at 4px. */
-.task-attachment__preview {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
+.task-attachment:has(> .task-attachment__remove) { padding-right: 34px; }
+.task-attachment > .tm-icon { flex: none; color: var(--muted); }
+.task-attachment__body { display: grid; min-width: 0; }
+
+.task-attachment :is(.task-attachment__name, .task-attachment__meta) {
   overflow: hidden;
-  border: 0;
-  border-radius: var(--r-2xs);
-  background: var(--card);
-  color: var(--muted);
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.task-attachment__preview img {
+.task-attachment__name { color: var(--text); font-weight: var(--w-regular); user-select: text; }
+.task-attachment__meta { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+/* What the file is here, then its size, each its own fact. */
+.task-attachment__label { margin-right: 8px; }
+
+/* A reason is read in full, however long it is. */
+.task-attachment[data-failed] { max-width: min(320px, 100%); height: auto; min-height: var(--h-row-tall); padding-block: 6px; }
+.task-attachment[data-failed] .task-attachment__meta { color: var(--blocked-ink); white-space: normal; }
+
+.task-attachment[data-picture] { flex: none; width: 72px; padding: 0; }
+
+.task-attachment__picture {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-}
-
-.task-attachment__body {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.task-attachment__name {
-  display: block;
-  min-width: 0;
   overflow: hidden;
-  user-select: text;
-  color: var(--text-soft);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.task-attachment__meta {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* What happened to the file, then its size, each its own fact. */
-.task-attachment__label {
-  margin-right: 8px;
-}
-
-.task-attachment--error .task-attachment__meta {
-  color: var(--blocked-ink);
-}
-
-/* An icon button: 28 square with 8px corners, as `tm-iconbtn`. */
-.task-attachment__remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--h-icon);
-  height: var(--h-icon);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
+  border-radius: inherit;
   color: var(--muted);
 }
 
-.task-attachment__remove:not(:disabled):hover {
-  background-color: var(--hover);
-  color: var(--text);
-}
+.task-attachment__picture > * { grid-area: 1 / 1; }
+.task-attachment__picture > :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; }
 
-.task-attachment__remove:disabled {
-  color: var(--text-disabled);
-}
+.task-attachment__remove { position: absolute; top: 2px; right: 2px; }
+.task-attachment[data-picture] > .task-attachment__remove,
+.task-attachment[data-picture] > .task-attachment__remove:not(:disabled):hover { background-color: var(--card); }
+.task-attachment[data-picture] > .task-attachment__remove:not(:disabled):hover { background-color: var(--overlay); }
 
 /* 8px inside the composer's 12px corner, so its own corner is 4px. */
 .task-attachment-drop {

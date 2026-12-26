@@ -23,7 +23,7 @@
 .primary-button.button--sm,
 .outline-button.button--sm,
 .danger-button.button--sm,
-.ghost-button.button--sm { height: var(--h-toolbar); min-width: 0; padding: 0 10px; font-size: var(--t-help); }
+.ghost-button.button--sm { height: var(--h-toolbar); min-width: 0; font-weight: var(--w-regular); }
 /* A link drawn as a button (a sign-in page the person opens) reads as one. */
 a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-decoration: none; }
 
@@ -31,8 +31,8 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .primary-button:not(:disabled, [aria-disabled='true']):hover { background-color: var(--primary-hover); }
 /* Ink cannot take the shared ink overlay, so it presses with a fill of its own. */
 .primary-button:not(:disabled, [aria-disabled='true']):active { background-color: var(--primary-press); background-image: none; }
-.outline-button { background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); }
-.outline-button:not(:disabled):hover { background-color: var(--field-hover); }
+.outline-button { background: var(--card); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); }
+.outline-button:not(:disabled):hover { background-color: var(--overlay); }
 .danger-button { background: var(--blocked-bg); color: var(--blocked-ink); }
 .danger-button:not(:disabled):hover { background-color: var(--blocked-bg-hover); }
 .ghost-button { background: none; color: var(--text-soft); }
@@ -42,9 +42,9 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 /* Inside a notice every step takes the notice's ink, which is solved against its tint. */
 .tm-error .ghost-button { color: inherit; }
 
-.tm-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background: none; color: var(--text-soft); -webkit-app-region: no-drag; }
+.tm-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background: none; color: var(--muted); -webkit-app-region: no-drag; }
 .tm-iconbtn--sm { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
-.tm-iconbtn:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
+.tm-iconbtn:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--press); color: var(--text); }
 .tm-iconbtn[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
 /* It opens a panel beside the page, which itself shows that it is open. */
 .tm-iconbtn--panel:is([aria-pressed='true'], [aria-expanded='true']):not(:hover) { background-color: transparent; }
@@ -57,6 +57,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .tm-send__stop { width: 10px; height: 10px; background: currentColor; clip-path: inset(0 round 2.5px); }
 .tm-send[data-stops='false'] > .tm-send__stop,
 .tm-send[data-stops='true'] > svg { opacity: 0; transform: scale(0.7); }
+.tm-send[aria-disabled='true'] { color: var(--muted); }
 .tm-send[data-stops='true'] { color: var(--text); }
 .tm-send[data-stops='true']:hover { background-color: var(--edge-raised); }
 .tm-send[data-stops='false']:not([aria-disabled]) { background-color: var(--primary); color: var(--on-primary); }
@@ -70,7 +71,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 
 /* A quiet control that shows its value in a row of tools and opens a menu. */
 .tm-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
-.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
+.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--press); color: var(--text); }
 .tm-chip[data-tone='blocked'] { color: var(--blocked-ink); }
 .tm-chip > :is(svg, .tm-icon) { flex: none; color: var(--muted); }
 .tm-chip__words { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
@@ -100,7 +101,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .tm-picker { display: contents; }
 .tm-select { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--h-control); padding: 0 10px 0 12px; text-align: start; white-space: nowrap; }
 .tm-select[data-size='sm'],
-.tm-input--sm { height: var(--h-toolbar); padding-inline: 10px 8px; font-size: var(--t-help); }
+.tm-input--sm { height: var(--h-toolbar); padding-inline: 10px 8px; }
 .tm-select[data-fills] { display: flex; width: 100%; }
 .tm-select[data-empty] { color: var(--muted); }
 .tm-select > svg { flex: none; margin-left: auto; color: var(--muted); }
@@ -122,8 +123,10 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 /* Menus: one panel, one inset, one left edge for all words, one highlight. The highlight's corner is
    the panel's corner less the inset. */
 .tm-menu { z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; transform-origin: var(--radix-popper-transform-origin); --presence-from: scale(0.97); }
-.tm-menu[data-width='wide'] { width: clamp(320px, var(--radix-popper-anchor-width, 320px), 360px); }
+.tm-menu[data-width='wide'] { width: clamp(288px, var(--radix-popper-anchor-width, 288px), 360px); }
 .tm-menu[data-width='field'] { width: clamp(180px, var(--radix-popper-anchor-width, 240px), 360px); }
+/* The menu of a control in a message field stands clear of the field, above it or below it. */
+.tm-menu[data-side='bottom'] { margin-top: var(--tm-menu-below-field, 0); }
 /* A submenu follows the pointer between rows: it fades in, and leaves at once so that two never overlap. */
 .tm-menu--sub { transition: opacity var(--motion-fast) var(--ease-out); }
 @starting-style { .tm-menu--sub { opacity: 0; } }
@@ -138,9 +141,8 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 @keyframes tm-menu-above { from { --tm-menu-above: 0px; } to { --tm-menu-above: 20px; } }
 @keyframes tm-menu-below { from { --tm-menu-below: 20px; } to { --tm-menu-below: 0px; } }
 
-.tm-menu__row { display: flex; align-items: center; gap: 10px; min-height: var(--h-row-dense); padding: 4px 10px; border-radius: var(--r-sm); outline: none; cursor: default; }
-.tm-menu__row:is([data-active='true'], [data-highlighted], [data-state='open']) { background-color: var(--press); color: var(--text); }
-.tm-menu__row:is([aria-selected='true'], [aria-checked='true'], [aria-current='true']) { color: var(--text); }
+.tm-menu__row { display: flex; align-items: center; gap: 8px; min-height: var(--h-row-dense); padding: 4px 10px; border-radius: var(--r-sm); outline: none; color: var(--text); cursor: default; }
+.tm-menu__row:is([data-active='true'], [data-highlighted], [data-state='open']) { background-color: var(--press); }
 .tm-menu__row:is([aria-disabled='true'], [data-disabled]) { color: var(--text-disabled); }
 .tm-menu__row[data-quiet='true'] { color: var(--muted); }
 .tm-menu__row[data-quiet='true'][data-active='true'] { color: var(--text); }
@@ -149,7 +151,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .tm-menu__row:is([data-active='true'], [data-highlighted]) > .tm-menu__lead { color: inherit; }
 .tm-menu__words { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-menu__before { color: var(--muted); }
-.tm-menu__note { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-help); text-align: end; text-overflow: ellipsis; white-space: nowrap; }
+.tm-menu__note { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); text-align: end; text-overflow: ellipsis; white-space: nowrap; }
 .tm-menu__note[data-tone='waiting'] { color: var(--waiting-ink); }
 .tm-menu__note[data-tone='blocked'] { color: var(--blocked-ink); }
 .tm-menu__note[data-tone='done'] { color: var(--verified-ink); }
@@ -175,7 +177,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .tm-menu__search { flex: none; width: 100%; height: var(--h-row); padding: 0 14px; border: 0; border-bottom: 1px solid var(--hair); outline: 0; background: none; color: var(--text); font: inherit; }
 
 /* The effort of a model belongs to its menu: one row of words, the chosen one on the highlight. */
-.tm-model-effort { display: flex; flex: none; align-items: baseline; gap: 10px; padding: 4px 4px 4px 14px; border-top: 1px solid var(--hair); }
+.tm-model-effort { display: flex; flex: none; align-items: baseline; gap: 10px; margin-top: 4px; padding: 4px 8px 8px 14px; }
 .tm-model-effort > span { color: var(--muted); font-size: var(--t-help); }
 .tm-model-effort > div { display: flex; flex-wrap: wrap; margin-left: auto; }
 .tm-model-effort button { height: var(--h-compact); padding: 0 8px; border-radius: var(--r-xs); background: none; color: var(--text-soft); white-space: nowrap; }
@@ -198,11 +200,12 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 
 /* The native check and choice of one, in the app's own shape. An input hidden behind a row's own mark is left alone. */
 input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden) { appearance: none; position: relative; flex: none; width: 16px; height: 16px; margin: 0; border-radius: var(--r-2xs); background-color: var(--field); box-shadow: inset 0 0 0 1px var(--control-edge); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
-input[type='radio']:not(.tm-visually-hidden) { border-radius: var(--r-pill); }
-input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden):checked { background-color: var(--accent); box-shadow: none; }
-input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden):checked::after { position: absolute; inset: 0; background: var(--on-primary); content: ''; }
-input[type='checkbox']:not(.tm-visually-hidden):checked::after { mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.4l3.2 3.2L13 4.4'/%3E%3C/svg%3E") center / 12px no-repeat; }
-input[type='radio']:not(.tm-visually-hidden):checked::after { inset: 5px; border-radius: var(--r-pill); }
-input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden):disabled { background-color: var(--field-disabled); }
-input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden):checked:disabled { background-color: var(--text-disabled); }
+input[type='radio']:not(.tm-visually-hidden) { width: 14px; height: 14px; border-radius: var(--r-pill); background: none; box-shadow: inset 0 0 0 1.25px var(--control-edge); }
+input[type='radio']:not(.tm-visually-hidden):checked { box-shadow: inset 0 0 0 4px var(--text); }
+input[type='checkbox']:not(.tm-visually-hidden):checked { background-color: var(--accent); box-shadow: none; }
+input[type='checkbox']:not(.tm-visually-hidden):checked::after { position: absolute; inset: 0; background: var(--on-primary); content: ''; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.4l3.2 3.2L13 4.4'/%3E%3C/svg%3E") center / 12px no-repeat; }
+input[type='checkbox']:not(.tm-visually-hidden):disabled { background-color: var(--field-disabled); }
+input[type='checkbox']:not(.tm-visually-hidden):checked:disabled { background-color: var(--text-disabled); }
+input[type='radio']:not(.tm-visually-hidden):checked:disabled { box-shadow: inset 0 0 0 4px var(--text-disabled); }
 .app-shell[data-input-modality='keyboard'] input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden):focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-halo); }
+.app-shell[data-input-modality='keyboard'] input[type='radio']:not(.tm-visually-hidden):checked:focus-visible { box-shadow: inset 0 0 0 4px var(--text), var(--focus-halo); }

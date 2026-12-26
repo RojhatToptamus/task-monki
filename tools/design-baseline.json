@@ -1,8 +1,8 @@
 {
   "styles": {
     "line-height-literal": 60,
-    "height-literal": 20,
-    "hover-background-shorthand": 8
+    "height-literal": 19,
+    "hover-background-shorthand": 6
   },
   "renderer": {
     "native-title-on-button": 10

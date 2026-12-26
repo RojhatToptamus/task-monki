@@ -251,13 +251,6 @@ export interface ListDesignConversationRequest {
   limit?: number;
 }
 
-export interface DesignConversationPage {
-  entries: DesignConversationEntry[];
-  /** The same turns as a chat. */
-  chat: import('./contracts').ConversationRecords;
-  previousCursor?: string;
-}
-
 export interface DesignDraftRecord {
   designId: string;
   recordRevision: number;

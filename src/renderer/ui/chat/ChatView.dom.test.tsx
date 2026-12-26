@@ -2,7 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mainChat, type ChatPause } from '../../../shared/chat';
 import type { RunRecord } from '../../../shared/contracts';
-import { ChatPageHost, testChatHost, type TestChatHost } from '../../../testSupport/chatTestKit';
+import { CLAUDE_ID, claudeState, codexState } from '../../../testSupport/agentCatalog';
+import { chatAgents, ChatPageHost, testChatHost, type TestChatHost } from '../../../testSupport/chatTestKit';
 import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
 import {
   makeAgentItemRecord, makeChatMessage, makeChatRecords, makeInteractionRequest, makeQuestionRequest, makeRunRecord, makeTaskRecord
@@ -35,7 +36,7 @@ function show(detail: ChatRecords, { host: overrides = {}, draft, ...props }: Pa
     </NotifyProvider>
   );
   const view = render(page(detail));
-  return { host, writing: host.writing, read: (records: ChatRecords) => view.rerender(page(records)) };
+  return { host, writing: host.writing, unmount: view.unmount, read: (records: ChatRecords) => view.rerender(page(records)) };
 }
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
 const write = (text: string) => fireEvent.change(field(), { target: { value: text } });
@@ -126,16 +127,34 @@ describe('the messages that wait above the field', () => {
     expect(writing.resume).toHaveBeenCalledTimes(2);
   });
 
-  it('lead to the step that ends the wait where resuming alone would fail again', async () => {
+  it('lead to the sign-in while the agent is signed out, and go on once it is ready or another one is chosen', async () => {
     const signIn = vi.fn();
-    const { writing } = show(held({ cause: 'SIGNED_OUT', runtimeId: 'claude-agent-acp', at: task.createdAt }), { host: { signIn } });
-    // The one that stopped is named, not the one chosen since.
-    expect(screen.getByText('Claude is signed out')).toBeTruthy();
+    const signedOut = held({ cause: 'SIGNED_OUT', runtimeId: 'codex', at: task.createdAt });
+    const agents = { ...chatAgents(), runtimes: [codexState('Sign in to Codex'), claudeState()] };
+    const { unmount } = show(signedOut, { host: { signIn, agents } });
+    expect(screen.getByText('Codex is signed out')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     await click('Sign in');
     expect(signIn).toHaveBeenCalledOnce();
-    // Signed in elsewhere, or with another agent chosen, the person lets them go.
+    unmount();
+    const other = show({ ...signedOut, chats: [{ ...signedOut.chats[0]!, settings: { runtimeId: CLAUDE_ID, model: 'opus' } }] }, { host: { signIn, agents } });
     await click('Resume');
+    expect(other.writing.resume).toHaveBeenCalledExactlyOnceWith(task.id);
+    other.unmount();
+    show(signedOut, { host: { signIn } });
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  });
+
+  it('go to another agent that is ready with one press while a limit holds them', async () => {
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    const { host, writing, unmount } = show(held({ cause: 'LIMIT', runtimeId: 'codex', until, at: task.createdAt }));
+    await click('Send with Claude');
+    expect(host.update).toHaveBeenCalledExactlyOnceWith({ chatId: task.id, settings: expect.objectContaining({ runtimeId: CLAUDE_ID, model: 'opus' }) });
     expect(writing.resume).toHaveBeenCalledExactlyOnceWith(task.id);
+    unmount();
+    // The limit is over: the same agent can take them.
+    show(held({ cause: 'LIMIT', runtimeId: 'codex', until: '2026-07-19T12:00:00.000Z', at: task.createdAt }));
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
   });
 
   it('can start at once where only the agents of other tasks hold them back, which the host alone knows', async () => {
@@ -291,7 +310,8 @@ describe('what a turn did', () => {
 
   it('can go on in a task of its own from an answer', async () => {
     const { writing } = show(answered());
-    await click('Branch into a new task');
+    fireEvent.contextMenu(screen.getByText('It rounds per line now.'));
+    await click('Branch into a new task', 'menuitem');
     expect(writing.versions.branch).toHaveBeenCalledExactlyOnceWith('run-1');
   });
 });

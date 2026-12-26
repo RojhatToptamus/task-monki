@@ -92,6 +92,7 @@ export function localChatHost(input: {
     versions: {
       preview: (messageId) => ops.previewGoingBack({ taskId, messageId }),
       goBack: async (change) => { await step(() => ops.goBackInChat({ ...change, taskId })); },
+      takesFiles: true,
       returnTo: (version) => step(() => ops.returnToChatVersion({ taskId, version })),
       branch: async (runId) => {
         const branch = await track(() => ops.branchChat({ taskId, runId }));

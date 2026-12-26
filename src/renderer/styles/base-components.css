@@ -432,37 +432,6 @@ svg.tm-icon [data-solid] {
   font-weight: var(--w-medium);
 }
 
-.interaction-choice {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-height: var(--h-toolbar);
-  padding: 6px 8px;
-  border-radius: var(--r-xs);
-  color: var(--text);
-  font-size: var(--t-body);
-  line-height: 1.5;
-}
-
-.interaction-choice strong { font-weight: var(--w-regular); line-height: var(--lh-body); }
-.interaction-choice small { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
-.interaction-choice__mark { display: grid; place-items: center; flex: 0 0 16px; width: 16px; height: 16px; margin-top: 2px; border-radius: var(--r-2xs); background: var(--field); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--on-primary); }
-.interaction-choice__mark[data-kind='radio'] { border-radius: var(--r-pill); }
-.interaction-choice__mark svg { visibility: hidden; }
-.interaction-choice:has(input:checked) { background: var(--sel); }
-.interaction-choice:has(input:checked) .interaction-choice__mark { background: var(--accent); box-shadow: none; }
-.interaction-choice:has(input:checked) .interaction-choice__mark svg { visibility: visible; }
-.interaction-choice:has(input:checked) .interaction-choice__mark[data-kind='radio']::after { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--on-primary); }
-/* Disabled keeps the edge and the checked state; only fill and ink go inert. */
-.interaction-choice:has(input:disabled) .interaction-choice__mark { background: var(--field-disabled); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--text-disabled); }
-.interaction-choice:has(input:checked:disabled) .interaction-choice__mark[data-kind='radio']::after { background: var(--text-disabled); }
-.interaction-choice:has(input:not(:disabled)):hover { background: var(--hover); }
-.interaction-choice:has(input:checked:not(:disabled)):hover { background: var(--sel); }
-.interaction-choice:has(input:focus-visible) { outline: 0; box-shadow: 0 0 0 3px var(--focus-ring); }
-.interaction-choice:has(input:disabled) { color: var(--text-disabled); cursor: default; }
-.interaction-choice:has(input:disabled) small { color: var(--text-disabled); }
-
 .interaction-question textarea.interaction-question__input {
   display: block;
   width: 100%;

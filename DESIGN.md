@@ -852,7 +852,7 @@ or in its established footer. Add a container only when it communicates a
 meaningful grouping or boundary.
 
 Spacing comes from one scale: **2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48**.
-10 is for compact controls only: `button--sm`, composer toolbar buttons and
+10 is for compact controls only: composer toolbar buttons and
 textarea padding. A value off
 it is drift, with two exceptions: one pixel less beside a 1px border or ring,
 which keeps the visual distance on the scale, and a value derived for alignment
@@ -930,12 +930,12 @@ These are settled. Use the value, don't re-derive it.
 | Page gutter | 24 at minimum width · 32 wide |
 | Reading column (settings, prose) | 880 max; tables and lists go full width |
 | Row | 28 in rails, indexes and menus · 36 in content lists and table heads · 48 two-line and table rows · 60 Inbox items (title, detail and inline approvals) |
-| Button | 32 tall with 12 horizontal pad and 64 min width; `button--sm` 28 tall with 10 pad |
+| Button | 32 tall with 12 horizontal pad and 64 min width; `button--sm` 28 tall with the same pad |
 | Icon button | 28 square (24 compact, `--h-compact`), 16 glyph (13 compact) |
 | Single-line field | 32 tall, 12 horizontal pad, value text 13/400 on `--lh-body` (field-style triggers and chips too) |
 | Textarea / composer in a form | 88 min body plus the 42 toolbar, 10–12 pad, text on `--lh-body` |
 | Message field of a chat | one line at rest, grows with its text to 320 (40% of a low window) |
-| Menu | 240 wide, 320 to 360 for long names, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
+| Menu | 240 wide, 288 for choices and commands (360 under a wide field), 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
 | Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--card` with the `--edge` ring and `--shadow-pop` |
 | Modal | 440 confirm · 560 form · 640 creation (880 and the modal's full height when New task is expanded; remembered) · 720 payload |
@@ -1009,13 +1009,13 @@ field, a menu, a list of choices or a button class of a page's own, and a page's
 that draws a shared control.
 
 **Buttons: four looks on two heights, no fifth.** Primary (`--primary` fill, `--on-primary`
-ink; one per surface), secondary (`--field` fill with the `--field-edge` rim),
+ink; one per surface), secondary (`--card` fill with the `--field-edge` rim),
 ghost (no fill until the pointer, for tools and for the step at the end of a
 heading), destructive (soft tint, never a filled red block). 32 tall with 13/500
-labels where a decision is made, 28 with 12/500 on `button--sm` in a bar. Choose the
+labels where a decision is made, 28 with 13/400 on `button--sm` in a bar, a row or a chat. Choose the
 look by the step's priority, not by whether the button contains an icon or a label.
 A step inside a sentence or a line of facts is a `link-button`: words with a quiet
-underline. Icon-only buttons are 28 square with a 16px glyph, 24 inside a row, and
+underline. Icon-only buttons are 28 square with a 16px glyph in `--muted`, 24 inside a row, and
 always carry an `aria-label` and a `Tooltip`, never a native `title`. A control that shows
 a value in a row of tools is a chip (`tm-chip`): the value, then a small chevron,
 and no fill until the pointer. Every button settles to
@@ -1057,13 +1057,16 @@ something is read from its place: the person's words stand at the right on
 `--bubble`, the agent's words run down the column without a frame. A name appears
 only where more than one person or agent could be meant. Steps, plans and
 diagnostics are one quiet line each, which opens. A finished answer ends in the
-turn's last row, never in the word "Completed". A step opens only where it has
+turn's last row, never in the word "Completed". That row holds Copy at the left and the
+files at the right; what else an answer can do is in its right-click menu, and for the
+last answer in the menu beside the chat's name. A step opens only where it has
 more to show than its line: the command, its error or its output, as one `--well`
 block divided by hairlines.
 
 **Requests.** Every request card ends the same way: actions at the right,
 declining first and the accepting one last. While the app asks for a decision,
-only the accepting button is filled. A provider's own options are put in that
+only the accepting button is filled. Answers that hold for longer than this once are a menu at
+the left end of the row, which shows with the pointer or the focus on the card. A provider's own options are put in that
 order too. A question with choices takes one press; Cmd+1 to Cmd+9 press them from
 anywhere in the chat, and the field below takes any other answer. A form of
 several questions says how many are answered beside its button.
@@ -1073,9 +1076,11 @@ inside. It takes text in every state. Its button is an arrow, or a square while
 the agent works and nothing is written; it has no words and is never the filled
 button of the page. Enter sends, and Shift+Enter makes a line. While an agent
 works, Enter gives the message to its next step, and Cmd+Enter keeps it until the
-turn ends. The field's menus open above it and never cover its text, or below it
-where it stands in the middle of an empty page. Waiting messages stand above the field on its ground, each under
-its cause.
+turn ends. The field's menus stand 6px clear of the whole field, above it, or below it
+where a list has more room there, and never cover its text. `/` lists commands by what they do,
+with the command at the right; while that list is open the arrow is quiet, because Enter takes
+the command. Waiting messages stand above the field on its ground, each under its cause, and
+beside the cause the one step that ends the wait.
 
 **Composers in forms** (New task, a new Design) are one more field and take the
 field fill like the inputs beside them. One toolbar anatomy
@@ -1092,6 +1097,11 @@ restart.
 ink, `--t-meta`/500 with tabular figures. A plain-text count in `--faint` is
 allowed only beside a heading, a segment's label, or inside a filled button
 (where a pill would have no edge against the button's own fill).
+
+**Files.** One file is one tile, 48 tall, `--press` on `--r`: its sign, its name and one fact
+of it (how long pasted text is, or its size). A picture is the picture itself, 72 by 48, and
+its name is in the tooltip. A press opens it. While a message is written, each tile has a
+close button in its top right corner.
 
 **Drop targets.** A surface that takes dropped files shows it while a file is
 over it: `--field-focus` fill and a 1px `--accent` line, the composer's
@@ -1153,7 +1163,7 @@ control (`.segmented`).
 - One highlight, which the pointer and the keys share, one neutral step above the
   panel. Under it the words take full ink; the others are a little quieter. What is
   chosen has a check at the right edge and no fill.
-- Rows are 28 tall. A quiet note, such as "Default" or a shortcut, ends at the right
+- Rows are 28 tall. A quiet note, such as a command or a shortcut, ends at the right
   edge on the same line.
 - Groups of one kind are parted by space and a quiet label. One hairline, from edge
   to edge, parts things of another kind, and a menu rarely needs a second.
@@ -1649,8 +1659,9 @@ correct answer far more often than a border is).
 | Segmented item, inactive | — | `--muted` | — |
 | Segmented item, active | `--card`, `--r-xs` | `--text` (weight unchanged) | `--edge-raised` inset |
 | Select trigger | `--field` | `--text`, chevron `--muted` | as input |
-| Checkbox / radio, unchecked | `--field` | — | `--control-edge` inset 1px |
-| Checkbox / radio, checked | `--accent` | `--on-primary` | — |
+| Checkbox, unchecked | `--field` | — | `--control-edge` inset 1px |
+| Checkbox, checked | `--accent` | `--on-primary` | — |
+| Radio, 14 square | none | — | `--control-edge` inset 1.25px; chosen, `--text` inset 4px |
 | Toggle track, off | `--field` | `--control-edge` inset 1px | — |
 | Toggle track, on | `--accent` | — (the fill is unmistakable) | — |
 | Toggle track, disabled | `--field-disabled` | `--control-edge` inset 1px | — |
@@ -2230,7 +2241,7 @@ base to that code, so a worktree that moved since keeps one set of line numbers.
   reads as new again once its change changes.
 
 **Side panels.** A side chat (on Overview, Agent and Review, and on the Chats page)
-and the Preview's chat (on Preview) are their own sheet beside the page, 380px
+and the Preview's chat (on Preview) are their own sheet beside the page, 360px
 wide by default and resizable from 320 to 560. One button opens and closes the
 panel: at the right end of the tab bar, or of the title bar on the Chats page. The
 panel stays a separate sheet in every window that can hold it. A narrow window
@@ -2241,11 +2252,12 @@ resize edge is the sheet's own left edge; hover and focus draw a 2px line there.
 With a panel docked, the two sheets read as one layout: the page's tab bar shares
 the panel head's line and hairline, and both message fields end on one bottom
 line. The panel's head is 48px: the chat's name with a menu of the others, Expand,
-Close. Expanded, the panel covers the page as one sheet with its thread in the
+Close. On the Chats page it has no head: the bar over it closes it, and the menu beside the
+chat's name holds its side chats. Expanded, the panel covers the page as one sheet with its thread in the
 reading column; closing ends it. Escape closes it, and focus returns to the
 button. An empty side chat shows its field alone; the placeholder says what to ask.
-Each answer that the page can use carries that action under it ("Add to chat",
-"Add to request"). A question about a finding or lines of the diff shows them above
+Each answer that the page can use carries that action at the right end of its row ("Add to my
+message", "Add to request"). A question about a finding or lines of the diff shows them above
 the field, with a control that clears it, and above the question once asked.
 
 **The Agent tab is the task's chat.** Before its first message it shows what the

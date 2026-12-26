@@ -227,7 +227,7 @@
   align-items: center;
   gap: 4px;
   width: var(--tm-rail-w);
-  padding: 2px 0 14px;
+  padding: 0 0 8px;
   background: var(--ground);
 }
 
@@ -238,9 +238,9 @@
   width: 36px;
   height: 36px;
   flex: 0 0 auto;
-  border-radius: var(--r-sm);
+  border-radius: var(--r);
   background: transparent;
-  color: var(--text-soft);
+  color: var(--muted);
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
 

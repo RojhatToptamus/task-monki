@@ -6,13 +6,16 @@ import { failureWords, type ChatPart, type ChatTurn, type ChatWorking } from '..
 import { isActiveRunStatus, messageStatus, planMarker, reasoningLabel, type SessionStep } from '../../model/agentSession';
 import { pluralize } from '../../model/formatting';
 import { CopyButton, MessageMarkdown } from '../MessageMarkdown';
+import { ActionContextMenu } from '../ActionMenu';
 import { PlanCard } from '../Plan';
+import { Presence } from '../presence';
 import { ReviewAnswers, ReviewRequestItems } from '../ReviewRound';
 import { StoredAttachmentChip } from '../AttachmentChip';
 import { Tooltip } from '../Tooltip';
 import { UserInputSummary } from '../UserInputSummary';
 import { TurnDiff } from './TurnDiff';
 import { useBilledTo } from '../billingReader';
+import { branchItem } from './branchStep';
 import { useChatStep } from './useChatStep';
 import { useClock } from './useClock';
 import { WorkingMark } from './WorkingMark';
@@ -20,6 +23,8 @@ import { OpenLine, useChatContext } from './chatContext';
 
 export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: ChatTurn; last: boolean }) {
   const context = useChatContext();
+  const act = useChatStep();
+  const [menu, setMenu] = useState<{ x: number; y: number }>();
   const { run } = turn;
   const agent = context.agentName(run.runtimeId);
   const billed = useBilledTo()(run.billing, turn.billedBefore);
@@ -32,7 +37,10 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
     );
   }
   return (
-    <article className="tm-chat-turn" data-run={run.id}>
+    <article className="tm-chat-turn" data-run={run.id} onContextMenu={turn.answer && !turn.working ? (event) => {
+      event.preventDefault();
+      setMenu({ x: event.clientX, y: event.clientY });
+    } : undefined}>
       {turn.message ? <PersonMessage message={turn.message} from={turn.opener?.from} />
         : turn.opener?.kind === 'prompt' ? <Words text={turn.opener.text} from={turn.opener.from} />
           : turn.opener ? <p className="tm-chat-note">{turn.opener.label}</p> : null}
@@ -41,9 +49,22 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
       <h3 className="tm-visually-hidden">{agent}</h3>
       {turn.parts.map((part) => <Part key={part.key} part={part} run={run} {...(turn.message?.reviewRequest ? { request: turn.message.reviewRequest } : {})} />)}
       <TurnEnd turn={turn} agent={agent} last={last} />
+      <Presence>{menu ? <AnswerMenu turn={turn} at={menu} act={act} onClose={() => setMenu(undefined)} /> : null}</Presence>
     </article>
   );
 });
+
+/** The steps of one answer, on a right click: what is selected in it, all of it, or a task that goes on from it. */
+function AnswerMenu({ turn, at, act, onClose }: { turn: ChatTurn; at: { x: number; y: number }; act: ReturnType<typeof useChatStep>; onClose(): void }) {
+  const { onBranch } = useChatContext();
+  const [selected] = useState(() => window.getSelection()?.toString().trim() ?? '');
+  const copy = (text: string) => act(navigator.clipboard.writeText(text), 'Nothing was copied.');
+  return <ActionContextMenu label="Steps for this answer" position={at} onClose={onClose} items={[
+    ...(selected ? [{ id: 'selection', label: 'Copy', onSelect: () => copy(selected) }] : []),
+    { id: 'copy', label: 'Copy the answer', onSelect: () => copy(turn.answer!) },
+    ...(onBranch ? [{ ...branchItem(onBranch, turn.run.id, act), separated: true }] : [])
+  ]} />;
+}
 
 function Words({ text, from }: { text: string; from?: string }) {
   return (
@@ -193,9 +214,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
  * Copy. On its right stand the files as Git counts them, which open the diff and never move.
  */
 function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: boolean }) {
-  const { host, time, onContinue, onChooseAgent, onBranch, answerStep, turnMark } = useChatContext();
-  const act = useChatStep();
-  const [branching, setBranching] = useState(false);
+  const { host, time, onContinue, onChooseAgent, answerStep, turnMark } = useChatContext();
   const [shown, setShown] = useState<'output' | 'files'>();
   const outputId = useId();
   const filesId = useId();
@@ -207,7 +226,6 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
   const step = words?.step === 'CONTINUE' && onContinue && !unread ? { label: 'Continue', act: onContinue }
     : words?.step === 'SIGN_IN' && host.signIn ? { label: 'Sign in', act: host.signIn }
       : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
-  const branch = onBranch && !working && answer;
   const mark = working ? undefined : turnMark?.(run.id);
   if (!working && !words && !answer && !changes && !mark) return null;
   return (
@@ -222,12 +240,6 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
               </>
                 : answer ? <span className="tm-chat-end__acts">
                   <CopyButton text={answer} label="Copy the answer" />
-                  {branch ? <Tooltip label={branching ? 'Making the branch' : 'Branch into a new task'}><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" aria-disabled={branching || undefined}
-                    onClick={() => {
-                      if (branching) return;
-                      setBranching(true);
-                      act(onBranch(run.id).finally(() => setBranching(false)), 'The branch could not be made.');
-                    }}><Icon name="branch" /></button></Tooltip> : null}
                 </span> : null}
         </span>
         {!working && answer && answerStep ? answerStep(answer) : null}

@@ -38,7 +38,9 @@ export type GoingBack = GoingBackPreview;
 export interface ChatVersions {
   preview(messageId: string): Promise<GoingBack>;
   /** Sends the changed words from that place on; what stood after goes to an older version. */
-  goBack(input: { messageId: string; id: string; text: string; restoreFiles: boolean }): Promise<void>;
+  goBack(input: { messageId: string; id: string; text: string; restoreFiles: boolean; attachmentDraftId?: string }): Promise<void>;
+  /** New files can go with the changed words. */
+  takesFiles?: true;
   returnTo(version: string): Promise<void>;
   /** A new task from the files and the words of a turn; absent where a task of its own cannot be made here. */
   branch?(runId: string): Promise<void>;

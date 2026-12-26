@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Icon, type IconName } from './Icon';
-import { useLayerContainer } from './layerContainer';
+import { menuPlace, useLayerContainer } from './layerContainer';
 import { usePresence, usePresenceProps } from './presence';
 import { Tooltip } from './Tooltip';
 
@@ -169,8 +169,9 @@ export function ActionMenu({ className, look = 'icon', selection = 'multiple', c
   const [ownOpen, setOwnOpen] = useState(false);
   const shown = open ?? ownOpen;
   const presence = usePresence(shown);
+  const control = useRef<HTMLButtonElement>(null);
   const button = <DropdownMenu.Trigger asChild>
-    <button ref={anchor} type="button" className={className ? `${LOOKS[look]} ${className}` : LOOKS[look]} aria-label={label} disabled={disabled} data-fills={look === 'field' ? true : undefined}>
+    <button ref={(element) => { control.current = element; anchor(element); }} type="button" className={className ? `${LOOKS[look]} ${className}` : LOOKS[look]} aria-label={label} disabled={disabled} data-fills={look === 'field' ? true : undefined}>
       {look === 'chip' || look === 'field' ? <>{icon ? <Icon name={icon} /> : null}<span className="tm-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></> : trigger}
     </button>
   </DropdownMenu.Trigger>;
@@ -179,7 +180,7 @@ export function ActionMenu({ className, look = 'icon', selection = 'multiple', c
     {presence.mounted ? <DropdownMenu.Portal forceMount container={container}>
       {/* 4px off the trigger, as a submenu is: the insets a trigger keeps in its bar (6, 8) would set the menu's edge on the bar's line. */}
       <DropdownMenu.Content forceMount className="tm-menu" data-width={wide ? 'wide' : undefined} aria-label={label}
-        aria-describedby={note ? `${id}-note` : undefined} side={side} align={align} sideOffset={4} collisionPadding={8}
+        aria-describedby={note ? `${id}-note` : undefined} align={align} {...menuPlace(control.current, side)} collisionPadding={8}
         {...presence.props}>
         <MenuBody><MenuItems items={items} options={{ id, selection, closeOnSelect, ...(choices ? { choices } : {}), ...(container ? { container } : {}) }} /></MenuBody>
         {note ? <p className="tm-menu__foot" id={`${id}-note`}>{note}</p> : null}

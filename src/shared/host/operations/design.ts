@@ -27,7 +27,7 @@ export const DESIGN_OPERATIONS = {
     parse: object('the request'),
     remote: { access: 'readCode', result: designViewResult }
   }),
-  listDesignConversation: query<import('../../design').ListDesignConversationRequest, import('../../design').DesignConversationPage, RemoteDesignConversationInput>({
+  listDesignConversation: query<import('../../design').ListDesignConversationRequest, import('../../contracts').DesignConversationPage, RemoteDesignConversationInput>({
     parse: object('the request'),
     remote: { access: 'readCode' }
   }),

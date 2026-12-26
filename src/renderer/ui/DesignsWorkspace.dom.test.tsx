@@ -522,7 +522,7 @@ describe('mounted Design workspace', () => {
       }
     });
 
-    expect(screen.getByText('pasted.png')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove pasted.png' })).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'New Design' }), {
       target: { value: 'Use the pasted image.' }
     });
@@ -816,10 +816,10 @@ describe('mounted Design workspace', () => {
     fireEvent.drop(composer, {
       dataTransfer: { types: ['Files'], files: [dropped] }
     });
-    expect(screen.getByText('pasted.png')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove pasted.png' })).toBeTruthy();
     expect(screen.getByText('dropped.txt')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Remove pasted.png' }));
-    expect(screen.queryByText('pasted.png')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove pasted.png' })).toBeNull();
 
     fireEvent.change(textbox, { target: { value: 'Use only the dropped file.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));

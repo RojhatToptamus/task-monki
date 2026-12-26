@@ -1523,7 +1523,7 @@ readyPath: /ready
     expect(copy).toMatchObject({
       turns: [],
       conversation: [],
-      sessions: [],
+      chat: { sessions: [], runs: [], messages: [] },
       origin: {
         designId: source.design.id,
         revisionId: secondRevision.id,

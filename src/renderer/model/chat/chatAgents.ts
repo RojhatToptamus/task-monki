@@ -90,6 +90,18 @@ export function modelGroups(catalog: AgentCatalog, limits: ModelLimits = {}): Mo
   });
 }
 
+/** Whether an agent can take work now. */
+export function takesWork(catalog: AgentCatalog, runtimeId: string): boolean {
+  return modelGroups(catalog).some((group) => group.runtimeId === runtimeId && !group.note);
+}
+
+/** Another agent that can take the work now, with its own first choice of model. */
+export function otherAgentsModel(catalog: AgentCatalog, runtimeId: string): ModelChoice | undefined {
+  const model = modelGroups(catalog).find((group) => group.runtimeId !== runtimeId && !group.note && group.models.length)?.models
+    .reduce((first, candidate) => (candidate.isDefault && !first.isDefault ? candidate : first));
+  return model && { runtimeId: model.runtimeId, model: model.model, ...(model.modelProvider ? { modelProvider: model.modelProvider } : {}) };
+}
+
 /** An agent that serves the models of several providers can write "Provider / Model". */
 export function modelLabel(model: AgentModel): { by?: string; label: string } {
   const whole = model.displayName || model.model;

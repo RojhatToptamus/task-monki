@@ -400,6 +400,8 @@ export interface GoBackInChatRequest {
   text: string;
   /** Puts the files back to what they were before that message. */
   restoreFiles?: boolean;
+  /** New files that go with it, beside those the old message had. */
+  attachmentDraftId?: string;
 }
 
 export interface ReturnToChatVersionRequest {

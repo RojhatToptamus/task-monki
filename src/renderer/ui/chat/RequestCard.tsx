@@ -11,7 +11,6 @@ import { availableProviderCommandOptions, requestedEdits } from '../../model/age
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../../model/approvalCommand';
 import { abbreviateHomePath } from '../../model/repositories';
 import { ActionMenu } from '../ActionMenu';
-import { ChoiceMark } from '../ChoiceMark';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { useHost } from '../hostContext';
 import { ActionButton, useAction, type Action } from '../useAction';
@@ -155,15 +154,15 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
   }
   return (
     <div className="tm-chat-request__acts">
+      {others.length ? (
+        <ActionMenu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
+          items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
+      ) : null}
       <span className="tm-chat-tools__space" />
       {no ? <>
         <button ref={back} type="button" className="outline-button button--sm" disabled={!enabled} onClick={() => setBecause(true)}>{no.label}, because…</button>
         <ActionButton action={answer} step="no" className="outline-button button--sm" label={no.label} disabled={!enabled} onRun={() => respond(no.decision)} />
       </> : null}
-      {others.length ? (
-        <ActionMenu label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
-          items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
-      ) : null}
       {yes ? <ActionButton action={answer} step="yes" className="primary-button button--sm" label={yes.label} disabled={!enabled} onRun={() => respond(yes.decision)} /> : null}
     </div>
   );
@@ -443,11 +442,10 @@ function QuestionField({ question, titled, value, disabled, onChange }: {
       <legend className={titled ? undefined : 'tm-visually-hidden'}>{question.question}</legend>
       {question.options?.map((option) => (
         <label key={option.label} className="tm-chat-choice">
-          <input className="tm-visually-hidden" type={kind} name={question.id} disabled={disabled} checked={value.selected.includes(option.label)}
+          <input type={kind} name={question.id} disabled={disabled} checked={value.selected.includes(option.label)}
             onChange={(event) => onChange(question.allowsMultiple
               ? { ...value, selected: event.target.checked ? [...value.selected, option.label] : value.selected.filter((label) => label !== option.label) }
               : { selected: [option.label], other: '' })} />
-          <ChoiceMark kind={kind} />
           <span><span>{option.label}</span>{option.description ? <small>{option.description}</small> : null}</span>
         </label>
       ))}

@@ -87,19 +87,36 @@ async function search(suggest: ChatSuggestions, word: SuggestWord, chatId: strin
       .sort((left, right) => Number(!left.name.toLocaleLowerCase().startsWith(wanted)) - Number(!right.name.toLocaleLowerCase().startsWith(wanted)))
       .slice(0, 40)
       .map((command) => ({
-        value: command.name, group: '', label: `/${command.name}`, ...(command.description ? { note: command.description } : {}),
+        value: command.name, group: '', ...commandWords(command),
         insert: `/${command.name} `, ...(command.own ? { own: command.name } : {})
       }));
   }
   const [files, chats] = await Promise.all([suggest.files(word.query), suggest.chats(word.query)]);
   return [
-    ...files.slice(0, 8).map((path) => {
+    ...files.slice(0, 6).map((path) => {
       const cut = path.lastIndexOf('/') + 1;
       return { value: `file:${path}`, group: 'Files', before: path.slice(0, cut), label: path.slice(cut), insert: `@${path} `, reference: { kind: 'FILE' as const, path } };
     }),
-    ...chats.slice(0, 5).map((chat) => ({
+    ...chats.slice(0, 3).map((chat) => ({
       value: `chat:${chat.chatId}`, group: 'Chats', label: chat.title, insert: `@${chat.title} `,
       reference: { kind: 'CHAT' as const, chatId: chat.chatId, title: chat.title }
     }))
   ];
+}
+
+/** Longer than this, a description is a text for the agent and no name of a step. */
+const SHORT = 28;
+
+/**
+ * A command by what it does, and its name at the right. One whose description says more than a line is
+ * found by its name, without the package it comes from. A package that is only a number is not shown.
+ */
+function commandWords({ name, description }: { name: string; description?: string }): Pick<Choice, 'label' | 'note' | 'spoken'> {
+  const first = description?.split(/[.\n]/u)[0]!.trim();
+  const at = name.lastIndexOf(':') + 1;
+  const [pack, own] = [name.slice(0, Math.max(0, at - 1)), name.slice(at)];
+  const bare = own.startsWith(`${pack}-`) ? own.slice(pack.length + 1) : own;
+  const words = first && first.length <= SHORT ? first : `${bare.charAt(0).toLocaleUpperCase()}${bare.slice(1).replaceAll(/[-_]+/gu, ' ')}`;
+  const shown = `/${/[0-9a-f]{12}/u.test(pack) ? own : name}`;
+  return { label: words, note: shown, spoken: `${words}, ${shown}` };
 }
