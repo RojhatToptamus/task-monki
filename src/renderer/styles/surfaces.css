@@ -1,6 +1,7 @@
-/* What a thing stands on (DESIGN.md §7): its ground, its edge and its shadow, by its kind. Every part
-   and every page says here which kind it is, and no other stylesheet gives one a ground, an edge or a
-   shadow. Shared controls own theirs (controls.css), and so does what answers the pointer. This file
+/* What a thing stands on (DESIGN.md §7): its ground and its height, by its kind. Every part and every
+   page says here which kind it is, and no other stylesheet gives one a ground, an edge or a shadow.
+   The shadow token of a height holds its edge, its light and its shadow, so nothing stands beside it.
+   The other shared controls own theirs (controls.css), and so does what answers the pointer. This file
    comes last, so it has the word over a page's own rule. */
 
 /* The window, which the page lies on. */
@@ -46,32 +47,33 @@
 .task-attachment-drop { border-color: var(--edge); background-color: var(--surface); }
 .tm-side-conversation { box-shadow: inset 1px 0 0 var(--edge); }
 
-/* Rests on the page: an object of its own. */
+/* Rests on the page: an object of its own, a framed list, a message field. */
+.card,
 .tm-card,
 .tm-slot,
 .tm-plan-card,
 .tm-decision,
-.tm-theme-preview__card { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-card); }
-.card { border-color: var(--edge-raised); background-color: var(--card); box-shadow: var(--shadow-card); }
-.tm-design-canvas__viewport { border-color: var(--edge-raised); background-color: var(--card); box-shadow: var(--shadow-panel); }
+.tm-drivebar,
 .tm-chat-request,
-.tm-review-line__comment { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
+.tm-chat-field,
+.tm-composer,
+.tm-settings__list,
+.tm-table,
+.settings-table,
+.tm-repository-setup__facts,
+.tm-theme-preview__card,
+.tm-theme-preview__composer { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
+.tm-card:hover { background-color: var(--card-hover); }
+/* It shows another page, and on a plane that large the light would show as a gradient. */
+.tm-design-canvas__viewport { background-color: var(--card); box-shadow: var(--shadow-card); }
+
+/* A band or a frame in the files of a review, where the code is the page. */
 .tm-review-thread:not(.tm-review-thread--earlier, .tm-review-thread--folded),
 .tm-review-comment,
-.tm-review-comment-composer,
-.tm-drivebar { background-color: var(--card); }
-
-.tm-card:hover { background-color: var(--card-hover); }
-
-/* Rests on the page: a framed list. It has an edge and no ground. */
-.tm-settings__list,
-.tm-table::after,
-.settings-table::after,
-.tm-inbox__list::after,
-.tm-repository-setup__facts,
-.tm-theme-preview__window { box-shadow: inset 0 0 0 1px var(--edge-raised); }
+.tm-review-comment-composer { background-color: var(--card); }
 .tm-review-general,
 .tm-review-file { border-color: var(--edge-raised); }
+.tm-theme-preview__window { box-shadow: inset 0 0 0 1px var(--edge-raised); }
 
 /* What a program wrote, or a string to copy. */
 .tm-chat-output,
@@ -115,10 +117,12 @@
 .tm-thread__reply { box-shadow: inset 2px 0 0 var(--edge-raised); }
 
 /* Takes words, or a choice. */
+.field--prompt .tm-composer { background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); }
+.tm-chat-request__acts > input,
+.tm-chat-request__other { background-color: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); }
 .segmented,
 .provider-native-controls select,
 .interaction-question textarea.interaction-question__input,
-.field--prompt .tm-composer,
 .tm-chat-stack:has(> .tm-chat-tray:not(:empty)),
 .tm-chats__rename,
 .tm-chats__name,
@@ -128,16 +132,22 @@
 .tm-reply textarea,
 .tm-repository-picker__list,
 .tm-board-editor__option { background-color: var(--field); }
-.tm-chat-field { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
 .tm-chat-field[data-dragging] { background-color: var(--overlay); }
-.tm-composer,
-.tm-theme-preview__composer { background-color: var(--card); }
 .tm-design-reference-add { border-color: var(--edge); }
 
-.tm-chat-request__acts > input,
-.tm-chat-request__other { background-color: var(--well); box-shadow: inset 0 0 0 1px var(--edge); }
+/* Is pressed: one step out of its host. A select in a row of settings is one of these; in a form it looks
+   like the text fields beside it. */
+.outline-button,
+.segmented__btn[aria-pressed='true'],
+:is(.tm-row, .settings-table__row) .tm-select:where(:not(:disabled)) { background-color: var(--control); box-shadow: var(--shadow-control); }
+:is(.outline-button, .tm-row .tm-select, .settings-table__row .tm-select):not(:disabled):is(:hover, [aria-expanded='true']) { background-color: var(--control-hover); }
+.app-shell[data-input-modality='keyboard'] :is(.outline-button, .segmented__btn[aria-pressed='true'], .tm-row .tm-select, .settings-table__row .tm-select):focus { background-color: var(--control); box-shadow: var(--shadow-control), var(--focus-halo); }
 
-/* The one that is chosen among others. */
+/* The one that is chosen among others: one step from its host, and no object of its own. */
+.tm-rail__item--active,
+.tm-rail__item--active:hover,
+.tm-chats__row[aria-current]:where(:not([aria-pressed='true'])),
+.tm-chats__item:hover > .tm-chats__row[aria-current]:where(:not([aria-pressed='true'])),
 .tm-settings__nav-item--active,
 .tm-settings__nav-item--active:hover,
 .tm-theme-preview__rail-item--active,
@@ -148,12 +158,6 @@
 .tm-preview-stream mark,
 .tm-review-guide .tm-diffline[data-marked] .tm-diffline__num,
 .tm-diffline--annotated.tm-diffline--selected .tm-diffline__num { background-color: var(--sel); }
-.tm-rail__item--active,
-.tm-rail__item--active:hover,
-.tm-chats__row[aria-current]:where(:not([aria-pressed='true'])),
-.tm-chats__item:hover > .tm-chats__row[aria-current]:where(:not([aria-pressed='true'])) { background-color: var(--card); }
-.segmented__btn[aria-pressed='true'] { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
-.app-shell[data-input-modality='keyboard'] .segmented__btn[aria-pressed='true']:focus { box-shadow: inset 0 0 0 1px var(--edge-raised), var(--focus-halo); }
 
 /* A small mark: a state, a name, a picture's place, a line that is no code. */
 .status-pill,
@@ -178,7 +182,7 @@
 .app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus::before { background-color: var(--edge); }
 /* A dot is cut out of what it stands on. */
 .tm-rail__dot { box-shadow: 0 0 0 2px var(--ground); }
-.tm-rail__item--active .tm-rail__dot { box-shadow: 0 0 0 2px var(--card); }
+.tm-rail__item--active .tm-rail__dot { box-shadow: 0 0 0 2px var(--sel), 0 0 0 2px var(--ground); }
 .tm-detail__assistant-dot { box-shadow: 0 0 0 2px var(--surface); }
 
 /* Lies over what is there: a menu, a search, a word about a control, a toast, a panel over the page. */
@@ -190,8 +194,10 @@
 .tm-chat-find,
 .tm-chat-latest,
 .tm-preview-follow,
-.tm-canvas__content > .tm-chats__rail.tm-chats__rail[data-floating] { background-color: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); }
-.tm-side-sheet--floating { background-color: var(--surface); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); }
+.tm-canvas__content > .tm-chats__rail.tm-chats__rail[data-floating] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
+.tm-side-sheet--floating { background-color: var(--surface); box-shadow: var(--shadow-pop); }
+/* A button in the numbers of a diff, over the number. */
+.tm-review-line__comment { background-color: var(--overlay); box-shadow: var(--shadow-control); }
 
 /* On a picture. */
 .task-attachment[data-picture] > .task-attachment__remove { background-color: var(--card); }
@@ -199,6 +205,6 @@
 .task-attachment[data-picture] > .task-attachment__remove:not(:disabled):hover { background-color: var(--overlay); }
 
 /* A sheet over the dimmed app. */
-.tm-dialog:not([data-width='find']) { background-color: var(--surface); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-modal); }
+.tm-dialog:not([data-width='find']) { background: var(--light-card) var(--dialog); box-shadow: var(--shadow-modal); }
 .tm-modal__scrim { background-color: var(--scrim); }
 @media (prefers-reduced-transparency: reduce) { .tm-modal__scrim { background-color: var(--ground); } }

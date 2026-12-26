@@ -218,6 +218,12 @@ describe('AppSettingsStore', () => {
     );
   });
 
+  it('starts in the default theme where the stored one is gone, and keeps every other setting', () => {
+    const stored = { ...DEFAULT_TASK_MANAGER_APP_SETTINGS, theme: 'light', themePreset: 'harbor', concurrentAgents: 9 };
+    expect(normalizeAppSettings(stored)).toEqual({ ...stored, themePreset: 'graphite' });
+    expect(() => normalizeAppSettings({ ...stored, themePreset: undefined })).toThrow('is invalid');
+  });
+
   it('rejects incomplete current-schema settings instead of filling defaults', () => {
     expect(() =>
       normalizeAppSettings({ schemaVersion: TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION })

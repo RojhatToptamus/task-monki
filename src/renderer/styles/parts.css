@@ -88,6 +88,8 @@ small.tm-field-error[role] { color: var(--blocked-ink); font-size: var(--t-help)
 /* What a place says that holds nothing: as high as its first row would be, and on that row's text edge. */
 .tm-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--h-row); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
 .tm-empty[data-size='sm'] { min-height: var(--h-row-dense); font-size: var(--t-help); line-height: var(--lh-ui); }
+/* In a menu its words stand on the edge of the rows' words. */
+.tm-menu__scroll > .tm-empty { padding: 0 10px; }
 
 /* A chevron turns to what it opened, wherever it stands. */
 .tm-disclosure__chevron { display: block; flex: none; color: var(--muted); transition: transform var(--motion-fast) var(--ease-out); }

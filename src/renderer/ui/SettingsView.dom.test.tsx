@@ -282,9 +282,7 @@ describe('Appearance settings', () => {
     expect(screen.getByRole('region', { name: 'Preview of Graphite, dark' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Graphite/u }));
-    expect(screen.getAllByRole('option')).toHaveLength(16);
-    expect(screen.getByRole('group', { name: 'Authored' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Catalog' })).toBeTruthy();
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Graphite', 'Umber', 'Nocturne', 'Blueprint']);
     fireEvent.click(screen.getByRole('option', { name: 'Nocturne' }));
     // The theme changes in place, so no toast repeats it.
     expect(onSetAppearance).toHaveBeenCalledWith({ themePreset: 'nocturne' });

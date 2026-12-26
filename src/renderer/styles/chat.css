@@ -6,6 +6,7 @@
 .app-shell[data-input-modality='keyboard'] .tm-chat__scroll:focus-visible { border-radius: var(--r-md); box-shadow: var(--focus-halo-inset); }
 .tm-chat__thread,
 .tm-chat__column { width: min(var(--w-read), 100% - 40px); margin-inline: auto; }
+.tm-chat__column > .tm-settings__open-line { margin-top: 8px; }
 /* The scroll keeps room for its bar on both sides, so the words and the field share their edges. */
 .tm-chat__thread { width: min(var(--w-read), 100% - 22px); }
 .tm-chat__thread { padding: 24px 0 12px; font-size: var(--t-read); line-height: var(--lh-read); user-select: text; }

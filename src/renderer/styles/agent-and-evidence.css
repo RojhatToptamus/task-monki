@@ -90,18 +90,9 @@
   font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-ui);
 }
 
-/* A short list of settings: the table container, its ring drawn over the rows. */
+/* A short list of settings: the table container. */
 .settings-table {
-  position: relative;
   border-radius: var(--r-md);
-}
-
-.settings-table::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
 }
 
 .settings-table__row {

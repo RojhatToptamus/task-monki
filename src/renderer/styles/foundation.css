@@ -56,6 +56,8 @@
   --w-read: 640px;
   /* A person's words stand on this ground: a step from the sheet in both modes. */
   --bubble: var(--field);
+  /* A dialog is white in light mode, like an object. In dark mode a lighter one would be the brightest thing on screen. */
+  --dialog: var(--card);
   /* A skeleton's text bones come in three lengths. */
   --w-bone-short: 6em;
   --w-bone-medium: 14em;
@@ -119,6 +121,7 @@
 :root[data-mode='dark'] {
   color-scheme: dark;
   --bubble: var(--card);
+  --dialog: var(--surface);
 }
 
 * {
@@ -313,6 +316,7 @@ summary,
 
 .app-shell :where(.outline-button, .danger-button):disabled {
   background: var(--field-disabled);
+  box-shadow: inset 0 0 0 1px var(--field-edge);
   color: var(--text-disabled);
 }
 
@@ -413,11 +417,6 @@ summary,
   box-shadow: var(--focus-halo);
 }
 
-/* Controls that rest on a rim keep it under the halo. */
-.app-shell[data-input-modality='keyboard'] :where(.outline-button):focus {
-  box-shadow: inset 0 0 0 1px var(--field-edge), var(--focus-halo);
-}
-
 @media (forced-colors: active) {
   .app-shell[data-input-modality='keyboard'] :where(
     button,
@@ -457,10 +456,18 @@ summary,
      base-components.css, which loads after this file. */
 }
 
+/* More contrast: every line, field, control and object takes the 3:1 edge, and no height rests on tone or shadow
+   alone. The theme sets the same tokens on this element with a stronger selector, hence the importance. */
 @media (prefers-contrast: more) {
   :root {
-    --hair: var(--control-edge);
-    --edge: var(--control-edge);
-    --text-disabled: var(--muted);
+    --hair: var(--control-edge) !important;
+    --edge: var(--control-edge) !important;
+    --edge-raised: var(--control-edge) !important;
+    --field-edge: var(--control-edge) !important;
+    --shadow-card: inset 0 0 0 1px var(--control-edge) !important;
+    --shadow-control: inset 0 0 0 1px var(--control-edge) !important;
+    --shadow-pop: inset 0 0 0 1px var(--control-edge) !important;
+    --shadow-modal: inset 0 0 0 1px var(--control-edge) !important;
+    --text-disabled: var(--muted) !important;
   }
 }

@@ -1,4 +1,4 @@
-import { isTaskManagerThemePreset } from '../../../shared/agent';
+import { isTaskManagerThemePreset, storedThemePreset } from '../../../shared/agent';
 import { parseViewFilter, type PersonPreferences } from '../../../shared/personPreferences';
 import type { PreferencesCache } from './platform';
 
@@ -44,12 +44,13 @@ function parseKept(value: unknown): PersonPreferences | undefined {
   const kept = (value ?? {}) as Partial<Record<keyof PersonPreferences, unknown>>;
   const appearance = (kept.appearance ?? {}) as { theme?: unknown; themePreset?: unknown };
   const theme = appearance.theme;
-  if (!(theme === 'light' || theme === 'dark' || theme === 'device') || !isTaskManagerThemePreset(appearance.themePreset)) return undefined;
+  const themePreset = storedThemePreset(appearance.themePreset);
+  if (!(theme === 'light' || theme === 'dark' || theme === 'device') || !isTaskManagerThemePreset(themePreset)) return undefined;
   if (typeof kept.revision !== 'number' || !Array.isArray(kept.views)) return undefined;
   const views = kept.views.map((entry: unknown) => {
     const { id, createdAt, updatedAt, ...filter } = (entry ?? {}) as Record<string, unknown>;
     if (typeof id !== 'string' || typeof createdAt !== 'string' || typeof updatedAt !== 'string') throw new Error('A kept view is unreadable.');
     return { id, ...parseViewFilter(filter), createdAt, updatedAt };
   });
-  return { appearance: { theme, themePreset: appearance.themePreset }, views, revision: kept.revision };
+  return { appearance: { theme, themePreset }, views, revision: kept.revision };
 }

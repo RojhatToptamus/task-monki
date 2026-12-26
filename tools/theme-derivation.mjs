@@ -1,19 +1,18 @@
 /* theme-derivation.mjs — the whole theme derivation, as pure functions.
  *
- * Authored input is seven seeds per theme per mode. Everything else is derived
+ * Authored input is six seeds per theme per mode. Everything else is derived
  * here and nowhere else. No node APIs, no I/O: build-themes.mjs is the only
  * file that touches the filesystem, so this module can also be loaded by tests
  * and by the audit tooling.
  *
  * Design contract (docs/design/THEMES.md):
- *   1. Surfaces are a strictly monotonic ladder in perceived lightness.
- *   2. An interaction step is always SMALLER than the structural step it sits
- *      inside, so state never reads as elevation.
- *   3. Every ink is SOLVED against every plane it can land on, never picked.
- *   4. Two themes may differ in hue and chroma only. All structure is shared.
- *   5. A derivation never ADDS chroma a seed does not have, and never scales
- *      chroma by a quantity that varies per theme. Both are how a rule tuned on
- *      a near-neutral theme silently repaints a chromatic one.
+ *   1. Window, sheet, object and floating layer are heights in perceived
+ *      lightness, and every plane of a theme has one hue and one chroma.
+ *   2. A field, a control and a state lie over their host, so they differ from
+ *      it on every plane.
+ *   3. A height is one whole token: its edge, its light and its shadow.
+ *   4. Every ink is SOLVED against every plane it can land on, never picked.
+ *   5. Two themes may differ in hue and chroma only. All structure is shared.
  */
 
 /* ------------------------------------------------------------------ */
@@ -129,53 +128,26 @@ const rgba = (rgb, a) =>
 /* The ladder                                                          */
 /* ------------------------------------------------------------------ */
 
-/* CIE L* offsets from the anchor. Dark anchors on --ground (the seed is the
- * darkest plane); light anchors on the seed, which is the top of the ladder.
- *
- * Every step here is deliberate:
- *   - field sits a full step above the sheet in dark mode, so it is visible
- *   - card stays above field, so a field on a card still reads as recessed
- *   - overlay is the lightest plane in both modes: the topmost layer is the
- *     lightest layer, so light mode does not tie card to overlay
- *   - state steps (hover/press/focus) are all smaller than the smallest
- *     structural step, so no state can be mistaken for elevation
+/* Perceived lightness (CIE L*) of the planes. In dark mode each is an offset from the surface seed, the
+ * darkest plane; in light mode it is the lightness itself, the same in every theme, so the seed gives the
+ * hue and white is white. Four heights a person can tell apart: the window, the sheet, an object that
+ * rests on the sheet, and what floats.
+ *   - a side list and a recess (--panel) stand below the sheet, in light mode at the window's own tone:
+ *     a third grey between the two reads as dirt
+ *   - an object (--card) stands above the sheet; in light mode it is white
+ *   - code and output (--well) stand below the sheet in both modes, in light mode at that same tone
  */
 export const LADDER = {
-  dark: {
-    ground: 0,
-    well: 1.0,
-    panel: 1.7,
-    surface: 3.6,
-    fieldDisabled: 4.8,
-    field: 7.2,
-    fieldHover: 9.0,
-    sel: 7.8,
-    card: 10.3,
-    fieldFocus: 10.9,
-    cardHover: 12.1,
-    overlay: 15.0
-  },
-  light: {
-    /* offsets are subtracted from the seed's L* */
-    overlay: 0.2,
-    card: 1.0,
-    fieldFocus: 1.4,
-    cardHover: 2.0,
-    surface: 2.6,
-    panel: 4.0,
-    fieldDisabled: 5.0,
-    well: 5.2,
-    ground: 6.1,
-    sel: 6.2,
-    field: 7.4,
-    fieldHover: 9.2
-  }
+  dark: { ground: 0, well: 0.7, panel: 1.1, surface: 2.9, card: 6.7, cardHover: 8.3, overlay: 9.6 },
+  light: { ground: 95, panel: 95, well: 95, surface: 97.6, cardHover: 98.6, card: 100, overlay: 100 }
 };
 
-/* Alpha overlays for state. Quieter than the structural steps they sit inside. */
+/* What lies over its host as the theme's ink at an alpha: light in dark mode, shade in light mode. So a
+ * field, a pointed row and a chosen row differ from the sheet, a card and a menu alike, and none of them
+ * is ever a hole in a lighter plane. */
 export const ALPHA = {
-  dark: { hover: 0.03, press: 0.075 },
-  light: { hover: 0.04, press: 0.075 }
+  dark: { hover: 0.045, press: 0.08, fieldDisabled: 0.025, field: 0.05, fieldHover: 0.08, fieldFocus: 0.08, sel: 0.09, control: 0.08, controlHover: 0.115 },
+  light: { hover: 0.035, press: 0.07, fieldDisabled: 0.032, field: 0.042, fieldHover: 0.065, fieldFocus: 0.03, sel: 0.052 }
 };
 
 /* The keyboard focus halo is the one loud state (DESIGN §7.5) and a non-text
@@ -199,18 +171,39 @@ export const FOCUS_RING_FLOOR = 3;
  * theme per mode — the same discipline the inks already use, and the same reason
  * it is legitimate: a floor is a constraint, not a per-theme preference. */
 export const EDGE_TARGETS = {
-  dark: { hair: 1.14, fieldEdge: 1.24, fieldEdgeFocus: 1.9, edgeRaised: 1.3, edge: 1.4 },
-  light: { hair: 1.145, fieldEdge: 1.21, fieldEdgeFocus: 1.75, edgeRaised: 1.22, edge: 1.36 }
+  dark: { hair: 1.1, fieldEdge: 1, fieldEdgeFocus: 1.9, edgeRaised: 1.12, edge: 1.12 },
+  light: { hair: 1.105, fieldEdge: 1, fieldEdgeFocus: 1.75, edgeRaised: 1.14, edge: 1.17 }
 };
 
-/* Chroma budget for the surface ladder — an absolute lift in OKLCH C across the
- * whole ladder, not a multiplier. See the note in plane(). */
-export const PLANE_CHROMA_LIFT = { dark: 0.006, light: 0 };
+/* Elevation. One token holds everything that a height has: its edge, the light its top edge catches, and its
+ * shadow. So no component adds a rim to a shadow, and no value is ever `none` inside a list, which would
+ * make the whole declaration invalid.
+ *   rest     an object on the sheet: a card, a framed list, a message field
+ *   control  what a person presses: a button, a select, the chosen segment
+ *   pop      a menu, a tooltip, a toast
+ *   modal    a dialog
+ * `rim` is alpha of the ink all around, `top` alpha of the ink on the upper edge, and `drop` the shadows as
+ * [y, blur, alpha]. Dark mode reads the height from the light on the edge, light mode from the shadow. */
+export const ELEVATION = {
+  dark: {
+    rest: { rim: 0.02, top: 0.076, drop: [[1, 1, 0.4], [3, 8, 0.3]] },
+    control: { rim: 0, top: 0.06, drop: [[1, 1, 0.3]] },
+    pop: { rim: 0.062, top: 0.07, drop: [[1, 2, 0.4], [6, 16, 0.35], [24, 56, 0.55]] },
+    modal: { rim: 0.062, top: 0.07, drop: [[1, 2, 0.4], [8, 24, 0.4], [32, 80, 0.7]] }
+  },
+  light: {
+    rest: { rim: 0.055, top: 0, drop: [[1, 2, 0.05], [3, 8, 0.035]] },
+    control: { rim: 0.1, top: 0, drop: [[1, 2, 0.085]] },
+    pop: { rim: 0.085, top: 0, drop: [[1, 3, 0.07], [6, 16, 0.09], [16, 40, 0.09]] },
+    modal: { rim: 0.08, top: 0, drop: [[2, 6, 0.06], [12, 32, 0.1], [28, 72, 0.1]] }
+  }
+};
+
+/* Dark mode only: the light that falls on the upper part of an object, as alpha of the ink, and how far down. */
+export const OBJECT_LIGHT = { alpha: 0.012, reach: '200px' };
 
 /* Below this chroma a seed is grey and its hue angle is rounding noise. Nothing
- * derived from it may be tinted. Graphite's #08090A sits just above it — barely
- * cool, and it stays barely cool; Monolith, Harbor and Paper seed r=g=b and get
- * no tint at any rung. */
+ * derived from it may be tinted. */
 export const ACHROMATIC = 0.002;
 
 /* Ink targets: contrast floors, solved per theme against every plane. */
@@ -230,8 +223,13 @@ export const INK_FLOORS = {
   '--syn-*': 4.5
 };
 
-/* A changed line in a diff is its status hue at this percentage over its plane. */
-export const DIFF_TINT = 10;
+/* The ground of a status word, and of a changed line in a diff: a bright and clear version of the status hue, laid
+ * over its plane. The hue itself is too dull for it: over white a dark amber turns beige, and over near-black a
+ * soft one turns brown. */
+export const TINT = {
+  dark: { pct: 0.15, hover: 0.23, diff: 0.1, L: 0, C: 0.14 },
+  light: { pct: 0.25, hover: 0.34, diff: 0.13, L: 0.8, C: 0.16 }
+};
 
 /* Syntax inks: three OKLCH hues, the same in every theme so code reads alike
  * everywhere: structure (keywords, and the keys and attributes that name a
@@ -293,33 +291,16 @@ export const PLANE_TOKENS = [
   '--overlay'
 ];
 
-/* Planes derived from the surface seed. --sel is deliberately excluded: it is
- * derived from the independent selection seed and has its own chroma ceiling. */
-export const SURFACE_PLANE_TOKENS = [
-  '--ground',
-  '--panel',
-  '--surface',
-  '--well',
-  '--field',
-  '--field-hover',
-  '--field-focus',
-  '--field-disabled',
-  '--card',
-  '--card-hover',
-  '--overlay'
-];
-
 /** The waiting hue is shared by every theme so "needs you" reads the same
  *  everywhere — it is the one hue that must not be theme-specific, and that
- *  includes the four themes whose own accent is also warm: Umber, Parchment,
- *  Brasspants and Greaseball. Moved away from their accents, it would read
- *  there as a second, muddier brown. Form tells the two apart, not hue: a
+ *  includes Umber, whose own accent is also warm. Moved away from it, it would
+ *  read there as a second, muddier brown. Form tells the two apart, not hue: a
  *  status is a -bg pill with -ink text beside a word, and the accent never
  *  appears on a status pill (DESIGN §2.7). The build reports the proximity
  *  instead of correcting the colour. */
 const WAITING = {
   dark: { L: 0.79, C: 0.11, h: 69 },
-  light: { L: 0.6, C: 0.122, h: 76 }
+  light: { L: 0.62, C: 0.135, h: 68 }
 };
 const HUE_SEPARATION = 24;
 
@@ -333,8 +314,8 @@ function hueDistance(a, b) {
  * under its floor. An ink is never picked to "look right" and never left
  * unverified. */
 const INK_TARGETS = {
-  dark: { textSoft: 73.4, muted: 60.5, faint: 48.2, disabled: 53.5, idle: 48.5 },
-  light: { textSoft: 33.5, muted: 42.1, faint: 53.7, disabled: 49.5, idle: 53.5 }
+  dark: { textSoft: 74, muted: 59, faint: 47, disabled: 52, idle: 48.5 },
+  light: { textSoft: 30, muted: 45, faint: 56, disabled: 52, idle: 55 }
 };
 
 /** Verify at a designed L*, then push away from the planes only as far as the
@@ -365,7 +346,6 @@ export function deriveVariant(seeds, mode) {
   const seedSurface = hexToRgb(seeds.surface);
   const seedInk = hexToRgb(seeds.ink);
   const accentSeed = rgbToOklch(hexToRgb(seeds.accent));
-  const selSeed = rgbToOklch(hexToRgb(seeds.selection));
   const addedSeed = rgbToOklch(hexToRgb(seeds.added));
   const removedSeed = rgbToOklch(hexToRgb(seeds.removed));
   const skillSeed = rgbToOklch(hexToRgb(seeds.skill));
@@ -373,69 +353,35 @@ export function deriveVariant(seeds, mode) {
   const surfaceChroma = rgbToOklch(seedSurface);
   const anchor = lstar(seedSurface);
 
-  /* Chroma is HELD across the ladder, with one small absolute lift in dark mode
-   * so a tint does not thin out as its plane lightens.
-   *
-   * The lift is absolute: the same amount of colour in every theme rather than
-   * a multiple of what the theme already has, and none at all for an achromatic
-   * seed. A multiplier that grows with offset / anchor holds *saturation*
-   * constant instead: on a near-black ground (3–11 L*) it reaches 2.2–5×, so a
-   * lighter plane gains more colour, and a dark chromatic theme such as
-   * Blueprint (seed C 0.047) gets a saturated navy menu. The lift leaves L*
-   * untouched, so it moves no ladder step. */
-  const span = Math.max(...Object.values(step));
-  const plane = (offset) => {
-    const L = dark ? anchor + offset : anchor - offset;
-    const lift =
-      surfaceChroma.C < ACHROMATIC ? 0 : PLANE_CHROMA_LIFT[mode] * (offset / span);
-    return atLstar({ C: surfaceChroma.C + lift, h: surfaceChroma.h }, L);
-  };
+  /* Chroma is held across the ladder: every plane of a theme has one hue and one amount of colour, so no plane
+   * looks tinted beside another. */
+  const plane = (L) => atLstar(surfaceChroma, dark ? anchor + L : L);
 
   const ground = plane(step.ground);
   const panel = plane(step.panel);
   const surface = plane(step.surface);
   const well = plane(step.well);
-  const field = plane(step.field);
-  const fieldHover = plane(step.fieldHover);
-  const fieldFocus = plane(step.fieldFocus);
-  const fieldDisabled = plane(step.fieldDisabled);
   const card = plane(step.card);
   const cardHover = plane(step.cardHover);
   const overlay = plane(step.overlay);
 
-  /* Selection is derived, not seeded: one fixed step on the ladder, tinted with
-   * the selection seed's own hue. Equal weight across themes comes from the L*
-   * step, which is identical everywhere; the chroma is a CEILING, not a target.
-   * Clamped up to a fixed value, it would tint the themes whose selection seed
-   * is grey (Monolith, Paper) at a hue angle that is rounding noise. */
-  const selC = selSeed.C < ACHROMATIC ? 0 : Math.min(selSeed.C, dark ? 0.021 : 0.017);
-  const sel = atLstar(
-    { C: selC, h: selSeed.h },
-    dark ? anchor + step.sel : anchor - step.sel
-  );
+  /* Solved on the emitted (rounded) colours, so the check measures what ships. */
+  const emitted = (rgb) => hexToRgb(rgbToHex(rgb));
+  const hosts = [panel, surface, card, overlay].map(emitted);
+  const laid = (key) => hosts.map((host) => over([...seedInk, alpha[key]], host));
+  const [field, fieldHover, fieldFocus, fieldDisabled, sel] = ['field', 'fieldHover', 'fieldFocus', 'fieldDisabled', 'sel'].map(laid);
+  /* What a person presses: light over its host in dark mode, a white object in light mode. */
+  const controls = dark ? [...laid('control'), ...laid('controlHover')] : [];
 
-  const planes = [
-    ground, panel, surface, well, field, fieldHover, fieldFocus, fieldDisabled, sel, card, cardHover, overlay
-  ];
-  const surfacePlanes = {
-    '--ground': ground,
-    '--panel': panel,
-    '--surface': surface,
-    '--well': well,
-    '--field': field,
-    '--field-hover': fieldHover,
-    '--field-focus': fieldFocus,
-    '--field-disabled': fieldDisabled,
-    '--card': card,
-    '--card-hover': cardHover,
-    '--overlay': overlay
-  };
+  const solid = [ground, panel, surface, well, card, cardHover, overlay].map(emitted);
+  const planes = [...solid, ...field, ...fieldHover, ...fieldFocus, ...fieldDisabled, ...sel];
 
   /* ---- ink ---- */
   const inkOk = rgbToOklch(seedInk);
   const T = INK_TARGETS[mode];
-  const text = solveInk(inkOk, planes, INK_FLOORS['--text'], mode, lstar(seedInk));
-  const textSoft = solveInk({ C: inkOk.C * 0.85, h: inkOk.h }, planes, INK_FLOORS['--text-soft'], mode, T.textSoft);
+  /* A control carries its label and its value, never quiet words. */
+  const text = solveInk(inkOk, [...planes, ...controls], INK_FLOORS['--text'], mode, lstar(seedInk));
+  const textSoft = solveInk({ C: inkOk.C * 0.85, h: inkOk.h }, [...planes, ...controls], INK_FLOORS['--text-soft'], mode, T.textSoft);
   const muted = solveInk({ C: inkOk.C * 0.8, h: inkOk.h }, planes, INK_FLOORS['--muted'], mode, T.muted);
   const textDisabled = solveInk({ C: inkOk.C * 0.8, h: inkOk.h }, planes, INK_FLOORS['--text-disabled'], mode, T.disabled);
   const faint = solveInk({ C: inkOk.C * 0.8, h: inkOk.h }, planes, INK_FLOORS['--faint'], mode, T.faint);
@@ -443,10 +389,14 @@ export function deriveVariant(seeds, mode) {
   /* A tinted pill is a plane too. Status ink is solved against its own tint
    * over every host it can sit on, which is what stops a pill from being
    * readable on the sheet and unreadable in a menu. */
-  const tintPct = dark ? 0.14 : 0.12;
+  const tints = TINT[mode];
+  const tintOf = (hueRgb) => {
+    const { L, C, h } = rgbToOklch(hueRgb);
+    return emitted(oklch({ L: Math.max(L, tints.L), C: C < ACHROMATIC ? 0 : Math.max(C, tints.C), h }));
+  };
   const withTints = (hueRgb) => [
     ...planes,
-    ...[surface, card, overlay, field].map((p) => over([...hueRgb.slice(0, 3), tintPct], p))
+    ...[surface, card, overlay, ...field].map((p) => over([...tintOf(hueRgb), tints.pct], p))
   ];
 
   /* ---- accent and status hues ---- */
@@ -466,7 +416,7 @@ export function deriveVariant(seeds, mode) {
     accentSeed.C > 0.04 && hueDistance(accentSeed.h, waitingOk.h) < HUE_SEPARATION;
   const waiting = oklch(waitingOk);
   const waitingInk = solveInk(
-    { C: waitingOk.C * 0.78, h: waitingOk.h },
+    { C: waitingOk.C * (dark ? 0.78 : 0.9), h: waitingOk.h },
     withTints(waiting),
     INK_FLOORS['--waiting-ink'],
     mode,
@@ -500,7 +450,7 @@ export function deriveVariant(seeds, mode) {
     surface,
     well,
     card,
-    ...[verified, blocked].flatMap((hue) => [surface, well].map((p) => over([...hue.slice(0, 3), DIFF_TINT / 100], p)))
+    ...[verified, blocked].flatMap((hue) => [surface, well].map((p) => over([...tintOf(hue), tints.diff], p)))
   ];
   const syntaxInk = (h) =>
     solveInk({ C: SYNTAX.chroma[mode], h }, codeHosts, INK_FLOORS['--syn-*'], mode, SYNTAX.lstar[mode]);
@@ -518,12 +468,12 @@ export function deriveVariant(seeds, mode) {
   /* The primary action is the ink extreme, so it carries the ink's cast rather
    * than the surface's: a cool theme keeps a cool near-black button. */
   const primaryOk = { C: inkOk.C * 1.2, h: inkOk.h };
-  const primary = atLstar(primaryOk, dark ? clamp(anchor + 92, 0, 96) : clamp(anchor - 90, 4, 100));
+  const primary = atLstar(primaryOk, dark ? clamp(anchor + 92, 0, 96) : 9);
   const primaryHover = atLstar(primaryOk, lstar(primary) + (dark ? 2.6 : 7.5));
   const primaryPress = atLstar(primaryOk, lstar(primary) + (dark ? -3.4 : 4));
   const onPrimary = dark
     ? atLstar({ C: surfaceChroma.C, h: surfaceChroma.h }, Math.max(anchor - 0.8, anchor * 0.6))
-    : plane(step.overlay);
+    : overlay;
 
   /* ---- categorical hues: skill, rotated, one L and one C ---- */
   const idBand = dark ? { L: [0.72, 0.8], C: [0.075, 0.135] } : { L: [0.46, 0.54], C: [0.085, 0.15] };
@@ -539,23 +489,28 @@ export function deriveVariant(seeds, mode) {
     ? oklch({ L: 0.03, C: 0, h: 0 })
     : atLstar({ C: inkOk.C, h: inkOk.h }, 8);
 
-  const tint = (token, pct) => `color-mix(in oklab, var(${token}) ${pct}%, transparent)`;
+  const tint = (hueRgb, pct) => rgba(tintOf(hueRgb), pct);
+  const elevation = ({ rim, top, drop }) => [
+    ...(top ? [`inset 0 1px 0 ${inkAlpha(top)}`] : []),
+    ...(rim ? [`inset 0 0 0 1px ${inkAlpha(rim)}`] : []),
+    ...drop.map(([y, blur, a]) => `0 ${y}px ${blur}px ${rgba(shadowInk, a)}`)
+  ].join(', ');
 
   /* Line weights, solved against the planes each one can be drawn on. */
   const target = EDGE_TARGETS[mode];
-  const hairA = solveEdgeAlpha(seedInk, [panel, surface, card, overlay, field], target.hair);
-  const fieldEdgeA = solveEdgeAlpha(seedInk, [field, surface, card, overlay], target.fieldEdge);
+  const hairA = solveEdgeAlpha(seedInk, [panel, surface, card, overlay, ...field], target.hair);
+  const fieldEdgeA = solveEdgeAlpha(seedInk, [...field, surface, card, overlay], target.fieldEdge);
   const fieldEdgeFocusA = solveEdgeAlpha(
     seedInk,
-    [fieldFocus, field, surface, card, overlay].map((rgb) => hexToRgb(rgbToHex(rgb))),
+    [...fieldFocus, ...field, ...hosts],
     target.fieldEdgeFocus,
     true
   );
   const edgeRaisedA = solveEdgeAlpha(seedInk, [panel, surface, card], target.edgeRaised);
   const edgeA = solveEdgeAlpha(seedInk, [ground, panel, surface], target.edge);
-  /* Solved on the emitted (rounded) colours so the check measures what ships. */
-  const emitted = (rgb) => hexToRgb(rgbToHex(rgb));
-  const focusRingA = solveEdgeAlpha(emitted(accent), planes.map(emitted), FOCUS_RING_FLOOR, true);
+  const focusRingA = solveEdgeAlpha(emitted(accent), planes, FOCUS_RING_FLOOR, true);
+
+  const knob = dark ? primary : onPrimary;
 
   const tokens = {
     /* surfaces */
@@ -568,16 +523,18 @@ export function deriveVariant(seeds, mode) {
     '--overlay': rgbToHex(overlay),
 
     /* controls */
-    '--field': rgbToHex(field),
-    '--field-hover': rgbToHex(fieldHover),
-    '--field-focus': rgbToHex(fieldFocus),
-    '--field-disabled': rgbToHex(fieldDisabled),
+    '--field': inkAlpha(alpha.field),
+    '--field-hover': inkAlpha(alpha.fieldHover),
+    '--field-focus': inkAlpha(alpha.fieldFocus),
+    '--field-disabled': inkAlpha(alpha.fieldDisabled),
+    '--control': dark ? inkAlpha(alpha.control) : rgbToHex(card),
+    '--control-hover': dark ? inkAlpha(alpha.controlHover) : rgbToHex(cardHover),
     '--focus-ring': rgba(accent, focusRingA),
     '--field-focus-ring': 'var(--focus-ring)',
 
     /* row and control states */
     '--hover': inkAlpha(alpha.hover),
-    '--sel': rgbToHex(sel),
+    '--sel': inkAlpha(alpha.sel),
     '--press': inkAlpha(alpha.press),
     '--hair': inkAlpha(hairA),
     '--field-edge': inkAlpha(fieldEdgeA),
@@ -585,10 +542,12 @@ export function deriveVariant(seeds, mode) {
     '--edge-raised': inkAlpha(edgeRaisedA),
     '--edge': inkAlpha(edgeA),
     '--control-edge': rgbToHex(
-      solveInk({ C: inkOk.C * 0.6, h: inkOk.h }, [field, card, surface], 3, mode, dark ? 45 : 58)
+      solveInk({ C: inkOk.C * 0.6, h: inkOk.h }, [...field, card, surface], 3, mode, dark ? 45 : 58)
     ),
-    /* A switch knob on the accent track: the light end of the ink ramp in both modes. */
-    '--control-knob-on': rgbToHex(dark ? primary : onPrimary),
+    /* A switch: its knob is the light end of the ink ramp in both modes. The track of one that is on is the accent,
+     * deeper only where the knob would be lost on it. */
+    '--control-knob': rgbToHex(knob),
+    '--control-on': rgbToHex(solveInk(accentSeed, [knob], 3, 'light', lstar(accent))),
 
     /* ink */
     '--text': rgbToHex(text),
@@ -602,29 +561,29 @@ export function deriveVariant(seeds, mode) {
     '--primary': rgbToHex(primary),
     '--primary-hover': rgbToHex(primaryHover),
     '--primary-press': rgbToHex(primaryPress),
-    '--primary-disabled': rgbToHex(fieldDisabled),
+    '--primary-disabled': inkAlpha(alpha.fieldDisabled),
     '--on-primary': rgbToHex(onPrimary),
 
     /* accent — also the "working / active" hue */
     '--accent': rgbToHex(accent),
     '--accent-ink': rgbToHex(accentInk),
-    '--accent-soft': tint('--accent', dark ? 14 : 12),
+    '--accent-soft': tint(accent, tints.pct),
 
     /* status */
     '--waiting': rgbToHex(waiting),
     '--waiting-ink': rgbToHex(waitingInk),
-    '--waiting-bg': tint('--waiting', dark ? 14 : 12),
+    '--waiting-bg': tint(waiting, tints.pct),
     '--blocked': rgbToHex(blocked),
     '--blocked-ink': rgbToHex(blockedInk),
-    '--blocked-bg': tint('--blocked', dark ? 14 : 12),
-    '--blocked-bg-hover': tint('--blocked', dark ? 22 : 19),
+    '--blocked-bg': tint(blocked, tints.pct),
+    '--blocked-bg-hover': tint(blocked, tints.hover),
     '--verified': rgbToHex(verified),
     '--verified-ink': rgbToHex(verifiedInk),
-    '--verified-bg': tint('--verified', dark ? 14 : 12),
+    '--verified-bg': tint(verified, tints.pct),
     '--idle': rgbToHex(idle),
     '--idle-bg': 'var(--field)',
-    '--diff-added-bg': tint('--verified', DIFF_TINT),
-    '--diff-removed-bg': tint('--blocked', DIFF_TINT),
+    '--diff-added-bg': tint(verified, tints.diff),
+    '--diff-removed-bg': tint(blocked, tints.diff),
     '--scrim': `color-mix(in srgb, var(--ground) ${dark ? 68 : 60}%, transparent)`,
 
     /* syntax; each kind after the comment shares a hue named above it */
@@ -640,38 +599,15 @@ export function deriveVariant(seeds, mode) {
     /* categorical */
     ...Object.fromEntries(ids.map((rgb, i) => [`--id-${i + 1}`, rgbToHex(rgb)])),
 
-    /* elevation. In dark mode a cast shadow is invisible, so the object edge
-     * does that work instead (--edge-raised) and only genuinely floating
-     * layers get a shadow — plus a 1px top rim, which is the light-from-above
-     * read a shadow cannot give on near-black. In light mode every shadow is
-     * two layers: a 1–4px contact shadow that puts the object on the plane, and
-     * a wider ambient one. One blurred layer at the same total weight reads as
-     * a smudge; two read as a resting object. */
-    '--shadow-card': dark
-      ? 'none'
-      : `0 1px 1px ${rgba(shadowInk, 0.04)}, 0 2px 4px ${rgba(shadowInk, 0.05)}`,
-    '--shadow-card-hover': dark
-      ? 'none'
-      : `0 1px 2px ${rgba(shadowInk, 0.05)}, 0 4px 10px ${rgba(shadowInk, 0.08)}`,
-    '--shadow-panel': dark
-      ? 'none'
-      : `0 1px 2px ${rgba(shadowInk, 0.04)}, 0 4px 12px ${rgba(shadowInk, 0.05)}`,
-    '--shadow-pop': dark
-      ? `inset 0 1px 0 ${rgba(seedInk, 0.06)}, 0 22px 50px ${rgba(shadowInk, 0.62)}`
-      : `0 2px 6px ${rgba(shadowInk, 0.06)}, 0 16px 36px ${rgba(shadowInk, 0.14)}`,
-    '--shadow-modal': dark
-      ? `inset 0 1px 0 ${rgba(seedInk, 0.07)}, 0 40px 90px ${rgba(shadowInk, 0.74)}`
-      : `0 4px 12px ${rgba(shadowInk, 0.08)}, 0 32px 72px ${rgba(shadowInk, 0.2)}`
+    /* elevation: each value is whole (see ELEVATION) */
+    '--light-card': dark ? `linear-gradient(${inkAlpha(OBJECT_LIGHT.alpha)}, transparent min(100%, ${OBJECT_LIGHT.reach}))` : 'none',
+    '--shadow-card': elevation(ELEVATION[mode].rest),
+    '--shadow-control': elevation(ELEVATION[mode].control),
+    '--shadow-pop': elevation(ELEVATION[mode].pop),
+    '--shadow-modal': elevation(ELEVATION[mode].modal)
   };
 
-  const planeChromaDeltas = Object.fromEntries(
-    SURFACE_PLANE_TOKENS.map((token) => [
-      token,
-      Math.abs(rgbToOklch(surfacePlanes[token]).C - surfaceChroma.C)
-    ])
-  );
-
-  return { tokens, accentNearWaiting, planeChromaDeltas };
+  return { tokens, accentNearWaiting };
 }
 
 /* ------------------------------------------------------------------ */
@@ -690,13 +626,20 @@ export function measureVariant(tokens) {
   };
   const isDark = lstar(resolve('--surface')) < 50;
   const edgeTarget = EDGE_TARGETS[isDark ? 'dark' : 'light'];
-  const planes = PLANE_TOKENS.map(resolve);
+  /* A control plane that is light over its host counts once per host. */
+  const HOSTS = ['--panel', '--surface', '--card', '--overlay'];
+  const laid = (token) => {
+    const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/u.exec(tokens[token]);
+    return match ? HOSTS.map((host) => [`${token} over ${host}`, over(match.slice(1).map(Number), resolve(host))]) : [[token, resolve(token)]];
+  };
+  const named = PLANE_TOKENS.flatMap(laid);
+  const planes = named.map(([, rgb]) => rgb);
   const check = (token, floor) => {
     const rgb = resolve(token);
     const worstPlane = planes.reduce(
       (acc, p, i) => {
         const c = contrast(rgb, p);
-        return c < acc.ratio ? { ratio: c, plane: PLANE_TOKENS[i] } : acc;
+        return c < acc.ratio ? { ratio: c, plane: named[i][0] } : acc;
       },
       { ratio: Infinity, plane: '' }
     );
@@ -707,9 +650,8 @@ export function measureVariant(tokens) {
     const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/u.exec(value);
     if (!match) throw new Error(`${token} must be an rgba color`);
     const line = [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])];
-    const worstHost = hosts.reduce(
-      (acc, host) => {
-        const hostRgb = resolve(host);
+    const worstHost = hosts.flatMap(laid).reduce(
+      (acc, [host, hostRgb]) => {
         const ratio = contrast(over(line, hostRgb), hostRgb);
         return ratio < acc.ratio ? { ratio, plane: host } : acc;
       },
@@ -743,24 +685,29 @@ export function measureVariant(tokens) {
     check('--verified-ink', 4.5),
     fieldEdgeFocus,
     checkEdge('--focus-ring', PLANE_TOKENS, FOCUS_RING_FLOOR),
-    ...[1, 2, 3, 4, 5, 6].map((n) => check(`--id-${n}`, 3))
+    ...[1, 2, 3, 4, 5, 6].map((n) => check(`--id-${n}`, 3)),
+    ...['--control-edge', '--control-on'].flatMap((track) =>
+      ['--control-knob', '--surface', '--card', '--overlay'].map((beside) => {
+        const ratio = contrast(resolve(track), resolve(beside));
+        return { token: `${track} beside ${beside}`, floor: 3, ratio, plane: beside, pass: ratio >= 3 };
+      })
+    )
   ];
 
   /* Status ink must also clear its own tint, composited over the planes a pill
    * can sit on. The tint is alpha, so the check is real rather than notional. */
-  const tintPct = isDark ? 0.14 : 0.12;
-  for (const [ink, hue] of [
-    ['--waiting-ink', '--waiting'],
-    ['--blocked-ink', '--blocked'],
-    ['--verified-ink', '--verified'],
-    ['--accent-ink', '--accent']
+  const alphaColor = (token) => /^rgba\((.+)\)$/u.exec(tokens[token])[1].split(',').map(Number);
+  for (const [ink, tint] of [
+    ['--waiting-ink', '--waiting-bg'],
+    ['--blocked-ink', '--blocked-bg'],
+    ['--verified-ink', '--verified-bg'],
+    ['--accent-ink', '--accent-soft']
   ]) {
     const inkRgb = resolve(ink);
-    const hueRgb = resolve(hue);
-    for (const host of ['--surface', '--card', '--overlay', '--field']) {
-      const bg = over([...hueRgb, tintPct], resolve(host));
+    for (const [host, hostRgb] of ['--surface', '--card', '--overlay', '--field'].flatMap(laid)) {
+      const bg = over(alphaColor(tint), hostRgb);
       results.push({
-        token: `${ink} on ${hue}-bg over ${host}`,
+        token: `${ink} on ${tint} over ${host}`,
         floor: 4.5,
         ratio: contrast(inkRgb, bg),
         plane: host,
@@ -773,8 +720,8 @@ export function measureVariant(tokens) {
    * card, and a changed line's tint over the sheet or the well. */
   const codeHosts = [
     ...['--surface', '--well', '--card'].map((host) => [host, resolve(host)]),
-    ...['--verified', '--blocked'].flatMap((hue) =>
-      ['--surface', '--well'].map((host) => [`${hue} tint over ${host}`, over([...resolve(hue), DIFF_TINT / 100], resolve(host))])
+    ...['--diff-added-bg', '--diff-removed-bg'].flatMap((tint) =>
+      ['--surface', '--well'].map((host) => [`${tint} over ${host}`, over(alphaColor(tint), resolve(host))])
     )
   ];
   for (const token of SYNTAX_TOKENS) {
@@ -789,22 +736,19 @@ export function measureVariant(tokens) {
     results.push({ token, floor: INK_FLOORS['--syn-*'], ...worst, pass: worst.ratio >= INK_FLOORS['--syn-*'] });
   }
 
-  /* The ladder itself: monotonic in elevation, and every state step smaller
-   * than the smallest structural step. --field is a control plane, not an
-   * elevation rung: it is recessed in light and raised in dark, so it is
-   * checked for separation rather than for order. */
-  const L = (t) => lstar(resolve(t));
+  /* The ladder itself: no plane is darker than the one below it, and window, sheet and object are at least two
+   * steps of L* apart. --field is no rung: it is laid over its host, so it is checked for separation. */
+  const L = (t, host = '--surface') => lstar(new Map(laid(t)).get(`${t} over ${host}`) ?? resolve(t));
   const ladder = ['--ground', '--panel', '--surface', '--card', '--overlay'];
-  const rising = L('--overlay') > L('--ground');
   const monotonic = ladder.every(
-    (t, i) => i === 0 || (rising ? L(t) > L(ladder[i - 1]) : L(t) < L(ladder[i - 1]))
-  );
+    (t, i) => i === 0 || L(t) >= L(ladder[i - 1])
+  ) && L('--surface') - L('--ground') >= 2 && L('--card') - L('--surface') >= 2;
   const separated =
-    Math.abs(L('--field') - L('--surface')) >= 2.5 && Math.abs(L('--field') - L('--card')) >= 2.5;
+    Math.abs(L('--field') - L('--surface')) >= 2.5 && Math.abs(L('--field', '--card') - L('--card')) >= 2.5;
   const steps = {
     'field vs surface': L('--field') - L('--surface'),
     'card vs surface': L('--card') - L('--surface'),
-    'card vs field': L('--card') - L('--field'),
+    'card vs field': L('--card') - L('--field', '--card'),
     'overlay vs card': L('--overlay') - L('--card'),
     'sel vs surface': L('--sel') - L('--surface'),
     'field-hover vs field': L('--field-hover') - L('--field'),

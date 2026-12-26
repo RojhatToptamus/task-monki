@@ -14,7 +14,6 @@ export interface ThemeSeed {
   surface: string;
   ink: string;
   accent: string;
-  selection: string;
   added: string;
   removed: string;
   skill: string;
@@ -32,14 +31,12 @@ interface GeneratedTheme {
 
 interface GeneratedThemeCatalog {
   defaultTheme: string;
-  groups: Record<'Authored' | 'Catalog', string[]>;
   themes: Record<string, GeneratedTheme>;
 }
 
 export interface ThemePresetDefinition {
   id: ThemePreset;
   label: string;
-  group: 'Authored' | 'Catalog';
   seeds: Record<ResolvedTheme, ThemeSeed>;
   variants: Record<ResolvedTheme, ThemeTokens>;
 }
@@ -59,11 +56,9 @@ function catalogEntry(id: ThemePreset): [string, GeneratedTheme] {
 export const THEME_PRESETS: readonly ThemePresetDefinition[] = TASK_MANAGER_THEME_PRESETS.map(
   (id) => {
     const [label, theme] = catalogEntry(id);
-    const group = themeCatalog.groups.Authored.includes(label) ? 'Authored' : 'Catalog';
     return {
       id,
       label,
-      group,
       seeds: { light: theme.light.seeds, dark: theme.dark.seeds },
       variants: { light: theme.light.tokens, dark: theme.dark.tokens }
     };
