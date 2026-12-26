@@ -245,7 +245,9 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
         | 'modelProvider'
         | 'reasoningEffort'
         | 'attachmentDraftId'
-      >
+      >,
+      /** Whether the page still shows the new Design as it is ready. */
+      shows: () => boolean = () => true
     ) => {
       const brief = input.brief.trim();
       try {
@@ -261,7 +263,7 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
             ? { attachmentDraftId: input.attachmentDraftId }
             : {})
         });
-        applyDesignActionDetail(detail, true);
+        applyDesignActionDetail(detail, shows());
         void refreshDesignList();
       } catch (caught) {
         const { message, action } = failureNotice(caught, 'Could not create the Design.');
@@ -274,46 +276,22 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
   const submitDesignRefinement = useCallback(
     async (
       designId: string,
+      messageId: string,
       message: string,
       referenceIds: string[],
       attachmentDraftId?: string
     ) => {
-      const pending =
-        pendingDesignTurnRef.current?.designId === designId &&
-        pendingDesignTurnRef.current.message === message &&
-        pendingDesignTurnRef.current.referenceIds.length === referenceIds.length &&
-        pendingDesignTurnRef.current.referenceIds.every(
-          (referenceId, index) => referenceId === referenceIds[index]
-        ) &&
-        pendingDesignTurnRef.current.attachmentDraftId === attachmentDraftId
-          ? pendingDesignTurnRef.current
-          : {
-              designId,
-              message,
-              referenceIds: [...referenceIds],
-              attachmentDraftId,
-              clientMessageId: crypto.randomUUID()
-            };
-      pendingDesignTurnRef.current = pending;
       try {
         const detail = await ops.submitDesignTurn({
           designId,
-          clientMessageId: pending.clientMessageId,
+          clientMessageId: messageId,
           message,
-          referenceIds: pending.referenceIds,
-          ...(pending.attachmentDraftId
-            ? { attachmentDraftId: pending.attachmentDraftId }
-            : {})
+          referenceIds,
+          ...(attachmentDraftId ? { attachmentDraftId } : {})
         });
-        if (pendingDesignTurnRef.current === pending) {
-          pendingDesignTurnRef.current = undefined;
-        }
         applyDesignActionDetail(detail, false);
         void refreshDesignList();
       } catch (caught) {
-        if (!creationRequiresUnchangedRetry(caught) && pendingDesignTurnRef.current === pending) {
-          pendingDesignTurnRef.current = undefined;
-        }
         const { message: errorMessage, action } = failureNotice(caught, 'The message could not be sent.');
         notify(errorMessage, 'error', action);
         throw caught instanceof Error ? caught : new Error(errorMessage);

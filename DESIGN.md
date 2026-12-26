@@ -1093,8 +1093,10 @@ network access too), profile (`AgentProfileSelect`, shown only when profiles
 exist) — then the reason sending is blocked when it is, then the actions. The same
 chips outside a composer sit in a `.tm-chip-row`. No other hint (§5).
 
-Every field keeps its draft and its files through navigation, a failure and a
-restart.
+Every field keeps its words, its files and what they point at through navigation and a
+failure, and a chat's and a Design's also through a restart. Sending empties the field at
+once. A message that takes longer to arrive stands above the field under "Sending". One
+that did not arrive stands in the field again, with the reason under it.
 
 **Counts.** One neutral count: 18 tall, `--r-pill`, `--field` with `--muted`
 ink, `--t-meta`/500 with tabular figures. A plain-text count in `--faint` is

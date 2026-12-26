@@ -118,10 +118,14 @@ the private staging data and does not publish partial message state.
 
 ## Chat messages
 
-A chat stores its unsent words and the id of its staged files (`Chat.draft`,
-`Chat.draftAttachmentId`). Sending checks the number and size of the files first. Then
+A chat stores its unsent words, what they point at and the id of its staged files
+(`Chat.draft`, `Chat.draftReferences`, `Chat.draftAttachmentId`). Sending checks the number and size of the files first. Then
 one transaction adopts them to the task, stores the message, and empties the draft. A
 failed publication retains the staged files.
+
+In the page, the files are an `AttachmentSelection` that belongs to the unsent message, not
+to the view. A message that leaves takes its selection along. Files that the person adds
+meanwhile are in a new one, which the host keeps once it has the message before.
 
 A message carries its own files and no others. The first message of a task carries the
 files that the task was created with. A waiting message keeps its files until the

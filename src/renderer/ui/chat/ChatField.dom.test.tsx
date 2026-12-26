@@ -9,13 +9,13 @@ import type { ChatHost, ChatWriting } from './chatHost';
 
 type Props = Partial<React.ComponentProps<typeof ChatField>>;
 
-function renderField(props: Props & { draft?: string } = {}, host: Partial<ChatHost> = {}) {
+function renderField(props: Props & { draft?: string; draftFiles?: AttachmentDraftSnapshot } = {}, host: Partial<ChatHost> = {}) {
   const onSend = vi.fn(async (_message: FieldMessage) => undefined);
   const onStop = vi.fn();
-  const { draft, ...rest } = props;
+  const { draft, draftFiles, ...rest } = props;
   render(
-    <ChatPageHost host={testChatHost(host)} {...(draft ? { drafts: { 'task-1': draft } } : {})}>{(kept) => (
-      <ChatField host={kept} chatId="task-1" label="Message" placeholder="Write a message" settings={{ runtimeId: 'codex', model: 'gpt-5.5' }} onSettings={() => undefined}
+    <ChatPageHost host={testChatHost(host)}>{(kept) => (
+      <ChatField host={kept} chatId="task-1" place={kept.place('task-1').follow({ ...(draft ? { text: draft } : {}), ...(draftFiles ? { files: draftFiles } : {}) })} label="Message" placeholder="Write a message" settings={{ runtimeId: 'codex', model: 'gpt-5.5' }} onSettings={() => undefined}
         working={false} choosesWhen={false} agent="Codex" withAccess={false} onSend={onSend} onStop={onStop} {...rest} />
     )}</ChatPageHost>
   );
@@ -36,7 +36,7 @@ describe('sending by keyboard', () => {
     const { onSend } = renderField({ working: true, choosesWhen: true });
     write('Keep the spaces.');
     await press('Enter', keys);
-    expect(sent(onSend)).toEqual([{ text: 'Keep the spaces.', references: [], ...how }]);
+    expect(sent(onSend)).toEqual([{ id: expect.any(String), text: 'Keep the spaces.', references: [], ...how }]);
     expect(field().value).toBe('');
   });
 
@@ -266,9 +266,14 @@ describe('the menus of / and @', () => {
     const { onSend } = renderField({ onOwnCommand }, { suggest });
     write('/cl');
     await options();
+    // The words that stand after it stay for the next message.
+    write('/cl and round per line');
+    field().setSelectionRange(3, 3);
+    fireEvent.select(field());
+    await options();
     await press('Enter');
     expect(onOwnCommand).toHaveBeenCalledExactlyOnceWith('clear');
-    expect(field().value).toBe('');
+    expect(field().value).toBe('and round per line');
     expect(onSend).not.toHaveBeenCalled();
   });
 
@@ -304,6 +309,17 @@ describe('the menus of / and @', () => {
     write('See @Tax parser ');
     await press('Enter');
     expect(sent(onSend)).toMatchObject([{ references: [{ kind: 'CHAT', chatId: 'task-2', title: 'Tax parser' }] }]);
+  });
+
+  it('searches once when the person stops for a moment, not at every letter', async () => {
+    const files = vi.fn(suggest.files);
+    renderField({}, { suggest: { ...suggest, files } });
+    for (const text of ['@p', '@pa', '@par']) {
+      write(text);
+      fireEvent.select(field());
+    }
+    await options();
+    expect(files.mock.calls).toEqual([['par']]);
   });
 
   it('closes on Escape and leaves the words, and stays closed for a slash inside a sentence', async () => {

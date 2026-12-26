@@ -1079,9 +1079,15 @@ export function TaskDetail(props: TaskDetailProps) {
   const repositoryHeld = checkout && props.repository?.status !== 'AVAILABLE' ? 'Reconnect this repository first.' : undefined;
   // A new worktree's setup runs before the first turn.
   const setupHeld = worktreeSetupHold(worktree?.setup);
-  /** Sends the agent words from a step of the page. They stand in the chat like the person's own. */
-  const tell = async (text: string, extra: { reviewRequest?: ReviewRequestRecord; attachmentIds?: string[] } = {}) => {
-    await props.chat?.writing?.send({ chatId: task.id, id: crypto.randomUUID(), text, ...extra });
+  /**
+   * Sends the agent words from a step of the page. They stand in the chat like the person's own. `what`
+   * names them where the same step writes them anew each time; after the next turn they are news again.
+   */
+  const tell = async (text: string, extra: { reviewRequest?: ReviewRequestRecord; attachmentIds?: string[] } = {}, what = JSON.stringify([text, extra])) => {
+    const { chat } = props;
+    if (!chat?.writing) return;
+    const place = chat.place(task.id);
+    await place.desk.once(`${place.key}:step`, `${task.currentRunId ?? ''} ${what}`, () => ({ text, ...extra }), (id, message) => chat.writing!.send({ chatId: task.id, id, ...message }));
   };
   const reviewActivity = buildReviewActivityViewModel({
     reviewRun,
@@ -1313,7 +1319,7 @@ export function TaskDetail(props: TaskDetailProps) {
       // random boundary, logs or none; without a log the agent has the check's link.
       const logs = await loadCheckLogs();
       const instruction = buildFailingChecksInvestigationPrompt(prStatus, provider, { entries: logs, boundary: crypto.randomUUID().slice(0, 8) });
-      await tell(instruction);
+      await tell(instruction, {}, `checks ${failedChecksAttempt}`);
     }, 'fix');
   };
 
@@ -2227,13 +2233,13 @@ export function TaskDetail(props: TaskDetailProps) {
     const id = sideChatId ?? [...sideChats].sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]?.id ?? crypto.randomUUID();
     setSideChatId(id);
     if (subject) setAskSubject(subject);
-    if (text?.trim()) chat.onDraft(id, appendToDraft(chat.draft(id).text, text.trim()));
+    if (text?.trim()) chat.place(id, 'SIDE').append(text.trim());
     setSideFocusToken((value) => value + 1);
   };
   /** Words for the agent, into the main chat's field, where the person sends them. */
   const writeToAgent = (text: string) => {
     if (!chat) return;
-    chat.onDraft(task.id, appendToDraft(chat.draft(task.id).text, text));
+    chat.place(task.id).append(text);
     focusAgentDraft();
   };
   const askPanel = askOpensHere && sideChatId && askAvailable && chat && detail ? (

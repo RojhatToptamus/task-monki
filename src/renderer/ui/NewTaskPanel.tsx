@@ -673,7 +673,7 @@ export function NewTaskPanel({
     isReadingClipboardImage,
     overflowError: attachmentOverflowError,
     modelError: attachmentModelError,
-    closedRef: panelClosedRef,
+    isClosed: panelIsClosed,
     paste: pasteAttachments,
     dragEnter: enterAttachmentDrag,
     dragOver: continueAttachmentDrag,
@@ -725,7 +725,7 @@ export function NewTaskPanel({
   const earlierRunnerCreation = onRunner && runnerClient && !creationOutcomeUnknown ? runner?.creation.pending() : undefined;
 
   const closePanel = useCallback(() => {
-    if (panelClosedRef.current || submittingRef.current) return;
+    if (panelIsClosed() || submittingRef.current) return;
     setIsClosing(true);
     const activeRefinement = activeRefinementRef.current;
     activeRefinementRef.current = undefined;
@@ -741,7 +741,7 @@ export function NewTaskPanel({
     }
     closeAttachments();
     onClose();
-  }, [closeAttachments, onClose, panelClosedRef]);
+  }, [closeAttachments, onClose, panelIsClosed]);
 
   const changeExpanded = (next: boolean, animate: boolean) => changeWithMotion(animate ? panelRef.current : undefined, () => {
     setExpandedPreference(next);
@@ -885,7 +885,7 @@ export function NewTaskPanel({
       setError(creationNeedsUnchangedRetry ? creationUnconfirmed({ retry: true, detail }) : detail);
     } finally {
       submittingRef.current = false;
-      if (!panelClosedRef.current) {
+      if (!panelIsClosed()) {
         setIsSubmitting(false);
       }
       if (created) {
@@ -934,7 +934,7 @@ export function NewTaskPanel({
       }
     } finally {
       submittingRef.current = false;
-      if (!panelClosedRef.current) setIsSubmitting(false);
+      if (!panelIsClosed()) setIsSubmitting(false);
       if (created) {
         returnFocusAfterCloseRef.current = false;
         closePanel();
@@ -1001,7 +1001,7 @@ export function NewTaskPanel({
       const attachmentDraftId = onRunner ? undefined : await attachments.prepareForCreate();
       if (
         activeRefinementRef.current?.requestId !== requestId ||
-        panelClosedRef.current
+        panelIsClosed()
       ) {
         if (!onRunner) await attachments.markCreateFailed(false);
         return;
@@ -1019,7 +1019,7 @@ export function NewTaskPanel({
       }));
       if (
         activeRefinementRef.current?.requestId !== requestId ||
-        panelClosedRef.current
+        panelIsClosed()
       ) {
         return;
       }

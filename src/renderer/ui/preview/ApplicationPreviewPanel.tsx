@@ -909,8 +909,7 @@ export function ApplicationPreviewPanel({
                   onLogs={showLogs}
                   {...(controls && opensAddresses ? { onOpenAddress: openAddress } : {})}
                   onConfigureLogs={agent ? (services) => {
-                    const words = agent.host.draft(agentChatId, 'PREVIEW').text;
-                    agent.host.onDraft(agentChatId, `${words ? `${words}\n\n` : ''}I need logs for ${services.join(', ')} inside Preview. Inspect their current external connections and project startup requirements. Propose managed services in preview.yaml so Preview captures their output. Explain folder access, dependencies, secrets and any port conflicts. Do not stop existing processes or save or run changes without my review.`, 'PREVIEW');
+                    agent.host.place(agentChatId, 'PREVIEW').append(`I need logs for ${services.join(', ')} inside Preview. Inspect their current external connections and project startup requirements. Propose managed services in preview.yaml so Preview captures their output. Explain folder access, dependencies, secrets and any port conflicts. Do not stop existing processes or save or run changes without my review.`);
                     openAgent(true);
                   } : undefined}
                   {...(controls ? {

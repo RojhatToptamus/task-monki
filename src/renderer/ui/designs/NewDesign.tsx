@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CustomAgentProfile } from '../../../shared/agentProfiles';
 import type { ClipboardAttachmentImage, AttachmentDraftSnapshot, DiscardTaskAttachmentDraftRequest, StageTaskAttachmentBatchRequest } from '../../../shared/attachments';
 import { isWorkRepository, type AgentExecutionSettings, type AgentModel, type AgentRuntimeState, type CreateDesignRequest, type DesignRepositoryInspection, type Repository } from '../../../shared/contracts';
@@ -15,6 +15,7 @@ import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { AgentProfileSelect } from '../AgentProfileSelect';
 import { ChatField, type FieldMessage } from '../chat/ChatField';
 import type { ChatHost } from '../chat/chatHost';
+import { useWritingDesk } from '../chat/writing';
 import { useTeamRepositories } from '../team/useTeamRepositories';
 import { DESIGN_BROWSER, downloadWords, type ProgramDownload } from '../../../shared/programs';
 import type { DownloadsStore } from '../../api/downloads';
@@ -39,7 +40,8 @@ export interface RunnerDesignPlaces {
   client: HubClient;
   teams: ReadonlyMap<string, string>;
   runners: readonly TeamRunner[];
-  onCreate(input: RunnerDesignCreation): Promise<void>;
+  /** `shows`: whether the page still shows the new Design as it is ready. */
+  onCreate(input: RunnerDesignCreation, shows: () => boolean): Promise<void>;
 }
 
 /** This computer's New Design: its repositories, agents and files. */
@@ -54,7 +56,7 @@ export interface LocalDesignPlace {
   onStageAttachmentBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
   onDiscardAttachmentDraft(input: DiscardTaskAttachmentDraftRequest): Promise<void>;
   onReadClipboardImage?(): Promise<ClipboardAttachmentImage | undefined>;
-  onCreate(input: CreateDesignInput): Promise<void>;
+  onCreate(input: CreateDesignInput, shows: () => boolean): Promise<void>;
 }
 
 /** What This computer's New Design sends. */
@@ -62,6 +64,9 @@ export type CreateDesignInput = Pick<CreateDesignRequest,
   'source' | 'brief' | 'agentProfileId' | 'creationToken' | 'runtimeId' | 'model' | 'modelProvider' | 'reasoningEffort' | 'attachmentDraftId'>;
 
 const LOCAL = 'local';
+/** The Design that has no id yet, and what is written for it. */
+const NEW = 'new';
+const DRAFT = 'task-monki.new-design.draft';
 
 /**
  * New Design: the field of a new chat, wherever the Design is made. Where it lives (This computer or a
@@ -79,18 +84,22 @@ export function NewDesign({ head, local, runners, starts }: {
   const places = useMemo(() => (runners?.runners ?? []).filter((runner) => runners?.teams.has(runner.organizationId)), [runners]);
   const [place, setPlace] = useState<string>(() => (local ? LOCAL : defaultRunner(places) ?? LOCAL));
   const runner = place === LOCAL ? undefined : places.find((candidate) => candidate.hostId === place);
-  const [brief, setBrief] = useState('');
   const [repositoryId, setRepositoryId] = useState('');
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
-  const words = useRef(brief);
-  words.current = brief;
+  const written = useWritingDesk().place(DRAFT);
+  /** The person still looks at the new Design: a late one takes nobody out of another. */
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
+  const shows = () => here.current;
 
   // A runner's repositories: its team's, from the hub.
   const teamLists = useTeamRepositories(runners?.client, runners ? [...runners.teams.keys()] : []);
   const teamRows = teamRepositoryRows(teamLists.lists ?? []).filter((row) => row.organizationId === runner?.organizationId);
   const teamRow = teamRows.find((row) => row.repository.id === repositoryId) ?? teamRows[0];
-  const [designId] = useState(() => crypto.randomUUID());
 
   // This computer's repositories, read for their current branch once chosen.
   const localOptions = useMemo(() => buildRepositoryOptions({
@@ -125,8 +134,6 @@ export function NewDesign({ head, local, runners, starts }: {
   const selectableModels = supportedDesignModels(runtimes, models);
   const runtimeIds = new Set(runtimes.map((runtime) => runtime.preflight.runtime.id));
   const [agentProfileId, setAgentProfileId] = useState<string>();
-  /** The last try: sent again as it was, it is the same creation, so an answer that was lost makes no second Design. */
-  const tried = useRef<{ what: string; token: string } | undefined>(undefined);
   const [chosen, setChosen] = useState<{ runtimeId: string; modelId: string; reasoningEffort?: string }>();
   const preferredRuntimeId = selectableModels.some((model) => model.runtimeId === defaults?.runtimeId) ? defaults?.runtimeId : undefined;
   const runtimeId = chosen && runtimeIds.has(chosen.runtimeId) ? chosen.runtimeId
@@ -146,10 +153,8 @@ export function NewDesign({ head, local, runners, starts }: {
   latest.current = local;
   const agents = useMemo(() => (local && !runner ? { models, runtimes, ...(discover ? { discover } : {}) } : undefined), [Boolean(local), Boolean(runner), models, runtimes, discover]);
   const host = useMemo<ChatHost>(() => ({
-    taskId: designId,
+    taskId: NEW, place: () => written,
     ...(agents ? { agents } : {}),
-    draft: () => ({ text: words.current }),
-    onDraft: (_chat, next) => setBrief(next),
     update: async () => undefined,
     removeChat: async () => undefined,
     writing: {
@@ -162,7 +167,7 @@ export function NewDesign({ head, local, runners, starts }: {
         readDraft: () => Promise.reject(new Error('A new Design has no kept files.'))
       } } : {})
     }
-  }), [agents, designId, takesFiles]);
+  }), [agents, written, takesFiles]);
 
   // Design's own browser, which This computer downloads once.
   const downloads = useDownloads();
@@ -172,7 +177,7 @@ export function NewDesign({ head, local, runners, starts }: {
   const none = teamLists.lists && teamRows.length === 0
     ? emptyRepositoriesNote((teamLists.lists ?? []).filter((list) => list.organizationId === runner?.organizationId), () => false).words
     : teamLists.error;
-  const reason = runner
+  const reason = submitting ? 'The Design starts' : runner
     ? runnerAwayWords({ ...runner, lastSeenAt: runner.lastSeenAt ?? null }) ?? (teamLists.lists ? none : undefined)
     : runtimeReason ?? (!runtimeId || !model ? 'No agent supports Designs' : undefined)
       ?? (browser ? 'Design needs its browser first' : undefined)
@@ -184,7 +189,7 @@ export function NewDesign({ head, local, runners, starts }: {
     setError(undefined);
     try {
       if (runner && teamRow && runners) {
-        await runners.onCreate({ hostId: runner.hostId, repositoryId: teamRow.repository.id, repositoryName: gitHubFullName(teamRow.repository), brief: message.text.trim(), designId });
+        await runners.onCreate({ hostId: runner.hostId, repositoryId: teamRow.repository.id, repositoryName: gitHubFullName(teamRow.repository), brief: message.text.trim(), designId: message.id }, shows);
       } else if (local && model) {
         await createLocal(local, model, message);
       }
@@ -203,10 +208,9 @@ export function NewDesign({ head, local, runners, starts }: {
       reasoningEffort: reasoningEffort || undefined,
       ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {})
     };
-    const what = JSON.stringify(input);
-    if (tried.current?.what !== what) tried.current = { what, token: crypto.randomUUID() };
     try {
-      await target.onCreate({ ...input, creationToken: tried.current.token });
+      // The same words with the same choices again are the same creation, so a lost answer makes no second Design.
+      await target.onCreate({ ...input, creationToken: message.id }, shows);
     } catch (caught) {
       const detail = failureMessage(caught, 'Could not create the Design.');
       throw new Error(creationRequiresUnchangedRetry(caught) ? `The Design may have been created. Sending it again as it is gets the same one. ${detail}` : detail);
@@ -252,7 +256,7 @@ export function NewDesign({ head, local, runners, starts }: {
       {head(submitting)}
       <div className="tm-chat__dock">
         <div className="tm-chat__column">
-          <ChatField host={host} chatId={designId} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})}
+          <ChatField host={host} chatId={NEW} place={written} about={JSON.stringify([place, repositoryId, teamRow?.repository.id, base?.sha, agentProfileId, runtimeId, model?.id, reasoningEffort])} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})}
             settings={{ runtimeId, ...(model ? { model: model.model, modelProvider: model.modelProvider } : {}), reasoningEffort } as AgentExecutionSettings & { runtimeId: string }}
             // The field's own reason says why no agent can make a Design.
             limits={{ agent: (candidate) => designRuntimeUnavailableReason(candidate, models), model: (candidate, owner) => designModelUnavailableReason(owner, candidate) }}

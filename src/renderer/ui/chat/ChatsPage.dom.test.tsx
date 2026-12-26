@@ -12,6 +12,7 @@ import type { ChatRecords } from '../../model/chat/chatThread';
 import { NotifyProvider } from '../NotifyContext';
 import { ChatJump } from './ChatJump';
 import { ChatsPage, type ChatsPlace } from './ChatsPage';
+import { WritingDesk, WritingDeskProvider } from './writing';
 import { savedListView } from '../../model/workspaceLayout';
 
 beforeEach(() => window.localStorage.clear());
@@ -41,6 +42,7 @@ function show(ops: OperationStubs, initial: ChatsPlace = {}) {
   const calls = { onOpenTask: vi.fn(), onFind: vi.fn(), onEffect: vi.fn() };
   const notices: Array<{ message: string; undo?: () => void }> = [];
   const places: ChatsPlace[] = [];
+  const desk = new WritingDesk();
   function Page() {
     const [place, setPlace] = useState(initial);
     const [bar, setBar] = useState<HTMLElement | null>(null);
@@ -52,7 +54,7 @@ function show(ops: OperationStubs, initial: ChatsPlace = {}) {
         slots={{ lead, bar }} fallbackFocus={{ current: null }} {...calls} />
     </NotifyProvider>;
   }
-  render(<Page />);
+  render(<WritingDeskProvider value={desk}><Page /></WritingDeskProvider>);
   return { host, ...calls, notices, place: () => places.at(-1) };
 }
 const rows = () => [...document.querySelectorAll<HTMLButtonElement>('.tm-chats__row')];
@@ -325,6 +327,30 @@ describe('a new chat', () => {
     expect(field().value).toBe('Why a map?');
     await send();
     expect(startTalk.mock.calls[0]![0].id).toBe(startTalk.mock.calls[1]![0].id);
+  });
+
+  it('takes what was written while it started along, unless the person went to another chat', async () => {
+    const starts: Array<() => void> = [];
+    const startTalk = vi.fn((_input: object) => new Promise<{ taskId: string }>((resolve) => { starts.push(() => resolve({ taskId: talk.id })); }));
+    const { place } = show({ startTalk, getTaskDetail: async () => started, listChats: async () => [entry('a', 'Round the tax')] });
+    const write = async (words: string, next: string) => {
+      fireEvent.change(field(), { target: { value: words } });
+      await send();
+      fireEvent.change(field(), { target: { value: next } });
+      // The chat that starts gets no second message as a chat of its own.
+      await send();
+    };
+    await write('Why a map?', 'And why now?');
+    await press(row('Round the tax'));
+    await act(async () => starts[0]!());
+    expect(place()).toEqual({ taskId: 'a' });
+    await press(screen.getByRole('button', { name: 'New chat' }));
+    expect(field().value).toBe('And why now?');
+    await write('Which file?', 'And which line?');
+    await act(async () => starts[1]!());
+    expect(place()).toEqual({ taskId: talk.id });
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })).value).toBe('And which line?');
+    expect(startTalk).toHaveBeenCalledTimes(2);
   });
 });
 

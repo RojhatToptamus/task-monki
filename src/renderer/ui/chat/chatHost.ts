@@ -4,13 +4,14 @@ import type { ChatCommand, ChatMessage, ChatRequest, ChatWaitCause, EditChatMess
 import type { FileReference } from '../../model/chat/markdownLinks';
 import type { ModelAgents } from '../ModelMenu';
 import type { AttachmentStaging } from '../useTaskAttachments';
+import type { WritingPlace } from './writing';
 
 type Of<T> = Omit<T, 'taskId'>;
 
 /** What a person who may write in the chats of a task does there, on whichever host the task lives. */
 export interface ChatWriting {
-  /** Resolves once the host stored the message. */
-  send(input: Of<SendChatMessageRequest>): Promise<void>;
+  /** Resolves once the host stored the message. `designReferenceIds`: the pictures of a Design that go with it. */
+  send(input: Of<SendChatMessageRequest> & { designReferenceIds?: string[] }): Promise<void>;
   /** Without words, takes the message back. */
   edit(input: Of<EditChatMessageRequest>): Promise<void>;
   hold(input: { id: string; editing: boolean }): Promise<void>;
@@ -28,7 +29,9 @@ export interface ChatWriting {
   /** Files for the next message; absent where none can be given. */
   files?: AttachmentStaging & {
     readClipboardImage?(): Promise<import('../../../shared/attachments').ClipboardAttachmentImage | undefined>;
-    readDraft(attachmentId: string, draftId: string | undefined): Promise<AttachmentContent>;
+    readDraft(attachmentId: string, draftId: string): Promise<AttachmentContent>;
+    /** Side chats take files too. */
+    inSideChats?: true;
   };
 }
 
@@ -70,9 +73,8 @@ export interface ChatHost {
   mayChange?(message: ChatMessage): boolean;
   /** Whom a request waits for, where the reader may not answer: "Waiting for Dana Kim". */
   answersWith?: string;
-  /** The unsent words of a chat as the person left them, and keeping them. `side`: the kind of one that they can begin. */
-  draft(chatId: string, side?: 'SIDE' | 'PREVIEW'): { text: string; error?: string };
-  onDraft(chatId: string, text: string, side?: 'SIDE' | 'PREVIEW'): void;
+  /** Where the person writes in a chat, with what is not sent yet. `side`: the kind of one that they can begin. */
+  place(chatId: string, side?: 'SIDE' | 'PREVIEW'): WritingPlace;
   /** Shows another chat of this host, by its task. */
   openChat?(taskId: string): void;
   update(change: Of<UpdateChatRequest>): Promise<void>;

@@ -38,8 +38,7 @@ export function RequestCard({ requests, sessions, agentDecides = false, unavaila
   readOnly?: string;
   onRespond(request: InteractionRequestRecord, decision: AgentInteractionDecision, reason?: string): Promise<void>;
 }) {
-  const open = useMemo(() => requests.filter((request) => ['PENDING', 'RESPONDING'].includes(request.status))
-    .sort((left, right) => left.requestedAt.localeCompare(right.requestedAt)), [requests]);
+  const open = useMemo(() => openRequests(requests), [requests]);
   const request = open[0];
   if (!request) return null;
   return (
@@ -139,16 +138,20 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
   const { yes, no, others } = answers;
   useEffect(() => { if (because) field.current?.focus(); }, [because]);
   if (because && no) {
+    const say = () => respond(no.decision, reason.trim() || undefined);
     const leave = () => {
       setBecause(false);
       requestAnimationFrame(() => back.current?.focus());
     };
     return (
-      <form className="tm-chat-request__acts" onSubmit={(event) => { event.preventDefault(); void answer.run(() => respond(no.decision, reason.trim() || undefined), 'no'); }}
+      <form className="tm-chat-request__acts" onSubmit={(event) => {
+        event.preventDefault();
+        if (enabled) void answer.run(say, 'no');
+      }}
         onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); leave(); } }}>
         <input ref={field} value={reason} placeholder="Reason" aria-label="Reason" onChange={(event) => setReason(event.target.value)} />
         <button type="button" className="ghost-button button--sm" onClick={leave}>Cancel</button>
-        <ActionButton action={answer} step="no" className="outline-button button--sm" label="Send no" disabled={!enabled} onRun={() => respond(no.decision, reason.trim() || undefined)} />
+        <ActionButton action={answer} step="no" className="outline-button button--sm" label="Send no" disabled={!enabled} onRun={say} />
       </form>
     );
   }
@@ -454,10 +457,15 @@ function QuestionField({ question, titled, value, disabled, onChange }: {
   );
 }
 
+/** What the agent waits for, the oldest first: the card shows the first, and words in the field answer no other. */
+function openRequests(requests: readonly InteractionRequestRecord[]): InteractionRequestRecord[] {
+  return requests.filter((request) => ['PENDING', 'RESPONDING'].includes(request.status)).sort((left, right) => left.requestedAt.localeCompare(right.requestedAt));
+}
+
 /** The one open question that words in the field answer, where the chat's agent asks one. */
 export function questionInField(requests: readonly InteractionRequestRecord[]): { request: InteractionRequestRecord; decision(text: string): AgentInteractionDecision } | undefined {
-  const request = requests.find((candidate) => candidate.status === 'PENDING');
-  if (request?.type !== 'USER_INPUT' || !request.allowedActions.includes('ANSWER')) return undefined;
+  const request = openRequests(requests)[0];
+  if (request?.status !== 'PENDING' || request.type !== 'USER_INPUT' || !request.allowedActions.includes('ANSWER')) return undefined;
   const { questions } = request.request as AgentUserInputRequest;
   const only = questions.length === 1 ? questions[0]! : undefined;
   if (!only || only.allowsMultiple || (only.options?.length && !only.isOther)) return undefined;

@@ -117,8 +117,8 @@ export function useRunnerDesign(input: {
       (file) => ops.readDesignDraftAttachment({ designId, attachmentId: file.attachmentId, offset: file.offset } as never),
       { taskId: designId, attachmentId }
     ),
-    onSubmitRefinement: (_design, message, referenceIds, attachmentDraftId) => step(
-      () => remote.submitDesignTurn({ designId, message, referenceIds, ...(attachmentDraftId ? { attachmentDraftId } : {}) }),
+    onSubmitRefinement: (_design, messageId, message, referenceIds, attachmentDraftId) => step(
+      () => remote.submitDesignTurn({ designId, message, referenceIds, ...(attachmentDraftId ? { attachmentDraftId } : {}) }, { commandId: messageId }),
       'Could not send the refinement.'
     ),
     onStageAttachmentBatch: async (request) => {

@@ -28,6 +28,35 @@ If that agent only works on tasks, it opens with the agent of new work.
 
 A review is not a chat. Its run has no `chatId`.
 
+## What is not sent yet
+
+One record holds what a person writes in one place: its id, its words, its files and
+what it points at (`WritingPlace` in `src/renderer/ui/chat/writing.ts`). A place is a
+chat, an old message that the person changes, the new chat, a Design or the new
+Design. The record is no part of a view. It stays when the person opens another page.
+
+- **Sending** takes the record out of the field. From then on the field is a new, empty
+  record. One message leaves after another, in the order they were written.
+- **Success** removes the record.
+- **A failure** puts it back into the field, before everything that was written or sent
+  after it. While nobody changes it, it keeps its id. The host answers a repeated id
+  with the message that it has.
+- **A lost answer** looks like a failure at first. When the page then shows the message
+  after all, its words leave the field, and what was written since stays.
+
+Nothing else clears words. **Cancel** takes back a changed old message, and Escape does
+so only while nothing was changed. A step of the page that writes to the agent, such as
+**Continue**, keeps its id in the same way (`WritingDesk.once`).
+
+The host keeps the unsent words and files of a chat and of a Design, so they also
+survive a restart. The new chat keeps its words, and its files only until the app
+closes.
+
+While the person changes a waiting message, that message and those behind it wait
+(`holdChatMessage`). The old words do not go out while changed ones stand in the field.
+Task Monki tells the host again every five minutes, because the host lets a held
+message go after ten.
+
 ## Messages
 
 Every message is stored before anything else happens to it. Its sender's side

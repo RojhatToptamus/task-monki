@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ChatBlocker } from '../../../shared/chat';
 import { isWorkRepository } from '../../../shared/contracts';
 import type {
   AgentInteractionDecision, AgentModel, AttachmentContent, AttachmentDescriptor, AttachmentDraftSnapshot, ClipboardAttachmentImage,
-  DesignDraftRecord, InteractionRequestRecord, StageTaskAttachmentBatchRequest
+  InteractionRequestRecord, StageTaskAttachmentBatchRequest
 } from '../../../shared/contracts';
 import { isTurnUnderWay } from '../../../shared/chat';
 import { designChatRecords, designTurnMark, type DesignProjectDetail, type DesignTurnMark } from '../../model/designs';
@@ -11,17 +11,19 @@ import { ActionMenu } from '../ActionMenu';
 import { StoredAttachmentChip } from '../AttachmentChip';
 import type { ChatHost } from '../chat/chatHost';
 import { ChatView } from '../chat/ChatView';
+import { useWriting, type WritingPlace } from '../chat/writing';
+import { designReferenceIds } from './designPlace';
 import { Icon } from '../Icon';
 
 export interface DesignChatProps {
   project: DesignProjectDetail;
-  draft: DesignDraftRecord | null;
+  /** What is not sent yet: the words, the files and the chosen references. */
+  place: WritingPlace;
   model?: AgentModel;
   /** Why nothing can be sent now. */
   refineUnavailableReason?: string;
-  selectedReferenceIds: string[];
-  onSelectionChange(referenceIds: string[]): void;
-  onSubmit(message: string, referenceIds: string[], attachmentDraftId?: string): Promise<void>;
+  /** The same `id` again is the same message. */
+  onSubmit(id: string, message: string, referenceIds: string[], attachmentDraftId?: string): Promise<void>;
   onStageAttachmentBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
   onDiscardAttachmentDraft(draftId: string): Promise<void>;
   onReadClipboardImage?(): Promise<ClipboardAttachmentImage | undefined>;
@@ -31,8 +33,6 @@ export interface DesignChatProps {
   onPreviewOpenChange?(open: boolean): void;
   onStop(turnId: string): Promise<void>;
   onLoadEarlier(): Promise<void>;
-  onSaveDraft(body: string, referenceIds: string[], attachmentDraftId: string | undefined, expectedRevision: number): Promise<DesignDraftRecord>;
-  onDeleteDraft(expectedRevision: number): Promise<void>;
   onRespond(interaction: InteractionRequestRecord, decision: AgentInteractionDecision): Promise<void>;
   onRestore(revisionId: string): Promise<void>;
   onDuplicate(revisionId: string): Promise<void>;
@@ -43,20 +43,17 @@ export interface DesignChatProps {
   onSeen?(): Promise<void>;
 }
 
-const DRAFT_SAVE_MS = 600;
-
 /**
  * The chat of a Design: the same one as a task's. Beside it stands what only a Design has: each turn
  * ends in a version that can be restored or duplicated, and a message can carry the Design's references.
  */
 export function DesignChat(props: DesignChatProps) {
-  const { project, selectedReferenceIds, onSelectionChange } = props;
+  const { project, place } = props;
   const designId = project.task.id;
-  const draft = useDesignDraft(props);
+  const { references } = useWriting(place);
   const latest = useRef(props);
   latest.current = props;
-  const attachmentDraft = props.draft?.attachmentDraft;
-  const records = useMemo(() => ({ ...designChatRecords(project), chatDrafts: attachmentDraft ? { [designId]: attachmentDraft } : {} }), [project, attachmentDraft, designId]);
+  const records = useMemo(() => designChatRecords(project), [project]);
   const { onReadAttachment, onReadClipboardImage, onPreviewOpenChange } = props;
   const reads = Boolean(onReadAttachment);
   const pastes = Boolean(onReadClipboardImage);
@@ -65,10 +62,8 @@ export function DesignChat(props: DesignChatProps) {
   const host = useMemo<ChatHost>(() => ({
     taskId: designId,
     fixedWords: true,
-    draft: draft.read,
-    onDraft: (_chat, text) => draft.write(text),
-    update: async ({ draftAttachmentId, read }) => {
-      if (draftAttachmentId !== undefined) draft.files(draftAttachmentId ?? undefined);
+    place: () => place,
+    update: async ({ read }) => {
       if (read) await latest.current.onSeen?.();
     },
     removeChat: async () => undefined,
@@ -76,15 +71,11 @@ export function DesignChat(props: DesignChatProps) {
     ...(compares ? { readTurnDiff: (runId: string) => latest.current.onReadTurnDiff!(runId) } : {}),
     onFileShown: (open) => latest.current.onPreviewOpenChange?.(open),
     writing: {
-      send: async ({ text, attachmentDraftId }) => {
-        await latest.current.onSubmit(text, latest.current.selectedReferenceIds, attachmentDraftId);
-        latest.current.onSelectionChange([]);
-        await draft.sent();
-      },
+      send: ({ id, text, designReferenceIds: chosen = [], attachmentDraftId }) => latest.current.onSubmit(id, text, activeReferences(latest.current.project, chosen), attachmentDraftId),
       edit: async ({ id }) => latest.current.onStop(id),
       resend: async (id) => {
         const entry = latest.current.project.conversation.find(({ turn }) => turn.id === id);
-        if (entry) await latest.current.onSubmit(entry.userMessage, activeReferences(latest.current.project, entry.turn.referenceIds));
+        if (entry) await place.desk.once(`${place.key}:again`, id, () => entry.userMessage, (again, words) => latest.current.onSubmit(again, words, activeReferences(latest.current.project, entry.turn.referenceIds)));
       },
       hold: async () => undefined, resume: async () => undefined, startNow: async () => undefined, allow: async () => undefined,
       stop: async () => { if (latest.current.project.actions.stopTurnId) await latest.current.onStop(latest.current.project.actions.stopTurnId); },
@@ -96,7 +87,7 @@ export function DesignChat(props: DesignChatProps) {
         readDraft: (attachmentId) => latest.current.onReadDraftAttachment(attachmentId)
       }
     }
-  }), [designId, draft, reads, pastes, compares]);
+  }), [designId, place, reads, pastes, compares]);
 
   const [reading, setReading] = useState<'now' | 'failed'>();
   const earlier = project.previousConversationCursor ? {
@@ -107,7 +98,7 @@ export function DesignChat(props: DesignChatProps) {
       props.onLoadEarlier().then(() => setReading(undefined), () => setReading('failed'));
     }
   } : undefined;
-  const chips = selectedReferenceIds.flatMap((id) => {
+  const chips = activeReferences(project, designReferenceIds(references)).flatMap((id) => {
     const attachment = attachmentOf(project, id);
     return attachment ? [{ id, attachment }] : [];
   });
@@ -133,7 +124,7 @@ export function DesignChat(props: DesignChatProps) {
             <ul className="task-attachments" aria-label="Selected existing references">
               {chips.map(({ id, attachment }) => (
                 <StoredAttachmentChip key={id} attachment={attachment} label="Reference" {...(onPreviewOpenChange ? { onPreviewOpenChange } : {})}
-                  {...(onReadAttachment ? { onRead: () => onReadAttachment(attachment.id) } : {})} onRemove={() => onSelectionChange(selectedReferenceIds.filter((other) => other !== id))} />
+                  {...(onReadAttachment ? { onRead: () => onReadAttachment(attachment.id) } : {})} onRemove={() => place.refer(references.filter((other) => other.kind !== 'DESIGN' || other.id !== id))} />
               ))}
             </ul>
           ) } : {})
@@ -191,66 +182,4 @@ function attachmentOf(project: DesignProjectDetail, referenceId: string): Attach
 
 function activeReferences(project: DesignProjectDetail, ids: readonly string[]): string[] {
   return ids.filter((id) => project.references.some((reference) => reference.id === id && reference.state === 'ACTIVE'));
-}
-
-const NOT_SAVED = 'The draft is not saved. Keep this page open and try again.';
-
-/** The words, references and files that are not sent, kept on the host with a revision so an older page never overwrites a newer one. */
-function useDesignDraft(props: DesignChatProps) {
-  const [text, setText] = useState(props.draft?.body ?? '');
-  const [failed, setFailed] = useState<string>();
-  const latest = useRef(props);
-  latest.current = props;
-  const now = useRef({ text, files: props.draft?.attachmentDraftId });
-  const saved = useRef({ revision: props.draft?.recordRevision ?? 0, signature: signature(props.draft?.body ?? '', props.draft?.referenceIds ?? [], props.draft?.attachmentDraftId) });
-  const timer = useRef<number | undefined>(undefined);
-  const tail = useRef<Promise<void>>(Promise.resolve());
-  const save = useCallback(() => {
-    window.clearTimeout(timer.current);
-    timer.current = undefined;
-    tail.current = tail.current.then(async () => {
-      const { text: body, files } = now.current;
-      const references = latest.current.selectedReferenceIds;
-      if (signature(body, references, files) === saved.current.signature) return;
-      const record = await latest.current.onSaveDraft(body, [...references], files, saved.current.revision);
-      saved.current = { revision: record.recordRevision, signature: signature(record.body, record.referenceIds, record.attachmentDraftId) };
-      setFailed(undefined);
-    }).catch(() => setFailed(NOT_SAVED));
-    return tail.current;
-  }, []);
-  const later = useCallback(() => {
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void save(), DRAFT_SAVE_MS);
-  }, [save]);
-  useEffect(() => () => { void save(); }, [save]);
-  const references = props.selectedReferenceIds.join(' ');
-  useEffect(() => { later(); }, [references, later]);
-  const shown = useRef({ text, failed });
-  shown.current = { text, failed };
-  return useMemo(() => ({
-    read: () => ({ text: shown.current.text, ...(shown.current.failed ? { error: shown.current.failed } : {}) }),
-    write: (next: string) => {
-      now.current.text = next;
-      setText(next);
-      later();
-    },
-    files: (id: string | undefined) => {
-      now.current.files = id;
-      later();
-    },
-    /** The host took the message: what was kept for it goes. */
-    sent: async () => {
-      window.clearTimeout(timer.current);
-      now.current = { text: now.current.text, files: undefined };
-      await tail.current;
-      const { revision } = saved.current;
-      saved.current = { revision: 0, signature: signature('', [], undefined) };
-      if (revision > 0) await latest.current.onDeleteDraft(revision).catch(() => setFailed('The message was sent, but its draft is still saved.'));
-      if (now.current.text) later();
-    }
-  }), [later]);
-}
-
-function signature(body: string, references: readonly string[], files: string | undefined): string {
-  return JSON.stringify([body, references, files ?? null]);
 }

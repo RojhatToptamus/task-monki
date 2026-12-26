@@ -45,12 +45,19 @@ export const SuggestMenu = forwardRef<SuggestMenuHandle, {
 }>(function SuggestMenu({ id, word, chatId, suggest, onChoose, onActive, onEmpty }, ref) {
   const [found, setFound] = useState<{ word: string; items: Suggestion[] }>({ word: '', items: [] });
   const list = useRef<ChoiceListHandle>(null);
-  const asked = `${word.kind}${word.query}`;
+  const { kind, query } = word;
+  const asked = `${kind}${query}`;
   useEffect(() => {
     let current = true;
-    void search(suggest, word, chatId).then((items) => { if (current) setFound({ word: asked, items }); }, () => { if (current) setFound({ word: asked, items: [] }); });
-    return () => { current = false; };
-  }, [asked, chatId, suggest, word]);
+    const look = () => void search(suggest, kind, query, chatId).then((items) => { if (current) setFound({ word: asked, items }); }, () => { if (current) setFound({ word: asked, items: [] }); });
+    // A search reads the repository and every message: it waits until the person stops for a moment.
+    const timer = kind === '@' && query ? window.setTimeout(look, SEARCH_AFTER_MS) : undefined;
+    if (timer === undefined) look();
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [asked, kind, query, chatId, suggest]);
   const { items } = found;
   useEffect(() => { onEmpty(items.length === 0); }, [items.length, onEmpty]);
   useImperativeHandle(ref, () => ({
@@ -79,9 +86,11 @@ export const SuggestMenu = forwardRef<SuggestMenuHandle, {
   );
 });
 
-async function search(suggest: ChatSuggestions, word: SuggestWord, chatId: string): Promise<Suggestion[]> {
-  const wanted = word.query.toLocaleLowerCase();
-  if (word.kind === '/') {
+const SEARCH_AFTER_MS = 150;
+
+async function search(suggest: ChatSuggestions, kind: SuggestWord['kind'], query: string, chatId: string): Promise<Suggestion[]> {
+  const wanted = query.toLocaleLowerCase();
+  if (kind === '/') {
     const commands = await suggest.commands(chatId);
     return commands.filter((command) => `${command.name} ${command.description ?? ''}`.toLocaleLowerCase().includes(wanted))
       .sort((left, right) => Number(!left.name.toLocaleLowerCase().startsWith(wanted)) - Number(!right.name.toLocaleLowerCase().startsWith(wanted)))
@@ -91,7 +100,7 @@ async function search(suggest: ChatSuggestions, word: SuggestWord, chatId: strin
         insert: `/${command.name} `, ...(command.own ? { own: command.name } : {})
       }));
   }
-  const [files, chats] = await Promise.all([suggest.files(word.query), suggest.chats(word.query)]);
+  const [files, chats] = await Promise.all([suggest.files(query), suggest.chats(query)]);
   return [
     ...files.slice(0, 6).map((path) => {
       const cut = path.lastIndexOf('/') + 1;

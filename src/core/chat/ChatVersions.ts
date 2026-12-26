@@ -48,6 +48,9 @@ export class ChatVersions {
   async goBack(input: GoBackInChatRequest): Promise<ChatMessage> {
     const { taskId } = input;
     const known = await this.options.store.getTaskDetail(taskId);
+    // Asked again after a lost answer: what was done is not done a second time.
+    const sent = known.chatMessages.find((candidate) => candidate.id === input.id);
+    if (sent) return sent;
     const { message } = place(known, input.messageId);
     await this.options.chats.stop({ taskId });
     await this.options.quiet(taskId);

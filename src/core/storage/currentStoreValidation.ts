@@ -1385,6 +1385,18 @@ function validateReviewRequestItemDecision(value: unknown, collection: string): 
   timestamp(decision, 'createdAt', collection);
 }
 
+/** The files and chats that a message, or unsent words, point at. */
+function chatReferences(values: unknown, collection: string): void {
+  if (!Array.isArray(values) || values.length > CHAT_REFERENCE_LIMIT) invalid(collection);
+  for (const value of values as unknown[]) {
+    const reference = persistedRecord(value, collection);
+    enumField(reference, 'kind', ['CHAT', 'FILE', 'PULL_REQUEST'] as const, collection);
+    if (reference.kind === 'CHAT') { uuidField(reference, 'chatId', collection); stringField(reference, 'title', collection); }
+    else if (reference.kind === 'FILE') stringField(reference, 'path', collection);
+    else { integer(reference, 'number', collection, 1); stringField(reference, 'title', collection); stringField(reference, 'url', collection); }
+  }
+}
+
 /** A chat's own fields, checked again at each change of it. */
 export function validateChat(chat: Record<string, unknown>): void {
   const collection = 'chats';
@@ -1393,6 +1405,7 @@ export function validateChat(chat: Record<string, unknown>): void {
     stringField(chat, 'draft', collection, true);
     if ((chat.draft as string).length > CHAT_MESSAGE_MAX_LENGTH) invalid(collection);
   }
+  if (chat.draftReferences !== undefined) chatReferences(chat.draftReferences, collection);
   if (chat.settings !== undefined) settings(chat.settings, 'chats.settings');
   if (chat.fresh !== undefined && chat.fresh !== true) invalid(collection);
   optionalTimestamp(chat, 'readAt', collection);
@@ -1462,16 +1475,7 @@ export function validateChatMessage(message: Record<string, unknown>): void {
   optionalUuidFields(message, collection, ['replyTo']);
   if (message.subject !== undefined) askSubject(message.subject);
   if (message.setAside !== undefined) uuidField(persistedRecord(message.setAside, collection), 'version', collection);
-  if (message.references !== undefined) {
-    if (!Array.isArray(message.references) || message.references.length > CHAT_REFERENCE_LIMIT) invalid(collection);
-    for (const value of message.references as unknown[]) {
-      const reference = persistedRecord(value, collection);
-      enumField(reference, 'kind', ['CHAT', 'FILE', 'PULL_REQUEST'] as const, collection);
-      if (reference.kind === 'CHAT') { uuidField(reference, 'chatId', collection); stringField(reference, 'title', collection); }
-      else if (reference.kind === 'FILE') stringField(reference, 'path', collection);
-      else { integer(reference, 'number', collection, 1); stringField(reference, 'title', collection); stringField(reference, 'url', collection); }
-    }
-  }
+  if (message.references !== undefined) chatReferences(message.references, collection);
   if (message.reviewRequest !== undefined) {
     try {
       assertReviewRequestRecord(message.reviewRequest);

@@ -30,13 +30,20 @@ const answered = (overrides: Partial<ChatRecords> = {}) => makeChatRecords({
 
 function show(detail: ChatRecords, { host: overrides = {}, draft, ...props }: Partial<Omit<ChatViewProps, 'host'>> & { host?: Partial<ChatHost>; draft?: string } = {}) {
   const host: TestChatHost = testChatHost(overrides);
+  if (draft) host.place(task.id).write(draft);
   const page = (records: ChatRecords) => (
     <NotifyProvider value={notify}>
-      <ChatPageHost host={host} {...(draft ? { drafts: { [task.id]: draft } } : {})}>{(kept) => <ChatView detail={records} chatId={task.id} host={kept} label="Chat" {...props} />}</ChatPageHost>
+      <ChatPageHost host={host}>{(kept) => <ChatView detail={records} chatId={task.id} host={kept} label="Chat" {...props} />}</ChatPageHost>
     </NotifyProvider>
   );
   const view = render(page(detail));
   return { host, writing: host.writing, unmount: view.unmount, read: (records: ChatRecords) => view.rerender(page(records)) };
+}
+/** A host whose chat has words that are not sent. */
+function written(text: string): TestChatHost {
+  const host = testChatHost();
+  host.place(task.id).write(text);
+  return host;
 }
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
 const write = (text: string) => fireEvent.change(field(), { target: { value: text } });
@@ -92,8 +99,26 @@ describe('the messages that wait above the field', () => {
     await press('Enter');
     expect(writing.edit).toHaveBeenCalledExactlyOnceWith({ id: later.id, text: 'Then lint and format.', expected: 'Then lint.' });
     expect(writing.send).not.toHaveBeenCalled();
-    expect(writing.hold).toHaveBeenLastCalledWith({ id: later.id, editing: false });
+    // The change itself lets the message go: before it arrives, the old words must not.
+    expect(writing.hold).not.toHaveBeenCalledWith({ id: later.id, editing: false });
     expect(field().value).toBe('Half a thought');
+    await click('Edit');
+    await click('Cancel');
+    expect(writing.hold).toHaveBeenLastCalledWith({ id: later.id, editing: false });
+  });
+
+  it('are held once, however often the page is read while the person changes them', async () => {
+    const host = testChatHost();
+    const page = () => <ChatPageHost host={{ ...host, agents: chatAgents() }}>{(kept) => <ChatView detail={working({ chatMessages: [opened, { ...later }] })} chatId={task.id} host={kept} label="Chat" />}</ChatPageHost>;
+    const view = render(page());
+    await click('Edit');
+    write('Then lint and format.');
+    for (let read = 0; read < 3; read += 1) view.rerender(page());
+    expect(host.writing.hold.mock.calls).toEqual([[{ id: later.id, editing: true }]]);
+    expect(field().value).toBe('Then lint and format.');
+    // The person looks at another chat: the old words must not go out in the place of the changed ones.
+    view.unmount();
+    expect(host.writing.hold).toHaveBeenCalledOnce();
   });
 
   it('keep the changed words in the field with the reason where the change came too late', async () => {
@@ -348,6 +373,21 @@ describe('one step for one thing', () => {
     expect(screen.getByRole('button', { name: 'Start work' })).toBeTruthy();
   });
 
+  it('stands above the field while it takes long to arrive, and nothing shows it twice', async () => {
+    vi.useFakeTimers();
+    const { writing, read } = show(answered());
+    writing.send.mockReturnValue(new Promise<void>(() => undefined));
+    write('And lint.');
+    await press('Enter');
+    expect(screen.queryByText('Sending')).toBeNull();
+    await act(async () => vi.advanceTimersByTime(1_000));
+    expect(screen.getByText('Sending')).toBeTruthy();
+    // The page can read the message before the host's answer is here.
+    read(answered({ chatMessages: [opened, makeChatMessage({ order: 2, id: writing.send.mock.calls[0]![0].id, state: 'WAITING', text: 'And lint.' })] }));
+    expect(screen.queryByText('Sending')).toBeNull();
+    expect(screen.getAllByText('And lint.')).toHaveLength(1);
+  });
+
   it('goes on after a failure once, however often it is pressed, and not beside a message that waits', async () => {
     const failed = { runs: [run({ status: 'FAILED', terminalReason: 'No answer.', endedAt: '2026-07-19T12:05:00.000Z' })] };
     const { writing, read } = show(working(failed), { host: {} });
@@ -362,15 +402,21 @@ describe('one step for one thing', () => {
   });
 
   it('changes a waiting message beside the draft, also when the page goes and comes back', async () => {
-    const onDraft = vi.fn();
-    const host = testChatHost({ draft: () => ({ text: 'Half a thought' }), onDraft });
-    render(<ChatView detail={working({ chatMessages: [opened, held] })} chatId={task.id} host={host} label="Chat" />);
+    const host = written('Half a thought');
+    const page = () => render(<ChatView detail={working({ chatMessages: [opened, held] })} chatId={task.id} host={host} label="Chat" />);
+    const first = page();
     await click('Edit');
     expect(field().value).toBe('Then lint.');
     write('Then lint and build.');
+    first.unmount();
+    // Another chat was open meanwhile. The change goes on where it stood, and the draft waits behind it.
+    page();
     expect(field().value).toBe('Then lint and build.');
-    // Nothing of it is written as the chat's own draft, which is what stands there when the page comes back.
-    expect(onDraft).not.toHaveBeenCalled();
+    // Escape takes back nothing that was changed.
+    await press('Escape');
+    expect(field().value).toBe('Then lint and build.');
+    await click('Cancel');
+    expect(field().value).toBe('Half a thought');
   });
 
   it('has one old message in the field at a time', async () => {
@@ -442,7 +488,7 @@ describe('what the agent asks', () => {
     await click('No, because…');
     fireEvent.change(screen.getByRole('textbox', { name: 'Reason' }), { target: { value: 'Use pnpm here.' } });
     await click('Send no');
-    expect(notify).toHaveBeenCalledWith('The runner is away.', 'error', undefined);
+    expect(screen.getByText('The runner is away.')).toBeTruthy();
     expect(field().value).toBe('Use pnpm here.');
   });
 });
@@ -507,7 +553,7 @@ it('names every control and region for a screen reader, in each state of the cha
     working({ interactionRequests: [makeQuestionRequest([{ question: 'Which?', options: [{ label: 'A', description: '' }] }, { question: 'Why?' }])] })
   ];
   for (const detail of states) {
-    const { container, unmount } = render(<ChatPageHost host={testChatHost()} drafts={{ [task.id]: 'Words' }}>{(host) => <ChatView detail={detail} chatId={task.id} host={host} label="Chat" />}</ChatPageHost>);
+    const { container, unmount } = render(<ChatPageHost host={written('Words')}>{(host) => <ChatView detail={detail} chatId={task.id} host={host} label="Chat" />}</ChatPageHost>);
     for (const role of ['button', 'textbox', 'region', 'radio', 'group']) expect(screen.queryAllByRole(role, { name: '' })).toEqual([]);
     // Every message says who wrote it.
     expect(within(container).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(expect.arrayContaining(['You', 'Codex']));

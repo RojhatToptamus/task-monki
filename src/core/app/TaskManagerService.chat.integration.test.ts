@@ -135,6 +135,25 @@ describe('A task’s chat', () => {
     expect((await s.detail()).chats[0]!.pause).toMatchObject({ cause: 'SIGNED_OUT' });
   }, TIMEOUT);
 
+  it('does once what is asked twice after a lost answer: a change, a new try and a way back', async () => {
+    const s = await started();
+    const waiting = await s.send('Then lint.', { delivery: 'AFTER_TURN' });
+    const change = { taskId: s.task.id, id: waiting.id, text: 'Then lint and build.', expected: 'Then lint.' };
+    await s.service.editChatMessage(change);
+    await s.service.editChatMessage(change);
+    await s.service.resendChatMessage({ taskId: s.task.id, id: waiting.id });
+    expect((await s.detail()).chatMessages.map((message) => [message.text, message.state])).toEqual([['Add a parser.', 'READ'], ['Then lint and build.', 'WAITING']]);
+    await s.service.editChatMessage({ taskId: s.task.id, id: waiting.id });
+    await s.completeRun(s.run.id);
+    const [first] = (await s.detail()).chatMessages;
+    const back = { taskId: s.task.id, messageId: first!.id, id: randomUUID(), text: 'Add a scanner.', restoreFiles: false };
+    await s.service.goBackInChat(back);
+    await s.service.goBackInChat(back);
+    const { chats, chatMessages } = await s.detail();
+    expect(chatMessages.filter((message) => !message.setAside).map((message) => message.text)).toEqual(['Add a scanner.']);
+    expect(chats[0]!.versions).toHaveLength(1);
+  }, TIMEOUT);
+
   it('goes on in a new session with the chat’s story when its agent lost it or the person clears it', async () => {
     const s = await started();
     await s.completeRun(s.run.id, 'I added the parser.');

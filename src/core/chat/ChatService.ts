@@ -164,7 +164,10 @@ export class ChatService {
       // One that began with unsent words is named by the first that go out.
       if (chat.kind !== 'MAIN' && !chat.title) chat.title = chatTitleFrom(text);
       if (!origin.sender) {
-        if (chat.draft?.trim() === text) delete chat.draft;
+        if (chat.draft?.trim() === text) {
+          delete chat.draft;
+          delete chat.draftReferences;
+        }
         if (chat.draftAttachmentId === input.attachmentDraftId) delete chat.draftAttachmentId;
         chat.readAt = now;
       }
@@ -185,6 +188,8 @@ export class ChatService {
     await this.options.store.updateChat(input.taskId, chat.id, ({ messages, addedIds }) => {
       const index = messages.findIndex((item) => item.id === input.id);
       const message = messages[index];
+      // Asked again after a lost answer: the message has these words already.
+      if (message && text !== undefined && message.text === text && text !== input.expected && !input.delivery && !input.attachmentDraftId) return;
       if (!message || !['WAITING', 'NOT_SENT', 'NOT_KNOWN'].includes(message.state) || (message.state === 'WAITING' && message.runId)) {
         throw new UserFacingError('The agent has this message already.');
       }
@@ -226,7 +231,9 @@ export class ChatService {
     const chat = await this.chatOf(input.taskId, input.id);
     await this.options.store.updateChat(input.taskId, chat.id, ({ messages }) => {
       const message = messages.find((item) => item.id === input.id);
-      if (!message || !['NOT_SENT', 'NOT_KNOWN'].includes(message.state)) throw new UserFacingError('The agent has this message already.');
+      if (!message) throw new UserFacingError('This message is gone.');
+      // Asked again after a lost answer: it is on its way already.
+      if (!['NOT_SENT', 'NOT_KNOWN'].includes(message.state)) return;
       const { runId: _run, sessionId: _session, joined: _joined, detail: _detail, held: _held, settings: _settings, ...rest } = message;
       messages.splice(messages.indexOf(message), 1, {
         ...rest, state: 'WAITING', delivery: 'NEXT_STEP', order: nextOrder(messages), updatedAt: new Date().toISOString()
@@ -291,6 +298,8 @@ export class ChatService {
         if (input.draft) current.draft = input.draft;
         else delete current.draft;
       }
+      if (input.draftReferences?.length && current.draft) current.draftReferences = input.draftReferences.slice(0, CHAT_REFERENCE_LIMIT);
+      else if (input.draftReferences || !current.draft) delete current.draftReferences;
       if (input.draftAttachmentId === null) delete current.draftAttachmentId;
       else if (input.draftAttachmentId !== undefined) current.draftAttachmentId = input.draftAttachmentId;
       if (input.settings === null) delete current.settings;

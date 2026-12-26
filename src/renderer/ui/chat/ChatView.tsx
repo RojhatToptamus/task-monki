@@ -9,16 +9,19 @@ import { MarkdownFiles } from '../MessageMarkdown';
 import { Tooltip } from '../Tooltip';
 import { useLiveOutput } from '../liveOutputContext';
 import type { EarlierTurns } from '../useHostTask';
-import type { ChatHost, ChatWriting, GoingBack } from './chatHost';
+import type { ChatHost, GoingBack } from './chatHost';
 import { ChatFind } from './ChatFind';
 import { ChatField, type ChatFieldHandle, type ChatFieldProps, type FieldMessage } from './ChatField';
 import { branchFrom } from './branchStep';
 import { ChatContext, type ChatViewContext } from './chatContext';
 import { AsideNote, ChatTurnView, PersonMessage } from './ChatTurnView';
 import { ChatTray, ConflictNotices, GoingBackStrip, KeptMessages } from './ChatTray';
+import { chatReferences } from './chatHostBinding';
 import { questionInField, RequestCard } from './RequestCard';
+import { useLatest } from './useLatest';
 import { useChatStep } from './useChatStep';
 import { useThreadScroll } from './useThreadScroll';
+import { useLeaving, type OutgoingMessage, type Revising } from './writing';
 
 function isFindKey(event: globalThis.KeyboardEvent): boolean {
   return (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';
@@ -29,14 +32,12 @@ const onVisibility = (changed: () => void) => {
   return () => document.removeEventListener('visibilitychange', changed);
 };
 
-/**
- * An old message in the field, with its new words: one that no agent has, or the place that the person
- * goes back to. Its words are its own: the chat's unsent ones, with their files, stay as they were.
- */
-type Revision = { message: ChatMessage; text: string } & ({ kind: 'edit' } | { kind: 'back'; going?: GoingBack; restore: boolean });
-
 /** Two presses of Escape within this time stop the agent. */
 const ESCAPE_TWICE_MS = 600;
+/** The host lets a message go after ten minutes, unless it hears that the person still changes it. */
+const HOLD_AGAIN_MS = 5 * 60_000;
+/** A message that is stored sooner is not shown on its way. */
+const SHOW_SENDING_MS = 400;
 
 export interface ChatViewHandle {
   focus(): void;
@@ -108,10 +109,13 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   // The host as this chat uses it: what the person may do in it, its agents, and its kind, with which its first word begins it.
   const host = useMemo<ChatHost>(() => {
     const { writing: _every, agents, ...rest } = props.host;
+    // A side chat of a host that takes no files there has none: long words that are pasted stay words.
+    const { files, ...words } = writing ?? {} as Partial<NonNullable<ChatHost['writing']>>;
+    const own = writing && side === 'SIDE' && files && !files.inSideChats ? words as NonNullable<ChatHost['writing']> : writing;
     return {
-      ...rest, ...(writing ? { writing } : {}), ...(agents ? { agents: work ? agentsThat(agents, work) : agents } : {}),
+      ...rest, ...(own ? { writing: own } : {}), ...(agents ? { agents: work ? agentsThat(agents, work) : agents } : {}),
       ...(side ? {
-        draft: (id) => props.host.draft(id, side), onDraft: (id, text) => props.host.onDraft(id, text, side), update: (change) => props.host.update({ ...change, side })
+        place: (id) => props.host.place(id, side), update: (change) => props.host.update({ ...change, side })
       } : {})
     };
   }, [props.host, writing, side, work]);
@@ -190,57 +194,99 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const nameOf = useCallback((runtimeId: string) => agentName(everyAgent, runtimeId), [everyAgent]);
   const agent = nameOf(thread.working ? workingRuntime : settings.runtimeId);
 
-  // One old message at a time is in the field: a waiting one to be changed, one that was not sent, or the place to go back to.
-  const [revision, setRevision] = useState<Revision>();
-  const latest = useRef(revision);
-  latest.current = revision;
-  const leave = useCallback(() => setRevision(undefined), []);
-  const edit = useCallback((message: ChatMessage) => setRevision({ kind: 'edit', message, text: message.text }), []);
-  const back = revision?.kind === 'back' ? revision : undefined;
-  const editing = revision?.kind === 'edit' ? revision.message : undefined;
-  const editFrom = useCallback((message: ChatMessage) => {
-    if (!writing?.versions) return;
-    setRevision({ kind: 'back', message, text: message.text, restore: false });
-    const same = (current: Revision | undefined) => current?.kind === 'back' && current.message.id === message.id;
-    void writing.versions.preview(message.id).then((going) => setRevision((current) => (same(current) ? { ...current as Revision & { kind: 'back' }, going } : current)),
-      () => setRevision((current) => (same(current) ? undefined : current)));
-  }, [writing]);
-  const editingId = editing?.state === 'WAITING' ? editing.id : undefined;
+  /**
+   * One old message at a time is in the field: a waiting one to be changed, one that was not sent, or the
+   * place to go back to. Its words are a record of their own: the chat's unsent ones stay as they were,
+   * and both stay when the person looks at another chat.
+   */
+  const place = host.place(chatId);
+  const { revising, sending } = useLeaving(place);
+  const old = revising && detail.chatMessages.find((message) => message.id === revising.messageId);
+  const back = old && revising.kind === 'back' ? old : undefined;
+  const editing = old && revising.kind === 'edit' ? old : undefined;
+  const oldPlace = old ? place.of(revising!.kind, old.id).follow({ text: old.text }) : undefined;
+  const fieldPlace = oldPlace ?? place;
+  const leave = useCallback(() => place.revise(undefined), [place]);
+  /** The person takes the change back. */
+  const cancel = () => {
+    oldPlace?.clear();
+    if (oldPlace) place.desk.drop(oldPlace.key);
+    leave();
+  };
+  const [going, setGoing] = useState<{ messageId: string; preview: GoingBack }>();
+  const edit = useCallback((message: ChatMessage) => place.revise({ kind: 'edit', messageId: message.id, restore: false }), [place]);
+  const editFrom = useCallback((message: ChatMessage) => place.revise({ kind: 'back', messageId: message.id, restore: false }), [place]);
+  const versions = useLatest(writing?.versions);
+  const backId = back?.id;
   useEffect(() => {
-    if (!editingId || !writing) return undefined;
-    // It and those behind it wait meanwhile. One that went out already cannot be held: sending the change says so.
-    const hold = (editing: boolean) => void writing.hold({ id: editingId, editing }).catch(() => undefined);
+    if (!backId || !versions.current) return undefined;
+    let current = true;
+    void versions.current.preview(backId).then((preview) => { if (current) setGoing({ messageId: backId, preview }); }, () => { if (current) leave(); });
+    return () => { current = false; };
+  }, [backId, versions, leave]);
+  // It and those behind it wait while the person changes it, however often the page is read meanwhile. One
+  // that went out already cannot be held: sending the change says so.
+  const editingId = editing?.state === 'WAITING' ? editing.id : undefined;
+  const holdMessage = useLatest(writing?.hold);
+  const editingText = useLatest(editing?.text);
+  useEffect(() => {
+    if (!editingId) return undefined;
+    const changed = place.of('edit', editingId);
+    const was = editingText.current;
+    const hold = (editing: boolean) => void holdMessage.current?.({ id: editingId, editing }).catch(() => undefined);
     hold(true);
-    return () => hold(false);
-  }, [editingId, writing]);
-  // The field of an old message is a field of its own, with its own words and files.
-  const fieldKey = revision ? `${revision.kind}:${revision.message.id}` : 'draft';
-  const fieldHost = useMemo<ChatHost>(() => {
-    if (fieldKey === 'draft') return host;
-    const { writing: all, ...rest } = host;
-    const { files, ...words } = all ?? {} as ChatWriting;
-    return {
-      ...rest, ...(all ? { writing: files && (fieldKey.startsWith('edit') || all.versions?.takesFiles) ? { ...words, files } : words } : {}),
-      draft: () => ({ text: latest.current?.text ?? '' }),
-      onDraft: (_id, text) => setRevision((current) => (current ? { ...current, text } : current))
+    const again = window.setInterval(() => hold(true), HOLD_AGAIN_MS);
+    return () => {
+      window.clearInterval(again);
+      // Changed words that are on their way or still stand here keep it back: the old ones must not go in their place.
+      const { text, sending: leaving } = changed.read();
+      if (!leaving.length && (!text || text === was)) hold(false);
     };
-  }, [host, fieldKey]);
+  }, [editingId, place, holdMessage, editingText]);
+  const fieldKey = fieldPlace.key;
+  const fieldHost = useMemo<ChatHost>(() => {
+    if (!revising || !host.writing) return host;
+    const { files, ...words } = host.writing;
+    return { ...host, writing: files && (revising.kind === 'edit' || host.writing.versions?.takesFiles) ? { ...words, files } : words };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [host, revising?.kind]);
   const shownKey = useRef(fieldKey);
   useEffect(() => {
     if (shownKey.current === fieldKey) return;
     shownKey.current = fieldKey;
     field.current?.focus({ atEnd: true });
   }, [fieldKey]);
+  // A message that came back into the field, though the host has it: its answer was lost.
+  useEffect(() => {
+    const known = (id: string) => detail.chatMessages.some((message) => message.id === id);
+    place.arrived(({ id, text, about }) => known(id) || detail.interactionRequests.some((request) => about === `answer:${request.id}` && JSON.stringify(request.decision ?? '').includes(JSON.stringify(text))));
+    if (oldPlace && old && oldPlace.arrived(({ id, text }) => known(id) || (revising!.kind === 'edit' && old.text === text))) cancel();
+  });
+
+  // One that the page shows already is no longer on its way.
+  const onWay = sending.filter(({ id }) => !detail.chatMessages.some((message) => message.id === id));
+  const leavesNow = onWay.length > 0;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!leavesNow) return undefined;
+    const timer = window.setTimeout(() => setSlow(true), SHOW_SENDING_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [leavesNow]);
 
   // What waits or starts is the next step then: one more message for it is one too many.
   const quiet = !thread.working && thread.waiting.length === 0;
   const act = useChatStep();
   const continuing = useRef(false);
+  const lastRunId = lastRun?.id;
   const continueWork = useCallback(() => {
     if (!writing || continuing.current) return;
     continuing.current = true;
-    act(writing.send({ chatId, id: crypto.randomUUID(), text: 'Continue' }).finally(() => { continuing.current = false; }), 'The message was not sent.');
-  }, [act, writing, chatId]);
+    act(place.desk.once(`${place.key}:continue`, String(lastRunId), () => 'Continue', (id, text) => writing.send({ chatId, id, text }))
+      .finally(() => { continuing.current = false; }), 'The message was not sent.');
+  }, [act, writing, chatId, place, lastRunId]);
   const picksAgent = Boolean(host.agents) && (chat.kind !== 'SIDE' || !host.operated);
   const chooseAgent = useCallback(() => field.current?.openModels(), []);
   const sendWith = (choice: ModelChoice) => act(host.update({ chatId, settings: withModel(host.agents!, settings, choice) }).then(() => writing?.resume(chatId)));
@@ -251,36 +297,46 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     ...(props.answerStep ? { answerStep: props.answerStep } : {}), ...(props.turnMark ? { turnMark: props.turnMark } : {})
   }), [host, chatId, nameOf, detail.attachments, time, hold, main, branch, writing, editFrom, edit, quiet, continueWork, picksAgent, chooseAgent, props.answerStep, props.turnMark]);
 
-  const send = async (written: FieldMessage) => {
-    if (!writing) return;
-    if (editing) {
-      await writing.edit({ id: editing.id, text: written.text, expected: editing.text, ...(written.attachmentDraftId ? { attachmentDraftId: written.attachmentDraftId } : {}) });
-      if (editing.state !== 'WAITING') await writing.resend(editing.id);
-      leave();
-      return;
-    }
-    if (back && writing.versions) {
-      await writing.versions.goBack({ messageId: back.message.id, id: crypto.randomUUID(), text: written.text, restoreFiles: back.restore, ...(written.attachmentDraftId ? { attachmentDraftId: written.attachmentDraftId } : {}) });
-      leave();
-      toEnd();
-      return;
-    }
-    const message = props.quoted ? { ...written, text: props.quoted.wrap(written.text) } : written;
-    toEnd();
-    const asked = !message.attachmentDraftId && message.delivery === 'NEXT_STEP' && !message.stopFirst ? questionInField(thread.requests) : undefined;
-    if (asked) {
-      await writing.answer(asked.request, asked.decision(message.text));
-      return;
-    }
-    await writing.send({
-      chatId, id: crypto.randomUUID(), text: message.text, delivery: message.delivery,
+  const asked = questionInField(thread.requests);
+  const latest = useLatest(props);
+  /** What else goes with the words now: a thing pointed at, what they are about, or the question they answer. */
+  const about = old ? (back ? String(revising!.restore) : '')
+    : asked ? `answer:${asked.request.id}` : props.quoted || props.subject ? JSON.stringify([props.quoted?.wrap(''), props.subject]) : '';
+  const deliver = (message: FieldMessage): Promise<void> => {
+    const { quoted, subject } = props;
+    if (asked && !message.attachmentDraftId && message.delivery === 'NEXT_STEP' && !message.stopFirst) return writing!.answer(asked.request, asked.decision(message.text));
+    const references = chatReferences(message.references);
+    const designReferenceIds = message.references.flatMap((reference) => (reference.kind === 'DESIGN' ? [reference.id] : []));
+    return writing!.send({
+      chatId, id: message.id, text: quoted ? quoted.wrap(message.text) : message.text, delivery: message.delivery,
       ...(props.begins && !detail.chatMessages.some((known) => known.chatId === chatId) ? { side: props.begins, settings } : {}),
-      ...(message.stopFirst ? { stopFirst: true } : {}), ...(message.references.length ? { references: message.references } : {}),
-      ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {}), ...(props.subject ? { subject: props.subject } : {})
+      ...(message.stopFirst ? { stopFirst: true } : {}), ...(references.length ? { references } : {}),
+      ...(designReferenceIds.length ? { designReferenceIds } : {}),
+      ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {}), ...(subject ? { subject } : {})
+    }).then(() => {
+      // Only what went with this message: the person can have pointed at something else since.
+      const now = latest.current;
+      if (subject && now.subject && JSON.stringify(now.subject) === JSON.stringify(subject)) now.onSubjectSent?.();
+      if (quoted && now.quoted?.wrap('') === quoted.wrap('')) now.quoted.onSent();
     });
-    props.onSubjectSent?.();
-    props.quoted?.onSent();
   };
+  /** The changed words of an old message. They stand in its field again where the host did not take them. */
+  const deliverOld = async (message: OutgoingMessage, { kind, restore }: Revising, was: ChatMessage): Promise<void> => {
+    const files = message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {};
+    try {
+      if (kind === 'back') await writing!.versions!.goBack({ messageId: was.id, id: message.id, text: message.text, restoreFiles: restore, ...files });
+      else {
+        await writing!.edit({ id: was.id, text: message.text, expected: was.text, ...files });
+        if (was.state !== 'WAITING') await writing!.resend(was.id);
+      }
+      // Changed again, it starts from the words that it has now.
+      place.desk.drop(place.of(kind, was.id).key);
+    } catch (caught) {
+      if (!place.read().revising) place.revise({ kind, messageId: was.id, restore });
+      throw caught;
+    }
+  };
+  const send = (message: FieldMessage) => (old ? deliverOld(message, revising!, old) : deliver(message));
   const stop = () => act(writing?.stop(chatId), 'The agent could not be stopped.');
   const ownCommand = (name: string) => {
     if (name === 'clear') act(host.update({ chatId, fresh: true }));
@@ -327,10 +383,10 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
       return;
     }
     if (event.key !== 'Escape' || event.defaultPrevented) return;
-    if (revision) {
-      // Taken here, so a side chat does not close under the words.
+    if (oldPlace) {
+      // Taken here, so a side chat does not close under the words. Words that were changed go with Cancel alone.
       event.preventDefault();
-      return leave();
+      return oldPlace.read().text === old!.text && !oldPlace.read().files.read().items.length ? cancel() : undefined;
     }
     if (!thread.working) return undefined;
     if (Date.now() - escapeAt.current < ESCAPE_TWICE_MS) stop();
@@ -339,9 +395,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     return undefined;
   };
 
-  const from = back ? thread.blocks.findIndex((block) => (block.kind === 'turn' ? block.turn.message?.id : block.key) === back.message.id) : -1;
+  const from = back ? thread.blocks.findIndex((block) => (block.kind === 'turn' ? block.turn.message?.id : block.key) === back.id) : -1;
   const lastTurnKey = [...thread.blocks].reverse().find((block) => block.kind === 'turn')?.key;
-  const question = questionInField(thread.requests) !== undefined;
   const fills = contextShare(detail, chatId);
   const lastWords = [...detail.chatMessages].filter((message) => message.chatId === chatId && !message.sender && !message.setAside).sort((left, right) => right.order - left.order)[0]?.text;
   return (
@@ -380,31 +435,27 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                   onRespond={async (request, decision, reason) => {
                     await writing?.answer(request, decision);
                     // The reason stands in the chat, and is the next thing the agent reads after the refusal.
-                    // One that was not sent stays in the field: the No itself was taken.
-                    if (reason) act(writing?.send({ chatId, id: crypto.randomUUID(), text: reason }).catch((caught: unknown) => {
-                      const since = host.draft(chatId).text;
-                      host.onDraft(chatId, since.trim() ? `${reason}\n\n${since}` : reason);
-                      throw caught;
-                    }), 'Your reason was not sent.');
+                    // One that was not sent comes into the field: the No itself was taken.
+                    if (reason) void place.tell(reason, ({ id, text }) => writing!.send({ chatId, id, text }));
                     field.current?.focus();
                   }} />
               ) : null}
               <div className="tm-chat-stack">
-                <div className="tm-chat-tray">{back?.going ? <GoingBackStrip going={back.going} restore={back.restore} onRestore={(restore) => setRevision({ ...back, restore })} />
-                  : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id)} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} onEdit={edit} chosen={settings.runtimeId} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
+                <div className="tm-chat-tray">{back && going?.messageId === back.id ? <GoingBackStrip going={going.preview} restore={revising!.restore} onRestore={(restore) => place.revise({ ...revising!, restore })} />
+                  : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} onEdit={edit} chosen={settings.runtimeId} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
+                {slow && onWay.length ? <KeptMessages kept={onWay} words="Sending" /> : null}
                 {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}</div>
                 {writing ? (
-                  <ChatField key={fieldKey} ref={field} host={fieldHost} {...(revision ? { apart: true } : {})} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
+                  <ChatField key={fieldKey} ref={field} host={fieldHost} place={fieldPlace} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
                     settings={settings} {...(fills !== undefined ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
-                    {...(detail.chatDrafts[chatId] && !revision ? { draftFiles: detail.chatDrafts[chatId] } : {})}
-                    working={thread.working && thread.requests.length === 0} choosesWhen={thread.working && !revision && thread.requests.length === 0} agent={agent}
+                    working={thread.working && thread.requests.length === 0} choosesWhen={thread.working && !old && thread.requests.length === 0} agent={agent}
                     withAccess={main && task.kind !== 'TALK' && !host.operated} withEffort={main} picksAgent={picksAgent} {...(chat.kind === 'SIDE' ? { offersFiles: false } : {})}
                     {...(props.before ? { before: props.before } : {})}
-                    {...(revision ? { after: <button type="button" className="ghost-button button--sm" onClick={leave}>Cancel</button> } : {})}
+                    {...(old ? { after: <button type="button" className="ghost-button button--sm" onClick={cancel}>Cancel</button> } : {})}
                     {...(lastWords ? { lastWords } : {})}
                     {...props.field}
-                    placeholder={question ? 'Or write your own answer' : props.field?.placeholder ?? (main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat')}
-                    onSend={send} onStop={stop}
+                    placeholder={asked && !old ? 'Or write your own answer' : props.field?.placeholder ?? (main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat')}
+                    about={about} onSend={send} onLeft={() => (old ? leave() : toEnd())} onStop={stop}
                     onOwnCommand={ownCommand} />
                 ) : props.foot ?? null}
               </div>

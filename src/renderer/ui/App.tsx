@@ -34,6 +34,7 @@ import { useInputModality } from './useInputModality';
 import { AgentsDialog } from './AgentsDialog';
 import { thisComputerAgents } from './SettingsView';
 import { OpenConnectionsContext, type OpenConnections } from './useConnections';
+import { WritingDesk, WritingDeskProvider } from './chat/writing';
 import type { TaskPageEffect, TaskRef } from './useTaskActions';
 import { Presence } from './presence';
 import { failureNotice } from './ErrorDetail';
@@ -124,6 +125,8 @@ function useAppearance(preferences: Preferences | undefined): [Appearance | unde
  * workspace is mounted only where the platform has This computer; the rest never calls its host.
  */
 export function App({ platform }: { platform: Platform }) {
+  // What a person writes stays, whichever page shows.
+  const [desk] = useState(() => new WritingDesk());
   const { hub } = platform;
   const localHostId = platform.local?.host.facts.hostId;
   // A page loaded for a runner's Design opens on it.
@@ -289,14 +292,14 @@ export function App({ platform }: { platform: Platform }) {
   };
   const frame = (local?: LocalParts) => <AppView shared={shared} local={local} />;
   return (
-    <HubSessionContext.Provider value={teamScope}>
+    <WritingDeskProvider value={desk}><HubSessionContext.Provider value={teamScope}>
       {platform.local ? (
         <LocalWorkspaceLoader local={platform.local} {...(shell ? { shell } : {})} {...(platform.designCanvas ? { canvas: platform.designCanvas } : {})}
           native={platform.native} navigation={navigation}>
           {frame}
         </LocalWorkspaceLoader>
       ) : frame()}
-    </HubSessionContext.Provider>
+    </HubSessionContext.Provider></WritingDeskProvider>
   );
 }
 

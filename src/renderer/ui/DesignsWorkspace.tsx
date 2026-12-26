@@ -42,7 +42,10 @@ import type { DesignFrameSource } from './DesignFrame';
 import { DesignRepositorySetup } from './DesignRepositorySetup';
 import { Tooltip } from './Tooltip';
 import type { PreviewAgentChat, PreviewProposalActions } from './preview/PreviewAgentProps';
+import { useWriting, useWritingDesk } from './chat/writing';
 import { DesignChat } from './designs/DesignChat';
+import { designReferenceIds, designReferences, useDesignPlace } from './designs/designPlace';
+import { useHost } from './hostContext';
 import { DesignFilesDrawer } from './DesignFilesDrawer';
 import { NewDesign, type CreateDesignInput, type RunnerDesignPlaces } from './designs/NewDesign';
 import { ComposerSkeleton, ConversationSkeleton, Skeleton } from './Skeleton';
@@ -96,11 +99,13 @@ export interface DesignsWorkspaceProps {
   headerExtra?: ReactNode;
   canvasOccluded?: boolean;
   /** This computer's New Design; absent where the page has no This computer. */
-  onCreateDesign?(input: CreateDesignInput): Promise<void>;
+  onCreateDesign?(input: CreateDesignInput, shows?: () => boolean): Promise<void>;
   /** Where runners take Designs too: New Design offers them as places. */
   runnerDesigns?: RunnerDesignPlaces;
+  /** The same `messageId` again is the same message. */
   onSubmitRefinement(
     designId: string,
+    messageId: string,
     message: string,
     referenceIds: string[],
     attachmentDraftId?: string
@@ -217,30 +222,23 @@ export function DesignsWorkspace({
   const [filesOpen, setFilesOpen] = useState(false);
   const [previewSetupModalOpen, setPreviewSetupModalOpen] = useState(false);
   const [attachmentPreviewOpen, setAttachmentPreviewOpen] = useState(false);
-  const [referenceSelection, setReferenceSelection] = useState(() => ({
-    designId: project?.design.id,
-    draftRevision: draft?.recordRevision,
-    ids: draft?.referenceIds ?? []
-  }));
-  if (
-    referenceSelection.designId !== project?.design.id ||
-    referenceSelection.draftRevision !== draft?.recordRevision
-  ) {
-    if (referenceSelection.designId !== project?.design.id) setFilesOpen(false);
-    setReferenceSelection({
-      designId: project?.design.id,
-      draftRevision: draft?.recordRevision,
-      ids: draft?.referenceIds ?? []
-    });
+  const shownDesignId = project?.design.id;
+  const [filesOf, setFilesOf] = useState(shownDesignId);
+  if (filesOf !== shownDesignId) {
+    setFilesOf(shownDesignId);
+    setFilesOpen(false);
   }
-  const selectedReferenceIds = referenceSelection.ids.filter((id) =>
+  // What is not sent for the Design: its words, files and chosen references, wherever the page shows them.
+  const place = useWritingDesk().place(`${useHost().facts.hostId}/design/${shownDesignId ?? ''}`);
+  useDesignPlace(place, shownDesignId, draft, {
+    save: (body, referenceIds, attachmentDraftId, revision) => onSaveDraft(shownDesignId!, body, referenceIds, attachmentDraftId, revision),
+    remove: (revision) => onDeleteDraft(shownDesignId!, revision)
+  });
+  const selectedReferenceIds = designReferenceIds(useWriting(place).references).filter((id) =>
     project?.references.some((reference) => reference.id === id && reference.state === 'ACTIVE')
   );
   const setSelectedReferenceIds = (update: SetStateAction<string[]>) => {
-    setReferenceSelection((current) => ({
-      ...current,
-      ids: typeof update === 'function' ? update(current.ids) : update
-    }));
+    place.refer(designReferences(typeof update === 'function' ? update(designReferenceIds(place.read().references)) : update));
   };
   const projectModelDiscoveryRef = useRef<string | undefined>(undefined);
   const activeDesignId = project?.design.id ?? selectedDesignId;
@@ -365,9 +363,9 @@ export function DesignsWorkspace({
                 ...(defaultAgentSettings ? { defaultAgentSettings } : {}),
                 ...(onDiscoverAgentRuntimeModels ? { onDiscoverAgentRuntimeModels } : {}),
                 onStageAttachmentBatch, onDiscardAttachmentDraft, ...(onReadClipboardImage ? { onReadClipboardImage } : {}),
-                onCreate: (input) => sent(() => onCreateDesign(input))
+                onCreate: (input, shows) => sent(() => onCreateDesign(input, shows))
               } } : {})}
-              {...(runnerDesigns ? { runners: { ...runnerDesigns, onCreate: (input) => sent(() => runnerDesigns.onCreate(input)) } } : {})}
+              {...(runnerDesigns ? { runners: { ...runnerDesigns, onCreate: (input, shows) => sent(() => runnerDesigns.onCreate(input, shows)) } } : {})}
             />
           );
         })() : stranded ? (
@@ -431,14 +429,13 @@ export function DesignsWorkspace({
                   <DesignChat
                     key={project.design.id}
                     project={project}
-                    draft={draft}
+                    place={place}
                     model={projectModel}
                     refineUnavailableReason={refineUnavailableReason}
-                    selectedReferenceIds={selectedReferenceIds}
-                    onSelectionChange={setSelectedReferenceIds}
-                    onSubmit={(message, referenceIds, attachmentDraftId) =>
+                    onSubmit={(id, message, referenceIds, attachmentDraftId) =>
                       onSubmitRefinement(
                         project.design.id,
+                        id,
                         message,
                         referenceIds,
                         attachmentDraftId
@@ -456,18 +453,6 @@ export function DesignsWorkspace({
                     }
                     onStop={(turnId) => onStopTurn(project.design.id, turnId)}
                     onLoadEarlier={() => onLoadEarlier(project.design.id)}
-                    onSaveDraft={(body, referenceIds, attachmentDraftId, expectedRevision) =>
-                      onSaveDraft(
-                        project.design.id,
-                        body,
-                        referenceIds,
-                        attachmentDraftId,
-                        expectedRevision
-                      )
-                    }
-                    onDeleteDraft={(expectedRevision) =>
-                      onDeleteDraft(project.design.id, expectedRevision)
-                    }
                     onRespond={onRespondToInteraction}
                     onRestore={(revisionId) =>
                       onRestoreRevision(project.design.id, revisionId)
@@ -519,15 +504,16 @@ export function DesignsWorkspace({
                     onCoverCanvas={onCoverCanvas}
                     onRefresh={onRefreshCanvas}
                     onRestart={onRestartCanvas}
-                    onRetryUpdate={retryEntry ? () => onSubmitRefinement(
+                    onRetryUpdate={retryEntry ? () => place.desk.once(`${place.key}:again`, retryEntry.turn.id, () => retryEntry.userMessage, (id, message) => onSubmitRefinement(
                       project.design.id,
-                      retryEntry.userMessage,
+                      id,
+                      message,
                       retryEntry.turn.referenceIds.filter((referenceId) =>
                         project.references.some((reference) =>
                           reference.id === referenceId && reference.state === 'ACTIVE'
                         )
                       )
-                    ) : undefined}
+                    )) : undefined}
                     onSelectRevision={(revisionId) =>
                       onSelectRevision(project.design.id, revisionId)
                     }

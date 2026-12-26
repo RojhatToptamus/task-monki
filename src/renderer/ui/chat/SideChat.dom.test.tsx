@@ -119,6 +119,19 @@ describe('the side chats of a task', () => {
     expect(host.writing.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ settings: expect.objectContaining({ runtimeId: 'codex', model: 'gpt-5.5' }) }));
   });
 
+  it('takes no files where its host has no place for them: long words that are pasted stay words', () => {
+    const files = { onStageBatch: vi.fn(), onDiscard: vi.fn(), readDraft: vi.fn() };
+    const paste = (host: TestChatHost) => {
+      const view = render(<Page host={host} />);
+      const taken = !fireEvent.paste(field(), { clipboardData: { getData: () => 'word '.repeat(1_000), files: [], items: [], types: [] } });
+      view.unmount();
+      return taken;
+    };
+    const { writing } = testChatHost();
+    expect(paste(testChatHost({ writing: { ...writing, files } }))).toBe(false);
+    expect(paste(testChatHost({ writing: { ...writing, files: { ...files, inSideChats: true } } }))).toBe(true);
+  });
+
   it('goes between them from the head, and after deleting one shows the next', async () => {
     const host = testChatHost();
     const onChat = vi.fn();

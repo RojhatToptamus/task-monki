@@ -15,7 +15,7 @@ import { Tooltip } from '../Tooltip';
 import { useAction } from '../useAction';
 import { useHostTask } from '../useHostTask';
 import { useTaskActions, type TaskPageEffect } from '../useTaskActions';
-import { quotedAnswer, appendToDraft } from '../../model/sideQuestions';
+import { quotedAnswer } from '../../model/sideQuestions';
 import type { ChatAgents } from './chatHost';
 import { branchSteps } from './branchStep';
 import { ChatView } from './ChatView';
@@ -158,7 +158,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
   }, []);
   const side = place.sideChatId && chat && detail ? (
     <SideChat bare detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
-      answerStep={(answer) => <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => chat.onDraft(taskId, appendToDraft(chat.draft(taskId).text, quotedAnswer(answer)))}>Add to my message</button>} />
+      answerStep={(answer) => <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => chat.place(taskId).append(quotedAnswer(answer))}>Add to my message</button>} />
   ) : null;
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>

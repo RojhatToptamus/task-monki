@@ -12,6 +12,7 @@ import { useListFrame, type BarSlots } from './chat/listFrame';
 import type { ListWords } from './chat/useListSteps';
 import { DesignExternalLinkModal } from './AppOverlays';
 import type { DesignFrameSource } from './DesignFrame';
+import { WritingDeskProvider, type WritingDesk } from './chat/writing';
 import { DesignsWorkspace, type DesignsWorkspaceProps } from './DesignsWorkspace';
 import { HostContext } from './hostContext';
 import type { RunnerDesignPlaces } from './designs/NewDesign';
@@ -124,14 +125,14 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
   // A runner's New Design: the teams' runners where the person may create, which New Design offers as places.
   const runnerDesigns: RunnerDesignPlaces | undefined = session && runners.some((runner) => teams.has(runner.organizationId)) ? {
     client: session.client, teams, runners,
-    onCreate: async (created) => {
+    onCreate: async (created, shows) => {
       setAttempted(created.designId);
       await session.host(created.hostId).remote.createDesign({
         designId: created.designId, repositoryId: created.repositoryId, repositoryName: created.repositoryName, brief: created.brief
       });
       await session.reload();
       setAttempted(undefined);
-      openRunnerDesign(created.designId);
+      if (shows()) openRunnerDesign(created.designId);
     }
   } : undefined;
   const occluded = covered || Boolean(link);
@@ -203,6 +204,7 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
     <RunnerDesign
       key={shownRunner.taskId}
       host={session.host(shownRunner.host.hostId)}
+      desk={session.drafts.desk}
       designId={shownRunner.taskId}
       rights={runnerDesignRights(shownRunner, session.member)}
       onTakeWheel={async () => {
@@ -254,10 +256,12 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
 type SharedWorkspace = Framed & Pick<DesignsWorkspaceProps, 'canvasOccluded' | 'runnerDesigns'>;
 
 /** One runner's Design, read through its runner's client, in the Designs workspace. */
-function RunnerDesign({ host, designId, rights, onTakeWheel, online, frame, shared, onDuplicated }: {
+function RunnerDesign({ host, designId, desk, rights, onTakeWheel, online, frame, shared, onDuplicated }: {
   host: HubHostClient;
   designId: string;
   rights: RunnerDesignRights;
+  /** What is written for a runner's Design goes with the person's session. */
+  desk: WritingDesk;
   /** Takes the wheel of the Design, for a member who may drive and does not. */
   onTakeWheel(): Promise<void>;
   online: boolean;
@@ -274,7 +278,7 @@ function RunnerDesign({ host, designId, rights, onTakeWheel, online, frame, shar
       .finally(() => setTaking(false));
   };
   return (
-    <HostContext.Provider value={host}>
+    <HostContext.Provider value={host}><WritingDeskProvider value={desk}>
       <DesignsWorkspace
         {...parts}
         {...shared}
@@ -294,7 +298,7 @@ function RunnerDesign({ host, designId, rights, onTakeWheel, online, frame, shar
         {...(frame ? { frame } : {})}
         onRefreshCanvas={() => Promise.resolve()}
       />
-    </HostContext.Provider>
+    </WritingDeskProvider></HostContext.Provider>
   );
 }
 

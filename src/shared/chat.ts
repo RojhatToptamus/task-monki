@@ -85,6 +85,8 @@ export interface Chat {
   askedBy?: ChatSender;
   pause?: ChatPause;
   draft?: string;
+  /** What the unsent words point at. */
+  draftReferences?: ChatReference[];
   draftAttachmentId?: string;
   /** What the person has seen; a turn that ended after it is new. */
   readAt?: string;
@@ -375,6 +377,7 @@ export interface UpdateChatRequest extends ChatRequest {
   /** Begins the side chat where the host does not have it, for what it keeps: unsent words or files, a choice of agent. */
   side?: 'SIDE' | 'PREVIEW';
   draft?: string;
+  draftReferences?: ChatReference[];
   draftAttachmentId?: string | null;
   settings?: AgentExecutionSettings | null;
   title?: string;

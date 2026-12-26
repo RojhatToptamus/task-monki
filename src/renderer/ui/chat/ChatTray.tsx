@@ -97,7 +97,7 @@ export function GoingBackStrip({ going, restore, onRestore }: { going: GoingBack
   );
 }
 
-/** What the hub keeps for a runner that is away, and what never reached it. */
+/** What is on its way to the host, what the hub keeps for a runner that is away, and what never reached it. */
 export function KeptMessages({ kept, words, onDismiss }: { kept: NonNullable<ChatHost['kept']>; words: string; onDismiss?(id: string): void }) {
   return <>{kept.map((message, index) => (
     <div key={message.id} className="tm-chat-wait" role="status">
@@ -105,7 +105,7 @@ export function KeptMessages({ kept, words, onDismiss }: { kept: NonNullable<Cha
         <div className="tm-chat-wait__cause"><span className={message.error ? 'tm-chat-needs' : undefined}>{message.error ?? words}</span></div>
       ) : null}
       <div className="tm-chat-wait__row">
-        <span className="tm-chat-wait__words">{message.text}</span>
+        <span className="tm-chat-wait__words">{message.text || 'Files'}</span>
         {message.error && onDismiss ? <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => onDismiss(message.id)}><Icon name="close" /></button></Tooltip> : null}
       </div>
     </div>

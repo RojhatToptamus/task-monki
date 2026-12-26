@@ -20,7 +20,7 @@ import type { DesignProjectDetail } from '../model/designs';
 import { ActionMenu } from './ActionMenu';
 import { DesignsWorkspace, type DesignsWorkspaceProps } from './DesignsWorkspace';
 import { localTestPlatform, mockOperations, renderApp, renderWithHost, testHost } from '../../testSupport/hostTestKit';
-import { makeChatMessage, makeQuestionRequest, makeRunRecord } from '../../testSupport/rendererRecords';
+import { makeChatMessage, makeInteractionRequest, makeQuestionRequest, makeRunRecord } from '../../testSupport/rendererRecords';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -222,7 +222,7 @@ describe('mounted Design workspace', () => {
       runtimeId: 'codex',
       model: 'gpt-5.6-luna',
       reasoningEffort: 'medium'
-    });
+    }, expect.any(Function));
   });
 
   it('uses the default reasoning effort in the creation form', async () => {
@@ -259,7 +259,7 @@ describe('mounted Design workspace', () => {
 
     await waitFor(() => expect(onCreateDesign).toHaveBeenCalledOnce());
     expect(onCreateDesign).toHaveBeenCalledWith(
-      expect.objectContaining({ reasoningEffort: 'high' })
+      expect.objectContaining({ reasoningEffort: 'high' }), expect.any(Function)
     );
   });
 
@@ -287,7 +287,7 @@ describe('mounted Design workspace', () => {
     expect(onCreateDesign).toHaveBeenCalledWith(expect.objectContaining({
       brief: 'Refine the product cards.', source: { kind: 'EXISTING_REPOSITORY',
         repositoryId: repository.id, baseRef: 'refs/heads/main', expectedBaseSha: 'a'.repeat(40) }
-    }));
+    }), expect.any(Function));
     expect((screen.getByRole('textbox', { name: 'New Design' }) as HTMLTextAreaElement).value).toBe('Refine the product cards.');
   });
 
@@ -330,7 +330,7 @@ describe('mounted Design workspace', () => {
 
     await waitFor(() =>
       expect(onCreateDesign).toHaveBeenCalledWith(
-        expect.objectContaining({ runtimeId: 'codex', model: 'gpt-5.6-luna' })
+        expect.objectContaining({ runtimeId: 'codex', model: 'gpt-5.6-luna' }), expect.any(Function)
       )
     );
   });
@@ -380,7 +380,7 @@ describe('mounted Design workspace', () => {
           brief: 'Build after the agent catalog is ready.',
           model: 'gpt-5.6-luna',
           reasoningEffort: 'high'
-        })
+        }), expect.any(Function)
       )
     );
   });
@@ -417,7 +417,7 @@ describe('mounted Design workspace', () => {
     ]);
     await waitFor(() =>
       expect(onCreateDesign).toHaveBeenCalledWith(
-        expect.objectContaining({ attachmentDraftId: 'initial-image-draft' })
+        expect.objectContaining({ attachmentDraftId: 'initial-image-draft' }), expect.any(Function)
       )
     );
   });
@@ -455,7 +455,7 @@ describe('mounted Design workspace', () => {
       .toEqual(['direction.md', 'layout.webp']);
     await waitFor(() =>
       expect(onCreateDesign).toHaveBeenCalledWith(
-        expect.objectContaining({ attachmentDraftId: 'multiple-reference-draft' })
+        expect.objectContaining({ attachmentDraftId: 'multiple-reference-draft' }), expect.any(Function)
       )
     );
   });
@@ -491,7 +491,7 @@ describe('mounted Design workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() =>
       expect(onCreateDesign).toHaveBeenCalledWith(
-        expect.objectContaining({ attachmentDraftId: 'dropped-reference-draft' })
+        expect.objectContaining({ attachmentDraftId: 'dropped-reference-draft' }), expect.any(Function)
       )
     );
   });
@@ -529,7 +529,7 @@ describe('mounted Design workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() =>
       expect(onCreateDesign).toHaveBeenCalledWith(
-        expect.objectContaining({ attachmentDraftId: 'pasted-reference-draft' })
+        expect.objectContaining({ attachmentDraftId: 'pasted-reference-draft' }), expect.any(Function)
       )
     );
   });
@@ -580,6 +580,7 @@ describe('mounted Design workspace', () => {
     await waitFor(() => expect(onSubmitRefinement).toHaveBeenCalledOnce());
     expect(onSubmitRefinement).toHaveBeenCalledWith(
       'design-1',
+      expect.any(String),
       'Increase the title contrast.',
       [],
       undefined
@@ -704,6 +705,7 @@ describe('mounted Design workspace', () => {
       expect(onSubmitRefinement).toHaveBeenNthCalledWith(
         1,
         'design-1',
+        expect.any(String),
         'Use the attached direction.',
         [],
         'later-message-draft'
@@ -719,6 +721,7 @@ describe('mounted Design workspace', () => {
       expect(onSubmitRefinement).toHaveBeenNthCalledWith(
         2,
         'design-1',
+        expect.any(String),
         'Make the next change without a reference.',
         [],
         undefined
@@ -831,6 +834,7 @@ describe('mounted Design workspace', () => {
     await waitFor(() =>
       expect(onSubmitRefinement).toHaveBeenCalledWith(
         'design-1',
+        expect.any(String),
         'Use only the dropped file.',
         [],
         'conversation-interaction-draft'
@@ -923,6 +927,7 @@ describe('mounted Design workspace', () => {
     await waitFor(() =>
       expect(onSubmitRefinement).toHaveBeenCalledWith(
         'design-1',
+        expect.any(String),
         'Use a quieter headline.',
         ['reference-1'],
         undefined
@@ -967,6 +972,7 @@ describe('mounted Design workspace', () => {
       expect(onSubmitRefinement).toHaveBeenNthCalledWith(
         1,
         'design-1',
+        expect.any(String),
         'Apply only the first direction.',
         ['reference-first'],
         undefined
@@ -983,6 +989,7 @@ describe('mounted Design workspace', () => {
       expect(onSubmitRefinement).toHaveBeenNthCalledWith(
         2,
         'design-1',
+        expect.any(String),
         'Now apply only the second direction.',
         ['reference-second'],
         undefined
@@ -998,6 +1005,7 @@ describe('mounted Design workspace', () => {
       expect(onSubmitRefinement).toHaveBeenNthCalledWith(
         3,
         'design-1',
+        expect.any(String),
         'Continue without either old reference.',
         [],
         undefined
@@ -1102,6 +1110,7 @@ describe('mounted Design workspace', () => {
     await waitFor(() =>
       expect(onSubmitRefinement).toHaveBeenCalledWith(
         'design-1',
+        expect.any(String),
         'Reduce the chart density.',
         [],
         'queued-message-draft'
@@ -1236,12 +1245,31 @@ describe('mounted Design workspace', () => {
     await waitFor(() =>
       expect(onSubmitRefinement).toHaveBeenCalledWith(
         'design-1',
+        expect.any(String),
         'Continue with the saved direction.',
         [],
         savedAttachmentDraft.id
       )
     );
     expect(onStageAttachmentBatch).not.toHaveBeenCalled();
+  });
+
+  it('leaves the unsent words, references and files alone when the reason of a No goes out', async () => {
+    const onSubmitRefinement = vi.fn(async () => undefined);
+    const onDeleteDraft = vi.fn(async () => undefined);
+    const run = makeRunRecord({ taskId: 'design-1', chatId: 'design-1', status: 'AWAITING_APPROVAL' });
+    render(<DesignsWorkspace {...workspaceProps({
+      project: projectWithTwoReferences({ currentRun: run }, { runs: [run], interactions: [makeInteractionRequest({ taskId: 'design-1', runId: run.id })] }),
+      draft: { designId: 'design-1', body: 'Then the footer', referenceIds: ['reference-first'], recordRevision: 3, updatedAt: '2026-08-20T10:00:00.000Z' },
+      onSubmitRefinement, onDeleteDraft
+    })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'No, because…' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reason' }), { target: { value: 'Use the small one.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send no' }));
+    await waitFor(() => expect(onSubmitRefinement).toHaveBeenCalledExactlyOnceWith('design-1', expect.any(String), 'Use the small one.', [], undefined));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Refine this Design' }).value).toBe('Then the footer');
+    expect(screen.getByRole('list', { name: 'Selected existing references' }).children).toHaveLength(1);
+    expect(onDeleteDraft).not.toHaveBeenCalled();
   });
 
   it('drops the saved draft with the message it became, and keeps the next words as a new one', async () => {
@@ -1703,7 +1731,7 @@ describe('mounted Design workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry update' }));
 
     await waitFor(() => expect(onSubmitRefinement).toHaveBeenCalledWith(
-      project.design.id, project.conversation[0]!.userMessage, ['reference-first']
+      project.design.id, expect.any(String), project.conversation[0]!.userMessage, ['reference-first']
     ));
   });
 
@@ -2038,7 +2066,7 @@ function designProject(
   }, chat);
 }
 
-function projectWithTwoReferences(): DesignProjectDetail {
+function projectWithTwoReferences(overrides: Partial<DesignProjectDetail> = {}, chat: Partial<ConversationRecords> = {}): DesignProjectDetail {
   const attachments = [
     {
       id: 'attachment-first',
@@ -2082,8 +2110,9 @@ function projectWithTwoReferences(): DesignProjectDetail {
         state: 'ACTIVE',
         createdAt: '2026-08-20T10:00:00.000Z'
       }
-    ]
-  });
+    ],
+    ...overrides
+  }, chat);
 }
 
 const designModel: AgentModel = {

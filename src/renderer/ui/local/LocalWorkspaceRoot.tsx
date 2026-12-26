@@ -49,7 +49,7 @@ import type { LocalColumnProps } from '../MainColumn';
 import type { NewTaskLocalProps } from '../NewTaskPanel';
 import { failureMessage, failureNotice } from '../ErrorDetail';
 import { useNotify } from '../NotifyContext';
-import { draftChat, localChatAgents } from '../chat/chatHostBinding';
+import { draftChat, localChatAgents, type KeptWords } from '../chat/chatHostBinding';
 import { keepModelNames } from '../modelNames';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
 import { ChatJump } from '../chat/ChatJump';
@@ -225,7 +225,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const [runtimeCatalog, setRuntimeCatalog] = useState<AgentRuntimeCatalog>();
   const [previewsPageState, setPreviewsPageState] = useState<PreviewsPageState>({ query: '', filter: 'all' });
   const previewsScrollPosition = useRef(0);
-  const saveAgentDraftText = useCallback((key: string, text: string) => ops.updateChat({ ...draftChat(key), draft: text }), [ops]);
+  const saveAgentDraftText = useCallback((key: string, { text, references }: KeptWords) => ops.updateChat({ ...draftChat(key), draft: text, draftReferences: references ?? [] }), [ops]);
   const saveReviewDraft = useCallback((taskId: string, draft: TaskReviewDraft) => ops.saveTaskReviewDraft({ taskId, draft }), [ops]);
   // A draft is written once the person pauses, not on every keystroke; sending writes it first.
   const agentDrafts = useTaskDraftStore(saveAgentDraftText, { delayMs: LOCAL_DRAFT_DELAY_MS });
@@ -574,7 +574,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const designAgents = useMemo(() => localChatAgents({ catalog: runtimeCatalog, connections, connectionCatalogs, activeConnections, discover: discoverAgentRuntimeModels, usual: defaultTaskSettings }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [runtimeCatalog, connections, connectionCatalogs, activeConnections, defaultTaskSettings]);
-  const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, drafts: agentDrafts, agents: designAgents, refresh });
+  const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, words: agentDrafts, agents: designAgents, refresh });
   // The Chats page keeps its place while the person looks elsewhere.
   const [chatsPlace, setChatsPlace] = useState<ChatsPlace>({});
   const chatsPlaceRef = useRef(chatsPlace);
