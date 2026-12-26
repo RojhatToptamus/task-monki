@@ -1662,10 +1662,11 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       if (existing && input.id && input.id !== existing.id) {
         throw new Error('Agent runtime item identity changed across observations.');
       }
+      const status = input.status === 'FAILED' && wasRefused(draft, input) ? 'DECLINED' : input.status;
       if (!existing && draft.items.length >= AGENT_RUNTIME_LIMITS.maxTypedRecords) {
         throw new Error('Agent runtime typed-record limit reached.');
       }
-      if (existing) validateItemTransition(existing.status, input.status);
+      if (existing) validateItemTransition(existing.status, status);
       if (input.outputArtifactId) {
         const artifact = requireArtifact(draft, input.outputArtifactId);
         if (artifact.runId !== run.id || artifact.owner.kind !== run.owner.kind ||
@@ -1679,6 +1680,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
         ? {
             ...existing,
             ...clone(input),
+            status,
             id: existing.id,
             requestFingerprint: fingerprint,
             recordRevision: existing.recordRevision + 1,
@@ -1687,6 +1689,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
           }
         : {
             ...clone(input),
+            status,
             id: input.id ?? this.createId(),
             requestFingerprint: fingerprint,
             recordRevision: 1,
@@ -5123,6 +5126,16 @@ function isInteractionType(
     'COMMAND_APPROVAL', 'FILE_CHANGE_APPROVAL', 'PERMISSION_APPROVAL',
     'MCP_ELICITATION', 'USER_INPUT', 'DYNAMIC_TOOL'
   ].includes(value as AgentRuntimeInteractionRecord['type']);
+}
+
+/**
+ * Whether the person's last answer to this step was no. An agent can report such a step as one that failed,
+ * though it never ran.
+ */
+function wasRefused(state: Pick<AgentRuntimeStoreState, 'interactions'>, item: { runId: string; providerItemId: string }): boolean {
+  const answered = state.interactions.filter((interaction) =>
+    interaction.runId === item.runId && interaction.providerItemId === item.providerItemId && interaction.decision).at(-1);
+  return answered?.decision?.action === 'DECLINE' || answered?.decision?.action === 'DECLINE_FOR_SESSION';
 }
 
 function validateItemTransition(

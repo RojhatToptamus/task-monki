@@ -705,13 +705,26 @@ export class TaskManagerService {
       readArtifact: (artifactId) => this.readArtifact({ artifactId }),
       withTask: (taskId, label, action) => this.withQueuedTaskAction(taskId, label, () => this.withRuntimeOperation(action)),
       awaitProgram: (runtimeId, connectionId) => this.connections.awaitProgram(runtimeId, connectionId),
-      assertAgent: async (runtimeId, kind) => {
+      assertAgent: async (runtimeId, reads) => {
         await this.assertAgentRuntimeAvailable();
         this.assertRuntimeEnabled(runtimeId);
         const adapter = this.runtimeRegistry.require(runtimeId);
         await this.assertRuntimeAllowedInCurrentSurface(adapter);
-        const support = kind === 'PREVIEW' ? projectAgentExecutionSupport(await adapter.capabilities(), 'PREVIEW_AGENT') : undefined;
+        const support = reads && projectAgentExecutionSupport(await adapter.capabilities(), reads);
         if (support && !support.supported) throw new UserFacingError(`${support.reason} Choose another agent.`);
+      },
+      agentInstead: async (runtimeId, reads) => {
+        const can = async (id: string) => this.runtimeRegistry.has(id) && roleReadiness(this.appSettings, this.runtimeRegistry.require(id).descriptor).ready &&
+          projectAgentExecutionSupport(await this.runtimeRegistry.require(id).capabilities(), reads).supported;
+        if (!this.runtimeRegistry.has(runtimeId) || await can(runtimeId)) return undefined;
+        const { defaultRuntimeId, defaultModel, defaultModelProvider, defaultReasoningEffort } = this.appSettings;
+        if (await can(defaultRuntimeId)) {
+          return { runtimeId: defaultRuntimeId, model: defaultModel ?? undefined, modelProvider: defaultModelProvider ?? undefined, reasoningEffort: defaultReasoningEffort ?? undefined };
+        }
+        for (const { descriptor } of this.runtimeRegistry.list()) {
+          if (await can(descriptor.id) && await this.connections.sourceFor(descriptor.id)) return { runtimeId: descriptor.id };
+        }
+        return undefined;
       },
       reopen: (task) => this.reopenForMessage(task),
       prepareWorktree: (task) => this.prepareChatWorktree(task),

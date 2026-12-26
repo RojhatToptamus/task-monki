@@ -542,7 +542,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         `${profile.descriptor.displayName} has not been initialized.`,
         { checks: { initialization: 'NOT_STARTED' } }
       ),
-      capabilities: acpCapabilities(profile),
+      capabilities: acpCapabilities(profile, { platform: process.platform }),
     };
     if (
       (options.runtimeLane ?? 'DEFAULT') !== 'READ_ONLY' &&
@@ -6911,7 +6911,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         }
       : this.resolvedRuntime
         ? { runtimeVersion: this.resolvedRuntime.version, platform: process.platform }
-        : undefined;
+        : { platform: process.platform };
     const capabilities = acpCapabilities(this.profile, negotiated);
     const designSkillAccessFailure = this.designSkillAccessFailure();
     return {

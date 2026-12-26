@@ -183,8 +183,11 @@ untracked, or ignored files. The repository and branch remain available.
 First-launch defaults, New Task, and Settings use the same runtime/model
 selector. Implementation defaults can use every enabled runtime.
 Prompt refinement, review, and side chats use one shared read-only support
-projection, which offers every ready runtime and model. An agent without a
-read-only policy (Antigravity) refuses such a turn as it starts, with the reason.
+projection, which offers every ready runtime that has a read-only policy, and
+its models. Antigravity has none, so it only works on tasks. A side chat of its
+task opens with the agent of new work, and its model menu lists only agents that
+can answer there. Its task is reviewed by the agent chosen for reviews in
+Settings; without that choice, the review button says where to make it.
 The Preview agent is a read-only chat of its own. Settings refuses an agent that
 cannot run it as the default.
 An unavailable or unauthenticated runtime remains visible with its exact readiness reason.

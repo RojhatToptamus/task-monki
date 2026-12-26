@@ -165,3 +165,9 @@ it('gathers the agents that need an account in one last row, which connects them
   await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Connect Claude' })); });
   expect(connect).toHaveBeenCalledExactlyOnceWith(CLAUDE_ID);
 });
+
+it('keeps the name and the effort of a choice whose agent has not named its models since the start', () => {
+  const agents = chatAgents();
+  show({ ...agents, models: agents.models.filter((model) => model.runtimeId !== 'codex'), names: { 'codex/gpt-5.5': 'GPT-5.5' } });
+  expect(trigger().getAttribute('aria-label')).toBe('Model: GPT-5.5 in Codex, effort High');
+});

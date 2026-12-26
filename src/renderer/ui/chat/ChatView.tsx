@@ -3,7 +3,7 @@ import { Icon } from '../Icon';
 import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
-import { agentName, chosenSettings, withModel, type ModelChoice } from '../../model/chat/chatAgents';
+import { ableSettings, agentName, agentsThat, chosenSettings, withModel, type ModelChoice } from '../../model/chat/chatAgents';
 import { chatThread, contextShare, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
 import { MarkdownFiles } from '../MessageMarkdown';
 import { Tooltip } from '../Tooltip';
@@ -11,7 +11,7 @@ import { useLiveOutput } from '../liveOutputContext';
 import type { EarlierTurns } from '../useHostTask';
 import type { ChatHost, ChatWriting, GoingBack } from './chatHost';
 import { ChatFind } from './ChatFind';
-import { ChatField, PREVIEW_LIMITS, type ChatFieldHandle, type ChatFieldProps, type FieldMessage } from './ChatField';
+import { ChatField, type ChatFieldHandle, type ChatFieldProps, type FieldMessage } from './ChatField';
 import { branchFrom } from './branchStep';
 import { ChatContext, type ChatViewContext } from './chatContext';
 import { AsideNote, ChatTurnView, PersonMessage } from './ChatTurnView';
@@ -104,22 +104,27 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   // Someone who only reads the main chat still writes in side chats of their own.
   const writing = chat.kind !== 'SIDE' && props.host.mainIsRead ? undefined : props.host.writing;
   const side = chat.kind === 'MAIN' ? undefined : chat.kind;
-  // The host as this chat uses it: what the person may do in it, and its kind, with which its first word begins it.
+  const work = chat.kind === 'PREVIEW' ? 'PREVIEW_AGENT' : side || task.kind === 'TALK' ? 'READING_CHAT' : undefined;
+  // The host as this chat uses it: what the person may do in it, its agents, and its kind, with which its first word begins it.
   const host = useMemo<ChatHost>(() => {
-    const { writing: _every, ...rest } = props.host;
+    const { writing: _every, agents, ...rest } = props.host;
     return {
-      ...rest, ...(writing ? { writing } : {}),
+      ...rest, ...(writing ? { writing } : {}), ...(agents ? { agents: work ? agentsThat(agents, work) : agents } : {}),
       ...(side ? {
         draft: (id) => props.host.draft(id, side), onDraft: (id, text) => props.host.onDraft(id, text, side), update: (change) => props.host.update({ ...change, side })
       } : {})
     };
-  }, [props.host, writing, side]);
+  }, [props.host, writing, side, work]);
   const lastRun = useMemo(() => detail.runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT')
     .reduce<RunRecord | undefined>((last, run) => (!last || run.startedAt >= last.startedAt ? run : last), undefined), [detail.runs, chatId]);
-  const settings = useMemo(() => chosenSettings({
-    ...(chat.settings ? { choice: chat.settings } : {}), ...(lastRun ? { last: carriedSettings(lastRun) } : {}),
-    task: task.agentSettings, runtimeId: lastRun?.runtimeId ?? task.runtimeId
-  }), [chat.settings, lastRun, task.agentSettings, task.runtimeId]);
+  const everyAgent = props.host.agents;
+  const settings = useMemo(() => {
+    const own = chosenSettings({
+      ...(chat.settings ? { choice: chat.settings } : {}), ...(lastRun ? { last: carriedSettings(lastRun) } : {}),
+      task: task.agentSettings, runtimeId: lastRun?.runtimeId ?? task.runtimeId
+    });
+    return everyAgent && host.agents ? ableSettings(everyAgent, host.agents, own) : own;
+  }, [chat.settings, lastRun, task.agentSettings, task.runtimeId, everyAgent, host.agents]);
   const workingRuntime = lastRun?.runtimeId ?? settings.runtimeId;
   const takesNextStep = useMemo(() => {
     const runtime = host.agents?.runtimes.find((candidate) => candidate.preflight.runtime.id === workingRuntime);
@@ -182,7 +187,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   // The hub keeps a driver's message for a runner that is away; everything else waits for it.
   const away = host.keeps && chat.kind === 'MAIN' ? undefined : host.away;
   const time = useCallback((at: string) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', ...(Date.parse(at) - Date.now() > 20 * 3_600_000 ? { weekday: 'short' as const } : {}) }).format(new Date(at)), []);
-  const nameOf = useCallback((runtimeId: string) => agentName(host.agents, runtimeId), [host.agents]);
+  const nameOf = useCallback((runtimeId: string) => agentName(everyAgent, runtimeId), [everyAgent]);
   const agent = nameOf(thread.working ? workingRuntime : settings.runtimeId);
 
   // One old message at a time is in the field: a waiting one to be changed, one that was not sent, or the place to go back to.
@@ -394,7 +399,6 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                     {...(detail.chatDrafts[chatId] && !revision ? { draftFiles: detail.chatDrafts[chatId] } : {})}
                     working={thread.working && thread.requests.length === 0} choosesWhen={thread.working && !revision && thread.requests.length === 0} agent={agent}
                     withAccess={main && task.kind !== 'TALK' && !host.operated} withEffort={main} picksAgent={picksAgent} {...(chat.kind === 'SIDE' ? { offersFiles: false } : {})}
-                    {...(chat.kind === 'PREVIEW' ? { limits: PREVIEW_LIMITS } : {})}
                     {...(props.before ? { before: props.before } : {})}
                     {...(revision ? { after: <button type="button" className="ghost-button button--sm" onClick={leave}>Cancel</button> } : {})}
                     {...(lastWords ? { lastWords } : {})}

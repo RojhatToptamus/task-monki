@@ -26,6 +26,7 @@ import { resolveModelExecutionSettings } from '../model/agentExecutionSettings';
 import { deliveryProvider } from '../model/deliveryWords';
 import { pushYourself } from '../model/pushYourself';
 import { useGitHostLinks } from './gitHostLinks';
+import { projectAgentExecutionSupport } from '../../shared/agentExecutionSupport';
 import { selectConfiguredRuntimeForOperation } from '../model/runtimeReadiness';
 import { runsPreview } from '../model/applicationPreviewPanel';
 import { runnerAwayWords } from '../model/team';
@@ -392,9 +393,9 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   ) : commitIdentity.dialog(context.fallbackFocus) ?? deletion.dialog(context.fallbackFocus);
 
   const localCatalog = workspace?.catalog;
-  const { connections, connectionCatalogs, activeConnections, discoverModels: discover } = workspace ?? {};
-  const localAgents = useMemo<ChatHost['agents']>(() => (owner ? localChatAgents({ catalog: localCatalog, connections, connectionCatalogs, activeConnections, discover }) : undefined),
-    [owner, localCatalog, connections, connectionCatalogs, activeConnections, discover]);
+  const { connections, connectionCatalogs, activeConnections, discoverModels: discover, usualAgent: usual } = workspace ?? {};
+  const localAgents = useMemo<ChatHost['agents']>(() => (owner ? localChatAgents({ catalog: localCatalog, connections, connectionCatalogs, activeConnections, discover, usual }) : undefined),
+    [owner, localCatalog, connections, connectionCatalogs, activeConnections, discover, usual]);
   const runnerAgents = read.content?.kind === 'FULL' ? read.content.agents : undefined;
   const hubAgents = useMemo<ChatHost['agents']>(() => {
     if (owner || !runnerAgents) return undefined;
@@ -459,6 +460,8 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const reviewSelection = selectConfiguredRuntimeForOperation(runtimesOnConnection(enabledRuntimes, sessionConnection, workspace?.connectionCatalogs),
     settings.reviewRuntimeId ?? task?.runtimeId, 'REVIEW');
   const reviewRuntime = reviewSelection.runtime;
+  const taskAgent = settings.reviewRuntimeId ? undefined : enabledRuntimes.find((runtime) => runtime.preflight.runtime.id === task?.runtimeId);
+  const cannotReview = taskAgent && !projectAgentExecutionSupport(taskAgent.preflight.capabilities, 'REVIEW').supported;
   // The review runs on the model chosen in Settings › Review, else on the task's own
   // model when it reviews on the task's runtime.
   const reviewRuntimeId = reviewRuntime?.preflight.runtime.id ?? settings.reviewRuntimeId ?? task?.runtimeId ?? settings.defaultRuntimeId;
@@ -537,7 +540,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     ...(workspace?.connections ? { connections: workspace.connections } : {}),
     ...(workspace?.connectionCatalogs ? { connectionCatalogs: workspace.connectionCatalogs } : {}),
     ...(workspace?.activeConnections ? { activeConnections: workspace.activeConnections } : {}),
-    ...(task && !reviewRuntime ? { reviewDisabledReason: reviewSelection.unavailableReason } : {}),
+    ...(task && !reviewRuntime ? { reviewDisabledReason: cannotReview ? 'This task\'s agent cannot review. Choose one for reviews in Settings › Models.' : reviewSelection.unavailableReason } : {}),
     server: detail?.agentServers.find((candidate) => candidate.id === run?.serverInstanceId),
     postRunEvidencePendingRunIds: detail?.postRunEvidencePendingRunIds,
     previewProposals: { ops, track, refresh },

@@ -3,7 +3,7 @@ import type { HostClient } from '../../api/hostClient';
 import type { ConnectionSummary } from '../../../shared/connections';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import type { ActiveConnections } from '../../model/connections';
-import type { AgentRuntimeCatalog, TaskManagerAppSettings, TaskReviewDraft } from '../../../shared/contracts';
+import type { AgentExecutionSettings, AgentRuntimeCatalog, TaskManagerAppSettings, TaskReviewDraft } from '../../../shared/contracts';
 import type { useTaskDraftStore } from '../useTaskDraftStore';
 
 /**
@@ -17,6 +17,8 @@ export interface LocalWorkspace {
   /** This computer's host, which serves the page of a task on it. */
   host: HostClient;
   settings: TaskManagerAppSettings;
+  /** The agent and model that new work starts with. */
+  usualAgent: AgentExecutionSettings & { runtimeId: string };
   catalog?: AgentRuntimeCatalog;
   discoverModels(runtimeId: string): Promise<void>;
   /** Reads the runtimes again, after a change to a provider's session. */

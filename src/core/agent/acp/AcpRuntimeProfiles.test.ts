@@ -34,8 +34,9 @@ describe('ACP runtime profiles', () => {
     expect(ANTIGRAVITY_ACP_PROFILE.argv).toEqual(['acp', '--cli_dir_name', 'task-monki']);
     expect(ANTIGRAVITY_ACP_PROFILE.askingModeId).toBe('default');
     expect(capabilities.executionPolicy.presets.map((preset) => preset.id)).toEqual(['ask-for-approval']);
-    expect(capabilities.readOnlyTurns.maturity).toBe('unsupported');
-    expect(capabilities.extensions['task-monki.preview-agent']?.maturity).toBe('unsupported');
+    for (const operation of ['REVIEW', 'PROMPT_REFINEMENT', 'READING_CHAT', 'PREVIEW_AGENT'] as const) {
+      expect(projectAgentExecutionSupport(capabilities, operation).supported).toBe(false);
+    }
     expect(acpDesignSupport({ profile: ANTIGRAVITY_ACP_PROFILE, promptCapabilities: { image: true }, modelId: 'gemini' }).maturity).toBe('unsupported');
   });
 
@@ -43,7 +44,7 @@ describe('ACP runtime profiles', () => {
   it('runs OpenCode in every workflow, and offers no message during its turn', () => {
     const capabilities = acpCapabilities(OPENCODE_ACP_PROFILE, { prompt: { image: true, embeddedContext: true }, platform: 'linux' });
     expect(capabilities.executionPolicy.presets.map((preset) => preset.id)).toEqual(['ask-for-approval', 'full-access', 'native-read-only']);
-    for (const operation of ['REVIEW', 'PROMPT_REFINEMENT', 'SIDE_QUESTION', 'PREVIEW_AGENT'] as const) {
+    for (const operation of ['REVIEW', 'PROMPT_REFINEMENT', 'READING_CHAT', 'PREVIEW_AGENT'] as const) {
       expect(projectAgentExecutionSupport(capabilities, operation)).toEqual({ supported: true });
     }
     expect(acpDesignSupport({ profile: OPENCODE_ACP_PROFILE, promptCapabilities: { image: true }, modelId: 'big' }).maturity).toBe('stable');

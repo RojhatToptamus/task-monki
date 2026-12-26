@@ -1,4 +1,5 @@
 import { AGENT_NAMES, isAgentId } from '../../../shared/agent';
+import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import type { AgentExecutionPolicyPreset, AgentExecutionSettings, AgentModel, AgentRuntimeState } from '../../../shared/contracts';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../../shared/connections';
@@ -16,6 +17,23 @@ export interface AgentCatalog {
   activeConnections?: ActiveConnections;
   /** Names of models that no catalog holds now, by `agent/id`. */
   names?: Readonly<Record<string, string>>;
+  /** The agent and model that new work starts with. */
+  usual?: AgentExecutionSettings & { runtimeId: string };
+}
+
+/** The agents of a chat that changes no files, as a side chat or the Preview's: one that cannot answer there is not a choice. */
+export function agentsThat(catalog: AgentCatalog, work: 'READING_CHAT' | 'PREVIEW_AGENT'): AgentCatalog {
+  const runtimes = catalog.runtimes.filter((runtime) => projectAgentExecutionSupport(runtime.preflight.capabilities, work).supported);
+  if (runtimes.length === catalog.runtimes.length) return catalog;
+  const ids = new Set(runtimes.map((runtime) => runtime.preflight.runtime.id));
+  return { ...catalog, runtimes, models: catalog.models.filter((model) => ids.has(model.runtimeId)) };
+}
+
+/** What a chat starts with where the agent of `settings` is none of its agents: what new work starts with, or else the first agent that takes work. */
+export function ableSettings(every: AgentCatalog, able: AgentCatalog, settings: AgentExecutionSettings & { runtimeId: string }): AgentExecutionSettings & { runtimeId: string } {
+  const has = (catalog: AgentCatalog) => catalog.runtimes.some((runtime) => runtime.preflight.runtime.id === settings.runtimeId);
+  if (!has(every) || has(able)) return settings;
+  return able.usual && takesWork(able, able.usual.runtimeId) ? able.usual : otherAgentsModel(able, settings.runtimeId) ?? settings;
 }
 
 export interface ModelChoice {

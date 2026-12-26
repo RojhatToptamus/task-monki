@@ -12,8 +12,8 @@
 .tm-chat__block { min-width: 0; margin-top: 16px; }
 .tm-chat__block:first-child { margin-top: 0; }
 .tm-side-conversation .tm-chat { --chat-ground: var(--panel); }
-/* A turn out of sight costs no layout; its last size stands in for it. */
-.tm-chat__block:not(:nth-last-child(-n + 2)) { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+/* A turn out of sight costs no layout; its last size stands in for it. What reaches past its edge stays whole. */
+.tm-chat__block:not(:nth-last-child(-n + 2)) { overflow-clip-margin: 16px; content-visibility: auto; contain-intrinsic-size: auto 320px; }
 /* While old words are changed, what goes to the older version stands back. */
 .tm-chat__block[data-aside] { opacity: 0.45; }
 .tm-chat[data-kind='side'] .tm-chat__thread,
@@ -83,6 +83,8 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 /* The last row of a turn, at one place in every state: on its left what happens now, on its right the files. */
 .tm-chat-end { margin-top: 12px; font-size: var(--t-body); line-height: var(--lh-body); }
 .tm-chat-end__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--h-icon); margin: 0 -6px; }
+.tm-chat-end[data-copy-alone] { position: relative; margin-top: 0; padding-top: 4px; }
+.tm-chat-end[data-copy-alone] > .tm-chat-end__row { position: absolute; top: 0; left: 0; }
 .tm-chat-end__left { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .tm-chat-end__left > :not(.tm-chat-line, .tm-chat-end__acts) { margin-left: 6px; }
 .tm-chat-end__quiet { color: var(--muted); }

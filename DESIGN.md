@@ -1059,9 +1059,12 @@ only where more than one person or agent could be meant. Steps, plans and
 diagnostics are one quiet line each, which opens. A finished answer ends in the
 turn's last row, never in the word "Completed". That row holds Copy at the left and the
 files at the right; what else an answer can do is in its right-click menu, and for the
-last answer in the menu beside the chat's name. A step opens only where it has
-more to show than its line: the command, its error or its output, as one `--well`
-block divided by hairlines.
+last answer in the menu beside the chat's name. Between the last line of a turn and
+the next message there is one distance, whatever that line is: under an older answer
+Copy takes no room and shows in that space with the pointer or the focus. A step opens
+only where it has more to show than its line: the command, its error or its output, as
+one `--well` block divided by hairlines. A step that the person refused reads "Declined",
+and never as done or failed.
 
 **Requests.** Every request card ends the same way: actions at the right,
 declining first and the accepting one last. While the app asks for a decision,

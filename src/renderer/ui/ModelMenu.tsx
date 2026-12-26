@@ -65,7 +65,8 @@ export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onCha
   const efforts = onEffort ? chosen?.supportedReasoningEfforts ?? [] : [];
   const usual = (model: AgentModel) => (defaultEffort ? defaultEffort(model) : model.defaultReasoningEffort);
   const effortNow = value.reasoningEffort || (chosen && usual(chosen));
-  const effort = efforts.length ? effortWords(effortNow) : undefined;
+  // The effort chosen for a model that no catalog holds now goes on with it.
+  const effort = efforts.length || (onEffort && !chosen) ? effortWords(effortNow) : undefined;
   const all = modelGroups(agents, limits);
   // Agents that only need an account share one last row, where this window can connect them.
   const unconnected = openConnections ? all.filter((group) => group.unconnected) : [];

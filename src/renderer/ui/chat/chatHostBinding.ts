@@ -27,11 +27,12 @@ export function localChatAgents(input: {
   connectionCatalogs?: ChatAgents['connectionCatalogs'];
   activeConnections?: ChatAgents['activeConnections'];
   discover?: ChatAgents['discover'];
+  usual?: ChatAgents['usual'];
 }): ChatAgents | undefined {
-  const { catalog, connections, connectionCatalogs, activeConnections, discover } = input;
+  const { catalog, connections, connectionCatalogs, activeConnections, discover, usual } = input;
   return catalog ? {
     models: connections ? withConnectionModels(catalog.models, connectionCatalogs) : catalog.models,
-    runtimes: catalog.runtimes, names: keptModelNames(),
+    runtimes: catalog.runtimes, names: keptModelNames(), ...(usual ? { usual } : {}),
     ...(connections ? { connections } : {}), ...(connectionCatalogs ? { connectionCatalogs } : {}), ...(activeConnections ? { activeConnections } : {}), ...(discover ? { discover } : {})
   } : undefined;
 }

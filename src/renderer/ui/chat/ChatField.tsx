@@ -1,7 +1,6 @@
 import { forwardRef, useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../Icon';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
-import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import type { AttachmentDraftSnapshot } from '../../../shared/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery, type ChatReference } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
@@ -27,14 +26,6 @@ export interface FieldMessage {
   references: ChatReference[];
 }
 
-/** Not every agent can do the Preview's work. */
-export const PREVIEW_LIMITS: ModelLimits = {
-  agent: (runtime) => {
-    const support = projectAgentExecutionSupport(runtime.preflight.capabilities, 'PREVIEW_AGENT');
-    return support.supported ? undefined : support.reason;
-  }
-};
-
 interface Sending { delivery?: ChatDelivery; stopFirst?: boolean }
 
 export interface ChatFieldHandle {
@@ -55,7 +46,7 @@ export interface ChatFieldProps {
   onSettings(settings: AgentExecutionSettings): void;
   /** False where the host answers with its own choice of agent. */
   picksAgent?: boolean;
-  /** Which agents and models can do what this chat is for, where not every one can. */
+  /** Why an agent or model cannot do what the words are for, said beside it. */
   limits?: ModelLimits;
   draftFiles?: AttachmentDraftSnapshot;
   /** Its words and files belong to an old message that is changed, not to the chat's draft. */

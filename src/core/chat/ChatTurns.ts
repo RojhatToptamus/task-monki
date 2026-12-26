@@ -61,8 +61,10 @@ export interface ChatTurnsOptions {
   withTask<T>(taskId: string, label: string, action: () => Promise<T>): Promise<T>;
   /** Waits for an agent's program that is still being downloaded. */
   awaitProgram(runtimeId: string, connectionId: string | undefined): Promise<void>;
-  /** Refuses an agent that is turned off, cannot run here, or cannot answer in the Preview's chat. */
-  assertAgent(runtimeId: string, kind?: 'PREVIEW'): Promise<void>;
+  /** Refuses an agent that is turned off, cannot run here, or cannot do what a chat that only reads is for. */
+  assertAgent(runtimeId: string, reads?: ReadingChat): Promise<void>;
+  /** The agent that answers in place of one that cannot do it; none where that one can, or no agent can. */
+  agentInstead(runtimeId: string, reads: ReadingChat): Promise<AgentExecutionSettings | undefined>;
   /** Takes the task out of the archive, to the state it was archived from. */
   reopen(task: Task): Promise<Task>;
   /** The task's worktree, made or restored where it is missing. */
@@ -81,6 +83,9 @@ export interface ChatTurnsOptions {
   /** When the last turn's agent said its limit ends, and whether it has to sign in again. */
   pauseAfter(run: RunRecord): Omit<ChatPause, 'at'>;
 }
+
+/** What a chat that never changes files asks of its agent. */
+type ReadingChat = 'READING_CHAT' | 'PREVIEW_AGENT';
 
 /** How a session begins that is not the one of the chat's last turn. */
 type Beginning = 'NEW' | 'WENT_BACK' | 'BECAME_TASK' | 'BRANCHED' | 'BRANCH_ALONE';
@@ -228,16 +233,17 @@ export class ChatTurns implements ChatTurnPort {
     return this.options.pauseAfter(run);
   }
 
-  private async startMain(known: Task, chat: Chat, message: ChatMessage, beyondLimit: boolean, stopped: () => boolean): Promise<RunRecord> {
+  private async startMain(known: Task, asked: Chat, message: ChatMessage, beyondLimit: boolean, stopped: () => boolean): Promise<RunRecord> {
     let task = known;
     const talk = task.kind === 'TALK';
     if (task.currentRunId) await this.options.settleLastTurn(task.currentRunId);
     if (task.workflowPhase === 'ARCHIVED') task = await this.options.reopen(task);
     const before = await this.options.store.getTaskDetail(task.id);
-    const last = chatRuns(before, chat.id).at(-1);
+    const last = chatRuns(before, asked.id).at(-1);
+    const chat = talk ? await this.withAbleAgent(asked, this.settings(task, asked, last, talk).runtimeId, 'READING_CHAT') : asked;
     const settings = this.settings(task, chat, last, talk);
     const runtimeId = settings.runtimeId!;
-    await this.options.assertAgent(runtimeId);
+    await this.options.assertAgent(runtimeId, talk ? 'READING_CHAT' : undefined);
     const { iteration, worktree } = talk ? await this.options.prepareRepository(task) : await this.options.prepareWorktree(task);
     if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
     // The agent of the last turn: a start that failed can have named the new one on the task already.
@@ -306,18 +312,21 @@ export class ChatTurns implements ChatTurnPort {
     });
   }
 
-  private async startSide(task: Task, chat: Chat, message: ChatMessage, beyondLimit: boolean, stopped: () => boolean): Promise<RunRecord> {
+  private async startSide(task: Task, asked: Chat, message: ChatMessage, beyondLimit: boolean, stopped: () => boolean): Promise<RunRecord> {
     const { iteration, worktree } = task.kind === 'TALK' ? await this.options.prepareRepository(task) : await this.sideWorktree(task);
     const detail = await this.options.store.getTaskDetail(task.id);
-    const last = chatRuns(detail, chat.id).at(-1);
-    const kind = chat.kind === 'PREVIEW' ? this.options.preview : undefined;
+    const last = chatRuns(detail, asked.id).at(-1);
+    const kind = asked.kind === 'PREVIEW' ? this.options.preview : undefined;
+    const reads = kind ? 'PREVIEW_AGENT' : 'READING_CHAT';
+    const before = last ?? chatRuns(detail, task.id).at(-1);
+    const chat = await this.withAbleAgent(asked, this.settings(task, asked, before, true, kind?.defaultSettings?.()).runtimeId, reads);
     const settings = {
-      ...this.settings(task, chat, last ?? chatRuns(detail, task.id).at(-1), true, kind?.defaultSettings?.()),
+      ...this.settings(task, chat, before, true, kind?.defaultSettings?.()),
       // The Preview's agent asks the person before it reads a folder outside its copy.
       ...(kind ? { approvalPolicy: 'on-request' } : {})
     };
     const runtimeId = settings.runtimeId!;
-    await this.options.assertAgent(runtimeId, kind ? 'PREVIEW' : undefined);
+    await this.options.assertAgent(runtimeId, reads);
     // Another side chat of the task can be at work in its own copy.
     const reading = new Set(detail.runs.filter((run) => isTurnUnderWay(run.status) && run.chatId).map((run) => run.chatId!));
     const copy = await this.options.copies.prepare(task.id, chat.id, worktree, reading);
@@ -363,6 +372,12 @@ export class ChatTurns implements ChatTurnPort {
     // The copy of the files can take a while, and the person can close the chat meanwhile.
     if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
     return this.options.agents.startTurn(turn);
+  }
+
+  /** The chat with another agent where its own cannot do what it is for, so nobody meets a chat that cannot answer. */
+  private async withAbleAgent(chat: Chat, runtimeId: string, reads: ReadingChat): Promise<Chat> {
+    const settings = await this.options.agentInstead(runtimeId, reads);
+    return settings ? { ...chat, settings } : chat;
   }
 
   /** A side chat needs files to read, but it never makes or restores a worktree. */

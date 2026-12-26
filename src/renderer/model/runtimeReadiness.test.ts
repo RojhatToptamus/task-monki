@@ -116,7 +116,7 @@ describe('runtimeReadinessView', () => {
     });
   });
 
-  it('uses the configured runtime even when it lacks native mutation denial', () => {
+  it('stays with the configured runtime, and says why it cannot do work that only reads, instead of choosing another', () => {
     const configured = state(createRuntimeReadiness('READY', 'Ready'));
     configured.preflight.runtime = {
       ...configured.preflight.runtime,
@@ -163,7 +163,7 @@ describe('runtimeReadinessView', () => {
         'configured',
         'PROMPT_REFINEMENT'
       )
-    ).toEqual({ runtime: configured });
+    ).toEqual({ unavailableReason: 'This agent cannot refine a description.' });
   });
 
   it('says why a runtime cannot start in Task Monki\'s few words before workflow capability support, never the runtime\'s sentence', () => {

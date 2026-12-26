@@ -23,7 +23,8 @@ on there with the agent's memory. **Delete** removes it with its messages.
 
 A side chat begins on its host with the first thing that it keeps: an unsent word, a
 file, or a choice of agent (`updateChat` with `side`). Its first message gives it its
-name. One that keeps nothing any more is removed.
+name. One that keeps nothing any more is removed. It opens with the main chat's agent.
+If that agent only works on tasks, it opens with the agent of new work.
 
 A review is not a chat. Its run has no `chatId`.
 

@@ -570,10 +570,10 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     }
   };
   // A repository Design's setup talks with the Preview agent as a task's Preview tab does.
-  useEffect(() => { if (runtimeCatalog) keepModelNames(runtimeCatalog.models); }, [runtimeCatalog]);
-  const designAgents = useMemo(() => localChatAgents({ catalog: runtimeCatalog, connections, connectionCatalogs, activeConnections, discover: discoverAgentRuntimeModels }),
+  useEffect(() => { if (runtimeCatalog) keepModelNames(withConnectionModels(runtimeCatalog.models, connectionCatalogs)); }, [runtimeCatalog, connectionCatalogs]);
+  const designAgents = useMemo(() => localChatAgents({ catalog: runtimeCatalog, connections, connectionCatalogs, activeConnections, discover: discoverAgentRuntimeModels, usual: defaultTaskSettings }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [runtimeCatalog, connections, connectionCatalogs, activeConnections]);
+    [runtimeCatalog, connections, connectionCatalogs, activeConnections, defaultTaskSettings]);
   const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, drafts: agentDrafts, agents: designAgents, refresh });
   // The Chats page keeps its place while the person looks elsewhere.
   const [chatsPlace, setChatsPlace] = useState<ChatsPlace>({});
@@ -731,6 +731,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const workspace: LocalWorkspace = {
     host,
     settings: appSettings,
+    usualAgent: defaultTaskSettings,
     ...(runtimeCatalog ? { catalog: runtimeCatalog } : {}),
     discoverModels: discoverAgentRuntimeModels,
     refreshCatalog: async () => setRuntimeCatalog(await ops.getAgentRuntimeCatalog()),

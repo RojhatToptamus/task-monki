@@ -2678,7 +2678,7 @@ export function TaskDetail(props: TaskDetailProps) {
             resolvedFindings={reviewIsCurrent ? reviewGate.result?.resolvedFindings : undefined}
             runReview={hasActionableReviewSource && drives && reviewGate.status !== 'RUNNING' ? {
               label: reviewGate.status === 'NOT_RUN' ? 'Run review' : 'Run review again',
-              disabledReason: away ?? (reviewActionsPaused ? reviewActionPauseTitle
+              disabledReason: away ?? props.reviewDisabledReason ?? (reviewActionsPaused ? reviewActionPauseTitle
                 : review.running && review.running !== 'review' ? taskActionBusyTitle : undefined),
               state: review.state('review'),
               onRun: () => void runReview(actionableReviewSourceRun?.id)

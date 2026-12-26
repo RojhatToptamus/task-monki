@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import { isWorkRepository, type AgentExecutionSettings, type Repository } from '../../../shared/contracts';
 import type { HostClient } from '../../api/hostClient';
-import { chosenSettings } from '../../model/chat/chatAgents';
+import { ableSettings, agentsThat, chosenSettings } from '../../model/chat/chatAgents';
 import { ActionMenu } from '../ActionMenu';
 import type { ChatAgents, ChatHost } from './chatHost';
 import { ChatField } from './ChatField';
@@ -13,7 +13,7 @@ const DRAFT = 'task-monki.new-chat.draft';
 const LAST_SETTINGS = 'task-monki.new-chat.settings';
 
 /** One field: the repository, the agent and the words. The agent reads and answers; a task can come of it later. */
-export function NewChat({ client, repositories, agents, defaultSettings, onStarted }: {
+export function NewChat({ client, repositories, agents: everyAgent, defaultSettings, onStarted }: {
   client: HostClient;
   repositories: readonly Repository[];
   agents: ChatAgents | undefined;
@@ -31,7 +31,10 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
   words.current = text;
   const [last] = useState(lastSettings);
   const used = repository ? last[repository.id] : undefined;
-  const settings = chosenSettings({ ...(choice ?? used ? { choice: choice ?? used } : {}), task: defaultSettings, runtimeId: defaultSettings.runtimeId });
+  // Until it is a task, a chat only reads.
+  const agents = useMemo(() => everyAgent && agentsThat(everyAgent, 'READING_CHAT'), [everyAgent]);
+  const own = chosenSettings({ ...(choice ?? used ? { choice: choice ?? used } : {}), task: defaultSettings, runtimeId: defaultSettings.runtimeId });
+  const settings = everyAgent && agents ? ableSettings(everyAgent, agents, own) : own;
   const host = useMemo<ChatHost>(() => ({
     taskId: id,
     ...(agents ? { agents } : {}),

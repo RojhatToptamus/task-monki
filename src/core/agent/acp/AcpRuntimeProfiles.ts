@@ -608,6 +608,8 @@ export const ACP_RUNTIME_PROFILES = [
   CLAUDE_AGENT_ACP_PROFILE
 ] as const;
 
+const TASKS_ONLY = 'This agent only works on tasks.';
+
 export function acpCapabilities(
   profile: AcpRuntimeProfile,
   negotiated?: {
@@ -722,7 +724,7 @@ export function acpCapabilities(
         detail: 'ACP cannot attest a restricted app-owned read root for Design skills.'
       },
       ...(profile.tasksOnly
-        ? { [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: `${profile.descriptor.displayName} runs tasks alone.` } }
+        ? { [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: TASKS_ONLY } }
         : {}),
       // Read-only work in a separate process cannot carry the task session's Task Monki tools.
       ...(configuredReadOnlyPolicy?.kind === 'DEDICATED_PROCESS'
@@ -801,7 +803,7 @@ export function acpDesignSupport(input: {
   modelId: string;
 }): AgentCapability {
   if (input.profile.tasksOnly) {
-    return { maturity: 'unsupported', detail: `${input.profile.descriptor.displayName} runs tasks alone.` };
+    return { maturity: 'unsupported', detail: TASKS_ONLY };
   }
   const imageSupport = acpImageInputSupport(input);
   return imageSupport.enabled

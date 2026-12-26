@@ -157,6 +157,11 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
 function Steps({ part }: { part: Extract<ChatPart, { kind: 'steps' }> }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const [only, ...others] = part.steps;
+  // One step that has no more to show than its line opens nothing.
+  if (only?.kind === 'tool' && !others.length && !shownOutput(only) && [only.row.label, only.row.detail].filter(Boolean).join(' ') === part.words) {
+    return <div className="tm-chat-steps"><div className="tm-chat-line"><span className="tm-chat-line__words">{part.words}</span></div></div>;
+  }
   return (
     <div className="tm-chat-steps">
       <OpenLine open={open} onToggle={() => setOpen(!open)} controls={id}><span className="tm-chat-line__words">{part.words}</span></OpenLine>
@@ -165,18 +170,22 @@ function Steps({ part }: { part: Extract<ChatPart, { kind: 'steps' }> }) {
   );
 }
 
+/** What a step shows when it is opened: a command that does not fit its line, and what came of it. */
+function shownOutput(step: Extract<SessionStep, { kind: 'tool' }>): string {
+  const { command, error, output } = step.row.execution ?? {};
+  const long = command && (command.includes('\n') || command.length > 80) ? command : undefined;
+  return [long, error?.trim(), output?.trimEnd()].filter(Boolean).join('\n\n');
+}
+
 function StepLine({ step }: { step: SessionStep }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const words = step.kind === 'reasoning'
     ? <span className="tm-chat-line__words">{reasoningLabel(step.seconds, step.active)}</span>
     : <span className="tm-chat-line__words">{step.row.label}{step.row.detail ? <> <span className={step.row.detailKind === 'command' || step.row.detailKind === 'path' ? 'tm-mono' : undefined}>{step.row.detail.split('\n')[0]}</span></> : null}</span>;
-  const execution = step.kind === 'tool' ? step.row.execution : undefined;
-  const command = execution?.command && (execution.command.includes('\n') || execution.command.length > 80) ? execution.command : undefined;
-  const output = execution?.output?.trimEnd();
-  const error = execution?.error?.trim();
+  const output = step.kind === 'tool' ? shownOutput(step) : '';
   const inner = step.kind === 'reasoning' ? <div className="tm-chat-said tm-chat-said--quiet"><MessageMarkdown text={step.text} /></div>
-    : command || output || error ? <pre className="tm-chat-output" tabIndex={0} role="group" aria-label="Output">{[command, error, output].filter(Boolean).join('\n\n')}</pre> : undefined;
+    : output ? <pre className="tm-chat-output" tabIndex={0} role="group" aria-label="Output">{output}</pre> : undefined;
   if (!inner) return <div className="tm-chat-line">{words}</div>;
   return (
     <div>
@@ -228,8 +237,11 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
       : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
   const mark = working ? undefined : turnMark?.(run.id);
   if (!working && !words && !answer && !changes && !mark) return null;
+  const addsAnswer = !working && answer && answerStep ? answerStep(answer) : null;
+  // Copy alone takes no room under an older answer: it shows in the space before the next message.
+  const copyAlone = !last && !working && !words && !changes && !mark && !addsAnswer;
   return (
-    <div className="tm-chat-end" data-last={last || undefined}>
+    <div className="tm-chat-end" data-last={last || undefined} data-copy-alone={copyAlone || undefined}>
       <div className="tm-chat-end__row">
         <span className="tm-chat-end__left">
           {working ? <WorkingLine working={working} open={shown === 'output'} controls={outputId} onToggle={() => setShown(shown === 'output' ? undefined : 'output')} />
@@ -242,7 +254,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
                   <CopyButton text={answer} label="Copy the answer" />
                 </span> : null}
         </span>
-        {!working && answer && answerStep ? answerStep(answer) : null}
+        {addsAnswer}
         {mark ? <span className="tm-chat-end__mark">{mark.row}</span> : null}
         {changes ? (
           <OpenLine className="tm-chat-end__files" open={shown === 'files'} controls={filesId} onToggle={() => setShown(shown === 'files' ? undefined : 'files')}

@@ -174,6 +174,9 @@ describe('what a group of finished steps did', () => {
 
   it('does not claim that a declined command ran', () => {
     expect(line([command('rm -rf build', { status: 'DECLINED' })])).toEqual(['Declined rm -rf build']);
+    // What its agent says of an outcome is no outcome.
+    const { turn } = thread({ runs: [run({ status: 'COMPLETED' })], agentItems: [command('rm notes.md', { status: 'DECLINED', payload: { command: 'rm notes.md', aggregatedOutput: 'Command failed' } })] });
+    expect(JSON.stringify(turn!.parts)).not.toContain('Command failed');
   });
 });
 

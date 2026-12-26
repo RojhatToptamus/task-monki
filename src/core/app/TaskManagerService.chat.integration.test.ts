@@ -7,6 +7,7 @@ import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
 import type { AgentOrchestrator } from '../agent/AgentOrchestrator';
 import { AgentMutationAmbiguousError } from '../agent/AgentRuntimeAdapter';
+import { ANTIGRAVITY_ACP_PROFILE } from '../agent/acp/AcpRuntimeProfiles';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(() => scenarios.dispose());
@@ -251,6 +252,26 @@ describe('A side chat', () => {
     await s.service.removeChat({ taskId: s.task.id, chatId });
     expect((await s.detail()).chats.map((chat) => chat.id)).toEqual([s.task.id, beside.chatId]);
     await expect(fs.access(session.worktreePath)).rejects.toThrow();
+  }, TIMEOUT);
+
+  it('is answered by the default agent where the task\'s own agent only works on tasks', async () => {
+    const s = await scenarios.create({ name: 'tasks-only', tasksOnlyAgent: true });
+    const task = await s.createTask({ agentSettings: { runtimeId: ANTIGRAVITY_ACP_PROFILE.descriptor.id, model: 'scenario-model' } });
+    expect(task.runtimeId).toBe(ANTIGRAVITY_ACP_PROFILE.descriptor.id);
+    const chatId = randomUUID();
+    const ask = async (text: string) => {
+      const sent = await s.service.sendSideChatMessage({ taskId: task.id, chatId, side: 'SIDE', id: randomUUID(), text });
+      const read = await settledMessage(s.service, task.id, sent.id);
+      expect(read.state).toBe('READ');
+      return (await s.store.getTaskDetail(task.id)).runs.find((run) => run.id === read.runId)!;
+    };
+    const first = await ask('What is here?');
+    expect(first).toMatchObject({ mode: 'SIDE_QUESTION', runtimeId: 'codex' });
+    await s.completeRun(first.id, 'A parser.');
+    // The next question stays with the agent that answered, in its session.
+    expect(await ask('And where?')).toMatchObject({ runtimeId: 'codex', sessionId: first.sessionId });
+    // The task keeps its own agent.
+    expect((await s.store.getTaskDetail(task.id)).task.runtimeId).toBe(ANTIGRAVITY_ACP_PROFILE.descriptor.id);
   }, TIMEOUT);
 
   it('gets what the question is about beside the words, or says that it is gone', async () => {
