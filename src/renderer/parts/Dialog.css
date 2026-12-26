@@ -23,7 +23,6 @@
 .tm-dialog__body code { color: var(--text); font-family: var(--font-mono); font-size: var(--t-help); }
 /* What is good to know and changes nothing here. */
 .tm-dialog__note { color: var(--muted); font-size: var(--t-help); }
-.tm-dialog__facts { display: grid; gap: 8px; padding: 0; color: var(--text); list-style: none; }
 .tm-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
 .tm-dialog__start { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; }
 .tm-dialog__reason { min-width: 0; margin: 0; color: var(--muted); font-size: var(--t-help); }

@@ -4,8 +4,9 @@ import { useHost } from './hostContext';
 import { failureMessage } from '../model/failureMessage';
 import { Bone, Skeleton } from '../parts/Skeleton';
 import { Notice } from '../parts/Notice';
-import { Chip } from '../parts/State';
+import { Code } from '../parts/Code';
 import { Disclosure } from '../parts/Disclosure';
+import { Text } from '../parts/Text';
 
 export function RawProviderMessage({
   taskId,
@@ -21,7 +22,7 @@ export function RawProviderMessage({
   const [loading, setLoading] = useState(false);
 
   if (!reference || !taskId) {
-    return <Chip tone="neutral" label="Journaled provider response" />;
+    return <Text role="note">Journaled provider response</Text>;
   }
 
   const load = async () => {
@@ -43,7 +44,7 @@ export function RawProviderMessage({
   return (
     <Disclosure onOpen={() => void load()} label={`Raw provider event #${reference.sequence}`}>
       <Notice>{error}</Notice>
-      <pre>{raw ?? <Skeleton><Bone size="medium" /></Skeleton>}</pre>
+      <Code>{raw ?? <Skeleton><Bone size="medium" /></Skeleton>}</Code>
     </Disclosure>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CiRollupRecord, MergeSnapshotRecord, PullRequestSnapshotRecord, ReviewRollupRecord } from '../../shared/contracts';
-import { buildPullRequestRecord, rerunnableCheck } from './pullRequestRecord';
+import { buildPullRequestRecord, rerunnableCheck, restingFact, type PullRequestRecordView } from './pullRequestRecord';
 
 const owner = { taskId: 'task-1', iterationId: 'iteration-1', worktreeId: 'worktree-1', observedAt: '2026-10-17T10:00:00.000Z' };
 const pullRequest = (overrides: Partial<PullRequestSnapshotRecord> = {}): PullRequestSnapshotRecord => ({
@@ -99,6 +99,23 @@ describe('buildPullRequestRecord', () => {
     expect(merged.threads).toBeUndefined();
     expect(merged.merge?.word).toMatch(/^Merged /u);
     expect(buildPullRequestRecord({ pullRequest: pullRequest({ number: 7, url: 'https://gitlab.com/g/p/-/merge_requests/7' }), provider: 'GITLAB' })!.label).toBe('!7');
+  });
+});
+
+describe('restingFact', () => {
+  const view = (gates: Partial<PullRequestRecordView>): PullRequestRecordView => ({ label: '#9', state: 'open', provider: 'GITHUB', base: 'main', reviewers: [], ...gates });
+  const pending = { summary: '1 pending, 2 passed', tone: 'working', rows: [] } as const;
+
+  it('says what a pull request waits for when nothing can be done on it here, and never repeats the title', () => {
+    expect(restingFact(view({ checks: { ...pending, rows: [] }, merge: { word: 'Waiting on checks', tone: 'neutral' } }), 'Checks pending')).toBe('1 pending, 2 passed');
+    expect(restingFact(view({ threads: { unresolved: 2, word: '2 unresolved' }, review: { word: 'Changes requested', tone: 'action' } }), 'Changes requested')).toBe('2 unresolved threads');
+    expect(restingFact(view({ review: { word: 'Required', tone: 'neutral' } }), 'Waiting for review')).toBe('Review required');
+    expect(restingFact(view({ merge: { word: 'Waiting for review', tone: 'neutral' }, checks: { ...pending, rows: [] } }), 'Waiting for review')).toBe('Checks: 1 pending, 2 passed');
+  });
+
+  it('says where a merged one went, and nothing where the record knows no more than the title', () => {
+    expect(restingFact(view({ state: 'merged', merge: { word: 'Merged Dec 26', tone: 'success' } }), 'Merged')).toBe('Into main');
+    expect(restingFact(view({ merge: { word: 'No conflicts', tone: 'success' } }), 'Open PR')).toBeUndefined();
   });
 });
 

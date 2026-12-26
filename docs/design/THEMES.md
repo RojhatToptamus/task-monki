@@ -36,16 +36,17 @@ perceived lightness, because a mix fraction means nothing near black.
 | `--well`, code and output | 0.7 | 95 |
 | `--panel`, a side list or a recess | 1.1 | 95 |
 | `--surface`, the sheet | 2.9 | 97.6 |
-| `--reference`, facts beside the work | 4.8 | 98.8 |
+| `--reference`, facts beside the work | 4.8 | 95 |
 | `--card`, an object | 6.7 | 100 |
 | `--overlay`, what floats | 9.6 | 100 |
 
 - In light mode an object is white, and the window, a side list, a recess and code
   share one quiet tone. A third grey between two others reads as dirt.
-- Reference stands half way between the sheet and an object, with no edge and no shadow. So it
-  shows on the sheet and on a dialog, and nobody takes it for an object.
+- Reference has no edge and no shadow, so nobody takes it for an object. In dark mode it stands
+  half way between the sheet and an object. In light mode there is no room between them, and it
+  takes the quiet tone. Code in it stands on the sheet's tone, or it would not show.
 - In dark mode the seed is the darkest plane, and a higher thing is lighter.
-- Window, sheet and object are at least 2 L* apart, and reference is at least 1 from the sheet and
+- Window, sheet and object are at least 2 L* apart, and reference is at least 1.5 from the sheet and
   from an object. The build fails when they are not.
 
 ## What lies over its host

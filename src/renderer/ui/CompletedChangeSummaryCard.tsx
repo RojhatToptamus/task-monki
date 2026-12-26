@@ -14,19 +14,20 @@ import {
 } from '../model/completedChangeSummary';
 import { Button } from '../parts/Button';
 import { DiffStat } from '../parts/Diff';
-import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
+import { List } from '../parts/List';
+import { Row } from '../parts/Row';
+import { Bone, Skeleton } from '../parts/Skeleton';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
 import { useDiffArtifact } from './useDiffArtifact';
 import { plural, pluralize } from '../model/formatting';
-import { SectionHead } from '../parts/Section';
+import { Section } from '../parts/Section';
 import { Empty } from '../parts/Empty';
 import { Disclosure } from '../parts/Disclosure';
 
 interface CompletedChangeSummaryPanelProps {
   run?: RunRecord;
   capturePending?: boolean;
-  compact?: boolean;
-  /** Only how many files the run's capture changed, as a turn read as one row says it. */
-  count?: boolean;
   gitSnapshots: GitSnapshotRecord[];
   artifacts: ArtifactDescriptor[];
   /** Absent where the diff cannot be opened from here. */
@@ -54,8 +55,6 @@ const TURN_UNCHANGED_WORDS = 'No file changes this turn';
 export function CompletedChangeSummaryPanel({
   run,
   capturePending = false,
-  compact = false,
-  count = false,
   gitSnapshots,
   artifacts,
   onViewDiff
@@ -102,14 +101,8 @@ export function CompletedChangeSummaryPanel({
     captureStatus = 'NO_CHANGES';
   }
 
-  if (count) {
-    return captureStatus === 'CAPTURED' && summary ? <span className="tm-changes__count">{pluralize(summary.fileCount, 'file')} changed</span>
-      : captureStatus === 'TURN_UNCHANGED' ? <span className="tm-changes__count">{TURN_UNCHANGED_WORDS}</span>
-      : captureStatus === 'NO_CHANGES' ? <span className="tm-changes__count">No file changes</span> : null;
-  }
   return (
     <CompletedChangeSummaryCard
-      compact={compact}
       summary={summary}
       captureStatus={captureStatus}
       {...(diff.away ? { away: diff.away } : {})}
@@ -122,7 +115,6 @@ export function CompletedChangeSummaryPanel({
 }
 
 export function CompletedChangeSummaryCard({
-  compact = false,
   summary,
   captureStatus,
   away,
@@ -131,7 +123,6 @@ export function CompletedChangeSummaryCard({
   historical = false,
   onViewDiff
 }: {
-  compact?: boolean;
   summary?: CompletedChangeSummary;
   captureStatus: CaptureStatus;
   /** Why the diff waits: its runner's away words. */
@@ -142,95 +133,30 @@ export function CompletedChangeSummaryCard({
   onViewDiff?(): void;
 }) {
   if (captureStatus === 'LOADING') return <ChangesSkeleton />;
-  if (compact) {
-    if (captureStatus === 'NOT_CAPTURED') return null;
-    // A finished run that changed nothing is worth saying, not an empty list.
-    if (captureStatus === 'TURN_UNCHANGED') return <Empty>{TURN_UNCHANGED_WORDS}</Empty>;
-    if (captureStatus === 'NO_CHANGES') return <Empty>No file changes</Empty>;
-    if (!summary) return <CaptureStatusMessage status={captureStatus} incomplete={incomplete} away={away} />;
-    const note = [
-      historical ? 'Changed since' : undefined,
-      incomplete ? 'Incomplete' : undefined
-    ].filter(Boolean).join(', ');
-    return <section className="tm-changes" aria-label="Changed files">
-      <SectionHead title={`${pluralize(summary.fileCount, 'file')} changed`}>
-        {/* One file's row already carries its counts. */}
-        {summary.fileCount > 1 ? <DiffStat additions={summary.additions} deletions={summary.deletions} /> : null}
-        {note ? <span className="tm-changes__note" title={historical
-          ? snapshot ? `As of ${formatCaptureTime(snapshot.capturedAt)}` : undefined
-          : undefined}>{note}</span> : null}
-        {onViewDiff ? <Button onPress={onViewDiff}>View diff</Button> : null}
-      </SectionHead>
-      <div className="tm-changes__files">
-        {summary.previewFiles.map((file) => <ChangeFileRow key={file.path} file={file} />)}
-        {summary.hiddenFileCount > 0 ? <Disclosure label={`Show ${summary.hiddenFileCount} more ${plural(summary.hiddenFileCount, 'file')}`}>
-          {summary.hiddenFiles.map((file) => <ChangeFileRow key={file.path} file={file} />)}
-        </Disclosure> : null}
-      </div>
-    </section>;
-  }
-  const title =
-    incomplete && summary
-      ? `At least ${pluralize(summary.fileCount, 'file')} changed`
-      : summary?.title ?? 'Changes';
-
+  if (captureStatus === 'NOT_CAPTURED') return null;
+  // A finished run that changed nothing is worth saying, not an empty list.
+  if (captureStatus === 'TURN_UNCHANGED') return <Empty>{TURN_UNCHANGED_WORDS}</Empty>;
+  if (captureStatus === 'NO_CHANGES') return <Empty>No file changes</Empty>;
+  if (!summary) return <CaptureStatusMessage status={captureStatus} incomplete={incomplete} away={away} />;
+  const note = [historical ? 'Changed again after this turn' : undefined, incomplete ? 'Incomplete' : undefined].filter(Boolean).join(', ');
   return (
-    <section className="tm-change-summary" aria-label="Changes">
-      <div className="tm-change-summary__head">
-        <div className="tm-change-summary__title">
-          <h3>{title}</h3>
-          {summary ? (
-            <DiffStat additions={summary.additions} deletions={summary.deletions} />
-          ) : null}
-        </div>
-        {onViewDiff ? (
-          <Button onPress={onViewDiff}>View diff</Button>
-        ) : null}
-      </div>
-      {snapshot ? (
-        <p className="tm-change-summary__capture">
-          {snapshot.headSha ? <span title={snapshot.headSha}>Commit {snapshot.headSha.slice(0, 7)}</span> : null}
-          <time dateTime={snapshot.capturedAt}>{formatCaptureTime(snapshot.capturedAt)}</time>
-        </p>
-      ) : null}
-      {historical ? (
-        <p className="tm-change-summary__notice">
-          The files changed since.
-        </p>
-      ) : null}
-      {incomplete ? (
-        <p className="tm-change-summary__notice">
-          Some changes could not be read. Other files may have changed too.
-        </p>
-      ) : null}
-      {summary ? (
-        <div className="tm-change-summary__files">
-          {summary.previewFiles.map((file) => (
-            <ChangeFileRow key={file.path} file={file} />
-          ))}
-          {summary.hiddenFileCount > 0 ? (
-            <Disclosure label={`Show ${summary.hiddenFileCount} more ${plural(summary.hiddenFileCount, 'file')}`}>
-              <div>
-                {summary.hiddenFiles.map((file) => (
-                  <ChangeFileRow key={file.path} file={file} />
-                ))}
-              </div>
-            </Disclosure>
-          ) : null}
-        </div>
-      ) : (
-        <CaptureStatusMessage status={captureStatus} incomplete={incomplete} away={away} />
-      )}
-    </section>
+    <Section title={`${pluralize(summary.fileCount, 'file')} changed`} steps={<>
+      {/* One file's row already carries its counts. */}
+      {summary.fileCount > 1 ? <DiffStat additions={summary.additions} deletions={summary.deletions} /> : null}
+      {note ? <Text role="note" title={historical && snapshot ? `As of ${formatCaptureTime(snapshot.capturedAt)}` : undefined}>{note}</Text> : null}
+      {onViewDiff ? <Button onPress={onViewDiff}>View diff</Button> : null}
+    </>}>
+      <ChangedFiles files={summary.previewFiles} />
+      {summary.hiddenFileCount > 0 ? <Disclosure label={`Show ${summary.hiddenFileCount} more ${plural(summary.hiddenFileCount, 'file')}`}>
+        <ChangedFiles files={summary.hiddenFiles} />
+      </Disclosure> : null}
+    </Section>
   );
 }
 
 /** The changed files while they are read, which their column's next parts wait for. */
 function ChangesSkeleton() {
-  return <div className="tm-changes" aria-busy="true" data-reading=""><Skeleton>
-    <div className="tm-changes__head" aria-hidden="true"><Bone size="short" /></div>
-    <RowsSkeleton row="tm-change-summary__file" rows={1} />
-  </Skeleton></div>;
+  return <Skeleton open><Stack gap="items"><Bone size="short" /><Bone size="medium" /></Stack></Skeleton>;
 }
 
 function CaptureStatusMessage({
@@ -267,28 +193,20 @@ function CaptureStatusMessage({
   );
 }
 
-function ChangeFileRow({ file }: { file: CompletedChangeFile }) {
-  const slash = file.path.lastIndexOf('/');
-  const dir = slash >= 0 ? file.path.slice(0, slash + 1) : '';
-  const base = slash >= 0 ? file.path.slice(slash + 1) : file.path;
+/** Each file by what happened to it, its path with the name in the stronger ink, and its counts. */
+function ChangedFiles({ files }: { files: readonly CompletedChangeFile[] }) {
   return (
-    <div className="tm-change-summary__file" title={file.path}>
-      <span
-        className="tm-change-summary__status"
-        aria-label={file.status}
-      >
-        {file.status[0].toUpperCase()}
-      </span>
-      <span className="tm-change-summary__path">
-        {dir ? <span className="tm-change-summary__dir">{dir}</span> : null}
-        <span className="tm-change-summary__base">{base}</span>
-      </span>
-      <DiffStat additions={file.additions} deletions={file.deletions} />
-    </div>
+    <List>
+      {files.map((file) => {
+        const name = file.path.lastIndexOf('/') + 1;
+        return <Row key={file.path} code lead={<Text role="note" title={file.status}>{file.status[0]!.toUpperCase()}</Text>}
+          name={<Text title={file.path}><Text tone="quiet">{file.path.slice(0, name)}</Text>{file.path.slice(name)}</Text>}
+          end={<DiffStat additions={file.additions} deletions={file.deletions} />} />;
+      })}
+    </List>
   );
 }
 
-/** Lines added and removed; a side with nothing to count is left out. */
 function formatCaptureTime(value: string): string {
   const timestamp = new Date(value);
   return Number.isNaN(timestamp.getTime()) ? value : timestamp.toLocaleString();

@@ -2,9 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../shared/chat';
 import type { InteractionRequestRecord } from '../../shared/contracts';
 import { makeAgentItemRecord, makeRunRecord } from '../../testSupport/rendererRecords';
-import { conversationPreview, sessionEntries, sessionTurn, workedMs, type SessionEntry } from './agentSession';
+import { conversationAnswer, conversationPreview, plainProse, sessionEntries, sessionTurn, workedMs, type SessionEntry } from './agentSession';
 
 describe('agent session history', () => {
+  it('keeps the markdown of a finished answer, and gives its plain words to a place that shows only the first of them', () => {
+    const answer = 'Rounded in `cartTotal`.\n\nBoth tests pass:\n\n- `npm test`';
+    const turn = { answer, state: 'completed' } as unknown as Parameters<typeof conversationAnswer>[0];
+    expect(conversationAnswer(turn)).toBe(answer);
+    expect(plainProse(answer)).toBe('Rounded in cartTotal.\nBoth tests pass:\nnpm test');
+    expect(conversationAnswer({ ...turn, state: 'active' })).toBeUndefined();
+  });
+
   it('shows normalized agent messages once without exposing generated user-prompt echoes', () => {
     const run = makeRunRecord({ status: 'COMPLETED', finalMessage: 'Work complete.' });
     const entries = sessionEntries(run, [

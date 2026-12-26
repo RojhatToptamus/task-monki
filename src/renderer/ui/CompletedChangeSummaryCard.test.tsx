@@ -5,97 +5,61 @@ import type { CompletedChangeSummary } from '../model/completedChangeSummary';
 import { CompletedChangeSummaryCard } from './CompletedChangeSummaryCard';
 
 describe('CompletedChangeSummaryCard', () => {
-  it('renders a compact completed-run change summary with expandable remaining files', () => {
+  it('lists the changed files, the first ones at once and the rest on request', () => {
     const html = renderToStaticMarkup(
-      <CompletedChangeSummaryCard
-        summary={summaryFixture()}
-        captureStatus="CAPTURED"
-        snapshot={gitSnapshotFixture()}
-        onViewDiff={() => {}}
-      />
+      <CompletedChangeSummaryCard summary={summaryFixture()} captureStatus="CAPTURED" snapshot={gitSnapshotFixture()} onViewDiff={() => {}} />
     );
 
-    expect(html).toContain('Changes in 4 files');
+    expect(words(html)).toContain('4 files changed');
     expect(html).toContain('+278');
     expect(html).toContain('−12');
-    expect(html).toContain('src/core/app/TaskManagerService.progress.integration.test.ts');
-    expect(html).toContain('src/dev/seedData.integration.test.ts');
-    expect(html).toContain('src/renderer/model/overviewRunActivity.test.ts');
+    for (const file of [...summaryFixture().previewFiles, ...summaryFixture().hiddenFiles]) expect(words(html)).toContain(file.path);
     expect(html).toContain('Show 1 more file');
-    expect(html).toContain('src/renderer/ui/TaskDetail.tsx');
-    expect(html).toContain('aria-label="modified"');
-    expect(html).toContain('Commit aaaaaaa');
-    expect(html).toContain('dateTime="2026-07-07T10:10:00.000Z"');
+    expect(html).toContain('title="modified"');
     expect(html).toContain('View diff');
-    expect(html).not.toContain('Undo');
   });
 
-  it('omits the disclosure when the preview contains every changed file', () => {
+  it('omits the disclosure and the sum when one file is all there is', () => {
     const html = renderToStaticMarkup(
       <CompletedChangeSummaryCard
-        summary={{
-          fileCount: 1,
-          title: 'Changes in 1 file',
-          additions: 2,
-          deletions: 1,
-          previewFiles: [
-            {
-              path: 'src/app.ts',
-              additions: 2,
-              deletions: 1,
-              status: 'modified'
-            }
-          ],
-          hiddenFiles: [],
-          hiddenFileCount: 0
-        }}
+        summary={{ ...summaryFixture(), fileCount: 1, additions: 2, deletions: 1, hiddenFiles: [], hiddenFileCount: 0,
+          previewFiles: [{ path: 'src/app.ts', additions: 2, deletions: 1, status: 'modified' }] }}
         captureStatus="CAPTURED"
         onViewDiff={() => {}}
       />
     );
 
-    expect(html).toContain('Changes in 1 file');
-    expect(html).not.toContain('Show 0 more files');
+    expect(words(html)).toContain('1 file changed');
+    expect(html).not.toContain('<details');
+    expect(html.split('+2')).toHaveLength(2);
   });
 
-  it('renders missing, unavailable, read-failure, empty, and uninterpretable states honestly', () => {
+  it('says what a capture holds, or why it holds nothing', () => {
     const states = [
-      ['NOT_CAPTURED', 'The changes were not read.'],
-      [
-        'DIFF_UNAVAILABLE',
-        'The changes could not be read.'
-      ],
+      ['CAPTURE_PENDING', 'Reading the changes…'],
+      ['DIFF_UNAVAILABLE', 'The changes could not be read.'],
       ['READ_FAILED', 'The changes could not be read.'],
+      ['UNINTERPRETABLE', 'The changes could not be read.'],
       ['NO_CHANGES', 'No file changes'],
-      ['UNINTERPRETABLE', 'The changes could not be read.']
+      ['TURN_UNCHANGED', 'No file changes this turn']
     ] as const;
-
     for (const [captureStatus, expected] of states) {
-      const html = renderToStaticMarkup(
-        <CompletedChangeSummaryCard captureStatus={captureStatus} />
-      );
-      expect(html).toContain(expected);
+      expect(renderToStaticMarkup(<CompletedChangeSummaryCard captureStatus={captureStatus} />)).toContain(expected);
     }
   });
 
-  it('keeps partial paths but disclaims absence and marks a later worktree state as historical', () => {
+  it('keeps partial paths, and says that they are incomplete or older than the worktree', () => {
     const html = renderToStaticMarkup(
-      <CompletedChangeSummaryCard
-        summary={summaryFixture()}
-        captureStatus="CAPTURED"
-        snapshot={gitSnapshotFixture()}
-        incomplete
-        historical
-        onViewDiff={() => {}}
-      />
+      <CompletedChangeSummaryCard summary={summaryFixture()} captureStatus="CAPTURED" snapshot={gitSnapshotFixture()} incomplete historical onViewDiff={() => {}} />
     );
 
-    expect(html).toContain('At least 4 files changed');
-    expect(html).toContain('Other files may have changed too.');
-    expect(html).toContain('The files changed since.');
-    expect(html).not.toMatch(/out of scope|violation|owned by/i);
+    expect(html).toContain('Changed again after this turn, Incomplete');
+    expect(words(html)).toContain('src/renderer/ui/TaskDetail.tsx');
   });
 });
+
+/** What a person reads of it. */
+const words = (html: string) => html.replace(/<[^>]*>/gu, '');
 
 function summaryFixture(): CompletedChangeSummary {
   return {

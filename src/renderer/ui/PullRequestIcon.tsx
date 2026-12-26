@@ -11,5 +11,5 @@ export const pullRequestIcon = (state: keyof typeof PULL_REQUEST_ICONS): IconNam
 
 /** The icon carries a pull request's state, its number names it. */
 export function PullRequestStateIcon({ state }: { state: keyof typeof PULL_REQUEST_ICONS }) {
-  return <Icon name={PULL_REQUEST_ICONS[state]} size={13} />;
+  return <Icon name={PULL_REQUEST_ICONS[state]} size={13} label={state} />;
 }

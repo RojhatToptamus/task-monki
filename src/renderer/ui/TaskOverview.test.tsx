@@ -32,8 +32,7 @@ describe('Overview request', () => {
     expect(html).toContain('reference.png');
     expect(html).toContain('&lt;unsafe&gt;.svg');
     // Kind and size are separate facts, not a dot-joined label.
-    expect(html).toContain('<span>Image</span><span>1 MB</span>');
-    expect(html).toContain('<span>Text</span><span>42 KB</span>');
+    for (const fact of ['>Image<', '>1 MB<', '>Text<', '>42 KB<']) expect(html).toContain(fact);
     expect(html).toContain('Implement the task.');
     expect(html).not.toContain('<img');
     expect(html).not.toContain('<object');

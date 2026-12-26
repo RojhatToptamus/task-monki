@@ -6,6 +6,7 @@
 /* A panel, card or bubble whose size waits for its content: its first lines stand where they will be,
    and its fill and edge come with the content (DESIGN.md §6.6). */
 .tm-unframed.tm-unframed.tm-unframed { border-color: transparent; background: none; box-shadow: none; }
+.tm-skeleton { --p-frame: none; min-width: 0; }
 /* What a read may bring holds the size of what it does bring, in one cell, unseen: the part around
    it never grows or shrinks when the answer comes. */
 .tm-samesize { display: grid; }

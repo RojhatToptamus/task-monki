@@ -264,21 +264,10 @@ branches, checks, reviewers and threads), and a Delivery section holds the
 steps above with the headline and the fact behind the first step. Delivery is
 left out while every step is paused, as while the agent works.
 
-Real classes:
-
-- PR Status root and head: `tm-prstatus`, `tm-prstatus__head`
-- refresh line and button: `tm-prstatus__refreshline`, `tm-prstatus__refresh`
-- headline: `tm-prstatus__identity`, `tm-prstatus__state`
-- lead line: `tm-prstatus__fact`
-- actions: `tm-prstatus__actions`
-- disabled action title wrapper: `tm-actiontitle`
-- record root and check list: `tm-prrecord`, `tm-prrecord__checks`,
-  `tm-prrecord__check`
-
 Disabled buttons keep their normal button position. Actions in the Overview's
 Now panel, the pull request's steps and Finish actions alike, and in the
-Delivery section state each distinct reason once below the actions, tied with
-`aria-describedby`, and set no `title`; past three actions, all but the first
+Delivery section state each distinct reason once beside the actions, tied with
+`aria-describedby`; past three actions, all but the first
 two wait under More with their reasons inline. Create draft on the PR Status
 card is the one PR Status action inside the `tm-actiontitle` wrapper: its HTML
 `title` carries the reason unless it is the lead line, and the card states the

@@ -1,13 +1,13 @@
-import { useRef, type ComponentProps, type ReactNode } from 'react';
+import { useContext, type ComponentProps, type ReactNode } from 'react';
 import { StepReasons, useStepReasons } from '../parts/steps';
 import { Button } from '../parts/Button';
 import { Line } from '../parts/Line';
 import { Text } from '../parts/Text';
 import { Icon } from '../parts/Icon';
-import { DecisionSlot, type SlotAction, type SlotFact, StepButton } from './TaskOverview';
+import { NowCard, NowTitle, type SlotAction, type SlotFact, StepButton } from './TaskOverview';
 import { RequestDecision } from './TaskRequests';
 import { Notice } from '../parts/Notice';
-import { piece } from '../parts/piece';
+import { Quote } from '../parts/Quote';
 
 /**
  * Where a runner task runs, on the head's context line after the branch: the runner's glyph and
@@ -60,43 +60,40 @@ export function RunnerDriveBar({ who, steps, menu }: {
 }
 
 /**
- * A request holding the Now panel of a Runner task: the oldest one waiting on the driver,
+ * A request holding the step card of a Runner task: the oldest one waiting on the driver,
  * to pass on or decline, or the person's own, back from the agent, to check. Its title is the
- * task's word, as the card says it; the request is quoted with its author in front, and the link
- * at the title's right opens where the rest is read: the requests, or the changes its turn left.
- * Deciding here moves the focus to the panel's title, which the next request then takes.
+ * task's word, as the card says it; the request is quoted with its author, and the last step
+ * opens where the rest is read: the requests, or the changes its turn left.
+ * Deciding here moves the focus to the card's title, which the next request then takes.
  */
-export function RequestSlot({ title, author, link, error, ...decision }: {
+export function RequestSlot({ title, author, link, error, onDecided, ...decision }: {
   title: string;
   /** "You", or the author's name. */
   author: string;
   link: { label: string; onClick(): void };
   /** Why the last decision on it did not reach the hub. */
   error?: string;
-  /** A decision on the request was taken here: the page keeps the focus in the panel until it moves on. */
+  /** A decision on the request was taken here: the page keeps the focus in the card until it moves on. */
   onDecided?(requestId: string): void;
-} & Omit<ComponentProps<typeof RequestDecision>, 'place'>) {
-  const { onDecided, ...steps } = decision;
-  const headline = useRef<HTMLHeadingElement>(null);
+} & Omit<ComponentProps<typeof RequestDecision>, 'place' | 'children'>) {
+  const heading = useContext(NowTitle);
   // The steps hold while the hub answers, which would drop the focus: the title keeps it.
   const decide = <A extends unknown[]>(handler: (...args: A) => void) => (...args: A) => {
-    headline.current?.focus({ preventScroll: true });
-    onDecided?.(steps.request.id);
+    heading?.current?.focus({ preventScroll: true });
+    onDecided?.(decision.request.id);
     handler(...args);
   };
+  // Keyed by the request, so a note begun on one never carries to the next that takes its place.
   return (
-    <DecisionSlot>
-      <div className="tm-slot__head">
-        <div className="tm-slot__line">
-          <h3 ref={headline} className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{title}</h3>
-          <Button onPress={link.onClick}>{link.label}</Button>
-        </div>
-        <p className="tm-slot__reported tm-slot__reported--clamped"><span>{author}</span> {steps.request.text}</p>
-      </div>
-      {/* Keyed by the request, so a note begun on one never carries to the next that takes its place. */}
-      <RequestDecision key={steps.request.id} place="slot" {...steps}
-        onAccept={decide(steps.onAccept)} onDecline={decide(steps.onDecline)} onJudge={decide(steps.onJudge)} />
-      <Notice>{error}</Notice>
-    </DecisionSlot>
+    <RequestDecision key={decision.request.id} place="card" {...decision}
+      onAccept={decide(decision.onAccept)} onDecline={decide(decision.onDecline)} onJudge={decide(decision.onJudge)}>
+      {(field, steps) => (
+        <NowCard title={title} steps={[...steps, <Button key="where" onPress={link.onClick}>{link.label}</Button>]}>
+          <Quote from={author} lines={3}>{decision.request.text}</Quote>
+          {field}
+          <Notice>{error}</Notice>
+        </NowCard>
+      )}
+    </RequestDecision>
   );
 }

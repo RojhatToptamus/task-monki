@@ -7,5 +7,5 @@ export function Facts({ wraps, children }: { wraps?: boolean; children: ReactNod
 
 /** One fact: its name, its value, and under the value what belongs to it in quiet ink. */
 export function Fact({ label, note, children }: { label: ReactNode; note?: ReactNode; children: ReactNode }) {
-  return <div className="tm-factlist__row"><dt>{label}</dt><dd>{children}{note ? <span className="tm-factlist__note">{note}</span> : null}</dd></div>;
+  return <div className="tm-factlist__row"><dt>{label}</dt><dd>{children}{note ? <span className="tm-factlist__note" data-words="">{note}</span> : null}</dd></div>;
 }

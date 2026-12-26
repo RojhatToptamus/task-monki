@@ -281,13 +281,13 @@ export function conversationPreview(turn: SessionTurn, limit = 140): string | un
   return compact.length <= limit ? compact : `${compact.slice(0, limit - 1).trimEnd()}…`;
 }
 
-/** A finished turn's answer as plain lines: what the agent reported, without markdown markers. */
+/** A finished turn's answer: what the agent reported, in the markdown it wrote. */
 export function conversationAnswer(turn: SessionTurn): string | undefined {
-  if (turn.state === 'active' || !turn.answer) return undefined;
-  return plainProse(turn.answer) || undefined;
+  return turn.state === 'active' ? undefined : turn.answer?.trim() || undefined;
 }
 
-function plainProse(text: string): string {
+/** Words in markdown as plain lines, for a place that shows only the first of them. */
+export function plainProse(text: string): string {
   return text
     .replace(/```[\s\S]*?```/gu, '')
     .split('\n')

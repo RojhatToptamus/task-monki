@@ -43,11 +43,11 @@ describe('CompletedChangeSummaryPanel', () => {
   it('opens the response capture even when newer worktree evidence exists', async () => {
     api.readArtifact.mockResolvedValue(diffEvidence());
     const onViewDiff = vi.fn();
-    render(<CompletedChangeSummaryPanel compact run={runFixture()} artifacts={[artifactFixture()]}
+    render(<CompletedChangeSummaryPanel run={runFixture()} artifacts={[artifactFixture()]}
       gitSnapshots={[gitSnapshotFixture(), gitSnapshotFixture({ id: 'newer', capturedAt: '2026-07-07T11:00:00Z', dirtyFingerprint: 'changed' })]}
       onViewDiff={onViewDiff} />);
     fireEvent.click(await screen.findByText('1 file changed'));
-    expect(screen.getByText('Changed since')).toBeTruthy();
+    expect(screen.getByText('Changed again after this turn')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'View diff' }));
     expect(onViewDiff).toHaveBeenCalledWith('git-1');
   });
@@ -56,15 +56,15 @@ describe('CompletedChangeSummaryPanel', () => {
     api.readArtifact.mockResolvedValue(diffEvidence());
     const written = gitSnapshotFixture({ dirtyFingerprint: 'one file not committed', treeSha: 'tree-1' });
     const committed = gitSnapshotFixture({ id: 'committed', capturedAt: '2026-07-07T11:00:00Z', headSha: 'c'.repeat(40), dirtyFingerprint: 'clean', treeSha: 'tree-1' });
-    render(<CompletedChangeSummaryPanel compact run={runFixture()} artifacts={[artifactFixture()]} gitSnapshots={[committed, written]} />);
+    render(<CompletedChangeSummaryPanel run={runFixture()} artifacts={[artifactFixture()]} gitSnapshots={[committed, written]} />);
     expect(await screen.findByText('1 file changed')).toBeDefined();
-    expect(screen.queryByText('Changed since')).toBeNull();
+    expect(screen.queryByText('Changed again after this turn')).toBeNull();
   });
 
   it('says a run that left the worktree as it found it changed no files, without listing the branch it started on', async () => {
     api.readArtifact.mockResolvedValue(diffEvidence());
     const before = gitSnapshotFixture({ id: 'before', capturedAt: '2026-07-07T10:00:00.000Z', diffArtifactId: undefined });
-    const panel = (snapshots: GitSnapshotRecord[]) => <CompletedChangeSummaryPanel compact run={runFixture({ beforeGitSnapshotId: 'before' })}
+    const panel = (snapshots: GitSnapshotRecord[]) => <CompletedChangeSummaryPanel run={runFixture({ beforeGitSnapshotId: 'before' })}
       artifacts={[artifactFixture()]} gitSnapshots={snapshots} onViewDiff={() => undefined} />;
     const { rerender } = render(panel([before, gitSnapshotFixture()]));
     await act(async () => undefined);
@@ -96,19 +96,12 @@ describe('CompletedChangeSummaryPanel', () => {
     expect(screen.queryByText('No file changes')).toBeNull();
   });
 
-  it('shows a completed run whose post-run Git capture is missing', () => {
-    render(
-      <CompletedChangeSummaryPanel
-        run={runFixture({ afterGitSnapshotId: undefined })}
-        gitSnapshots={[]}
-        artifacts={[]}
-        onViewDiff={() => undefined}
-      />
+  it('says nothing of a completed run whose post-run Git capture is missing, and reads nothing', () => {
+    const { container } = render(
+      <CompletedChangeSummaryPanel run={runFixture({ afterGitSnapshotId: undefined })} gitSnapshots={[]} artifacts={[]} onViewDiff={() => undefined} />
     );
 
-    expect(
-      screen.getByText('The changes were not read.')
-    ).toBeDefined();
+    expect(container.textContent).toBe('');
     expect(api.readArtifact).not.toHaveBeenCalled();
   });
 
@@ -124,9 +117,6 @@ describe('CompletedChangeSummaryPanel', () => {
     );
 
     expect(screen.getByText('Reading the changes…')).toBeDefined();
-    expect(
-      screen.queryByText('The changes were not read.')
-    ).toBeNull();
   });
 });
 

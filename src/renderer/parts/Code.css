@@ -9,7 +9,7 @@
 .tm-syn-tag { color: var(--syn-tag); }
 .tm-syn-attribute { color: var(--syn-attribute); }
 
-.p-code { display: flex; align-items: center; min-width: 0; border-radius: var(--r-sm); background-color: var(--well); }
+.p-code { display: flex; align-items: center; min-width: 0; border-radius: var(--r-sm); background-color: var(--p-output); }
 .p-code__text { flex: 1; min-width: 0; max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: inherit; color: var(--text-soft); font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 .p-code__text[data-fixed] { height: 236px; }
 .p-code[data-copies] { gap: 8px; padding: 4px 4px 4px 0; }

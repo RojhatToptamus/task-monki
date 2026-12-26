@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import type {
   AgentCommandApprovalRequest,
   AgentInteractionDecision,
@@ -6,44 +6,36 @@ import type {
   InteractionRequestRecord
 } from '../../shared/contracts';
 import { attachmentKindWords, type TaskAttachmentRecord } from '../../shared/attachments';
-import type { RemoteWorkSnapshot } from '../../shared/remoteWork';
+import { displayPlatformText, type RemoteWorkSnapshot } from '../../shared/remoteWork';
 import type { RemoteSourceView } from '../model/remoteWork';
 import type { Tone } from '../model/viewTypes';
 import { displayApprovalCommand, isWithinWorktree } from '../model/approvalCommand';
 import { inboxInteractionDecisions } from '../model/inboxDecisions';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
-import { Link } from '../parts/Link';
-import { Steps } from '../parts/steps';
-import { piece } from '../parts/piece';
-import { Button } from '../parts/Button';
-import { Menu } from '../parts/Menu';
-import { useClampOverflow } from '../parts/useClampOverflow';
-import { ReportedQuote } from './ReportedQuote';
-import { Prose } from '../parts/Prose';
-import { ActionError } from '../parts/Notice';
-import { useAction, type ActionState } from '../parts/useAction';
-import { displayPlatformText } from '../../shared/remoteWork';
 import { abbreviateHomePath } from '../model/repositories';
-import { SectionHead } from '../parts/Section';
-
-/**
- * The Overview's one raised element: what the task needs now. Every owner —
- * an agent request, the checkout, recovery, running work, PR Status, finishing,
- * setup, or how a closed task ended — renders inside it, so the next step is
- * always in the same place (overviewDecision.ts orders them). Everything else
- * on the Overview is a flat section.
- */
-export function DecisionSlot({ children }: { children: ReactNode }) {
-  return (
-    <section className="tm-slot" {...piece('now')} aria-label="Current step">
-      {children}
-    </section>
-  );
-}
+import { inkOf } from './ink';
+import { Button } from '../parts/Button';
+import { Card } from '../parts/Card';
+import { Code } from '../parts/Code';
+import { Line } from '../parts/Line';
+import { Link } from '../parts/Link';
+import { List } from '../parts/List';
+import { LongText } from '../parts/LongText';
+import { Menu } from '../parts/Menu';
+import { ActionError } from '../parts/Notice';
+import { Prose } from '../parts/Prose';
+import { Quote } from '../parts/Quote';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
+import { useAction, type ActionState } from '../parts/useAction';
 
 export interface SlotAction {
   label: string;
   onClick(): void;
+  /** It opens this place out of the app instead. */
+  href?: string;
   /** It cannot be taken now: for `reason`, or while another step runs. */
   disabled?: boolean;
   /** Why the step waits. */
@@ -65,119 +57,86 @@ export interface SlotFact {
 /** One step as its button: with a reason it waits and says why, and without one it holds while another step runs. */
 export function StepButton({ step, look = 'plain' }: { step: SlotAction; look?: 'main' | 'plain' }) {
   const held = step.disabled ? step.reason : undefined;
-  return <Button look={look} state={step.state} busy={step.busyLabel} held={held} disabled={step.disabled} onPress={step.onClick}>{step.label}</Button>;
+  return <Button look={look} state={step.state} busy={step.busyLabel} held={held} disabled={step.disabled} {...(step.href ? { href: step.href } : { onPress: step.onClick })}>{step.label}</Button>;
 }
 
-/** The facts the step turns on, as plain words: the Now panel's one treatment for every owner. */
-export function SlotFacts({ facts, label, live }: { facts: readonly SlotFact[]; label?: string; live?: boolean }) {
-  return (
-    <ul className="tm-facts" aria-label={label} aria-live={live ? 'polite' : undefined}>
-      {facts.map((fact) => (
-        <li key={fact.text} className={`tm-facts__item${fact.tone ? ` tm-facts__item--${fact.tone}` : ''}`}>{fact.text}</li>
-      ))}
-    </ul>
-  );
-}
-
-/** Headline, explanation and actions for an owner that has no surface of its own. */
-export function SlotContent({
-  headline,
-  facts = [],
-  detail,
-  meta,
-  reported,
-  primary,
-  secondary = [],
-  liveFacts = false,
-  children
-}: {
-  headline: string;
-  /** What the step turns on, in the finishing panel's treatment. */
-  facts?: readonly SlotFact[];
-  /** The facts change without the step's doing (the wheel moved to someone else): read them out. */
-  liveFacts?: boolean;
-  detail?: ReactNode;
-  /** A quiet trailing fact, such as when the step happened. */
-  meta?: string;
-  /**
-   * Provider text, attributed so it never reads as Task Monki's verdict. Without
-   * a source, the headline already names the agent and the text is its quotation.
-   */
-  reported?: { source?: string; text: string };
-  primary?: SlotAction;
-  secondary?: SlotAction[];
-  children?: ReactNode;
-}) {
-  return (
-    <>
-      {/* The title and what it turns on read as one group; the rest of the panel stands apart from it. */}
-      <div className="tm-slot__head">
-        {/* Focusable by the page, for a step that moves the reader here with nothing to press. */}
-        <h3 className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{headline}</h3>
-        {facts.length > 0 ? <SlotFacts facts={facts} live={liveFacts} /> : null}
-        {detail ? <p className="tm-slot__detail">{detail}</p> : null}
-        {meta ? <p className="tm-slot__meta">{meta}</p> : null}
-      </div>
-      {reported?.source ? (
-        <ReportedQuote source={reported.source}>{reported.text}</ReportedQuote>
-      ) : reported ? (
-        <blockquote className="tm-slot__quote">{reported.text}</blockquote>
-      ) : null}
-      {children}
-      <SlotActions primary={primary} secondary={secondary} />
-    </>
-  );
-}
-
-export function SlotActions({
-  primary,
-  secondary = [],
-  overrides = [],
-  quiet = false
-}: {
-  primary?: SlotAction;
+interface StepChoices {
+  primary?: SlotAction | undefined;
   secondary?: SlotAction[];
   /** Overrides, such as Mark done anyway: always under More, with their reasons inline. */
   overrides?: SlotAction[];
-  /** Outside the decision slot nothing competes with its primary. */
-  quiet?: boolean;
-}) {
-  if (!primary && secondary.length === 0 && overrides.length === 0) {
-    return null;
-  }
-  const all = [
-    ...(primary ? [{ action: primary, primary: true }] : []),
-    ...secondary.map((action) => ({ action, primary: false }))
-  ];
-  // Three actions fit beside each other; past that, the first two stay and the
-  // rest wait under More with their reasons inline, as overrides always do.
-  const actions = all.length > 3 ? all.slice(0, 2) : all;
-  const overflow = [...(all.length > 3 ? all.slice(2).map(({ action }) => action) : []), ...overrides];
-  const notes = [...new Set(actions.flatMap(({ action }) => (action.disabled ? [] : action.note ?? [])))];
-  // A step's failure stands under the actions, the ones under More too, until it runs again.
-  const errors = [...actions.map(({ action }) => action), ...overflow].flatMap((action) => action.state?.error ?? []);
+}
+
+/**
+ * The steps of a place, and what stands over them. Three steps fit beside each other; past that, the first two stay and the
+ * rest wait under More with their reasons inline, as overrides always do. `quiet`: another place has the page's main step.
+ */
+export function stepsOf({ primary, secondary = [], overrides = [] }: StepChoices, quiet = false): { steps?: ReactNode; errors: ReactNode } {
+  const all = [...(primary ? [primary] : []), ...secondary];
+  const shown = all.length > 3 ? all.slice(0, 2) : all;
+  const more = [...all.slice(shown.length), ...overrides];
+  const notes = [...new Set(shown.flatMap((step) => (step.disabled ? [] : step.note ?? [])))];
+  // Why a step failed stands there until it runs again, for the ones under More too.
+  const errors = [...shown, ...more].flatMap((step) => step.state?.error ?? []);
+  return {
+    ...(shown.length + more.length ? { steps: [
+      ...shown.map((step) => <StepButton key={step.label} look={step === primary && !quiet ? 'main' : 'plain'} step={step} />),
+      ...(more.length ? [<Menu key="more" label="More actions" tooltip="More actions" side="bottom" align="start"
+        items={more.map((step) => ({ label: step.label, disabled: step.disabled, disabledReason: step.reason, onSelect: step.onClick }))} />] : []),
+      ...notes.map((note) => <Text key={note} role="note">{note}</Text>)
+    ] } : {}),
+    errors: errors.map((error) => <ActionError key={error.message} error={error} />)
+  };
+}
+
+/** The facts a step turns on, as plain words. `live`: they change without the step's doing, so they are read out. */
+export function StepFacts({ facts, label, live }: { facts: readonly SlotFact[]; label?: string; live?: boolean }) {
+  return facts.length ? (
+    <Line wraps list {...(label ? { label } : {})}>
+      {facts.map((fact) => <Text key={fact.text} role="note" tone={fact.tone === 'info' ? 'soft' : inkOf(fact.tone)} live={live}>{fact.text}</Text>)}
+    </Line>
+  ) : null;
+}
+
+/** Where the page finds the title of the step card, to give it the focus. */
+export const NowTitle = createContext<RefObject<HTMLHeadingElement | null> | undefined>(undefined);
+
+/**
+ * The Overview's one raised element: what the task needs now. Every owner (an agent request, the checkout, recovery, running
+ * work, the pull request, finishing, setup, or how a closed task ended) fills it, so the next step is always in the same
+ * place (overviewDecision.ts orders them). Everything else on the Overview is a section or reference.
+ */
+export function NowCard(card: Omit<ComponentProps<typeof Card>, 'label' | 'titleRef' | 'onOpen'>) {
+  const title = useContext(NowTitle);
+  return <Card label="Current step" {...(title ? { titleRef: title } : {})} {...card} />;
+}
+
+/** The card for an owner that has no surface of its own: its title, what it turns on, and its steps. */
+export function StepCard({ title, facts = [], factsLabel, live = false, detail, meta, reported, children, ...choices }: {
+  title: ReactNode;
+  facts?: readonly SlotFact[];
+  factsLabel?: string;
+  /** The facts change without the step's doing (the wheel moved to someone else). */
+  live?: boolean;
+  detail?: ReactNode;
+  /** A quiet last fact, such as when the step happened. */
+  meta?: string | undefined;
+  /** The provider's words, never Task Monki's verdict. Without a source, the title names the agent already. */
+  reported?: { source?: string; text: string } | undefined;
+  children?: ReactNode;
+} & StepChoices) {
+  const { steps, errors } = stepsOf(choices);
   return (
-    <div className="tm-slot__footer">
-      <Steps>
-        {actions.map(({ action, primary: isPrimary }) => <StepButton key={action.label} look={isPrimary && !quiet ? 'main' : 'plain'} step={action} />)}
-        {overflow.length > 0 ? (
-          <Menu
-            label="More actions"
-            tooltip="More actions"
-            side="bottom"
-            align="start"
-            items={overflow.map((action) => ({
-              label: action.label,
-              disabled: action.disabled,
-              disabledReason: action.reason,
-              onSelect: action.onClick
-            }))}
-          />
-        ) : null}
-      </Steps>
-      {notes.map((note) => <p key={note} className="tm-slot__reason">{note}</p>)}
-      {errors.map((error) => <ActionError key={error.message} error={error} />)}
-    </div>
+    <NowCard title={title} steps={steps}
+      note={facts.length || detail || meta ? <Stack gap="items">
+        <StepFacts facts={facts} live={live} {...(factsLabel ? { label: factsLabel } : {})} />
+        {detail ? <Text block tone="soft">{detail}</Text> : null}
+        {meta ? <Text role="note">{meta}</Text> : null}
+      </Stack> : undefined}>
+      {reported ? <Quote from={reported.source} lines={5}>{reported.text}</Quote> : null}
+      {children}
+      {errors}
+    </NowCard>
   );
 }
 
@@ -200,9 +159,8 @@ export function InteractionDecision({
   onRespond(interaction: InteractionRequestRecord, decision: AgentInteractionDecision): Promise<void>;
   onOpenConversation(): void;
 }) {
-  // One answer at a time; a failure stays under the choices for another try.
+  // One answer at a time; a failure stays over the choices for another try.
   const answer = useAction<'deny' | 'approve'>();
-  const subjectId = useId();
   const inline = inboxInteractionDecisions(interaction);
   const responding = interaction.status === 'RESPONDING';
   // A command is shown whatever happens next, so a warning is never about
@@ -215,51 +173,34 @@ export function InteractionDecision({
   const subject = inline.subject ?? displayApprovalCommand(command?.command);
   const outsideDirectory =
     command?.cwd && !isWithinWorktree(command.cwd, worktreePath) ? command.cwd : undefined;
+  const about = subject ? { describedBy: SUBJECT_ID } : {};
+  const respond = (key: 'deny' | 'approve') => {
+    const choice = inline[key];
+    return choice ? <Button key={key} {...(key === 'approve' ? { look: 'main' as const } : {})} {...about} state={answer.state(key)} disabled={Boolean(answer.running)}
+      onPress={() => void answer.run(() => onRespond(interaction, choice.decision), key)}>{choice.label}</Button> : null;
+  };
 
   return (
-    <DecisionSlot>
-      <div className="tm-slot__head">
-        {/* Focusable by the page, as every owner's title is, for a step that moves the reader here. */}
-        <h3 className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{interactionHeadline(interaction, agentName)}</h3>
-        {subject ? (
-          <code id={subjectId} className="tm-slot__subject">
-            {subject}
-          </code>
-        ) : null}
-        {outsideDirectory ? (
-          <p className="tm-slot__reported">
-            <span>Runs in</span> <code className="tm-slot__code" title={outsideDirectory}>{abbreviateHomePath(outsideDirectory)}</code>
-          </p>
-        ) : null}
-        {responding ? (
-          <p className="tm-slot__detail">Answered. Waiting for the agent to confirm.</p>
-        ) : (
-          interaction.policyWarnings.map((warning) => (
-            <p key={warning} className="tm-slot__detail tm-slot__detail--warning">
-              {warning}
-            </p>
-          ))
-        )}
-      </div>
-      {responding ? null : (
-        <Steps>
-          {inline.deny ? (
-            <Button describedBy={subject ? subjectId : undefined} state={answer.state('deny')} disabled={Boolean(answer.running)} onPress={() => void answer.run(() => onRespond(interaction, inline.deny!.decision), 'deny')}>{inline.deny.label}</Button>
-          ) : null}
-          {inline.approve ? (
-            <Button look="main" describedBy={subject ? subjectId : undefined} state={answer.state('approve')} disabled={Boolean(answer.running)} onPress={() => void answer.run(() => onRespond(interaction, inline.approve!.decision), 'approve')}>{inline.approve.label}</Button>
-          ) : null}
-          <Button look={inline.approve ? 'plain' : 'main'} onPress={onOpenConversation}>{inline.approve
-              ? 'Open conversation'
-              : interaction.type === 'USER_INPUT'
-                ? 'Answer in conversation'
-                : 'Review in conversation'}</Button>
-        </Steps>
-      )}
+    <NowCard title={interactionHeadline(interaction, agentName)}
+      steps={responding ? undefined : [
+        respond('deny'), respond('approve'),
+        <Button key="open" look={inline.approve ? 'plain' : 'main'} onPress={onOpenConversation}>{inline.approve
+          ? 'Open conversation'
+          : interaction.type === 'USER_INPUT'
+            ? 'Answer in conversation'
+            : 'Review in conversation'}</Button>
+      ]}>
+      {subject ? <Code id={SUBJECT_ID}>{subject}</Code> : null}
+      {outsideDirectory ? <Text block tone="soft">Runs in <Text role="code" title={outsideDirectory}>{abbreviateHomePath(outsideDirectory)}</Text></Text> : null}
+      {responding ? <Text block tone="soft">Answered. Waiting for the agent to confirm.</Text>
+        : interaction.policyWarnings.map((warning) => <Text key={warning} block tone="waiting">{warning}</Text>)}
       {responding ? null : <ActionError error={answer.error} />}
-    </DecisionSlot>
+    </NowCard>
   );
 }
+
+/** One request holds the card at a time, so its command has one name. */
+const SUBJECT_ID = 'current-step-command';
 
 export function interactionHeadline(interaction: InteractionRequestRecord, agent: string): string {
   switch (interaction.type) {
@@ -280,41 +221,8 @@ export function interactionHeadline(interaction: InteractionRequestRecord, agent
   }
 }
 
-/**
- * An Overview section: one header style. The story's sections are flat; the
- * record's are `inset`, recessed onto the panel ground so each reads as a group
- * without competing with the Now panel.
- */
-export function OverviewSection({
-  title,
-  aside,
-  inset = false,
-  className = '',
-  children
-}: {
-  title: ReactNode;
-  aside?: ReactNode;
-  inset?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className={`tm-osection${inset ? ' tm-osection--inset' : ''} ${className}`.trim()}>
-      <SectionHead title={title}>{aside}</SectionHead>
-      {children}
-    </section>
-  );
-}
-
 /** The request as written: prose first, collapsed past a few lines. */
-export function OverviewRequest({
-  prompt,
-  attachments,
-  source,
-  sourceTitle,
-  snapshot,
-  linked = true
-}: {
+export function OverviewRequest({ prompt, attachments, source, sourceTitle, snapshot, linked = true }: {
   prompt: string;
   attachments: TaskAttachmentRecord[];
   /** The issue or pull request the task was opened from: its link, then its text as captured. */
@@ -325,57 +233,21 @@ export function OverviewRequest({
   /** False where another surface already links the source. */
   linked?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const bodyId = useId();
-  const body = useRef<HTMLParagraphElement>(null);
-  const quote = useRef<HTMLQuoteElement>(null);
   const quoted = source ? snapshot?.body.trim() : undefined;
-  const overflowing = useClampOverflow(body, expanded, prompt);
-  const quoteOverflowing = useClampOverflow(quote, expanded, quoted);
-  const long = overflowing || quoteOverflowing || expanded;
-  // Expanding works in place, so its control sits under the text it opens, not in the head with links to other tabs.
-  const toggle = long ? (
-    <Link opens={expanded} controls={bodyId} onPress={() => setExpanded((value) => !value)}>{expanded ? 'Show less' : 'Show full request'}</Link>
-  ) : null;
   return (
-    <OverviewSection title="Request">
-      {source && linked ? (
-        <p className="tm-orequest__source">
-          <Link href={source.url}>{source.reference}</Link>
-          {sourceTitle ? <span>{sourceTitle}</span> : null}
-        </p>
-      ) : null}
-      {/* The platform's text, quoted and attributed: other people wrote it. */}
-      {quoted ? (
-        <figure className={`tm-oresult__report tm-orequest__quote${expanded ? ' tm-orequest__quote--expanded' : ''}`}>
-          <figcaption>{snapshot?.author ?? source?.providerName}</figcaption>
-          {/* Written for the platform, which renders it: markdown here too, its HTML read as the words it shows. */}
-          <blockquote ref={quote} id={source && !prompt ? bodyId : undefined}><Prose text={displayPlatformText(quoted)} /></blockquote>
-        </figure>
-      ) : null}
-      {prompt ? (
-        <p
-          ref={body}
-          id={bodyId}
-          className={`tm-orequest__prompt${expanded ? '' : ' tm-orequest__prompt--clamped'}`}
-        >
-          {prompt}
-        </p>
-      ) : null}
-      {toggle}
-      {attachments.length > 0 ? (
-        <ul className="tm-orequest__attachments" aria-label="Task attachments">
-          {attachments.map((attachment) => (
-            <li key={attachment.id}>
-              <span title={attachment.displayName}>{attachment.displayName}</span>
-              <span className="tm-orequest__attachment-meta">
-                <span>{attachmentKindWords(attachment)}</span>
-                <span>{formatAttachmentBytes(attachment.byteCount)}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </OverviewSection>
+    <Section title="Request">
+      <Stack gap="items">
+        {source && linked ? <Line wraps><Link href={source.url}>{source.reference}</Link>{sourceTitle ? <Text tone="soft">{sourceTitle}</Text> : null}</Line> : null}
+        {/* The platform's text, quoted and attributed: other people wrote it. It is markdown there, and here too. */}
+        {quoted ? <Quote from={snapshot?.author ?? source?.providerName}><LongText><Prose text={displayPlatformText(quoted)} /></LongText></Quote> : null}
+        {prompt ? <LongText><Text block>{prompt}</Text></LongText> : null}
+        {attachments.length > 0 ? (
+          <List label="Task attachments">
+            {attachments.map((attachment) => <Row key={attachment.id} name={attachment.displayName}
+              end={<><Text role="note">{attachmentKindWords(attachment)}</Text><Text role="note">{formatAttachmentBytes(attachment.byteCount)}</Text></>} />)}
+          </List>
+        ) : null}
+      </Stack>
+    </Section>
   );
 }

@@ -2,3 +2,5 @@
 .p-stack[data-gap='lines'] { gap: 4px; }
 .p-stack[data-gap='items'] { gap: var(--p-items, 8px); }
 .p-stack[data-gap='sections'] { gap: 32px; }
+/* A part that is still read can end anywhere, so what stands under it comes with it. */
+.p-stack > :is([data-reading], :has([data-reading])) ~ * { visibility: hidden; }

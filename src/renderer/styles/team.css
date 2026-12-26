@@ -1,13 +1,6 @@
 /* A runner task's own parts of the task page: the composer's place for someone who does not
    drive, its start, its requests and what was pointed at, and the team's sections in Settings. */
 
-/* What the page waits for before the runner's records are read. */
-.tm-detail__waiting {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-body);
-}
-
 /* Where the composer stands, for a teammate: who drives, then their steps, in the composer's own
    frame at its toolbar height. */
 .tm-drivebar {
@@ -63,11 +56,6 @@
 }
 
 /* Why the driver cannot pass requests on, said once over them. */
-.tm-requests__reason {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-help);
-}
 
 .tm-pointed__group {
   display: grid;

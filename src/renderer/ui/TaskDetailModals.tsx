@@ -15,6 +15,9 @@ import { failureMessage } from '../model/failureMessage';
 import { Select } from '../parts/Select';
 import { Notice } from '../parts/Notice';
 import { Fact, Facts } from '../parts/Facts';
+import { Group } from '../parts/Group';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
 
 export function ExistingWorkModal({
   mode, worktree, onListCheckouts, onSubmit, onCancel, fallbackReturnFocusRef
@@ -137,11 +140,11 @@ export function CreateDraftPrModal({
       ) : null}
 
       {worktree ? (
-        <Facts wraps>
-          <Fact label="From"><code>{worktree.branchName}</code></Fact>
-          {external ? null : <Fact label="Into"><code>{worktree.baseRef ?? 'main'}</code></Fact>}
+        <Group label="Branches"><Facts wraps>
+          <Fact label="From"><Text role="code">{worktree.branchName}</Text></Fact>
+          {external ? null : <Fact label="Into"><Text role="code">{worktree.baseRef ?? 'main'}</Text></Fact>}
           {attribution.map((row) => <Fact key={row.label} label={row.label}>{row.value}</Fact>)}
-        </Facts>
+        </Facts></Group>
       ) : null}
 
       {notes.map((note) => <Notice key={note} tone="waiting">{note}</Notice>)}
@@ -171,9 +174,9 @@ export function MarkDoneModal({
     <ConfirmDialog title={title} body={hasPullRequest ? 'The pull request stays as it is.' : 'No commit or pull request is created.'} danger={false}
       confirmLabel={title} busyLabel="Marking done…" action={confirm} onCancel={onCancel} onConfirm={onConfirm} fallbackReturnFocusRef={fallbackReturnFocusRef}>
       {withIssues && requirements.length > 0 ? (
-        <ul className="tm-dialog__facts" aria-label="Unresolved">
-          {requirements.map((requirement) => <li key={requirement.label}>{requirement.fact}</li>)}
-        </ul>
+        <Group><Stack gap="items" list label="Unresolved">
+          {requirements.map((requirement) => <Text key={requirement.label}>{requirement.fact}</Text>)}
+        </Stack></Group>
       ) : null}
     </ConfirmDialog>
   );

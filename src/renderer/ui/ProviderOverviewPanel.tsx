@@ -21,9 +21,16 @@ import { humanizeEnum } from './display';
 import { useAction } from '../parts/useAction';
 import { Select } from '../parts/Select';
 import { Notice } from '../parts/Notice';
-import { SectionHead } from '../parts/Section';
-import { Empty } from '../parts/Empty';
+import { Code } from '../parts/Code';
 import { Disclosure } from '../parts/Disclosure';
+import { Empty } from '../parts/Empty';
+import { Fact, Facts } from '../parts/Facts';
+import { Group } from '../parts/Group';
+import { List } from '../parts/List';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
 
 interface ProviderOverviewPanelProps {
   task: Task;
@@ -79,202 +86,92 @@ export function ProviderOverviewPanel({
     return null;
   }
 
+  const settingOf = (key: (typeof PROVIDER_SETTING_FIELDS)[number]['key']) =>
+    observations.find((candidate) => candidate.settings[key] !== undefined)?.settings[key] ?? run?.observedSettings?.[key] ?? run?.requestedSettings[key];
+  const diagnostics = runtimeState?.preflight.readiness.diagnostics ?? [];
+  const id = (value: string | undefined) => <Text role="code">{value ?? '—'}</Text>;
   return (
-    <section className="card provider-overview">
-      <SectionHead title={`Reported by ${runtime?.displayName ?? server?.runtimeId ?? task.runtimeId}`} />
-
-      <div className="provider-section">
-        <h4>Runtime</h4>
-        <dl className="provider-kv">
-          <dt>Status</dt>
-          <dd className="provider-kv__text">
-            <span>
-              {humanizeEnum(
-                server?.status ??
-                  (runtimeState
-                    ? runtimeState.preflight.readiness.status
-                    : 'UNKNOWN')
-              )}
-            </span>
-          </dd>
-          <dt>Integration</dt>
-          <dd className="provider-kv__text">
-            <span>{runtime?.displayName ?? server?.runtimeId ?? task.runtimeId}</span>
-            {runtime ? (
-              <small className="provider-meta">
-                <span>{humanizeEnum(runtime.kind)}</span>
-                <span>{humanizeEnum(runtime.transport)}</span>
-              </small>
-            ) : (
-              <small>—</small>
-            )}
-          </dd>
-          <dt>Account</dt>
-          <dd className="provider-kv__text">
-            <span>{runtimeState?.preflight.accountLabel ?? '—'}</span>
-          </dd>
-          <dt>Version</dt>
-          <dd>
-            <span>{runtimeState?.preflight.runtimeVersion ?? '—'}</span>
-          </dd>
-          <dt>Executable</dt>
-          <dd>
-            <span>{server?.executable ?? '—'}</span>
-          </dd>
-          <dt>Argv</dt>
-          <dd>
-            <span>{server?.argv.join(' ') ?? '—'}</span>
-          </dd>
-          <dt>Schema</dt>
-          <dd>
-            <span>{server?.schemaVersion ?? '—'}</span>
-            <small>{server?.schemaHash ?? '—'}</small>
-          </dd>
-          <dt>Session</dt>
-          <dd>
-            <span>{session?.providerSessionId ?? '—'}</span>
-          </dd>
-          <dt>Raw journal</dt>
-          <dd>
-            <span>{server?.protocolJournalPath ?? '—'}</span>
-          </dd>
-          {runtimeResolution ? (
-            <>
-              <dt>Runtime probes</dt>
-              <dd className="provider-kv__text">
-                <span>{runtimeResolution.probes.length}</span>
-                <small>{rejectedRuntimeProbes.length} rejected</small>
-              </dd>
-            </>
+    <Group title={`Reported by ${runtime?.displayName ?? server?.runtimeId ?? task.runtimeId}`}>
+      <Stack>
+        <Section title="Runtime">
+          <Facts wraps>
+            <Fact label="Status">{humanizeEnum(server?.status ?? (runtimeState ? runtimeState.preflight.readiness.status : 'UNKNOWN'))}</Fact>
+            <Fact label="Integration" note={runtime ? `${humanizeEnum(runtime.kind)}, ${humanizeEnum(runtime.transport)}` : undefined}>{runtime?.displayName ?? server?.runtimeId ?? task.runtimeId}</Fact>
+            <Fact label="Account">{runtimeState?.preflight.accountLabel ?? '—'}</Fact>
+            <Fact label="Version">{id(runtimeState?.preflight.runtimeVersion)}</Fact>
+            <Fact label="Executable">{id(server?.executable)}</Fact>
+            <Fact label="Argv">{id(server?.argv.join(' '))}</Fact>
+            <Fact label="Schema" note={server?.schemaHash ? id(server.schemaHash) : undefined}>{id(server?.schemaVersion)}</Fact>
+            <Fact label="Session">{id(session?.providerSessionId)}</Fact>
+            <Fact label="Raw journal">{id(server?.protocolJournalPath)}</Fact>
+            {runtimeResolution ? <Fact label="Runtime probes" note={`${rejectedRuntimeProbes.length} rejected`}>{runtimeResolution.probes.length}</Fact> : null}
+          </Facts>
+          {diagnostics.length ? (
+            <Disclosure label="Runtime diagnostics">
+              <Stack>
+                {diagnostics.map((diagnostic) => (
+                  <Facts wraps key={`${diagnostic.code}:${diagnostic.message}:${diagnostic.detail ?? ''}`}>
+                    <Fact label="Code">{id(diagnostic.code)}</Fact>
+                    <Fact label="Stage">{humanizeEnum(diagnostic.stage)}</Fact>
+                    <Fact label="Severity">{humanizeEnum(diagnostic.severity)}</Fact>
+                    <Fact label="Message" note={diagnostic.detail}>{diagnostic.message}</Fact>
+                  </Facts>
+                ))}
+              </Stack>
+            </Disclosure>
           ) : null}
-        </dl>
-        {runtimeState?.preflight.readiness.diagnostics.length ? (
-          <Disclosure label="Runtime diagnostics">
-            {runtimeState.preflight.readiness.diagnostics.map((diagnostic) => (
-              <dl
-                className="provider-item-kv"
-                key={`${diagnostic.code}:${diagnostic.message}:${diagnostic.detail ?? ''}`}
-              >
-                <dt>Code</dt>
-                <dd>{diagnostic.code}</dd>
-                <dt>Stage</dt>
-                <dd className="provider-kv__text">{humanizeEnum(diagnostic.stage)}</dd>
-                <dt>Severity</dt>
-                <dd className="provider-kv__text">{humanizeEnum(diagnostic.severity)}</dd>
-                <dt>Message</dt>
-                <dd className="provider-kv__text">
-                  {diagnostic.message}
-                  {diagnostic.detail ? <small>{diagnostic.detail}</small> : null}
-                </dd>
-              </dl>
-            ))}
-          </Disclosure>
-        ) : null}
-        {runtimeResolution ? (
-          <Disclosure label="Runtime resolution probes">
-            <dl className="provider-item-kv">
-              <dt>Selected</dt>
-              <dd>
-                {runtimeResolution.selectedExecutable}
-                <small>{runtimeResolution.selectedVersion ?? 'version unknown'}</small>
-              </dd>
-              <dt>Source</dt>
-              <dd className="provider-kv__text">{humanizeEnum(runtimeResolution.selectedSource)}</dd>
-              <dt>Launch</dt>
-              <dd>{formatArgv(runtimeResolution.selectedLaunchArgv)}</dd>
-              <dt>Required capabilities</dt>
-              <dd>{runtimeResolution.requiredCapabilities.join(', ')}</dd>
-            </dl>
-            {runtimeResolution.probes.map((probe, index) => (
-              <dl
-                className="provider-item-kv"
-                key={`${probe.source}:${probe.executable}:${index}`}
-              >
-                <dt>Candidate</dt>
-                <dd>
-                  {probe.executable}
-                  <small>{probe.version ?? 'version unknown'}</small>
-                </dd>
-                <dt>Status</dt>
-                <dd className="provider-kv__text">
-                  {probe.compatible ? 'Compatible' : 'Rejected'}
-                  <small>{humanizeEnum(probe.source)}</small>
-                </dd>
-                <dt>Launch</dt>
-                <dd>
-                  {formatArgv(probe.launchArgv)}
-                  {probe.launchForm ? <small>{humanizeEnum(probe.launchForm)}</small> : null}
-                </dd>
-                <dt>Missing</dt>
-                <dd>{formatList(probe.missingCapabilities)}</dd>
-                <dt>Detail</dt>
-                <dd className="provider-kv__text">{probe.detail}</dd>
-              </dl>
-            ))}
-          </Disclosure>
-        ) : null}
-      </div>
+          {runtimeResolution ? (
+            <Disclosure label="Runtime resolution probes">
+              <Stack>
+                <Facts wraps>
+                  <Fact label="Selected" note={runtimeResolution.selectedVersion ?? 'version unknown'}>{id(runtimeResolution.selectedExecutable)}</Fact>
+                  <Fact label="Source">{humanizeEnum(runtimeResolution.selectedSource)}</Fact>
+                  <Fact label="Launch">{id(formatArgv(runtimeResolution.selectedLaunchArgv))}</Fact>
+                  <Fact label="Required capabilities">{id(runtimeResolution.requiredCapabilities.join(', '))}</Fact>
+                </Facts>
+                {runtimeResolution.probes.map((probe, index) => (
+                  <Facts wraps key={`${probe.source}:${probe.executable}:${index}`}>
+                    <Fact label="Candidate" note={probe.version ?? 'version unknown'}>{id(probe.executable)}</Fact>
+                    <Fact label="Status" note={humanizeEnum(probe.source)}>{probe.compatible ? 'Compatible' : 'Rejected'}</Fact>
+                    <Fact label="Launch" note={probe.launchForm ? humanizeEnum(probe.launchForm) : undefined}>{id(formatArgv(probe.launchArgv))}</Fact>
+                    <Fact label="Missing">{id(formatList(probe.missingCapabilities))}</Fact>
+                    <Fact label="Detail">{probe.detail}</Fact>
+                  </Facts>
+                ))}
+              </Stack>
+            </Disclosure>
+          ) : null}
+        </Section>
 
-      <div className="provider-section">
-        <h4>Current settings</h4>
-        <div className="settings-table">
-          {PROVIDER_SETTING_FIELDS.map(({ key, label }) => {
-            const observation = observations.find(
-              (candidate) => candidate.settings[key] !== undefined
-            );
-            const current =
-              observation?.settings[key] ??
-              run?.observedSettings?.[key] ??
-              run?.requestedSettings[key];
-            return (
-              <div className="settings-table__row" key={key}>
-                <strong>{label}</strong>
-                <span>{formatSetting(current)}</span>
-              </div>
-            );
-          })}
-        </div>
-        {nativeSessionControls && session && runtime && onUpdateNativeSession && !held ? (
-          <NativeSessionControlsPanel
-            taskId={task.id}
-            session={session}
-            runtimeId={runtime.id}
-            controls={nativeSessionControls}
-            onUpdate={onUpdateNativeSession}
-          />
-        ) : null}
-        {runtimeState?.native !== undefined ? (
-          <Disclosure label="Runtime-native metadata">
-            <pre>{JSON.stringify(runtimeState.native, null, 2)}</pre>
-          </Disclosure>
-        ) : null}
-      </div>
+        <Section title="Current settings">
+          <Facts wraps>{PROVIDER_SETTING_FIELDS.map(({ key, label }) => <Fact key={key} label={label}>{formatSetting(settingOf(key))}</Fact>)}</Facts>
+          {nativeSessionControls && session && runtime && onUpdateNativeSession && !held ? (
+            <NativeSessionControlsPanel
+              taskId={task.id}
+              session={session}
+              runtimeId={runtime.id}
+              controls={nativeSessionControls}
+              onUpdate={onUpdateNativeSession}
+            />
+          ) : null}
+          {runtimeState?.native !== undefined ? <Disclosure label="Runtime-native metadata"><Code>{JSON.stringify(runtimeState.native, null, 2)}</Code></Disclosure> : null}
+        </Section>
 
-      <div className="provider-section">
-        <h4>Token usage</h4>
-        {usage ? (
-          <>
-            <div className="usage-grid">
-              <UsageMetric label="Total" value={usage.total.totalTokens} />
-              <UsageMetric label="Input" value={usage.total.inputTokens} />
-              <UsageMetric label="Cached input" value={usage.total.cachedInputTokens} />
-              <UsageMetric label="Output" value={usage.total.outputTokens} />
-              <UsageMetric
-                label="Reasoning output"
-                value={usage.total.reasoningOutputTokens}
-              />
-              <UsageMetric
-                label="Context window"
-                value={usage.modelContextWindow}
-              />
-            </div>
+        <Section title="Token usage">
+          {usage ? <>
+            <Facts>
+              <Fact label="Total">{formatCount(usage.total.totalTokens)}</Fact>
+              <Fact label="Input">{formatCount(usage.total.inputTokens)}</Fact>
+              <Fact label="Cached input">{formatCount(usage.total.cachedInputTokens)}</Fact>
+              <Fact label="Output">{formatCount(usage.total.outputTokens)}</Fact>
+              <Fact label="Reasoning output">{formatCount(usage.total.reasoningOutputTokens)}</Fact>
+              <Fact label="Context window">{formatCount(usage.modelContextWindow)}</Fact>
+            </Facts>
             <RawProviderMessage taskId={task.id} reference={usage.rawMessage} />
-          </>
-        ) : (
-          <Empty size="sm">No provider usage notification observed</Empty>
-        )}
-      </div>
-    </section>
+          </> : <Empty size="sm">No provider usage notification observed</Empty>}
+        </Section>
+      </Stack>
+    </Group>
   );
 }
 
@@ -293,38 +190,26 @@ function NativeSessionControlsPanel({
 }) {
   const update = useAction();
   const configurable = ['IDLE', 'NOT_LOADED'].includes(session.status);
-  const hasControls = controls.controls.length > 0;
-  if (!hasControls) return null;
-
+  if (controls.controls.length === 0) return null;
   return (
-    <div className="provider-native-controls">
-      <SectionHead title="Native session controls">{!configurable ? <small>Available while the session is idle</small> : null}</SectionHead>
-      <div className="settings-table">
+    <Section title="Native session controls" steps={configurable ? undefined : <Text role="note">Available while the session is idle</Text>}>
+      <List>
         {controls.controls.map((control) => (
-          <label className="settings-table__row" key={control.id} title={control.description}>
-            <strong>{control.label}</strong>
-            <Select label={control.label} value={String(control.value)} disabled={!configurable || !control.mutable || Boolean(update.running)}
+          <Row key={control.id} name={control.label} note={control.description}
+            steps={<Select label={control.label} value={String(control.value)} disabled={!configurable || !control.mutable || Boolean(update.running)}
               options={control.kind === 'BOOLEAN' ? [{ value: 'true', label: 'Enabled' }, { value: 'false', label: 'Disabled' }] : control.choices.map(({ value, label }) => ({ value, label }))}
               onChange={(value) => void update.run(() => onUpdate({
                 taskId, sessionId: session.id, runtimeId, controlId: control.id, value: control.kind === 'BOOLEAN' ? value === 'true' : value, revision: controls.revision
-              }))} />
-          </label>
+              }))} />} />
         ))}
-      </div>
-      {update.state().pending ? <p className="muted">Updating provider session…</p> : null}
+      </List>
+      {update.state().pending ? <Text role="note" live>Updating provider session…</Text> : null}
       <Notice>{update.error?.message}</Notice>
-    </div>
+    </Section>
   );
 }
 
-function UsageMetric({ label, value }: { label: string; value?: number }) {
-  return (
-    <span className="usage-metric">
-      <strong>{value === undefined ? '—' : value.toLocaleString()}</strong>
-      <small>{label}</small>
-    </span>
-  );
-}
+const formatCount = (value: number | undefined) => (value === undefined ? '—' : value.toLocaleString());
 
 function latestForSession<T extends { sessionId: string; observedAt: string }>(
   records: T[],
