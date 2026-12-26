@@ -507,7 +507,8 @@ use one of these to cover other content.
   the quiet light on its upper part in dark mode.
 - **Not everything is an object.** A list that is the page has no frame: its rows stand
   on the sheet with a `--hair` between them. A side list, code, rows and the sheet itself
-  take no light and no shadow.
+  take no light and no shadow. The frame of a preview has the shadow and no light: it shows
+  another page, and on a plane that large a person sees the light as a gradient.
 - **What a person presses is raised, what a person writes in is flat.** A button and a
   select are `--control` with `--shadow-control`; a text field is `--field` without an
   edge. A message field on a page is an object, because it stands on the sheet by itself.

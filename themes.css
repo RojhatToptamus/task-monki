@@ -61,22 +61,22 @@
   /* accent — the interactive and "working" hue */
   --accent: #3B5BDB;
   --accent-ink: #324CAB;
-  --accent-soft: rgba(167,191,255,0.2);
+  --accent-soft: rgba(162,188,255,0.25);
   /* status */
   --waiting: #BA7404;
   --waiting-ink: #82510B;
-  --waiting-bg: rgba(252,174,81,0.2);
+  --waiting-bg: rgba(252,169,66,0.25);
   --blocked: #CF4640;
-  --blocked-ink: #A33E38;
-  --blocked-bg: rgba(254,166,156,0.2);
-  --blocked-bg-hover: rgba(254,166,156,0.3);
+  --blocked-ink: #A13B36;
+  --blocked-bg: rgba(254,161,151,0.25);
+  --blocked-bg-hover: rgba(254,161,151,0.34);
   --verified: #1A8F5E;
-  --verified-ink: #1C6D49;
-  --verified-bg: rgba(88,222,158,0.2);
+  --verified-ink: #186B46;
+  --verified-bg: rgba(70,220,152,0.25);
   --idle: #7E7E7F;
   --idle-bg: var(--field);
-  --diff-added-bg: rgba(88,222,158,0.13);
-  --diff-removed-bg: rgba(254,166,156,0.13);
+  --diff-added-bg: rgba(70,220,152,0.13);
+  --diff-removed-bg: rgba(254,161,151,0.13);
   --scrim: color-mix(in srgb, var(--ground) 60%, transparent);
   /* categorical — derived from the skill seed, graphic use only */
   --id-1: #0378A7;
@@ -326,23 +326,23 @@
   --on-primary: #FFFFFE;
   /* accent — the interactive and "working" hue */
   --accent: #A9663A;
-  --accent-ink: #855333;
-  --accent-soft: rgba(253,171,120,0.2);
+  --accent-ink: #845232;
+  --accent-soft: rgba(253,166,111,0.25);
   /* status */
   --waiting: #BA7404;
   --waiting-ink: #82510B;
-  --waiting-bg: rgba(252,174,81,0.2);
+  --waiting-bg: rgba(252,169,66,0.25);
   --blocked: #C24A3F;
-  --blocked-ink: #9D433A;
-  --blocked-bg: rgba(255,166,154,0.2);
-  --blocked-bg-hover: rgba(255,166,154,0.3);
+  --blocked-ink: #9A4138;
+  --blocked-bg: rgba(253,162,150,0.25);
+  --blocked-bg-hover: rgba(253,162,150,0.34);
   --verified: #1E8258;
-  --verified-ink: #276C4C;
-  --verified-bg: rgba(85,222,159,0.2);
+  --verified-ink: #24694A;
+  --verified-bg: rgba(66,221,154,0.25);
   --idle: #7F7D7B;
   --idle-bg: var(--field);
-  --diff-added-bg: rgba(85,222,159,0.13);
-  --diff-removed-bg: rgba(255,166,154,0.13);
+  --diff-added-bg: rgba(66,221,154,0.13);
+  --diff-removed-bg: rgba(253,162,150,0.13);
   --scrim: color-mix(in srgb, var(--ground) 60%, transparent);
   /* categorical — derived from the skill seed, graphic use only */
   --id-1: #1575B1;
@@ -593,22 +593,22 @@
   /* accent — the interactive and "working" hue */
   --accent: #3457B2;
   --accent-ink: #2B468A;
-  --accent-soft: rgba(164,192,253,0.2);
+  --accent-soft: rgba(159,189,253,0.25);
   /* status */
   --waiting: #BA7404;
   --waiting-ink: #82510B;
-  --waiting-bg: rgba(252,174,81,0.2);
+  --waiting-bg: rgba(252,169,66,0.25);
   --blocked: #C34A44;
-  --blocked-ink: #9D433D;
-  --blocked-bg: rgba(255,165,156,0.2);
-  --blocked-bg-hover: rgba(255,165,156,0.3);
+  --blocked-ink: #9B403B;
+  --blocked-bg: rgba(253,162,152,0.25);
+  --blocked-bg-hover: rgba(253,162,152,0.34);
   --verified: #17845A;
-  --verified-ink: #236C4D;
-  --verified-bg: rgba(82,222,161,0.2);
+  --verified-ink: #206A4A;
+  --verified-bg: rgba(62,221,156,0.25);
   --idle: #7A7D84;
   --idle-bg: var(--field);
-  --diff-added-bg: rgba(82,222,161,0.13);
-  --diff-removed-bg: rgba(255,165,156,0.13);
+  --diff-added-bg: rgba(62,221,156,0.13);
+  --diff-removed-bg: rgba(253,162,152,0.13);
   --scrim: color-mix(in srgb, var(--ground) 60%, transparent);
   /* categorical — derived from the skill seed, graphic use only */
   --id-1: #0578A4;
@@ -859,22 +859,22 @@
   /* accent — the interactive and "working" hue */
   --accent: #0C2FA1;
   --accent-ink: #072275;
-  --accent-soft: rgba(163,192,255,0.2);
+  --accent-soft: rgba(158,189,255,0.25);
   /* status */
   --waiting: #BA7404;
   --waiting-ink: #82510B;
-  --waiting-bg: rgba(252,174,81,0.2);
+  --waiting-bg: rgba(252,169,66,0.25);
   --blocked: #A52F27;
-  --blocked-ink: #9D443A;
-  --blocked-bg: rgba(255,166,154,0.2);
-  --blocked-bg-hover: rgba(255,166,154,0.3);
+  --blocked-ink: #9A4138;
+  --blocked-bg: rgba(253,162,150,0.25);
+  --blocked-bg-hover: rgba(253,162,150,0.34);
   --verified: #277C4C;
-  --verified-ink: #2F6B47;
-  --verified-bg: rgba(101,221,149,0.2);
+  --verified-ink: #2E6A46;
+  --verified-bg: rgba(88,219,142,0.25);
   --idle: #777F90;
   --idle-bg: var(--field);
-  --diff-added-bg: rgba(101,221,149,0.13);
-  --diff-removed-bg: rgba(255,166,154,0.13);
+  --diff-added-bg: rgba(88,219,142,0.13);
+  --diff-removed-bg: rgba(253,162,150,0.13);
   --scrim: color-mix(in srgb, var(--ground) 60%, transparent);
   /* categorical — derived from the skill seed, graphic use only */
   --id-1: #1A63B7;

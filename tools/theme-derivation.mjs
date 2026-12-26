@@ -228,7 +228,7 @@ export const INK_FLOORS = {
  * soft one turns brown. */
 export const TINT = {
   dark: { pct: 0.15, hover: 0.23, diff: 0.1, L: 0, C: 0.14 },
-  light: { pct: 0.2, hover: 0.3, diff: 0.13, L: 0.81, C: 0.15 }
+  light: { pct: 0.25, hover: 0.34, diff: 0.13, L: 0.8, C: 0.16 }
 };
 
 /* Syntax inks: three OKLCH hues, the same in every theme so code reads alike
