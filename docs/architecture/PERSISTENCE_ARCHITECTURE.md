@@ -41,9 +41,9 @@ joins the runtime projection for existing callers without persisting
 that projection.
 
 Runtime events are a bounded recent diagnostic stream, not the durable owner of
-operation idempotency. The runtime store retains at most 200,000 events and
-compacts the oldest row in the same transaction that appends a new one. Event
-ordinals remain monotonic. `operation_receipts` owns replay and conflict
+operation idempotency. They are in SQLite alone: no state in memory holds them. Each
+event has a number that only grows. The transaction that appends one removes every
+event that is 200,000 numbers or more behind it. `operation_receipts` owns replay and conflict
 detection independently of that retention window. Task- and
 prompt-refinement-owned receipts remain until their owner is purged. The two
 application-wide streams (shutdown state and ownerless telemetry) each use an
@@ -152,6 +152,36 @@ I/O must finish before a database transaction begins. A store must not keep a
 transaction open while it waits for a provider, Git, GitHub, Docker, or another
 external system.
 
+### Records In Memory
+
+The Task store and the runtime store keep their records in memory, as the database
+holds them. A stored record is frozen and never changes: a write puts another record in
+its place. These rules follow from that, and keep the work of a write independent of the
+history:
+
+- A write works on new lists with the same record objects (`draftOf`). It finds what it
+  changed by comparing the objects (`listChange`), and saves those records alone. A
+  record that says the same as before gives its place back to the stored one.
+- Memory changes only after the transaction commits. A rollback leaves the earlier lists.
+- `snapshot()` gives a reader lists of its own with the stored records. A reader that
+  changes a record gets a `TypeError`.
+- What tasks see of a runtime record is made once and kept with that record object. A
+  list whose records did not change stays the same list, so the Task store sees by the
+  object that it has nothing to do.
+
+A start checks all records. A write of the runtime store checks the records that it
+changed, with those that they refer to. Where it removes a record, or moves one to
+another owner, session or run, it checks the whole state (`movesReferences`). The unique
+indexes refuse a second record with the same key in the same transaction.
+
+The Task store checks that the records of tasks and agents belong together when it reads
+the runtime's records. It runs the rules on a small state of its own: the changed
+records, all that they refer to, any other record with the same unique key, and the whole
+Design where one is concerned (`changedPart`). If that part does not hold together, the
+whole state decides. A new rule that depends on a record's place needs that field in
+`PLACE_FIELDS`, and a new reference its field in `REFERENCE_FIELDS`. A missing reference
+only costs time, because the whole state is checked then.
+
 Managed bytes are published before the referencing transaction. Publication
 uses a private, exclusive temporary file. The store flushes the file and
 atomically renames it. It synchronizes the directory where the platform
@@ -183,7 +213,8 @@ reconciliation:
    temporary files.
 4. `AppDatabase` opens SQLite. It verifies the application id and schema
    version, or creates the schema in a new file. Then it runs SQLite integrity checks.
-5. The runtime store loads and verifies its records and artifacts. It retries
+5. The runtime store loads and verifies its records and artifacts. It reads its log of
+   events in pages, checks each one and their order, and keeps none. It retries
    garbage collection and reconciles retained protocol journals. The settings
    store initializes.
 6. The service loads and verifies Design drafts. It registers retained
@@ -380,6 +411,12 @@ backup. Restoring Task Monki's SQLite data does not restore or roll back them.
 
 ## Verified Scale Boundary
 
+The work for one more turn of a chat does not grow with the turns before it or with
+other tasks, except for passes over the lists that compare objects. Measured in the host
+with an agent that answers at once, one more turn needs 0.2 seconds of processor time
+in an empty chat and in one with 500 turns, and 0.3 seconds beside 100 tasks with 2,000
+turns.
+
 The runtime scale gate cold-loads 100,000 telemetry rows and 100,000 matching
 events. It then appends 1,000 telemetry records and changes the application
 shutdown latch. The test requires less than 512 MiB of heap growth and a
@@ -392,8 +429,8 @@ updates only its event and runtime metadata. When either operation joins an
 existing application transaction, it updates the transaction-local state so
 the complete operation commits or rolls back together.
 
-Cold startup still materializes runtime telemetry and events in memory. This
-gate is a verified workload, not a storage limit or a pagination claim.
+Cold startup still materializes runtime telemetry in memory, and all records of
+tasks and runs. This gate is a verified workload, not a storage limit or a pagination claim.
 
 ## Change Rules
 

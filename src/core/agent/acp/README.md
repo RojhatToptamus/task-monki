@@ -341,6 +341,10 @@ the person's and the repository's configuration:
   without waiting for it, so the worktree would change after the turn's end. The
   tools that manage OpenCode itself are off too: other sessions, worktrees and
   schedules.
+- The processes of one runtime, in all its lanes, start one after the other
+  (`startInTurn`). In a new home, OpenCode sets itself up at its first start, and where
+  two do so at once, one server ends and its `opencode acp` never answers. A lane waits
+  until the start before it answered, failed or was stopped, never for a turn.
 - Everything that only reads runs in a process of its own (`ownProcess`), which loads
   nothing of the repository's OpenCode configuration: a plugin of the repository is
   code, and it would run as the session opens. Claude has a switch for each session in

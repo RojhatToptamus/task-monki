@@ -23,7 +23,7 @@ const NONTERMINAL_SERVER_STATUSES = [
 ] as const;
 
 export function agentServersOwnedByPreviousApplication(
-  snapshot: { agentServers: AgentServerInstance[] },
+  snapshot: { agentServers: readonly AgentServerInstance[] },
   runtimeId?: string
 ) {
   return snapshot.agentServers.filter(
@@ -37,9 +37,9 @@ export function agentServersOwnedByPreviousApplication(
 
 export function agentServersRequiringLossRecovery(
   snapshot: {
-    agentServers: AgentServerInstance[];
-    runs: Array<{ status: AgentRunStatus; serverInstanceId?: string }>;
-    interactionRequests: Array<{
+    agentServers: readonly AgentServerInstance[];
+    runs: ReadonlyArray<{ status: AgentRunStatus; serverInstanceId?: string }>;
+    interactionRequests: ReadonlyArray<{
       status: InteractionRequestStatus;
       serverInstanceId: string;
     }>;

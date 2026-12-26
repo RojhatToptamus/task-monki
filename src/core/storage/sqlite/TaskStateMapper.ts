@@ -9,6 +9,7 @@ import {
 } from './AppDatabase';
 import { SqliteTaskArtifactStore } from './SqliteTaskArtifactStore';
 import type { ManagedFileStore } from './ManagedFileStore';
+import { listChange } from './listChange';
 import { sameRecord } from './sameRecord';
 
 const TASK_RUNTIME_COLLECTIONS = [
@@ -324,22 +325,16 @@ export class TaskStateMapper {
     previous: readonly ArtifactRecord[],
     next: readonly ArtifactRecord[]
   ): void {
-    const previousById = new Map(previous.map((record) => [record.id, record]));
-    const nextById = new Map(next.map((record) => [record.id, record]));
-    const published = next.filter((record) => {
-      const prior = previousById.get(record.id);
-      return !prior || prior.path !== record.path;
-    });
-    const replacedOrRemoved = previous.filter((record) => {
-      const replacement = nextById.get(record.id);
-      return !replacement || replacement.path !== record.path;
-    });
+    const { written, removed } = listChange(previous, next);
+    const published = written.filter(({ record, before }) => before?.path !== record.path).map(({ record }) => record);
+    const replaced = written.flatMap(({ record, before }) => before && before.path !== record.path ? [before] : []);
+    const replacedOrRemoved = [...replaced, ...removed];
 
     for (const record of replacedOrRemoved) {
       queueFileDeletion(
         transaction,
         this.artifactFiles.reference(record).storageKey,
-        nextById.has(record.id) ? 'TASK_ARTIFACT_REPLACED' : 'TASK_ARTIFACT_REMOVED'
+        removed.includes(record) ? 'TASK_ARTIFACT_REMOVED' : 'TASK_ARTIFACT_REPLACED'
       );
     }
     if (published.length > 0) {
@@ -505,10 +500,8 @@ export class TaskStateMapper {
     previous: readonly ArtifactRecord[],
     next: readonly ArtifactRecord[]
   ): void {
-    const previousById = new Map(previous.map((record) => [record.id, record]));
-    for (const record of next) {
-      const prior = previousById.get(record.id);
-      if (prior && sameRecord(prior, record)) continue;
+    for (const { record, before } of listChange(previous, next).written) {
+      if (before && sameRecord(before, record)) continue;
       const file = this.artifactFiles.reference(record);
       const managedFileId = artifactManagedFileId(record.id);
       upsertManagedFile(transaction, {
@@ -533,10 +526,8 @@ export class TaskStateMapper {
     previous: readonly TaskAttachmentRecord[],
     next: readonly TaskAttachmentRecord[]
   ): void {
-    const previousById = new Map(previous.map((record) => [record.id, record]));
-    for (const record of next) {
-      const prior = previousById.get(record.id);
-      if (prior && sameRecord(prior, record)) continue;
+    for (const { record, before } of listChange(previous, next).written) {
+      if (before && sameRecord(before, record)) continue;
       const managedFileId = attachmentManagedFileId(record.id);
       upsertManagedFile(transaction, {
         id: managedFileId,
@@ -630,10 +621,7 @@ function deleteRemoved(
   previous: readonly PersistedRecord[],
   next: readonly PersistedRecord[]
 ): void {
-  const nextIds = new Set(next.map((record) => record.id));
-  for (const record of previous) {
-    if (!nextIds.has(record.id)) transaction.run(`DELETE FROM ${codec.table} WHERE id = ?`, [record.id]);
-  }
+  for (const { id } of listChange(previous, next).removed) transaction.run(`DELETE FROM ${codec.table} WHERE id = ?`, [id]);
 }
 
 function upsertChanged(
@@ -642,10 +630,8 @@ function upsertChanged(
   previous: readonly PersistedRecord[],
   next: readonly PersistedRecord[]
 ): void {
-  const previousById = new Map(previous.map((record) => [record.id, record]));
-  for (const record of next) {
-    const prior = previousById.get(record.id);
-    if (prior && sameRecord(prior, record)) continue;
+  for (const { record, before } of listChange(previous, next).written) {
+    if (before && sameRecord(before, record)) continue;
     upsertRow(transaction, codec.table, codec.values(record), codec.recordRevision === true);
   }
 }
@@ -725,15 +711,11 @@ function deleteRemovedManagedRecords(
   previous: PersistedTaskState,
   next: PersistedTaskState
 ): void {
-  const nextArtifactIds = new Set(next.artifacts.map((record) => record.id));
-  for (const record of previous.artifacts) {
-    if (nextArtifactIds.has(record.id)) continue;
+  for (const record of listChange(previous.artifacts, next.artifacts).removed) {
     transaction.run(`DELETE FROM artifacts WHERE id = ? AND domain = 'TASK'`, [record.id]);
     transaction.run('DELETE FROM managed_files WHERE id = ?', [artifactManagedFileId(record.id)]);
   }
-  const nextAttachmentIds = new Set(next.attachments.map((record) => record.id));
-  for (const record of previous.attachments) {
-    if (nextAttachmentIds.has(record.id)) continue;
+  for (const record of listChange(previous.attachments, next.attachments).removed) {
     transaction.run('DELETE FROM task_attachments WHERE id = ?', [record.id]);
     transaction.run('DELETE FROM managed_files WHERE id = ?', [attachmentManagedFileId(record.id)]);
   }

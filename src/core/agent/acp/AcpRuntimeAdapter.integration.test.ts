@@ -27,7 +27,7 @@ import type {
   WorktreeRecord
 } from '../../../shared/contracts';
 import type { AgentAttachmentSelection } from '../../../shared/attachments';
-import { AGENT_CLOSED_REASON } from '../../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
 import type { AgentRuntimeSessionRecord } from '../../../shared/agentRuntime';
 import { SqliteTaskStore } from '../../storage/SqliteTaskStore';
 import { SqliteAgentRuntimeStore } from '../../storage/SqliteAgentRuntimeStore';
@@ -3578,7 +3578,14 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         const current = await getTestRun(store, ambiguousRun.id);
         return current?.status === 'RECOVERY_REQUIRED' ? current : undefined;
       });
-      expect(recovery.terminalReason).toBe(AGENT_CLOSED_REASON);
+      // The end of the agent's output and the end of its process come in either order. The first one gives the run its
+      // own reason, and the turn is said to be lost in the words that a person reads.
+      expect(recovery.terminalReason).toMatch(/^(The agent stopped unexpectedly\.|ACP mutation outcome is ambiguous after disconnect: session\/prompt\. .+)$/);
+      const lostTurns = () => observedEvents.filter((event) => event.runId === ambiguousRun.id &&
+        (event.payload as { eventType?: string } | undefined)?.eventType === TURN_LOST_EVENT);
+      await waitFor(async () => lostTurns()[0]);
+      for (const { payload } of lostTurns()) expect(payload).toEqual({ eventType: TURN_LOST_EVENT, reason: AGENT_CLOSED_REASON });
+      expect((await getTestRun(store, ambiguousRun.id))?.status).toBe('RECOVERY_REQUIRED');
       const protocolMessages = (
         await Promise.all(
           (await store.snapshot()).agentServers.map((server) =>

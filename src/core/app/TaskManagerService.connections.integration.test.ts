@@ -101,6 +101,7 @@ describe('TaskManagerService connections', () => {
     expect(third.sessionId).toBe(second.sessionId);
   });
 
+  // Four turns with their real Git evidence start about 250 processes: 2.2 seconds alone, 5 on a busy machine.
   it('refuses a turn on a signed-out connection, and starts a new session for another account while the earlier run still names who paid', async () => {
     const { scenario, chatgpt, signIn, task } = await connectedScenario();
     const first = await sendTurn(scenario.service, { taskId: task.id });
@@ -122,7 +123,7 @@ describe('TaskManagerService connections', () => {
     expect(fourth.sessionId).not.toBe(second.sessionId);
     expect(fourth.billing).toMatchObject({ plan: 'Pro', accountHash: 'hash-priya' });
     expect((await scenario.store.getRun(second.id))?.billing).toMatchObject({ plan: 'Plus', accountHash: 'hash-maya' });
-  });
+  }, 25_000);
 
   it('says each connection\'s own readiness: a connected plan starts while the person\'s own login is signed out', async () => {
     const { scenario, chatgpt, signIn, task } = await connectedScenario();
