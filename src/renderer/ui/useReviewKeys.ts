@@ -100,7 +100,7 @@ export function useReviewKeys(model: ReviewModel, { findFile }: { findFile(): vo
       (!answers?.discussions.has(focusedDiscussion.id) || model.bands.includedDiscussions.has(focusedDiscussion.id))) {
       event.preventDefault();
       actions.toggleDiscussion(focusedDiscussion.id);
-    } else if (key === 'f' && focusedFinding?.state === 'OPEN' && !isBlockingFinding(focusedFinding) && model.findingsActionable &&
+    } else if (key === 'f' && focusedFinding?.state === 'OPEN' && !isBlockingFinding(focusedFinding) && model.findingsActionable && !model.bands.sent.has(focusedFinding.id) &&
       (!answers?.findings.has(focusedFinding.id) || model.bands.included.has(focusedFinding.id))) {
       event.preventDefault();
       actions.toggleIncluded(focusedFinding.id);

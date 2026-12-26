@@ -30,6 +30,7 @@ export interface ComposerFiles {
  */
 export function Composer({
   message,
+  line,
   over,
   top,
   note,
@@ -52,6 +53,8 @@ export function Composer({
 }: {
   /** It is a message field of its own, so its menus stand clear of all of it. */
   message?: boolean;
+  /** Nothing is written and nothing waits: its button stands beside the words, on one line. */
+  line?: boolean;
   over?: ReactNode;
   /** What the words are about, and files that are kept already. */
   top?: ReactNode;
@@ -83,6 +86,7 @@ export function Composer({
   return (
     <div
       {...(message ? piece('chat-field') : {})}
+      data-line={line || undefined}
       data-dragging={attachments?.isDragging || undefined}
       className={`tm-composer ${className} ${compact ? 'tm-composer--paused' : ''}`.trim()}
       onDragEnter={attachments && bindDropTarget ? attachments.dragEnter : undefined}

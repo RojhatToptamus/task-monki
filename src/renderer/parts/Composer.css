@@ -1,12 +1,11 @@
 /* One field and one focus boundary for every composer: an object on a page, a field in a form. Its words stand on the inset
-   of a card, so they and the words of a card over it share their edges. */
-.tm-composer { --p-hang: 0; position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-md); background: var(--p-composer, var(--light-card) var(--card)); box-shadow: var(--p-composer-edge, var(--shadow-card)); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+   of a card, so they and the words of a card over it share their edges. It is the field, so what is written in has no
+   ground of its own, at rest and under the pointer. */
+.tm-composer { --p-field: transparent; --p-field-hover: transparent; --p-field-edge: transparent; --p-hang: 0; position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-md); background: var(--p-composer, var(--light-card) var(--card)); box-shadow: var(--p-composer-edge, var(--shadow-card)); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
 .tm-composer[data-dragging][data-dragging] { background-color: var(--field-focus); box-shadow: inset 0 0 0 1px var(--accent); }
 .tm-composer:has(textarea:focus) { background: var(--p-composer-focus, var(--light-card) var(--card)); box-shadow: inset 0 0 0 1px var(--field-edge-focus); }
 /* A person writes here all the time, so the keys show no more than the pointer. In a form it is one field among others (place.css). */
 .app-shell[data-input-modality='keyboard'] .tm-composer:has(textarea:focus) { box-shadow: inset 0 0 0 1px var(--field-edge-focus), var(--p-composer-halo, 0 0 transparent); }
-.tm-composer textarea,
-.tm-composer textarea:is(:hover, :focus, :focus-visible) { border: 0; border-radius: 0; background-color: transparent; box-shadow: none; outline: 0; }
 /* As high as what is written in it, and what stands under it stays in view in the smallest window. */
 .tm-composer.tm-composer textarea { display: block; flex: 1 0 auto; width: 100%; min-height: min(calc(var(--p-lines, 1) * var(--p-composer-line, var(--lh-read)) + 12px + var(--p-composer-under, 4px)), max(120px, 45vh - 146px)); max-height: var(--p-lines-max, min(320px, 40vh)); padding: 12px var(--p-composer-inset, 16px) var(--p-composer-under, 4px); resize: none; field-sizing: content; color: var(--text); font: var(--p-composer-font, var(--t-read)/var(--lh-read) var(--font-ui)); }
 .tm-composer > ul,
@@ -17,8 +16,11 @@
 /* The hint takes only the room that the others leave, so it is the first to be cut. */
 .tm-composer__hint { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-help); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 /* The words of the first tool stand under the words of the field. */
-.tm-composer__toolbar { --p-step-in: 4px; }
-.tm-composer:not(:has(> .tm-composer__toolbar)) { --p-composer-under: 12px; }
+.tm-composer__toolbar { --p-step-in: var(--p-tools-in, 4px); }
+.tm-composer:is([data-line], :not(:has(> .tm-composer__toolbar))) { --p-composer-under: 12px; }
+.tm-composer[data-line] { --p-tools-pad: 0 8px 0 0; flex-direction: row; align-items: center; }
+.tm-composer.tm-composer[data-line] textarea { flex: 1; width: auto; min-width: 0; }
+.tm-composer[data-line] > .tm-composer__toolbar { flex: none; max-width: 70%; }
 .tm-composer__toolbar > button { flex-shrink: 0; }
 .tm-composer__toolbar > .tm-composer__hint + * { margin-left: 4px; }
 .tm-composer__note { margin: 0; padding: 0 16px 12px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }

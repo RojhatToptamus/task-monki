@@ -226,6 +226,22 @@ describe('imported task actions', () => {
     expect(told(props)).toEqual([]);
   });
 
+  it('does not offer again what the agent works on, and queues it again once the turn failed', async () => {
+    const props = reviewNeedsChanges(detailProps());
+    const request = makeChatMessage({ id: 'request-1', text: 'Fix it.', runId: 'run-2', reviewRequest: { reviewRunId: 'review-1', items: [
+      { number: 1, kind: 'FINDING', findingId: 'finding-1', severity: 'MAJOR', title: 'Invalid input accepted' }
+    ] } });
+    const during = (status: 'RUNNING' | 'FAILED') => {
+      const run = makeRunRecord({ id: 'run-2', mode: 'FOLLOW_UP', status, ...(status === 'FAILED' ? { endedAt: TEST_NOW } : {}) });
+      return <Page {...props} initialTab="review" run={run} runs={[...props.runs, run]} messages={[request]} />;
+    };
+    const { rerender } = render(during('RUNNING'));
+    expect(within(await screen.findByRole('article', { name: 'Major finding: Invalid input accepted' })).getByText('Sent')).toBeDefined();
+    expect(screen.queryByRole('button', { name: '1 fix' })).toBeNull();
+    rerender(during('FAILED'));
+    expect(screen.getByRole('button', { name: '1 fix' })).toBeDefined();
+  });
+
   it('starts a detached review without a source run and routes findings to the first coding instruction', async () => {
     const props = detailProps();
     props.task!.workflowPhase = 'REVIEW';

@@ -95,6 +95,15 @@ describe('planReviewRequest', () => {
     expect(plan.queued).toBe(true);
   });
 
+  it('does not hold what the agent works on for another request, only what is new since', () => {
+    const working = { ...current, withAgent: new Set(['leak', 'year']), working: true };
+    const plan = planReviewRequest(findings, { ...draft, includedFindingIds: ['year'] }, working);
+    expect(plan.sent.map((item) => item.id)).toEqual(['leak', 'year']);
+    expect([plan.send, plan.queued]).toEqual([[], false]);
+    expect(planReviewRequest(findings, { ...draft, note: 'And the test.' }, working)).toMatchObject({ send: [], queued: true });
+    expect(planReviewRequest([], draft, working).queued).toBe(false);
+  });
+
   it('sends only comments and the note for a review that is context only', () => {
     const plan = planReviewRequest(findings, draft, { ...current, findingsSendable: false });
     expect([...plan.send, ...plan.suggestions, ...plan.settled]).toEqual([]);

@@ -129,8 +129,8 @@ function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOpt
 }
 
 /** A value among the tools of a field that cannot be changed there. */
-export function StillChip({ icon, children }: { icon?: IconName; children: ReactNode }) {
-  return <span className="tm-chip tm-chip--still">{icon ? <Icon name={icon} /> : null}{children}</span>;
+export function StillChip({ children }: { children: ReactNode }) {
+  return <span className="tm-chip tm-chip--still">{children}</span>;
 }
 
 /**
@@ -156,7 +156,7 @@ export function Menu({ className, look = 'chip', selection = 'multiple', choices
   tooltip?: string;
   /** The value or the words of the button. */
   trigger?: ReactNode;
-  /** The sign: the whole button, or before a value that does not say what it is. */
+  /** The sign, where the button has no words. */
   icon?: IconName;
   items: MenuItem[];
   /** One quiet line under the items that explains a limit shared by several of them, or an error. */
@@ -176,7 +176,7 @@ export function Menu({ className, look = 'chip', selection = 'multiple', choices
   const button = <DropdownMenu.Trigger asChild>
     <button ref={(element) => { control.current = element; anchor(element); }} type="button" className={className ? `${drawn} ${className}` : drawn} aria-label={label} disabled={disabled} data-fills={look === 'field' || undefined} data-look={look === 'step' ? 'plain' : undefined}>
       {trigger === undefined ? <><Icon name={icon ?? 'more'} /><Icon name={icon ?? 'more'} size={13} /></> : look === 'step' ? trigger
-        : <>{icon ? <Icon name={icon} /> : null}<span className="tm-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></>}
+        : <><span className="tm-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></>}
     </button>
   </DropdownMenu.Trigger>;
   return <DropdownMenu.Root modal={false} open={shown} onOpenChange={(next) => { setOwnOpen(next); onOpenChange?.(next); }}>

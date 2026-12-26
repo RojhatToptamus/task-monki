@@ -393,6 +393,10 @@ Expected UI while follow-up is active:
 - Review tab: the diff and findings stay; the headline says Fixing review
   feedback, or the agent's pending request ("Codex asked a question") with Go to
   request, since the Review tab has no page head to carry it.
+- What went with the request is no longer queued: its findings say Sent, the
+  Feedback list has them under Sent, and the foot counts only what the person
+  adds since. Once the turn ends, an open finding that the review still has is
+  queued again.
 - Review actions hidden or disabled:
   - no Request changes
   - no Run review again

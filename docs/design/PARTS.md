@@ -409,7 +409,7 @@ The one menu of steps, on Radix: a button and what it opens. With `trigger` the 
 | `label *` | `string` |  |
 | `tooltip` | `string` | Names a sign; a button that shows its value or its words needs none. |
 | `trigger` | `ReactNode` | The value or the words of the button. |
-| `icon` | `IconName` | The sign: the whole button, or before a value that does not say what it is. |
+| `icon` | `IconName` | The sign, where the button has no words. |
 | `items *` | `MenuItem[]` |  |
 | `note` | `string` | One quiet line under the items that explains a limit shared by several of them, or an error. |
 | `open` | `boolean` |  |
@@ -494,6 +494,7 @@ Where a person writes to an agent: the files, the words in a `TextField`, and on
 | Property | Value | |
 | --- | --- | --- |
 | `message` | `boolean` | It is a message field of its own, so its menus stand clear of all of it. |
+| `line` | `boolean` | Nothing is written and nothing waits: its button stands beside the words, on one line. |
 | `over` | `ReactNode` |  |
 | `top` | `ReactNode` | What the words are about, and files that are kept already. |
 | `note` | `ReactNode` | Why nothing can be sent now. |

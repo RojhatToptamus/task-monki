@@ -210,6 +210,8 @@ export interface ReviewBandsState {
   focusedDiscussionId?: string;
   dismissingId?: string;
   included: ReadonlySet<string>;
+  /** Findings that the agent has now. */
+  sent: ReadonlySet<string>;
   includedDiscussions: ReadonlySet<string>;
   /** False for an earlier capture or an out-of-date review: findings are context. */
   findingsActionable: boolean;
@@ -551,6 +553,8 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   const includedKey = plan.send.map((finding) => finding.id).join('\u0000');
   const includedDiscussionsKey = plan.discussions.map((discussion) => discussion.id).join('\u0000');
   const included = useMemo(() => new Set(includedKey ? includedKey.split('\u0000') : []), [includedKey]);
+  const sentKey = plan.sent.map((finding) => finding.id).join('\u0000');
+  const sent = useMemo(() => new Set(sentKey ? sentKey.split('\u0000') : []), [sentKey]);
   const includedDiscussions = useMemo(() => new Set(includedDiscussionsKey ? includedDiscussionsKey.split('\u0000') : []), [includedDiscussionsKey]);
   const reReview = Boolean(props.resolvedFindings?.length || findings.some((finding) => finding.previousFindingId));
 
@@ -1170,6 +1174,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     focusedDiscussionId,
     dismissingId,
     included,
+    sent,
     includedDiscussions,
     findingsActionable,
     findingsSendable: props.findingsSendable && !props.readOnly,
@@ -1193,7 +1198,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     canDecideAnswers
   }), [
     bandAnswers, canAskAboutDiscussion, canAskAboutFinding, canAskAboutLines, canComment, canDecideAnswers, canDismiss, canReply, canResolve, canRestore,
-    commentDraft, deletedCommentIds, dismissingId, findingsActionable, focusedDiscussionId, focusedFindingId, included, includedDiscussions,
+    commentDraft, deletedCommentIds, dismissingId, findingsActionable, focusedDiscussionId, focusedFindingId, included, sent, includedDiscussions,
     held, props.answers?.agent, props.findingsSendable, props.readOnly, props.replyDrafts, props.replyTexts, props.viewer, reReview
   ]);
 
