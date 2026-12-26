@@ -84,6 +84,11 @@ not carry prose). `--text` and `--text-soft` are also solved over a control.
 
 A status `-ink` is also solved over its own `-bg` on each of these planes.
 
+A switch has one light knob in both modes, `--control-knob`. It clears 3:1 on the grey
+track (`--control-edge`) and on the track of a switch that is on (`--control-on`), which is
+the accent, deeper only where the knob would be lost on it. Both tracks clear 3:1 on the
+sheet, a card and a menu.
+
 `--placeholder` is `--muted`: placeholder text is prose that a person reads before
 typing. Never set small text below `--muted`, and never put prose on a status hue's
 base value. Dark mode has the same floors as light mode.
@@ -186,6 +191,7 @@ outside the token scope.
 - `--check` fails on a stale generated file, an incomplete token set, planes out of
   order or less than 2 L* apart, a field closer than 2.5 L* to its host, an ink under
   its floor, a status ink under its floor on its own ground, a syntax ink under 4.5:1
-  on a code plane or a diff ground, and a `--focus-ring` under 3:1 on any plane.
+  on a code plane or a diff ground, a `--focus-ring` under 3:1 on any plane, and the knob
+  or a track of a switch under 3:1.
 
 `theme-tokens.json` records the measured worst case of each floor.

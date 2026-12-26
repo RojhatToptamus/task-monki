@@ -41,6 +41,12 @@ for (const filename of readdirSync(stylesDirectory).filter((name) => name.endsWi
       failures.push(`${filename}:${line} uses the accent hue on a focused control boundary`);
     }
 
+    // An elevation token holds its own edge (docs/design/THEMES.md), and `none` in a list of shadows voids it all.
+    if (/box-shadow\s*:(?=[^;{}]*var\(--shadow-)[^;{}]*inset/u.test(declarations) || /--shadow-[\w-]+\s*:[^;{}]*\bnone\b/u.test(declarations)) {
+      const line = source.slice(0, start).split('\n').length;
+      failures.push(`${filename}:${line} puts an edge or \`none\` beside an elevation token`);
+    }
+
     if (!/box-shadow\s*:[^;{}]*var\(--field-edge(?:-focus)?\)/u.test(declarations)) continue;
 
     const borders = [...declarations.matchAll(

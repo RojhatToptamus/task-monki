@@ -593,7 +593,7 @@ hand.
   | `--edge` | a drawer's edge, a scrollbar's thumb, a resize handle | |
 
   `--control-edge` is an opaque 3:1 line for a control with nothing else to be known
-  by: an unchecked checkbox, a radio, a switch that is off.
+  by: an unchecked checkbox, a radio, the track of a switch that is off.
 
 - **Where the plane changes, no divider.** The plane already said it. Two lines within
   14px of each other means one of them is wrong.
@@ -911,11 +911,11 @@ only a bottom `--hair`, and take their corners from the container's clip at
 rest. Their `top` is the negative of the scroller's top padding, so they pin
 flush to the scrollport and never show content above or beside their corners.
 
-**Edges over painted children.** A container whose children paint to its edges
-(tinted diff rows, a sticky head, hovered table rows) draws its edge above them:
-a 1px border with `overflow: clip`, or the ring on `::after` as `tm-table` does.
-Never an inset ring its children cover, and never a second ring on a child to
-redraw the container's edge; a child marks a division with a `--hair` seam.
+**Edges over painted children.** A container whose children paint an opaque ground
+to its edges (tinted diff rows, a sticky head) draws its edge as a 1px border with
+`overflow: clip`, never as an inset ring that its children cover. A row that only
+answers the pointer lies over its host (§7.2), so the edge shows through it. A child
+never redraws the container's edge; it marks a division with a `--hair` seam.
 
 Heights are tokens too: `--h-control` 32 on a decision surface, `--h-toolbar`
 28 for toolbar and compact buttons, `--h-icon` 28 for an icon button,
@@ -1056,7 +1056,7 @@ label by its own width.
 
 **States must not move geometry.** Size, padding, border width and radius are
 identical across rest, hover, active, focus and disabled — only fill, ink and
-ring change. A disabled control's reason is stated once beside the actions and
+shadow change. A disabled control's reason is stated once beside the actions and
 tied with `aria-describedby`; a tooltip alone never reaches the keyboard. When
 there is nothing to act on, hide the action instead (§6.1).
 
@@ -1159,7 +1159,7 @@ notices, metrics, prose, or structured records that render as fields.
 
 **Cards whose head paints to the edge** (a summary band, a sticky head) draw
 the card's edge as a 1px `--edge-raised` border with `overflow: clip`, per
-"Edges over painted children"; every other card uses the inset ring.
+"Edges over painted children"; every other card is an object (§7.2).
 
 **Badges.** A state word on a 12–14% tint of its tone (`status-pill`, the
 `Chip` component): 20 tall, `--r-xs`, `--t-meta`/500, 8px side padding and a 6px
@@ -1172,11 +1172,12 @@ in one column as wide as the longest, the values in the next, and what belongs t
 quiet ink under it. A value is cut at its end, or wraps where it has to be read whole.
 **Rows of a framed list** are 48 tall, with one line, with two, or with a 32px control.
 
-**Tables and comparable lists.** One container (`tm-table`, and the Inbox list):
-the `--edge-raised` ring drawn over the rows, `--r-md`, no fill of its own,
-`--hair` dividers, a 36px header in `--muted` `--t-help`, 48px rows that take
-`--hover` on hover, row actions in a menu revealed on hover and focus. Settings
-lists use the same container; a settings row is never a card.
+**Tables and comparable lists.** One container (`tm-table`, and the lists of
+Settings): an object (§7.2) at `--r-md` with `--hair` dividers, a 36px header in
+`--muted` `--t-help`, 48px rows that take `--hover` on hover, row actions in a menu
+revealed on hover and focus. A settings row is never a card. A list that is the whole
+page (the Inbox) has no container: its rows and lines start and end on the page's
+edges, and only the hover reaches 12px further.
 
 **Tooltips.** The `Tooltip` component (Radix) in the float's frame
 (§7.2): 500ms before the first, instant between neighbours, the name and an
@@ -1188,7 +1189,7 @@ open-ended. A wrapping segmented control is a bug. `Segmented` is the one: one s
 Tab, the arrow keys choose, 32 tall where a decision is made and 28 in a bar.
 
 **Menus.** Every menu, select and list of suggestions is one panel (`tm-menu`):
-`--overlay` with the `--edge-raised` rim and `--shadow-pop`, `--r-md`.
+`--overlay` with `--shadow-pop`, `--r-md`.
 
 - One inset of 4px on all sides. The highlight fills a row inside it, and its corner is
   the panel's corner less the inset.
@@ -1244,8 +1245,8 @@ creation such as New task: 640 wide, anchored near the top so a changing height
 never moves its header, dismissed by Escape, its close button or a click
 outside, with the draft text kept. A page for anything a user might link to,
 bookmark, or spend minutes in. Never stack two
-modals; never open a drawer from a modal. A modal is the surface plane with the
-`--edge` ring and `--shadow-modal` over the scrim, `--r-lg`, and enters with
+modals; never open a drawer from a modal. A modal is `--dialog` (white in light mode,
+the sheet's plane in dark) with `--shadow-modal` over the scrim, `--r-lg`, and enters with
 the modal motion (§12). Its anatomy is a title, at most one paragraph, the
 content, and the actions; no icon tile beside the title, because the title
 already names the act. The content scrolls between the head and the foot. The
@@ -1503,9 +1504,8 @@ Check every element you touched against this list.
   collapses takes `--r-md`. A collapsible thing takes the radius of its collapsed
   height. Nested: the outer radius minus the inset (§9).
 - [ ] **One edge per boundary.** A container draws its edge and children never
-  redraw it. When children paint to the edge, the edge is a `border` with
-  `overflow: clip`, or a ring on `::after`. Two lines within 14px means one is
-  wrong.
+  redraw it. When children paint an opaque ground to the edge, the edge is a
+  `border` with `overflow: clip`. Two lines within 14px means one is wrong.
 - [ ] **Whole-pixel line boxes.** Single-line text sits on `--lh-meta`,
   `--lh-ui` or `--lh-body`. A control's height comes from its height token with
   `align-items: center`, never from padding plus line-height.
