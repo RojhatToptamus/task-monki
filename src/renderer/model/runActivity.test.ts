@@ -134,6 +134,73 @@ describe('run activity projection', () => {
     ]);
   });
 
+  it('lists one edited file once, however often its agent names it', () => {
+    const cwd = '/home/dana/.task-monki/worktrees/1f0c';
+    const file = `${cwd}/src/count.js`;
+    const edits: Array<[string, Record<string, unknown>]> = [
+      // The place as a whole path, and the input as the model wrote it.
+      ['Edit', { kind: 'edit', content: [{ type: 'content', content: { type: 'text', text: 'Wrote file.' } }], locations: [{ path: file }], rawInput: { path: 'src/count.js', content: 'x' } }],
+      // One diff, and the place beside it.
+      ['Write', { kind: 'edit', content: [{ type: 'diff', path: file, newText: 'x' }], locations: [{ path: file }], rawInput: { Path: file } }],
+      // A diff for each place in the file that changed.
+      ['Edit', { kind: 'edit', content: [{ type: 'diff', path: file, oldText: null, newText: 'a' }, { type: 'diff', path: file, oldText: 'b', newText: 'c' }] }]
+    ];
+    for (const [label, payload] of edits) {
+      const { rows } = buildRunActivityProjection({ run: runFixture(), cwd, groupContext: false, items: [itemFixture({ type: 'FILE_CHANGE', payload })] });
+      expect(rows.map((row) => [row.label, row.detail])).toEqual([[label, 'src/count.js']]);
+    }
+  });
+
+  it('lists what an agent read and every command it ran, also one that only reads', () => {
+    const cwd = '/home/dana/.task-monki/worktrees/1f0c';
+    const said = (items: AgentItemRecord[], approvedItems?: ReadonlySet<string>) =>
+      buildRunActivityProjection({ run: runFixture(), cwd, groupContext: false, items, ...(approvedItems ? { approvedItems } : {}) }).rows
+        .flatMap((row) => buildOverviewRunActivityRows([row])).map(overviewActivitySummary);
+    expect(said([
+      itemFixture({ id: 'read', type: 'OTHER', payload: { kind: 'read', title: `Read ${cwd}/src/a.ts`, locations: [{ path: `${cwd}/src/a.ts`, line: 1 }] } }),
+      itemFixture({ id: 'attached', type: 'OTHER', payload: { kind: 'read', title: 'Read [Task Monki managed attachment path omitted]', locations: [] } }),
+      commandItem({ id: 'list', payload: { kind: 'execute', title: 'ls -la', rawInput: { command: 'ls -la' } } }),
+      commandItem({ id: 'named', payload: { kind: 'execute', title: 'cat notes.md' } }),
+      commandItem({ id: 'nameless', payload: { kind: 'execute' } })
+    ])).toEqual(['Read src/a.ts', 'Read an attached file', 'Ran ls -la', 'Ran cat notes.md', 'Ran command']);
+    // Codex says what a command reads. It stands for the command where it names all of it, and nobody was asked.
+    const looks = { command: 'cat src/a.ts', commandActions: [{ type: 'read', path: 'src/a.ts' }] };
+    expect(said([commandItem({ id: 'looks', payload: looks })])).toEqual(['Read src/a.ts']);
+    expect(said([commandItem({ id: 'looks', payload: looks })], new Set(['looks']))).toEqual(['Ran cat src/a.ts']);
+    expect(said([commandItem({ id: 'more', payload: { command: 'cat src/a.ts && ./send.sh', commandActions: [...looks.commandActions, { type: 'unknown' }] } })]))
+      .toEqual(['Ran cat src/a.ts && ./send.sh']);
+  });
+
+  it('says of a search for every file that the files were listed', () => {
+    const cwd = '/home/dana/.task-monki/worktrees/1f0c';
+    const { rows } = buildRunActivityProjection({
+      run: runFixture(), cwd, groupContext: false,
+      items: ['**/*', 'src/**/*', '**/*.ts'].map((pattern) => itemFixture({ id: pattern, type: 'OTHER', payload: { kind: 'search', title: 'glob', rawInput: { pattern } } }))
+        .concat(itemFixture({ id: 'in', type: 'OTHER', payload: { kind: 'search', title: 'glob', rawInput: { pattern: '*', path: `${cwd}/docs` } } }))
+    });
+    expect(rows.flatMap((row) => buildOverviewRunActivityRows([row])).map(overviewActivitySummary))
+      .toEqual(['Listed project files', 'Listed src', 'Searched **/*.ts', 'Listed docs']);
+  });
+
+  it('says what a tool of Task Monki does or did, with the chat it is about', () => {
+    const names: Record<string, string> = { 'task-2': 'Tax for books' };
+    const calls: Array<[string, AgentItemRecord['status'], Record<string, unknown>]> = [
+      ['reads', 'IN_PROGRESS', { title: 'mcp__task-monki-chats__read_chat', rawInput: { chat: 'task-2' } }],
+      ['read', 'COMPLETED', { tool: 'read_chat', arguments: { chat: 'task-2' } }],
+      ['asked', 'COMPLETED', { title: 'task-monki-chats__ask_chat', rawInput: { tool_name: 'task-monki-chats__ask_chat', tool_input: { chat: 'task-2', question: 'Why?' } } }],
+      ['wrote', 'COMPLETED', { title: 'task-monki-chats_write_to_chat', rawInput: { chat: 'gone' } }],
+      ['answered', 'FAILED', { tool: 'reply_to_chat', arguments: { message: 'Yes.' } }],
+      ['looked', 'COMPLETED', { tool: 'list_chats', arguments: {} }]
+    ];
+    const { rows } = buildRunActivityProjection({
+      run: runFixture(), groupContext: false, chatName: (chatId) => (chatId ? names[chatId] : 'Prices'),
+      items: calls.map(([id, status, payload]) => itemFixture({ id, type: 'MCP_TOOL_CALL', status, payload }))
+    });
+    expect(rows.flatMap((row) => buildOverviewRunActivityRows([row])).map(overviewActivitySummary)).toEqual([
+      'Reading “Tax for books”', 'Read “Tax for books”', 'Asked “Tax for books”', 'Wrote to another chat', 'Could not answer “Prices”', 'Looked for other chats'
+    ]);
+  });
+
   it('keeps shell wrappers and raw output out of activity labels while retaining execution details', () => {
     const run = runFixture();
     const projection = buildRunActivityProjection({
@@ -292,8 +359,8 @@ describe('run activity projection', () => {
     expect(projection.rows).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ category: 'mcp', label: 'MCP', detail: 'docs/search' }),
-        expect.objectContaining({ category: 'mcp', label: 'Task Monki', detail: 'Reading the preview' }),
-        expect.objectContaining({ category: 'mcp', label: 'Task Monki', detail: 'Checking the design' }),
+        expect.objectContaining({ category: 'mcp', label: 'Read', detail: 'the preview' }),
+        expect.objectContaining({ category: 'mcp', label: 'Checked', detail: 'the design' }),
         expect.objectContaining({ category: 'search', label: 'Search', detail: '*.test.ts in src' }),
         expect.objectContaining({
           category: 'web',

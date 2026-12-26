@@ -1,6 +1,4 @@
-import { ATTACHMENT_PATH_OMITTED } from '../../../shared/attachments';
 import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
-import { clientToolDoneLabel } from '../../../shared/clientTools';
 import type { AgentUsageSnapshotRecord, InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
 import type { ConnectionBilling } from '../../../shared/connections';
 import { startersOf } from '../../../shared/turnOwners';
@@ -67,7 +65,7 @@ export interface ChatThread {
 }
 
 /** The turns of a chat as they were read last. One whose records and words are the same stays the same, so it is not drawn again. */
-export type KnownTurns = Map<string, { detail: ChatRecords; live: readonly LiveMessage[]; summary: boolean; turn: ChatTurn }>;
+export type KnownTurns = Map<string, { detail: ChatRecords; live: readonly LiveMessage[]; summary: boolean; names?: ReadonlyMap<string, string>; turn: ChatTurn }>;
 
 export interface ChatThreadOptions {
   live: LiveOutput;
@@ -80,6 +78,8 @@ export interface ChatThreadOptions {
   summaryRunIds?: readonly string[];
   /** What the page knows that holds the next message up. */
   blocker?: ChatBlocker;
+  /** The names of the other chats that the turns' steps are about. */
+  chatNames?: ReadonlyMap<string, string>;
 }
 
 export function chatOf(detail: Pick<TaskDetailSnapshot, 'chats' | 'task'>, chatId: string): Chat | undefined {
@@ -105,15 +105,15 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
     const words = options.live.get(run.id) ?? NO_WORDS;
     const summary = summarized.has(run.id);
     const same = options.known?.get(run.id);
-    if (same && same.detail === detail && same.live === words && same.summary === summary) return same.turn;
+    if (same && same.detail === detail && same.live === words && same.summary === summary && same.names === options.chatNames) return same.turn;
     const billedBefore = runs[index - 1]?.billing;
     const starter = starters.get(run.id)?.displayName;
     const turn = chatTurn(run, sessionTurn(run, detail.agentItems, messages, {
       cwd: cwd(run), plans: detail.agentPlanRevisions, interactions: detail.interactionRequests,
-      live: words, summary, ...(starter ? { startedBy: starter } : {})
+      live: words, summary, ...(starter ? { startedBy: starter } : {}), ...(options.chatNames ? { chatNames: options.chatNames } : {})
     }), messages, requests.some((request) => request.runId === run.id));
     const read = billedBefore ? { ...turn, billedBefore } : turn;
-    options.known?.set(run.id, { detail, live: words, summary, turn: read });
+    options.known?.set(run.id, { detail, live: words, summary, ...(options.chatNames ? { names: options.chatNames } : {}), turn: read });
     return read;
   });
   const last = turns.at(-1);
@@ -221,6 +221,7 @@ function activeStep(turn: SessionTurn): { step?: SessionStep; working: Omit<Chat
   const { row } = step;
   const object = objectOf(row.detail, row.detailKind);
   const output = row.execution?.output;
+  if (row.own) return { step, working: { state: 'running', words: capitalized(row.own) } };
   switch (row.kind) {
     case 'command': return { step, working: { state: 'running', words: `Running ${object ?? 'a command'}`, ...(output ? { output } : {}) } };
     case 'context': return { step, working: { state: 'reading', words: `${row.label} ${object ?? 'files'}` } };
@@ -229,11 +230,15 @@ function activeStep(turn: SessionTurn): { step?: SessionStep; working: Omit<Chat
   }
 }
 
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 const OBJECT_LIMIT = 60;
 
 /** The object of a step as a line can hold it: a command's first line, without the way to its folder. */
 function objectOf(detail: string | undefined, kind: string | undefined): string | undefined {
-  let text = detail?.split('\n')[0]?.replaceAll(ATTACHMENT_PATH_OMITTED, 'an attached file').trim();
+  let text = detail?.split('\n')[0]?.trim();
   if (!text) return undefined;
   if (kind === 'command') text = text.replace(/^cd\s+\S+\s*&&\s*/u, '');
   return text.length > OBJECT_LIMIT ? `${text.slice(0, OBJECT_LIMIT - 1).trimEnd()}…` : text;
@@ -245,6 +250,7 @@ function objectOf(detail: string | undefined, kind: string | undefined): string 
  */
 export function stepsWords(steps: readonly SessionStep[], options: { countedFiles: boolean }): string {
   const read = new Set<string>();
+  const listed = new Set<string>();
   const changed = new Set<string>();
   const searched: string[] = [];
   const ran: string[] = [];
@@ -266,10 +272,11 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       else if (leaf.kind === 'file') { changed.add(leaf.detail ?? leaf.key); if (!options.countedFiles) seen('changed'); }
       else if (leaf.kind === 'context' && leaf.status === 'failed') { ran.push(object ?? 'a command'); seen('ran'); }
       else if (leaf.kind === 'context' && leaf.category === 'search') { searched.push(object ?? ''); seen('searched'); }
+      else if (leaf.category === 'list') { listed.add(leaf.detail ?? leaf.key); seen('listed'); }
       else if (leaf.kind === 'context') { read.add(leaf.detail ?? leaf.key); seen('read'); }
       else if (leaf.category === 'subagent') { agents.push(leaf.key); seen('agents'); }
       else if (leaf.category === 'compaction') { shortened = true; seen('shortened'); }
-      else if (clientToolDoneLabel(leaf.detail)) { own.add(clientToolDoneLabel(leaf.detail)!); seen('own'); }
+      else if (leaf.own) { own.add(`${leaf.label.charAt(0).toLowerCase()}${leaf.label.slice(1)} ${leaf.detail}`); seen('own'); }
       else if (leaf.kind === 'tool') { used.push(object ?? 'a tool'); seen('used'); }
     }
   }
@@ -281,6 +288,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
   const phrases = order.map((kind) => {
     switch (kind) {
       case 'read': return `read ${one(read, 'file')}`;
+      case 'listed': return `listed ${one(listed, 'folder')}`;
       case 'changed': return `changed ${one(changed, 'file')}`;
       case 'searched': return searched.length === 1 && searched[0] ? `searched for ${searched[0]}` : `searched ${searched.length === 1 ? 'the code' : `${searched.length} times`}`;
       case 'ran': return `ran ${one(ran, 'command')}`;
@@ -291,8 +299,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       default: return `used ${one(used, 'tool')}`;
     }
   }).filter(Boolean);
-  const text = phrases.join(', ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return capitalized(phrases.join(', '));
 }
 
 /** The words of a cause above the field, with the agent's name where it is about the agent. */

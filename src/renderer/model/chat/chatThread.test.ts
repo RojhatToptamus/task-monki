@@ -172,6 +172,32 @@ describe('what a group of finished steps did', () => {
     expect(line([file('src/a.ts')], { changes })).toEqual([]);
   });
 
+  it('names every command the person approved, and what was listed', () => {
+    const list = command('ls -la', { providerItemId: 'list', payload: { command: 'ls -la', commandActions: [{ type: 'listFiles', path: null }] } });
+    expect(line([list, read('README.md')])).toEqual(['Listed project files, read README.md']);
+    const asked = makeInteractionRequest({ providerItemId: 'list', status: 'RESOLVED' });
+    const { turn } = thread({ runs: [run({ status: 'COMPLETED' })], agentItems: [list], interactionRequests: [asked] });
+    expect(turn!.parts).toMatchObject([{ words: 'Ran ls -la', steps: [{ row: { label: 'Ran', detail: 'ls -la' } }] }]);
+  });
+
+  it('says of its own tools what they did, with the chat by its name', () => {
+    const chatNames = new Map([['task-2', 'Tax for books']]);
+    const reads = (status: AgentItemRecord['status']) => makeAgentItemRecord({ id: 'reads', type: 'MCP_TOOL_CALL', status, payload: { title: 'mcp__task-monki-chats__read_chat', rawInput: { chat: 'task-2' } } });
+    const told = (status: RunRecord['status'], item: AgentItemRecord['status'], options: Partial<ChatThreadOptions> = { chatNames }) => {
+      const turn = thread({ runs: [run({ status })], agentItems: [reads(item)] }, options).turn!;
+      return turn.working?.words ?? turn.parts.map((part) => part.kind === 'steps' && part.words).join();
+    };
+    expect(told('RUNNING', 'IN_PROGRESS')).toBe('Reading “Tax for books”');
+    expect(told('COMPLETED', 'COMPLETED')).toBe('Read “Tax for books”');
+    expect(told('COMPLETED', 'COMPLETED', {})).toBe('Read another chat');
+    expect(told('INTERRUPTED', 'IN_PROGRESS')).toBe('Stopped reading “Tax for books”');
+    expect(told('COMPLETED', 'FAILED')).toBe('Could not read “Tax for books”');
+    // An answer goes to the chat whose agent opened the turn, which the call does not name.
+    const opened = makeChatMessage({ runId: 'run-1', sender: { chatId: 'task-3', title: 'Prices' } });
+    const answers = makeAgentItemRecord({ type: 'DYNAMIC_TOOL_CALL', payload: { tool: 'reply_to_chat', arguments: { message: 'Yes.' } } });
+    expect(thread({ runs: [run({ status: 'COMPLETED' })], agentItems: [answers], chatMessages: [opened] }).turn!.parts).toMatchObject([{ words: 'Answered “Prices”' }]);
+  });
+
   it('does not claim that a declined command ran', () => {
     expect(line([command('rm -rf build', { status: 'DECLINED' })])).toEqual(['Declined rm -rf build']);
     // What its agent says of an outcome is no outcome.

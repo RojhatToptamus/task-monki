@@ -1,4 +1,5 @@
-import { clientToolActivityLabel, clientToolNameFromIdentifier } from '../../shared/clientTools';
+import { ATTACHMENT_PATH_OMITTED } from '../../shared/attachments';
+import { clientToolNameFromIdentifier, clientToolWords } from '../../shared/clientTools';
 import type {
   AgentItemRecord,
   InteractionRequestRecord,
@@ -35,6 +36,8 @@ export interface RunActivityLeaf {
   detail?: string;
   metric?: string;
   execution?: { command?: string; output?: string; error?: string };
+  /** Set on a call to one of Task Monki's own tools: what it does, for a sentence that goes on ("reading “Tax for books”"). */
+  own?: string;
   tone: RunActivityTone;
   status: RunActivityStatus;
   at: string;
@@ -73,12 +76,18 @@ const CONTEXT_CATEGORIES = new Set<RunActivityCategory>(['read', 'search', 'list
 const WORKING_TEXT_LIMIT = 180;
 const DETAIL_TEXT_LIMIT = 120;
 
+type ChatName = (chatId: string | undefined) => string | undefined;
+
 export function buildRunActivityProjection(input: {
   run: Pick<RunRecord, 'id' | 'status' | 'startedAt' | 'lastEventAt'>;
   items: AgentItemRecord[];
   interactions?: InteractionRequestRecord[];
   groupContext?: boolean;
   cwd?: string;
+  /** The provider's ids of the steps the person was asked about: each is listed as the command they read. */
+  approvedItems?: ReadonlySet<string>;
+  /** The name of a chat by its id; without one, of the chat whose agent opened this turn. */
+  chatName?: ChatName;
 }): RunActivityProjection {
   const runItems = input.items.filter((item) => item.runId === input.run.id);
   const runInteractions = (input.interactions ?? []).filter(
@@ -86,7 +95,7 @@ export function buildRunActivityProjection(input: {
   );
   let order = 0;
   const itemRows = runItems.flatMap((item) =>
-    activityRowsFromItem(item, input.cwd).map((candidate) => ({ ...candidate, order: order++ }))
+    activityRowsFromItem(item, input).map((candidate) => ({ ...candidate, order: order++ }))
   );
   const requestRows = runInteractions.map((interaction) => ({
     ...activityRowFromInteraction(interaction),
@@ -155,7 +164,7 @@ function stripCandidateOrder(candidate: ActivityCandidate): RunActivityRow {
   return row;
 }
 
-function activityRowsFromItem(item: AgentItemRecord, cwd?: string): RunActivityLeaf[] {
+function activityRowsFromItem(item: AgentItemRecord, { cwd, approvedItems, chatName }: { cwd?: string; approvedItems?: ReadonlySet<string>; chatName?: ChatName }): RunActivityLeaf[] {
   const payload = objectPayload(item.payload);
   const at = item.providerCompletedAt ?? item.providerStartedAt ?? item.updatedAt ?? item.createdAt;
   switch (item.type) {
@@ -181,10 +190,10 @@ function activityRowsFromItem(item: AgentItemRecord, cwd?: string): RunActivityL
       // Read display data without changing the provider record or workflow truth.
       const state = objectPayload(payload.state);
       const input = objectPayload(state.input ?? payload.rawInput);
-      const command = stringValue(payload.command) ?? stringValue(input.command) ?? stringValue(input.CommandLine);
+      const command = stringValue(payload.command) ?? stringValue(input.command) ?? stringValue(input.CommandLine) ?? stringValue(payload.title);
       const output = stringValue(payload.aggregatedOutput) ?? stringValue(state.output);
       const error = stringValue(state.error) ?? stringValue(payload.error);
-      return commandActivityRows(item, { ...payload, command }, at).map((row) => ({ ...row,
+      return commandActivityRows(item, { ...payload, command }, at, approvedItems?.has(item.providerItemId) ?? false).map((row) => ({ ...row,
         execution: {
           command: command ? unwrapShellCommand(command).slice(0, 4000) : undefined,
           output: output?.slice(-6000), error: error?.slice(0, 2000)
@@ -196,17 +205,29 @@ function activityRowsFromItem(item: AgentItemRecord, cwd?: string): RunActivityL
     case 'MCP_TOOL_CALL':
     case 'DYNAMIC_TOOL_CALL': {
       // Task Monki's own tools read as what they did; provider tools keep their server and name.
-      const clientTool = clientToolActivityLabel(clientToolNameFromPayload(payload));
+      const clientTool = clientToolNameFromPayload(payload);
+      if (clientTool) {
+        const status = activityStatusForItem(item.status);
+        const chat = chatName?.(chatOfToolCall(payload));
+        const { label, object } = clientToolWords(clientTool, status, chat);
+        const doing = clientToolWords(clientTool, 'active', chat);
+        return [
+          rowFromItem(item, {
+            category: 'mcp', label, detail: object, own: `${doing.label.charAt(0).toLowerCase()}${doing.label.slice(1)} ${doing.object}`,
+            tone: activityToneForStatus(status, false), status, at, suffix: `own-tool:${clientTool}`
+          })
+        ];
+      }
       const kind = item.type === 'MCP_TOOL_CALL' ? 'mcp' : 'dynamic-tool';
       return [
         rowFromItem(item, {
           category: 'mcp',
-          label: clientTool ? 'Task Monki' : item.type === 'MCP_TOOL_CALL' ? 'MCP' : 'Tool',
-          detail: clientTool ?? compactToolName(payload) ?? (item.type === 'MCP_TOOL_CALL' ? 'tool call' : 'dynamic tool'),
+          label: item.type === 'MCP_TOOL_CALL' ? 'MCP' : 'Tool',
+          detail: compactToolName(payload) ?? (item.type === 'MCP_TOOL_CALL' ? 'tool call' : 'dynamic tool'),
           tone: activityToneForStatus(activityStatusForItem(item.status), false),
           status: activityStatusForItem(item.status),
           at,
-          suffix: `${kind}:${normalizeKey(clientTool ?? compactToolName(payload) ?? '')}`
+          suffix: `${kind}:${normalizeKey(compactToolName(payload) ?? '')}`
         })
       ];
     }
@@ -230,6 +251,13 @@ function activityRowsFromItem(item: AgentItemRecord, cwd?: string): RunActivityL
         const input = objectPayload(payload.rawInput);
         const query = stringValue(input.query) ?? stringValue(input.pattern) ?? stringValue(payload.title);
         const path = stringValue(input.path);
+        const status = activityStatusForItem(item.status);
+        const everything = folderOfEverything(query);
+        if (everything !== undefined) {
+          const folder = [path && cwd && samePath(path, cwd) ? undefined : path, everything].filter(Boolean).join('/');
+          const detail = shortPath(folder, cwd) ?? PROJECT_FILES;
+          return [rowFromItem(item, { category: 'list', label: 'List', detail, tone: activityToneForStatus(status, false), status, at, suffix: `list:${normalizeKey(detail)}` })];
+        }
         // The whole worktree needs no name.
         const detail = searchActivityDetail(query, path && cwd && samePath(path, cwd) ? undefined : path, cwd);
         return [
@@ -237,12 +265,21 @@ function activityRowsFromItem(item: AgentItemRecord, cwd?: string): RunActivityL
             category: 'search',
             label: 'Search',
             detail,
-            tone: activityToneForStatus(activityStatusForItem(item.status), false),
-            status: activityStatusForItem(item.status),
+            tone: activityToneForStatus(status, false),
+            status,
             at,
             suffix: `search:${normalizeKey(detail)}`
           })
         ];
+      }
+      if (payload.kind === 'read') {
+        const status = activityStatusForItem(item.status);
+        const paths = namedPaths(payload);
+        const named = paths.length > 0 ? paths : [stringValue(payload.title)?.replace(/^read\s+/iu, '') ?? 'a file'];
+        return named.map((path) => {
+          const detail = shortPath(withoutHiddenPath(path), cwd) ?? 'a file';
+          return rowFromItem(item, { category: 'read', label: 'Read', detail, tone: activityToneForStatus(status, false), status, at, suffix: `read:${normalizeKey(detail)}` });
+        });
       }
       return [];
     case 'CONTEXT_COMPACTION':
@@ -295,30 +332,25 @@ function activityRowsFromItem(item: AgentItemRecord, cwd?: string): RunActivityL
   }
 }
 
+/**
+ * A command is listed as it ran, unless its agent named all that it reads: then as the files it read.
+ * One that the person was asked about is always listed as the command they saw.
+ */
 function commandActivityRows(
   item: AgentItemRecord,
   payload: Record<string, unknown>,
-  at: string
+  at: string,
+  approved: boolean
 ): RunActivityLeaf[] {
   const commandStatus = commandActivityStatus(payload, item.status);
   const actions = Array.isArray(payload.commandActions) ? payload.commandActions : [];
   const structured = actions.flatMap((action, index) =>
     commandActionActivityRows(action, item, payload, commandStatus, at, index)
   );
-  const fallback = commandFallbackActivityRow(item, payload, commandStatus, at);
-
-  if (!fallback) {
-    return structured;
-  }
-  if (
-    structured.length === 0 ||
-    fallback.category === 'verify' ||
-    fallback.category === 'git' ||
-    fallback.status === 'failed'
-  ) {
-    return [...structured, fallback];
-  }
-  return structured;
+  const command = commandActivityRow(item, payload, commandStatus, at);
+  if (approved || structured.length === 0 || structured.length < actions.length) return [command];
+  const itself = command.category === 'verify' || command.category === 'git' || command.status === 'failed';
+  return itself ? [...structured, command] : structured;
 }
 
 function commandActionActivityRows(
@@ -350,7 +382,7 @@ function commandActionActivityRows(
     ];
   }
   if (type === 'listFiles') {
-    const detail = shortPath(stringValue(action.path), cwd) ?? 'project files';
+    const detail = shortPath(stringValue(action.path), cwd) ?? PROJECT_FILES;
     return [
       rowFromItem(item, {
         category: 'list',
@@ -384,17 +416,16 @@ function commandActionActivityRows(
   return [];
 }
 
-function commandFallbackActivityRow(
+function commandActivityRow(
   item: AgentItemRecord,
   payload: Record<string, unknown>,
   status: RunActivityStatus,
   at: string
-): RunActivityLeaf | undefined {
+): RunActivityLeaf {
   const command = stringValue(payload.command);
   const visibleCommand = command ? unwrapShellCommand(command) : undefined;
   const lower = (visibleCommand ?? '').toLowerCase();
   const failed = status === 'failed';
-  const active = status === 'active';
   const commandLabel = visibleCommand ? compactCommandLabel(visibleCommand) : undefined;
   const commandMetric = commandActivityMetric(payload, status);
 
@@ -424,50 +455,55 @@ function commandFallbackActivityRow(
       suffix: `command:git:${normalizeKey(detail)}`
     });
   }
-  if (looksLikeReadCommand(lower)) {
-    if (!active && !failed) {
-      return undefined;
-    }
-    return rowFromItem(item, {
-      category: 'read',
-      label: 'Read',
-      detail: failed ? commandLabel ?? 'project files' : 'project files',
-      tone: activityToneForStatus(status, false),
-      status,
-      at,
-      suffix: `command:read-context:${status}`
-    });
-  }
-  if (active || failed || command) {
-    return rowFromItem(item, {
-      category: failed ? 'error' : 'bash',
-      label: 'Bash',
-      detail: commandLabel,
-      metric: commandMetric,
-      tone: activityToneForStatus(status, false),
-      status,
-      at,
-      suffix: 'command:generic'
-    });
-  }
-  return undefined;
+  return rowFromItem(item, {
+    category: failed ? 'error' : 'bash',
+    label: 'Bash',
+    detail: commandLabel,
+    metric: commandMetric,
+    tone: activityToneForStatus(status, false),
+    status,
+    at,
+    suffix: 'command:generic'
+  });
+}
+
+/** What a listing without a folder of its own lists. */
+export const PROJECT_FILES = 'project files';
+
+/** The folder of which a pattern names every file, such as `src` of `src/**`; empty for the whole project, undefined for a pattern that looks for something. */
+function folderOfEverything(pattern: string | undefined): string | undefined {
+  const folder = pattern?.replace(/(?:^|\/)\*{1,2}(?:\.\*)?(?:\/\*{1,2}(?:\.\*)?)*$/u, '');
+  return folder === undefined || folder === pattern || /[*?[{]/u.test(folder) ? undefined : folder.replace(/^\.(?:\/|$)/u, '');
+}
+
+/** The files a call names: an agent says the places it touches, and its input is read only where it says none, since it may write the same file in another way. */
+function namedPaths(payload: Record<string, unknown>): string[] {
+  const located = (Array.isArray(payload.locations) ? payload.locations : []).map((entry) => stringValue(objectPayload(entry).path));
+  const input = objectPayload(payload.rawInput);
+  const paths = located.some(Boolean) ? located : [stringValue(input.file_path) ?? stringValue(input.filePath) ?? stringValue(input.path)];
+  return unique(paths.filter((path): path is string => Boolean(path)));
+}
+
+/** The words for the way to a file the person attached, which no agent's record keeps. */
+function withoutHiddenPath(text: string): string {
+  return text.replaceAll(ATTACHMENT_PATH_OMITTED, 'an attached file');
 }
 
 /**
- * The files an edit names: Codex lists them as `changes`; an ACP agent sends each as a `diff` in its
- * content, or only names them in its locations or its input until it has one.
+ * The files an edit names, each once: Codex lists them as `changes`; an ACP agent sends a `diff` for
+ * each place it changed, or only names the files until it has one.
  */
 function fileChanges(payload: Record<string, unknown>): unknown[] {
   if (Array.isArray(payload.changes)) return payload.changes;
   const diffs = (Array.isArray(payload.content) ? payload.content : []).map(objectPayload)
     .filter((entry) => entry.type === 'diff' && stringValue(entry.path));
   if (diffs.length > 0) {
-    return diffs.map((diff) => ({ path: diff.path, kind: payload.kind === 'edit' ? stringValue(diff.oldText) ? 'update' : 'add' : payload.kind }));
+    return unique(diffs.map((diff) => stringValue(diff.path)!)).map((path) => {
+      const existed = diffs.some((diff) => stringValue(diff.path) === path && stringValue(diff.oldText));
+      return { path, kind: payload.kind !== 'edit' ? payload.kind : existed ? 'update' : 'add' };
+    });
   }
-  const input = objectPayload(payload.rawInput);
-  const located = (Array.isArray(payload.locations) ? payload.locations : []).map((entry) => stringValue(objectPayload(entry).path));
-  return unique([...located, stringValue(input.file_path), stringValue(input.path)].filter((path): path is string => Boolean(path)))
-    .map((path) => ({ path, kind: payload.kind === 'edit' ? 'update' : payload.kind }));
+  return namedPaths(payload).map((path) => ({ path, kind: payload.kind === 'edit' ? 'update' : payload.kind }));
 }
 
 function samePath(left: string, right: string): boolean {
@@ -761,6 +797,22 @@ function clientToolNameFromPayload(payload: Record<string, unknown>): string | u
     .find((tool) => tool !== undefined);
 }
 
+/** The chat that a call to one of Task Monki's tools names, in whichever field its agent sends what it called with. */
+function chatOfToolCall(payload: Record<string, unknown>): string | undefined {
+  const rawInput = objectPayload(payload.rawInput);
+  return [payload.arguments, rawInput, rawInput.tool_input, rawInput.arguments].map((input) => stringValue(objectPayload(input).chat)).find(Boolean);
+}
+
+/** The chats that the calls to Task Monki's own tools name, so their names can be read. */
+export function chatsNamedByTools(items: readonly AgentItemRecord[]): string[] {
+  return unique(items.flatMap((item) => {
+    if (item.type !== 'MCP_TOOL_CALL' && item.type !== 'DYNAMIC_TOOL_CALL') return [];
+    const payload = objectPayload(item.payload);
+    const chat = clientToolNameFromPayload(payload) ? chatOfToolCall(payload) : undefined;
+    return chat ? [chat] : [];
+  }));
+}
+
 function compactToolName(payload: Record<string, unknown>): string | undefined {
   const tool = stringValue(payload.tool) ?? stringValue(payload.name);
   const namespace = stringValue(payload.namespace);
@@ -770,7 +822,7 @@ function compactToolName(payload: Record<string, unknown>): string | undefined {
 }
 
 function compactCommandLabel(command: string): string {
-  return compactValue(command, 82);
+  return compactValue(withoutHiddenPath(command), 82);
 }
 
 function unwrapShellCommand(command: string): string {

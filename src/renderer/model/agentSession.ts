@@ -78,6 +78,8 @@ export function sessionTurn(run: RunRecord, items: AgentItemRecord[], messages: 
   summary?: boolean;
   /** The agent's words streamed since the last read (`liveOutput`). */
   live?: readonly LiveMessage[];
+  /** The names of other chats by their ids, as far as they are known. */
+  chatNames?: ReadonlyMap<string, string>;
 } = {}): SessionTurn {
   if (options.summary) {
     const state = turnState(run);
@@ -96,9 +98,14 @@ export function sessionTurn(run: RunRecord, items: AgentItemRecord[], messages: 
     : options.prompt !== undefined ? { kind: 'prompt', key: `${run.id}:prompt`, text: options.prompt, at: run.startedAt, ...(options.promptFrom ? { from: options.promptFrom } : {}) }
     : run.mode === 'FOLLOW_UP' ? { kind: 'marker', key: `${run.id}:marker`, label: 'Continued', at: run.startedAt, ...(options.startedBy ? { from: options.startedBy } : {}) }
     : undefined;
+  const { chatNames } = options;
+  const chatName = (chatId: string | undefined) => {
+    const named = chatId ?? authored?.sender?.chatId;
+    return named === run.chatId ? 'this chat' : (named && chatNames?.get(named)) || (chatId ? undefined : authored?.sender?.title);
+  };
   // A review is a detached gate; its findings belong to the review surface.
   const steps = run.mode === 'REVIEW' ? []
-    : sessionEntries(run, items, own.filter((item) => item.joined), options.cwd, options.plans, options.interactions, options.live);
+    : sessionEntries(run, items, own.filter((item) => item.joined), options.cwd, options.plans, options.interactions, options.live, chatName);
   const entries = authored?.reviewRequest ? withReviewAnswers(steps, authored.reviewRequest) : steps;
   const state = turnState(run);
   const end = run.endedAt ?? (state === 'active' ? undefined : run.lastEventAt);
@@ -167,7 +174,7 @@ export function agentMessageText(item: AgentItemRecord | undefined): string {
  * A run's entries in the order observed. Words streamed since the last read (`streamed`) continue the
  * stored message they belong to, or stand after everything else until it is stored.
  */
-export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined: readonly ChatMessage[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = []): SessionEntry[] {
+export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined: readonly ChatMessage[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = [], chatName?: (chatId: string | undefined) => string | undefined): SessionEntry[] {
   const questions = interactions.filter((interaction) => interaction.runId === run.id && interaction.type === 'USER_INPUT');
   const questionItemIds = new Set(questions.flatMap((interaction) => interaction.providerItemId ? [interaction.providerItemId] : []));
   const runItems = items.filter((item) => item.runId === run.id && !questionItemIds.has(item.providerItemId));
@@ -204,12 +211,14 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
     entries.push({ key: `${run.id}:final`, at: run.endedAt ?? run.lastEventAt ?? run.startedAt,
       kind: 'message', author: 'Agent', text: finalMessage });
   }
+  const approvedItems = new Set(interactions.flatMap((interaction) =>
+    interaction.runId === run.id && interaction.type === 'COMMAND_APPROVAL' && interaction.providerItemId ? [interaction.providerItemId] : []));
   const activity = buildRunActivityProjection({ run,
-    items: runItems.filter((item) => item.type !== 'AGENT_MESSAGE' && item.type !== 'REASONING_SUMMARY'), groupContext: false, cwd }).rows.flatMap((row) => buildOverviewRunActivityRows([row]));
+    items: runItems.filter((item) => item.type !== 'AGENT_MESSAGE' && item.type !== 'REASONING_SUMMARY'), groupContext: false, cwd, approvedItems, ...(chatName ? { chatName } : {}) }).rows.flatMap((row) => buildOverviewRunActivityRows([row]));
   // A step the person declined neither ran nor failed: what its agent says of an outcome is left out.
   const declined = new Set(runItems.filter((item) => item.status === 'DECLINED').map((item) => item.id));
   for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) {
-    Object.assign(row, { label: 'Declined', status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
+    Object.assign(row, { label: 'Declined', detail: row.own ?? row.detail, status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
   }
   if (!live) {
     // A terminal run cannot leave a step looking active; the provider record is unchanged.
@@ -218,6 +227,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
         leaf.status = 'failed';
         leaf.tone = run.status === 'INTERRUPTED' ? 'neutral' : 'error';
         leaf.label = run.status === 'INTERRUPTED' ? 'Stopped' : 'Unfinished';
+        leaf.detail = leaf.own ?? leaf.detail;
       }
     }
   }

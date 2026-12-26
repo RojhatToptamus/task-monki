@@ -1,8 +1,9 @@
-import type {
-  RunActivityCategory,
-  RunActivityRow,
-  RunActivityStatus,
-  RunActivityTone
+import {
+  PROJECT_FILES,
+  type RunActivityCategory,
+  type RunActivityRow,
+  type RunActivityStatus,
+  type RunActivityTone
 } from './runActivity';
 
 export type OverviewActivityKind =
@@ -35,6 +36,8 @@ export interface OverviewActivityLeaf {
   detailKind?: OverviewActivityDetailKind;
   metric?: string;
   execution?: RunActivityRow['execution'];
+  /** What a call to one of Task Monki's own tools does (`RunActivityLeaf.own`). */
+  own?: string;
   tone: RunActivityTone;
   status: RunActivityStatus;
   at: string;
@@ -129,7 +132,7 @@ function overviewContextRow(row: RunActivityRow): OverviewActivityRow {
     icon: row.category === 'search' ? 'search' : 'file',
     label,
     detail: row.detail,
-    detailKind: row.grouped ? 'count' : contextDetailKind(row.category),
+    detailKind: row.grouped ? 'count' : row.category === 'search' || row.detail === PROJECT_FILES ? 'text' : 'path',
     metric: row.metric,
     children: mapChildren(row)
   });
@@ -161,6 +164,7 @@ function copyRow(
     detailKind: overrides.detailKind,
     metric: 'metric' in overrides ? overrides.metric : row.metric,
     execution: row.execution,
+    ...(row.own ? { own: row.own } : {}),
     tone: row.tone,
     status: row.status,
     at: row.at,
@@ -273,10 +277,6 @@ function contextLabel(
     return active && !grouped ? 'Searching' : 'Searched';
   }
   return active && !grouped ? 'Listing' : 'Listed';
-}
-
-function contextDetailKind(category: RunActivityCategory): OverviewActivityDetailKind {
-  return category === 'search' ? 'text' : 'path';
 }
 
 function fileLabel(row: RunActivityRow): string {

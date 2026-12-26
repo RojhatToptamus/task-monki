@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from '../Icon';
 import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
-import type { AgentExecutionSettings, RunRecord } from '../../../shared/contracts';
+import type { AgentExecutionSettings, AgentItemRecord, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { ableSettings, agentName, agentsThat, chosenSettings, withModel, type ModelChoice } from '../../model/chat/chatAgents';
 import { chatThread, contextShare, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
 import { pluralize } from '../../model/formatting';
+import { chatsNamedByTools } from '../../model/runActivity';
 import { MarkdownFiles } from '../MessageMarkdown';
 import { Tooltip } from '../Tooltip';
 import { useLiveOutput } from '../liveOutputContext';
@@ -140,11 +141,12 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
 
   const [hostCauses, setHostCauses] = useState<Record<string, ChatWaitCause>>();
   const known = useRef<KnownTurns>(new Map());
+  const chatNames = useChatNames(host, detail.agentItems);
   // One that says the same is the same, however often the page is drawn.
   const blockerKey = JSON.stringify(props.blocker);
   const thread = useMemo(() => chatThread(detail, chat, {
-    live, takesNextStep, known: known.current, ...(blockerKey ? { blocker: JSON.parse(blockerKey) as ChatBlocker } : {}), ...(hostCauses ? { hostCauses } : {}), ...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})
-  }), [detail, chat, live, takesNextStep, hostCauses, props.summaryRunIds, blockerKey]);
+    live, takesNextStep, known: known.current, ...(blockerKey ? { blocker: JSON.parse(blockerKey) as ChatBlocker } : {}), ...(hostCauses ? { hostCauses } : {}), ...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {}), ...(chatNames ? { chatNames } : {})
+  }), [detail, chat, live, takesNextStep, hostCauses, props.summaryRunIds, blockerKey, chatNames]);
   const starts = thread.blocks.some((block) => block.kind === 'message' && block.starting) || thread.waiting.some(({ cause }) => cause.kind === 'CAPACITY');
   useEffect(() => {
     // Only the host sees that the agents of other tasks hold every place.
@@ -480,6 +482,20 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
       </MarkdownFiles.Provider>
     </ChatContext.Provider>
   );
+}
+
+/** The names of the other chats that the steps on the page are about, asked for once for each set of them. */
+function useChatNames(host: ChatHost, items: readonly AgentItemRecord[]): ReadonlyMap<string, string> | undefined {
+  const named = useMemo(() => chatsNamedByTools(items).sort().join(' '), [items]);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>();
+  useEffect(() => {
+    if (!named || !host.chatNames) return undefined;
+    let current = true;
+    // Without its name a step says "another chat".
+    void host.chatNames(named.split(' ')).then((next) => { if (current) setNames(next); }, () => undefined);
+    return () => { current = false; };
+  }, [named, host]);
+  return names;
 }
 
 /** The first turn that ended since the person looked last. */
