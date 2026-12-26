@@ -325,12 +325,6 @@
   min-width: 0;
 }
 
-.tm-team-settings__hub {
-  flex: none;
-  width: 200px;
-  min-width: 0;
-}
-
 /* The code the hub waits to approve: a value to compare and copy, so a well at the buttons' height
    with its copy button inside, as the runner token's well has one (DESIGN.md 10). */
 .tm-team-settings__code {
@@ -350,18 +344,7 @@
   user-select: all;
 }
 
-.tm-team-settings__copy {
-  width: var(--h-compact);
-  height: var(--h-compact);
-  border-radius: var(--r-xs);
-}
-
-/* The person's display name: their words, so the interface face. */
-.tm-team-settings__name {
-  width: 240px;
-  flex: none;
-  font-family: var(--font-ui);
-}
+.tm-team-settings__form > input { flex: none; width: 240px; }
 
 .tm-team-settings__note {
   margin: 0 0 0 2px;
@@ -480,24 +463,6 @@
   overflow-wrap: anywhere;
 }
 
-.tm-team-registration__copy {
-  width: var(--h-compact);
-  height: var(--h-compact);
-  border-radius: var(--r-xs);
-}
-
-/* The script and the variables are what the shell reads: the face of strings the person copies. */
-.tm-repository-setup__script,
-.tm-repository-setup .field > input.tm-repository-setup__mono {
-  font-family: var(--font-mono);
-  font-size: var(--t-help);
-}
-
-.tm-repository-setup__script {
-  min-height: calc(var(--h-control) * 4);
-  resize: vertical;
-}
-
 /* Name, value and Remove per row, as Preview's variables are. */
 .tm-repository-setup__variables {
   display: grid;
@@ -510,10 +475,6 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) var(--h-icon);
   gap: 4px;
   align-items: center;
-}
-
-.tm-repository-setup__variable .field > input {
-  height: var(--h-toolbar);
 }
 
 .tm-repository-setup__remove {
@@ -597,7 +558,7 @@
   gap: 12px;
   align-items: center;
   min-height: var(--h-row);
-  padding: 0 4px 0 12px;
+  padding: 0 12px;
 }
 
 .tm-repository-setup__secret-name {

@@ -3,6 +3,7 @@ import { repositoryDisplayPath, type RepositoryOption } from '../../model/reposi
 import { oneTeamRows, placeKey, rowNotes, type RepositoryRow, type TaskPlace } from '../../model/repositoryRows';
 import { runnerAwayWords } from '../../model/team';
 import { RepositorySelect } from '../RepositoryPicker';
+import { Field } from '../../parts/Field';
 import { Select } from '../../parts/Select';
 
 /** One placeholder for the description a task's agent reads, wherever it is written. */
@@ -64,12 +65,11 @@ export function TaskPlaceField({ idPrefix, places, placeKey: chosen, held, onPla
   disabled: boolean;
 }) {
   if (places.length < 2 && !held) return null;
-  return <div className="field">
-    <label className="field__label" htmlFor={`${idPrefix}-place`}>Runs on</label>
-    <Select id={`${idPrefix}-place`} label="Runs on" fills value={chosen ?? ''} disabled={disabled} onChange={onPlaceChange} placeholder="Choose a runner"
+  return <Field label="Runs on">
+    <Select label="Runs on" fills value={chosen ?? ''} disabled={disabled} onChange={onPlaceChange} placeholder="Choose a runner"
       options={places.map((place) => ({
         value: placeKey(place),
         label: place.kind === 'THIS_COMPUTER' ? 'This computer' : runnerAwayWords({ ...place.runner, lastSeenAt: place.runner.lastSeenAt ?? null }) ?? place.runner.name
       }))} />
-  </div>;
+  </Field>;
 }

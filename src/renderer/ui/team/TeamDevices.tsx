@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Icon } from '../../parts/Icon';
 import type { SignedInDevice } from '../../../shared/teamAdmin';
 import type { HubClient } from '../../api/hubClient';
 import { clockOrDay } from '../../model/formatting';
@@ -52,7 +51,6 @@ export function TeamDevices({ devices, change }: {
                 <td className="tm-table__actions">
                   {device.current ? null : (
                     <Menu className="tm-table__menu" label={`Actions for ${deviceLabel(device.userAgent)}`} tooltip="More actions" side="bottom"
-                      trigger={<Icon name="more" />}
                       items={[{ label: 'Sign out', danger: true, onSelect: () => signOut(device) }]} />
                   )}
                 </td>

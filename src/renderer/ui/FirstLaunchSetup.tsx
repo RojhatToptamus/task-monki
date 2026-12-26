@@ -7,9 +7,9 @@ import { abbreviateHomePath, type RepositorySetupState } from '../model/reposito
 import { toolFact, type SettingFact } from '../model/toolFacts';
 import { GitInstall } from './GitInstall';
 import { SettingsRow, SettingsSubsection } from './SettingsPane';
+import { Button } from '../parts/Button';
 import { Bone } from '../parts/Skeleton';
 import { AgentRows, agentRowId, useOpenRow, type ThisComputerAgents } from './AgentsSettings';
-import { ActionButton } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import { StateWord, StatusGlyph } from '../parts/State';
@@ -63,8 +63,7 @@ export function FirstLaunchSetup({
   return (
     <div className="tm-setup tm-flow">
       <SettingsSubsection title="This computer" action={(
-        <ActionButton action={recheck} className="outline-button button--sm" label="Recheck" busyLabel="Checking…"
-          onRun={() => Promise.all([onRefreshExternalTools(), onRefreshAgentRuntimes()])} />
+        <Button state={recheck.state()} busy="Checking…" onPress={() => void recheck.run(() => Promise.all([onRefreshExternalTools(), onRefreshAgentRuntimes()]))}>Recheck</Button>
       )}>
         <div className="tm-settings__list">
           <SettingsRow label="Repository">
@@ -72,7 +71,7 @@ export function FirstLaunchSetup({
               {repository
                 ? <span className="tm-settings__path" dir="ltr" title={repository.path}>{abbreviateHomePath(repository.path)}</span>
                 : <StateWord>No repository</StateWord>}
-              <button type="button" className="outline-button" disabled={addingRepository} onClick={() => void onAddRepository()}>Choose folder</button>
+              <Button disabled={addingRepository} onPress={() => void onAddRepository()}>Choose folder</Button>
             </div>
           </SettingsRow>
           <SettingsRow label="Git">
@@ -90,8 +89,7 @@ export function FirstLaunchSetup({
       </SettingsSubsection>
       <ActionError error={finish.error} />
       <div className="tm-setup__foot">
-        <ActionButton action={finish} className="primary-button" label="Finish setup" busyLabel="Finishing…" disabled={!canFinish}
-          {...(git && git.status !== 'ok' ? { 'aria-describedby': gitId } : {})} onRun={onFinishSetup} />
+        <Button look="main" state={finish.state()} busy="Finishing…" describedBy={git && git.status !== 'ok' ? gitId : undefined} disabled={!canFinish} onPress={() => void finish.run(onFinishSetup)}>Finish setup</Button>
       </div>
     </div>
   );

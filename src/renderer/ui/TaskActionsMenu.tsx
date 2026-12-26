@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Icon } from '../parts/Icon';
 import type { OpenTargetRef } from '../../shared/contracts';
 import { Menu, type MenuItem } from '../parts/Menu';
 import { useNotify } from './NotifyContext';
@@ -59,7 +58,6 @@ export function TaskActionsMenu({
       align={align}
       open={open}
       onOpenChange={setOpen}
-      trigger={<Icon name="more" />}
       items={items}
     />
   );

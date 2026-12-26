@@ -1,7 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import type { WindowChromePlatform } from '../../shared/shell';
-import { Icon } from './Icon';
-import { Tooltip } from './Tooltip';
+import { IconButton } from './IconButton';
 import { piece } from './piece';
 
 /**
@@ -36,21 +35,13 @@ export function Window(props: {
       <div className="tm-body" inert={props.inert ? true : undefined} aria-hidden={props.inert ? true : undefined}>
         <div className="tm-canvas">
           <div className="tm-canvas__workspace">
-            <header className="tm-titlebar" data-window-chrome={props.windowChrome}
+            <header className="tm-titlebar p-low" data-window-chrome={props.windowChrome}
               inert={props.chromeInert ? true : undefined} aria-hidden={props.chromeInert ? true : undefined}>
               {props.windowChrome === 'macos' ? <div className="tm-titlebar__traffic-spacer" aria-hidden="true" /> : null}
               <div className="tm-titlebar__nav">
                 {props.titlebarLead ? <div ref={props.titlebarLead} className="tm-titlebar__lead" /> : null}
-                <Tooltip label="Back">
-                  <button type="button" className="tm-iconbtn" onClick={props.back.onClick} disabled={props.back.disabled} aria-label="Back">
-                    <Icon name="back" />
-                  </button>
-                </Tooltip>
-                <Tooltip label="Forward">
-                  <button type="button" className="tm-iconbtn" onClick={props.forward.onClick} disabled={props.forward.disabled} aria-label="Forward">
-                    <Icon name="forward" />
-                  </button>
-                </Tooltip>
+                <IconButton icon="back" label="Back" disabled={props.back.disabled} onPress={props.back.onClick} />
+                <IconButton icon="forward" label="Forward" disabled={props.forward.disabled} onPress={props.forward.onClick} />
               </div>
               {/* The task page renders its title row here (TaskDetail). */}
               {props.titlebarSlot ? <div ref={props.titlebarSlot} className="tm-titlebar__slot" /> : null}

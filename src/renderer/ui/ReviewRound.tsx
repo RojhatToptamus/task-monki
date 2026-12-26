@@ -11,6 +11,8 @@ import { findingLevel } from '../model/findings';
 import { REVIEW_OUTCOME_LABELS, requestItemLocation, requestItemText } from '../model/reviewRounds';
 import { MessageTime } from './Message';
 import { BAND } from './reviewPlace';
+import { Link } from '../parts/Link';
+import { Button } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
@@ -76,7 +78,7 @@ function RoundItem({ item, lead, outcome, onShow, children }: {
       <span className="tm-round__body">
         <span className="tm-round__head">{lead}<span className="tm-round__text">{requestItemText(item)}</span></span>
         {location ? onShow && item.path
-          ? <button type="button" className="tm-round__where tm-round__where--link" onClick={() => onShow(item)}>{location}</button>
+          ? <span className="tm-round__where"><Link onPress={() => onShow(item)}>{location}</Link></span>
           : <span className="tm-round__where">{location}</span> : null}
         {children}
       </span>
@@ -155,11 +157,10 @@ export function RequestItemAnswer({ answer }: { answer: ItemAnswer }) {
           {answer.accepted ? <ReopenAnswer answer={answer} /> : (
             <>
               {answer.onDecide ? (
-                <button type="button" className="ghost-button button--sm" disabled={!decision.state('ACCEPT').busy && Boolean(answer.held)}
-                  aria-busy={decision.state('ACCEPT').busy || undefined} aria-describedby={answer.held?.id} onClick={(event) => decide('ACCEPT', event)}>Accept answer</button>
+                <Button state={decision.state('ACCEPT')} held={answer.held?.reason} onPress={(event) => decide('ACCEPT', event)}>Accept answer</Button>
               ) : null}
               {answer.onRequestAgain ? (
-                <button type="button" className="ghost-button button--sm" onClick={answer.onRequestAgain}>Add to request</button>
+                <Button onPress={answer.onRequestAgain}>Add to request</Button>
               ) : null}
             </>
           )}
@@ -176,10 +177,7 @@ export function ReopenAnswer({ answer }: { answer: ItemAnswer }) {
   if (!answer.onDecide) return null;
   return (
     <>
-      <button type="button" className="ghost-button button--sm tm-review-thread__undo" disabled={!decision.state('REOPEN').busy && Boolean(answer.held)}
-        aria-busy={decision.state('REOPEN').busy || undefined} aria-describedby={answer.held?.id} onClick={(event) => decide('REOPEN', event)}>
-        Reopen
-      </button>
+      <Button state={decision.state('REOPEN')} held={answer.held?.reason} onPress={(event) => decide('REOPEN', event)}>Reopen</Button>
       <ActionError error={decision.error} />
     </>
   );

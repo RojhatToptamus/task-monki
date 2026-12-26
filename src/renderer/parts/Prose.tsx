@@ -1,9 +1,10 @@
-import { createContext, Fragment, memo, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, Fragment, memo, useContext, useMemo, type ReactNode } from 'react';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import type { Definition, List, Nodes, Root, RootContent, Table } from 'mdast';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { codeLanguagePath, fileReference, type FileReference } from '../model/chat/markdownLinks';
 import { SyntaxCode } from './Code';
 import { Tooltip } from './Tooltip';
@@ -150,29 +151,8 @@ function CodeBlock({ value, language }: { value: string; language?: string }) {
       <pre tabIndex={0} role="group" aria-label="Code">{lines.map((line, index) => (
         <Fragment key={index}>{index ? '\n' : ''}<SyntaxCode text={line} tokens={tokens?.[index]} /></Fragment>
       ))}</pre>
-      <span className="tm-message-markdown__copy"><CopyButton text={value} label="Copy code" /></span>
+      <span className="tm-message-markdown__copy"><IconButton copies={value} label="Copy code" /></span>
     </div>
-  );
-}
-
-/** Copies text and shows that it did for a moment, at the same place. */
-export function CopyButton({ text, label, className = '' }: { text: string | (() => string | Promise<string>); label: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(typeof text === 'string' ? text : await text());
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1_500);
-    } catch {
-      setCopied(false);
-    }
-  };
-  return (
-    <Tooltip label={copied ? 'Copied' : label}>
-      <button type="button" className={`tm-iconbtn ${className}`.trim()} aria-label={copied ? 'Copied' : label} onClick={() => void copy()}>
-        {copied ? <Icon name="check" /> : <Icon name="copy" />}
-      </button>
-    </Tooltip>
   );
 }
 

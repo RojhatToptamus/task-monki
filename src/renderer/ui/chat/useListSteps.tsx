@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { isBusy, type ChatRow, type ListStep } from '../../model/chat/chatList';
+import { Checkbox } from '../../parts/Checkbox';
 import type { MenuItem } from '../../parts/Menu';
-import { ConfirmDialog, DialogCheck } from '../../parts/Dialog';
+import { ConfirmDialog } from '../../parts/Dialog';
 import { failureNotice } from '../failure';
 import { useNotify } from '../NotifyContext';
 import { Presence } from '../../parts/presence';
@@ -216,7 +217,7 @@ export function useListSteps({ rows: read, open, host, words, onAway }: {
           confirmLabel={`Delete ${deleting.length === 1 ? words.one : named(deleting)}`}
           onCancel={() => setDeleting(undefined)} onConfirm={() => void remove(deleting)}>
           {deleting.some((row) => row.worktree) ? (
-            <DialogCheck checked={folders} onChange={setFolders}>Also delete {deleting.length === 1 ? 'its worktree' : 'their worktrees'}</DialogCheck>
+            <Checkbox label={`Also delete ${deleting.length === 1 ? 'its worktree' : 'their worktrees'}`} checked={folders} onChange={setFolders} />
           ) : null}
         </ConfirmDialog>
       ) : null}</Presence>

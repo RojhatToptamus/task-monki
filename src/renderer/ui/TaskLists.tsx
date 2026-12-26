@@ -24,6 +24,7 @@ import {
   type TaskCardSource,
   type TaskCardVM
 } from '../model/taskView';
+import { Button } from '../parts/Button';
 import { Icon, type IconName } from '../parts/Icon';
 import { RunnerTag } from './RunnerTaskParts';
 import { formatShortAge } from '../model/timeAgo';
@@ -493,16 +494,10 @@ export function InboxRow({
         <div className="tm-inbox-row__actions">
           {/* Same order as the Agent tab: refusal first, the default beside it. */}
           {inline.deny ? (
-            <button type="button" className="outline-button button--sm" disabled={busy} aria-describedby={subjectId}
-              onClick={() => void respond(inline.deny!.decision)}>
-              {inline.deny.label}
-            </button>
+            <Button describedBy={inline.subject ? subjectId : undefined} disabled={busy} onPress={() => void respond(inline.deny!.decision)}>{inline.deny.label}</Button>
           ) : null}
           {inline.approve ? (
-            <button type="button" className="primary-button button--sm" disabled={busy} aria-describedby={subjectId}
-              onClick={() => void respond(inline.approve!.decision)}>
-              {inline.approve.label}
-            </button>
+            <Button look="main" describedBy={inline.subject ? subjectId : undefined} disabled={busy} onPress={() => void respond(inline.approve!.decision)}>{inline.approve.label}</Button>
           ) : null}
         </div>
       ) : null}

@@ -1,13 +1,14 @@
 import { useId, useMemo } from 'react';
 import { pluralize } from '../model/formatting';
 import { stageProgress } from '../model/reviewWalkthrough';
+import { Steps } from '../parts/steps';
+import { Button } from '../parts/Button';
 import { DiffStat } from '../parts/Diff';
 import { GeneralBands } from './ReviewBands';
 import { GuideFileUnit, GuideStageSection, type GuideScope } from './ReviewGuideStage';
 import { GuideAttentionList, GuideByline, GuideInlines } from './ReviewGuideParts';
 import { Bone, CodeSkeleton, Skeleton } from '../parts/Skeleton';
 import type { ReviewModel } from './useReviewModel';
-import { BusyButton } from '../parts/Button';
 
 /**
  * The Guide: the walkthrough the review wrote, intent by intent, over the code
@@ -90,7 +91,6 @@ function GuideOverview({ model }: { model: ReviewModel }) {
 function GuideBeforeWalkthrough({ scope }: { scope: GuideScope }) {
   const { model } = scope;
   const { guide, props } = model;
-  const reasonId = useId();
   const run = props.runReview;
   const reviewing = guide.status === 'running' ? props.reviewing : undefined;
   const totals = useMemo(() => model.ordered.reduce(
@@ -109,9 +109,7 @@ function GuideBeforeWalkthrough({ scope }: { scope: GuideScope }) {
             <>
               {reviewing?.activity ? <p className="tm-review-guide__activity" title={reviewing.activity}>{reviewing.activity}</p> : null}
               {reviewing?.onStop ? (
-                <div className="tm-review-guide__step">
-                  <button type="button" className="ghost-button button--sm" aria-busy={reviewing.stop.busy || undefined} onClick={reviewing.onStop}>Stop review</button>
-                </div>
+                <div className="tm-review-guide__step"><Steps><Button state={reviewing.stop} onPress={reviewing.onStop}>Stop review</Button></Steps></div>
               ) : null}
             </>
           ) : (
@@ -125,10 +123,7 @@ function GuideBeforeWalkthrough({ scope }: { scope: GuideScope }) {
               )}
               {run ? (
                 <div className="tm-review-guide__step">
-                  <BusyButton className={model.runLeads || !model.footLeads ? 'primary-button button--sm' : 'outline-button button--sm'}
-                    state={run.state} label={run.label} busyLabel="Starting…" disabled={Boolean(run.disabledReason)}
-                    aria-describedby={run.disabledReason && !run.state.busy ? reasonId : undefined} onClick={run.onRun} />
-                  {run.disabledReason && !run.state.busy ? <span id={reasonId} className="tm-review-guide__reason">{run.disabledReason}</span> : null}
+                  <Steps><Button look={model.runLeads || !model.footLeads ? 'main' : 'plain'} state={run.state} busy="Starting…" held={run.disabledReason} onPress={run.onRun}>{run.label}</Button></Steps>
                 </div>
               ) : null}
             </>

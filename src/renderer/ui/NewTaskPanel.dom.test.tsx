@@ -24,6 +24,7 @@ import { OpenConnectionsContext } from './useConnections';
 import type { ConnectionSummary } from '../../shared/connections';
 import type { ConnectionModel } from '../../shared/connectionCatalog';
 import { pieces } from '../parts/piece';
+import { waits } from '../test/rank';
 
 type RefinePromptInput = Parameters<
   NonNullable<React.ComponentProps<typeof NewTaskPanel>['onRefinePrompt']>
@@ -44,7 +45,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ agentProfileId: profile.id }), { start: false });
-    expect((screen.getByRole('button', { name: /^Agent profile:/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(waits(screen.getByRole('button', { name: /^Agent profile:/ }))).toBe(true);
   });
 
   it('draws the composer\'s menus inside the New task window, so they open above it', async () => {
@@ -107,7 +108,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     expect(
       screen.queryByRole('group', { name: 'Refined description proposal' })
     ).toBeNull();
-    expect((screen.getByRole('button', { name: 'Refine' }) as HTMLButtonElement).disabled)
+    expect(waits(screen.getByRole('button', { name: 'Refine' })))
       .toBe(false);
   });
 
@@ -155,7 +156,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refine' }));
     expect(await screen.findByText('The selected runtime is unavailable.')).toBeTruthy();
     expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('add a sync badge');
-    expect((screen.getByRole('button', { name: 'Refine' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(waits(screen.getByRole('button', { name: 'Refine' }))).toBe(false);
   });
 
   it('shows a specific degraded reason without presenting an unchanged proposal', async () => {
@@ -188,14 +189,14 @@ describe('mounted existing-work import', () => {
       models: [], runtimes: [], onImport, onCreate,
       onListExistingWorktrees: async () => [{ worktreePath: '/tmp/project', branchName: 'feature' }]
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     await screen.findByRole('option', { name: 'feature at /tmp/project', selected: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Last commit' }));
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole('button', { name: 'Last commit' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Last commit' }));
+    await waitFor(() => expect(waits(screen.getByRole('button', { name: 'Import' }))).toBe(false));
+    fireEvent.click(screen.getByRole('radio', { name: 'Last commit' }));
     fireEvent.click(screen.getByRole('option', { name: 'feature at /tmp/project', selected: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: true }));
-    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: true }));
+    expect(waits(screen.getByRole('button', { name: 'Import' }))).toBe(false);
     fireEvent.submit(screen.getByRole('dialog', { name: 'New task' }));
     await waitFor(() => expect(onImport).toHaveBeenCalledOnce());
     expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
@@ -213,9 +214,9 @@ describe('mounted existing-work import', () => {
     const onImport = vi.fn();
     const onOpenExistingTask = vi.fn(async () => undefined);
     renderPanel({ onImport, onOpenExistingTask, onListExistingWorktrees });
-    fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
-    fireEvent.click(screen.getByRole('button', { name: 'New work' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'New work' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     await screen.findByRole('button', { name: 'Open existing task' });
     await act(async () => resolveOld([{ worktreePath: '/tmp/old', branchName: 'wrong' }]));
     expect(screen.queryByRole('option', { name: 'wrong at /tmp/old' })).toBeNull();
@@ -229,7 +230,7 @@ describe('mounted existing-work import', () => {
       { worktreePath: '/tmp/one', branchName: 'feat/add-search' },
       { worktreePath: '/tmp/two', branchName: 'fix/slow-list', existingTaskId: 'task-existing' }
     ] });
-    fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     await screen.findByRole('option', { name: 'feat/add-search at /tmp/one' });
     const list = screen.getByRole('combobox', { name: 'Filter by branch or folder' });
     // Selecting a tracked checkout replaces the list, so arrows must only move the highlight.
@@ -245,7 +246,7 @@ describe('mounted existing-work import', () => {
       { worktreePath: '/tmp/one', branchName: 'feat/add-search' },
       { worktreePath: '/tmp/two', branchName: 'fix/slow-list' }
     ] });
-    fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     fireEvent.click(await screen.findByRole('option', { name: 'feat/add-search at /tmp/one' }));
     expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('add search');
     fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Keep my title' } });
@@ -256,10 +257,10 @@ describe('mounted existing-work import', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Title' }), { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     expect((screen.getByRole('combobox', { name: 'Filter by branch or folder' }) as HTMLInputElement).value).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: 'New work' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'New work' }));
     expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('Sync badge');
     expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('add a sync badge');
-    fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     await screen.findByRole('option', { name: 'fix/slow-list at /tmp/two', selected: true });
     expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('Keep my title');
     expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
@@ -275,16 +276,16 @@ describe('mounted existing-work import', () => {
       .mockRejectedValueOnce(new Error('Enter a valid local branch or commit.'));
     const onImport = vi.fn();
     renderPanel({ onImport, onPreviewImport, onListExistingWorktrees: async () => [{ worktreePath: '/tmp/one', branchName: 'feat/title' }] });
-    fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     await waitFor(() => expect(onPreviewImport).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: 'Last commit' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Last commit' }));
     await screen.findByText('0 commits and 1 uncommitted file');
     await act(async () => resolveOld({ ...emptyPreview, commitCount: 9 }));
     expect(screen.queryByText('9 commits and 0 uncommitted files')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show changes' }));
     expect(screen.getByText('file.txt')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'A commit' }));
-    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'A commit' }));
+    expect(waits(screen.getByRole('button', { name: 'Import' }))).toBe(true);
     fireEvent.change(screen.getByRole('textbox', { name: 'Branch or commit' }), { target: { value: 'invalid' } });
     await screen.findByRole('alert');
     fireEvent.submit(screen.getByRole('dialog', { name: 'New task' }));
@@ -311,9 +312,9 @@ describe('mounted New task writing size', () => {
     // The chord works while writing; imported work has no description, so no writing size.
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Description' }), { key: 'F', metaKey: true, shiftKey: true });
     expect(screen.getByRole('button', { name: 'Collapse' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     expect(screen.queryByRole('button', { name: 'Collapse' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'New work', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'New work', checked: false }));
     expect(screen.getByRole('button', { name: 'Collapse' })).toBeTruthy();
 
     unmount();
@@ -338,7 +339,7 @@ describe('mounted remote work sources', () => {
 
   it('offers issues and pull or merge requests only for a folder on a Git host, by its own words', async () => {
     const actions = { onImport: vi.fn(), onListRemoteWork: vi.fn(async () => listing([])), onOpenPullRequest: async () => undefined };
-    const sources = () => within(screen.getByRole('group', { name: 'Task source' })).getAllByRole('button').map((button) => button.textContent);
+    const sources = () => within(screen.getByRole('radiogroup', { name: 'Task source' })).getAllByRole('radio').map((button) => button.textContent);
     const local = renderPanel(actions, { remotes: [{ name: 'origin', url: 'git@git.example.test:acme/widgets.git', direction: 'fetch' }] });
     expect(sources()).toEqual(['New work', 'Checkout']);
     local.unmount();
@@ -356,7 +357,7 @@ describe('mounted remote work sources', () => {
     const onListRemoteWork = vi.fn(async (_input: ListRemoteWorkRequest) => listing([issue()]));
     renderPanel({ onCreate, onTextDraftChange, onListRemoteWork, onOpenPullRequest: async () => undefined }, { remotes: gitlabRemote });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Issue', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Issue', checked: false }));
     fireEvent.click(await screen.findByRole('option', { name: '#12 Crash on save' }));
     expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('Crash on save');
     fireEvent.change(screen.getByRole('textbox', { name: 'Instructions' }), { target: { value: 'Add a regression test.' } });
@@ -380,7 +381,7 @@ describe('mounted remote work sources', () => {
         ? listing([issue({ existingTaskId: 'task-9', existingTaskTitle: 'Crash on save', existingTaskPhase: 'IN_PROGRESS' })], true)
         : listing([])
     }, { remotes: gitlabRemote });
-    fireEvent.click(screen.getByRole('button', { name: 'Issue', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Issue', checked: false }));
     fireEvent.change(await screen.findByRole('combobox', { name: 'Search or paste a link' }), { target: { value: link } });
 
     // Picking another goes back to the search, with the focus in it.
@@ -403,7 +404,7 @@ describe('mounted remote work sources', () => {
       headRefName: 'main', crossRepository: true, headRepositoryPath: 'contributor/widgets'
     };
     renderPanel({ onOpenPullRequest, onListRemoteWork: async () => listing([pull]) }, { remotes: gitlabRemote });
-    fireEvent.click(screen.getByRole('button', { name: 'Merge request', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Merge request', checked: false }));
     const option = await screen.findByRole('option', { name: '!7 Add retries' });
     // A fork's head reads owner:branch, and the footer says up front that Task Monki will not push there.
     expect(option.textContent).toContain('contributor:main');
@@ -422,14 +423,14 @@ describe('mounted remote work sources', () => {
       ...listing([]), unavailable: { code: 'SIGNED_OUT', message: 'Connect GitLab to read acme/widgets.' }
     }));
     renderPanel({ onListRemoteWork, onOpenPullRequest: async () => undefined }, { remotes: gitlabRemote });
-    fireEvent.click(screen.getByRole('button', { name: 'Issue', pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Issue', checked: false }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Connect GitLab to read acme/widgets.');
     // GitLab's step is its row's, never a command line.
     expect(alert.querySelector('code')).toBeNull();
     // Searching cannot help a link that is not connected.
-    expect((screen.getByRole('combobox', { name: 'Search or paste a link' }) as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Create task in project' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(waits(screen.getByRole('combobox', { name: 'Search or paste a link' }))).toBe(true);
+    expect(waits(screen.getByRole('button', { name: 'Create task in project' }))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(onListRemoteWork).toHaveBeenCalledTimes(2));
   });
@@ -439,13 +440,13 @@ describe('mounted New task places', () => {
   it('opens on This computer\'s folder, with no place to choose, says why it waits, and starts the work of a task without a title', async () => {
     const onCreate = vi.fn(async () => undefined);
     renderPanel({ onCreate, onImport: vi.fn(), initialTextDraft: { title: '', prompt: '' } });
-    expect(await screen.findByRole('group', { name: 'Task source' })).toBeTruthy();
+    expect(await screen.findByRole('radiogroup', { name: 'Task source' })).toBeTruthy();
     // A Local only folder runs on This computer alone: no place to choose.
     expect(screen.queryByRole('combobox', { name: 'Runs on' })).toBeNull();
     // Why both wait is said beside them, tied to them.
     for (const name of ['Create task in project', 'Start work in project']) {
       const button = await screen.findByRole('button', { name }) as HTMLButtonElement;
-      expect(button.disabled).toBe(true);
+      expect(waits(button)).toBe(true);
       expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('Needs a description');
     }
     fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Add a sync badge.\nIt shows the last sync.' } });
@@ -473,7 +474,7 @@ describe('mounted New task on a team\'s runners', () => {
     for (const name of ['Runs on', 'Title', 'Description']) expect(screen.getByLabelText(name)).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Round the tax' } });
     expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('Round the tax');
-    expect((screen.getByRole('button', { name: 'Create task' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(waits(screen.getByRole('button', { name: 'Create task' }))).toBe(true);
   });
 });
 

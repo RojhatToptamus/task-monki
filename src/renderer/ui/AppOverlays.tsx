@@ -1,4 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Checkbox } from '../parts/Checkbox';
+import { TextField } from '../parts/TextField';
+import { Field } from '../parts/Field';
+import { Link } from '../parts/Link';
+import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { Mark } from '../parts/Mark';
 import {
@@ -20,17 +25,13 @@ import {
 import type { RepositoryOption } from '../model/repositories';
 import { pluralize } from '../model/formatting';
 import { RepositoryPicker } from './RepositoryPicker';
-import { StatusGlyph } from '../parts/State';
-import { ConfirmDialog, Dialog, DialogCheck } from '../parts/Dialog';
-import { usePresence } from '../parts/presence';
+import { ConfirmDialog, Dialog } from '../parts/Dialog';
 import { usePending } from '../parts/pending';
-import { StackedLabel } from '../parts/stackedLabel';
-import { ActionButton } from '../parts/Button';
 import { useAction } from '../parts/useAction';
 import { Select } from '../parts/Select';
 import { Disclosure } from '../parts/Disclosure';
 import { Fact, Facts } from '../parts/Facts';
-import { pieces, unseen, piece } from '../parts/piece';
+import { unseen } from '../parts/piece';
 
 /** The phases a view can hold, as the board names them: its Review lane is a review and an open pull request's. */
 const BOARD_PHASE_OPTIONS: ReadonlyArray<{ phases: WorkflowPhase[]; label: string }> = [
@@ -110,17 +111,9 @@ export function BoardEditorModal({
 
   return (
     <Dialog title={board ? 'Edit saved view' : 'New saved view'} step={action} onClose={onCancel} onSubmit={submit} fallbackReturnFocusRef={fallbackReturnFocusRef}
-      {...(board ? { aside: <ActionButton action={action} step="delete" className="danger-button" label="Delete view" disabled={busy} onRun={() => onDelete(board.id)} /> } : {})}
-      action={<ActionButton action={action} step="save" type="submit" className="primary-button" label="Save view" busyLabel="Saving…" disabled={busy} />}>
-      <label className="field">
-        <span>Name</span>
-        <input
-          value={name}
-          maxLength={80}
-          disabled={busy}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
+      {...(board ? { aside: <Button look="danger" state={action.state('delete')} disabled={busy} onPress={() => void action.run(() => onDelete(board.id), 'delete')}>Delete view</Button> } : {})}
+      action={<Button look="main" state={action.state('save')} busy="Saving…" submits disabled={busy}>Save view</Button>}>
+      <Field label="Name"><TextField value={name} maxLength={80} disabled={busy} onChange={setName} /></Field>
 
       <fieldset className="tm-board-editor__color">
         <legend>Marker</legend>
@@ -151,10 +144,9 @@ export function BoardEditorModal({
         <ViewFilter name="Locations" all="Both locations" chosen={locations.length} clear="Use both" disabled={busy} onClear={() => setLocations([])}>
           <div className="tm-board-editor__options">
             {LOCATION_OPTIONS.map((option) => (
-              <label key={option.value} className="tm-board-editor__option">
-                <input type="checkbox" checked={locations.includes(option.value)} disabled={busy} onChange={() => toggleLocation(option.value)} />
-                <span>{option.label}</span>
-              </label>
+              <div key={option.value} className="tm-board-editor__option">
+                <Checkbox label={option.label} checked={locations.includes(option.value)} disabled={busy} onChange={() => toggleLocation(option.value)} />
+              </div>
             ))}
           </div>
         </ViewFilter>
@@ -167,10 +159,9 @@ export function BoardEditorModal({
       <ViewFilter name="Phases" all="All phases" chosen={BOARD_PHASE_OPTIONS.filter((option) => chosen(option.phases)).length} disabled={busy} onClear={() => setWorkflowPhases([])}>
         <div className="tm-board-editor__options tm-board-editor__options--phases">
           {BOARD_PHASE_OPTIONS.map((option) => (
-            <label key={option.label} className="tm-board-editor__option">
-              <input type="checkbox" checked={chosen(option.phases)} disabled={busy} onChange={() => toggleWorkflowPhases(option.phases)} />
-              <span>{option.label}</span>
-            </label>
+            <div key={option.label} className="tm-board-editor__option">
+              <Checkbox label={option.label} checked={chosen(option.phases)} disabled={busy} onChange={() => toggleWorkflowPhases(option.phases)} />
+            </div>
           ))}
         </div>
       </ViewFilter>
@@ -187,7 +178,7 @@ function ViewFilter({ name, all, chosen, clear = 'Use all', disabled, onClear, c
       <legend>{name}</legend>
       <div className="tm-board-editor__filter-head">
         <small>{chosen === 0 ? all : `${chosen} selected`}</small>
-        {chosen > 0 ? <button type="button" className="link-button" disabled={disabled} onClick={onClear}>{clear}</button> : null}
+        {chosen > 0 ? <Link disabled={disabled} onPress={onClear}>{clear}</Link> : null}
       </div>
       {children}
     </fieldset>
@@ -225,7 +216,7 @@ export function DesignExternalLinkModal({
   return (
     <Dialog title={`Open ${destinationHost}?`} detail="This link leaves the Design and opens in your browser." width="question" step={open} close={expired ? 'Close' : 'Cancel'}
       onClose={onCancel} fallbackReturnFocusRef={fallbackReturnFocusRef}
-      action={<ActionButton action={open} className="primary-button" label="Open site" busyLabel="Opening…" disabled={expired} onRun={confirm} />} />
+      action={<Button look="main" state={open.state()} busy="Opening…" disabled={expired} onPress={() => void open.run(confirm)}>Open site</Button>} />
   );
 }
 
@@ -261,14 +252,11 @@ export function PrepareWorktreeModal({
     <Dialog title="Prepare worktree" busy={busy} onClose={onCancel} onSubmit={() => { if (!busy && selectedBase) onConfirm(); }}
       detail={<WorktreeDialogContext taskTitle={taskTitle} repositoryName={inspection.repositoryName} />} {...(error ? { step: { error: new Error(error) } } : {})}
       fallbackReturnFocusRef={fallbackReturnFocusRef} returnFocus={returnFocus}
-      action={<button type="submit" className="primary-button" disabled={!busy && !selectedBase} aria-busy={busy || undefined}>
-        <StackedLabel shown={pending ? 'Preparing…' : 'Prepare worktree'} labels={['Prepare worktree', 'Preparing…']} centred />
-      </button>}>
-      <label className="field">
-        <span>Base branch</span>
+      action={<Button look="main" state={{ busy, pending }} busy="Preparing…" submits disabled={!selectedBase}>Prepare worktree</Button>}>
+      <Field label="Base branch">
         <Select label="Base branch" fills finds value={selectedBaseRef ?? ''} disabled={busy} onChange={(ref) => onSelectBase(ref || undefined)}
           options={inspection.bases.map((base) => ({ value: base.refName ?? '', label: base.displayName, ...(base.current ? { note: 'Checked out' } : {}) }))} />
-      </label>
+      </Field>
 
       <p>The agent works in its own copy of this branch. Uncommitted changes are not copied.</p>
 
@@ -322,9 +310,7 @@ export function RecoverWorktreeModal({
     <Dialog title={title} busy={busy} onClose={onCancel} onSubmit={() => { if (!busy) onConfirm(); }}
       detail={<WorktreeDialogContext taskTitle={taskTitle} repositoryName={inspection.repositoryName} />} {...(error ? { step: { error: new Error(error) } } : {})}
       fallbackReturnFocusRef={fallbackReturnFocusRef} returnFocus={returnFocus} initialFocusRef={confirmRef}
-      action={<button ref={confirmRef} type="submit" className="primary-button" aria-busy={busy || undefined}>
-        <StackedLabel shown={pending ? busyTitle : title} labels={[title, busyTitle]} centred />
-      </button>}>
+      action={<Button ref={confirmRef} look="main" state={{ busy, pending }} busy={busyTitle} submits>{title}</Button>}>
       <Facts><Fact label="Commit"><code title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>{(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}</code></Fact></Facts>
 
       <p>
@@ -390,8 +376,8 @@ export function DeleteTaskModal({
       body={`Deletes its conversation, reviews and attached files. Its ${external ? 'folder, ' : ''}commits and pull request stay, and the agent may keep its own history.`}
       onCancel={onCancel} onConfirm={() => onConfirm(removable && removeWorktree)} fallbackReturnFocusRef={fallbackReturnFocusRef}>
       {worktreeRemoval ? (
-        <DialogCheck checked={removable && removeWorktree} disabled={!removable || Boolean(deletion.running)} onChange={setRemoveWorktree}
-          note={worktreeRemoval.blocked ?? 'Its folder is removed from this computer.'}>Also delete its worktree</DialogCheck>
+        <Checkbox label="Also delete its worktree" note={worktreeRemoval.blocked ?? 'Its folder is removed from this computer.'}
+          checked={removable && removeWorktree} disabled={!removable || Boolean(deletion.running)} onChange={setRemoveWorktree} />
       ) : null}
     </ConfirmDialog>
   );

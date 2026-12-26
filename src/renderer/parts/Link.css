@@ -1,4 +1,4 @@
 /* A step that reads as words in a line or at the end of a heading. */
-.link-button { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0; border-radius: var(--r-2xs); background: none; color: var(--text-soft); font: inherit; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; white-space: nowrap; }
-.link-button:not(:disabled):hover { color: var(--text); text-decoration-color: currentColor; }
-.link-button:disabled { text-decoration: none; }
+.p-link { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0; border-radius: var(--r-2xs); background: none; color: var(--text-soft); font: inherit; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; white-space: nowrap; }
+.p-link:not(:disabled):hover { color: var(--text); text-decoration-color: currentColor; }
+.p-link:disabled { text-decoration: none; }

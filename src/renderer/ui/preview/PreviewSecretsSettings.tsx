@@ -1,5 +1,6 @@
 import { useHost } from '../hostContext';
 import { useEffect, useRef, useState } from 'react';
+import { Button } from '../../parts/Button';
 import { Icon } from '../../parts/Icon';
 import type { RendererOperations } from '../../../shared/host/operations';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
@@ -85,21 +86,13 @@ export function PreviewSecretsSettings() {
       action={
         status?.state === 'unlocked' ? (
           <div className="tm-application-preview__toolbar">
-            <button
-              ref={primaryAction}
-              className="primary-button button--sm"
-              disabled={busy}
-              onClick={() => {
+            <Button ref={primaryAction} look="main" disabled={busy} onPress={() => {
                 setError(undefined);
                 setEditing({ id: '', create: true });
-              }}
-            >
-              New secret
-            </button>
+              }}>New secret</Button>
             <Menu
               label="Secrets options"
               tooltip="More actions"
-              trigger={<Icon name="more" />}
               items={[
                 {
                   label: 'Lock',
@@ -139,17 +132,10 @@ export function PreviewSecretsSettings() {
                 ? 'Keys and passwords for your previews, encrypted on this computer.'
                 : 'Your secrets are locked.')}
             </p>
-            <button
-              ref={primaryAction}
-              className="primary-button button--sm"
-              disabled={busy}
-              onClick={() => {
+            <Button ref={primaryAction} look="main" disabled={busy} onPress={() => {
                 setError(undefined);
                 setUnlocking(true);
-              }}
-            >
-              {status.state === 'new' ? 'Set up secrets' : 'Unlock'}
-            </button>
+              }}>{status.state === 'new' ? 'Set up secrets' : 'Unlock'}</Button>
           </div>
         </div>
       ) : (
@@ -170,9 +156,7 @@ export function PreviewSecretsSettings() {
                 setSearch('');
               }
             }} />
-            <button className="outline-button button--sm" disabled={busy || loading}>
-              Search
-            </button>
+            <Button submits disabled={busy || loading}>Search</Button>
             <span className="tm-application-preview__muted" role="status">
               {`${page.ids.length} shown`}
             </span>
@@ -197,20 +181,13 @@ export function PreviewSecretsSettings() {
                       </Disclosure>
                     ) : null}
                   </div>
-                  <button
-                    className="outline-button button--sm"
-                    disabled={busy}
-                    onClick={() => {
+                  <Button disabled={busy} onPress={() => {
                       setError(undefined);
                       setEditing({ id, create: false });
-                    }}
-                  >
-                    Edit
-                  </button>
+                    }}>Edit</Button>
                   <Menu
                     label={`Actions for ${id}`}
                     tooltip="More actions"
-                    trigger={<Icon name="more" />}
                     items={[
                       {
                         label: 'Delete secret…',
@@ -231,22 +208,10 @@ export function PreviewSecretsSettings() {
           </div>
           <div className="tm-application-preview__toolbar">
             {cursors.length > 1 ? (
-              <button
-                className="outline-button button--sm"
-                disabled={busy || loading}
-                onClick={() => setCursors((value) => value.slice(0, -1))}
-              >
-                Previous
-              </button>
+              <Button disabled={busy || loading} onPress={() => setCursors((value) => value.slice(0, -1))}>Previous</Button>
             ) : null}
             {page.next ? (
-              <button
-                className="outline-button button--sm"
-                disabled={busy || loading}
-                onClick={() => setCursors((value) => [...value, page.next])}
-              >
-                Next
-              </button>
+              <Button disabled={busy || loading} onPress={() => setCursors((value) => [...value, page.next])}>Next</Button>
             ) : null}
           </div>
         </>
@@ -254,7 +219,7 @@ export function PreviewSecretsSettings() {
       <Notice tone="waiting">{status?.state === 'unlocked' ? status.warning : null}</Notice>
       {removing ? null : <ActionError error={action.error} />}
       {error && !unlocking && !editing && !removing ? (
-        <Notice action={<button className="ghost-button button--sm" disabled={busy || loading} onClick={() => setRefresh((value) => value + 1)}>Retry</button>}>{error}</Notice>
+        <Notice action={<Button disabled={busy || loading} onPress={() => setRefresh((value) => value + 1)}>Retry</Button>}>{error}</Notice>
       ) : null}
       <Presence>{(unlocking || editing) && api ? <PreviewSecretDialog
         inPreview={false}

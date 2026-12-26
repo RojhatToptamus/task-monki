@@ -2,6 +2,7 @@ import type { AttemptSummary, PreviewStatus, ServiceStatus } from 'previewhost';
 import { previewAddress, previewRunRows, type PreviewAddress } from '../../model/applicationPreviewRuns';
 import { PreviewAddressActions } from './PreviewAddress';
 import { clock, GroupLabel, Row, serviceTypeLabel, ServiceState } from './previewPresentation';
+import { Button } from '../../parts/Button';
 import { Empty } from '../../parts/Empty';
 import { unseen } from '../../parts/piece';
 
@@ -38,9 +39,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
   const showTable = entries.length > 0 || attempt.type !== 'environment';
   const logsFor = (id: string | undefined, service: Pick<ServiceStatus, 'type' | 'state'>) =>
     hasLogs(service) ? (
-      <button className="ghost-button button--sm" aria-label={`Logs for ${id ?? 'the application'}`} onClick={() => onLogs(attempt.id, id, service.state === 'failed')}>
-        Logs
-      </button>
+      <Button label={`Logs for ${id ?? 'the application'}`} onPress={() => onLogs(attempt.id, id, service.state === 'failed')}>Logs</Button>
     ) : null;
   return (
     <>
@@ -86,7 +85,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
           {external.length ? (
             <p className="tm-preview-help">
               {external.join(', ')} {external.length === 1 ? 'runs' : 'run'} outside this preview, so its logs are not here.
-              {onConfigureLogs ? <> <button className="ghost-button button--sm" onClick={() => onConfigureLogs(external)}>Ask agent to enable logs</button></> : null}
+              {onConfigureLogs ? <> <Button onPress={() => onConfigureLogs(external)}>Ask agent to enable logs</Button></> : null}
             </p>
           ) : null}
         </section>
@@ -123,14 +122,10 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
               </span>
               <span className="tm-preview-run__end">
                 {run.logsAvailable ? (
-                  <button className="ghost-button button--sm" aria-label={`Logs for the run at ${run.time}`} onClick={() => onLogs(run.attempt.id, undefined, run.attempt.state === 'failed')}>
-                    Logs
-                  </button>
+                  <Button label={`Logs for the run at ${run.time}`} onPress={() => onLogs(run.attempt.id, undefined, run.attempt.state === 'failed')}>Logs</Button>
                 ) : null}
                 {onAsRun ? (
-                  <button className="ghost-button button--sm" aria-label={`Run configuration at ${run.time}`} onClick={() => onAsRun(run.attempt)}>
-                    Run configuration
-                  </button>
+                  <Button label={`Run configuration at ${run.time}`} onPress={() => onAsRun(run.attempt)}>Run configuration</Button>
                 ) : null}
               </span>
             </div>

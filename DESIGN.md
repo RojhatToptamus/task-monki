@@ -23,7 +23,7 @@ Every value here is a token; the cited section owns the details.
 | Radii | 4 marks and keys, 6 rows and badges, 8 controls and anything shorter than 40px, 10 menus, 12 cards, sheets and tables, 14 modals (`--r-*`, §9) |
 | Spacing | 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48 (§9) |
 | Colour | roles, never values (§7): planes `--ground`, `--panel`, `--surface`, `--reference`, `--well`, `--card`, `--control`, `--overlay`; over any plane `--field`, `--hover`, `--sel`; heights `--shadow-card`, `--shadow-control`, `--shadow-pop`, `--shadow-modal`; ink `--text`, `--text-soft`, `--muted`, `--faint`; lines `--hair`, `--field-edge`, `--edge-raised`, `--edge`; `--accent` for action, focus and running work; `--waiting`, `--blocked`, `--verified`, `--idle`, each with `-ink` and `-bg` |
-| Buttons | primary (one per surface), secondary, ghost, danger; 32 tall, or 28 with `button--sm`; icon buttons 28, or 24 inside a row (§10) |
+| Buttons | `Button`: main (one per surface), plain, danger. The place says 32, 28 or 24 tall, and whether a plain one has a ground (§10) |
 | Icons | `Icon` by name at 13, 16 or 18, 12 only inside a 16px mark; an agent has its name and no icon (§8) |
 | Motion | 120ms feedback, 180ms menus, 220ms modals, 280ms drawers, 200ms something moving; ease out; nothing animates when a tab opens; keyboard actions are instant (§12) |
 | Cursor | the arrow, everywhere |
@@ -299,11 +299,12 @@ Copy is held to the same budget as colour. The best label is no label.
 - **Hide** an action the user cannot take in this state and would not look for:
   Request changes when nothing is queued. Show what the moment needs instead,
   such as the finishing step.
-- **Disable** an action the user expects here but cannot take yet, and state the
+- **Hold** an action the user expects here but cannot take yet, and state the
   precondition once beside the actions: Submit on a two-question request with
-  one answer reads "1 of 2 answered".
+  one answer reads "1 of 2 answered". A held step keeps the focus and says why to a
+  screen reader too (`held`). `disabled` is only for the moment in which another step runs.
 - **A control that looks enabled succeeds.** Check preconditions before the
-  click, not after. If a run cannot start, Start is disabled with its reason; it
+  click, not after. If a run cannot start, Start is held with its reason; it
   never fails into a toast.
 - A pending control shows pending on itself, marked busy, and refuses another
   press until it resolves.
@@ -947,7 +948,7 @@ These are settled. Use the value, don't re-derive it.
 | Page gutter | 24 at minimum width · 32 wide; the room of a scrollbar is part of it, so what scrolls ends on the line of what does not (`--tm-gutter-end`) |
 | Reading column (settings, prose) | 880 max; tables and lists go full width |
 | Row | 28 in rails, indexes and menus · 36 in content lists and table heads · 48 two-line and table rows · 60 Inbox items (title, detail and inline approvals) |
-| Button | 32 tall with 12 horizontal pad and 64 min width; `button--sm` 28 tall with the same pad |
+| Button | 32 tall with 12 horizontal pad and 64 min width; 28 tall with the same pad in a bar, a chat and a table; 24 with 8 on a line of words |
 | Icon button | 28 square (24 compact, `--h-compact`), 16 glyph (13 compact) |
 | Single-line field | 32 tall, 12 horizontal pad, value text 13/400 on `--lh-body` (field-style triggers and chips too) |
 | Textarea / composer in a form | 88 min body plus the 42 toolbar, 10–12 pad, text on `--lh-body` |
@@ -970,7 +971,7 @@ but it opens at these values and never below the minimum.
 - **What has a ground stands on a line by its edge, everything else by its ink:**
   words by their letters, a sign by its drawing (`--air`). A control without a ground
   at rest ends its line with its words or its sign, and its hover ground hangs over
-  the line (`--hang`).
+  the line (`--p-hang`).
 - **In one column all grounds share an edge and all words share another.** The first
   thing in the column stands on the page's line.
 - **A thing has one inset, the same at both ends:** 16 in a panel, 12 in a control, a
@@ -1015,10 +1016,8 @@ component with logic, such as a menu of models, does the same.
 converted loses its old classes and styles in the same change. Until then its shared classes and
 components are these. Use the shared one for equivalent content, and never build a local copy.
 
-- Buttons: `primary-button`, `outline-button`, `ghost-button`, `danger-button`,
-  `link-button` and `tm-iconbtn`, on the lower height with `button--sm` and
-  `tm-iconbtn--sm`; one that opens a panel beside the page (`tm-iconbtn--panel`) has no
-  ground while the panel is open. Icon-only controls wrap in `Tooltip`. `SendControl` sends and stops.
+- Controls: `Button`, `IconButton`, `Link`, `Field` with `TextField` or `Select`, `Checkbox` and
+  `Segmented`. No page draws one, and `SendControl` sends and stops.
 - Menus of steps: `Menu` (`ContextMenu` at the pointer). Choices: `Select`,
   or a `Picker` where the control is not a field, both on `ChoiceList`; `Segmented`
   for a few. The parts of a page: `Tabs`.
@@ -1076,33 +1075,37 @@ or a button class of a page's own, and a page's style that draws a shared contro
 ground, the edge and the shadow, by their kind. Beside it only the parts name a plane, an edge or a
 shadow (`npm run check:themes`), so a theme changes one place.
 
-**Buttons: four looks on two heights, no fifth.** Primary (`--primary` fill, `--on-primary`
-ink; one per surface), secondary (`--control` with `--shadow-control`),
-ghost (no fill until the pointer, for tools and for the step at the end of a
-heading), destructive (soft tint, never a filled red block). 32 tall with 13/500
-labels where a decision is made, 28 with 13/400 on `button--sm` in a bar, a row or a chat. Choose the
-look by the step's priority, not by whether the button contains an icon or a label.
-A step inside a sentence or a line of facts is a `link-button`: words with a quiet
-underline. Icon-only buttons are 28 square with a 16px glyph in `--muted`, 24 inside a row, and
-always carry an `aria-label` and a `Tooltip`, never a native `title`. A control that shows
-a value in a row of tools is a chip (`tm-chip`): the value, then a small chevron,
+**Buttons: three looks, and the place does the rest.** `main` (`--primary` fill, `--on-primary`
+ink; one per surface), plain, and `danger` (soft tint, never a filled red block). Choose the
+look by the step's priority, not by whether the button contains an icon or a label. The place gives
+the height and the ground (`place.css`):
+
+| Place | Height | A plain step |
+|---|---|---|
+| A page, a dialog, a card, a list of settings | 32, label 13/500 | has a ground: `--control` with `--shadow-control` |
+| A chat, a table, a row with more than words | 28, label 13/400 | has a ground |
+| A head, a bar, the tools of a field, a notice | 28, label 13/400 | has none until the pointer |
+| A line of words | 24, label 13/400, sign 13 | has none until the pointer |
+
+So a row of steps never mixes two heights or two kinds of ground. A step inside a sentence or a line of
+facts is a `Link`: words with a quiet underline. An `IconButton` has a 16px sign in `--muted`, 13 on a line of words, and its label
+is its tooltip, never a native `title`. A control that shows
+a value in a row of tools is a chip (`Menu`, `ModelMenu`): the value, then a small chevron,
 and no fill until the pointer. Every button settles to
 `scale(0.97)` while pressed, and holds it while its step runs: a busy control is
 marked busy, never disabled, and refuses another press (§6.5, §12); a menu
 trigger does not, because its menu is already open beside it.
 
-Primary and secondary are **one geometry with different fills** — same height,
-same padding, same radius, same minimum width — so a pair aligns to the pixel. A
-transparent border on one of them to "reserve space" is not that: it offsets the
-label by its own width.
+All looks are **one geometry with different fills**: same height,
+same padding, same radius, same minimum width, so a pair aligns to the pixel.
 
 **The chosen segment is a control** (`--control`, `--shadow-control`) in a flat track
 (`--field`). The track has no edge.
 
 **States must not move geometry.** Size, padding, border width and radius are
-identical across rest, hover, active, focus and disabled — only fill, ink and
-shadow change. A disabled control's reason is stated once beside the actions and
-tied with `aria-describedby`; a tooltip alone never reaches the keyboard. When
+identical across rest, hover, active, focus and held — only fill, ink and
+shadow change. A held control says why once: `Steps` and a dialog's foot say it beside the steps, and
+elsewhere its tooltip does, which the keyboard reaches because the control keeps the focus. When
 there is nothing to act on, hide the action instead (§6.1).
 
 **Fields.** A quiet fill (`--field`) without an edge, at least 2.5 L* from its host on
@@ -1111,7 +1114,7 @@ every plane. Single-line controls are
 — `--field-focus` fill and the neutral `--field-edge-focus`, never an accent border; placeholder is
 `--placeholder` (= `--muted`). Label above at `--t-label`/500, help text below at
 `--t-help` `--muted`, error text replaces help text and carries `--blocked-ink`.
-Never rely on placeholder as the label.
+Never rely on placeholder as the label. `Field` ties the name, the help and the error to its control.
 
 **Text areas take no hover fill.** Nothing happens when the pointer arrives and
 the caret is the real confirmation; a multi-line surface repainting under the
@@ -1231,7 +1234,8 @@ optional shortcut, never information the decision needs.
 **Segmented vs menu.** Segmented for 2–4 options whose labels fit on one line at
 the narrowest width the container reaches; a dropdown for anything longer or
 open-ended. A wrapping segmented control is a bug. `Segmented` is the one: one stop for
-Tab, the arrow keys choose, 32 tall where a decision is made and 28 in a bar.
+Tab, the arrow keys choose, 32 tall where a decision is made and 28 in a bar. It is a group of radio
+buttons for a value, and with `panel` a list of tabs for a view. A choice that is held takes the focus and says why.
 
 **Menus.** Every menu, select and list of suggestions is one panel (`tm-menu`):
 `--overlay` with `--shadow-pop`, `--r-md`.
@@ -1270,7 +1274,8 @@ at most.
 
 **Search.** The search of a page is a quiet field without a rim; its placeholder
 names what it searches. Focus is one step lighter with the caret. Escape clears it
-first and then leaves it.
+first and then leaves it. In a box over the page the box is
+the field: the search has no ground in it, and the box alone closes it.
 
 **Settings row.** A setting is a row, not a card: label left, control right,
 optional one-line description under the label (`SettingsRow`). Rows are
@@ -1390,7 +1395,7 @@ it. A tab's weight never changes and a tab never carries a count.
   not on screen**: a task's working tabs, or a reading page scrolled past its
   head. The title row is the title at 13/500 `--text` (48vw at most, the full
   title in its tooltip), then the task's ⋯, then Go to request and any step as
-  `button--sm` secondary buttons.
+  28px plain buttons.
 - **A page with a list** (Chats, Designs) has no head on its sheet: the top bar is its
   head. The list's button stands before Back. Find and New end where the list ends.
   The name begins where the sheet begins, then the repository and ⋯, and the page's own

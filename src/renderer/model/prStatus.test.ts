@@ -14,7 +14,6 @@ import {
 import {
   buildFailingChecksInvestigationPrompt,
   buildPrStatusActionState,
-  buildPrStatusCreateOrPushTitle,
   buildPrStatusViewModel,
   checksMayNotHaveStarted,
   mergeHoldLine,
@@ -1051,26 +1050,6 @@ describe('buildPrStatusActionState', () => {
     expect(actions.investigateDisabled).toBe(true);
     expect(actions.investigateReason).toBe('The agent has not finished a run yet.');
     expect(actions.hint).toBe('The agent has not finished a run yet.');
-  });
-});
-
-describe('buildPrStatusCreateOrPushTitle', () => {
-  it('omits a disabled action title when the same reason is already visible', () => {
-    expect(
-      buildPrStatusCreateOrPushTitle(
-        { leadLine: 'No changes yet' },
-        'No changes yet'
-      )
-    ).toBeUndefined();
-  });
-
-  it('keeps paused action titles when they are not visible in the card', () => {
-    expect(
-      buildPrStatusCreateOrPushTitle(
-        { leadLine: 'No changes yet' },
-        'Waits for the agent'
-      )
-    ).toBe('Waits for the agent');
   });
 });
 

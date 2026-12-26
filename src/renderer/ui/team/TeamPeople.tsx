@@ -1,17 +1,18 @@
-import { useId, useState, } from 'react';
-import { Icon } from '../../parts/Icon';
+import { useState, type Ref } from 'react';
 import { MONTHLY_LIMIT_MAX_USD, type InvitationRequest, type TeamInvitationEntry, type TeamMemberEntry, type TeamRole, type TeamView } from '../../../shared/teamAdmin';
 import type { HubClient } from '../../api/hubClient';
 import { personName } from '../../model/formatting';
 import {
   accessOf, invitationExpired, managerWatches, memberControls, rightsOf, ROLE_LABELS, TEAM_ACCESS, wheelRecipients, type TeamAccess
 } from '../../model/teamAdmin';
+import { TextField } from '../../parts/TextField';
+import { Field } from '../../parts/Field';
+import { Button } from '../../parts/Button';
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { Avatar } from '../../parts/Avatar';
 import { ConfirmDialog, Dialog } from '../../parts/Dialog';
-import { Presence, } from '../../parts/presence';
+import { Presence } from '../../parts/presence';
 import { SettingsSubsection } from '../SettingsPane';
-import { ActionButton } from '../../parts/Button';
 import { useAction } from '../../parts/useAction';
 import { Select } from '../../parts/Select';
 import { Notice } from '../../parts/Notice';
@@ -26,7 +27,8 @@ const INVITED_ROLES = ['member', 'admin'] as const;
  * and their access as one word of three. Owners and admins invite, set access and roles, remove
  * people, and send invitations again or withdraw them; a member reads the same table.
  */
-export function TeamPeople({ team, personId, change }: {
+export function TeamPeople({ team, personId, change, inviteButton }: {
+  inviteButton: Ref<HTMLButtonElement>;
   team: TeamView;
   personId: string;
   change(work: (client: HubClient) => Promise<unknown>): Promise<void>;
@@ -71,10 +73,7 @@ export function TeamPeople({ team, personId, change }: {
     <SettingsSubsection
       title="People"
       action={manages ? (
-        <button type="button" className="outline-button button--sm" data-setup-step="people" onClick={() => setInviting(true)}>
-          <Icon name="plus" size={13} />
-          Invite
-        </button>
+        <Button ref={inviteButton} icon="plus" onPress={() => setInviting(true)}>Invite</Button>
       ) : undefined}
     >
       <div className="tm-table tm-team-table">
@@ -113,7 +112,7 @@ export function TeamPeople({ team, personId, change }: {
                     <td className="tm-table__actions">
                       {items.length ? (
                         <Menu className="tm-table__menu" label={`Actions for ${personName(member.name)}`} tooltip="More actions" side="bottom"
-                          selection="single" choices="Access" trigger={<Icon name="more" />} items={items}
+                          selection="single" choices="Access" items={items}
                           {...(member.personId !== personId ? { note: 'Less access applies at once.' } : {})} />
                       ) : null}
                     </td>
@@ -140,7 +139,7 @@ export function TeamPeople({ team, personId, change }: {
                   {manages ? (
                     <td className="tm-table__actions">
                       <Menu className="tm-table__menu" label={`Actions for ${invitation.email}`} tooltip="More actions" side="bottom"
-                        trigger={<Icon name="more" />} items={invitationItems(invitation)} />
+                        items={invitationItems(invitation)} />
                     </td>
                   ) : null}
                 </tr>
@@ -174,11 +173,10 @@ export function TeamPeople({ team, personId, change }: {
       >
         {/* The wheels they hold go to one person, or to whoever takes them. */}
         {removing.drives > 0 ? (
-          <label className="field">
-            <span>{`${personName(removing.name)} drives ${removing.drives} ${removing.drives === 1 ? 'task' : 'tasks'}. Hand ${removing.drives === 1 ? 'it' : 'them'} to`}</span>
+          <Field label={`${personName(removing.name)} drives ${removing.drives} ${removing.drives === 1 ? 'task' : 'tasks'}. Hand ${removing.drives === 1 ? 'it' : 'them'} to`}>
             <Select label="Hand to" fills value={handTo} onChange={setHandTo} options={[{ value: '', label: 'No one' },
               ...wheelRecipients(team, removing).map((member) => ({ value: member.memberId, label: member.personId === personId ? 'You' : personName(member.name) }))]} />
-          </label>
+          </Field>
         ) : null}
       </ConfirmDialog>
     ) : null}</Presence>
@@ -223,12 +221,8 @@ function InviteDialog({ teamName, onClose, onInvite }: {
   return (
     <Dialog title={`Invite to ${teamName}`} step={invite} onClose={onClose}
       onSubmit={() => { if (email.trim()) void invite.run(() => onInvite({ email: email.trim(), role, ...rightsOf(access) })); }}
-      action={<ActionButton action={invite} type="submit" className="primary-button" label="Send invitation" busyLabel="Sending…" disabled={!email.trim()} />}>
-      <label className="field">
-        <span>Email</span>
-        <input type="email" value={email} maxLength={254} disabled={busy} autoComplete="off" spellCheck={false}
-          onChange={(event) => setEmail(event.target.value)} />
-      </label>
+      action={<Button look="main" state={invite.state()} busy="Sending…" submits disabled={!email.trim()}>Send invitation</Button>}>
+      <Field label="Email"><TextField type="email" value={email} maxLength={254} disabled={busy} autoComplete="off" onChange={setEmail} /></Field>
       <Choice<Exclude<TeamRole, 'owner'>> label="Role" values={INVITED_ROLES} chosen={role} name={(value) => ROLE_LABELS[value]} disabled={busy} onChoose={setRole} />
       <Choice<TeamAccess> label="Access" values={TEAM_ACCESS} chosen={access} name={(value) => value} disabled={busy} onChoose={setAccess} />
     </Dialog>
@@ -245,20 +239,16 @@ function LimitDialog({ name, limit, onClose, onSave }: {
   onClose(): void;
   onSave(monthlyLimitUsd: number | null): Promise<void>;
 }) {
-  const helpId = useId();
   const [value, setValue] = useState(limit === null ? '' : String(limit));
   const save = useAction();
   const usd = value.trim() === '' ? null : Number(value);
   const valid = usd === null || (Number.isSafeInteger(usd) && usd >= 1 && usd <= MONTHLY_LIMIT_MAX_USD);
   return (
     <Dialog title={`Monthly limit for ${name}`} width="question" step={save} onClose={onClose} onSubmit={() => { if (valid) void save.run(() => onSave(usd)); }}
-      action={<ActionButton action={save} type="submit" className="primary-button" label="Save" busyLabel="Saving…" disabled={!valid} />}>
-      <label className="field">
-        <span>US dollars a month</span>
-        <input type="number" inputMode="numeric" min={1} max={MONTHLY_LIMIT_MAX_USD} step={1} value={value} placeholder="No limit"
-          disabled={Boolean(save.running)} aria-describedby={helpId} aria-invalid={!valid} onChange={(event) => setValue(event.target.value)} />
-        <small id={helpId}>Turns on the team&apos;s AI key stop at this amount until next month. Leave it empty for no limit.</small>
-      </label>
+      action={<Button look="main" state={save.state()} busy="Saving…" submits disabled={!valid}>Save</Button>}>
+      <Field label="US dollars a month" help="Turns on the team's AI key stop at this amount until next month. Leave it empty for no limit.">
+        <TextField type="number" inputMode="numeric" min={1} max={MONTHLY_LIMIT_MAX_USD} step={1} value={value} placeholder="No limit" disabled={Boolean(save.running)} invalid={!valid} onChange={setValue} />
+      </Field>
     </Dialog>
   );
 }
@@ -272,11 +262,5 @@ function Choice<T extends string>({ label, values, chosen, name, disabled, onCho
   disabled: boolean;
   onChoose(value: T): void;
 }) {
-  const labelId = useId();
-  return (
-    <div className="field">
-      <span id={labelId}>{label}</span>
-      <Segmented labelledBy={labelId} value={chosen} disabled={disabled} onChange={onChoose} options={values.map((value) => ({ value, label: name(value) }))} />
-    </div>
-  );
+  return <Field label={label}><Segmented value={chosen} disabled={disabled} onChange={onChoose} options={values.map((value) => ({ value, label: name(value) }))} /></Field>;
 }

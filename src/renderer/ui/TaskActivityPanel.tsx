@@ -7,6 +7,8 @@ import type {
 } from '../model/taskActivity';
 import { summarizeEvent } from '../model/eventSummary';
 import { OverviewSection } from './TaskOverview';
+import { Link } from '../parts/Link';
+import { Button } from '../parts/Button';
 import { SectionHead } from '../parts/Section';
 import { Empty } from '../parts/Empty';
 import { Disclosure } from '../parts/Disclosure';
@@ -76,9 +78,7 @@ function OverviewTaskActivity({
       className="tm-taskactivity-panel tm-taskactivity-panel--overview"
       aside={
         onToggleWhole ? (
-          <button type="button" className="ghost-button button--sm" aria-expanded={whole} onClick={onToggleWhole}>
-            {whole ? 'Show less' : 'Full history'}
-          </button>
+          <Button opens={whole} onPress={onToggleWhole}>{whole ? 'Show less' : 'Full history'}</Button>
         ) : undefined
       }
     >
@@ -175,7 +175,7 @@ function TimelineEvidence({ evidence }: { evidence: TaskActivityEvidence }) {
     <Disclosure label={evidence.summary}>
       <Facts wraps>
         {evidence.rows.map((row, index) => (
-          <Fact key={`${row.label}:${index}`} label={row.href ? <a href={row.href} target="_blank" rel="noreferrer">{row.label}</a> : row.label}>{row.value}</Fact>
+          <Fact key={`${row.label}:${index}`} label={row.href ? <Link href={row.href}>{row.label}</Link> : row.label}>{row.value}</Fact>
         ))}
       </Facts>
     </Disclosure>

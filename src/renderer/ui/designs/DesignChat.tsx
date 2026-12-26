@@ -147,7 +147,7 @@ function TurnMark({ mark, project, onRestore, onDuplicate }: {
   return <>
     <span className={mark.failed ? 'tm-chat-end__failed' : 'tm-chat-end__quiet'} role={mark.failed ? 'alert' : undefined}>{mark.failed ? <Icon name="failed" /> : null}<span>{mark.words}</span></span>
     {revision ? (
-      <Menu label={`Version ${revision.ordinal} options`} tooltip="Version options" trigger={<Icon name="more" />} items={[
+      <Menu label={`Version ${revision.ordinal} options`} tooltip="Version options" items={[
         ...(project.actions.canRestore ? [{
           label: 'Restore this version', disabled: current, ...(current ? { disabledReason: 'Already the current version.' } : {}),
           // What the host refuses is said by the page's own notice.

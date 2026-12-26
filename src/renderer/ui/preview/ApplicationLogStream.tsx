@@ -1,10 +1,10 @@
 import { useLayoutEffect, useReducer, useRef } from 'react';
-import { Icon } from '../../parts/Icon';
 import {
   logLineKey,
   markerWord,
   type ApplicationLogLine
 } from '../../model/applicationPreviewLogs';
+import { Button } from '../../parts/Button';
 import { piece, pieces } from '../../parts/piece';
 
 export function ApplicationLogStream({
@@ -221,14 +221,7 @@ export function ApplicationLogStream({
         ))}
       </div>
       {!follow && newLines > 0 ? (
-        <button
-          type="button"
-          className="tm-preview-follow ghost-button button--sm"
-          onClick={() => onFollow(true)}
-        >
-          <Icon name="down" size={13} />
-          {newLines} new {newLines === 1 ? 'line' : 'lines'}
-        </button>
+        <div className="tm-preview-follow"><Button icon="down" onPress={() => onFollow(true)}>{`${newLines} new ${newLines === 1 ? 'line' : 'lines'}`}</Button></div>
       ) : null}
     </div>
   );

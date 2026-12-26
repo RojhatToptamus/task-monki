@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import type { GuideAttention, GuideInline, GuideRun, GuideSpan } from '../model/reviewWalkthrough';
 import { severityLabel } from './ReviewFindingThread';
+import { Link } from '../parts/Link';
 import { Tooltip } from '../parts/Tooltip';
 import { useClampOverflow } from '../parts/useClampOverflow';
 import type { ReviewActions } from './useReviewModel';
@@ -35,9 +36,7 @@ export function GuideExplanation({ spans, actions }: { spans: readonly GuideSpan
           : <GuideInlines key={index} parts={span.inlines} />))}
       </p>
       {overflowing || expanded ? (
-        <button type="button" className="tm-review-guide__more-words" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
-          {expanded ? 'Show less' : 'Show more'}
-        </button>
+        <Link opens={expanded} onPress={() => setExpanded((value) => !value)}>{expanded ? 'Show less' : 'Show more'}</Link>
       ) : null}
     </>
   );

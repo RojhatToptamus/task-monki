@@ -7,6 +7,7 @@ import { sortedDesignProjects } from '../model/designs';
 import { listedDesigns, runnerDesignRights, type RunnerDesignRights } from '../model/runnerDesigns';
 import { runnerPresence, strandedExit } from '../model/team';
 import { teamLabel } from '../model/teamAdmin';
+import { Button } from '../parts/Button';
 import { ConfirmDialog } from '../parts/Dialog';
 import { useListFrame, type BarSlots } from './chat/listFrame';
 import type { ListWords } from './chat/useListSteps';
@@ -289,9 +290,7 @@ function RunnerDesign({ host, designId, desk, rights, onTakeWheel, online, frame
         previewSetup={false}
         {...(rights.mayTakeWheel ? {
           headerExtra: (
-            <button type="button" className="outline-button button--sm" disabled={taking || !online} onClick={takeWheel}>
-              Take the wheel
-            </button>
+            <Button disabled={taking || !online} onPress={takeWheel}>Take the wheel</Button>
           )
         } : {})}
         desktopCanvasAvailable={false}

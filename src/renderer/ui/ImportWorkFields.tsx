@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { TextField } from '../parts/TextField';
+import { Field } from '../parts/Field';
+import { Bone } from '../parts/Skeleton';
+import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import type { ExistingWorktree, ImportPreview } from '../../shared/contracts';
 import { abbreviateHomePath } from '../model/repositories';
 import { formatStatusValue } from './display';
-import { Bone } from '../parts/Skeleton';
 import { ChoiceList, type ChoiceListHandle } from '../parts/choiceList';
 import { Notice } from '../parts/Notice';
 import { Segmented } from '../parts/Segmented';
@@ -63,9 +66,8 @@ export function ImportWorkFields({
       <code>{selected.branchName}</code>
       <code title={selected.worktreePath}>{selected.worktreePath}</code>
       <div className="import-work__existing-actions">
-        <button ref={existingButtonRef} type="submit" className="primary-button" disabled={locked}>Open existing task</button>
-        <button type="button" className="outline-button" disabled={locked}
-          onClick={() => { onQuery(''); onSelect(''); }}>Pick another checkout</button>
+        <Button ref={existingButtonRef} look="main" submits disabled={locked}>Open existing task</Button>
+        <Button disabled={locked} onPress={() => { onQuery(''); onSelect(''); }}>Pick another checkout</Button>
       </div>
     </div>;
   }
@@ -83,7 +85,7 @@ export function ImportWorkFields({
       <span className="field__header remote-work__header"><span>Checkout</span><small>{checkouts ? `${filtered.length} of ${checkouts.items.length}` : ''}</small></span>
       <div className="tm-choices">
         <ChoiceList ref={list} label="Checkout" disabled={locked} busy={!checkouts} onChoose={onSelect} search={{ placeholder: 'Filter by branch or folder', query, onQuery }}
-          empty={checkouts?.error ? <Notice action={<button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button>}>{checkouts.error}</Notice> : checkouts?.items.length ? 'No checkout matches' : 'No checkouts'}
+          empty={checkouts?.error ? <Notice action={<Button disabled={locked} onPress={onRetry}>Retry</Button>}>{checkouts.error}</Notice> : checkouts?.items.length ? 'No checkout matches' : 'No checkouts'}
           groups={[{ key: 'checkouts', choices: filtered.map((item) => ({
             value: item.worktreePath, label: item.branchName ?? 'Detached HEAD', spoken: `${item.branchName ?? 'Detached HEAD'} at ${item.worktreePath}`,
             detail: item.unavailableReason ?? abbreviateHomePath(item.worktreePath), chosen: selected?.worktreePath === item.worktreePath,
@@ -92,22 +94,18 @@ export function ImportWorkFields({
       </div>
       <small>The agent will work in this folder, not in a copy.</small>
     </div>
-    <div className="field">
-      <span>Compare against</span>
-      <Segmented label="Compare against" fills value={comparison} onChange={onComparison} disabled={locked}
+    <Field label="Compare against">
+      <Segmented fills value={comparison} onChange={onComparison} disabled={locked}
         options={[{ value: 'local', label: 'Local branch' }, { value: 'head', label: 'Last commit' }, { value: 'commit', label: 'A commit' }]} />
-      {comparison === 'commit' ? <input ref={commitInputRef} aria-label="Branch or commit" className="import-work__commit"
-        placeholder="Branch or commit id" value={commitRef} disabled={locked}
-        aria-invalid={Boolean(previewError)} onChange={(event) => onCommitRef(event.target.value)} /> : null}
+      {comparison === 'commit' ? <TextField ref={commitInputRef} label="Branch or commit" placeholder="Branch or commit id" value={commitRef} disabled={locked}
+        invalid={Boolean(previewError)} describedBy={previewError ? 'import-preview-line' : undefined} onChange={onCommitRef} /> : null}
       <div className="import-work__preview" aria-busy={comparing}>
         <div className="import-work__preview-summary">
-          <div><p role={previewError || preview?.unavailableReason ? 'alert' : 'status'}>{previewMessage}</p>
+          <div><p id="import-preview-line" role={previewError || preview?.unavailableReason ? 'alert' : 'status'}>{previewMessage}</p>
             {preview ? <code title={preview.baseSha}>{preview.baseRef.replace(/^refs\/heads\//, '')} {preview.baseSha.slice(0, 8)} → {preview.headSha.slice(0, 8)}</code> : comparing ? <code><Bone size="medium" /></code> : null}</div>
-          {preview?.unavailableReason ? <button className="ghost-button button--sm" type="button" disabled={locked} onClick={onRetry}>Refresh</button> :
-            preview && (preview.commitCount > 0 || preview.fileCount > 0) ? <button className="ghost-button button--sm" type="button"
-            aria-expanded={expanded} aria-controls="import-change-list" onClick={() => setExpanded(!expanded)}>
-            {expanded ? 'Hide changes' : 'Show changes'}</button> : previewError ?
-              <button className="ghost-button button--sm" type="button" disabled={locked} onClick={onRetry}>Retry</button> : null}
+          {preview?.unavailableReason ? <Button disabled={locked} onPress={onRetry}>Refresh</Button> :
+            preview && (preview.commitCount > 0 || preview.fileCount > 0) ? <Button opens={expanded} controls="import-change-list" onPress={() => setExpanded(!expanded)}>{expanded ? 'Hide changes' : 'Show changes'}</Button> : previewError ?
+              <Button disabled={locked} onPress={onRetry}>Retry</Button> : null}
         </div>
         {expanded && preview ? <div className="import-work__changes" id="import-change-list">
           {preview.commits.map((commit) => <div className="import-work__change" key={commit.sha}>
@@ -122,11 +120,10 @@ export function ImportWorkFields({
             <p>Showing the first {preview.commits.length} commits and {preview.files.length} files.</p> : null}
         </div> : null}
       </div>
-    </div>
-    <div className="field">
-      <span className="field__header"><label htmlFor="import-task-title">Title</label>{title !== branchTaskTitle(selected?.branchName) && selected?.branchName ?
-        <button type="button" className="ghost-button button--sm field__step" disabled={locked} onClick={() => onTitle(branchTaskTitle(selected.branchName))}>Use branch</button> : null}</span>
-      <input id="import-task-title" value={title} disabled={locked} onChange={(event) => onTitle(event.target.value)} />
-    </div>
+    </Field>
+    <Field label="Title" end={title !== branchTaskTitle(selected?.branchName) && selected?.branchName
+      ? <Button disabled={locked} onPress={() => onTitle(branchTaskTitle(selected.branchName))}>Use branch</Button> : null}>
+      <TextField value={title} disabled={locked} onChange={onTitle} />
+    </Field>
   </>;
 }

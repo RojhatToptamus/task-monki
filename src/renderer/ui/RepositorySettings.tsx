@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { Icon } from '../parts/Icon';
 import type { Repository } from '../../shared/contracts';
 import { abbreviateHomePath } from '../model/repositories';
 import { repositoryRows, rowOwnerNote, type RepositoryRow } from '../model/repositoryRows';
 import { GitHostRow } from './GitHostRow';
 import { useGitHostLinks } from './gitHostLinks';
+import { Button } from '../parts/Button';
 import { Menu, type MenuItem } from '../parts/Menu';
 import { SettingsDisclosureRow, SettingsPane, SettingsSubsection } from './SettingsPane';
 import { Empty } from '../parts/Empty';
@@ -58,10 +58,7 @@ export function RepositorySettings({
     </SettingsSubsection>
   ) : null;
   const addFolder = (
-    <button type="button" className="outline-button button--sm" disabled={addingRepository} onClick={() => void onAddRepository()}>
-      <Icon name="plus" size={13} />
-      Add folder
-    </button>
+    <Button icon="plus" disabled={addingRepository} onPress={() => void onAddRepository()}>Add folder</Button>
   );
   return (
     <SettingsPane id="repositories" title="Repositories" action={addFolder}>
@@ -109,7 +106,7 @@ function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
               </p>
               <div className="tm-settings__steps">
                 <Menu label={`Actions for ${row.name}`} tooltip="More actions" side="bottom"
-                  trigger={<Icon name="more" />} items={rowActions(repository, actions)} />
+                  items={rowActions(repository, actions)} />
               </div>
             </div>
           </SettingsDisclosureRow>

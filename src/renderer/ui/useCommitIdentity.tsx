@@ -1,8 +1,10 @@
 import { useState, type RefObject } from 'react';
 import type { GitIdentity } from '../../shared/taskCommits';
 import type { RendererOperations } from '../../shared/host/operations';
+import { TextField } from '../parts/TextField';
+import { Field } from '../parts/Field';
+import { Button } from '../parts/Button';
 import { Dialog } from '../parts/Dialog';
-import { ActionButton } from '../parts/Button';
 import { refusalCode } from './failure';
 import { useAction } from '../parts/useAction';
 
@@ -55,15 +57,9 @@ function CommitIdentityModal({ onCancel, onSave, fallbackReturnFocusRef }: {
   return (
     <Dialog title="Commit author" detail="Git has no name and email here. Task Monki uses these until it does." step={save} onClose={onCancel} fallbackReturnFocusRef={fallbackReturnFocusRef}
       onSubmit={() => { if (!incomplete) void save.run(() => onSave({ name, email })); }}
-      action={<ActionButton action={save} type="submit" className="primary-button" label="Save and commit" busyLabel="Saving…" disabled={incomplete} />}>
-      <label className="field">
-        <span>Name</span>
-        <input value={name} autoComplete="name" disabled={busy} onChange={(event) => setName(event.target.value)} />
-      </label>
-      <label className="field">
-        <span>Email</span>
-        <input type="email" value={email} autoComplete="email" disabled={busy} onChange={(event) => setEmail(event.target.value)} />
-      </label>
+      action={<Button look="main" state={save.state()} busy="Saving…" submits disabled={incomplete}>Save and commit</Button>}>
+      <Field label="Name"><TextField value={name} autoComplete="name" disabled={busy} onChange={setName} /></Field>
+      <Field label="Email"><TextField type="email" value={email} autoComplete="email" disabled={busy} onChange={setEmail} /></Field>
     </Dialog>
   );
 }

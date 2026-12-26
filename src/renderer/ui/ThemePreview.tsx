@@ -1,7 +1,7 @@
 import type { TaskCardVM } from '../model/taskView';
+import { Button } from '../parts/Button';
 import { Window } from '../parts/Window';
 import { RAIL, RailItem } from './AppNavigation';
-import { Icon } from '../parts/Icon';
 import { TaskCard } from './TaskLists';
 import { TasksHead } from './TasksHead';
 
@@ -21,7 +21,7 @@ export function ThemePreview({ preset, mode }: { preset: string; mode: 'light' |
     <section className="tm-theme-preview" aria-label={`Preview of ${preset}, ${mode}`}>
       <div className="tm-theme-preview__window" inert aria-hidden="true">
         <Window inert={false} chromeInert={false} railInert={false} back={held} forward={held}
-          newTask={<button type="button" className="primary-button button--sm tm-newtask"><Icon name="plus" size={13} /><span>New task</span></button>}
+          newTask={<Button look="main" icon="plus">New task</Button>}
           rail={(
             <>
               {Object.entries(pages).map(([page, item]) => <RailItem key={page} {...item} active={page === 'tasks'} onClick={nothing} />)}

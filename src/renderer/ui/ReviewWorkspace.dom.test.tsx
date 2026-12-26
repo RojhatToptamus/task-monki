@@ -9,6 +9,7 @@ import { lineAnchor, type ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import { pieces } from '../parts/piece';
+import { waits } from '../test/rank';
 
 const api = { readArtifact: vi.fn(), readReviewChanges: vi.fn(), listTaskCommits: vi.fn(), readTaskCommitDiff: vi.fn() };
 function artifact(id = 'diff-1'): ArtifactDescriptor {
@@ -166,7 +167,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     expect(within(thread).getByText('Still open')).toBeDefined();
     expect(within(screen.getByRole('article', { name: 'Minor finding: Name the limit' })).getByText('New')).toBeDefined();
     // What the re-review resolved is settled: folded at the end of the Feedback list until opened.
-    fireEvent.click(screen.getByRole('button', { name: /^Feedback/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Feedback/ }));
     const settled = within(screen.getByRole('navigation', { name: 'Feedback' })).getByRole('region', { name: 'Settled' });
     expect(within(settled).queryByText('Unclear name')).toBeNull();
     fireEvent.click(within(settled).getByRole('button', { name: /Settled/ }));
@@ -195,7 +196,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     const minor = screen.getByRole('article', { name: 'Minor finding: Name the limit' });
     act(() => minor.focus());
     fireEvent.keyDown(minor, { key: 'd' });
-    fireEvent.click(within(minor).getByRole('button', { name: 'Intentional' }));
+    fireEvent.click(within(minor).getByRole('radio', { name: 'Intentional' }));
     fireEvent.change(within(minor).getByLabelText('A note for the next review (optional)'), { target: { value: 'Matches the codebase' } });
     await act(async () => { fireEvent.click(within(minor).getByRole('button', { name: 'Dismiss' })); });
     expect(onDismiss).toHaveBeenLastCalledWith('f2', 'ACCEPTED', 'Matches the codebase');
@@ -361,7 +362,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Viewed' }));
     expect(screen.queryByText((_, element) => element?.tagName === 'CODE' && element.textContent === 'Added: new')).toBeNull();
     const file = screen.getByRole('region', { name: 'src/rateLimit.ts' });
-    expect(screen.getByRole('button', { name: /1 of 1 viewed/ })).toBeDefined();
+    expect(screen.getByRole('tab', { name: /1 of 1 viewed/ })).toBeDefined();
 
     fireEvent.click(within(file).getByRole('button', { name: /Limiter state is per process/ }));
     expect(await screen.findByRole('article', { name: 'Major finding: Limiter state is per process' })).toBeDefined();
@@ -509,13 +510,13 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     expect(within(file).getByRole('button', { name: 'Comment on line 1' })).toBeDefined();
     expect(api.readReviewChanges).toHaveBeenCalledWith({ taskId: expect.any(String), reviewRunId: 'review-1' });
     // Before a walkthrough the Guide reads the whole change as the code is now, whatever the Diff shows.
-    fireEvent.click(screen.getByRole('button', { name: 'Guide' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Guide' }));
     expect(screen.getByRole('region', { name: 'src/other.ts' })).toBeDefined();
     const facts = screen.getByRole('region', { name: 'src/rateLimit.ts' });
     fireEvent.click(within(facts).getByRole('button', { name: 'Expand src/rateLimit.ts' }));
     expect([...facts.querySelectorAll('code')].map((code) => code.textContent)).toEqual(expect.arrayContaining(['Removed: old', 'Added: newer']));
     expect(within(facts).getByRole('button', { name: 'Comment on removed line 1' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));
 
     // Once a re-review is current, the previous round is offered, not led with.
     rerender(<Harness
@@ -731,22 +732,22 @@ describe('ReviewWorkspace pull request discussions', () => {
     const { rerender } = render(shown({}));
     const thread = (await screen.findByRole('article', { name: 'GitHub comment by alice' }));
     const resolve = within(thread).getByRole('button', { name: 'Resolve thread' }) as HTMLButtonElement;
-    expect(resolve.disabled).toBe(true);
+    expect(waits(resolve)).toBe(true);
     // The reason is said once, and every held control names it.
     const reason = (control: HTMLElement) => document.getElementById(control.getAttribute('aria-describedby') ?? '')?.textContent;
     expect(reason(resolve)).toBe('linux-runner is stopped');
-    expect(screen.getAllByText('linux-runner is stopped')).toHaveLength(1);
+    expect(screen.getAllByText('linux-runner is stopped', { ignore: '[hidden]' })).toHaveLength(1);
     // The words can be written; they go once the host can take them.
     const input = within(thread).getByRole('textbox', { name: 'Reply to alice' });
     fireEvent.focusIn(input);
     fireEvent.change(input, { target: { value: 'Seconds now.' } });
     const post = within(thread).getByRole('button', { name: 'Reply' }) as HTMLButtonElement;
-    expect(post.disabled).toBe(true);
+    expect(waits(post)).toBe(true);
     expect(reason(post)).toBe('linux-runner is stopped');
     fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
     const dismissals = screen.getAllByRole('button', { name: 'Dismiss this finding' });
     expect(dismissals.length).toBeGreaterThan(0);
-    for (const dismiss of dismissals) expect((dismiss as HTMLButtonElement).disabled).toBe(true);
+    for (const dismiss of dismissals) expect(waits(dismiss)).toBe(true);
     await act(async () => undefined);
 
     // The bar may lead with the agent's request, or a review that can run again: the reason stays, and so does that step.
@@ -756,7 +757,7 @@ describe('ReviewWorkspace pull request discussions', () => {
     rerender(shown({ review: { status: 'PASSED', reviewedAt: '2026-07-07T10:12:00.000Z', runId: 'review-1' },
       runReview: { label: 'Run review again', disabledReason: 'linux-runner is stopped', state: { busy: false, pending: false }, onRun } }));
     const again = await screen.findByRole('button', { name: 'Run review again' }) as HTMLButtonElement;
-    expect(again.disabled).toBe(true);
+    expect(waits(again)).toBe(true);
     expect(reason(again)).toBe('linux-runner is stopped');
     fireEvent.click(again);
     expect(onRun).not.toHaveBeenCalled();
@@ -850,7 +851,7 @@ describe('ReviewWorkspace pull request discussions', () => {
     expect(within(thread).getByText('Line 1')).toBeDefined();
     expect(within(screen.getByRole('article', { name: 'GitHub comment by dave' })).getByText('Fixed')).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Feedback/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Feedback/ }));
     const rail = screen.getByRole('navigation', { name: 'Feedback' });
     const onGitHub = within(rail).getByRole('region', { name: 'On GitHub' });
     // What still needs a decision comes before what was sent; each row says what was said, then who said it.
@@ -942,7 +943,7 @@ describe('ReviewWorkspace commits and files', () => {
     expect(scroller.scrollTop).toBe(0);
 
     // The finding is about a file the commit leaves alone: the whole change shows it.
-    fireEvent.click(screen.getByRole('button', { name: /^Feedback/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Feedback/ }));
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Feedback' })).getByRole('button', { name: /Limiter state is per process/ }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Commit' })).toBeNull());
     expect(screen.getByRole('button', { name: 'Changes to show' }).textContent).toContain('All changes');

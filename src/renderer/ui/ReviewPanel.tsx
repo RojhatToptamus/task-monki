@@ -12,6 +12,7 @@ import { RunHeader } from './RunHeader';
 import { reviewedCode, reviewedCodeText, type ReviewedCode } from '../model/reviewedCode';
 import type { Tone } from '../model/viewTypes';
 import { ReportedQuote } from './ReportedQuote';
+import { Button } from '../parts/Button';
 import { Notice } from '../parts/Notice';
 import { SectionHead } from '../parts/Section';
 import { StateWord } from '../parts/State';
@@ -117,7 +118,7 @@ export function ReviewPanel({
             <StateWord tone={ui.tone}>{ui.label}</StateWord>
           ) : null}
           {onOpenReview && findings.length > 0 ? (
-            <button type="button" className="ghost-button button--sm" onClick={onOpenReview}>Open review</button>
+            <Button onPress={onOpenReview}>Open review</Button>
           ) : null}
         </SectionHead>
       )}
@@ -197,14 +198,7 @@ function RawReviewOutput({
           </p>
           {textExcerpt.availableContent.kind === 'BOUNDED_ARTIFACT' &&
           loadedReviewOutput === undefined ? (
-            <button
-              type="button"
-              className="outline-button"
-              aria-busy={loading || undefined}
-              onClick={loading ? undefined : onLoad}
-            >
-              Show all of it
-            </button>
+            <Button state={{ busy: loading, pending: loading }} onPress={onLoad}>Show all of it</Button>
           ) : textExcerpt.availableContent.kind === 'NOT_AVAILABLE' ? (
             <p>The rest was not kept.</p>
           ) : null}

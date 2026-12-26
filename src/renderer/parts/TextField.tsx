@@ -1,25 +1,37 @@
-import { useContext, type CSSProperties, type Ref } from 'react';
+import { useContext, type CSSProperties, type InputHTMLAttributes, type Ref, type TextareaHTMLAttributes } from 'react';
 import { FieldTie } from './Field';
 
-/** Takes words: one line, or as many as are written, from `lines` on. `code` is for paths and names, which are set in the code face. In a `Field` it takes its name from there, and elsewhere from `label`. */
-export function TextField({ label, value, onChange, lines, code, type = 'text', placeholder, disabled, starts, inputRef }: {
+/** What a text field does like any other of the browser: its limits, what fills it in, and what it answers to. */
+type Native<Element> = Pick<InputHTMLAttributes<Element> & TextareaHTMLAttributes<Element>,
+  'autoComplete' | 'id' | 'inputMode' | 'max' | 'maxLength' | 'min' | 'minLength' | 'name' | 'onBlur' | 'onFocus' | 'onKeyDown' | 'onPaste' | 'pattern' | 'readOnly' | 'required' | 'step'>;
+
+/**
+ * Takes words: one line, or as many as are written, from `lines` on. `code` is for paths and names, which are set in the code
+ * face. In a `Field` it takes its name, its help and its error from there, and elsewhere its name from `label`.
+ */
+export function TextField({ label, value, onChange, lines, code, type = 'text', placeholder, disabled, starts, invalid, describedBy, ref, ...native }: {
   label?: string;
-  value: string;
-  onChange(value: string): void;
+  /** Without it the field keeps its words itself, as for a secret, which never enters the state of the app. */
+  value?: string;
+  onChange?(value: string): void;
   lines?: number;
   code?: boolean;
   type?: 'text' | 'password' | 'email' | 'url' | 'number';
-  placeholder?: string;
-  disabled?: boolean;
+  placeholder?: string | undefined;
+  disabled?: boolean | undefined;
   /** It has the focus as it shows. */
-  starts?: boolean;
-  inputRef?: Ref<HTMLInputElement>;
-}) {
-  const { help, invalid } = useContext(FieldTie);
+  starts?: boolean | undefined;
+  /** What it holds cannot be taken, where no `Field` says so. */
+  invalid?: boolean;
+  describedBy?: string | undefined;
+  ref?: Ref<HTMLElement>;
+} & Native<HTMLInputElement & HTMLTextAreaElement>) {
+  const field = useContext(FieldTie);
   const props = {
-    className: code ? 'tm-input tm-input--mono' : 'tm-input', 'aria-label': label, 'aria-describedby': help, 'aria-invalid': invalid || undefined, value, placeholder, disabled, autoFocus: starts
+    ...native, id: native.id ?? field.control, ref: ref as Ref<HTMLInputElement & HTMLTextAreaElement>, className: 'p-textfield', 'data-code': code || undefined, 'aria-label': label, 'aria-describedby': describedBy ?? field.help, 'aria-invalid': invalid || field.invalid || undefined,
+    value, placeholder, disabled, autoFocus: starts, spellCheck: code ? false : undefined
   } as const;
   return lines
-    ? <textarea {...props} rows={lines} style={{ '--p-lines': lines } as CSSProperties} onChange={(event) => onChange(event.target.value)} />
-    : <input ref={inputRef} {...props} type={type} spellCheck={code ? false : undefined} onChange={(event) => onChange(event.target.value)} />;
+    ? <textarea {...props} rows={lines} style={{ '--p-lines': lines } as CSSProperties} onChange={(event) => onChange?.(event.target.value)} />
+    : <input {...props} type={type} onChange={(event) => onChange?.(event.target.value)} />;
 }

@@ -7,6 +7,13 @@ export function shortcut(key: string, { shift, alt }: With = {}): string {
   return IS_MAC ? `${alt ? '⌥' : ''}${shift ? '⇧' : ''}⌘${key}` : `Ctrl+${alt ? 'Alt+' : ''}${shift ? 'Shift+' : ''}${key}`;
 }
 
+const SPOKEN: Readonly<Record<string, string>> = { '⇧': 'Shift', '⌥': 'Alt', '⌘': 'Meta', '↵': 'Enter', Ctrl: 'Control', Esc: 'Escape' };
+
+/** The same keys as a screen reader takes them: "Shift+Meta+B". */
+export function spokenKeys(keys: string): string {
+  return [...keys.matchAll(/[⇧⌥⌘↵]|\w+|[^\w\s+]/gu)].map(([key]) => SPOKEN[key] ?? key).join('+');
+}
+
 /** Keys that do a step: the physical key, since Option changes the letter that a Mac types. */
 export interface Keys extends With { code: string; name: string }
 

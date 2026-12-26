@@ -9,10 +9,10 @@ function show(options: readonly SelectOption[], start = '', more: { finds?: true
   const outer = vi.fn();
   function Field() {
     const [value, setValue] = useState(start);
-    return <div onKeyDown={outer}><Select label="Branch" {...more} value={value} options={options} onChange={(next) => { onChange(next); setValue(next); }} name="branch" /></div>;
+    return <div onKeyDown={outer}><Select label="Branch" {...more} value={value} options={options} onChange={(next) => { onChange(next); setValue(next); }} /></div>;
   }
-  const { container } = render(<form><Field /></form>);
-  return { onChange, outer, form: container.querySelector('form')! };
+  render(<Field />);
+  return { onChange, outer };
 }
 const field = () => screen.getByRole('combobox', { name: 'Branch' });
 const press = (key: string) => act(async () => { fireEvent.keyDown(document.activeElement!, { key }); });
@@ -20,7 +20,7 @@ const highlighted = () => document.querySelector('[role="option"][data-active="t
 const FEW = [{ value: 'main', label: 'main' }, { value: 'dev', label: 'dev' }, { value: 'old', label: 'old', blocked: 'Gone' }, { value: 'docs', label: 'docs' }];
 
 it('is chosen from the keyboard: arrows, Home, End and the first letters move, Enter takes', async () => {
-  const { onChange, form } = show(FEW, 'dev');
+  const { onChange } = show(FEW, 'dev');
   field().focus();
   await press('ArrowDown');
   expect([field().getAttribute('aria-expanded'), highlighted()]).toEqual(['true', 'dev']);
@@ -37,7 +37,7 @@ it('is chosen from the keyboard: arrows, Home, End and the first letters move, E
   expect(highlighted()).toBe('docs');
   await press('Enter');
   expect(onChange).toHaveBeenCalledExactlyOnceWith('docs');
-  expect([field().textContent, document.activeElement, new FormData(form).get('branch')]).toEqual(['docs', field(), 'docs']);
+  expect([field().textContent, document.activeElement]).toEqual(['docs', field()]);
 });
 
 it('says why an option cannot be chosen, and does not take it', async () => {

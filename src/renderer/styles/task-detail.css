@@ -48,6 +48,8 @@
 
 /* The task's tabs stand on the same line as an open side panel's head, so the hairlines
    under the two meet; the side chat's button stands at its right end. */
+/* What stands beside the tabs is at the end of their line. */
+.tm-detail__nav > :nth-child(2) { margin-left: auto; }
 .tm-detail__nav {
   display: flex;
   align-items: center;
@@ -152,22 +154,6 @@
   white-space: nowrap;
 }
 
-/* A pending agent request, reachable from every tab but the Overview, where
-   the Now panel holds the request itself. */
-.tm-detail__attention {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-ink);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-detail__attention:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .tm-detail__body {
   flex: 1;
   min-height: 0;
@@ -251,7 +237,7 @@
   gap: 12px;
 }
 
-.tm-slot__line > .ghost-button {
+.tm-slot__line > button {
   margin-block: -4px;
 }
 
@@ -333,13 +319,6 @@
 
 .tm-slot__footer {
   display: grid;
-  gap: 8px;
-}
-
-.tm-slot__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
 }
 
@@ -450,27 +429,6 @@
   -webkit-line-clamp: 6;
 }
 
-/* Opening the whole request happens in place, under the text it opens: a quiet
-   control with a compact hit area that keeps the text's line box. */
-.tm-orequest__more {
-  display: inline-flex;
-  justify-self: start;
-  align-items: center;
-  min-height: var(--h-compact);
-  margin-block: calc((var(--lh-ui) - var(--h-compact)) / 2);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-ui);
-}
-
-.tm-orequest__more:hover {
-  color: var(--text);
-}
-
 /* The issue or pull request the task was opened from: its reference links to the platform. */
 .tm-orequest__source {
   display: flex;
@@ -480,15 +438,6 @@
   color: var(--text-soft);
   font-size: var(--t-body);
   line-height: var(--lh-body);
-}
-
-.tm-orequest__source a {
-  color: var(--accent-ink);
-  text-decoration: none;
-}
-
-.tm-orequest__source a:hover {
-  color: var(--accent);
 }
 
 /* The platform's text is markdown with blocks of its own, so it is cut at a
@@ -639,14 +588,6 @@
   font-size: var(--t-help);
   line-height: 1.45;
   overflow-wrap: anywhere;
-}
-
-.tm-prstatus__actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 4px;
 }
 
 /* The Overview's History: the date once per day, then each entry with its
@@ -1010,12 +951,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.tm-runheader__stop {
-  flex: 0 0 auto;
-  height: var(--h-toolbar);
-  padding: 0 12px;
-}
-
 .tm-runheader__trailing {
   flex: 0 0 auto;
   color: var(--muted);
@@ -1349,7 +1284,7 @@
     align-items: start;
   }
 
-  .tm-change-summary__head > .outline-button {
+  .tm-change-summary__head > button {
     grid-column: 1;
     justify-self: start;
   }
@@ -1362,9 +1297,6 @@
 .tm-reviewcard__counts [data-severity='MAJOR'] { color: var(--blocked-ink); }
 .tm-reviewcard__counts[data-earlier] [data-severity] { color: var(--muted); }
 .tm-reviewcard__closed { margin-left: 8px; color: var(--muted); }
-
-.tm-detail__assistant { position: relative; margin-left: auto; }
-.tm-detail__assistant-dot { position: absolute; top: 5px; left: 21px; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); }
 
 .tm-prrecord__identity {
   display: flex;
@@ -1498,10 +1430,8 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   color: var(--muted);
 }
 
-/* The record's icon buttons are the shared ones at row scale. */
-
 /* Ask again sits after the reviewer's state, as the platform's re-request does. */
-.tm-prrecord__ask {
+.tm-prrecord__people > li > button {
   align-self: center;
   margin: -4px -6px -4px -4px;
 }
@@ -1802,21 +1732,8 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   white-space: nowrap;
 }
 
-.tm-reply textarea {
-  min-height: 56px;
-  margin-left: 24px;
-  width: calc(100% - 24px);
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--r-sm);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text);
-  font-size: var(--t-body);
-  line-height: var(--lh-body);
-  resize: vertical;
-}
-
-.tm-reply > :is(.tm-resolve-check, .tm-field-error) {
+.tm-reply > textarea { width: calc(100% - 24px); }
+.tm-reply > :is(textarea, label:not(.tm-reply__head), .tm-field-error) {
   margin-left: 24px;
 }
 

@@ -1,11 +1,13 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject, type Ref } from 'react';
+import { useNextSteps } from '../useNextStepFocus';
 import { PROFILE_NAME_CHARACTERS, teamGitHostOf, type PersonalInvitation } from '../../../shared/teamAdmin';
 import type { TeamHubPage } from '../../../shared/teamHub';
 import type { TeamMember } from '../../api/hubClient';
 import type { HubAccount } from '../../api/platform/platform';
 import { accessOf, orderedTeams, ROLE_LABELS, teamLabel, type TeamSection } from '../../model/teamAdmin';
 import { SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from '../SettingsPane';
-import { ActionButton } from '../../parts/Button';
+import { TextField } from '../../parts/TextField';
+import { Button } from '../../parts/Button';
 import { ActionError } from '../../parts/Notice';
 import { useAction } from '../../parts/useAction';
 import { TeamDevices } from './TeamDevices';
@@ -47,6 +49,10 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
   const status = useHubAccount(hub)?.status;
   const [error, setError] = useState<string>();
   const pane = useRef<HTMLElement>(null);
+  const [nextStep, firstStep] = useNextSteps();
+  // The section's own buttons that its setup presses.
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const registerButton = useRef<HTMLButtonElement>(null);
   const admin = useTeamAdmin(status?.state === 'SIGNED_IN' ? session : undefined);
   const organizationId = section.startsWith('team:') ? section.slice('team:'.length) : undefined;
   const team = admin?.teams.find((candidate) => candidate.organizationId === organizationId);
@@ -56,9 +62,9 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
   // then Open hub (never the Cancel before it), Link GitHub or Join.
   useLayoutEffect(() => {
     if (!document.activeElement || document.activeElement === document.body) {
-      pane.current?.querySelector<HTMLElement>('[data-next-step]:not(:disabled)')?.focus({ preventScroll: true });
+      firstStep()?.focus({ preventScroll: true });
     }
-  }, [focusRequest, status?.state]);
+  }, [focusRequest, status?.state, firstStep]);
   // The hub's own pages: the desktop opens them in the system browser, where the person signs
   // in to the hub; the browser app is the hub's page, so linking goes there and comes back.
   const openHubPage = async (page: TeamHubPage, organizationId?: string) => hub.openHubPage(page, organizationId);
@@ -67,14 +73,14 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
     return (
       <SettingsPane ref={pane} id="team" title="Team">
         <div className="tm-settings__list">
-          <TeamSignIn hub={hub} step="primary" onError={setError} />
+          <TeamSignIn hub={hub} stepRef={nextStep} onError={setError} />
         </div>
         <Notice>{shown}</Notice>
       </SettingsPane>
     );
   }
   if (section === 'account') {
-    return <AccountPane paneRef={pane} hub={hub} hubUrl={status?.hubUrl} session={session} admin={admin} openHubPage={openHubPage} />;
+    return <AccountPane paneRef={pane} hub={hub} hubUrl={status?.hubUrl} session={session} admin={admin} openHubPage={openHubPage} stepRef={nextStep} />;
   }
   const member = session?.member;
   const membership = member?.memberships.find((candidate) => candidate.organizationId === organizationId);
@@ -87,9 +93,9 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
     <SettingsPane key={section} ref={pane} id={`team-${organizationId}`} title={name}>
       {!admin || (team && !listed && !admin.error) ? <SettingsSkeleton /> : null}
       {admin && member && session && team && listed ? <>
-        {setup && setupOpen(setup) ? <TeamSetup rows={setup} team={team} paneRef={pane} openHubPage={openHubPage} {...(openAgents ? { openAgents } : {})} /> : null}
-        <TeamPeople team={team} personId={member.user.id} change={admin.change} />
-        <TeamRunners team={team} session={session} change={admin.change} />
+        {setup && setupOpen(setup) ? <TeamSetup rows={setup} team={team} press={{ runner: () => registerButton.current?.click(), people: () => inviteButton.current?.click() }} openHubPage={openHubPage} {...(openAgents ? { openAgents } : {})} /> : null}
+        <TeamPeople team={team} inviteButton={inviteButton} personId={member.user.id} change={admin.change} />
+        <TeamRunners team={team} registerButton={registerButton} session={session} change={admin.change} />
         {github ? <TeamGitHub team={team} github={github} repositories={repositories} openHubPage={openHubPage} change={admin.change} /> : null}
         {team.role !== 'member' ? <TeamUsage team={team} session={session} /> : null}
       </> : null}
@@ -99,8 +105,9 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
 }
 
 /** The person's own: their name, where they are signed in, their GitHub, their teams and their devices. */
-function AccountPane({ paneRef, hub, hubUrl, session, admin, openHubPage }: {
+function AccountPane({ paneRef, stepRef, hub, hubUrl, session, admin, openHubPage }: {
   paneRef: RefObject<HTMLElement | null>;
+  stepRef: Ref<HTMLElement>;
   hub: HubAccount;
   hubUrl: string | undefined;
   session: HubSession | undefined;
@@ -116,10 +123,10 @@ function AccountPane({ paneRef, hub, hubUrl, session, admin, openHubPage }: {
       <div className="tm-settings__list">
         {member && session ? <NameRow key={member.user.name} session={session} saved={member.user.name} onError={setError} /> : null}
         <SettingsRow label="Signed in" description={[member?.user.email, hubUrl ? new URL(hubUrl).host : undefined].filter(Boolean).join(' on ')}>
-          <ActionButton action={signOut} className="outline-button" label="Sign out" onRun={async () => hub.signOut()} />
+          <Button state={signOut.state()} onPress={() => void signOut.run(async () => hub.signOut())}>Sign out</Button>
         </SettingsRow>
         {github && session ? (
-          <GitHubAccountRow github={github} openHubPage={openHubPage} onError={setError}
+          <GitHubAccountRow github={github} stepRef={stepRef} openHubPage={openHubPage} onError={setError}
             unlink={async () => {
               await session.client.unlinkGitHost('GITHUB');
               await session.reload();
@@ -128,7 +135,7 @@ function AccountPane({ paneRef, hub, hubUrl, session, admin, openHubPage }: {
       </div>
       <Notice>{error}</Notice>
       <ActionError error={signOut.error} />
-      {member && session && (member.memberships.length || member.invitations.length) ? <TeamsTable member={member} session={session} /> : null}
+      {member && session && (member.memberships.length || member.invitations.length) ? <TeamsTable member={member} session={session} stepRef={stepRef} /> : null}
       <Notice>{admin?.error}</Notice>
       {admin?.devices.length ? <TeamDevices devices={admin.devices} change={admin.change} /> : null}
     </SettingsPane>
@@ -140,7 +147,7 @@ function AccountPane({ paneRef, hub, hubUrl, session, admin, openHubPage }: {
  * account: an invitation is answered on its row, declining first and joining last, as every
  * request ends (DESIGN.md 10); it waits in the waiting ink.
  */
-function TeamsTable({ member, session }: { member: TeamMember; session: HubSession }) {
+function TeamsTable({ member, session, stepRef }: { member: TeamMember; session: HubSession; stepRef: Ref<HTMLElement> }) {
   // One answer at a time, named by its invitation and choice.
   const answering = useAction();
   const answer = async (invitation: PersonalInvitation, choice: 'join' | 'decline') => {
@@ -196,12 +203,8 @@ function TeamsTable({ member, session }: { member: TeamMember; session: HubSessi
                   <td>{rights ? <span className="tm-team-word">{accessOf(rights)}</span> : null}</td>
                   <td className="tm-table__actions">
                     <div className="tm-team-settings__steps">
-                      <ActionButton action={answering} step={`${invitation.organizationId}:decline`} className="outline-button button--sm"
-                        label="Decline" busyLabel="Declining…" disabled={Boolean(answering.running)}
-                        aria-label={`Decline ${invitation.organizationName}`} onRun={() => answer(invitation, 'decline')} />
-                      <ActionButton action={answering} step={`${invitation.organizationId}:join`} className="primary-button button--sm" data-next-step
-                        label="Join" busyLabel="Joining…" disabled={Boolean(answering.running)}
-                        aria-label={`Join ${invitation.organizationName}`} onRun={() => answer(invitation, 'join')} />
+                      <Button label={`Decline ${invitation.organizationName}`} state={answering.state(`${invitation.organizationId}:decline`)} busy="Declining…" disabled={Boolean(answering.running)} onPress={() => void answering.run(() => answer(invitation, 'decline'), `${invitation.organizationId}:decline`)}>Decline</Button>
+                      <Button ref={stepRef} look="main" label={`Join ${invitation.organizationName}`} state={answering.state(`${invitation.organizationId}:join`)} busy="Joining…" disabled={Boolean(answering.running)} onPress={() => void answering.run(() => answer(invitation, 'join'), `${invitation.organizationId}:join`)}>Join</Button>
                     </div>
                   </td>
                 </tr>
@@ -246,8 +249,7 @@ function NameRow({ session, saved, onError }: {
         event.preventDefault();
         void save();
       }}>
-        <input className="tm-input tm-team-settings__name" aria-label="Name" value={name}
-          maxLength={PROFILE_NAME_CHARACTERS} disabled={Boolean(saving.running)} autoComplete="name" onChange={(event) => setName(event.target.value)} onBlur={() => void save()} />
+        <TextField label="Name" value={name} maxLength={PROFILE_NAME_CHARACTERS} disabled={Boolean(saving.running)} autoComplete="name" onChange={setName} onBlur={() => void save()} />
       </form>
     </SettingsRow>
   );

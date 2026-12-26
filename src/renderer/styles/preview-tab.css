@@ -5,13 +5,11 @@
 .tm-preview-overview__line { min-width: 0; color: var(--muted); font-size: var(--t-help); overflow-wrap: anywhere; }
 .tm-preview-overview__more { margin: 0; color: var(--muted); font-size: var(--t-help); }
 /* A runner's app opens in this client's window: its steps stand where a local preview's addresses do. */
-.tm-preview-overview__steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 
 /* A serving address: the service name or its shortened host, then Open and Copy. */
 .tm-preview-address { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font: var(--t-meta)/1.4 var(--font-mono); }
 .tm-preview-address__label { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 /* Open and Copy beside an address, in the compact icon-button style of the rows they sit in. */
-.tm-preview-address__action { flex: 0 0 auto; width: var(--h-compact); min-width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
 
 /*
  * Preview is a workspace: one scroll owner (__main) whose sticky head holds the status row and the
@@ -114,7 +112,7 @@
 .tm-preview-facts__key { color: var(--muted); }
 .tm-preview-excerpt { display: grid; gap: 4px; }
 .tm-preview-excerpt__bar { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--t-help); }
-.tm-preview-excerpt__bar > .ghost-button { margin-left: auto; }
+.tm-preview-excerpt__bar > button { margin-left: auto; }
 .tm-preview-excerpt pre { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); color: var(--text-soft); font: var(--t-help)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Activity: runs as rows, one per attempt: time, outcome and cause, Logs and As run. */
@@ -145,7 +143,7 @@
 .tm-preview-row--line .tm-preview-row__detail { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .tm-preview-row--line .tm-preview-row__end { align-self: center; }
 .tm-preview-row__muted { color: var(--muted); }
-.tm-preview-more { justify-self: start; }
+.tm-preview-requirement-group > button { justify-self: start; }
 .tm-preview-secret-form { display: grid; gap: 10px; max-width: 480px; padding: 8px 0 6px; }
 .tm-preview-secret-form h4 { margin: 0; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); }
 .tm-preview-secret-form p { margin: 0; color: var(--muted); font-size: var(--t-help); line-height: 1.5; }

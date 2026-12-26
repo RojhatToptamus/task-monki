@@ -20,7 +20,7 @@
 /* Ask: what the next question is about, above the field, and what each asked one was about, above it. */
 .tm-ask__subject { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 6px 0 12px; color: var(--muted); font-size: var(--t-help); }
 .tm-ask__subject span { min-width: 0; overflow: hidden; color: var(--text-soft); text-overflow: ellipsis; white-space: nowrap; }
-.tm-ask__subject .tm-iconbtn { margin-left: auto; }
+.tm-ask__subject > button { margin-left: auto; }
 
 /* An assistant's own sheet beside the page (DESIGN.md Appendix B, side panels). Docked,
    it is a sibling of the page's sheet; floating, it slides over the page. */
@@ -42,8 +42,6 @@
 .tm-round__outcome { color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); white-space: nowrap; }
 .tm-round__text { min-width: 0; color: var(--text-soft); }
 .tm-round__where { align-self: flex-start; max-width: 100%; color: var(--muted); font-family: var(--font-mono); font-size: var(--t-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; text-align: left; }
-.tm-round__where--link { padding: 0; border-radius: var(--r-2xs); background: none; }
-.tm-round__where--link:hover { color: var(--text); text-decoration: underline; }
 /* In the answers the item is a reference, one line; the agent's answer is what is read. */
 .tm-round__answers .tm-round__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-round__answer { color: var(--text); }

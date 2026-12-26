@@ -1,15 +1,15 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
-import { Icon } from '../../parts/Icon';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
 import { accessChoices, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
+import { IconButton } from '../../parts/IconButton';
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { Attachment } from '../../parts/Attachment';
 import { pastedTextName } from '../../model/attachmentWords';
 import { SendControl } from '../../parts/Composer';
 import { Bone } from '../../parts/Skeleton';
-import { SUBMIT_SHORTCUT, Tooltip } from '../../parts/Tooltip';
+import { SUBMIT_SHORTCUT } from '../../parts/Tooltip';
 import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
 import type { ChatHost } from './chatHost';
 import { useWriting, type OutgoingMessage, type WritingPlace } from './writing';
@@ -217,9 +217,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
       <div className="tm-chat-tools">
         {host.writing?.files ? <>
           <input ref={files.inputRef} className="task-attachment-input" type="file" multiple tabIndex={-1} aria-hidden="true" onChange={files.selectFiles} />
-          {props.offersFiles === false ? null : <Tooltip label={props.onAdd?.label ?? 'Add files'} side="top">
-            <button type="button" className="tm-iconbtn" aria-label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onClick={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())}><Icon name="plus" /></button>
-          </Tooltip>}
+          {props.offersFiles === false ? null : <IconButton icon="plus" label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onPress={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())} />}
         </> : null}
         {props.before}
         {host.agentsReading && props.picksAgent !== false ? <span className="tm-chip tm-chip--still"><Bone size="short" /></span> : null}
@@ -234,7 +232,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
         <span className="tm-chat-tools__space" />
         {props.after}
         {props.choosesWhen && has ? (
-          <Menu className="tm-chat-when" look="icon-sm" label="When to send" tooltip="When to send" trigger={<Icon name="chevron-down" />} items={when} />
+          <Menu className="tm-chat-when" label="When to send" tooltip="When to send" icon="chevron-down" items={when} />
         ) : null}
         <SendControl state={!has && props.working ? 'stop' : 'send'} label="Send" shortcut="↵" stopShortcut="Esc Esc" disabled={choosing || (!can && (has || !props.working))}
           onStop={() => { props.onStop(); area.current?.focus({ preventScroll: true }); }}

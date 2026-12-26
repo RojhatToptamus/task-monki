@@ -1,4 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Steps } from '../parts/steps';
+import { TextField } from '../parts/TextField';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import type { PointedElement } from '../../shared/collab/previewMessages';
 import type { RequestVerdict } from '../../shared/collab/domain';
@@ -7,11 +11,9 @@ import { runTime } from '../model/applicationPreviewRuns';
 import { pointedSummary } from '../model/teamPreview';
 import { requestAction, requestStatus, type RequestDelivery } from '../model/teamRequests';
 import { Composer } from '../parts/Composer';
-import { CopyIconButton } from '../parts/IconButton';
 import { DisclosureChevron } from '../parts/Disclosure';
 import { ThreadRow, ThreadText } from './TeamThread';
 import { SendControl } from '../parts/Composer';
-import { Tooltip } from '../parts/Tooltip';
 import { personName } from '../model/formatting';
 import { Notice } from '../parts/Notice';
 import { Empty } from '../parts/Empty';
@@ -34,8 +36,6 @@ export interface TaskRequestsProps {
   delivery?: RequestDelivery;
   /** Names the list where nothing above it does (the view without the agent conversation). */
   heading: boolean;
-  /** The line that says why the driver cannot pass requests on. */
-  reasonId?: string;
   /** Requests with a decision or verdict on its way. */
   pending: ReadonlySet<string>;
   /** Why the last action on a request failed, by request. */
@@ -103,7 +103,7 @@ function RequestRow(props: TaskRequestsProps & { request: TeamRequest }) {
         <p>{request.reply}</p>
       </div> : null}
       {action ? <RequestDecision place="row" request={request} action={action} delivery={props.delivery} pending={pending}
-        reasonId={props.reasonId} onAccept={props.onAccept} onDecline={props.onDecline} onJudge={props.onJudge}
+        onAccept={props.onAccept} onDecline={props.onDecline} onJudge={props.onJudge}
         {...(action === 'judge' && props.onViewDiff ? { onViewDiff: () => props.onViewDiff!(request) } : {})} /> : null}
       <Notice>{error}</Notice>
     </ThreadRow>
@@ -123,8 +123,6 @@ export function RequestDecision(props: {
   /** How a passed-on request reaches the agent, or why it cannot now. */
   delivery?: RequestDelivery;
   pending: boolean;
-  /** The row's reason why a request cannot be passed on, said once over the list; the panel says its own. */
-  reasonId?: string;
   onAccept(request: TeamRequest): void;
   onDecline(request: TeamRequest, reply: string): void;
   onJudge(request: TeamRequest, verdict: RequestVerdict, followUp: string): void;
@@ -135,7 +133,6 @@ export function RequestDecision(props: {
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
   const fieldId = useId();
-  const ownReasonId = useId();
   const step = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
   useLayoutEffect(() => {
@@ -146,11 +143,9 @@ export function RequestDecision(props: {
   const deciding = props.action === 'decide';
   const author = personName(request.authorName);
   const delivery = props.delivery && 'mode' in props.delivery ? props.delivery : undefined;
-  const reason = place === 'slot' && deciding && props.delivery && 'reason' in props.delivery ? props.delivery.reason : undefined;
-  const reasonId = reason ? ownReasonId : props.reasonId;
-  const size = place === 'row' ? ' button--sm' : '';
-  // On a row every step is secondary: the page's one primary is the Now panel's.
-  const lead = place === 'row' ? 'outline-button' : 'primary-button';
+  const reason = props.delivery && 'reason' in props.delivery ? props.delivery.reason : undefined;
+  // On a row every step is a plain one: the page's one main step is the Now panel's.
+  const lead = place === 'row' ? 'plain' : 'main';
   const close = () => {
     closed.current = true;
     setNoting(false);
@@ -160,29 +155,22 @@ export function RequestDecision(props: {
     if (deciding) props.onDecline(request, note.trim());
     else props.onJudge(request, 'STILL_WRONG', note.trim());
   };
-  const own = (
-    <button key="step" ref={step} type="button" className={`outline-button${size}`} disabled={pending} onClick={secondary}>
-      {deciding ? 'Decline' : 'Still wrong'}
-    </button>
-  );
+  const own = <Button key="step" ref={step} disabled={pending} onPress={secondary}>{deciding ? 'Decline' : 'Still wrong'}</Button>;
   const steps = noting ? [
-    <button key="cancel" type="button" className={`ghost-button${size}`} disabled={pending} onClick={close}>Cancel</button>,
+    <Button key="cancel" disabled={pending} onPress={close}>Cancel</Button>,
     own
   ] : [
     own,
     deciding
-      ? <button key="primary" type="button" className={`${lead}${size}`} disabled={pending || !delivery} aria-describedby={delivery ? undefined : reasonId}
-        onClick={() => props.onAccept(request)}>{delivery?.label ?? 'Send to agent'}</button>
-      : <button key="primary" type="button" className={`${lead}${size}`} disabled={pending}
-        onClick={() => props.onJudge(request, 'CONFIRMED', '')}>Confirm change</button>
+      ? <Button key="lead" look={lead} disabled={pending || !delivery} held={pending ? undefined : reason} onPress={() => props.onAccept(request)}>{delivery?.label ?? 'Send to agent'}</Button>
+      : <Button key="lead" look={lead} disabled={pending} onPress={() => props.onJudge(request, 'CONFIRMED', '')}>Confirm change</Button>
   ];
   const viewDiff = props.onViewDiff && !noting
-    ? <button key="diff" type="button" className="ghost-button button--sm" onClick={props.onViewDiff}>View diff</button> : null;
+    ? <Button key="diff" onPress={props.onViewDiff}>View diff</Button> : null;
   const field = noting ? <>
     <label {...unseen} htmlFor={fieldId}>{deciding ? `Reply to ${author}` : 'What is still wrong'}</label>
-    <textarea id={fieldId} className="interaction-question__input" rows={2} value={note} maxLength={NOTE_CHARACTERS}
-      placeholder={deciding ? `Reply to ${author} (optional)` : 'What is still wrong (optional)'} autoFocus readOnly={pending}
-      onChange={(event) => setNote(event.target.value)}
+    <TextField id={fieldId} lines={2} value={note} maxLength={NOTE_CHARACTERS}
+      placeholder={deciding ? `Reply to ${author} (optional)` : 'What is still wrong (optional)'} starts readOnly={pending} onChange={setNote}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
         if (event.key === 'Escape' && !pending) { event.preventDefault(); event.stopPropagation(); close(); }
@@ -190,15 +178,14 @@ export function RequestDecision(props: {
       }} />
   </> : null;
   return place === 'row' ? (
-    <div className="tm-thread__note interaction-question">
+    <div className="tm-thread__note">
       {field}
       <div className="tm-thread__actions" {...piece('steps')}>{viewDiff}{steps}</div>
     </div>
   ) : (
-    <div className="tm-slot__footer interaction-question">
+    <div className="tm-slot__footer">
       {field}
-      <div className="tm-slot__actions" {...piece('steps')}>{steps}</div>
-      {reason && !noting ? <p id={reasonId} className="tm-slot__reason">{reason}</p> : null}
+      <Steps>{steps}</Steps>
     </div>
   );
 }
@@ -225,12 +212,8 @@ export function PointedContext(props: { pointed: PointedElement; onDismiss(): vo
         {/* Counted while closed; listed once open. */}
         {errors && !open ? <span className="tm-pointed__fact">{errors === 1 ? '1 console error' : `${errors} console errors`}</span> : null}
         {failed && !open ? <span className="tm-pointed__fact">{failed === 1 ? '1 failed request' : `${failed} failed requests`}</span> : null}
-        <CopyIconButton value={() => pointedSummary(pointed)} label="Copy pointed element" size={13} />
-        <Tooltip label="Remove">
-          <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Remove pointed element" onClick={props.onDismiss}>
-            <Icon name="close" size={13} />
-          </button>
-        </Tooltip>
+        <IconButton copies={() => pointedSummary(pointed)} label="Copy pointed element" />
+        <IconButton icon="close" label="Remove pointed element" onPress={props.onDismiss} />
       </div>
       {open ? <div id={detailsId} className="tm-pointed__details">
         {pointed.text ? <p className="tm-pointed__text">{pointed.text}</p> : null}
@@ -279,10 +262,8 @@ export function RequestComposer(props: RequestComposerProps) {
     <Composer toolbarAction={
       <SendControl state={props.sending ? 'sending' : 'send'} label="Send request" disabled={!props.sending && !props.draft.trim()} />}>
       <label {...unseen} htmlFor={fieldId}>Request</label>
-      <textarea id={fieldId} className="tm-composer__input" rows={3} value={props.draft} maxLength={REQUEST_CHARACTERS}
-        autoFocus={props.focusOnShow} onFocus={props.onFocused}
-        readOnly={props.sending} placeholder={`Ask ${props.driver ?? 'the driver'} for a change`}
-        onChange={(event) => props.onDraftChange(event.target.value)}
+      <TextField id={fieldId} lines={3} value={props.draft} maxLength={REQUEST_CHARACTERS} starts={props.focusOnShow} onFocus={props.onFocused}
+        readOnly={props.sending} placeholder={`Ask ${props.driver ?? 'the driver'} for a change`} onChange={props.onDraftChange}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }

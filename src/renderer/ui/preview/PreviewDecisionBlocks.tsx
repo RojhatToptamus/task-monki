@@ -4,6 +4,7 @@ import type { ApplicationPreviewSnapshot, PreviewDiagnosis, PreviewProjectFact }
 import type { WorktreeRecord } from '../../../shared/contracts';
 import { previewFolderUsage, previewSecretsToResolve, type PreviewWorktreeAvailability } from '../../model/applicationPreviewPanel';
 import type { PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
+import { Button } from '../../parts/Button';
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { DecisionBlock } from '../DecisionBlock';
 import { basename, CopyPath, expected, GroupLabel, message, parentPath, PreviewRunReview, Row, shortenPath } from './previewPresentation';
@@ -12,7 +13,6 @@ import { useNotify } from '../NotifyContext';
 import { useHost } from '../hostContext';
 import { serves } from '../../api/hostClient';
 import { Disclosure } from '../../parts/Disclosure';
-import { Tooltip } from '../../parts/Tooltip';
 
 /** The worktree is gone, broken or not yet created: the block carries the consent the restore needs. The primary is in the status row. */
 export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: WorktreeRecord; availability: Exclude<PreviewWorktreeAvailability, { state: 'available' }> }) {
@@ -46,13 +46,13 @@ export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: Wo
 }
 
 /** Only what blocks a start, each as one row with its own control. */
-export function PreviewRequirementsBlock({ taskId, requirements, status, busy, heldBy, run, onEditFile, secretReferences, onSecretReferences, refresh }: {
+export function PreviewRequirementsBlock({ taskId, requirements, status, busy, held, run, onEditFile, secretReferences, onSecretReferences, refresh }: {
   taskId: string;
   requirements: NonNullable<ApplicationPreviewSnapshot['requirements']>;
   status?: PreviewStatus;
   busy: boolean;
-  /** The element that says why the panel's steps wait, such as an offline runner. */
-  heldBy?: string;
+  /** Why the panel's steps wait, such as a runner that is away. */
+  held?: string;
   run(action: () => Promise<unknown>): Promise<void>;
   onEditFile(): void;
   /** References the secret form is open for; an empty list opens the storage unlock. */
@@ -148,28 +148,16 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
                     : missing ? 'Not found' : undefined}
                   end={
                     !connectsFolders ? undefined : missing ? (
-                      <button
-                        className="outline-button button--sm"
-                        disabled={busy}
-                        onClick={() =>
+                      <Button held={held} disabled={busy} onPress={() =>
                           void run(async () => {
                             const selected = await native.chooseRepositoryFolder();
                             if (selected) setChosenFolders((value) => ({ ...value, [key]: selected }));
                           })
-                        }
-                      >
-                        Choose folder
-                      </button>
+                        }>Choose folder</Button>
                     ) : (
-                      <button
-                        className="outline-button button--sm"
-                        disabled={busy}
-                        onClick={() =>
+                      <Button held={held} disabled={busy} onPress={() =>
                           void run(() => ops.connectApplicationPreviewSource({ taskId, service: source.service, directory, expected: expected(status) }))
-                        }
-                      >
-                        Connect
-                      </button>
+                        }>Connect</Button>
                     )
                   }
                 >
@@ -189,17 +177,11 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
           <div className="tm-preview-group-head">
             <GroupLabel>Secrets</GroupLabel>
             {missingSecrets.length >= 2 && !storageNeeded && previewSecrets ? (
-              <button
-                className="ghost-button button--sm"
-                aria-expanded={sequence}
-                onClick={() => {
+              <Button opens={sequence} onPress={() => {
                   const references = missingSecrets.map((secret) => secret.id);
                   setSequenceFor(references.join('\0'));
                   onSecretReferences(references);
-                }}
-              >
-                Add all values
-              </button>
+                }}>Add all values</Button>
             ) : null}
           </div>
           <div className="tm-preview-rows tm-preview-secret-rows">
@@ -210,9 +192,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
                 expansion={secretReferences?.length === 0 ? secretForm : undefined}
                 detail={<span title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storage?.state === 'new' ? `Not set up on ${previewSecrets ? 'this computer' : facts.name}` : 'Locked'}{storageNeeds ? `, needed for ${storageNeeds}` : ''}</span>}
                 end={previewSecrets ? (
-                  <button className="outline-button button--sm" onClick={() => onSecretReferences([])}>
-                    {storage?.state === 'new' ? 'Set up' : 'Unlock'}
-                  </button>
+                  <Button onPress={() => onSecretReferences([])}>{storage?.state === 'new' ? 'Set up' : 'Unlock'}</Button>
                 ) : undefined}
               />
             ) : null}
@@ -222,14 +202,14 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
                 className="tm-preview-row--line"
                 name={<code title={secret.id}>{secret.id}</code>}
                 detail={<span className="tm-preview-row__muted" title={recipients(secret)}>{recipients(secret)}</span>}
-                end={previewSecrets ? <button className="outline-button button--sm" aria-label={`Add value for ${secret.id}`} aria-expanded={openSecret === secret.id} onClick={() => onSecretReferences([secret.id])}>Add</button> : undefined}
+                end={previewSecrets ? <Button label={`Add value for ${secret.id}`} opens={openSecret === secret.id} onPress={() => onSecretReferences([secret.id])}>Add</Button> : undefined}
                 expansion={openSecret === secret.id && inlineSecret ? secretForm : undefined}
               />
             ))}
           </div>
           {!previewSecrets && missingSecrets.length ? <p className="tm-preview-help">An owner or admin adds missing secrets in Settings, in the repository’s setup.</p> : null}
           {shownSecrets.length < missingSecrets.length ? (
-            <button className="ghost-button button--sm tm-preview-more" onClick={() => setAllSecrets(true)}>Show {missingSecrets.length - shownSecrets.length} more</button>
+            <Button onPress={() => setAllSecrets(true)}>{`Show ${missingSecrets.length - shownSecrets.length} more`}</Button>
           ) : null}
           {secretReferences && !inlineSecret ? secretForm : null}
         </div>
@@ -239,7 +219,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
           <GroupLabel>Connections</GroupLabel>
           <div className="tm-preview-rows">
             {requirements.connections.map((service) => (
-              <Row key={service} name={service} detail="Needs its address" end={<button className="outline-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={onEditFile}>Set address</button>} />
+              <Row key={service} name={service} detail="Needs its address" end={<Button held={held} disabled={busy} onPress={onEditFile}>Set address</Button>} />
             ))}
           </div>
         </div>
@@ -264,13 +244,13 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
 }
 
 /** The one explicit approval, bound to this attempt: what runs, where, and what a restart rewrites while something is live. */
-export function PreviewRunApprovalBlock({ review, restart, projectDirectory, busy, heldBy, changes, onViewChanges }: {
+export function PreviewRunApprovalBlock({ review, restart, projectDirectory, busy, held, changes, onViewChanges }: {
   review: NonNullable<ApplicationPreviewSnapshot['approval'] | ApplicationPreviewSnapshot['restartReview']>;
   restart: boolean;
   projectDirectory?: string;
   busy: boolean;
-  /** The element that says why the panel's steps wait, such as an offline runner. */
-  heldBy?: string;
+  /** Why the panel's steps wait, such as a runner that is away. */
+  held?: string;
   /** Service-level changes since the serving run started; absent when the texts cannot be compared. */
   changes?: PreviewConfigurationChange[];
   onViewChanges(): void;
@@ -282,7 +262,7 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
       kind={restart ? 'Approve this restart' : 'Approve this run'}
       tone="action"
       summary={restart ? 'The app stops until the new version is ready.' : undefined}
-      actions={restart && !changes ? <button className="ghost-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View changes</button> : undefined}
+      actions={restart && !changes ? <Button held={held} disabled={busy} onPress={onViewChanges}>View changes</Button> : undefined}
     >
       {restart && changes ? (
         <>
@@ -290,10 +270,10 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
           <div className="tm-preview-rows">
             {changes.length ? (
               changes.map((change, i) => (
-                <Row key={i} name={change.service} detail={change.change} end={change.concealed ? 'value concealed' : <button className="ghost-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
+                <Row key={i} name={change.service} detail={change.change} end={change.concealed ? 'value concealed' : <Button held={held} disabled={busy} onPress={onViewChanges}>View</Button>} />
               ))
             ) : (
-              <Row name="preview.yaml" detail="Only comments or formatting changed." end={<button className="ghost-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
+              <Row name="preview.yaml" detail="Only comments or formatting changed." end={<Button held={held} disabled={busy} onPress={onViewChanges}>View</Button>} />
             )}
           </div>
         </>
@@ -322,11 +302,11 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
 }
 
 /** What failed, from the evidence, with the recommended next step first. */
-export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, more, heldBy, onOpenLogs }: {
+export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, more, held, onOpenLogs }: {
   diagnosis: Omit<PreviewDiagnosis, 'command'>;
   meta: string;
-  /** The element that says why the panel's steps wait, such as an offline runner. */
-  heldBy?: string;
+  /** Why the panel's steps wait, such as a runner that is away. */
+  held?: string;
   /** The recovery, where the reader may recover the preview; other readers only read why. */
   primary?: { label: string; onSelect(): void; disabled?: boolean; disabledReason?: string };
   secondary?: { label: string; onSelect(): void; disabled?: boolean; disabledReason?: string };
@@ -342,8 +322,8 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
       summary={diagnosis.summary}
       actions={primary ? (
         <>
-          <Tooltip label={primary.disabledReason}><button className="outline-button button--sm" disabled={primary.disabled} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button></Tooltip>
-          {secondary ? <Tooltip label={secondary.disabledReason}><button className="ghost-button button--sm" disabled={secondary.disabled} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button></Tooltip> : null}
+          <Button held={primary.disabled ? held ?? primary.disabledReason : undefined} disabled={primary.disabled} onPress={primary.onSelect}>{primary.label}</Button>
+          {secondary ? <Button held={secondary.disabled ? held ?? secondary.disabledReason : undefined} disabled={secondary.disabled} onPress={secondary.onSelect}>{secondary.label}</Button> : null}
           {more?.length ? <Menu look="chip" label="More steps" trigger="More" items={more} /> : null}
         </>
       ) : undefined}
@@ -351,7 +331,7 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
         <ul className="tm-preview-facts">
           <li><span className="tm-preview-facts__key">Error</span><span>{diagnosis.observed}</span></li>
           <li><span className="tm-preview-facts__key">Check</span><span>{diagnosis.unknown}</span></li>
-          {!diagnosis.excerpt ? <li><span className="tm-preview-facts__key">Logs</span><span><button className="ghost-button button--sm" onClick={onOpenLogs}>Open in Logs</button></span></li> : null}
+          {!diagnosis.excerpt ? <li><span className="tm-preview-facts__key">Logs</span><span><Button onPress={onOpenLogs}>Open in Logs</Button></span></li> : null}
         </ul>
       }
     >
@@ -359,7 +339,7 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
         <div className="tm-preview-excerpt">
           <div className="tm-preview-excerpt__bar">
             <span>{diagnosis.service ? `Last output from ${diagnosis.service}` : 'Last output'}</span>
-            <button className="ghost-button button--sm" onClick={onOpenLogs}>Open in Logs</button>
+            <Button onPress={onOpenLogs}>Open in Logs</Button>
           </div>
           <pre>{diagnosis.excerpt}</pre>
         </div>

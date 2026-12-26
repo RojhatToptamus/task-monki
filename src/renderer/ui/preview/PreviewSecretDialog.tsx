@@ -7,6 +7,10 @@ import {
   type RefObject
 } from 'react';
 import type { RendererOperations } from '../../../shared/host/operations';
+import { Checkbox } from '../../parts/Checkbox';
+import { TextField } from '../../parts/TextField';
+import { Field } from '../../parts/Field';
+import { Button } from '../../parts/Button';
 import { Dialog, type DialogProps } from '../../parts/Dialog';
 import { message } from './previewPresentation';
 import { Select } from '../../parts/Select';
@@ -59,7 +63,7 @@ export function PreviewSecretDialog({
   const value = useRef<HTMLInputElement>(null);
   const pastedValue = useRef<string | undefined>(undefined);
   const [multiline, setMultiline] = useState(false);
-  const remember = useRef<HTMLInputElement>(null);
+  const [remember, setRemember] = useState(false);
   function clearValue() {
     if (value.current) value.current.value = '';
     pastedValue.current = undefined;
@@ -148,7 +152,7 @@ export function PreviewSecretDialog({
           password: password.current?.value ?? '',
           confirmation: confirmation.current?.value,
           create: status.state === 'new',
-          remember: remember.current?.checked
+          remember
         };
         if (password.current) password.current.value = '';
         if (confirmation.current) confirmation.current.value = '';
@@ -179,6 +183,7 @@ export function PreviewSecretDialog({
     }
   }
   const Container = inline ? InlineSecretForm : Dialog;
+  const step = locked ? (status?.state === 'new' ? 'Set up' : 'Unlock') : unlockOnly ? 'Done' : creating ? 'Create secret' : exists ? 'Replace value' : 'Save secret';
   return (
     <Container
       title={title}
@@ -188,39 +193,16 @@ export function PreviewSecretDialog({
       onOpenChange={onModalOpenChange}
       onSubmit={() => void submit()}
       close={inPreview && !inline ? 'Back to Preview' : 'Cancel'}
-      action={<button className={inline ? 'outline-button button--sm' : 'primary-button'}
-        disabled={busy || !status || (!locked && !unlockOnly && (!reference || exists === undefined))}>
-        {busy
-          ? 'Saving…'
-          : locked
-            ? status?.state === 'new'
-              ? 'Set up'
-              : 'Unlock'
-            : unlockOnly
-              ? 'Done'
-              : creating
-                ? 'Create secret'
-                : exists
-                  ? 'Replace value'
-                  : 'Save secret'}
-      </button>}
+      action={<Button look={inline ? 'plain' : 'main'} submits state={{ busy, pending: busy }} busy="Saving…" disabled={!status || (!locked && !unlockOnly && (!reference || exists === undefined))}>{step}</Button>}
     >
       {creating ? (
-        <label className="field">
-          <span>Name</span>
-          <input
-            value={reference}
-            required
-            pattern="[A-Za-z0-9][A-Za-z0-9._/\-]{0,127}"
-            autoComplete="off"
-            disabled={busy}
-            onChange={(event) => {
+        <Field label="Name">
+          <TextField value={reference} required pattern="[A-Za-z0-9][A-Za-z0-9._/\-]{0,127}" autoComplete="off" disabled={busy} placeholder="project/dev/api"
+            onChange={(name) => {
               clearValue();
-              setReference(event.target.value);
-            }}
-            placeholder="project/dev/api"
-          />
-        </label>
+              setReference(name);
+            }} />
+        </Field>
       ) : null}
       {sequence && reference ? (
         <p className="tm-preview-secret-form__progress">
@@ -228,8 +210,7 @@ export function PreviewSecretDialog({
         </p>
       ) : null}
       {reference && !creating && !referenceKnown ? (
-        <label className="field">
-          <span>Name</span>
+        <Field label="Name">
           {references!.length > 1 ? (
             <Select
               label="Name"
@@ -243,9 +224,9 @@ export function PreviewSecretDialog({
               }}
             />
           ) : (
-            <input value={reference} readOnly autoComplete="off" />
+            <TextField value={reference} readOnly autoComplete="off" />
           )}
-        </label>
+        </Field>
       ) : null}
       {recipients?.[reference]?.length && !inline ? (
         <p>Used by {recipients[reference].join(', ')}.</p>
@@ -260,36 +241,13 @@ export function PreviewSecretDialog({
               ? 'Choose a password. It encrypts your secrets on this computer.'
               : 'Enter the password you chose for your secrets.'}
           </p>
-          <label className="field">
-            <span>Password</span>
-            <input
-              ref={attachPassword}
-              type="password"
-              required
-              minLength={status.state === 'new' ? 12 : 1}
-              autoComplete={
-                status.state === 'new' ? 'new-password' : 'current-password'
-              }
-            />
-          </label>
+          <Field label="Password">
+            <TextField ref={attachPassword} type="password" required minLength={status.state === 'new' ? 12 : 1} autoComplete={status.state === 'new' ? 'new-password' : 'current-password'} />
+          </Field>
           {status.state === 'new' ? (
-            <label className="field">
-              <span>Confirm password</span>
-              <input
-                ref={attachConfirmation}
-                type="password"
-                required
-                minLength={12}
-                autoComplete="new-password"
-              />
-            </label>
+            <Field label="Confirm password"><TextField ref={attachConfirmation} type="password" required minLength={12} autoComplete="new-password" /></Field>
           ) : null}
-          {status.canRemember ? (
-            <label className="tm-dialog__check">
-              <input type="checkbox" ref={remember} />
-              <span>Remember on this computer</span>
-            </label>
-          ) : null}
+          {status.canRemember ? <Checkbox label="Remember on this computer" checked={remember} onChange={setRemember} /> : null}
         </>
       ) : unlockOnly ? (
         <p>
@@ -305,13 +263,8 @@ export function PreviewSecretDialog({
               when it next starts.
             </p>
           ) : null}
-          <label className="field">
-            <span>{labels?.[reference] || (exists ? 'New value' : 'Secret value')}</span>
-            <input
-              type="password"
-              ref={attachValue}
-              readOnly={multiline}
-              onPaste={(event) => {
+          <Field label={labels?.[reference] || (exists ? 'New value' : 'Secret value')} help={multiline ? 'Several lines pasted. Paste again to replace them.' : inline ? undefined : 'You can paste several lines.'}>
+            <TextField ref={attachValue} type="password" readOnly={multiline} required autoComplete="off" onPaste={(event) => {
                 const text = event.clipboardData.getData('text/plain');
                 if (!multiline && !/[\r\n]/.test(text)) return;
                 event.preventDefault();
@@ -321,39 +274,22 @@ export function PreviewSecretDialog({
                   ? 'Several lines pasted'
                   : text;
                 setMultiline(hasLines);
-              }}
-              required
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
-          {multiline || !inline ? (
-            <p>
-              {multiline
-                ? 'Several lines pasted. Paste again to replace them.'
-                : 'You can paste several lines.'}
-            </p>
-          ) : null}
+              }} />
+          </Field>
           {multiline ? (
-            <button
-              type="button"
-              className="outline-button button--sm"
-              onClick={() => {
+            <Button onPress={() => {
                 clearValue();
                 value.current?.focus();
-              }}
-            >
-              Clear
-            </button>
+              }}>Clear</Button>
           ) : null}
         </>
       )}
       {error ? (
-        <Notice action={<button className="ghost-button button--sm" type="button" disabled={busy} onClick={() => {
+        <Notice action={<Button disabled={busy} onPress={() => {
           setError(undefined);
           clearValue();
           setRefresh((previous) => previous + 1);
-        }}>Try again</button>}>{error}</Notice>
+        }}>Try again</Button>}>{error}</Notice>
       ) : null}
     </Container>
   );
@@ -379,7 +315,7 @@ function InlineSecretForm({ title, children, action, close, onSubmit, onClose, b
       <h4>{title}</h4>
       {children}
       <div className="tm-preview-secret-actions">
-        <button type="button" className="ghost-button button--sm" disabled={busy} onClick={onClose}>{close}</button>
+        <Button disabled={busy} onPress={onClose}>{close ?? 'Cancel'}</Button>
         {action}
       </div>
     </form>

@@ -22,6 +22,7 @@ import { DesignsWorkspace, type DesignsWorkspaceProps } from './DesignsWorkspace
 import { localTestPlatform, mockOperations, renderApp, renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import { makeChatMessage, makeInteractionRequest, makeQuestionRequest, makeRunRecord } from '../../testSupport/rendererRecords';
 import { pieces } from '../parts/piece';
+import { waits } from '../test/rank';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -319,7 +320,7 @@ describe('mounted Design workspace', () => {
     await waitFor(() => expect(onInspectRepository).toHaveBeenCalledWith(repository.id));
     expect(await screen.findByRole('button', { name: 'Repository: Shop' })).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'New Design' }), { target: { value: 'Refine the product cards.' } });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(waits(screen.getByRole('button', { name: 'Send' }))).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('The selected base changed.')).toBeTruthy();
     expect(onCreateDesign).toHaveBeenCalledWith(expect.objectContaining({
@@ -972,7 +973,7 @@ describe('mounted Design workspace', () => {
       )
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy into the project, for the agent to edit' }));
     await waitFor(() =>
       expect(onImportReferenceAsset).toHaveBeenCalledWith('design-1', 'reference-1')
     );
@@ -1517,7 +1518,7 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Canvas only' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
     expect(screen.getByText('Canvas is available in the desktop app')).toBeTruthy();
     expect(screen.queryByLabelText('Quiet portfolio preview')).toBeNull();
   });
@@ -1579,17 +1580,17 @@ describe('mounted Design workspace', () => {
     });
     expect(onShowCanvas.mock.calls[0]?.[0]).not.toHaveProperty('url');
     expect(screen.getByText('v1').getAttribute('aria-current')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Desktop' }).getAttribute('aria-pressed'))
+    expect(screen.getByRole('radio', { name: 'Desktop' }).getAttribute('aria-checked'))
       .toBe('true');
     expect(view.container.querySelector('[data-device]')?.getAttribute('data-device'))
       .toBe('desktop');
-    fireEvent.click(screen.getByRole('button', { name: 'Tablet' }));
-    expect(screen.getByRole('button', { name: 'Tablet' }).getAttribute('aria-pressed'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Tablet' }));
+    expect(screen.getByRole('radio', { name: 'Tablet' }).getAttribute('aria-checked'))
       .toBe('true');
     expect(view.container.querySelector('[data-device]')?.getAttribute('data-device'))
       .toBe('tablet');
-    fireEvent.click(screen.getByRole('button', { name: 'Phone' }));
-    expect(screen.getByRole('button', { name: 'Phone' }).getAttribute('aria-pressed'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Phone' }));
+    expect(screen.getByRole('radio', { name: 'Phone' }).getAttribute('aria-checked'))
       .toBe('true');
     expect(view.container.querySelector('[data-device]')?.getAttribute('data-device'))
       .toBe('phone');
@@ -1600,7 +1601,7 @@ describe('mounted Design workspace', () => {
       requestId: expect.any(Number)
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Chat and canvas' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Chat and canvas' }));
     onHideCanvas.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Preview setup' }));
     expect(within(screen.getByRole('region', { name: 'Design canvas' }))
@@ -1615,7 +1616,7 @@ describe('mounted Design workspace', () => {
     expect(screen.getByLabelText('Quiet portfolio preview')).toBeTruthy();
     expect(onShowCanvas).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Canvas only' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview setup' }));
     expect(screen.getByRole('region', { name: 'Preview configuration' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back to preview' }));
@@ -1661,7 +1662,7 @@ describe('mounted Design workspace', () => {
         kind: 'text', mediaType: 'text/plain', byteCount: 16,
         bytes: new TextEncoder().encode('First direction.').buffer })
     })} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Chat and canvas' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Chat and canvas' }));
     expect(onShowCanvas).toHaveBeenCalled();
     const chip = screen.getByRole('button', { name: 'first-direction.txt' });
     chip.focus();
@@ -1695,7 +1696,7 @@ describe('mounted Design workspace', () => {
     const turn = project.conversation[0]!.turn;
     const props = workspaceProps({ onShowCanvas, onHideCanvas, project, onUpdateProject: vi.fn() });
     const view = render(<DesignsWorkspace {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Canvas only' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
     onHideCanvas.mockClear();
     expect(onShowCanvas).toHaveBeenCalledTimes(1);
 
@@ -1765,7 +1766,7 @@ describe('mounted Design workspace', () => {
     })} />);
 
     expect(screen.getAllByText('The final candidate was not verified.').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Chat and canvas' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Chat and canvas' }));
     fireEvent.click(screen.getByRole('button', { name: 'Retry update' }));
 
     await waitFor(() => expect(onSubmitRefinement).toHaveBeenCalledWith(
@@ -1919,7 +1920,7 @@ describe('mounted Design workspace', () => {
         {...workspaceProps({ project, onShowCanvas, onOpenCanvas })}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Canvas only' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
 
     expect(onShowCanvas).toHaveBeenCalledWith(expect.objectContaining({
       generationId: 'candidate-1',
@@ -1928,8 +1929,7 @@ describe('mounted Design workspace', () => {
     expect(screen.getByText('Checking')).toBeTruthy();
     expect(screen.getByText('v2').getAttribute('aria-current')).toBe('true');
     expect(
-      (screen.getByRole('button', { name: 'Open preview in browser' }) as HTMLButtonElement)
-        .disabled
+      waits(screen.getByRole('button', { name: 'Open preview in browser' }))
     ).toBe(true);
     expect(onOpenCanvas).not.toHaveBeenCalled();
     boundsSpy.mockRestore();

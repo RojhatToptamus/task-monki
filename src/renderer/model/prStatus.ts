@@ -196,14 +196,6 @@ export function buildPrStatusActionState(input: {
   };
 }
 
-export function buildPrStatusCreateOrPushTitle(
-  view: Pick<PrStatusViewModel, 'leadLine' | 'freshnessLine' | 'guidanceLine'>,
-  createOrPushReason?: string
-): string | undefined {
-  const visibleReason = view.leadLine ?? view.freshnessLine ?? view.guidanceLine;
-  return createOrPushReason === visibleReason ? undefined : createOrPushReason;
-}
-
 export function shouldShowPrStatusOnOverview(view: PrStatusViewModel): boolean {
   return view.overviewRelevant;
 }

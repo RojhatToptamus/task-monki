@@ -12,15 +12,15 @@ import {
   formatDesignUpdatedAt,
   type DesignProjectDetail
 } from '../model/designs';
-import { Icon } from '../parts/Icon';
 import { DesignFrame, type DesignFrameSource } from './DesignFrame';
+import { piece, unseen } from '../parts/piece';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { StateWord } from '../parts/State';
 import { Tooltip } from '../parts/Tooltip';
-import { ActionButton } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import { Segmented } from '../parts/Segmented';
-import { unseen, piece } from '../parts/piece';
 
 /** What the canvas asks to show; whoever serves the Design's host adds which host it is. */
 export type DesignCanvasShowRequest = ShowDesignCanvasRequest;
@@ -52,16 +52,10 @@ export function DesignCanvasViewTools({ device, onDevice, onReload, onOpen }: {
   onOpen?(): void;
 }) {
   return <>
-    <Segmented label="Canvas device" size="sm" value={device} onChange={onDevice} options={DEVICE_OPTIONS.map(({ id, label }) => ({ value: id, label, icon: id }))} />
+    <Segmented label="Canvas device" value={device} onChange={onDevice} options={DEVICE_OPTIONS.map(({ id, label }) => ({ value: id, label, icon: id }))} />
     <span className="tm-design-canvas__device-size">{DEVICE_OPTIONS.find((option) => option.id === device)!.size}</span>
-    <Tooltip label="Reload preview"><button type="button" className="tm-iconbtn tm-design-canvas__tool" aria-label="Reload preview"
-      disabled={!onReload} onClick={onReload}>
-      <Icon name="again" />
-    </button></Tooltip>
-    <Tooltip label="Open preview in browser"><button type="button" className="tm-iconbtn tm-design-canvas__tool" aria-label="Open preview in browser"
-      disabled={!onOpen} onClick={onOpen}>
-      <Icon name="outside" />
-    </button></Tooltip>
+    <IconButton icon="again" label="Reload preview" disabled={!onReload} onPress={onReload} />
+    <IconButton icon="outside" label="Open preview in browser" disabled={!onOpen} onPress={onOpen} />
   </>;
 }
 
@@ -269,7 +263,7 @@ export function DesignCanvas({
       {failedGenerationId === generationId ? (
         <div className="tm-design-canvas__placeholder" role="alert">
           <strong>Preview could not load</strong>
-          <ActionButton action={canvas} step="refresh" className="primary-button" label="Retry preview" busyLabel="Reloading…" disabled={operation !== undefined} onRun={reload} />
+          <Button look="main" state={canvas.state('refresh')} busy="Reloading…" disabled={operation !== undefined} onPress={() => void canvas.run(reload, 'refresh')}>Retry preview</Button>
         </div>
       ) : (
         <DesignFrame
@@ -297,7 +291,7 @@ export function DesignCanvas({
         <div className="tm-design-canvas__placeholder" role="alert">
           <strong>Preview could not load</strong>
           <span>Reload the preview to try again.</span>
-          <ActionButton action={canvas} step="refresh" className="primary-button" label="Retry preview" busyLabel="Reloading…" disabled={operation !== undefined} onRun={reload} />
+          <Button look="main" state={canvas.state('refresh')} busy="Reloading…" disabled={operation !== undefined} onPress={() => void canvas.run(reload, 'refresh')}>Retry preview</Button>
         </div>
       ) : null}
     </div>
@@ -306,11 +300,9 @@ export function DesignCanvas({
       <strong>{presentation.title}</strong>
       {presentation.kind === 'PLACEHOLDER' && presentation.failed && conversationVisible ? null : presentation.detail ? <span>{presentation.detail}</span> : null}
       {presentation.kind === 'PLACEHOLDER' && presentation.restart ? (
-        <ActionButton action={canvas} step="restart" className="primary-button" label="Restart preview" busyLabel="Restarting…"
-          disabled={operation !== undefined} onRun={() => onRestart(project.design.id)} />
+        <Button look="main" state={canvas.state('restart')} busy="Restarting…" disabled={operation !== undefined} onPress={() => void canvas.run(() => onRestart(project.design.id), 'restart')}>Restart preview</Button>
       ) : presentation.kind === 'PLACEHOLDER' && onRetryUpdate ? (
-        <ActionButton action={canvas} step="retry" className="primary-button" label="Retry update" busyLabel="Retrying…"
-          disabled={operation !== undefined} onRun={onRetryUpdate} />
+        <Button look="main" state={canvas.state('retry')} busy="Retrying…" disabled={operation !== undefined} onPress={() => void canvas.run(onRetryUpdate, 'retry')}>Retry update</Button>
       ) : null}
     </div>
   );
@@ -355,15 +347,7 @@ export function DesignCanvas({
           {canvasStatus ? <span role="status"><StateWord tone={canvasStatus.tone === 'working' ? 'info' : canvasStatus.tone} glyph={canvasStatus.tone}>{canvasStatus.label}</StateWord></span> : null}
         </nav>}
         <div className="tm-design-canvas__tools">
-          {setup ? <button
-            type="button"
-            className="outline-button button--sm"
-            aria-expanded={setupVisible}
-            aria-controls="design-preview-setup"
-            onClick={() => setSetupOpen(!setupVisible)}
-          >
-            {setupVisible ? 'Back to preview' : 'Preview setup'}
-          </button> : null}
+          {setup ? <Button opens={setupVisible} controls="design-preview-setup" onPress={() => setSetupOpen(!setupVisible)}>{setupVisible ? 'Back to preview' : 'Preview setup'}</Button> : null}
           {!setupVisible ? <>
           <DesignCanvasViewTools device={device} onDevice={setDevice}
             {...(generationId && operation === undefined ? { onReload: () => void canvas.run(reload, 'refresh') } : {})}
@@ -377,17 +361,8 @@ export function DesignCanvas({
         <div className="tm-design-canvas__revision-actions" aria-label="Earlier version preview">
           <span>Viewing v{selectedRevision.ordinal}</span>
           <div>
-            <button
-              type="button"
-              className="outline-button button--sm"
-              disabled={operation !== undefined}
-              onClick={() => void canvas.run(() => onSelectRevision(latestRevision.id), 'select')}
-            >
-              Back to v{latestRevision.ordinal}
-            </button>
-            {project.actions.canRestore ? <ActionButton action={canvas} step="restore" className="primary-button button--sm"
-              aria-label={`Restore version ${selectedRevision.ordinal} as a new version`} label="Restore as new" busyLabel="Restoring…"
-              disabled={operation !== undefined} onRun={() => onRestore(selectedRevision.id)} /> : null}
+            <Button disabled={operation !== undefined} onPress={() => void canvas.run(() => onSelectRevision(latestRevision.id), 'select')}>{`Back to v${latestRevision.ordinal}`}</Button>
+            {project.actions.canRestore ? <Button look="main" label={`Restore version ${selectedRevision.ordinal} as a new version`} state={canvas.state('restore')} busy="Restoring…" disabled={operation !== undefined} onPress={() => void canvas.run(() => onRestore(selectedRevision.id), 'restore')}>Restore as new</Button> : null}
           </div>
         </div>
       ) : null}

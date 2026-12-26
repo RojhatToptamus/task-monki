@@ -47,7 +47,7 @@ const blockRules = [
 
 // The shared controls are drawn by the parts alone (DESIGN.md §10). A page places one; its height, padding, fill,
 // corner and type are the control's.
-const CONTROL = /\.(?:(?:primary|outline|danger|ghost|link)-button|button--sm|tm-(?:iconbtn(?:--sm)?|chip|send|select|search|input|menu|switch|choices)|segmented(?:__btn)?)(?![\w-])/;
+const CONTROL = /\.(?:p-(?:button|iconbutton|link|textfield|check)|tm-(?:chip|send|select|search|menu|switch|choices)|segmented(?:__btn)?)(?![\w-])/;
 const DRAWS = /(?:^|;)\s*((?:min-|max-)?height|padding(?:-\w+)*|background(?:-\w+)*|color|border(?:-\w+)*|box-shadow|font(?:-\w+)*|gap|line-height)\s*:/;
 // So are the shared parts of a page. What the older ones stand on is in surfaces.css.
 const PART = /\.tm-(?:dialog(?:__\w+)?|modal(?:__scrim)?|notice(?:__\w+)?|field-error|tabs?|(?:page|panel|section)head(?:__\w+)?|state|empty|disclosure(?:__\w+)?|row(?:__\w+)?|factlist(?:__\w+)?)(?![\w-])/;

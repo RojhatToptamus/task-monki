@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import { Icon } from '../../parts/Icon';
 import type { TeamRepository } from '../../../shared/teamAdmin';
 import type { HubClient, TeamMembership } from '../../api/hubClient';
 import { gitHubInstallationPageToOpen } from '../../model/gitHostLink';
 import { teamLabel } from '../../model/teamAdmin';
 import { emptyRepositoriesNote, type TeamRepositoryList } from '../../model/teamRepositories';
+import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
 import { SettingsSubsection } from '../SettingsPane';
 import { Chip } from '../../parts/State';
@@ -48,11 +48,11 @@ export function TeamRepositorySections({ client, teams, read }: { client: HubCli
       const page = canEdit ? gitHubInstallationPageToOpen(list?.choose) : undefined;
       return (
         <SettingsSubsection key={team.organizationId} title={teamLabel(team)} action={page ? (
-          <button type="button" className="outline-button button--sm" onClick={() => {
+          <Button onPress={() => {
             chosen.current.add(team.organizationId);
             readAgain();
             window.open(page, '_blank', 'noopener,noreferrer');
-          }}>Choose repositories</button>
+          }}>Choose repositories</Button>
         ) : undefined}>
           {list ? <TeamRepositoryTable list={list} canEdit={canEdit}
             onSetup={(repository, trigger) => setSetup({ organizationId: team.organizationId, repository, canEdit, trigger })} />
@@ -108,7 +108,6 @@ function TeamRepositoryTable({ list, canEdit, onSetup }: {
                   label={`Actions for ${repository.name}`}
                   tooltip="More actions"
                   side="bottom"
-                  trigger={<Icon name="more" />}
                   items={[{
                     label: canEdit ? 'Edit setup' : 'Setup',
                     onSelect: () => onSetup(repository, menus.current.get(repository.id)?.querySelector('button') ?? null)

@@ -1,6 +1,7 @@
 import type { ChangeEvent, DragEvent, MouseEvent, ReactNode, RefObject } from 'react';
 import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { Attachment } from './Attachment';
 import { usePending } from './pending';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
@@ -84,7 +85,7 @@ export function Composer({
           ))}
         </ul>
       ) : null}
-      <div className="tm-composer__toolbar">
+      <div className="tm-composer__toolbar p-quiet">
         {!compact ? <>
           {attachments && canAdd ? <>
             <input
@@ -97,20 +98,10 @@ export function Composer({
               aria-hidden="true"
               onChange={attachments.selectFiles}
             />
-            <Tooltip label={addButtonLabel}>
-              <button
-                type="button"
-                className="tm-iconbtn task-attachment-add"
-                aria-label={addButtonLabel}
-                disabled={attachments.interactionBlocked}
-                onClick={() => {
-                  if (onAddButtonClick) onAddButtonClick();
-                  else attachments.inputRef.current?.click();
-                }}
-              >
-                <Icon name="plus" />
-              </button>
-            </Tooltip>
+            <IconButton icon="plus" label={addButtonLabel} disabled={attachments.interactionBlocked} onPress={() => {
+              if (onAddButtonClick) onAddButtonClick();
+              else attachments.inputRef.current?.click();
+            }} />
           </> : null}
           {toolbarStart}
           <span className="tm-composer__hint" title={typeof hint === 'string' ? hint : undefined}>{hint}</span>

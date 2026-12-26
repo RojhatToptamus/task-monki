@@ -9,6 +9,11 @@
   --p-row-corner: var(--r-sm);
   --p-row-name: var(--w-regular);
   --p-control: var(--h-control);
+  --p-control-inset: 12px;
+  --p-control-corner: var(--r-sm);
+  --p-segment: var(--t-body);
+  --p-sign: block;
+  --p-sign-small: none;
   --p-step: var(--control);
   --p-step-hover: var(--control-hover);
   --p-step-shadow: var(--shadow-control);
@@ -16,27 +21,87 @@
   --p-step-held-shadow: inset 0 0 0 1px var(--field-edge);
   --p-step-ink: var(--text);
   --p-step-weight: var(--w-medium);
+  --p-step-min: 64px;
   --p-step-hang: 0px;
   --p-hang: 0;
+  --p-hang-start: 0;
+  --p-words: center;
   --p-note-box: var(--t-help);
   --lh-note: var(--lh-ui);
   --p-state-inset: 0px;
   --p-state-weight: var(--w-regular);
 }
+/* Below, the names that are no part's are places of the pages that still draw for themselves. Each goes with its page. */
+
+/* A chat, a table and a row with more than words: a plain step keeps its ground, one step lower and as light as the words beside it. */
+.p-low,
+.tm-settings__subsection > .tm-sectionhead,
+.tm-table .tm-team-settings__steps,
+:is(.tm-settings__pane-head, .tm-application-preview__toolbar, .tm-application-secrets__search, .tm-application-secrets__empty, .tm-repository-setup__variables, .tm-repository-setup__entry-actions),
+:is(.tm-inbox-row__actions, .tm-previews__actions, .tm-thread__actions, .tm-runheader, .tm-drivebar),
+:is(.tm-review-guide__step, .tm-design-canvas__tools, .tm-design-canvas__revision-actions),
+:is(.tm-chat-wait, .tm-chat-conflict, .tm-chat-start, .tm-chat-end__left, .tm-chat-request),
+:is(.tm-decision__actions, .tm-preview-overview, .tm-preview-row__end, .tm-preview-entry__end, .tm-preview-file-conflict, .tm-preview-reconciliation, .tm-preview-secret-form, .tm-preview-env, .tm-preview-entry-editor__actions) {
+  --p-hang: 0;
+  --p-control: var(--h-toolbar);
+  --p-segment: var(--t-help);
+  --p-step: var(--control);
+  --p-step-hover: var(--control-hover);
+  --p-step-shadow: var(--shadow-control);
+  --p-step-held: var(--field-disabled);
+  --p-step-held-shadow: inset 0 0 0 1px var(--field-edge);
+  --p-step-ink: var(--text);
+  --p-step-min: 0px;
+  --p-step-hang: 0px;
+  --p-step-weight: var(--w-regular);
+  --p-words: center;
+}
 /* A head, a bar, the tools of a field and a notice: a plain step has no ground there. The last control stands on the end
    of the line by its words or its sign, and its hover ground hangs over it (DESIGN.md §9.2). */
-.p-quiet {
+.p-quiet,
+.tm-main .tm-pagehead__actions,
+.tm-preview-requirement-group > button,
+:is(.tm-panelhead, .tm-main__tabbar, .tm-detail__nav, .tm-slot__line, .tm-chats__bar, .tm-designs-tools, .field__header-actions, .newtask-modal__head-actions),
+:is(.tm-prstatus__refreshline, .tm-prrecord__people, .tm-prrecord__check, .tm-prstep__check, .tm-pointed__row, .import-work__preview-summary, .tm-repository-setup__add, .tm-repository-setup__secret-actions),
+:is(.tm-review__bar, .tm-review__rail-switch, .tm-review-brief__label, .tm-review-file__head, .tm-review-gap__steps, .tm-review-guide__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-thread__reply-tools, .tm-review-thread__dismiss, .tm-review-answer__actions, .tm-review-sheet__item, .tm-review-sheet__foot),
+:is(.tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-chat-find, .tm-chat-stack, .tm-chat-tools, .tm-chat-me__under, .tm-chat-end__row, .tm-ask__subject, .tm-design-reference-row__actions),
+:is(.tm-preview-statusrow__actions, .tm-preview-address, .tm-preview-group-head, .tm-preview-facts, .tm-preview-excerpt__bar, .tm-preview-help, .tm-application-preview__services, .tm-preview-run__end, .tm-preview-configuration__toolbar, .tm-preview-entry-editor__other, .tm-preview-env__add, .tm-preview-logs__toolbar, .tm-preview-log-pane__head, .tm-preview-follow) {
   --p-hang: 1;
-  --p-step-hang: 12px;
   --p-control: var(--h-toolbar);
+  --p-segment: var(--t-help);
   --p-step: transparent;
   --p-step-hover: var(--hover);
   --p-step-shadow: 0 0 transparent;
   --p-step-held: transparent;
   --p-step-held-shadow: 0 0 transparent;
   --p-step-ink: var(--text-soft);
+  --p-step-min: 0px;
+  --p-step-hang: 12px;
   --p-step-weight: var(--w-regular);
+  --p-words: end;
 }
+/* On a line of words: the lowest control, with the small sign. */
+.p-tight,
+:is(.tm-prstatus__refreshline, .tm-prrecord__people, .tm-prrecord__check, .tm-prstep__check, .tm-pointed__row, .tm-main__tabbar),
+:is(.tm-review-file__head, .tm-review-gap__steps, .tm-review-guide__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item),
+:is(.tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-ask__subject, .tm-command, .tm-design-reference-row__actions, .tm-preview-address, .tm-preview-follow, .tm-preview-log-pane__head, .tm-team-settings__code, .tm-team-registration__well) {
+  --p-control: var(--h-compact);
+  --p-control-inset: 8px;
+  --p-control-corner: var(--r-xs);
+  --p-step-hang: 8px;
+  --p-sign: none;
+  --p-sign-small: block;
+}
+/* A plain step that begins its line stands on it by its words. */
+.tm-preview-requirement-group > button,
+:is(.tm-review-thread__reply-tools, .tm-review-answer__actions, .tm-preview-env__add, .tm-repository-setup__add) { --p-hang-start: 1; }
+/* These end before the end of their line. */
+:is(.tm-search, .tm-command, .tm-team-settings__code, .tm-team-registration__well, .tm-preview-configuration__toolbar, .tm-preview-logs__matches, .tm-preview-log-pane__head, .tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-chat-end__row, .tm-chat-me__under, .tm-chat-stack, .tm-chat-tools, .tm-chat-find, .tm-review-gap__steps, .tm-review-guide__head, .tm-ask__subject, .tm-pointed__row, .tm-preview-follow, .tm-preview-help, .tm-preview-facts, .tm-main__tabbar, .tm-notifier__item, .tm-prrecord__people, .tm-chats__bar, .tm-designs-tools) { --p-hang: 0; }
+:is(.tm-previews__actions, .tm-settings__steps, .tm-application-preview__toolbar, .tm-card__titlerow) { --p-hang: 1; }
+
+/* A box over the page with a search in it is the field itself, and has its own way to close. */
+.p-float[data-at='top'],
+.tm-chat-find { --p-field: transparent; --p-field-hover: transparent; --p-field-focus: transparent; --p-search-start: -2px; --p-search-grow: 1; --p-search-clear: none; }
 
 /* Small words beside larger ones share their baseline (DESIGN.md §9.2): their box has the font of the larger ones, and only
    the words in it are small. A place where such words stand on one line says so. */

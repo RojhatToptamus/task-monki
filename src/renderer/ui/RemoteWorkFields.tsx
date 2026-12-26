@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import {
   formatRemoteWorkNumber,
@@ -70,9 +71,8 @@ export function RemoteWorkFields({
       </span>
       <code>{selected.ref.repository.path}{formatRemoteWorkNumber(provider, kind, selected.ref.number)}</code>
       <div className="import-work__existing-actions">
-        <button ref={existingButtonRef} type="submit" className="primary-button" disabled={locked}>Open existing task</button>
-        <button type="button" className="outline-button" disabled={locked}
-          onClick={() => onSelect(undefined)}>Pick another {label.toLowerCase()}</button>
+        <Button ref={existingButtonRef} look="main" submits disabled={locked}>Open existing task</Button>
+        <Button disabled={locked} onPress={() => onSelect(undefined)}>{`Pick another ${label.toLowerCase()}`}</Button>
       </div>
     </div>;
   }
@@ -97,7 +97,7 @@ export function RemoteWorkFields({
     <div className="tm-choices">
       <ChoiceList ref={list} label={label} disabled={locked || searchCannotHelp} busy={loading} onChoose={(key) => onSelect(items.find((item) => keyOf(item) === key))}
         search={{ placeholder: 'Search or paste a link', query, onQuery }}
-        empty={problem ? <Notice id={problemId} action={retryable ? <button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button> : null}>{problem}</Notice> : query.trim() ? `No ${label.toLowerCase()} matches` : `No open ${label.toLowerCase()}s`}
+        empty={problem ? <Notice id={problemId} action={retryable ? <Button disabled={locked} onPress={onRetry}>Retry</Button> : null}>{problem}</Notice> : query.trim() ? `No ${label.toLowerCase()} matches` : `No open ${label.toLowerCase()}s`}
         groups={[{ key: 'items', choices: problem ? [] : items.map((item) => {
           const number = formatRemoteWorkNumber(provider, kind, item.ref.number);
           const forkOwner = item.crossRepository ? item.headRepositoryPath?.split('/')[0] : undefined;

@@ -1,6 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { chatGroups, heldGroups, mayRename, needsWords, NEEDS_YOU, PINNED, rowWord, type ChatGroup, type ChatOrder, type ChatRow } from '../../model/chat/chatList';
 import type { ListView } from '../../model/workspaceLayout';
+import { IconButton } from '../../parts/IconButton';
+import { Button } from '../../parts/Button';
 import { ContextMenu, Menu, type MenuItem } from '../../parts/Menu';
 import { DisclosureChevron } from '../../parts/Disclosure';
 import { Icon } from '../../parts/Icon';
@@ -180,7 +182,7 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
         <Archived rows={archived} open={open} host={host} words={words} events={events} onBack={() => at.onArchive(false)} />
       ) : <>
         <div className="tm-chats__rows" ref={drag.scroller} aria-busy={steps.rows || error ? undefined : true}>
-          {error ? <Notice action={<button type="button" className="ghost-button button--sm" onClick={() => void host.refresh()}>Try again</button>}>{error}</Notice> : null}
+          {error ? <Notice action={<Button onPress={() => void host.refresh()}>Try again</Button>}>{error}</Notice> : null}
           {note ? <p className="tm-chats__line">{note}</p> : null}
           {steps.rows || error ? null : <Skeleton><RowsSkeleton row="tm-chats__row" rows={6} /></Skeleton>}
           {steps.rows && !live.length && !error ? <Empty size="sm">No {words.many} yet</Empty> : null}
@@ -194,7 +196,7 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
                     <span>{group.label}</span><DisclosureChevron />
                   </button></h3>
                   {group === first ? (
-                    <Menu look="icon-sm" className="tm-chats__order" label={`Group ${words.many}`} tooltip="Group" trigger={<Icon name="view" size={13} />} selection="single" side="bottom" onOpenChange={setRowMenu}
+                    <Menu className="tm-chats__order" label={`Group ${words.many}`} tooltip="Group" icon="view" selection="single" side="bottom" onOpenChange={setRowMenu}
                       items={ORDERS.map(({ order, label }) => ({ id: order, label, pressed: view.order === order, onSelect: () => onView({ order }) }))} />
                   ) : null}
                 </div>
@@ -211,8 +213,8 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
         {chosen.length > 1 ? (
           <div className="tm-chats__foot">
             <span role="status">{chosen.length} chosen</span>
-            <Menu look="icon-sm" label={`Steps for ${chosen.length} ${words.many}`} tooltip="More" trigger={<Icon name="more" />} side="top" align="end" onOpenChange={setRowMenu} items={steps.items(chosen, at.onRenaming)} />
-            <Tooltip label="Choose none"><button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Choose none" onClick={() => at.onChosen(new Set())}><Icon name="close" size={13} /></button></Tooltip>
+            <Menu label={`Steps for ${chosen.length} ${words.many}`} tooltip="More" side="top" align="end" onOpenChange={setRowMenu} items={steps.items(chosen, at.onRenaming)} />
+            <IconButton icon="close" label="Choose none" onPress={() => at.onChosen(new Set())} />
           </div>
         ) : archived.length ? (
           <button type="button" className="tm-chats__archive" onClick={() => at.onArchive(true)}>Archived<Icon name="chevron-right" size={13} /></button>
@@ -303,7 +305,7 @@ const Row = memo(function Row({ row, open, sideChatId, asks, stop, chosen, renam
           </button>
         )}
         {items.length && !renaming ? (
-          <Menu look="icon-sm" className="tm-chats__more" label={`Steps for ${row.title}`} trigger={<Icon name="more" />} side="bottom" align="start" items={items}
+          <Menu className="tm-chats__more" label={`Steps for ${row.title}`} side="bottom" align="start" items={items}
             onOpenChange={(shown) => { setMenu(shown); events.menu(shown); }} />
         ) : null}
       </div>

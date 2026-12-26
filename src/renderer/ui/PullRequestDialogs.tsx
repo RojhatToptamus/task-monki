@@ -8,11 +8,14 @@ import type {
 import { mergeHoldLine } from '../model/prStatus';
 import type { ReplyDraft } from '../model/pullRequestFeedback';
 import { REVIEW_OUTCOME_LABELS } from '../model/reviewRounds';
-import { Dialog, DialogCheck } from '../parts/Dialog';
+import { TextField } from '../parts/TextField';
+import { Link } from '../parts/Link';
+import { Checkbox } from '../parts/Checkbox';
+import { Button } from '../parts/Button';
+import { Dialog } from '../parts/Dialog';
 import { Bone, Skeleton } from '../parts/Skeleton';
 import { AnswerQuote } from './ReviewRound';
 import { StatusGlyph } from '../parts/State';
-import { ActionButton } from '../parts/Button';
 import { useAction } from '../parts/useAction';
 import { failureMessage } from '../model/failureMessage';
 import { FieldError } from '../parts/Field';
@@ -93,8 +96,7 @@ export function MergePullRequestModal({
   };
   return (
     <Dialog title={`Merge ${noun}`} step={merge} onClose={onCancel} onSubmit={submit} aria-busy={reading || undefined} fallbackReturnFocusRef={fallbackReturnFocusRef}
-      action={<ActionButton action={merge} type="submit" className="primary-button" label={method ? words[method].action : 'Merge'} busyLabel="Merging…" otherLabels={Object.values(words).map(({ action }) => action)}
-        disabled={!method || Boolean(held)} />}>
+      action={<Button look="main" state={merge.state()} busy="Merging…" others={Object.values(words).map(({ action }) => action)} submits disabled={!method || Boolean(held)}>{method ? words[method].action : 'Merge'}</Button>}>
       <p className="tm-merge-modal__branches">
         {reading ? <Skeleton><code><Bone size="short" /></code><span aria-hidden="true">→</span><code><Bone size="short" /></code></Skeleton> : null}
         {options?.head ? <code>{options.head}</code> : null}
@@ -106,19 +108,19 @@ export function MergePullRequestModal({
       {/* Every choice the platform may allow holds the dialog's size, whatever it then allows. */}
       <div className="tm-samesize__holds tm-merge-modal__choices" aria-hidden="true">
         <Segmented label="Merge method" value="MERGE" onChange={() => undefined} options={[{ value: 'MERGE', label: words.MERGE.segment }]} />
-        {ownBranch ? <div className="tm-dialog__check"><span>Delete <code>branch</code></span></div> : null}
+        {ownBranch ? <Checkbox label="Delete branch" checked={false} onChange={() => undefined} /> : null}
       </div>
       <div className="tm-merge-modal__choices">
       {held ? (
         <p className="tm-merge-modal__held" role="status">
-          {held}{url ? <> <a href={url} target="_blank" rel="noreferrer">Open on {platform}</a></> : null}
+          {held}{url ? <> <Link href={url}>Open on {platform}</Link></> : null}
         </p>
       ) : null}
       {options && !held && options.methods.length > 1 ? (
         <Segmented label="Merge method" value={method} onChange={setMethod} disabled={busy} options={options.methods.map((value) => ({ value, label: words[value].segment }))} />
       ) : null}
       {offersDelete && options?.head ? (
-        <DialogCheck checked={deleteBranch} disabled={busy} onChange={setDeleteBranch}>Delete <code>{options.head}</code></DialogCheck>
+        <Checkbox label={<>Delete <code>{options.head}</code></>} checked={deleteBranch} disabled={busy} onChange={setDeleteBranch} />
       ) : null}
       </div>
       </div>
@@ -215,14 +217,11 @@ export function ReplyToReviewersModal({
 
   return (
     <Dialog title={`Reply on ${platform}`} width="wide" top step={post} onClose={onCancel} onSubmit={submit} close={posted.size > 0 ? 'Close' : 'Cancel'} fallbackReturnFocusRef={fallbackReturnFocusRef}
-      aside={reason ? <span id="reply-pr-reason">{reason}</span> : null}
-      action={done ? null : <ActionButton action={post} type="submit" className="primary-button" label={label} busyLabel="Posting…" disabled={Boolean(reason)}
-        aria-describedby={reason ? 'reply-pr-reason' : undefined} />}>
+      action={done ? null : <Button look="main" state={post.state()} busy="Posting…" submits held={reason}>{label}</Button>}>
       <div className="tm-reply-modal__list">
         {shown.map((draft) => {
           const state = replies[draft.discussionId]!;
           const failure = failed.find((candidate) => candidate.discussionId === draft.discussionId);
-          const bodyId = `reply-${draft.discussionId}`;
           if (posted.has(draft.discussionId)) {
             return failure?.replied ? (
               <section key={draft.discussionId} className="tm-reply" data-included="false">
@@ -249,14 +248,10 @@ export function ReplyToReviewersModal({
               {state.include ? (
                 <>
                   {draft.note ? <AnswerQuote agent={agent} at={draft.answeredAt} note={draft.note} /> : null}
-                  <textarea id={bodyId} aria-label={`Reply to ${draft.author ? `@${draft.author}` : 'the comment'}`} rows={2}
-                    value={state.body} disabled={busy} onChange={(event) => update(draft.discussionId, { body: event.target.value })} />
+                  <TextField label={`Reply to ${draft.author ? `@${draft.author}` : 'the comment'}`} lines={2} value={state.body} disabled={busy}
+                    onChange={(body) => update(draft.discussionId, { body })} />
                   {draft.resolvable ? (
-                    <label className="tm-resolve-check">
-                      <input type="checkbox" checked={state.resolve} disabled={busy}
-                        onChange={(event) => update(draft.discussionId, { resolve: event.target.checked })} />
-                      <span>Resolve thread</span>
-                    </label>
+                    <Checkbox label="Resolve thread" checked={state.resolve} disabled={busy} onChange={(resolve) => update(draft.discussionId, { resolve })} />
                   ) : null}
                 </>
               ) : null}
@@ -268,15 +263,12 @@ export function ReplyToReviewersModal({
       {reviewers.length > 0 ? (
         <div className="tm-reply-modal__reviewers">
           {reviewers.map((name) => (
-            <label key={name} className="tm-resolve-check">
-              <input type="checkbox" checked={asked.has(name)} disabled={busy} onChange={(event) => setAsked((current) => {
-                const next = new Set(current);
-                if (event.target.checked) next.add(name);
-                else next.delete(name);
-                return next;
-              })} />
-              <span>Ask @{name} to review again</span>
-            </label>
+            <Checkbox key={name} label={`Ask @${name} to review again`} checked={asked.has(name)} disabled={busy} onChange={(ask) => setAsked((current) => {
+              const next = new Set(current);
+              if (ask) next.add(name);
+              else next.delete(name);
+              return next;
+            })} />
           ))}
         </div>
       ) : null}

@@ -6,16 +6,8 @@ import { usePresence, usePresenceProps } from './presence';
 import { Tooltip } from './Tooltip';
 import { piece, pieces } from './piece';
 
-/** The look of the button that opens a menu: one of the shared buttons (DESIGN.md 10). */
-const LOOKS = {
-  icon: 'tm-iconbtn',
-  'icon-sm': 'tm-iconbtn tm-iconbtn--sm',
-  chip: 'tm-chip',
-  field: 'tm-select',
-  outline: 'outline-button',
-  'outline-sm': 'outline-button button--sm',
-  ghost: 'ghost-button button--sm'
-} as const;
+/** What opens a menu: its value in a row of tools or in a form, or its words as a step. With no words it is a sign. */
+const LOOKS = { chip: 'tm-chip', field: 'tm-select', step: 'p-button', sign: 'p-iconbutton' } as const;
 
 export interface MenuItem {
   id?: string;
@@ -137,13 +129,14 @@ function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOpt
 }
 
 /**
- * The one menu of steps (DESIGN.md 10), on Radix: a button and what it opens. A menu of choices that a
- * person searches is a `Picker`.
+ * The one menu of steps (DESIGN.md 10), on Radix: a button and what it opens. With `trigger` the button shows its value
+ * (`chip` among tools, `field` in a form) or is a step in words (`step`), and without it a sign. A menu of choices that a person
+ * searches is a `Picker`.
  */
-export function Menu({ className, look = 'icon', selection = 'multiple', choices, align = 'end', side = 'top', wide = false, disabled, label, tooltip, trigger, icon, items, note, open, closeOnSelect = true, onOpenChange }: {
+export function Menu({ className, look = 'chip', selection = 'multiple', choices, align = 'end', side = 'top', wide = false, disabled, label, tooltip, trigger, icon, items, note, open, closeOnSelect = true, onOpenChange }: {
   /** Places the button in its row; its look is `look`. */
   className?: string;
-  look?: keyof typeof LOOKS;
+  look?: 'chip' | 'field' | 'step';
   selection?: 'single' | 'multiple';
   /** With a single selection beside other items, the choices' name ("Access"). */
   choices?: string;
@@ -152,13 +145,13 @@ export function Menu({ className, look = 'icon', selection = 'multiple', choices
   side?: 'top' | 'bottom';
   /** The wider menu, for names of any length. */
   wide?: boolean;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   label: string;
-  /** Names an icon-only trigger; a trigger that shows its value needs none. */
+  /** Names a sign; a button that shows its value or its words needs none. */
   tooltip?: string;
-  /** What the button shows. A chip and a field show a value, and get their arrow here. */
-  trigger: ReactNode;
-  /** A chip's sign for what its value is, where the value alone does not say it. */
+  /** The value or the words of the button. */
+  trigger?: ReactNode;
+  /** The sign: the whole button, or before a value that does not say what it is. */
   icon?: IconName;
   items: MenuItem[];
   /** One quiet line under the items that explains a limit shared by several of them, or an error. */
@@ -174,9 +167,11 @@ export function Menu({ className, look = 'icon', selection = 'multiple', choices
   const shown = open ?? ownOpen;
   const presence = usePresence(shown);
   const control = useRef<HTMLButtonElement>(null);
+  const drawn = LOOKS[trigger === undefined ? 'sign' : look];
   const button = <DropdownMenu.Trigger asChild>
-    <button ref={(element) => { control.current = element; anchor(element); }} type="button" className={className ? `${LOOKS[look]} ${className}` : LOOKS[look]} aria-label={label} disabled={disabled} data-fills={look === 'field' ? true : undefined}>
-      {look === 'chip' || look === 'field' ? <>{icon ? <Icon name={icon} /> : null}<span className="tm-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></> : trigger}
+    <button ref={(element) => { control.current = element; anchor(element); }} type="button" className={className ? `${drawn} ${className}` : drawn} aria-label={label} disabled={disabled} data-fills={look === 'field' || undefined} data-look={look === 'step' ? 'plain' : undefined}>
+      {trigger === undefined ? <><Icon name={icon ?? 'more'} /><Icon name={icon ?? 'more'} size={13} /></> : look === 'step' ? trigger
+        : <>{icon ? <Icon name={icon} /> : null}<span className="tm-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></>}
     </button>
   </DropdownMenu.Trigger>;
   return <DropdownMenu.Root modal={false} open={shown} onOpenChange={(next) => { setOwnOpen(next); onOpenChange?.(next); }}>

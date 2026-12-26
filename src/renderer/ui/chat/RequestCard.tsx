@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Icon } from '../../parts/Icon';
 import type {
   AgentCommandApprovalRequest, AgentFileChangeApprovalRequest, AgentInteractionDecision, AgentJsonValue, AgentMcpElicitationRequest,
   AgentPermissionApprovalRequest, AgentSessionRecord, AgentUserInputRequest, InteractionRequestRecord
@@ -10,9 +9,12 @@ import { serves } from '../../api/hostClient';
 import { availableProviderCommandOptions, requestedEdits } from '../../model/agentPermissions';
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../../model/approvalCommand';
 import { abbreviateHomePath } from '../../model/repositories';
+import { Field } from '../../parts/Field';
+import { Checkbox } from '../../parts/Checkbox';
+import { TextField } from '../../parts/TextField';
+import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
 import { useHost } from '../hostContext';
-import { ActionButton } from '../../parts/Button';
 import { useAction, type Action } from '../../parts/useAction';
 import { IS_MAC, shortcut } from '../../parts/shortcut';
 import { Select } from '../../parts/Select';
@@ -20,7 +22,7 @@ import { Notice } from '../../parts/Notice';
 import { ChatAsk, ChatAskSteps } from './ChatAsk';
 import { Disclosure } from '../../parts/Disclosure';
 import { Fact, Facts } from '../../parts/Facts';
-import { piece, pieces, unseen } from '../../parts/piece';
+import { pieces, unseen } from '../../parts/piece';
 
 const QUICK_KEYS = 9;
 
@@ -146,22 +148,22 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
         if (enabled) void answer.run(say, 'no');
       }}
         onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); leave(); } }}>
-        <input ref={field} value={reason} placeholder="Reason" aria-label="Reason" onChange={(event) => setReason(event.target.value)} />
-        <button type="button" className="ghost-button button--sm" onClick={leave}>Cancel</button>
-        <ActionButton action={answer} step="no" className="outline-button button--sm" label="Send no" disabled={!enabled} onRun={say} />
+        <TextField ref={field} label="Reason" value={reason} placeholder="Reason" onChange={setReason} />
+        <Button onPress={leave}>Cancel</Button>
+        <Button state={answer.state('no')} disabled={!enabled} onPress={() => void answer.run(say, 'no')}>Send no</Button>
       </form>
     );
   }
   return (
     <ChatAskSteps lead={others.length ? (
-        <Menu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
+        <Menu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers"
           items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
       ) : null}>
       {no ? <>
-        <button ref={back} type="button" className="outline-button button--sm" disabled={!enabled} onClick={() => setBecause(true)}>{no.label}, because…</button>
-        <ActionButton action={answer} step="no" className="outline-button button--sm" label={no.label} disabled={!enabled} onRun={() => respond(no.decision)} />
+        <Button ref={back} disabled={!enabled} onPress={() => setBecause(true)}>{`${no.label}, because…`}</Button>
+        <Button state={answer.state('no')} disabled={!enabled} onPress={() => void answer.run(() => respond(no.decision), 'no')}>{no.label}</Button>
       </> : null}
-      {yes ? <ActionButton action={answer} step="yes" className="primary-button button--sm" label={yes.label} disabled={!enabled} onRun={() => respond(yes.decision)} /> : null}
+      {yes ? <Button look="main" state={answer.state('yes')} disabled={!enabled} onPress={() => void answer.run(() => respond(yes.decision), 'yes')}>{yes.label}</Button> : null}
     </ChatAskSteps>
   );
 }
@@ -315,7 +317,7 @@ function SchemaForm({ schema, values, disabled, onChange }: {
     const field = isObject(described) ? described : {};
     const label = typeof field.title === 'string' ? field.title : key;
     if (field.type === 'boolean') {
-      return <label key={key} className="tm-chat-request__check"><input type="checkbox" disabled={disabled} checked={Boolean(values[key])} onChange={(event) => onChange(key, event.target.checked)} /><span>{label}</span></label>;
+      return <Checkbox key={key} label={label} disabled={disabled} checked={Boolean(values[key])} onChange={(checked) => onChange(key, checked)} />;
     }
     const options = enumValues(field);
     const many = field.type === 'array' && Boolean(options);
@@ -325,23 +327,20 @@ function SchemaForm({ schema, values, disabled, onChange }: {
       return (
         <fieldset className="field" key={key} disabled={disabled}>
           <legend>{label}</legend>
-          {options!.map((option) => <label key={option} className="tm-chat-request__check">
-            <input type="checkbox" checked={chosen.includes(option)} onChange={(event) => onChange(key, options!.filter((item) => (item === option ? event.target.checked : chosen.includes(item))))} /><span>{option}</span>
-          </label>)}
+          {options!.map((option) => <Checkbox key={option} label={option} disabled={disabled} checked={chosen.includes(option)}
+            onChange={(checked) => onChange(key, options!.filter((item) => (item === option ? checked : chosen.includes(item))))} />)}
           {typeof field.description === 'string' ? <small>{field.description}</small> : null}
         </fieldset>
       );
     }
     return (
-      <label className="field" key={key}>
-        <span>{label}</span>
+      <Field key={key} label={label} help={typeof field.description === 'string' ? field.description : undefined}>
         {options ? (
           <Select label={label} fills disabled={disabled} value={String(value ?? '')} options={options.map((option) => ({ value: option, label: option }))} onChange={(next) => onChange(key, next)} />
         ) : (
-          <input type={field.type === 'number' || field.type === 'integer' ? 'number' : 'text'} disabled={disabled} value={String(value ?? '')} onChange={(event) => onChange(key, event.target.value)} />
+          <TextField type={field.type === 'number' || field.type === 'integer' ? 'number' : 'text'} disabled={disabled} value={String(value ?? '')} onChange={(next) => onChange(key, next)} />
         )}
-        {typeof field.description === 'string' ? <small>{field.description}</small> : null}
-      </label>
+      </Field>
     );
   })}</div>;
 }
@@ -414,10 +413,9 @@ function Questions({ request: record, answer, enabled, respond, card, agentDecid
       {missing.length && !only ? <span className="tm-chat-request__line">{questions.length - missing.length} of {questions.length} answered</span> : null}
       <span className="tm-chat-tools__space" />
       {decides ? (
-        <ActionButton action={answer} step="agent" className="outline-button button--sm" disabled={!enabled} label={missing.length < questions.length ? 'Decide the rest' : 'Decide for me'}
-          onRun={() => reply(Object.fromEntries(questions.map((question) => [question.id, answers[question.id]!.length ? answers[question.id]! : ['Decide for me']])))} />
+        <Button state={answer.state('agent')} disabled={!enabled} onPress={() => void answer.run(() => reply(Object.fromEntries(questions.map((question) => [question.id, answers[question.id]!.length ? answers[question.id]! : ['Decide for me']]))), 'agent')}>{missing.length < questions.length ? 'Decide the rest' : 'Decide for me'}</Button>
       ) : null}
-      <ActionButton action={answer} step="answer" className="primary-button button--sm" label="Answer" disabled={!enabled || missing.length > 0} onRun={() => reply(answers)} />
+      <Button look="main" state={answer.state('answer')} disabled={!enabled || missing.length > 0} onPress={() => void answer.run(() => reply(answers), 'answer')}>Answer</Button>
     </div>
   </>;
 }
@@ -431,8 +429,8 @@ function QuestionField({ question, titled, value, disabled, onChange }: {
 }) {
   const kind = question.allowsMultiple ? 'checkbox' : 'radio';
   const other = (
-    <textarea rows={1} className="tm-chat-request__other" placeholder={question.options?.length ? 'Something else' : 'Your answer'} aria-label={question.options?.length ? `${question.question} Something else` : question.question}
-      disabled={disabled} value={value.other} onChange={(event) => onChange({ selected: question.allowsMultiple || !event.target.value.trim() ? value.selected : [], other: event.target.value })} />
+    <TextField lines={1} label={question.options?.length ? `${question.question} Something else` : question.question} placeholder={question.options?.length ? 'Something else' : 'Your answer'}
+      disabled={disabled} value={value.other} onChange={(other) => onChange({ selected: question.allowsMultiple || !other.trim() ? value.selected : [], other })} />
   );
   return (
     <fieldset className="tm-chat-question">

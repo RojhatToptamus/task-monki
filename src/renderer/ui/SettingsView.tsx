@@ -1,5 +1,5 @@
 import { SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
-import { ActionButton } from '../parts/Button';
+import { Button } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import { ExecutableSetting } from './ExecutableSetting';
@@ -19,7 +19,6 @@ import {
   type CSSProperties,
   type ReactNode
 } from 'react';
-import { Icon } from '../parts/Icon';
 import type { HostClient } from '../api/hostClient';
 import type { Appearance, ConnectionKeys } from '../api/platform/platform';
 import { connectionsStore } from '../api/connections';
@@ -65,13 +64,12 @@ import {
 } from './theme';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 import { keptModelNames } from './modelNames';
-import { Picker } from '../parts/picker';
+import { Picker, PickerControl } from '../parts/picker';
 import { Switch } from '../parts/Switch';
 import { Notice } from '../parts/Notice';
 import { Segmented } from '../parts/Segmented';
 import { ThemePreview } from './ThemePreview';
 import { PageHead } from '../parts/Page';
-import { Chip } from '../parts/State';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 
@@ -405,7 +403,7 @@ function ModelSettings({
   return (
     <SettingsPane id="models" title="Models">
       {cannotRun.length ? (
-        <Notice action={<button type="button" className="ghost-button button--sm" onClick={openAgents}>Go to Agents</button>}>
+        <Notice action={<Button onPress={openAgents}>Go to Agents</Button>}>
           <span className="tm-fact-line">{cannotRun.map((reason) => <span key={reason}>{reason}</span>)}</span>
         </Notice>
       ) : null}
@@ -594,7 +592,7 @@ function ToolSettings({
     <SettingsPane
       id="tools"
       title="Tools"
-      action={<ActionButton action={recheck} className="outline-button button--sm" label="Recheck" busyLabel="Checking…" onRun={onRefreshExternalTools} />}
+      action={<Button state={recheck.state()} busy="Checking…" onPress={() => void recheck.run(onRefreshExternalTools)}>Recheck</Button>}
     >
       <ActionError error={recheck.error} />
       <div className="tm-settings__list">
@@ -643,7 +641,7 @@ function UpdateSettings({
       id="updates"
       title="Updates"
       action={canCheck ? (
-        <ActionButton action={check} className="outline-button button--sm" label="Check now" busyLabel="Checking…" disabled={busy} onRun={onCheckForSoftwareUpdates} />
+        <Button state={check.state()} busy="Checking…" disabled={busy} onPress={() => void check.run(onCheckForSoftwareUpdates)}>Check now</Button>
       ) : undefined}
     >
       <div className="tm-settings__list" aria-live="polite">
@@ -655,7 +653,7 @@ function UpdateSettings({
         {version && softwareUpdateState.status !== 'up-to-date' ? (
           <SettingsRow label={`Version ${version}`} description={updateAvailableDetail(softwareUpdateState)}>
             {updateAction ? (
-              <ActionButton action={update} className="primary-button" label={updateAction.label} onRun={updateAction.run} />
+              <Button look="main" state={update.state()} onPress={() => void update.run(updateAction.run)}>{updateAction.label}</Button>
             ) : softwareUpdateState.status === 'downloading' ? (
               <span className="tm-update-settings__value">
                 {Math.round(softwareUpdateState.progress?.percent ?? 0)}%
@@ -767,11 +765,7 @@ function ThemePresetPicker({
       onOpenChange={(next) => { setOpen(next); if (!next) onPreview(null); }}
       groups={[{ key: 'themes', choices: THEME_PRESETS.map((preset) => ({ value: preset.id, label: preset.label, lead: dot(preset.id), chosen: preset.id === value })) }]}
       onChoose={(preset) => { void Promise.resolve(onChange(preset as ThemePreset)).finally(() => onPreview(null)); }}
-      trigger={
-        <button type="button" className="tm-select" aria-label={`Theme: ${themePresetDefinition(value).label}`} aria-expanded={open}>
-          {dot(value)}<span className="tm-select__value" data-widest={THEME_PRESETS.reduce((left, right) => (right.label.length > left.label.length ? right : left)).label}><span>{themePresetDefinition(value).label}</span></span>
-          <Icon name="chevron-down" size={13} />
-        </button>
-      } />
+      trigger={<PickerControl look="field" label={`Theme: ${themePresetDefinition(value).label}`} value={themePresetDefinition(value).label} lead={dot(value)} aria-expanded={open}
+        widest={THEME_PRESETS.reduce((left, right) => (right.label.length > left.label.length ? right : left)).label} />} />
   );
 }

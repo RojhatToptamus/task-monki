@@ -3,23 +3,32 @@ import { useState } from 'react';
 import { expect, it } from 'vitest';
 import { Segmented } from './Segmented';
 
-function Merge() {
+function Merge({ panel }: { panel?: string }) {
   const [method, setMethod] = useState<'squash' | 'merge' | 'rebase'>('squash');
-  return <Segmented label="Merge method" value={method} onChange={setMethod}
-    options={[{ value: 'squash', label: 'Squash' }, { value: 'merge', label: 'Merge commit', disabled: true }, { value: 'rebase', label: 'Rebase' }]} />;
+  return <Segmented label="Merge method" value={method} onChange={setMethod} {...(panel ? { panel } : {})}
+    options={[{ value: 'squash', label: 'Squash' }, { value: 'merge', label: 'Merge commit', held: 'The repository does not allow it' }, { value: 'rebase', label: 'Rebase' }]} />;
 }
+const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
 
-// Catches a control that takes one Tab per choice, or whose keys stop at a choice that cannot be made.
-it('is one stop for Tab, and its keys choose, past what cannot be chosen and around the ends', () => {
+// Catches a control that takes one Tab for each choice, whose keys choose what cannot be chosen, or that hides why.
+it('is one stop for Tab whose keys choose, and a choice that is held keeps the focus and says why', () => {
   render(<Merge />);
-  const chosen = () => screen.getByRole('button', { pressed: true });
+  const chosen = () => screen.getByRole('radio', { checked: true });
   chosen().focus();
-  const press = (key: string) => { fireEvent.keyDown(document.activeElement!, { key }); return chosen().textContent; };
-  expect(press('ArrowRight')).toBe('Rebase');
-  expect(press('ArrowRight')).toBe('Squash');
-  expect(press('ArrowLeft')).toBe('Rebase');
-  expect(press('Home')).toBe('Squash');
-  expect(press('End')).toBe('Rebase');
-  expect(document.activeElement).toBe(chosen());
-  expect(screen.getAllByRole('button').filter((button) => button.tabIndex === 0)).toEqual([chosen()]);
+  press('ArrowRight');
+  expect(document.activeElement).toBe(screen.getByRole('radio', { description: 'The repository does not allow it' }));
+  expect(chosen().textContent).toBe('Squash');
+  press('ArrowRight');
+  expect(chosen()).toBe(document.activeElement);
+  expect(chosen().textContent).toBe('Rebase');
+  press('Home');
+  expect(chosen().textContent).toBe('Squash');
+  expect(screen.getAllByRole('radio').filter((choice) => choice.tabIndex === 0)).toEqual([chosen()]);
+});
+
+// Catches a view that a screen reader hears as a value, with no way to the panel that it changes.
+it('is a list of tabs where it changes a panel', () => {
+  render(<Merge panel="files" />);
+  expect(screen.getByRole('tablist', { name: 'Merge method' }).querySelectorAll('[role="tab"]')).toHaveLength(3);
+  expect(screen.getByRole('tab', { selected: true }).getAttribute('aria-controls')).toBe('files');
 });

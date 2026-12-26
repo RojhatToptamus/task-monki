@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Link } from '../../parts/Link';
+import { Button } from '../../parts/Button';
 import { Icon } from '../../parts/Icon';
 import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, AgentItemRecord, RunRecord } from '../../../shared/contracts';
@@ -422,7 +424,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
               {props.earlier ? <p className="tm-chat-note">{props.earlier.loading ? 'Reading earlier messages' : null}</p> : null}
               {props.cameFrom && !props.earlier ? (
                 <p className="tm-chat-note"><span>This chat goes on from an answer in {props.cameFrom.title}</span>
-                  {props.cameFrom.onOpen ? <button type="button" className="link-button" onClick={props.cameFrom.onOpen}>Open</button> : null}</p>
+                  {props.cameFrom.onOpen ? <Link onPress={props.cameFrom.onOpen}>Open</Link> : null}</p>
               ) : null}
               {thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom ? props.empty : null}
               {thread.blocks.map((block, index) => (
@@ -438,7 +440,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
             <div className="tm-chat__column">
               {stuck && writing ? (
                 <div className="tm-chat-note" {...piece('text-line')}><span>{agent} does not stop.</span>
-                  <button type="button" className="link-button" onClick={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>{stuck.others ? `End it and ${pluralize(stuck.others, 'other chat')}` : 'End it'}</button></div>
+                  <Link onPress={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>{stuck.others ? `End it and ${pluralize(stuck.others, 'other chat')}` : 'End it'}</Link></div>
               ) : null}
               {main && chat.conflicts ? <ConflictNotices conflicts={chat.conflicts} onOpen={host.openChat} /> : null}
               {props.above}
@@ -464,7 +466,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                     working={thread.working && thread.requests.length === 0} choosesWhen={thread.working && !old && thread.requests.length === 0} agent={agent}
                     withAccess={main && task.kind !== 'TALK' && !host.operated} withEffort={main} picksAgent={picksAgent} {...(chat.kind === 'SIDE' ? { offersFiles: false } : {})}
                     {...(props.before ? { before: props.before } : {})}
-                    {...(old ? { after: <button type="button" className="ghost-button button--sm" onClick={cancel}>Cancel</button> } : {})}
+                    {...(old ? { after: <Button onPress={cancel}>Cancel</Button> } : {})}
                     {...(lastWords ? { lastWords } : {})}
                     {...props.field}
                     placeholder={asked && !old ? 'Or write your own answer' : props.field?.placeholder ?? (main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat')}
@@ -473,7 +475,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                 ) : props.foot ?? null}
               </div>
               {chat.fresh ? <p className="tm-chat-note tm-chat-note--under"><span>The next message starts without the earlier words.</span>
-                {writing ? <button type="button" className="link-button" onClick={() => act(host.update({ chatId, fresh: false }))}>Keep them</button> : null}</p> : null}
+                {writing ? <Link onPress={() => act(host.update({ chatId, fresh: false }))}>Keep them</Link> : null}</p> : null}
             </div>
             <Tooltip label="Go to the end" side="top">
               <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><Icon name="down" /></button>

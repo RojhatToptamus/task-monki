@@ -1,10 +1,10 @@
 import type { Board } from '../../shared/contracts';
 import type { TasksView } from '../model/taskView';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { PageHead } from '../parts/Page';
-import { Icon } from '../parts/Icon';
 import { Mark } from '../parts/Mark';
 import { Tabs } from '../parts/Tabs';
-import { Tooltip } from '../parts/Tooltip';
 
 /** The Tasks page's built-in views, in tab order. Saved views follow them. */
 const TASKS_VIEWS: Array<{ view: TasksView; label: string }> = [
@@ -44,7 +44,7 @@ export function TasksHead({
   return (
     <>
       <PageHead title="Tasks" status={status} actions={board && onEditBoard ? (
-        <button type="button" className="ghost-button button--sm" onClick={() => onEditBoard(board)}>Edit view</button>
+        <Button onPress={() => onEditBoard(board)}>Edit view</Button>
       ) : null} />
       <div className="tm-main__tabbar">
         <Tabs label="Task views" value={board ? tasksTabId('board', board) : tasksTabId(view)} onChange={(id) => {
@@ -56,11 +56,7 @@ export function TasksHead({
           ...boards.map((saved) => ({ value: tasksTabId('board', saved), label: saved.name, marker: <Mark color={saved.color} /> }))
         ].map((option) => ({ ...option, id: option.value, panelId: 'tasks-view-panel' }))} />
         {onNewBoard ? (
-          <Tooltip label="New view">
-            <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-main__tab-add" aria-label="New view" onClick={onNewBoard}>
-              <Icon name="plus" size={13} />
-            </button>
-          </Tooltip>
+          <IconButton icon="plus" label="New view" onPress={onNewBoard} />
         ) : null}
       </div>
     </>

@@ -3,6 +3,7 @@ import type { ReviewRequestItem, ReviewRequestRecord, ReviewResponseAnswer, Task
 import { shortSha } from '../model/formatting';
 import { formatShortAge } from '../model/timeAgo';
 import { ReviewAnswers } from './ReviewRound';
+import { Button } from '../parts/Button';
 import { useClampOverflow } from '../parts/useClampOverflow';
 import { DisclosureChevron } from '../parts/Disclosure';
 
@@ -73,7 +74,7 @@ export function ReviewBrief({ content, folded, onFoldedChange }: {
             <div className="tm-review-brief__block tm-review-brief__round">
               <h3 className="tm-review-brief__label">
                 {round.by ? `Answers to the request by ${round.by}` : 'Answers to your request'}
-                {round.onReply ? <button type="button" className="ghost-button button--sm" onClick={round.onReply}>Reply</button> : null}
+                {round.onReply ? <Button onPress={round.onReply}>Reply</Button> : null}
               </h3>
               <ReviewAnswers request={round.request} answers={round.answers} accepted={round.accepted} onShowItem={round.onShowItem} />
             </div>

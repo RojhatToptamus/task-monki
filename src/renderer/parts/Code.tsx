@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { DiffLineKind } from '../model/diffEvidence';
 import type { TokenLine } from '../model/syntaxHighlight';
-import { CopyIconButton } from './IconButton';
+import { IconButton } from './IconButton';
 import { unseen } from './piece';
 
 /**
@@ -43,7 +43,7 @@ export function Code({ label, from = 'start', fixed, copies, busy, children }: {
   return (
     <div className="p-code" data-copies={copies === undefined ? undefined : ''}>
       <pre ref={box} className="p-code__text" data-fixed={fixed || undefined} {...(copies === undefined ? { tabIndex: 0 } : {})} aria-label={label} aria-busy={busy || undefined}>{children}</pre>
-      {copies === undefined ? null : <CopyIconButton value={copies} label="Copy command" size={13} />}
+      {copies === undefined ? null : <IconButton copies={copies} label="Copy command" />}
     </div>
   );
 }

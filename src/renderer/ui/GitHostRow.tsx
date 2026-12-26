@@ -1,12 +1,12 @@
 import { useId, useRef, useState } from 'react';
-import { Icon } from '../parts/Icon';
 import { remoteProviderName, type RemoteProvider } from '../../shared/remoteWork';
 import { gitHostRowView, type GitHostLine, type GitHostLinkAction } from '../model/gitHostLink';
+import { Link } from '../parts/Link';
+import { Button } from '../parts/Button';
 import { Menu } from '../parts/Menu';
 import type { GitHostLinks } from './gitHostLinks';
 import { KeyForm } from './KeyForm';
 import { SettingsItem } from './SettingsPane';
-import { ActionButton } from '../parts/Button';
 import { useAction } from '../parts/useAction';
 import { useNextStepFocus } from './useNextStepFocus';
 import { StateWord } from '../parts/State';
@@ -31,7 +31,7 @@ export function GitHostRow({ provider, links }: { provider: RemoteProvider; link
   const view = status ? gitHostRowView(provider, status) : undefined;
   const field = view?.tokenField === 'OPEN' || (Boolean(view?.tokenField) && asked);
   // As the link's step changes, or ends, its next step takes the focus the control that started it gave up.
-  useNextStepFocus(rowRef, `${status?.state ?? ''}:${status?.cli ?? ''}:${field ? 'field' : ''}:${pending ? 'busy' : ''}`);
+  const next = useNextStepFocus(rowRef, `${status?.state ?? ''}:${status?.cli ?? ''}:${field ? 'field' : ''}:${pending ? 'busy' : ''}`);
   const tone = failure ? 'blocked' : view?.tone;
   // The line stands under the row while a step needs it; how to connect, only beside the field.
   const line: GitHostLine | undefined = failure ? [failure] : field || view?.standing ? view?.line : undefined;
@@ -41,15 +41,13 @@ export function GitHostRow({ provider, links }: { provider: RemoteProvider; link
         <div className="tm-settings__steps">
           <StateWord tone={view.tone}>{view.state}</StateWord>
           {view.disconnects ? (
-            <ActionButton action={steps} step="DISCONNECT" className="outline-button" label="Disconnect" busyLabel="Disconnecting…"
-              disabled={Boolean(pending)} onRun={() => { setAsked(false); return links.disconnect(provider); }} />
+            <Button state={steps.state('DISCONNECT')} busy="Disconnecting…" disabled={Boolean(pending)} onPress={() => void steps.run(() => { setAsked(false); return links.disconnect(provider); }, 'DISCONNECT')}>Disconnect</Button>
           ) : null}
           {view.tokenField && !field ? (
-            <button type="button" className="outline-button" data-next-step="" onClick={() => setAsked(true)}>{view.tokenField}</button>
+            <Button ref={next} onPress={() => setAsked(true)}>{view.tokenField}</Button>
           ) : null}
           {view.manage ? (
             <Menu label={`More for ${host}`} tooltip="More" side="bottom"
-              trigger={<Icon name="more" />}
               items={[{ label: `Manage on ${host}`, onSelect: () => void window.open(view.manage, '_blank', 'noopener,noreferrer') }]} />
           ) : null}
         </div>
@@ -58,13 +56,13 @@ export function GitHostRow({ provider, links }: { provider: RemoteProvider; link
         <div className="tm-settings__open-line">
           <p id={lineId} className={tone ? `tm-settings__line tm-settings__line--${tone}` : 'tm-settings__line'} role="status">
             {line?.map((part, index) => (typeof part === 'string' ? part : 'code' in part ? <code key={index}>{part.code}</code>
-              : <a key={index} className="link-button" href={part.url} target="_blank" rel="noopener noreferrer">{part.text}</a>))}
+              : <Link key={index} href={part.url}>{part.text}</Link>))}
           </p>
           {field ? (
             <div className="tm-settings__steps">
               <KeyForm label={`${host} access token`} placeholder="Access token" submit={['Connect', 'Checking…']}
                 invalid={tone === 'blocked'} describedBy={lineId} state={steps.state('CONNECT')} disabled={Boolean(pending) && pending !== 'CONNECT'}
-                onSave={(token) => steps.run(() => links.connect(provider, token), 'CONNECT')} />
+                fieldRef={next} onSave={(token) => steps.run(() => links.connect(provider, token), 'CONNECT')} />
             </div>
           ) : null}
         </div>

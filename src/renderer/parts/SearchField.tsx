@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 
 /**
  * The one search field of a page (DESIGN.md 10): a quiet field without a rim. Its placeholder names what it
@@ -17,7 +18,7 @@ export const SearchField = forwardRef<HTMLInputElement, {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => input.current!);
   return (
-    <div className="tm-search">
+    <div className="tm-search p-tight">
       <Icon name="search" />
       <input ref={input} type="search" aria-label={label} placeholder={label} value={value} disabled={disabled} autoFocus={starts} autoComplete="off" spellCheck={false}
         onChange={(event) => onChange(event.target.value)}
@@ -31,7 +32,7 @@ export const SearchField = forwardRef<HTMLInputElement, {
           } else input.current?.blur();
         }} />
       {value && !disabled ? (
-        <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Clear" onClick={() => { onChange(''); input.current?.focus(); }}><Icon name="close" size={13} /></button>
+        <IconButton icon="close" label="Clear" onPress={() => { onChange(''); input.current?.focus(); }} />
       ) : null}
     </div>
   );

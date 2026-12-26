@@ -8,9 +8,9 @@ import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
+import { Button } from '../parts/Button';
 import { Window } from '../parts/Window';
 import { RAIL, RailItem } from './AppNavigation';
-import { Icon } from '../parts/Icon';
 import { DesignsPage } from './DesignsPage';
 import { BoardEditorModal } from './AppOverlays';
 import { LocalWorkspaceLoader } from './local/LocalWorkspaceLoader';
@@ -27,7 +27,6 @@ import { GitHostLinksProvider } from './gitHostLinks';
 import type { DetailTab } from './TaskDetail';
 import type { TaskTarget } from './TaskLists';
 import { TaskPage } from './TaskPage';
-import { Tooltip } from '../parts/Tooltip';
 import { taskNavigationReturnTarget } from './taskNavigationFocus';
 import { offersTeam, useHubAccount } from './team/useHubAccount';
 import { creatableTeams, useTeamRepositories } from './team/useTeamRepositories';
@@ -172,7 +171,7 @@ export function App({ platform }: { platform: Platform }) {
   } : undefined), [hub, session]);
   // A failure that needs the person's GitHub account offers to link it again, wherever it shows.
   const failureStep = useCallback((error: Error) => (teamScope && refusalStep(refusalCode(error) ?? '') === 'RECONNECT_GITHUB'
-    ? <button type="button" className="ghost-button button--sm" onClick={teamScope.reconnectGitHub}>Reconnect GitHub</button> : undefined), [teamScope]);
+    ? <Button onPress={teamScope.reconnectGitHub}>Reconnect GitHub</Button> : undefined), [teamScope]);
   // Runner creations live beside the New task draft: a creation with no answer is still the same
   // creation when New task opens again with the same text.
   const [runnerCreation] = useState(() => runnerTaskCreation(unanswered));
@@ -717,20 +716,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}
       {...(listPage ? { titlebarLead: setTitlebarLead } : {})}
       newTask={listPage ? undefined : (
-        <Tooltip label={newTaskWait}>
-          <button
-            ref={refs.newTaskButtonRef}
-            type="button"
-            // The top bar has no filled button where the page has its own main step (DESIGN.md §4).
-            className={`${newTaskLeads ? 'primary-button' : 'outline-button'} button--sm tm-newtask`}
-            aria-disabled={newTaskWait ? true : undefined}
-            disabled={newTaskClosed && !newTaskWait}
-            onClick={newTaskWait ? undefined : openNewTask}
-          >
-            <Icon name="plus" size={13} />
-            <span>New task</span>
-          </button>
-        </Tooltip>
+        // The top bar has no filled button where the page has its own main step (DESIGN.md §4).
+        <Button ref={refs.newTaskButtonRef} look={newTaskLeads ? 'main' : 'plain'} icon="plus" held={newTaskWait} disabled={newTaskClosed && !newTaskWait} onPress={openNewTask}>New task</Button>
       )}
       rail={rail}
       overlays={overlays}
