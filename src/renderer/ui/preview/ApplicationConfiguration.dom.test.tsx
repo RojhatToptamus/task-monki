@@ -6,6 +6,7 @@ import { formatCommand, parseCommand } from '../../model/previewConfigurationMod
 import { ApplicationConfiguration, type ConfigurationView } from './ApplicationConfiguration';
 import { commandText } from './previewPresentation';
 import { pick } from '../../../testSupport/pick';
+import { waits } from '../../test/rank';
 
 const file = `# Fixture
 name: fixture
@@ -94,8 +95,8 @@ describe('ApplicationConfiguration', () => {
   it('offers Once only to a step that waits for a managed database, and says why', () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: /^install/ }));
-    const once = screen.getByRole('button', { name: 'Once' }) as HTMLButtonElement;
-    expect(once.disabled).toBe(true);
+    const once = screen.getByRole('radio', { name: 'Once' }) as HTMLButtonElement;
+    expect(waits(once)).toBe(true);
     expect(document.getElementById(once.getAttribute('aria-describedby')!)?.textContent).toContain('managed database');
   });
 

@@ -1,6 +1,7 @@
-import { useRef, type ReactElement, type ReactNode } from 'react';
+import { useRef, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { ChoiceList, type ChoiceGroup, type ChoiceListHandle, type ChoiceStep } from './choiceList';
+import { Icon } from './Icon';
 import { menuPlace, useLayerContainer } from './layerContainer';
 import { usePresence } from './presence';
 import { Tooltip } from './Tooltip';
@@ -68,5 +69,28 @@ export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, on
         </Popover.Portal>
       ) : null}
     </Popover.Root>
+  );
+}
+
+/** The control of a `Picker`, showing what is chosen: among tools a quiet value (`chip`), and in a form or a row a field, as wide as its longest value (`widest`). */
+export function PickerControl({ look, label, value, lead, more, widest, blocked, ...control }: {
+  look: 'chip' | 'field';
+  label: string;
+  value: string;
+  /** A sign before the value, such as a theme's color. */
+  lead?: ReactNode;
+  /** A second, quiet value that belongs to the first. */
+  more?: string | undefined;
+  widest?: string;
+  /** What is chosen cannot run. */
+  blocked?: boolean;
+} & Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-expanded' | 'aria-busy' | 'disabled'>) {
+  return (
+    <button type="button" {...control} className={look === 'chip' ? 'tm-chip' : 'tm-select'} aria-label={label} data-tone={blocked ? 'blocked' : undefined}>
+      {lead}
+      <span className={look === 'chip' ? 'tm-chip__words' : 'tm-select__value'} data-widest={widest}><span>{value}</span></span>
+      {more ? <span className="tm-chip__more">{more}</span> : null}
+      <Icon name="chevron-down" size={13} />
+    </button>
   );
 }

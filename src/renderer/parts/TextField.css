@@ -1,16 +1,20 @@
-/* Text fields and selects share one body. */
-.field > input,
-.field textarea,
-.tm-input,
-.tm-select { border: 0; border-radius: var(--r-sm); outline: none; background-color: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
-.field > input,
-.tm-input { width: 100%; height: var(--h-control); padding: 0 12px; }
-.tm-input--mono { font-family: var(--font-mono); }
-.tm-input--mono::placeholder { font-family: var(--font-ui); }
+/* Text fields and selects share one body. A place that is a field already gives them no ground (--p-field). */
+.p-textfield,
+.tm-select { border: 0; border-radius: var(--p-control-corner); outline: none; background-color: var(--p-field, var(--field)); box-shadow: inset 0 0 0 1px var(--p-field-edge, var(--field-edge)); color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+.p-textfield { display: block; width: 100%; min-width: 0; height: var(--p-control); padding: 0 var(--p-control-inset); }
+.p-textfield[data-code] { font-family: var(--font-mono); font-size: var(--t-help); }
+.p-textfield[data-code]::placeholder { font-family: var(--font-ui); font-size: var(--t-body); }
 /* Focus is the shared rule of text entry in foundation.css. */
-.field textarea { width: 100%; min-height: clamp(180px, 26vh, 300px); padding: 12px; line-height: var(--lh-prose); overflow: auto; resize: vertical; }
+:is(.p-textfield, .tm-select):not(:disabled, :focus, [aria-expanded='true']):hover { background-color: var(--p-field-hover, var(--field-hover)); }
+:is(.p-textfield, .tm-select):disabled { background-color: var(--field-disabled); color: var(--text-disabled); }
+:is(.p-textfield, .tm-select)[aria-invalid='true'] { box-shadow: inset 0 0 0 1px var(--blocked); }
+/* More lines are as high as what is written in them. One line is as high as a control, and a long text has the air of a page. */
+textarea.p-textfield { --p-lines-air: min(12px, calc(4px + 2px * var(--p-lines))); height: auto; min-height: calc(var(--p-lines) * var(--lh-body) + 2 * var(--p-lines-air)); max-height: 40vh; padding-block: var(--p-lines-air); resize: none; field-sizing: content; }
+
+/* For the pages that do not use the part yet. */
+.tm-input { width: 100%; height: var(--h-control); padding: 0 12px; border: 0; border-radius: var(--r-sm); outline: none; background-color: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+.tm-input--mono { font-family: var(--font-mono); }
 :is(.field > input, .tm-input, .tm-select):not(:disabled, :focus, [aria-expanded='true']):hover { background-color: var(--field-hover); }
 :is(.field > input, .field textarea, .tm-input, .tm-select):disabled { background-color: var(--field-disabled); color: var(--text-disabled); }
 :is(.field > input, .tm-input, .tm-select)[aria-invalid='true'] { box-shadow: inset 0 0 0 1px var(--blocked); }
-
 textarea.tm-input { height: auto; min-height: calc(var(--p-lines) * var(--lh-body) + 12px); max-height: 40vh; padding: 6px 12px; resize: none; field-sizing: content; }

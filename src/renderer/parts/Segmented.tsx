@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import { useContext, useId, type ReactNode } from 'react';
+import { FieldTie } from './Field';
 import { Icon, type IconName } from './Icon';
 import { moveChoice } from './moveChoice';
+import { spokenKeys } from './shortcut';
 import { Tooltip } from './Tooltip';
 
 export interface Segment<T extends string> {
@@ -10,39 +12,50 @@ export interface Segment<T extends string> {
   icon?: IconName;
   /** A count or a part of one behind the words. */
   count?: ReactNode;
+  /** Why this one cannot be chosen now. The keys reach it, and it says so. */
+  held?: string | undefined;
   disabled?: boolean;
-  /** The id of the line that says why it cannot be chosen. */
   describedBy?: string | undefined;
 }
 
 /**
- * One of a few choices, all in view (DESIGN.md §10). It is one stop for Tab, and the arrow keys, Home and End choose, as
- * in a group of radio buttons. `sm` stands in a bar; `fills` gives each an equal share of its column.
+ * One of a few, all in view (DESIGN.md §10): a value, or with `panel` which view that panel shows. It is one stop for Tab,
+ * and the arrow keys, Home and End choose. `fills` gives each an equal share of its column.
  */
-export function Segmented<T extends string>({ label, labelledBy, value, options, onChange, size, fills, disabled, hint, shortcut }: {
+export function Segmented<T extends string>({ label, labelledBy, value, options, panel, onChange, fills, disabled, held, shortcut }: {
+  size?: 'sm';
+  hint?: string | undefined;
+  /** Its name, where no `Field` gives it. */
   label?: string;
   labelledBy?: string;
   value: T | undefined;
   options: readonly Segment<NoInfer<T>>[];
+  /** The id of the panel whose view it changes. */
+  panel?: string;
   onChange(value: NoInfer<T>): void;
-  size?: 'sm';
   fills?: boolean;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   /** Why none can be chosen now. */
-  hint?: string | undefined;
+  held?: string | undefined;
   /** The key that goes to the next one from anywhere on the page. */
   shortcut?: string;
 }) {
-  const stop = options.some((option) => option.value === value && !option.disabled) ? value : options.find((option) => !option.disabled)?.value;
+  const id = useId();
+  const field = useContext(FieldTie);
+  const stop = options.some((option) => option.value === value) ? value : options.find((option) => !option.held)?.value;
   return (
-    <div className="segmented" data-size={size} data-fills={fills || undefined} role="group" aria-label={label} aria-labelledby={labelledBy} onKeyDown={moveChoice}>
+    <div className="segmented" data-fills={fills || undefined} role={panel ? 'tablist' : 'radiogroup'} aria-label={label} aria-labelledby={labelledBy ?? (label ? undefined : field.name)} aria-describedby={field.help} onKeyDown={moveChoice}>
       {options.map((option) => {
-        const says = Boolean(option.icon || shortcut);
+        const chosen = option.value === value;
+        const waits = held ?? option.held;
+        const names = option.icon || shortcut ? option.label : undefined;
         return (
-          <Tooltip key={option.value} label={hint ?? (says ? option.label : undefined)} {...(shortcut ? { shortcut } : {})}>
-            <button type="button" className="segmented__btn" aria-pressed={option.value === value} disabled={disabled || option.disabled} tabIndex={option.value === stop ? 0 : -1}
-              aria-label={option.icon ? option.label : undefined} aria-describedby={option.describedBy} aria-keyshortcuts={shortcut} onClick={() => { if (option.value !== value) onChange(option.value); }}>
+          <Tooltip key={option.value} label={waits ?? names} {...(shortcut && !waits ? { shortcut } : {})}>
+            <button type="button" className="segmented__btn" role={panel ? 'tab' : 'radio'} {...(panel ? { 'aria-selected': chosen, 'aria-controls': panel } : { 'aria-checked': chosen })} data-chosen={chosen || undefined}
+              disabled={disabled || option.disabled} aria-disabled={waits ? true : undefined} tabIndex={option.value === stop ? 0 : -1} aria-label={option.icon ? option.label : undefined} aria-keyshortcuts={shortcut ? spokenKeys(shortcut) : undefined} aria-describedby={waits ? `${id}-${option.value}` : undefined}
+              onClick={() => { if (!chosen && !waits) onChange(option.value); }}>
               {option.icon ? <Icon name={option.icon} /> : option.label}{option.count !== undefined ? <span className="segmented__count">{option.count}</span> : null}
+              {waits ? <span id={`${id}-${option.value}`} hidden>{waits}</span> : null}
             </button>
           </Tooltip>
         );

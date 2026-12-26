@@ -1,4 +1,6 @@
 import { useRef } from 'react';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { isWorkRepository, type AgentModel, type TaskAttachmentRecord } from '../../shared/contracts';
 import {
@@ -11,9 +13,7 @@ import type { DesignProjectDetail } from '../model/designs';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { Attachment } from '../parts/Attachment';
 import { useDialogFocusBoundary } from '../parts/dialogFocus';
-import { Tooltip } from '../parts/Tooltip';
 import { useTaskAttachments } from './useTaskAttachments';
-import { ActionButton } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import { FieldError } from '../parts/Field';
@@ -124,9 +124,7 @@ export function DesignFilesDrawer({
       onDrop={attachments.drop}
     >
       <PanelHead id="design-files-title" title="Files and references">
-        <Tooltip label="Close files and references"><button type="button" className="tm-iconbtn" aria-label="Close files and references" onClick={onClose}>
-          <Icon name="close" />
-        </button></Tooltip>
+        <IconButton icon="close" label="Close files and references" onPress={onClose} />
       </PanelHead>
 
       <div className="tm-design-files__body">
@@ -176,8 +174,7 @@ export function DesignFilesDrawer({
           ) : null}
           <FieldError>{attachments.overflowError ?? attachments.modelError}</FieldError>
           {attachments.activeItems.length > 0 ? (
-            <ActionButton action={add} className="primary-button tm-design-reference-add__submit" label="Add references" busyLabel="Adding…"
-              disabled={attachments.busy || attachments.hasErrors || Boolean(attachments.modelError)} onRun={addReferences} />
+            <Button look="main" state={add.state()} busy="Adding…" disabled={attachments.busy || attachments.hasErrors || Boolean(attachments.modelError)} onPress={() => void add.run(addReferences)}>Add references</Button>
           ) : null}
           <ActionError error={add.error} />
         </section>
@@ -185,10 +182,7 @@ export function DesignFilesDrawer({
         <section className="tm-design-files__section" aria-labelledby="design-active-references-title">
           <SectionHead id="design-active-references-title" title="In this task">
             {activeReferences.length > 0 ? (
-              <button type="button" className="ghost-button button--sm"
-                onClick={() => onSelectionChange(selectedReferenceIds.length > 0 ? [] : activeReferences.map((reference) => reference.id))}>
-                {selectedReferenceIds.length > 0 ? 'Select none' : 'Select all'}
-              </button>
+              <Button onPress={() => onSelectionChange(selectedReferenceIds.length > 0 ? [] : activeReferences.map((reference) => reference.id))}>{selectedReferenceIds.length > 0 ? 'Select none' : 'Select all'}</Button>
             ) : null}
           </SectionHead>
           {activeReferences.length > 0 ? <p className="tm-design-files__note">Selected files go with your next message.</p> : null}
@@ -311,17 +305,9 @@ function DesignReferenceRow({
       </label>
       <div className="tm-design-reference-row__actions">
         {!assetPath && !importDisabled ? (
-          <Tooltip label="Copy into the project, for the agent to edit">
-            <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Import" disabled={held && !importing} aria-busy={importing || undefined} onClick={onImport}>
-              <Icon name="import" size={13} />
-            </button>
-          </Tooltip>
+          <IconButton icon="import" label="Copy into the project, for the agent to edit" busy={importing} disabled={held && !importing} onPress={onImport} />
         ) : null}
-        <Tooltip label="Remove">
-          <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Remove" disabled={held && !removing} aria-busy={removing || undefined} onClick={onRemove}>
-            <Icon name="close" size={13} />
-          </button>
-        </Tooltip>
+        <IconButton icon="close" label="Remove" busy={removing} disabled={held && !removing} onPress={onRemove} />
       </div>
     </li>
   );

@@ -250,9 +250,8 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
     },
     ...(keys ? { saveKey: async (connectionId: string, key: string) => { await keys.save({ connectionId, key }); } } : {})
   };
-  const ownReasonId = `${heldId}-own`;
   const ways = options.length < 2 ? undefined : <SourceWays agent={agent} options={options} chosenId={chosen?.id} onChoose={(connection) => void choose(connection)}
-    {...(heldOwn ? { held: { connectionId: systemConnectionId(agent.id), reasonId: ownReasonId } } : {})} />;
+    {...(heldOwn ? { held: { connectionId: systemConnectionId(agent.id), reason: heldOwn.join(' ') } } : {})} />;
   const id = agentRowId(agent.id);
   return (
     <SettingsDisclosureRow name={agent.displayName} label={<AgentName agent={agent} />} state={state.text} tone={state.tone} open={rows.open === id} onToggle={() => rows.toggle(id)}>
@@ -260,7 +259,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
       {on && !missing && !blocked && chosen
         ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />
         : null}
-      {on && !missing && !blocked && heldOwn ? <p id={ownReasonId} className="tm-settings__line"><FactLine facts={heldOwn} /></p> : null}
+      {on && !missing && !blocked && heldOwn ? <p className="tm-settings__line"><FactLine facts={heldOwn} /></p> : null}
       {on && !missing && !blocked && (chosen?.state !== 'connected' || download) ? <p className="tm-settings__line">You use your own account, under the provider's terms.</p> : null}
       {on && sandbox ? (
         <div className="tm-settings__open-line">

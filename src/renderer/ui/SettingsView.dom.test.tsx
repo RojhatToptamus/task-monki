@@ -287,7 +287,7 @@ describe('Appearance settings', () => {
     // The theme changes in place, so no toast repeats it.
     expect(onSetAppearance).toHaveBeenCalledWith({ themePreset: 'nocturne' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
     expect(onSetAppearance).toHaveBeenCalledWith({ theme: 'light' });
   });
 

@@ -130,6 +130,7 @@ Words that lead somewhere, in a line of text: `href` out of the app, `onPress` t
 | `or onPress *` | `() => void` |  |
 | `or opens` | `boolean` |  |
 | `or controls` | `string` |  |
+| `or disabled` | `boolean \| undefined` |  |
 
 ### LongText
 
@@ -209,34 +210,45 @@ A step in words. A surface has one `main` step. The place decides how high it is
 | --- | --- | --- |
 | `look` | `'main' \| 'plain' \| 'danger'` |  |
 | `icon` | `IconName` |  |
+| `label` | `string \| undefined` | Its name for a screen reader, where its words alone do not say what they are about. |
+| `others` | `readonly string[]` | What else it says while it stands, such as with another choice beside it: it keeps the width of the widest. |
+| `shortcut` | `string` | The keys that do the same, in its tooltip. |
 | `state` | `ActionState \| undefined` |  |
-| `busy` | `string` |  |
+| `busy` | `string \| undefined` |  |
 | `held` | `string \| undefined` |  |
-| `disabled` | `boolean` |  |
+| `disabled` | `boolean \| undefined` |  |
+| `pressed` | `boolean` | It turns something on that stays on. |
 | `opens` | `boolean` |  |
 | `controls` | `string` |  |
+| `href` | `string` | It opens a place out of the app. |
 | `submits` | `boolean` | It sends its form. |
-| `onPress` | `() => void` |  |
+| `describedBy` | `string \| undefined` | The id of what it is about, where its words do not say it. |
+| `ref` | `Ref<HTMLElement>` |  |
+| `onPress` | `(event: MouseEvent<HTMLButtonElement>) => void` |  |
 | `children *` | `string` |  |
 
 Also here: `BusyButton`, `ActionButton`.
 
 ### IconButton
 
-A step as a sign. Its label is its tooltip, so no sign stands without words. `pressed` is for something that stays on, and `held` says why it waits.
+A step as a sign. Its label is its tooltip, so no sign stands without words. `pressed` is for something that stays on, `held` says why it waits, and `disabled` is for the moment in which another step runs. The place decides its size.
 
 | Property | Value | |
 | --- | --- | --- |
-| `icon *` | `IconName` |  |
+| `icon` | `IconName` | One that copies has its own. |
 | `label *` | `string` |  |
 | `shortcut` | `string` |  |
 | `href` | `string` | It opens a place out of the app. |
+| `copies` | `string \| (() => string \| Promise<string>)` | It copies this, and says so on itself. A function reads it at the press. |
+| `onFail` | `() => void` |  |
 | `pressed` | `boolean` |  |
 | `opens` | `boolean` |  |
 | `controls` | `string` |  |
 | `held` | `string \| undefined` |  |
 | `busy` | `boolean` |  |
-| `onPress` | `() => void` |  |
+| `disabled` | `boolean \| undefined` |  |
+| `ref` | `Ref<HTMLButtonElement>` |  |
+| `onPress` | `(event: MouseEvent<HTMLButtonElement>) => void` |  |
 
 Also here: `CopyGlyph`, `CopyIconButton`.
 
@@ -256,20 +268,23 @@ Also here: `FieldError`.
 
 ### TextField
 
-Takes words: one line, or as many as are written, from `lines` on. `code` is for paths and names, which are set in the code face. In a `Field` it takes its name from there, and elsewhere from `label`.
+Takes words: one line, or as many as are written, from `lines` on. `code` is for paths and names, which are set in the code face. In a `Field` it takes its name, its help and its error from there, and elsewhere its name from `label`.
 
 | Property | Value | |
 | --- | --- | --- |
 | `label` | `string` |  |
-| `value *` | `string` |  |
-| `onChange *` | `(value: string) => void` |  |
+| `value` | `string` | Without it the field keeps its words itself, as for a secret, which never enters the state of the app. |
+| `onChange` | `(value: string) => void` |  |
 | `lines` | `number` |  |
 | `code` | `boolean` |  |
 | `type` | `'text' \| 'password' \| 'email' \| 'url' \| 'number'` |  |
-| `placeholder` | `string` |  |
-| `disabled` | `boolean` |  |
-| `starts` | `boolean` | It has the focus as it shows. |
-| `inputRef` | `Ref<HTMLInputElement>` |  |
+| `placeholder` | `string \| undefined` |  |
+| `disabled` | `boolean \| undefined` |  |
+| `starts` | `boolean \| undefined` | It has the focus as it shows. |
+| `invalid` | `boolean` | What it holds cannot be taken, where no `Field` says so. |
+| `describedBy` | `string \| undefined` |  |
+| `ref` | `Ref<HTMLElement>` |  |
+| `and` | `Pick<InputHTMLAttributes<Element> & TextareaHTMLAttributes<Element>, 'autoComplete' \| 'id' \| 'inputMode' \| 'max' \| 'maxLength' \| 'min' \| 'minLength' \| 'name' \| 'onBlur' \| 'onFocus' \| 'onKeyDown' \| 'onPaste' \| 'pattern' \| 'readOnly' \| 'required' \| 'step'>` |  |
 
 ### SearchField
 
@@ -290,6 +305,8 @@ The one select: a field that shows its value and opens the list of choices. Besi
 
 | Property | Value | |
 | --- | --- | --- |
+| `name` | `string` |  |
+| `size` | `'sm'` |  |
 | `label *` | `string` |  |
 | `value *` | `T \| ''` |  |
 | `options *` | `readonly SelectOption<T>[]` |  |
@@ -299,31 +316,29 @@ The one select: a field that shows its value and opens the list of choices. Besi
 | `fills` | `true` | It takes the width of its place, as a field of a form does. |
 | `showsNote` | `true` | The closed control says the option's note too, such as where a folder is. |
 | `finds` | `true` | Its options can be any number, such as the branches of a repository, so a long list gets a search. |
-| `name` | `string` | The name a form reads its value by. |
 | `id` | `string` |  |
 | `describedBy` | `string` |  |
 | `invalid` | `boolean` |  |
-| `size` | `'sm'` | The height of a row of tools. |
 | `buttonRef` | `Ref<HTMLButtonElement>` |  |
 
 ### Menu
 
-The one menu of steps, on Radix: a button and what it opens. A menu of choices that a person searches is a `Picker`.
+The one menu of steps, on Radix: a button and what it opens. With `trigger` the button shows its value (`chip` among tools, `field` in a form) or is a step in words (`step`), and without it a sign. A menu of choices that a person searches is a `Picker`.
 
 | Property | Value | |
 | --- | --- | --- |
 | `className` | `string` | Places the button in its row; its look is `look`. |
-| `look` | `keyof typeof LOOKS` |  |
+| `look` | `'chip' \| 'field' \| 'step' \| 'icon-sm' \| 'outline' \| 'outline-sm' \| 'ghost'` |  |
 | `selection` | `'single' \| 'multiple'` |  |
 | `choices` | `string` | With a single selection beside other items, the choices' name ("Access"). |
 | `align` | `'start' \| 'end'` |  |
 | `side` | `'top' \| 'bottom'` | Preferred side; Radix flips it when the window has no room. |
 | `wide` | `boolean` | The wider menu, for names of any length. |
-| `disabled` | `boolean` |  |
+| `disabled` | `boolean \| undefined` |  |
 | `label *` | `string` |  |
-| `tooltip` | `string` | Names an icon-only trigger; a trigger that shows its value needs none. |
-| `trigger *` | `ReactNode` | What the button shows. A chip and a field show a value, and get their arrow here. |
-| `icon` | `IconName` | A chip's sign for what its value is, where the value alone does not say it. |
+| `tooltip` | `string` | Names a sign; a button that shows its value or its words needs none. |
+| `trigger` | `ReactNode` | The value or the words of the button. |
+| `icon` | `IconName` | The sign: the whole button, or before a value that does not say what it is. |
 | `items *` | `MenuItem[]` |  |
 | `note` | `string` | One quiet line under the items that explains a limit shared by several of them, or an error. |
 | `open` | `boolean` |  |
@@ -338,10 +353,10 @@ Marks a thing, or a part of a form that is sent as a whole. A note under its wor
 
 | Property | Value | |
 | --- | --- | --- |
-| `label *` | `string` |  |
-| `note` | `string` |  |
+| `label *` | `ReactNode` |  |
+| `note` | `ReactNode` |  |
 | `checked *` | `boolean` |  |
-| `disabled` | `boolean` |  |
+| `disabled` | `boolean \| undefined` |  |
 | `onChange *` | `(checked: boolean) => void` |  |
 
 ### Switch
@@ -358,19 +373,21 @@ The one switch: applied on change, and disabled with its reason tied by `describ
 
 ### Segmented
 
-One of a few choices, all in view. It is one stop for Tab, and the arrow keys, Home and End choose, as in a group of radio buttons. `sm` stands in a bar; `fills` gives each an equal share of its column.
+One of a few, all in view: a value, or with `panel` which view that panel shows. It is one stop for Tab, and the arrow keys, Home and End choose. `fills` gives each an equal share of its column.
 
 | Property | Value | |
 | --- | --- | --- |
-| `label` | `string` |  |
+| `size` | `'sm'` |  |
+| `hint` | `string \| undefined` |  |
+| `label` | `string` | Its name, where no `Field` gives it. |
 | `labelledBy` | `string` |  |
 | `value *` | `T \| undefined` |  |
 | `options *` | `readonly Segment<NoInfer<T>>[]` |  |
+| `panel` | `string` | The id of the panel whose view it changes. |
 | `onChange *` | `(value: NoInfer<T>) => void` |  |
-| `size` | `'sm'` |  |
 | `fills` | `boolean` |  |
-| `disabled` | `boolean` |  |
-| `hint` | `string \| undefined` | Why none can be chosen now. |
+| `disabled` | `boolean \| undefined` |  |
+| `held` | `string \| undefined` | Why none can be chosen now. |
 | `shortcut` | `string` | The key that goes to the next one from anywhere on the page. |
 
 ### Tabs
@@ -639,7 +656,7 @@ A dialog: its title, what it asks for, and its steps, the one that closes it fir
 | `action` | `ReactNode` | Its step's button, filled, at the end of the foot. |
 | `close` | `string \| null` | The button that closes it. With none the head has a close button. |
 | `closeRef` | `RefObject<HTMLButtonElement \| null>` |  |
-| `aside` | `ReactNode` | What stands at the start of the foot, such as another step or why its own waits. |
+| `aside` | `ReactNode` | Another step, at the start of the foot, such as Delete. |
 
 Also here: `DialogFrame`, `DialogFoot`, `ConfirmDialog`, `DialogCheck`.
 

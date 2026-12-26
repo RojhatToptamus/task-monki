@@ -113,14 +113,14 @@ export function SourceWays({ agent, options, chosenId, held, onChoose }: {
   agent: DeclaredAgent;
   options: readonly ConnectionSummary[];
   chosenId: string | undefined;
-  /** A way found that cannot be chosen (its own login too new, or failing), and the id of the line that says why. */
-  held?: { connectionId: string; reasonId: string };
+  /** A way found that cannot be chosen (its own login too new, or failing), and why. */
+  held?: { connectionId: string; reason: string };
   onChoose(connection: ConnectionSummary): void;
 }) {
   if (options.length < 2) return null;
   return (
     <Segmented label={`How ${agent.displayName} connects`} value={chosenId} onChange={(id) => onChoose(options.find((connection) => connection.id === id)!)}
-      options={options.map((connection) => ({ value: connection.id, label: sourceName(connection, agent), ...(held?.connectionId === connection.id ? { disabled: true, describedBy: held.reasonId } : {}) }))} />
+      options={options.map((connection) => ({ value: connection.id, label: sourceName(connection, agent), ...(held?.connectionId === connection.id ? { held: held.reason } : {}) }))} />
   );
 }
 

@@ -1,4 +1,6 @@
-import { Icon, type IconName } from '../parts/Icon';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
+import { type IconName } from '../parts/Icon';
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
 import {
   useContext,
@@ -41,7 +43,6 @@ import {
 } from './DesignCanvas';
 import type { DesignFrameSource } from './DesignFrame';
 import { DesignRepositorySetup } from './DesignRepositorySetup';
-import { Tooltip } from '../parts/Tooltip';
 import type { PreviewAgentChat, PreviewProposalActions } from './preview/PreviewAgentProps';
 import { useWriting, useWritingDesk } from './chat/writing';
 import { DesignChat } from './designs/DesignChat';
@@ -362,7 +363,7 @@ export function DesignsWorkspace({
               starts={creating}
               head={(busy) => <>
                 {bar({ name: 'New Design', end: hasDesigns ? (
-                  <Tooltip label="Close new Design"><button type="button" className="tm-iconbtn" aria-label="Close new Design" disabled={busy} onClick={done}><Icon name="close" /></button></Tooltip>
+                  <IconButton icon="close" label="Close new Design" disabled={busy} onPress={done} />
                 ) : null })}
               </>}
               {...(onCreateDesign ? { local: {
@@ -606,10 +607,8 @@ function DesignLayouts({ layout, available, filesOpen, references, onLayout, onF
 }) {
   return (
     <div className="tm-designs-tools" inert={onLayout ? undefined : true}>
-      <Segmented label="Design layout" size="sm" value={layout} onChange={(option) => onLayout?.(option)} options={available.map((option) => ({ value: option, ...LAYOUTS[option] }))} />
-      <button type="button" className="ghost-button button--sm" aria-expanded={filesOpen} aria-controls="design-files-drawer" onClick={onFiles}>
-        References{references ? <span className="tm-designs-tools__count">{references}</span> : null}
-      </button>
+      <Segmented label="Design layout" value={layout} onChange={(option) => onLayout?.(option)} options={available.map((option) => ({ value: option, ...LAYOUTS[option] }))} />
+      <Button opens={filesOpen} controls="design-files-drawer" onPress={onFiles}>{references ? `References ${references}` : 'References'}</Button>
     </div>
   );
 }
@@ -620,7 +619,7 @@ function WorkspaceState({ title, detail, action, bar }: { title: string; detail:
       {bar({ name: '' })}
       <strong>{title}</strong>
       <p>{detail}</p>
-      {action ? <button type="button" className="outline-button" onClick={action.onClick}>{action.label}</button> : null}
+      {action ? <Button onPress={action.onClick}>{action.label}</Button> : null}
     </div>
   );
 }

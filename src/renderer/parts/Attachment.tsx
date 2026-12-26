@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
 import type { AttachmentContent, AttachmentDescriptor, AttachmentKind } from '../../shared/attachments';
 import { attachmentWords } from '../model/attachmentWords';
@@ -74,7 +75,7 @@ function FileTile({ name, byteCount, kind, label, error, picture, preview, remov
             </span>
           </span>
         </>}
-      {remove ? <button type="button" className="tm-iconbtn tm-iconbtn--sm task-attachment__remove" aria-label={remove.label} disabled={remove.disabled} onClick={remove.onClick}><Icon name="close" /></button> : null}
+      {remove ? <span className="task-attachment__remove p-tight"><IconButton icon="close" label={remove.label} disabled={remove.disabled} onPress={remove.onClick} /></span> : null}
     </li>
   );
 }

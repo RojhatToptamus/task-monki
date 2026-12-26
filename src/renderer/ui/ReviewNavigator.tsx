@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactElement, type RefObject } from 'react';
+import { useCallback, useId, useState, type ReactElement, type RefObject } from 'react';
 import { remoteProviderName, type AgentReviewResolvedFinding, type ReviewComment } from '../../shared/contracts';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
@@ -7,6 +7,7 @@ import { discussionStateWord } from '../model/reviewRounds';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
+import { Link } from '../parts/Link';
 import { RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import type { ReviewModel } from './useReviewModel';
 import { SearchField } from '../parts/SearchField';
@@ -34,6 +35,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
   const comments = props.draft.comments;
   const { notes } = model;
   const [query, setQuery] = useState('');
+  const panelId = useId();
   const openFile = useCallback((fileId: string) => actions.showFile(fileId, { open: true }), [actions]);
   const viewedCount = model.ordered.filter(({ file }) => model.viewedIds.has(file.id)).length;
   const fileCount = model.ordered.length;
@@ -42,7 +44,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
   const matches = query.trim() ? model.ordered.filter(({ file }) => matchesFileQuery(file.path, query)) : model.ordered;
   return (
     <div className="tm-review__rail">
-      <div className="tm-review__rail-switch"><Segmented label="Show" size="sm" fills value={rail} onChange={onRailChange} options={[
+      <div className="tm-review__rail-switch"><Segmented label="Show" panel={panelId} fills value={rail} onChange={onRailChange} options={[
         { value: 'files', label: 'Files', count: model.reading ? null : viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span {...unseen}>{viewedCount} of {fileCount} viewed</span></> : fileCount },
         { value: 'feedback', label: 'Feedback', count: feedbackCount }
       ]} /></div>
@@ -55,7 +57,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
               if (event.key === 'Escape' && !query) { event.preventDefault(); actions.scroller()?.focus({ preventScroll: true }); }
             }} />
           </div>
-          <nav className="tm-review__index" aria-label="Files">
+          <nav id={panelId} className="tm-review__index" aria-label="Files">
             {matches.length ? (
               <ReviewFileList current={model.activeFileId}>
                 {matches.map(({ file }) => (
@@ -74,7 +76,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
           </nav>
         </>
       ) : (
-        <nav className="tm-review__index" aria-label="Feedback">
+        <nav id={panelId} className="tm-review__index" aria-label="Feedback">
           <FeedbackList
             plan={props.plan}
             findingsSendable={props.findingsSendable}
@@ -158,7 +160,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
     .sort((left, right) => discussionRank(left) - discussionRank(right));
   // A bounded read says so where the discussions are listed, with the way to the rest.
   const more = platform && moreDiscussionsUrl
-    ? <a className="tm-review__index-more" href={moreDiscussionsUrl} target="_blank" rel="noreferrer">More on {platform}</a>
+    ? <span className="tm-review__index-more"><Link href={moreDiscussionsUrl}>More on {platform}</Link></span>
     : undefined;
   const onPlatformGroup = platform ? [{ label: `On ${platform}`, rows: onPlatform.map(discussionRow), end: more }] : [];
   const groups: Array<{ label: string; rows: ReactElement[]; end?: ReactElement }> = findingsSendable

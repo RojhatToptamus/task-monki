@@ -4,6 +4,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import type { Definition, List, Nodes, Root, RootContent, Table } from 'mdast';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { codeLanguagePath, fileReference, type FileReference } from '../model/chat/markdownLinks';
 import { SyntaxCode } from './Code';
 import { Tooltip } from './Tooltip';
@@ -150,9 +151,20 @@ function CodeBlock({ value, language }: { value: string; language?: string }) {
       <pre tabIndex={0} role="group" aria-label="Code">{lines.map((line, index) => (
         <Fragment key={index}>{index ? '\n' : ''}<SyntaxCode text={line} tokens={tokens?.[index]} /></Fragment>
       ))}</pre>
-      <span className="tm-message-markdown__copy"><CopyButton text={value} label="Copy code" /></span>
+      <span className="tm-message-markdown__copy"><IconButton copies={value} label="Copy code" /></span>
     </div>
   );
+}
+
+function isSafeLink(value: string): boolean {
+  try {
+    const url = new URL(value);
+    // Match the Electron shell's external-link policy exactly. Renderer links
+    // must never advertise a destination that the hardened window will deny.
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }
 
 /** Copies text and shows that it did for a moment, at the same place. */
@@ -174,15 +186,4 @@ export function CopyButton({ text, label, className = '' }: { text: string | (()
       </button>
     </Tooltip>
   );
-}
-
-function isSafeLink(value: string): boolean {
-  try {
-    const url = new URL(value);
-    // Match the Electron shell's external-link policy exactly. Renderer links
-    // must never advertise a destination that the hardened window will deny.
-    return url.protocol === 'https:' && !url.username && !url.password;
-  } catch {
-    return false;
-  }
 }

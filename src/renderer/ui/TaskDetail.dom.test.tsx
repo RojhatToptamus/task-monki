@@ -16,6 +16,7 @@ import { OpenConnectionsContext } from './useConnections';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import type { RendererOperations } from '../../shared/host/operations';
 import type { HostFacts } from '../api/hostClient';
+import { waits } from '../test/rank';
 
 const hostOps = { getApplicationPreview: vi.fn(async () => ({ name: 'fixture', hasConfigurationFile: true })), readArtifact: vi.fn(async () => 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n'), readReviewChanges: vi.fn(async () => ({ status: 'UNAVAILABLE', reason: 'NOT_RECORDED' })), listTaskCommits: vi.fn(async () => ({ status: 'UNAVAILABLE' })) } as unknown as RendererOperations;
 
@@ -94,7 +95,7 @@ describe('imported task actions', () => {
     const instruction = within(dialog).getByRole('textbox', { name: 'What should the agent do?' });
     expect(within(dialog).getByText('The agent works in your own folder.')).toBeDefined();
     expect(instruction).toBe(document.activeElement);
-    expect((within(dialog).getByRole('button', { name: 'Start implementation' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(waits(within(dialog).getByRole('button', { name: 'Start implementation' }))).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(start).toBe(document.activeElement));
     fireEvent.click(start);
@@ -131,11 +132,11 @@ describe('imported task actions', () => {
       return props;
     };
     const view = render(<Page {...onConnections('conn-chatgpt')} />);
-    expect((screen.getByRole('button', { name: 'Start work' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(waits(screen.getByRole('button', { name: 'Start work' }))).toBe(false);
     view.unmount();
     // Named nowhere, the task runs on the person's own login, which waits for its sign-in.
     render(<Page {...onConnections()} />);
-    expect((screen.getByRole('button', { name: 'Start work' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(waits(screen.getByRole('button', { name: 'Start work' }))).toBe(true);
     expect(screen.getAllByText('Sign in to Codex before starting a task.').length).toBeGreaterThan(0);
   });
 
@@ -218,7 +219,7 @@ describe('imported task actions', () => {
 
     // An out-of-date review's findings are context only: nothing is left to send.
     expect(screen.queryByRole('button', { name: /^\d+ fix/ })).toBeNull();
-    expect(screen.queryAllByRole('button', { name: 'Request changes' }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.queryAllByRole('button', { name: 'Request changes' }).every((button) => waits(button))).toBe(true);
     expect(screen.getByRole('article', { name: 'Major finding: Invalid input accepted' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Dismiss this finding' })).toBeNull();
     expect(told(props)).toEqual([]);
@@ -333,7 +334,7 @@ describe('Overview decision slot', () => {
     const { rerender } = render(page('expired'));
     const slot = within(screen.getByRole('region', { name: 'Current step' }));
     expect(slot.getByText('Sign in to ChatGPT again, then retry.', { exact: false })).toBeTruthy();
-    expect(slot.getByRole<HTMLButtonElement>('button', { name: 'Continue work' }).disabled).toBe(true);
+    expect(waits(slot.getByRole<HTMLButtonElement>('button', { name: 'Continue work' }))).toBe(true);
     fireEvent.click(slot.getByRole('button', { name: 'Connect Codex' }));
     expect(openConnections).toHaveBeenCalledExactlyOnceWith('codex');
     rerender(page('connected'));
@@ -466,19 +467,19 @@ describe('Overview decision slot', () => {
     render(<Page {...props} />);
     const card = screen.getByRole('region', { name: 'Pull request' });
     const create = within(card).getByRole('button', { name: 'Create draft PR' }) as HTMLButtonElement;
-    expect(create.disabled).toBe(false);
+    expect(waits(create)).toBe(false);
 
     fireEvent.click(within(card).getByRole('button', { name: 'Refresh pull request' }));
-    await waitFor(() => expect(create.disabled).toBe(true));
+    await waitFor(() => expect(waits(create)).toBe(true));
     const reason = document.getElementById(create.getAttribute('aria-describedby')!)?.textContent;
     expect(reason).toBeTruthy();
-    expect(within(card).getAllByText(reason!)).toHaveLength(1);
+    expect(within(card).getAllByText(reason!, { ignore: '[hidden]' })).toHaveLength(1);
     // The pressed Refresh is the one that runs: it holds its press and states no reason of its own.
     const refresh = within(card).getByRole('button', { name: 'Refresh pull request' }) as HTMLButtonElement;
-    expect([refresh.disabled, refresh.getAttribute('aria-busy'), refresh.getAttribute('aria-describedby')]).toEqual([false, 'true', null]);
+    expect([waits(refresh), refresh.getAttribute('aria-busy'), refresh.getAttribute('aria-describedby')]).toEqual([false, 'true', null]);
 
     await act(async () => finishRefresh());
-    expect(create.disabled).toBe(false);
+    expect(waits(create)).toBe(false);
   });
 
   it('leads with finishing once the pull request is merged, not with a review', () => {
@@ -514,7 +515,7 @@ describe('Start work', () => {
     const props = ready();
     props.worktree = { ...props.worktree!, setup: { environment: {}, status: 'RUNNING' } };
     render(<Page {...props} />);
-    expect(start().disabled).toBe(true);
+    expect(waits(start())).toBe(true);
     expect(screen.getAllByText('Setup is running.').length).toBeGreaterThan(0);
   });
 
@@ -562,9 +563,9 @@ describe('Start work', () => {
       task: props.task!, chats: [{ ...mainChat(props.task!), ...(settings ? { settings } : {}) }]
     }) as unknown as TaskDetailSnapshot;
     const view = render(<Page {...props} detail={chosen()} />);
-    expect(start().disabled).toBe(true);
+    expect(waits(start())).toBe(true);
     view.rerender(<Page {...props} detail={chosen({ runtimeId: CLAUDE_ID, model: 'opus' })} />);
-    expect(start().disabled).toBe(false);
+    expect(waits(start())).toBe(false);
   });
 
   it('is no step of a task that goes on from an answer in another chat: its chat is, which leads back to that one', () => {
@@ -813,7 +814,7 @@ describe('Pull request feedback', () => {
     // A hundred comments are a page of buttons whose names jsdom computes slowly, so the controls are found by their words.
     fireEvent.click(await within(await screen.findByRole('region', { name: 'Current step' })).findByText('Address comments', { selector: 'button' }));
     const send = within(await screen.findByRole('dialog', { name: 'Address comments' })).getByText('Address comments', { selector: 'button' });
-    expect((send as HTMLButtonElement).disabled).toBe(true);
+    expect(waits(send)).toBe(true);
     expect(document.getElementById(send.getAttribute('aria-describedby')!)?.textContent).toBe(`${REVIEW_REQUEST_ITEM_LIMIT + 1} items, ${REVIEW_REQUEST_ITEM_LIMIT} at most`);
     fireEvent.click(send);
     expect(told(props)).toEqual([]);
@@ -902,7 +903,7 @@ describe('Pull request steps', () => {
     expect(within(slot).queryByRole('button', { name: 'Mark as ready' })).toBeNull();
     fireEvent.click(within(slot).getByRole('button', { name: 'Merge' }));
     const dialog = await screen.findByRole('dialog', { name: 'Merge pull request' });
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Squash' }));
+    fireEvent.click(await within(dialog).findByRole('radio', { name: 'Squash' }));
     // The task's own branch is deleted with the merge unless the person keeps it.
     expect((within(dialog).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
     expect(props.onMergePullRequest).not.toHaveBeenCalled();
@@ -923,7 +924,7 @@ describe('Pull request steps', () => {
     // A clean merge asks nothing of the agent: Push update is the next step.
     fireEvent.click(updateWithMain);
     await waitFor(() => expect(merge).toHaveBeenCalledWith('task-1', 'BASE'));
-    await waitFor(() => expect(updateWithMain.disabled).toBe(false));
+    await waitFor(() => expect(waits(updateWithMain)).toBe(false));
     expect(told(props)).toEqual([]);
 
     // A merge Git stopped on sends the agent the files, and leaves every Git write to Task Monki.
@@ -944,7 +945,7 @@ describe('Pull request steps', () => {
     fireEvent.click(updateWithMain);
     fireEvent.click(updateWithMain);
     expect(merge).toHaveBeenCalledTimes(1);
-    expect([updateWithMain.disabled, updateWithMain.getAttribute('aria-busy')]).toEqual([false, 'true']);
+    expect([waits(updateWithMain), updateWithMain.getAttribute('aria-busy')]).toEqual([false, 'true']);
 
     await act(async () => refuse(new Error('main moved again.')));
     expect(within(slot).getByRole('alert').textContent).toBe('main moved again.');
@@ -1231,7 +1232,7 @@ describe('Run review on the Overview', () => {
       act(() => { vi.advanceTimersByTime(5000); });
       expect(runReview().getAttribute('aria-busy')).toBe('true');
       // The guard holds the other steps; the pending control beside them says why.
-      expect((screen.getByRole('button', { name: 'Commit' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(waits(screen.getByRole('button', { name: 'Commit' }))).toBe(true);
       expect(screen.queryByText('Another task action is in progress.')).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -1249,7 +1250,7 @@ describe('PR Status as a task opens', () => {
     await waitFor(() => expect(props.drive.onRefreshGitHub).toHaveBeenCalledWith('task-1'));
     // The record's Refresh shows the read as its own; the step the pull request needs stays open.
     expect(screen.getByRole('button', { name: 'Refresh pull request' }).getAttribute('aria-busy')).toBe('true');
-    expect((within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Update with main' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(waits(within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Update with main' }))).toBe(false);
     view.rerender(<Page {...props} events={[]} />);
     await act(async () => undefined);
     expect(props.drive.onRefreshGitHub).toHaveBeenCalledOnce();

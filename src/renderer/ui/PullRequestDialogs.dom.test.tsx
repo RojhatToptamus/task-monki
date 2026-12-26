@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { describe, expect, it, vi } from 'vitest';
 import type { PullRequestMergeOptions } from '../../shared/pullRequestActions';
 import { MergePullRequestModal, ReplyToReviewersModal } from './PullRequestDialogs';
+import { waits } from '../test/rank';
 
 describe('ReplyToReviewersModal', () => {
   it('keeps a reply that landed in view when only resolving its thread failed, and never posts it again', async () => {
@@ -54,12 +55,12 @@ describe('ReplyToReviewersModal', () => {
 
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reply to @alice' }), { target: { value: ' ' } });
     const post = within(dialog).getByRole('button', { name: 'Post 1 reply' }) as HTMLButtonElement;
-    expect(post.disabled).toBe(true);
+    expect(waits(post)).toBe(true);
     expect(description(post)).toBe('Write each reply first');
 
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /@alice/ }));
     const none = within(dialog).getByRole('button', { name: 'Post replies' }) as HTMLButtonElement;
-    expect(none.disabled).toBe(true);
+    expect(waits(none)).toBe(true);
     expect(description(none)).toBe('Choose a reply first');
   });
 
@@ -110,10 +111,10 @@ describe('MergePullRequestModal', () => {
     const dialog = screen.getByRole('dialog', { name: 'Merge pull request' });
     expect(dialog.getAttribute('aria-busy')).toBe('true');
     expect(within(dialog).getByRole('status').textContent).toBe('Loading');
-    expect((within(dialog).getByRole('button', { name: 'Merge' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(waits(within(dialog).getByRole('button', { name: 'Merge' }))).toBe(true);
     await act(async () => answer({ methods: ['SQUASH'], defaultMethod: 'SQUASH', deletesBranchOnMerge: false, canDeleteBranch: true, head: 'task-monki/x', base: 'main' }));
     expect(dialog.getAttribute('aria-busy')).toBeNull();
     expect(within(dialog).queryByText('Loading')).toBeNull();
-    expect((within(dialog).getByRole('button', { name: 'Squash and merge' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(waits(within(dialog).getByRole('button', { name: 'Squash and merge' }))).toBe(false);
   });
 });

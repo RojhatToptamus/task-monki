@@ -108,6 +108,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
   const { runLeads } = model;
   const run = props.runReview;
   const runReasonId = useId();
+  const workId = useId();
   // Why the decisions below wait, once, whatever the bar leads with: each held control names it.
   const heldReason = model.held ? <span id={model.held.id} className="tm-review__meta">{model.held.reason}</span> : null;
 
@@ -117,7 +118,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
         <section className="tm-review" aria-label="Review" data-review-mode={mode} data-file-full-screen={model.focusedFile ? '' : undefined} onKeyDown={onKeyDown}>
           <div className="tm-review__bar">
             {props.historical ? null : (
-              <Segmented label="Read as" size="sm" shortcut="G" value={mode} onChange={(next) => actions.setMode(next)} options={MODES.map(({ mode: value, label }) => ({ value, label }))} />
+              <Segmented label="Read as" panel={workId} shortcut="G" value={mode} onChange={(next) => actions.setMode(next)} options={MODES.map(({ mode: value, label }) => ({ value, label }))} />
             )}
             {props.historical ? (
               <>
@@ -225,7 +226,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
           {model.incomplete && (diffMode || !model.guide.model) ? (
             <Notice tone="waiting" place="edge">Some changes could not be read. Other files may have changed too.</Notice>
           ) : null}
-          <div className="tm-review__work">
+          <div id={workId} className="tm-review__work">
             {diffMode ? <ReviewNavigator model={model} rail={rail} onRailChange={setRail} filterRef={filterRef} /> : null}
             {/* One scroller for the code, whichever mode reads it; heads stick at its --review-sticky-top. */}
             <div ref={scrollerRef} className="tm-review__scroller" {...piece('review-files')} tabIndex={-1} style={{ '--review-num': `${model.gutterWidth}px` } as CSSProperties}>

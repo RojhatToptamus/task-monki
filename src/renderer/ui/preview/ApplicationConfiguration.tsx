@@ -1,5 +1,4 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Icon } from '../../parts/Icon';
 import type { PreviewConfigurationFile } from '../../../shared/applicationPreview';
 import {
   configurationDiff,
@@ -21,16 +20,18 @@ import {
   type EnvironmentBinding,
   type EnvironmentKind
 } from '../../model/previewConfigurationModel';
+import { Link } from '../../parts/Link';
+import { TextField } from '../../parts/TextField';
+import { IconButton } from '../../parts/IconButton';
+import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
 import { DiffLines } from '../../parts/Diff';
 import { DisclosureChevron } from '../../parts/Disclosure';
-import { Tooltip } from '../../parts/Tooltip';
 import { commandText, GroupLabel, serviceTypeLabel, shortenPath } from './previewPresentation';
 import { Select } from '../../parts/Select';
 import { FieldError } from '../../parts/Field';
 import { Notice } from '../../parts/Notice';
 import { Segmented } from '../../parts/Segmented';
-import { unseen } from '../../parts/piece';
 
 export interface PreviewEditorDraft {
   original?: PreviewConfigurationFile;
@@ -77,25 +78,14 @@ export function ApplicationConfiguration({ draft, previous, view, onView, onChan
         </span>
         <div className="tm-preview-configuration__views">
           {changed || view === 'Changes' ? (
-            <button type="button" className="ghost-button button--sm" aria-pressed={view === 'Changes'} onClick={() => toggle('Changes')}>
-              Changes
-            </button>
+            <Button pressed={view === 'Changes'} onPress={() => toggle('Changes')}>Changes</Button>
           ) : null}
-          <button type="button" className="ghost-button button--sm" aria-pressed={view === 'YAML'} onClick={() => toggle('YAML')}>
-            YAML
-          </button>
+          <Button pressed={view === 'YAML'} onPress={() => toggle('YAML')}>YAML</Button>
         </div>
       </div>
       {view === 'YAML' ? (
-        <label className="field tm-preview-configuration__source">
-          <span {...unseen}>Preview YAML</span>
-          <textarea
-            className="tm-preview-yaml"
-            aria-label="Preview YAML"
-            value={draft.text}
-            spellCheck={false}
-            disabled={busy}
-            onChange={(event) => onChange(event.target.value)}
+        <div className="tm-preview-configuration__source">
+          <TextField code lines={20} label="Preview YAML" value={draft.text} disabled={busy} onChange={onChange}
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === 's') {
                 event.preventDefault();
@@ -104,15 +94,14 @@ export function ApplicationConfiguration({ draft, previous, view, onView, onChan
               if (event.key === 'Tab' && !event.shiftKey) {
                 event.preventDefault();
                 const input = event.currentTarget;
-                const start = input.selectionStart;
-                onChange(draft.text.slice(0, start) + '  ' + draft.text.slice(input.selectionEnd));
+                const start = input.selectionStart ?? 0;
+                onChange(draft.text.slice(0, start) + '  ' + draft.text.slice(input.selectionEnd ?? start));
                 requestAnimationFrame(() => {
                   input.selectionStart = input.selectionEnd = start + 2;
                 });
               }
-            }}
-          />
-        </label>
+            }} />
+        </div>
       ) : view === 'Changes' ? (
         <div className="tm-preview-diff" aria-label="Configuration changes">
           {changed ? <DiffLines lines={changes} /> : <p>No changes.</p>}
@@ -120,7 +109,7 @@ export function ApplicationConfiguration({ draft, previous, view, onView, onChan
       ) : !entries || !overview ? (
         <p className="tm-preview-help" role="status">
           The file needs correction.{' '}
-          <button type="button" className="tm-preview-configuration__link" onClick={() => onView('YAML')}>Open YAML</button>
+          <Link onPress={() => onView('YAML')}>Open YAML</Link>
         </p>
       ) : (
         <ConfigurationGroups
@@ -289,6 +278,8 @@ export function EntryRow({ entry, projectDirectory, end, expanded, onToggle, but
   );
 }
 
+const ONCE_NEEDS = 'Once needs this step to start after a managed database.';
+
 /** Typed fields for one entry, written straight into the draft text. */
 function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
   entry: ConfigurationEntry;
@@ -328,17 +319,7 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
       ) : null}
       {fields.folder ? (
         <EditorField label="Folder" htmlFor={`${id}-folder`}>
-          <span className="field">
-            <input
-              id={`${id}-folder`}
-              className="tm-preview-entry-editor__mono"
-              spellCheck={false}
-              disabled={busy}
-              value={entry.folder ?? ''}
-              placeholder="."
-              onChange={(event) => field(fields.folder!, event.target.value)}
-            />
-          </span>
+          <TextField code id={`${id}-folder`} disabled={busy} value={entry.folder ?? ''} placeholder="." onChange={(folder) => field(fields.folder!, folder)} />
         </EditorField>
       ) : null}
       {fields.dependsOn ? (
@@ -367,9 +348,9 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
         <EditorField label="Repeat" labelId={`${id}-run`}>
           <Segmented labelledBy={`${id}-run`} value={entry.run} disabled={busy} onChange={(value) => field('run', value)} options={[
             { value: 'always', label: 'Every start' },
-            { value: 'once', label: 'Once', ...(once ? {} : { describedBy: `${id}-once`, disabled: entry.run !== 'once' }) }
+            { value: 'once', label: 'Once', ...(once || entry.run === 'once' ? {} : { held: ONCE_NEEDS }) }
           ]} />
-          {!once ? <small id={`${id}-once`} className="tm-preview-entry-editor__help">Once needs this step to start after a managed database.</small> : null}
+          {!once ? <small className="tm-preview-entry-editor__help">{ONCE_NEEDS}</small> : null}
         </EditorField>
       ) : null}
       {fields.address ? (
@@ -386,17 +367,7 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
       ) : null}
       {fields.readyPath ? (
         <EditorField label="Readiness path" htmlFor={`${id}-ready`}>
-          <span className="field">
-            <input
-              id={`${id}-ready`}
-              className="tm-preview-entry-editor__mono"
-              spellCheck={false}
-              disabled={busy}
-              value={entry.readyPath ?? ''}
-              placeholder="/"
-              onChange={(event) => field('readyPath', event.target.value || undefined)}
-            />
-          </span>
+          <TextField code id={`${id}-ready`} disabled={busy} value={entry.readyPath ?? ''} placeholder="/" onChange={(path) => field('readyPath', path || undefined)} />
         </EditorField>
       ) : null}
       {fields.environment ? (
@@ -423,13 +394,13 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
                 </div>
               ))}
             </dl>
-            <button type="button" className="ghost-button button--sm" onClick={onYaml}>Edit in YAML</button>
+            <Button onPress={onYaml}>Edit in YAML</Button>
           </div>
         </EditorField>
       ) : null}
       <Notice>{error}</Notice>
       <div className="tm-preview-entry-editor__actions">
-        <button type="button" className="outline-button button--sm" onClick={onDone}>Done</button>
+        <Button onPress={onDone}>Done</Button>
       </div>
     </div>
   );
@@ -458,17 +429,7 @@ function AddressField({ id, address, secrets, placeholder, busy, onValue }: {
   const kind = address?.kind === 'secret' || address?.kind === 'text' ? address.kind : chosen;
   if (address?.kind === 'other') return <code className="tm-preview-env__other" title={address.value}>{address.value}</code>;
   const input = (
-    <span className="field">
-      <input
-        id={id}
-        className="tm-preview-entry-editor__mono"
-        spellCheck={false}
-        disabled={busy}
-        value={address?.value ?? ''}
-        placeholder={kind === 'secret' ? 'project/dev/database-url' : placeholder}
-        onChange={(event) => onValue(kind, event.target.value)}
-      />
-    </span>
+    <TextField code id={id} disabled={busy} value={address?.value ?? ''} placeholder={kind === 'secret' ? 'project/dev/database-url' : placeholder} onChange={(value) => onValue(kind, value)} />
   );
   if (!secrets) return input;
   return (
@@ -512,17 +473,10 @@ function CommandField({ id, command, busy, onCommit }: { id: string; command: st
     if (formatCommand(parsed.command) !== formatted) onCommit(parsed.command);
   };
   return (
-    <span className="field">
-      <input
-        id={id}
-        className="tm-preview-entry-editor__mono"
-        spellCheck={false}
-        disabled={busy}
-        value={value}
-        aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : undefined}
-        onChange={(event) => {
-          setValue(event.target.value);
+    <span className="tm-preview-value">
+      <TextField code id={id} disabled={busy} value={value} invalid={Boolean(error)} describedBy={error ? `${id}-error` : undefined}
+        onChange={(next) => {
+          setValue(next);
           if (error) setError(undefined);
         }}
         onBlur={commit}
@@ -593,7 +547,6 @@ function EnvironmentTable({ labelId, entry, entries, text, busy, write }: {
             <span role="cell">
               <Select<EnvironmentKind>
                 label={`${name} kind`}
-                size="sm"
                 fills
                 disabled={busy}
                 value={binding.kind}
@@ -621,24 +574,13 @@ function EnvironmentTable({ labelId, entry, entries, text, busy, write }: {
               />
             </span>
             <span role="cell">
-              <Tooltip label="Remove"><button
-                type="button"
-                className="tm-iconbtn"
-                aria-label={`Remove ${name}`}
-                disabled={busy}
-                onClick={() => (added ? setPending(undefined) : write(() => removeEnvironmentBinding(text, entry.path, binding.key)))}
-              >
-                <Icon name="close" />
-              </button></Tooltip>
+              <IconButton icon="close" label={`Remove ${name}`} disabled={busy} onPress={() => (added ? setPending(undefined) : write(() => removeEnvironmentBinding(text, entry.path, binding.key)))} />
             </span>
           </div>
         );
       })}
       <div className="tm-preview-env__add">
-        <button type="button" className="ghost-button button--sm" disabled={busy || !!pending} onClick={() => setPending({ kind: 'text', value: '' })}>
-          <Icon name="plus" />
-          Add variable
-        </button>
+        <Button icon="plus" disabled={busy || !!pending} onPress={() => setPending({ kind: 'text', value: '' })}>Add variable</Button>
       </div>
     </div>
   );
@@ -670,19 +612,10 @@ function KeyField({ value, label, taken, busy, autoFocus, onCommit }: { value: s
     onCommit(next);
   };
   return (
-    <span className="field">
-      <input
-        className="tm-preview-entry-editor__mono"
-        aria-label={label}
-        placeholder="NAME"
-        spellCheck={false}
-        autoFocus={autoFocus}
-        disabled={busy}
-        value={key}
-        aria-invalid={!!error}
-        aria-describedby={error ? id : undefined}
-        onChange={(event) => {
-          setKey(event.target.value);
+    <span className="tm-preview-value">
+      <TextField code label={label} placeholder="NAME" starts={autoFocus} disabled={busy} value={key} invalid={Boolean(error)} describedBy={error ? id : undefined}
+        onChange={(next) => {
+          setKey(next);
           if (error) setError(undefined);
         }}
         onBlur={() => commit(false)}
@@ -704,20 +637,11 @@ function BindingValue({ name, binding, entries, busy, onValue }: { name: string;
   if (binding.kind === 'service') {
     const options = entries.some((entry) => entry.id === binding.value) || !binding.value ? entries.map((entry) => entry.id) : [binding.value, ...entries.map((entry) => entry.id)];
     return (
-      <Select label={`${name} service`} size="sm" fills disabled={busy} value={binding.value} options={options.map((option) => ({ value: option, label: option }))} onChange={onValue} />
+      <Select label={`${name} service`} fills disabled={busy} value={binding.value} options={options.map((option) => ({ value: option, label: option }))} onChange={onValue} />
     );
   }
   return (
-    <span className="field">
-      <input
-        className="tm-preview-entry-editor__mono"
-        aria-label={binding.kind === 'secret' ? `${name} secret reference` : `${name} value`}
-        placeholder={binding.kind === 'secret' ? 'project/dev/name' : undefined}
-        spellCheck={false}
-        disabled={busy}
-        value={binding.value}
-        onChange={(event) => onValue(event.target.value)}
-      />
-    </span>
+    <TextField code label={binding.kind === 'secret' ? `${name} secret reference` : `${name} value`} placeholder={binding.kind === 'secret' ? 'project/dev/name' : undefined}
+      disabled={busy} value={binding.value} onChange={onValue} />
   );
 }

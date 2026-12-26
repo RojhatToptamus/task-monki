@@ -1,14 +1,12 @@
 import { useId, useLayoutEffect, useRef, type FormEvent, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogFocusBoundary } from './dialogFocus';
-import { Icon } from './Icon';
 import { usePresenceProps } from './presence';
-import { StepSide } from './steps';
-import { Tooltip } from './Tooltip';
-import { ActionButton } from './Button';
+import { StepReasons, StepSide, useStepReasons } from './steps';
+import { Button } from './Button';
+import { IconButton } from './IconButton';
 import { ActionError } from './Notice';
 import { type Action } from './useAction';
-import { Notice } from './Notice';
 import { piece, pieces } from './piece';
 
 /** How wide a dialog is (DESIGN.md §10): a question, a form, a form with writing or many rows, a page of its own; and a search over the app, one size whatever it finds. */
@@ -70,7 +68,7 @@ export interface DialogProps extends Omit<DialogFrameProps, 'onSubmit'> {
   /** The button that closes it. With none the head has a close button. */
   close?: string | null;
   closeRef?: RefObject<HTMLButtonElement | null>;
-  /** What stands at the start of the foot, such as another step or why its own waits. */
+  /** Another step, at the start of the foot, such as Delete. */
   aside?: ReactNode;
 }
 
@@ -86,7 +84,7 @@ export function Dialog({ title, detail, step, action, close = 'Cancel', closeRef
       {...(onSubmit ? { onSubmit: (event) => { event.preventDefault(); onSubmit(); } } : {})}>
       <div className="tm-dialog__head">
         <h2 id={titleId}>{title}</h2>
-        {close === null ? <Tooltip label="Close" shortcut="Esc"><button type="button" className="tm-iconbtn" aria-label="Close" disabled={busy} onClick={frame.onClose}><Icon name="close" /></button></Tooltip> : null}
+        {close === null ? <IconButton icon="close" label="Close" shortcut="Esc" disabled={busy} onPress={frame.onClose} /> : null}
       </div>
       <div className="tm-dialog__body">
         {detail ? <p id={detailId}>{detail}</p> : null}
@@ -95,7 +93,7 @@ export function Dialog({ title, detail, step, action, close = 'Cancel', closeRef
       </div>
       {close === null && !action ? null : (
         <DialogFoot aside={aside}>
-          {close === null ? null : <button ref={closeRef} type="button" className="outline-button" disabled={busy} onClick={frame.onClose}>{close}</button>}
+          {close === null ? null : <Button {...(closeRef ? { ref: closeRef } : {})} disabled={busy} onPress={frame.onClose}>{close}</Button>}
           {action}
         </DialogFoot>
       )}
@@ -103,8 +101,17 @@ export function Dialog({ title, detail, step, action, close = 'Cancel', closeRef
   );
 }
 
+/** The steps of a dialog, the main one last. At the start of their line stands another step, and why one of them waits. */
 export function DialogFoot({ aside, children }: { aside?: ReactNode; children: ReactNode }) {
-  return <div className="tm-dialog__foot">{aside ? <div className="tm-dialog__aside">{aside}</div> : null}{children}</div>;
+  const [said, put] = useStepReasons();
+  return (
+    <StepReasons.Provider value={put}>
+      <div className="tm-dialog__foot">
+        {aside || said ? <div className="tm-dialog__start">{aside}{said ? <p className="tm-dialog__reason" aria-hidden="true">{said}</p> : null}</div> : null}
+        {children}
+      </div>
+    </StepReasons.Provider>
+  );
 }
 
 /**
@@ -128,13 +135,11 @@ export function ConfirmDialog({ body, confirmLabel, busyLabel, action, held, dan
   children?: ReactNode;
 } & Pick<DialogFrameProps, 'fallbackReturnFocusRef' | 'returnFocus' | 'onOpenChange'>) {
   const cancel = useRef<HTMLButtonElement>(null);
-  const look = danger ? 'danger-button' : 'primary-button';
   return (
     <Dialog {...frame} width="question" detail={body} {...(action ? { step: action } : {})} onClose={onCancel} initialFocusRef={cancel} closeRef={cancel}
-      action={action ? <ActionButton action={action} className={look} label={confirmLabel} busyLabel={busyLabel} disabled={Boolean(held)} onRun={async () => { await onConfirm(); }} />
-        : <button type="button" className={look} onClick={() => void onConfirm()}>{confirmLabel}</button>}>
+      action={<Button look={danger ? 'danger' : 'main'} state={action?.state()} busy={busyLabel} held={held}
+        onPress={() => { if (action) void action.run(async () => { await onConfirm(); }); else void onConfirm(); }}>{confirmLabel}</Button>}>
       {children}
-      <Notice>{held}</Notice>
     </Dialog>
   );
 }

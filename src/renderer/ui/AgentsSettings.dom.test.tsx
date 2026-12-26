@@ -15,7 +15,7 @@ import { RUNNER_CLAUDE, RUNNER_CODEX } from '../test/runnerIdentity';
 import { AgentsSettings } from './AgentsSettings';
 import { pick } from '../../testSupport/pick';
 import { pieces } from '../parts/piece';
-import { rankOf } from '../test/rank';
+import { rankOf, waits } from '../test/rank';
 
 const THIS_COMPUTER = { kind: 'THIS_COMPUTER' } as const;
 
@@ -129,8 +129,8 @@ function rowState(agent: string) {
 
 /** The ways an open row offers, and whether each is chosen. */
 function ways(row: ReturnType<typeof within>) {
-  return within(row.getByRole('group', { name: /^How .+ connects$/u })).getAllByRole<HTMLButtonElement>('button')
-    .map((way) => [way.textContent, way.getAttribute('aria-pressed') === 'true']);
+  return within(row.getByRole('radiogroup', { name: /^How .+ connects$/u })).getAllByRole('radio')
+    .map((way) => [way.firstChild?.textContent, way.getAttribute('aria-checked') === 'true']);
 }
 
 describe('Settings › Agents', () => {
@@ -168,10 +168,10 @@ describe('Settings › Agents', () => {
     const signedOut = summary({ ...CLAUDE_LOGIN, own: { found: true, version: '2.1.328', usable: false, reason: 'SIGNED_OUT' } });
     const host = thisComputer([failed, OPENAI_KEY, CHATGPT, CLAUDE, signedOut], { codex: CHATGPT.id, 'claude-agent-acp': signedOut.id });
     render(<AgentsSettings local={host.local({ keys: host.keys })} />);
-    const own = (await cardShown('Codex')).getByRole<HTMLButtonElement>('button', { name: 'Codex on this computer' });
-    expect(own.disabled).toBe(true);
-    expect(own.getAttribute('aria-pressed')).toBe('false');
-    expect(document.getElementById(own.getAttribute('aria-describedby')!)?.textContent).toBe('Codex 0.200.0Could not run');
+    const own = (await cardShown('Codex')).getByRole<HTMLButtonElement>('radio', { name: 'Codex on this computer' });
+    expect(waits(own)).toBe(true);
+    expect(own.getAttribute('aria-checked')).toBe('false');
+    expect(document.getElementById(own.getAttribute('aria-describedby')!)?.textContent).toBe('Codex 0.200.0 Could not run');
     expect(ways(card('Codex'))[0]).toEqual(['ChatGPT plan', true]);
     // Signed out, it stays chosen, the row in the waiting ink, and the chosen source's line says what to do.
     expect(ways(card('Claude'))[1]).toEqual(['Claude on this computer', true]);
@@ -213,7 +213,7 @@ describe('Settings › Agents', () => {
 
     // An own Codex too old to run is a way again: the download runs with its login.
     await host.downloading('codex', missing);
-    fireEvent.click(codex.getByRole('button', { name: 'Codex on this computer' }));
+    fireEvent.click(codex.getByRole('radio', { name: 'Codex on this computer' }));
     fireEvent.click(await codex.findByRole('button', { name: 'Download Codex' }));
     expect(host.downloadOps.startProgramDownload).toHaveBeenCalledWith({ id: 'codex' });
   });
@@ -291,13 +291,13 @@ describe('Settings › Agents', () => {
     render(<AgentsSettings local={host.local({ settings: { runtimeExecutablePaths: { codex: '/opt/codex' } } })} />);
     const codex = await cardShown('Codex');
     const toggle = codex.getByRole('switch', { name: 'Codex' }) as HTMLButtonElement;
-    expect(toggle.disabled).toBe(true);
+    expect(waits(toggle)).toBe(true);
     expect(document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent).toBe('2 turns running');
     // A turn whose recovery waits holds it too, as the core refuses it; none, and it is free.
     await host.updated({ ...failing, runningTurns: 0, recoveringTurns: 1 });
     expect(document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent).toBe('Recovery required');
     await host.updated({ ...failing, runningTurns: 0 });
-    expect(toggle.disabled).toBe(false);
+    expect(waits(toggle)).toBe(false);
     expect(rowState('Codex')).toBe('Custom executable could not run');
     expect(codex.queryByRole('group', { name: /connects$/u })).toBeNull();
     expect((codex.getByText('Options').closest('details') as HTMLDetailsElement).open).toBe(true);
@@ -325,7 +325,7 @@ describe('Settings › Agents', () => {
     render(<AgentsSettings local={host.local({ runtimes: [{ ...runtime(CODEX_RUNTIME_DESCRIPTOR), optionsHeld: 'Desktop app only' }] })} />);
     const codex = await cardShown('Codex');
     for (const control of [codex.getByRole('combobox', { name: 'Internet access' }), codex.getByRole('switch', { name: 'MCP servers' })]) {
-      expect((control as HTMLSelectElement | HTMLButtonElement).disabled).toBe(true);
+      expect(waits(control)).toBe(true);
       expect(document.getElementById(control.getAttribute('aria-describedby')!)?.textContent).toBe('Desktop app only');
     }
   });
@@ -356,7 +356,7 @@ describe('Settings › Agents', () => {
     const anthropic = await cardShown('Claude');
     expect(ways(anthropic)).toEqual([['Claude plan', true], ['Claude on this computer', false]]);
     expect(rowState('Claude')).toBe('Not connected');
-    fireEvent.click((await cardShown('Codex')).getByRole('button', { name: 'API key' }));
+    fireEvent.click((await cardShown('Codex')).getByRole('radio', { name: 'API key' }));
     expect(ways(card('Codex'))[1]).toEqual(['API key', true]);
     expect(card('Codex').getByLabelText('OpenAI API key')).toBeTruthy();
     await waitFor(() => expect(host.onChooseSource).toHaveBeenCalledWith('codex', OPENAI_KEY.id));

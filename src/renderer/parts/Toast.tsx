@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { Button } from './Button';
 import { piece, pieces } from './piece';
 import { usePresence } from './presence';
 import { StatusGlyph } from './State';
@@ -74,7 +75,7 @@ export function Toast({ notification, onAction, onHold }: {
   return (
     <div
       {...piece('toast')}
-      className={`tm-notifier__item tm-notifier__item--${notification.tone}`}
+      className={`tm-notifier__item p-quiet tm-notifier__item--${notification.tone}`}
       {...presence.props}
       onPointerEnter={() => hold('pointer', true)}
       onPointerLeave={() => hold('pointer', false)}
@@ -92,9 +93,7 @@ export function Toast({ notification, onAction, onHold }: {
       />
       <strong>{notification.message}</strong>
       {notification.action ? (
-        <button type="button" className="ghost-button button--sm" onClick={() => onAction(notification.id)}>
-          {notification.action.label}
-        </button>
+        <Button onPress={() => onAction(notification.id)}>{notification.action.label}</Button>
       ) : null}
     </div>
   );

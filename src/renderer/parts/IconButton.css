@@ -1,17 +1,22 @@
+.p-iconbutton { display: inline-flex; flex: none; align-self: center; align-items: center; justify-content: center; width: min(var(--p-control), var(--h-icon)); height: min(var(--p-control), var(--h-icon)); border-radius: var(--p-control-corner); background: none; color: var(--muted); -webkit-app-region: no-drag; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
+/* Both drawings of its sign, of which the place shows one. */
+.p-iconbutton > svg:first-child { display: var(--p-sign); }
+.p-iconbutton > svg:nth-child(2) { display: var(--p-sign-small); }
+/* Its sign ends the line of a head by its drawing, which has the same air around it in both sizes. */
+.p-iconbutton:last-child { margin-inline-end: calc(-8px * var(--p-hang)); }
+.p-iconbutton:is(:hover, [aria-haspopup][aria-expanded='true']):not(:disabled, [aria-disabled='true']) { background-color: var(--hover); color: var(--text); }
+/* It opens a panel beside the page, which itself shows that it is open. */
+.p-iconbutton[aria-expanded='true'] { color: var(--text); }
+.p-iconbutton.p-iconbutton[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
+.p-iconbutton:active:not(:disabled, [aria-disabled='true']) { background-image: linear-gradient(var(--press), var(--press)); }
+.p-iconbutton:is(:active:not(:disabled, [aria-disabled='true']), [aria-busy='true']) { transform: scale(0.97); }
+.p-iconbutton:is(:disabled, [aria-disabled='true']) { color: var(--text-disabled); }
+
+/* For the pages that do not use the part yet. */
 .tm-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background: none; color: var(--muted); -webkit-app-region: no-drag; }
 .tm-iconbtn--sm { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
 .tm-iconbtn:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
 .tm-iconbtn:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 .tm-iconbtn.tm-iconbtn[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
-/* It opens a panel beside the page, which itself shows that it is open. */
 .tm-iconbtn--panel:is([aria-pressed='true'], [aria-expanded='true']):not(:hover) { background-color: transparent; }
 .tm-iconbtn:disabled { color: var(--text-disabled); }
-
-.p-iconbutton { display: inline-flex; flex: none; align-items: center; justify-content: center; width: min(var(--p-control), var(--h-icon)); height: min(var(--p-control), var(--h-icon)); border-radius: var(--r-sm); background: none; color: var(--muted); -webkit-app-region: no-drag; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
-/* Its sign ends the line of a head. The air in a lower one is less. */
-.p-iconbutton:last-child { margin-inline-end: calc(-1 * var(--p-hang) * (min(var(--p-control), var(--h-icon)) - 12px) / 2); }
-.p-iconbutton:is(:hover, [aria-expanded='true']):not([aria-disabled='true']) { background-color: var(--hover); color: var(--text); }
-.p-iconbutton.p-iconbutton[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
-.p-iconbutton:not([aria-disabled='true']):active { background-image: linear-gradient(var(--press), var(--press)); }
-.p-iconbutton:is(:not([aria-disabled='true']):active, [aria-busy='true']) { transform: scale(0.97); }
-.p-iconbutton[aria-disabled='true'] { color: var(--text-disabled); }

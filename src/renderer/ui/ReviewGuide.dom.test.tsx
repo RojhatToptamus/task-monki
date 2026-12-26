@@ -126,7 +126,7 @@ const stage = (title: string) => screen.getByRole('region', { name: title });
 const reading = (title: string) => within(within(stage(title)).getByRole('group', { name: 'Files' })).queryAllByRole('button')
   .find((row) => row.getAttribute('aria-current') === 'true')?.querySelector(pieces('review-file-name'))?.textContent;
 const rows = (anchor: string) => [...document.querySelectorAll(`[data-line-anchor="${anchor}"]`)];
-const modePressed = (mode: 'Guide' | 'Diff') => screen.getByRole('button', { name: mode }).getAttribute('aria-pressed') === 'true';
+const modePressed = (mode: 'Guide' | 'Diff') => screen.getByRole('tab', { name: mode }).getAttribute('aria-selected') === 'true';
 
 async function openMenu(trigger: HTMLElement, name: string) {
   trigger.focus();
@@ -353,7 +353,7 @@ describe('the Guide', () => {
   it('opens the Review tab in the mode last read for the task, else the Guide when its walkthrough is the code shown', async () => {
     const first = await open(<Harness taskId="task-a" />);
     expect(modePressed('Guide')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));
     first.unmount();
 
     const again = await open(<Harness taskId="task-a" />);
@@ -371,7 +371,7 @@ describe('the Guide', () => {
     const onRun = vi.fn();
     const onStop = vi.fn();
     const { rerender } = await open(<Harness walkthrough={undefined} runReview={{ label: 'Run review', state: { busy: false, pending: false }, onRun }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Guide' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Guide' }));
     const folders = screen.getByRole('region', { name: 'The change by folder' });
     expect(within(folders).getByRole('heading', { name: 'Not written yet' })).toBeDefined();
     expect(within(folders).getByText('5 files changed')).toBeDefined();
@@ -427,7 +427,7 @@ describe('the Guide', () => {
     window.localStorage.clear();
     const stale = <Harness review={{ status: 'STALE', runId: 'review-1' }} runReview={{ label: 'Run review again', state: { busy: false, pending: false }, onRun }} answers={{ agent: 'Codex', round, onDecide }} />;
     const { rerender } = await open(stale);
-    fireEvent.click(screen.getByRole('button', { name: 'Guide' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Guide' }));
     expect(stage('Fetch remote work')).toBeDefined();
     // The review's state says it is out of date, once, with the one step that refreshes it.
     expect(screen.getByText('Review out of date')).toBeDefined();
@@ -462,20 +462,20 @@ describe('the Guide', () => {
     const viewed = () => within(screen.getByRole('region', { name: SERVICE })).getByRole('checkbox', { name: 'Viewed' }) as HTMLInputElement;
     // In the Diff, service.ts sits in two Git layers; in the walkthrough, it is one change. One mark serves both.
     fireEvent.click(viewed());
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));
     expect(viewed().checked).toBe(true);
 
     // The agent changes it again: the Diff shows a change not read yet, while the walkthrough's earlier code was read.
     rerender(<Harness review={{ status: 'STALE', runId: 'review-1' }} currentDiffArtifactId="diff-2" />);
     await act(async () => undefined);
     expect(viewed().checked).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Guide' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Guide' }));
     expect(viewed().checked).toBe(true);
 
     // Marked again on the earlier code, it says nothing of the code the Diff shows.
     fireEvent.click(viewed());
     fireEvent.click(viewed());
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));
     expect(viewed().checked).toBe(false);
   });
 
