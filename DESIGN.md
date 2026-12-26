@@ -207,6 +207,8 @@ Where a thing goes follows from what it acts on and who owns the fact.
   closes, nothing in the bar above moves.
 - **What waits for the person stands directly above the field that answers it.**
   Waiting messages share one ground with the field.
+- **A reader at the end of a chat stays at the end**, however fast words come. Their first
+  step up leaves it, and then nothing that comes moves what they read.
 - **What closes at the end of a scrolled page leaves its space** until new content
   fills it.
 - **The same thing sits in the same place on every surface.** Actions at the

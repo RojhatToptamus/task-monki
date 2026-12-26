@@ -11,6 +11,29 @@ export type LiveOutput = ReadonlyMap<string, readonly LiveMessage[]>;
 
 export const NO_LIVE_OUTPUT: LiveOutput = new Map();
 
+/**
+ * The words of one open task, held apart from it: they come many times a second, and only who shows them hears of each, so
+ * the rest of the page is not drawn again. A listener is told at once, so what a read takes out of them leaves together with
+ * the read.
+ */
+export class LiveWords {
+  private readonly listeners = new Set<(output: LiveOutput) => void>();
+
+  constructor(public output: LiveOutput = NO_LIVE_OUTPUT) {}
+
+  change(next: (output: LiveOutput) => LiveOutput): void {
+    const output = next(this.output);
+    if (output === this.output) return;
+    this.output = output;
+    for (const listener of this.listeners) listener(output);
+  }
+
+  follow(listener: (output: LiveOutput) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+}
+
 /** What a read holds of the task's turns. */
 type ReadTurns = { runs: readonly RunRecord[]; agentItems: readonly AgentItemRecord[] };
 

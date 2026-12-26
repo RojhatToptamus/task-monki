@@ -6,8 +6,8 @@ const AT_END = 24;
 const REST_SPACE = 12;
 
 /**
- * The scroll of a thread. It follows new words while the reader is at the end, and stays where they
- * read otherwise. What opens or closes keeps its place under the pointer: at the end of the thread,
+ * The scroll of a thread. It follows new words while the reader is at the end, however fast they come,
+ * and stays where they read otherwise. Only the reader's own scroll leaves the end. What opens or closes keeps its place under the pointer: at the end of the thread,
  * where nothing is left to scroll, the space stays until new words fill it.
  */
 export function useThreadScroll(options: { onNearTop?(): void; startAt?: string }): {
@@ -24,9 +24,24 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
   const nearTop = useRef(options.onNearTop);
   nearTop.current = options.onNearTop;
   const height = useRef(0);
+  // Where the view stood last, and how high the thread was as it was drawn last. The browser tells of a
+  // scroll a frame late, when more words can have come: one that finds the view where the app put it is not the reader's.
+  const stood = useRef(0);
+  const drawn = useRef(0);
   // The first block in view and where it stands there: what the reader reads from.
   const reading = useRef<{ block: HTMLElement; top: number }>(undefined);
+  /** Notes where the app has put the view. */
+  const settled = useCallback(() => {
+    const view = scroller.current;
+    if (!view) return;
+    stood.current = view.scrollTop;
+    drawn.current = view.scrollHeight;
+  }, []);
   const mark = useCallback(() => {
+    if (pinned.current) {
+      reading.current = undefined;
+      return;
+    }
     const view = scroller.current;
     const block = view && [...(content.current?.children ?? [])].find((child): child is HTMLElement =>
       child instanceof HTMLElement && child.matches(pieces('chat-block')) && child.offsetTop + child.offsetHeight > view.scrollTop);
@@ -38,8 +53,9 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
     if (!view) return;
     pinned.current = true;
     view.scrollTop = view.scrollHeight;
+    settled();
     setAtEnd(true);
-  }, []);
+  }, [settled]);
 
   useLayoutEffect(() => {
     const view = scroller.current;
@@ -51,6 +67,7 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
       pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < AT_END;
     } else view.scrollTop = view.scrollHeight;
     height.current = inner.offsetHeight;
+    settled();
     const settle = () => {
       const grown = inner.offsetHeight - height.current;
       const kept = Number.parseFloat(inner.style.paddingBottom) || 0;
@@ -60,6 +77,7 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
       if (pinned.current) view.scrollTop = view.scrollHeight;
       // What came before, read above the reader, moves nothing they read.
       else if (reading.current?.block.isConnected) view.scrollTop += reading.current.block.offsetTop - view.scrollTop - reading.current.top;
+      settled();
       // Nothing can be scrolled to ask for what came before, so the next page is read as well.
       if (view.scrollHeight <= view.clientHeight) nearTop.current?.();
     };
@@ -67,7 +85,11 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
     observer.observe(inner);
     observer.observe(view);
     const onScroll = () => {
-      pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < AT_END;
+      const moved = view.scrollTop - stood.current;
+      const left = Math.min(view.scrollHeight, drawn.current) - view.scrollTop - view.clientHeight;
+      stood.current = view.scrollTop;
+      // Up, the reader leaves the end with the first step. What became shorter also brings the view up, and to the end.
+      if (Math.abs(moved) >= 1) pinned.current = left < (moved < 0 ? 1 : AT_END);
       setAtEnd(pinned.current);
       mark();
       if (view.scrollTop < view.clientHeight) nearTop.current?.();
@@ -106,9 +128,10 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
       }
       height.current = inner.offsetHeight;
       pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < AT_END;
+      settled();
       setAtEnd(pinned.current);
       mark();
     };
-  }, [mark]);
+  }, [mark, settled]);
   return { scroller, content, atEnd, toEnd, hold };
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link } from '../../parts/Link';
 import { Button } from '../../parts/Button';
 import { ComposerStack } from '../../parts/Composer';
@@ -7,7 +7,7 @@ import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type Cha
 import type { AgentExecutionSettings, AgentItemRecord, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { ableSettings, agentName, agentsThat, chosenSettings, withModel, type ModelChoice } from '../../model/chat/chatAgents';
-import { chatThread, contextShare, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
+import { chatThread, contextShare, type ChatBlock, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
 import { pluralize } from '../../model/formatting';
 import { chatsNamedByTools } from '../../model/runActivity';
 import { MarkdownFiles } from '../../parts/Prose';
@@ -410,8 +410,9 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
 
   const from = back ? thread.blocks.findIndex((block) => (block.kind === 'turn' ? block.turn.message?.id : block.key) === back.id) : -1;
   const lastTurnKey = [...thread.blocks].reverse().find((block) => block.kind === 'turn')?.key;
-  const fills = contextShare(detail, chatId);
-  const lastWords = [...detail.chatMessages].filter((message) => message.chatId === chatId && !message.sender && !message.setAside).sort((left, right) => right.order - left.order)[0]?.text;
+  const fills = useMemo(() => contextShare(detail, chatId), [detail, chatId]);
+  const lastWords = useMemo(() => detail.chatMessages.filter((message) => message.chatId === chatId && !message.sender && !message.setAside)
+    .reduce<ChatMessage | undefined>((last, message) => (!last || message.order > last.order ? message : last), undefined)?.text, [detail.chatMessages, chatId]);
   return (
     <ChatContext.Provider value={context}>
       <MarkdownFiles.Provider value={host.openFile}>
@@ -461,17 +462,24 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
           {props.cameFrom && !props.earlier ? <Note step={props.cameFrom.onOpen ? <Link onPress={props.cameFrom.onOpen}>Open</Link> : null}>This chat goes on from an answer in {props.cameFrom.title}</Note> : null}
           {thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom ? props.empty : null}
           {thread.blocks.map((block, index) => (
-            <ThreadBlock key={block.key} aside={from >= 0 && index >= from}>
-              {block.kind === 'turn' ? <ChatTurnView turn={block.turn} last={block.key === lastTurnKey} />
-                : block.kind === 'message' ? <PersonMessage message={block.message} starting={block.starting} />
-                  : <AsideNote count={block.count} version={block.version} />}
-            </ThreadBlock>
+            <Block key={block.key} block={block} aside={from >= 0 && index >= from} last={block.key === lastTurnKey} />
           ))}
         </Thread>
       </MarkdownFiles.Provider>
     </ChatContext.Provider>
   );
 }
+
+/** One thing in the chat. While words stream in, only the turn that is written is drawn again, however many stand before it. */
+const Block = memo(function Block({ block, aside, last }: { block: ChatBlock; aside: boolean; last: boolean }) {
+  return (
+    <ThreadBlock aside={aside}>
+      {block.kind === 'turn' ? <ChatTurnView turn={block.turn} last={last} />
+        : block.kind === 'message' ? <PersonMessage message={block.message} starting={block.starting} />
+          : <AsideNote count={block.count} version={block.version} />}
+    </ThreadBlock>
+  );
+});
 
 /** The names of the other chats that the steps on the page are about, asked for once for each set of them. */
 function useChatNames(host: ChatHost, items: readonly AgentItemRecord[]): ReadonlyMap<string, string> | undefined {

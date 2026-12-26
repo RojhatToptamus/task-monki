@@ -6,7 +6,8 @@ import type { HostClient } from '../api/hostClient';
 import { HostRequestError, isHostReconnected } from '../api/hostTransports';
 import { earlierPage, mergeTaskPages, summaryRunIds, withNewestPage } from '../model/taskPages';
 import { createUpdateRefreshScheduler, taskDataRefreshPlan, type UpdateRefreshScheduler } from '../model/updateRefreshScheduler';
-import { liveAfterRead, NO_LIVE_OUTPUT, withLiveOutput, type LiveOutput } from '../model/liveOutput';
+import { keepSame } from '../model/keepSame';
+import { liveAfterRead, LiveWords, NO_LIVE_OUTPUT, withLiveOutput } from '../model/liveOutput';
 import { failureMessage } from '../model/failureMessage';
 import { forget, keep, kept } from './kept';
 
@@ -36,8 +37,8 @@ export interface HostTask {
   refresh(): Promise<void>;
   /** The host has this review draft, which no event says: the page shows it when it is opened again. */
   reviewDraftSaved(draft: TaskReviewDraft): void;
-  /** The agent's words its turns streamed since the last read, for the turns to show as they arrive. */
-  live: LiveOutput;
+  /** The agent's words its turns streamed since the last read, for the turns to show as they arrive. It stays the same as they do. */
+  live: LiveWords;
 }
 
 interface Held {
@@ -68,10 +69,11 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
   // Opened again, the task shows what it showed while it is read again.
   const [held, setHeld] = useState<Held>(() => kept<Held>(client, heldKey(taskId)) ?? { taskId: taskId ?? '', pages: [] });
   const [loadingEarlier, setLoadingEarlier] = useState(false);
-  /** The newest page as it was when earlier turns could not be read: the next read of it asks again. */
-  const [unread, setUnread] = useState<unknown>();
-  // Apart from the read, so streamed words re-project only the turns, not the whole detail.
-  const [live, setLive] = useState<{ taskId: string; output: LiveOutput }>({ taskId: taskId ?? '', output: NO_LIVE_OUTPUT });
+  /** Earlier turns could not be read: once the task was read anew, they are asked for again. */
+  const [unread, setUnread] = useState(false);
+  // Apart from the read, so streamed words draw only the chat, not the whole page.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const live = useMemo(() => new LiveWords(), [client, taskId]);
   const heldNow = useRef(held);
   heldNow.current = held;
   const reads = useRef(0);
@@ -82,10 +84,6 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
   useEffect(() => {
     if (held.taskId && !held.error && !outdated.current && (held.safe || held.pages.length)) keep(client, heldKey(held.taskId), held);
   }, [client, held]);
-  const changeLive = useCallback((change: (output: LiveOutput) => LiveOutput) => setLive((previous) => {
-    const output = change(previous.taskId === taskId ? previous.output : NO_LIVE_OUTPUT);
-    return previous.taskId === taskId && output === previous.output ? previous : { taskId: taskId ?? '', output };
-  }), [taskId]);
   // An older read never replaces a newer one, and is stopped once a newer one starts: through a hub it
   // holds one of the person's places there until it is answered.
   const reading = useRef<AbortController>(undefined);
@@ -105,14 +103,15 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
       const result = await client.ops.getTaskDetail({ taskId }, { signal: controller.signal });
       if (!fresh()) return;
       // A reader who does not read the repository reads no words of its agent.
-      changeLive((output) => (result.kind === 'FULL' ? liveAfterRead(output, result.detail) : NO_LIVE_OUTPUT));
+      live.change((output) => (result.kind === 'FULL' ? liveAfterRead(output, result.detail) : NO_LIVE_OUTPUT));
+      setUnread(false);
       if (read > outdated.current) outdated.current = 0;
       if (saved.current && read > saved.current.read) saved.current = undefined;
       const draft = saved.current?.draft;
       setHeld((previous) => {
         const pages = previous.taskId === taskId ? previous.pages : [];
         if (result.kind === 'SAFE') return { taskId, pages: [], safe: result };
-        const next = { taskId, pages: withNewestPage(pages, result) };
+        const next = { taskId, pages: withNewestPage(pages, keepSame(pages[0], result)) };
         return draft ? withReviewDraft(next, draft) : next;
       });
     } catch (caught) {
@@ -121,7 +120,7 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
         ...(previous.taskId === taskId ? previous : { taskId, pages: [] }), error: messageOf(caught, 'The task could not be read.')
       }));
     }
-  }, [client, taskId, changeLive]);
+  }, [client, taskId, live]);
 
   useEffect(() => {
     if (!taskId) return;
@@ -146,7 +145,7 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
       const read = heldNow.current;
       if (read.taskId === taskId && read.safe) return;
       const detail = read.taskId === taskId ? read.pages[0]?.detail : undefined;
-      changeLive((output) => arrived.reduce((live, event) => withLiveOutput(live, event, detail), output));
+      live.change((output) => arrived.reduce((now, event) => withLiveOutput(now, event, detail), output));
     };
     const stop = client.onEvent((event) => {
       if (isHostReconnected(event)) {
@@ -178,7 +177,7 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
       reads.current += 1;
       reading.current?.abort();
     };
-  }, [client, taskId, readNewest, changeLive]);
+  }, [client, taskId, readNewest, live]);
 
   const refresh = useCallback(() => {
     // A page left before the read answers must not show the task of before the step when it is opened again.
@@ -197,20 +196,22 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
   }, [taskId]);
 
   const pages = taskId && held.taskId === taskId ? held.pages : undefined;
+  // What a read did not change stays the same through the pages put together, so nothing of it is drawn again.
+  const shown = useRef<HostTaskContent>(undefined);
   const content = useMemo((): HostTaskContent | undefined => {
     if (!taskId || held.taskId !== taskId) return undefined;
     if (held.safe) return { kind: 'SAFE', view: held.safe };
     const [newest] = held.pages;
     if (!newest) return undefined;
     const summarized = summaryRunIds(held.pages);
-    return {
+    return shown.current = keepSame(shown.current, {
       kind: 'FULL', detail: mergeTaskPages(held.pages),
       ...(newest.agents ? { agents: newest.agents } : {}),
       ...(newest.authorship ? { authorship: newest.authorship } : {}),
       ...(newest.requesters ? { requesters: newest.requesters } : {}),
       ...(newest.sharing !== undefined ? { sharing: newest.sharing } : {}),
       ...(summarized.length ? { summaryRunIds: summarized } : {})
-    };
+    } satisfies HostTaskContent);
   }, [held, taskId]);
 
   const cursor = pages ? earlierPage(pages) : undefined;
@@ -222,7 +223,7 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
       if (older.kind !== 'FULL') return;
       setHeld((previous) => (previous.taskId === taskId ? { ...previous, pages: [...previous.pages, older], error: undefined } : previous));
     } catch (caught) {
-      setUnread(pages?.[0]);
+      setUnread(true);
       if (unanswerable(caught)) return;
       setHeld((previous) => (previous.taskId === taskId ? { ...previous, error: messageOf(caught, 'Earlier turns could not be read.') } : previous));
     } finally {
@@ -233,10 +234,10 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
   return {
     ...(content ? { content } : {}),
     ...(taskId && held.taskId === taskId && held.error ? { error: held.error } : {}),
-    ...(cursor ? { earlier: { loading: loadingEarlier, ...(unread !== undefined && unread === pages?.[0] ? { failed: true as const } : {}), onLoad: () => void loadEarlier() } } : {}),
+    ...(cursor ? { earlier: { loading: loadingEarlier, ...(unread ? { failed: true as const } : {}), onLoad: () => void loadEarlier() } } : {}),
     refresh,
     reviewDraftSaved,
-    live: taskId && live.taskId === taskId ? live.output : NO_LIVE_OUTPUT
+    live
   };
 }
 

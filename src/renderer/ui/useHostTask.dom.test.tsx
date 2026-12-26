@@ -5,6 +5,8 @@ import type { TaskDetailPage } from '../../shared/taskDetailPage';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import { makeAgentItemRecord, makeRunRecord } from '../../testSupport/rendererRecords';
 import { chatThread } from '../model/chat/chatThread';
+import { ChatPageHost, testChatHost } from '../../testSupport/chatTestKit';
+import { ChatView } from './chat/ChatView';
 import { useHost } from './hostContext';
 import { LiveOutputContext, useLiveOutput } from './liveOutputContext';
 import { useHostTask } from './useHostTask';
@@ -125,6 +127,63 @@ it('shows the agent\'s words in the running turn as they stream, and the stored 
   act(() => host.emit(changed('run.terminal')));
   await waitFor(() => expect(getTaskDetail).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.getAllByRole('listitem').map((message) => message.textContent)).toEqual(['Rounding happens per line.']));
+});
+
+// Catches the whole page and every old turn drawn again for each word, and once a second for each read while an agent
+// works: a long chat stood still for as long as that took.
+it('draws only the turn that is written, for its words and for a read that changed nothing else', async () => {
+  const runs = [makeRunRecord({ id: 'old', chatId: taskId, status: 'COMPLETED', providerTurnId: 'turn-1' }),
+    makeRunRecord({ id: 'now', chatId: taskId, status: 'RUNNING', providerTurnId: 'turn-2', startedAt: '2026-07-19T13:00:00.000Z' })];
+  const said = (id: string, runId: string, text: string, status: AgentItemRecord['status'] = 'COMPLETED') =>
+    makeAgentItemRecord({ id, runId, providerItemId: id, type: 'AGENT_MESSAGE', status, payload: { text } });
+  // A host gives new records with each read.
+  const read = (agentItems: AgentItemRecord[]) => {
+    const result = page('Round the tax', [], null);
+    return structuredClone({ ...result, detail: { ...result.detail, runs, agentItems } });
+  };
+  const old = said('answer-1', 'old', 'The first answer.');
+  const getTaskDetail = vi.fn().mockResolvedValueOnce(read([old])).mockResolvedValue(read([old, said('answer-2', 'now', 'It is rounded', 'IN_PROGRESS')]));
+  const host = testHost({ getTaskDetail });
+  const chat = testChatHost();
+  const drawn = { page: 0, turns: [] as string[] };
+  const turnMark = (runId: string) => { drawn.turns.push(runId); return undefined; };
+  function Chat() {
+    const task = useHostTask(useHost(), taskId);
+    drawn.page += 1;
+    return (
+      <LiveOutputContext.Provider value={task.live}>
+        {task.content?.kind === 'FULL' ? <ChatPageHost host={chat}>{(kept) => <ChatView detail={(task.content as { detail: TaskDetailSnapshot }).detail} chatId={taskId} host={kept} label="Chat" turnMark={turnMark} />}</ChatPageHost> : null}
+      </LiveOutputContext.Provider>
+    );
+  }
+  renderWithHost(host)(<Chat />);
+  await screen.findByText('The first answer.');
+  // A finished turn asks for its mark each time it is drawn.
+  await waitFor(() => expect(drawn.turns).toContain('old'));
+  const before = drawn.page;
+  drawn.turns = [];
+  act(() => host.emit({ ...changed('run.output'), runId: 'now', payload: { kind: 'MESSAGE', itemId: 'answer-2', text: 'It is' } satisfies RunOutputPayload }));
+  await screen.findByText('It is');
+  expect(drawn).toEqual({ page: before, turns: [] });
+
+  act(() => host.emit(changed('run.terminal')));
+  await screen.findByText('It is rounded');
+  expect(drawn.turns).toEqual([]);
+});
+
+it('asks for earlier turns again once the task was read anew, though that read says the same', async () => {
+  const newest = () => page('Round the tax', ['r2'], 'r2');
+  const getTaskDetail = vi.fn(async (input: { beforeRunId?: string }) => {
+    if (input.beforeRunId) throw new Error('It is away.');
+    return newest();
+  });
+  const host = testHost({ getTaskDetail });
+  const { result } = renderHook(() => useHostTask(host, taskId));
+  await waitFor(() => expect(result.current.earlier).toBeTruthy());
+  await act(async () => result.current.earlier!.onLoad());
+  await waitFor(() => expect(result.current.earlier?.failed).toBe(true));
+  act(() => host.emit(changed('task.updated')));
+  await waitFor(() => expect(result.current.earlier?.failed).toBeUndefined());
 });
 
 // Catches a change undone: the page opened again showed the settings of before a step, and the next
