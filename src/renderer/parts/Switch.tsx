@@ -15,7 +15,7 @@ export function Switch({
   return (
     <button
       type="button"
-      className="tm-switch"
+      className="p-switch"
       role="switch"
       aria-checked={checked}
       aria-label={label}

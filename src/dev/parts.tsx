@@ -40,7 +40,7 @@ import { Select, SelectList } from '../renderer/parts/Select';
 import { SideGroup, SideList } from '../renderer/parts/SideList';
 import { Bone, RowsSkeleton, Skeleton } from '../renderer/parts/Skeleton';
 import { Stack, type Gap } from '../renderer/parts/Stack';
-import { State } from '../renderer/parts/State';
+import { Stages, State } from '../renderer/parts/State';
 import { Swatches } from '../renderer/parts/Swatches';
 import { Switch } from '../renderer/parts/Switch';
 import { Table } from '../renderer/parts/Table';
@@ -50,7 +50,7 @@ import { TextField } from '../renderer/parts/TextField';
 import { Toast } from '../renderer/parts/Toast';
 import { Thread, ThreadBlock, Turn, TurnEnd } from '../renderer/parts/Thread';
 import { Tooltip, TooltipProvider } from '../renderer/parts/Tooltip';
-import { RailItem, Window } from '../renderer/parts/Window';
+import { RailItem, TitleRow, Window } from '../renderer/parts/Window';
 import SET from '../renderer/parts/set.json';
 import type { DiffLine as ChangedLine } from '../renderer/model/diffEvidence';
 
@@ -154,18 +154,19 @@ function Stage({ name }: { name: string }) {
     if (name === 'Window') box.current?.querySelector(pieces('app'))?.removeAttribute('data-piece');
     setStands(true);
   }, [name, stands]);
-  return <div ref={box} className="tm-app app-shell example__stage" style={{ height: STAGES[name] }} {...(name === 'Dialog' ? piece('app') : {})} data-input-modality="keyboard">{stands ? EXAMPLES[name]?.() : null}</div>;
+  return <div ref={box} className="p-window app-shell example__stage" style={{ height: STAGES[name] }} {...(name === 'Dialog' ? piece('app') : {})} data-input-modality="keyboard">{stands ? EXAMPLES[name]?.() : null}</div>;
 }
 
 /** Each part with every state it has, from the real component. */
 export const EXAMPLES: Record<string, () => ReactNode> = {
-  Window: () => (
-    <Window inert={false} chromeInert={false} railInert={false} back={{ disabled: false, onClick: no }} forward={{ disabled: true, onClick: no }}
+  Window: () => <Stack>
+    <TitleRow title="Round the total" menu={<IconButton icon="more" label="Task options" />} steps={<Button>Move to review</Button>} />
+    <Window inert={false} back={{ disabled: false, onClick: no }} forward={{ disabled: true, onClick: no }}
       newTask={<Button icon="plus">New task</Button>} rail={<><RailItem icon="inbox-waiting" label="Inbox" note="2 tasks waiting" onPress={no} /><RailItem icon="tasks" label="Tasks" current onPress={no} /><RailItem icon="chats" label="Chats" onPress={no} /></>}
       railFoot={<><RailItem icon="failed" label="Update failed" dot failed onPress={no} /><RailItem icon="update" label="Downloading, 42%" dot progress={42} /><RailItem icon="settings" label="Settings" onPress={no} /></>}>
       <Page title="Tasks">{work}</Page>
     </Window>
-  ),
+  </Stack>,
   Page: () => (
     <Page title="Round the total" subtitle="storefront" actions={<Button>Open in editor</Button>} tabs={tabs} side={<SideList label="Tasks" title="Tasks">{places('Agents')}</SideList>}
       bar={<><Text role="note">2 files</Text><Line end={<Button>Refresh</Button>} /></>} foot={<Line end={<Button look="main">Request changes</Button>}><Text role="note">1 comment</Text></Line>}>
@@ -229,7 +230,7 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   Icon: () => <Stack><Line wraps>{(Object.keys(LARGE_ICONS) as IconName[]).map((name) => <Tooltip key={name} label={name}><span><Icon name={name} label={name} /></span></Tooltip>)}</Line><Line wraps>{(['done', 'failed', 'needs-you', 'working', 'branch', 'chevron-down'] as const).map((name) => <Icon key={name} name={name} size={13} label={name} />)}</Line><Line>{(['quiet', 'waiting', 'failed'] as const).map((tone) => <Icon key={tone} name="review" tone={tone} label={tone} />)}</Line></Stack>,
   Avatar: () => <Line><Avatar name="Nora Lind" /><Avatar name="Ben" /><Avatar name={undefined} /></Line>,
   Mark: () => <Stack><Line>{(['codex', 'claude-agent-acp', 'opencode', 'grok-acp', 'antigravity-acp'] as const).map((agent) => <Mark key={agent} agent={agent} />)}</Line><Line>{(['thinking', 'running', 'waiting', 'done'] as const).map((state) => <Mark key={state} work={state} />)}</Line><Line><Mark accent="var(--accent)" /></Line><Line>{(['NEUTRAL', 'BLUE', 'AMBER', 'GREEN', 'ROSE', 'VIOLET'] as const).map((color) => <Mark key={color} color={color} />)}</Line></Stack>,
-  State: () => <Stack><Line wraps><State>Not connected</State><State tone="waiting" sign>Needs you</State><State tone="failed" sign>Failed</State><State tone="done" sign>Passed</State><State tone="info" sign>Working</State></Line>
+  State: () => <Stack><Stages label="Lifecycle" stages={[{ key: 'ready', label: 'Ready', state: 'done' }, { key: 'progress', label: 'In progress', state: 'done' }, { key: 'review', label: 'Review', state: 'current', glyph: 'waiting', said: 'Needs changes' }, { key: 'done', label: 'Done', state: 'upcoming' }]} /><Line wraps><State>Not connected</State><State tone="waiting" sign>Needs you</State><State tone="failed" sign>Failed</State><State tone="done" sign>Passed</State><State tone="info" sign>Working</State></Line>
     <Columns>{([['waiting', 'Needs approval'], ['info', 'Running'], ['failed', 'Push failed'], ['done', 'Completed'], ['quiet', 'Merged']] as const).map(([tone, word]) => <Card key={word} title={word} onOpen={no}><State tone={tone}>{word}</State></Card>)}</Columns></Stack>,
   Notice: () => <Stack><Notice action={<Button>Retry</Button>} detail="ENOENT: no such file or directory">The checkouts could not be read.</Notice><Notice tone="waiting">Two commits are from another author.</Notice></Stack>,
   Empty: () => <Stack><Empty live>This computer is starting</Empty><Empty action={<Button>New Design</Button>}>No Designs</Empty><Empty size="sm">No files</Empty></Stack>,
@@ -274,7 +275,7 @@ export function PartsPage() {
   useLayoutEffect(() => { Object.assign(document.documentElement.dataset, { mode, theme }); }, [mode, theme]);
   useEffect(showStates, []);
   return (
-    <TooltipProvider><div className="tm-app app-shell" data-input-modality="keyboard"><Page title="Parts" subtitle="Everything that a page is made of. A page puts these together and names no color, size or space." actions={<>
+    <TooltipProvider><div className="p-window app-shell" data-input-modality="keyboard"><Page title="Parts" subtitle="Everything that a page is made of. A page puts these together and names no color, size or space." actions={<>
       <Segmented label="Mode" value={mode} onChange={setMode} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} />
       <Segmented label="Theme" value={theme} onChange={setTheme} options={THEMES.map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1) }))} />
     </>}>

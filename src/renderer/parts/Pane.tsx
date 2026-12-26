@@ -12,7 +12,7 @@ const PANEL_MAX_WIDTH = 560;
 const SHELL_CHROME_WIDTH = 56 + 8 + 8;
 
 /**
- * Where a task's assistant panel sits (DESIGN.md Appendix B, side panels): its own sheet
+ * Where a task's assistant panel sits (DESIGN.md §9.1): its own sheet
  * beside the page, narrowing toward its minimum before the page drops below
  * `minContentWidth`, and floating over the page only when even that does not
  * fit. The chosen width is the person's and persists; a narrow window lends
@@ -120,11 +120,11 @@ export function DockedPane({ width, maxWidth, onWidthChange, label, children }: 
   const presence = usePresenceProps();
   return (
     <>
-      {expanded ? <div className="tm-side-sheet__room" style={{ flexBasis: width }} aria-hidden="true" /> : null}
-      <div ref={attachSheet} {...presence} className="tm-side-sheet" data-expanded={expanded ? '' : undefined} style={{ flexBasis: width }}>
+      {expanded ? <div className="p-side-sheet__room" style={{ flexBasis: width }} aria-hidden="true" /> : null}
+      <div ref={attachSheet} {...presence} className="p-side-sheet" data-expanded={expanded ? '' : undefined} style={{ flexBasis: width }}>
         {expanded ? null : (
           <PanelResizeHandle
-            className="tm-side-sheet__resize"
+            className="p-side-sheet__resize"
             label={`Resize ${label}`}
             value={width}
             min={PANEL_MIN_WIDTH}
@@ -145,7 +145,7 @@ export function FloatingPane({ children }: { children: ReactNode }) {
   const { expanded } = useSideSheetState();
   const presence = usePresenceProps();
   return (
-    <div ref={attachSheet} {...presence} className="tm-side-sheet tm-side-sheet--floating" data-expanded={expanded ? '' : undefined}>
+    <div ref={attachSheet} {...presence} className="p-side-sheet p-side-sheet--floating" data-expanded={expanded ? '' : undefined}>
       {children}
     </div>
   );
@@ -153,7 +153,7 @@ export function FloatingPane({ children }: { children: ReactNode }) {
 
 /** The head of a panel beside a page or over it: its name, or in its place a choice of what it shows, and at its end the buttons that change the panel. It is as high as the page's tabs, so their lines meet. */
 export function PanelHead({ title, id, views, children }: { title?: ReactNode; id?: string; views?: ReactNode; children?: ReactNode }) {
-  return <header className="tm-panelhead p-states">{views ? <div className="tm-panelhead__views">{views}</div> : <h2 id={id}>{title}</h2>}<span className="tm-panelhead__actions">{children}</span></header>;
+  return <header className="p-panelhead p-states">{views ? <div className="p-panelhead__views">{views}</div> : <h2 id={id}>{title}</h2>}<span className="p-panelhead__actions">{children}</span></header>;
 }
 
 /**
@@ -184,5 +184,5 @@ export function Pane({ ref, title, label, views, steps, foot, fills, onKeyDown, 
 
 /** Holds the place of a pane that another part of the page fills, and has no box itself. */
 export function PaneSlot({ ref }: { ref: Ref<HTMLDivElement> }) {
-  return <div ref={ref} className="tm-side-sheet__slot" />;
+  return <div ref={ref} className="p-side-sheet__slot" />;
 }

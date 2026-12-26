@@ -17,7 +17,6 @@ interface TaskActionsMenuProps {
   steps?: readonly MenuItem[];
   /** On the task page: opens the raw run, event and provider records. */
   onOpenDebug?(): void;
-  className?: string;
   align?: 'start' | 'end';
 }
 
@@ -32,7 +31,6 @@ export function TaskActionsMenu({
   onRequestDelete,
   onOpenDebug,
   steps = [],
-  className,
   align = 'end'
 }: TaskActionsMenuProps) {
   const [open, setOpen] = useState(false);
@@ -51,7 +49,6 @@ export function TaskActionsMenu({
   if (!items.length) return null;
   return (
     <Menu
-      {...(className ? { className } : {})}
       label={`Task options for ${title}`}
       tooltip="Task options"
       side="bottom"

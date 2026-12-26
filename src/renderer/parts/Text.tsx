@@ -31,3 +31,10 @@ export function Text({ role = 'body', tone, strong, struck, block, lines, live, 
 export function Spoken({ words, children }: { words: string; children: ReactNode }) {
   return <><span aria-hidden="true">{children}</span><span {...unseen}>{words}</span></>;
 }
+
+/** A time of the day as the system writes it, with the whole date in its tooltip. */
+export function Time({ value }: { value: string }) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return <time dateTime={value} title={date.toLocaleString()}>{new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)}</time>;
+}

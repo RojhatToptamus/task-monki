@@ -50,7 +50,7 @@ export function PanelResizeHandle({
 
   return (
     <div
-      className={['tm-panel-resize', rows ? 'tm-panel-resize--horizontal' : '', className].filter(Boolean).join(' ')}
+      className={['p-panel-resize', rows ? 'p-panel-resize--horizontal' : '', className].filter(Boolean).join(' ')}
       style={style}
       role="separator"
       aria-label={label}

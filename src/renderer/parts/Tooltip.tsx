@@ -31,7 +31,7 @@ export function Tooltip({ label, shortcut, side = 'bottom', children }: {
     <RadixTooltip.Trigger asChild ref={anchor}>{children}</RadixTooltip.Trigger>
     {label === undefined ? null : (
       <RadixTooltip.Portal container={container}>
-        <RadixTooltip.Content className="tm-tooltip" side={side} sideOffset={4} collisionPadding={8}>
+        <RadixTooltip.Content className="p-tooltip" side={side} sideOffset={4} collisionPadding={8}>
           {label}
           {shortcut ? <kbd>{shortcut}</kbd> : null}
         </RadixTooltip.Content>

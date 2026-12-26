@@ -73,7 +73,7 @@ export function runnerPresence(
 }
 
 /**
- * Where a runner stands as Settings says it, in one vocabulary with its time (DESIGN.md Appendix B):
+ * Where a runner stands as Settings says it, in one vocabulary with its time (DESIGN.md §5):
  * "Online", "Stopped at 2:31 PM", "Unreachable since 2:31 PM", "Revoked at 2:31 PM", "Not
  * connected yet"; another day takes the date.
  */

@@ -1,5 +1,5 @@
 /* Why a field's value cannot be taken, in place of its help. */
-small.tm-field-error[role] { color: var(--blocked-ink); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+small.p-field-error[role] { color: var(--blocked-ink); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 
 .p-field { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
 /* The one that takes a long text grows where there is room. */

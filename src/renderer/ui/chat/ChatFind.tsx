@@ -9,8 +9,8 @@ import { pieces } from '../../parts/piece';
 
 /** Text is read again this long after the thread changed under the search. */
 const REREAD_MS = 150;
-const ALL = 'tm-chat-find';
-const NOW = 'tm-chat-find-now';
+const ALL = 'p-chat-find';
+const NOW = 'p-chat-find-now';
 const LINES = `p, li, pre, td, th, dt, dd, h2, h3, h4, blockquote, ${pieces('text-line')}`;
 
 /**

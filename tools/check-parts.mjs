@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 // The parts are the only place that draws (DESIGN.md §10). Three rules:
-//   1. Outside src/renderer/parts a component has no element, class or style of its own, and there is no stylesheet.
+//   1. Outside src/renderer/parts a component has no element, class or style of its own, and takes no control from a package.
+//      foundation.css, which holds the tokens and what every element begins with, is the only stylesheet there.
 //   2. A part's stylesheet names only the classes that its own component sets. What a place decides, it says in a variable.
 //   3. The set is closed: src/renderer/parts/set.json names it, and docs/design/PARTS.md, which this writes from the code
 //      (`npm run write:parts`), shows each part, its properties and their values.
-// The places that are left for the first two rules are counted in tools/design-baseline.json. The count only goes down.
-import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { compareRatchets } from './design-baseline.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const renderer = path.join(root, 'src/renderer');
@@ -26,9 +24,10 @@ function drawnOutside() {
   const found = [];
   for (const file of everyFile(renderer).filter((name) => !name.startsWith(partsDirectory + path.sep) && !name.includes('.test.'))) {
     const name = path.relative(root, file);
-    if (file.endsWith('.css') && path.basename(file) !== 'foundation.css') found.push(`${name}:1`);
+    if (file.endsWith('.css') && !/^(?:foundation|styles)\.css$/.test(path.basename(file))) found.push(`${name}:1`);
     if (!file.endsWith('.tsx')) continue;
     const source = parse(file);
+    for (const node of source.statements) if (ts.isImportDeclaration(node) && /radix-ui/.test(node.moduleSpecifier.text)) found.push(`${name}:${lineIn(source, node)}`);
     (function visit(node) {
       const element = (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && /^[a-z]/.test(node.tagName.getText(source));
       if (element || (ts.isJsxAttribute(node) && /^(?:className|style)$/.test(node.name.getText(source)))) found.push(`${name}:${lineIn(source, node)}`);
@@ -150,25 +149,12 @@ if (!failures.length) {
   if (process.argv.includes('--write')) writeFileSync(listFile, list);
   else if (read(listFile) !== list) failures.push('docs/design/PARTS.md is not what the code says; run `npm run write:parts` and read what changed');
 }
-// The places in the files that this branch changed come last, because a failure names the last ones.
-const changed = (() => {
-  try {
-    return new Set(execFileSync('git', ['diff', '--name-only', 'origin/main'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n'));
-  } catch {
-    return new Set();
-  }
-})();
-const newestLast = (places) => places.toSorted((left, right) => Number(changed.has(left.split(':')[0])) - Number(changed.has(right.split(':')[0])));
-const hits = { 'drawn-outside-the-parts': newestLast(drawnOutside()), 'draws-another-part': newestLast(drawsAnother()) };
-if (process.argv.includes('--show')) console.log(hits[process.argv.at(-1)].join('\n'));
-const compared = compareRatchets('parts', hits, {
-  'drawn-outside-the-parts': 'an element, a class, a style or a stylesheet outside src/renderer/parts; use a part (DESIGN.md §10)',
-  'draws-another-part': 'a part draws a class that is not its own; say it in a variable (DESIGN.md §10)'
-});
-failures.push(...compared.failures);
+failures.push(
+  ...drawnOutside().map((place) => `${place} draws; a page is made of the parts in src/renderer/parts (DESIGN.md §10)`),
+  ...drawsAnother().map((place) => `${place} is a class of another part; say it in a variable (DESIGN.md §10)`)
+);
 if (failures.length > 0) {
   console.error(failures.join('\n'));
   process.exit(1);
 }
-if (compared.report.length > 0) console.log(compared.report.join('\n'));
-console.log(`${inSet.length} parts, as docs/design/PARTS.md lists them. ${hits['drawn-outside-the-parts'].length} places outside the parts still draw, and ${hits['draws-another-part'].length} in a part draw another.`);
+console.log(`${inSet.length} parts, as docs/design/PARTS.md lists them. Only they draw, and none draws another.`);

@@ -4,7 +4,7 @@ import { tokenMs } from './pending';
 export type PresenceState = 'open' | 'closed';
 
 /**
- * What a surface's root takes: `data-presence` gives it the shared transitions (base-components.css),
+ * What a surface's root takes: `data-presence` gives it the shared transitions (presence.css),
  * `data-state` turns them, and the end of its exit removes it.
  */
 export interface PresenceProps {

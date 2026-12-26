@@ -759,9 +759,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       rootRef={refs.appRootRef}
       inputModality={inputModality}
       {...(platform.window ? { windowChrome: platform.window.windowChromePlatform } : {})}
-      inert={appModalOpen || shared.newTaskOpen}
-      chromeInert={backgroundModalOpen}
-      railInert={shared.taskModalOpen}
+      inert={backgroundModalOpen || shared.newTaskOpen}
       back={{ shortcut: keysName(BACK_KEYS), disabled: !canGo(-1), onClick: () => go(-1) }}
       forward={{ shortcut: keysName(FORWARD_KEYS), disabled: !canGo(1), onClick: () => go(1) }}
       {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}

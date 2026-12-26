@@ -1,0 +1,184 @@
+# What each page shows
+
+This file says which facts a page shows, in which order, and who holds the next step. `DESIGN.md` says how
+everything looks, and the parts draw it (`docs/design/PARTS.md`). `docs/PRODUCT_WORKFLOW.md` says what each
+step does.
+
+## A task in a list
+
+**The card of a task** has one order: the repository, only when the list has more than one; the state, only
+when the lane does not say it; the title; one quiet line for a copy of another task or for the findings of a
+review; then the pull request with its number. The progress of its checks shows only when the state does not
+say it. The whole card opens the task.
+
+**The Inbox** has one row for each task that waits for the person: the kind of the decision, the title, why
+it waits, one recorded fact, and its age. A plain question about a command can be answered in the row.
+
+A review that ended waits in one of four words, the same on the card and in the Inbox: Agent asked a
+question, Review failed, Fixes ready for review, Needs changes. It also says so in a toast, except on a page
+that shows the result.
+
+## The page of a task
+
+The left column tells the story, in the order of the work: the next step, the request, the result, the
+review. The right column holds the record: the pull request, the details, the preview, the history. A
+section without content is not drawn, because the next step already offers what did not happen yet.
+
+**The next step** (the Now panel) is the one raised thing on the page. One owner holds it, by the order in
+`docs/PRODUCT_WORKFLOW.md`, "UI priority": a question of the agent, the checkout, recovery, work that runs, an
+open pull request, finishing, setup, or how the task ended.
+
+- Its title is the word of the card, except where that only repeats the stage. An owner that knows more says
+  its own words, such as which command the agent wants to run.
+- It has at most one fact, and at most three steps. The others stand under More.
+- A review that asks for something holds the panel even while a pull request is open. After the person
+  dismissed the last finding, the pull request holds it again.
+- **Mark done anyway**, against open evidence, is always under More.
+- While another step holds the panel, the steps of a pull request stand in a quiet section under it.
+
+**An open pull request** names one blocker and the way through it, in this order:
+
+1. evidence that was read for older code, or a push that was refused;
+2. a checkout that is not in step with it, and fixes of the agent that nobody pushed;
+3. a base that moved;
+4. failed checks;
+5. comments and answers;
+6. ready for review, then merge.
+
+The title, the fact and the first step name the same blocker, and so do the board and the Inbox. Failed
+checks are listed, three at most, and each opens the end of its log. After the person's latest answer the
+pull request waits for its reviewers, and nothing asks the person until one of them answers. While an agent
+works, nothing about delivery asks either. Mark as ready is one press. Merge and Reply first show what goes
+out.
+
+**The record of a pull request** has one line for each gate: checks, reviews, threads, merge. Merge is left
+out while another gate says what holds it. It has no steps. A list of checks opens under its line.
+
+**The history** has the date once for each day, then what happened, when and who recorded it. Debug holds the
+whole record.
+
+## Review
+
+The change is read in two ways. **The Guide** walks through it, one intent after the other. **The Diff**
+shows all of it, in the order that matters. Both draw the code with the same files, rows and threads.
+`docs/workflows/AGENT_REVIEW_WORKFLOW_LIFECYCLE.md` says when a review is current and what a request sends.
+
+- **The bar** has the choice of Guide and Diff, then the state of the review and its time, or the agent's
+  question with a step to it. In the Diff the menu **Compare** follows, and a menu for the order of the files.
+  The step of the review stands at the end. **Run review again** is the main one while the review is out of
+  date, until a request is written.
+- **Compare** offers all changes, the changes since the review or since the last one, each commit, and what is
+  not committed. It never offers an empty choice, or one that shows the same as another. While a commit is
+  read, the steps to the one before and after it stand beside the menu.
+- **The list beside the Diff** has the files, with how many were viewed, or the feedback. A filter keeps the
+  files whose path has every word. The files stand by importance: open blockers and majors, code with its
+  tests, styles, configuration, documents, then generated files, folded. The feedback stands by what happens
+  to it: to send, suggestions, on the Git host, and settled ones folded at the end.
+- **The brief** stands over the files: the request, what the agent reported, and the summary of the review.
+  After the agent answered a request, its answer to each item stands there too. It is open at the first visit
+  and when an answer is new.
+- **A file** shows its path, what is unusual about it (renamed, invisible characters), its open findings, its
+  counts and whether it was viewed. A viewed or a generated file folds, but its open findings stay in view.
+  The file can take the whole page.
+- **A press on a line number** opens a comment, and a drag takes several lines. One comment is written at a
+  time. Escape never loses words: it leaves a written comment open, and **C** returns to it.
+- **Hidden lines** open where they are, 20 at a time or all. They can open only while the checkout has the
+  file that the review read. If it does not, the menu says so.
+- **A finding** shows its severity in words, its lines where its place does not say them, and its steps: Add to
+  request, Ask, Dismiss with a reason. Blockers and majors are in the request from the start. A dismissed one
+  folds to one line with its reason and Restore.
+- **A thread of the Git host** has the same place and the same form: its state, Add to request, Ask, Resolve,
+  Open. The last row is the field for a reply. Nothing is posted until the person posts it, and nothing is
+  resolved unless they choose it. After the pull request ended, nothing can be answered here.
+- **The person's comments** are kept with the task as they are written. A comment that was deleted can be
+  restored until the request goes out.
+- **An answer of the agent** never settles an item. The person accepts it, or adds the item again with a
+  comment that quotes it.
+- **The foot** has the field to the agent, what the request holds, and one main step: **Request changes**
+  while something is in it, or the step that finishes the task. The list of the request shows what goes out
+  in the order in which it is sent, and what is left out.
+- **An out-of-date review** keeps its threads as context, without Ask and Dismiss. The bar says it, so no
+  thread says it again.
+- **A commit** is read as history: its own brief, then its files. Nothing is written, asked or marked as
+  viewed on it.
+
+**The Guide** begins with an overview: who wrote it, the summary, at most three points to look at, and one
+line for each intent with its files. Then each intent has a column beside its code: its title, the
+explanation, at most two points, and its files. Its code begins with the change that matters most. The rest
+opens in place, and nothing over it moves. A phrase of the explanation can point at lines: it marks them,
+and a press goes there. A change with one intent has no overview.
+
+Without a walkthrough the files stand by folder, and the column says why there is none, with the step that
+makes one. While it is written, the latest step of the review stands there. A walkthrough of older code stays
+as context.
+
+**Keys.** G changes between Guide and Diff at the same line. J and K go through the files, [ and ] through the
+intents or the commits, N and P through the open findings. V marks a file as viewed, D dismisses, A asks, F
+adds to the request, R replies, C returns to the comment, / goes to the filter. Cmd+Enter opens the request,
+then sends it. Shift+Cmd+F gives a file the whole page.
+
+## Chats
+
+`docs/workflows/CHAT.md` says how a chat works.
+
+- **The Agent tab is the chat of the task.** Before its first message it shows what the task asks for, as the
+  message that it will be, and the step that sends it.
+- **The Chats page** has the list and the open chat. The step at the end of its bar is **Make it a task** or
+  **Open task**.
+- **A side chat** stands beside the page of a task or beside a chat. An answer that the page can use carries
+  that step at the end of its row. A question about a finding or about lines of code shows them in the field.
+- **A new chat** is one field in the middle of the sheet, with the repository and the model in its row.
+- **Find** (Cmd+K) is one field over the page, with chats and Designs under it, archived ones too. A row
+  shows the words around the place that was found. **Find in a chat** (Cmd+F) stands at the top right of the
+  chat and says which place of how many it shows.
+- **The groups of a list** are Needs you, Pinned in the person's own order, then the rest by time or by
+  repository. Archived is one row at the foot. Archive takes the row away at once and offers Undo. Delete
+  asks first and says what goes and what stays.
+
+## Designs
+
+The chat of a Design is the same chat, with the canvas beside it. A turn that made a version ends with that
+version and its menu. One that made none says why. The versions stand over the canvas as one choice. While an
+earlier one is chosen, **Restore as new** stands beside them. A canvas without a page says why. While a menu
+or a dialog lies over the canvas, its last picture stands in its place.
+
+A new Design is one field, as a new chat is. What it starts from is a choice in its tools.
+
+## New task
+
+The source is chosen in the place of the title: new work, an issue, a pull request or a checkout. Then come the
+repository, the title, which is named by the first words when it stays empty, and the description with the
+agent's settings. The foot has Cancel, **Create task** and **Start work**, which also sends the first message.
+
+- Work that already has a task stays in its list with "Has task". Chosen, it asks for nothing more, and the
+  main step is **Open task**.
+- A refined description is an object under the field, with Revert and Accept.
+- Why the two steps wait stands at the start of the foot, unless a notice says it: what the text needs, the
+  place, what is still read, or files that failed.
+- If nobody knows whether a task was made, the dialog says "The task may have been created." and what follows
+  from it.
+- If there is nothing to fill in, one fact stands in place of the fields, and the main step resolves it.
+
+## Settings
+
+- **Agents** has one row for each agent: its mark, its name and its state. One row is open at a time. It holds the
+  ways to connect, the step of the chosen way, the switch and the options.
+- **Models** has the default model of each role. A role whose agent is off keeps its model and says so.
+  Nothing else takes its place, and its work waits with that reason.
+- **The menu of models** has one group for each agent. Agents that are not connected share the last row, which
+  opens them in a dialog over the page. It never says who pays. That is said where the account is chosen.
+- A task whose agent is signed out offers to connect it in place of Retry and Continue.
+
+**The first setup** is one column of the same rows: the repository, the agent and Git, then **Finish setup**,
+which only Git can hold.
+
+## This computer while its host is not ready
+
+Only the parts of this computer say so, in their own place. The window, the rail and the other hosts stay
+usable. The words name this computer, never its host process.
+
+- **It starts:** each page stands in its own layout, and its readings wait.
+- **It starts again:** one quiet line stands where the content goes, after the pending delay.
+- **It stopped:** a title in the words of the state, at most one fact, the one step that helps, and the
+  output under Details.
+- **New task** keeps its place and says in its tooltip why it waits.

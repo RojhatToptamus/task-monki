@@ -1,5 +1,5 @@
 /* One column of what was said and done, and under it what waits, what is asked and the field, on the same two edges. */
-.p-thread { --p-thread-ground: var(--surface); --p-read: var(--t-read); --p-read-line: var(--lh-read); --p-read-ink: var(--text); --p-list-row: var(--h-row); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.p-thread { --p-said-in: 28px; --p-thread-ground: var(--surface); --p-read: var(--t-read); --p-read-line: var(--lh-read); --p-read-ink: var(--text); --p-list-row: var(--h-row); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .p-thread__view { position: relative; display: flex; flex: 1 0 0; min-height: 0; }
 /* The scroll keeps room for its bar on both sides, so the words and the field share their edges. */
 .p-thread__scroll { flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable both-edges; }
@@ -49,5 +49,5 @@
 .p-livelines > div { height: calc(5 * var(--lh-code)); overflow: hidden; color: var(--text-soft); font: var(--t-help)/var(--lh-code) var(--font-mono); white-space: pre; }
 
 /* Where the words of a search stand in it. */
-::highlight(tm-chat-find) { background-color: var(--accent-soft); }
-::highlight(tm-chat-find-now) { background-color: var(--accent); color: var(--on-primary); }
+::highlight(p-chat-find) { background-color: var(--accent-soft); }
+::highlight(p-chat-find-now) { background-color: var(--accent); color: var(--on-primary); }

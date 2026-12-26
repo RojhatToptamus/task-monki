@@ -2,7 +2,7 @@
 .p-float[data-at='top'] { top: 10px; right: 16px; display: flex; align-items: center; gap: 2px; width: min(360px, 100% - 32px); height: var(--h-bar); padding: 0 4px 0 12px; }
 .p-float[data-at='foot'] { right: 16px; bottom: 8px; z-index: var(--layer-menu); display: grid; gap: 12px; width: min(600px, 100% - 32px); max-height: min(520px, 54vh); padding: 12px 16px; overflow-y: auto; }
 .p-float[data-at='end'] { bottom: 12px; left: 50%; border-radius: var(--r-sm); transform: translateX(-50%); }
-.p-float[data-titled] { --presence-from: scale(0.97); --p-row: var(--h-row); --p-row-line: 0px; right: var(--tm-gutter); gap: 0; width: min(600px, 100% - 2 * var(--tm-gutter)); grid-template-rows: auto minmax(0, 1fr); padding: 0; overflow: hidden; }
+.p-float[data-titled] { --presence-from: scale(0.97); --p-row: var(--h-row); --p-row-line: 0px; right: var(--p-gutter); gap: 0; width: min(600px, 100% - 2 * var(--p-gutter)); grid-template-rows: auto minmax(0, 1fr); padding: 0; overflow: hidden; }
 .p-float__head { display: flex; align-items: center; justify-content: space-between; min-height: var(--h-bar); padding: 0 16px; border-bottom: 1px solid var(--hair); }
 .p-float__head > h2 { margin: 0; font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-ui); }
 .p-float__body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-height: 0; padding: 8px calc(16px - var(--scrollbar)) 16px 16px; overflow-y: auto; scrollbar-gutter: stable; }

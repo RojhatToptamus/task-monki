@@ -1,6 +1,6 @@
 /* An icon (DESIGN.md 8.3). It is drawn on a grid of its own, so its line is given in px and turned
    into units of that grid. A place whose signs stand alone gives them more, and so does a screen that is not sharp. */
-svg.tm-icon {
+svg.p-icon {
   flex: none;
   fill: none;
   stroke: currentColor;
@@ -10,12 +10,12 @@ svg.tm-icon {
   --air: 15%;
 }
 /* The part of a sign that says something waits. */
-.tm-icon__mark { color: var(--icon-mark, currentColor); }
+.p-icon__mark { color: var(--icon-mark, currentColor); }
 
-svg.tm-icon[data-mark='done'] { --icon-mark: var(--verified-ink); }
-svg.tm-icon[data-mark='failed'] { --icon-mark: var(--blocked-ink); }
+svg.p-icon[data-mark='done'] { --icon-mark: var(--verified-ink); }
+svg.p-icon[data-mark='failed'] { --icon-mark: var(--blocked-ink); }
 
-svg.tm-icon [data-solid] {
+svg.p-icon [data-solid] {
   fill: currentColor;
   stroke: none;
 }

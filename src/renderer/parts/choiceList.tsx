@@ -66,7 +66,7 @@ export interface ChoiceListHandle {
 
 /**
  * The one list of choices (DESIGN.md 10): groups, rows, one highlight that the pointer and the keys share, and a check on
- * what is chosen. It stands in a `.tm-menu`: under a select, the model button or a message field.
+ * what is chosen. It stands in a `.p-menu`: under a select, the model button or a message field.
  */
 export const ChoiceList = forwardRef<ChoiceListHandle, {
   label: string;
@@ -198,21 +198,21 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   }, [activeId]);
 
   const option = (key: string, choice: Pick<Choice, 'label'> & Partial<Choice>, choose: () => void, quiet?: true) => {
-    const words = <>{choice.before ? <span className="tm-menu__before">{choice.before}</span> : null}{choice.label}</>;
+    const words = <>{choice.before ? <span className="p-menu__before">{choice.before}</span> : null}{choice.label}</>;
     return (
-    <div key={key} id={optionId(key)} role="option" className="tm-menu__row" aria-selected={choice.chosen ?? (driven ? key === at : false)} aria-disabled={choice.blocked ? true : undefined}
+    <div key={key} id={optionId(key)} role="option" className="p-menu__row" aria-selected={choice.chosen ?? (driven ? key === at : false)} aria-disabled={choice.blocked ? true : undefined}
       aria-label={choice.spoken} aria-describedby={choice.spoken && (choice.blocked ?? choice.note) ? `${optionId(key)}-note` : undefined} data-active={key === at} data-quiet={quiet ?? choice.quiet} onPointerMove={() => { if (!choice.blocked && !disabled && (key !== at || stepping)) point(key); }}
       onPointerDown={(event) => event.preventDefault()} onClick={() => { if (!choice.blocked && !disabled) choose(); }}>
-      {choice.lead ? <span className="tm-menu__lead" aria-hidden="true">{choice.lead}</span> : null}
-      {choice.detail ? <span className="tm-menu__copy"><span className="tm-menu__words">{words}</span><small>{choice.detail}</small></span> : <span className="tm-menu__words">{words}</span>}
-      {choice.blocked ?? choice.note ? <span id={`${optionId(key)}-note`} className="tm-menu__note" data-tone={choice.blocked ? undefined : choice.noteTone}>{choice.blocked ?? choice.note}</span> : null}
-      {choice.chosen ? <Icon name="check" size={13} className="tm-menu__check" /> : null}
+      {choice.lead ? <span className="p-menu__lead" aria-hidden="true">{choice.lead}</span> : null}
+      {choice.detail ? <span className="p-menu__copy"><span className="p-menu__words">{words}</span><small>{choice.detail}</small></span> : <span className="p-menu__words">{words}</span>}
+      {choice.blocked ?? choice.note ? <span id={`${optionId(key)}-note`} className="p-menu__note" data-tone={choice.blocked ? undefined : choice.noteTone}>{choice.blocked ?? choice.note}</span> : null}
+      {choice.chosen ? <Icon name="check" size={13} className="p-menu__check" /> : null}
     </div>
     );
   };
   return <>
     {searches ? (
-      <input ref={field} className="tm-menu__search" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={id} aria-activedescendant={activeId}
+      <input ref={field} className="p-menu__search" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={id} aria-activedescendant={activeId}
         aria-label={search!.placeholder} placeholder={search!.placeholder} autoComplete="off" spellCheck={false} value={query} disabled={disabled}
         onChange={(event) => ask(event.target.value)} onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
@@ -220,16 +220,16 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
           if (!key(event) && event.key === 'Enter') event.preventDefault();
         }} />
     ) : null}
-    <div className="tm-menu__body"><div ref={list} id={id} className="tm-menu__scroll" role="listbox" aria-label={label} aria-busy={busy || undefined} tabIndex={searches || driven ? undefined : -1} aria-owns={step ? optionId(STEP) : undefined}
+    <div className="p-menu__body"><div ref={list} id={id} className="p-menu__scroll" role="listbox" aria-label={label} aria-busy={busy || undefined} tabIndex={searches || driven ? undefined : -1} aria-owns={step ? optionId(STEP) : undefined}
       aria-activedescendant={searches || driven ? undefined : activeId} onKeyDown={searches || driven ? undefined : key}>
       {shown.map((group, index) => (
-        <div key={group.key} role="group" aria-label={group.label} className="tm-menu__group" data-apart={group.apart && index > 0 ? true : undefined}>
-          {group.label ? <p className="tm-menu__label" role="presentation"><span>{group.label}</span>{group.note ? <span className="tm-menu__note">{group.note}</span> : null}</p> : null}
+        <div key={group.key} role="group" aria-label={group.label} className="p-menu__group" data-apart={group.apart && index > 0 ? true : undefined}>
+          {group.label ? <p className="p-menu__label" role="presentation"><span>{group.label}</span>{group.note ? <span className="p-menu__note">{group.note}</span> : null}</p> : null}
           {group.choices.map((choice) => option(choice.value, choice, () => onChoose(choice.value)))}
           {group.folded ? option(foldKey(group.key), { label: group.folded.label }, () => unfold(group.key, group.folded!.choices), true) : null}
         </div>
       ))}
-      {shown.length ? null : busy ? <Skeleton><RowsSkeleton row="tm-menu__row" rows={4} /></Skeleton> : <Empty size="sm">{empty ?? 'Nothing found'}</Empty>}
+      {shown.length ? null : busy ? <Skeleton><RowsSkeleton row="p-menu__row" rows={4} /></Skeleton> : <Empty size="sm">{empty ?? 'Nothing found'}</Empty>}
     </div></div>
     {step ? <StepRow step={step} id={optionId(STEP)} active={at === STEP} open={stepping} onPoint={() => point(STEP)} onStay={stay} onOpen={() => { stay(); setActive(STEP); setStepping(true); }} onLeave={leaveStep} /> : null}
   </>;
@@ -242,18 +242,18 @@ function StepRow({ step, id, active, open, onPoint, onStay, onOpen, onLeave }: {
   const choices = useRef<ChoiceListHandle>(null);
   return (
     <Popover.Root open={open} onOpenChange={(next) => (next ? onOpen() : onLeave())}>
-      <div className="tm-menu__step">
+      <div className="p-menu__step">
         <Popover.Anchor asChild>
-          <div ref={anchor} id={id} role="option" className="tm-menu__row" aria-selected={false} aria-haspopup="listbox" aria-expanded={open} aria-label={step.now ? `${step.label}: ${step.now}` : step.label}
+          <div ref={anchor} id={id} role="option" className="p-menu__row" aria-selected={false} aria-haspopup="listbox" aria-expanded={open} aria-label={step.now ? `${step.label}: ${step.now}` : step.label}
             data-active={active || open} onPointerMove={() => { if (!open) onPoint(); else onStay(); }} onPointerDown={(event) => event.preventDefault()} onClick={onOpen}>
-            <span className="tm-menu__words">{step.label}</span>
-            {step.now ? <span className="tm-menu__note">{step.now}</span> : null}
-            <Icon name="chevron-right" className="tm-menu__more" size={13} />
+            <span className="p-menu__words">{step.label}</span>
+            {step.now ? <span className="p-menu__note">{step.now}</span> : null}
+            <Icon name="chevron-right" className="p-menu__more" size={13} />
           </div>
         </Popover.Anchor>
       </div>
       <Popover.Portal container={container}>
-        <Popover.Content {...piece('menu')} className="tm-menu tm-menu--sub" aria-label={step.label} side="right" align="end" sideOffset={4} alignOffset={-4} collisionPadding={8} onPointerMove={onStay}
+        <Popover.Content {...piece('menu')} className="p-menu p-menu--sub" aria-label={step.label} side="right" align="end" sideOffset={4} alignOffset={-4} collisionPadding={8} onPointerMove={onStay}
           onOpenAutoFocus={(event) => { event.preventDefault(); choices.current?.focus(); }} onCloseAutoFocus={(event) => event.preventDefault()}
           onEscapeKeyDown={(event) => { event.preventDefault(); onLeave(); }}
           onKeyDown={(event) => {

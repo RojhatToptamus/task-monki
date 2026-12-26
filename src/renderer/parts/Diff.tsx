@@ -16,7 +16,7 @@ export function DiffLines({ lines, path, onOpenPathMenu }: {
   path?: string;
   onOpenPathMenu?(relativePath: string, event: MouseEvent, line?: number): void;
 }) {
-  return <div className="tm-difflines">
+  return <div className="p-difflines">
     {lines.filter(line => line.kind !== 'meta').map((line, index) => line.kind === 'hunk'
       ? <DiffHunkRow key={index} line={line} />
       : <DiffLineRow key={index} line={line} path={path} onOpenPathMenu={onOpenPathMenu} />)}
@@ -25,7 +25,7 @@ export function DiffLines({ lines, path, onOpenPathMenu }: {
 
 function DiffHunkRow({ line }: { line: Line }) {
   return (
-    <div className="tm-diffhunk">
+    <div className="p-diffhunk">
       <code>{line.content}</code>
     </div>
   );
@@ -44,17 +44,17 @@ function DiffLineRow({
   const targetLine = line.newLine ?? line.oldLine;
   return (
     <div
-      className={`tm-diffline tm-diffline--${line.kind}`}
+      className={`p-diffline p-diffline--${line.kind}`}
       onContextMenu={(event) => path && onOpenPathMenu?.(path, event, targetLine)}
     >
-      <span className="tm-diffline__num">{line.oldLine ?? ''}</span>
-      <span className="tm-diffline__num">{line.newLine ?? ''}</span>
-      <span className="tm-diffline__marker" aria-hidden="true">
+      <span className="p-diffline__num">{line.oldLine ?? ''}</span>
+      <span className="p-diffline__num">{line.newLine ?? ''}</span>
+      <span className="p-diffline__marker" aria-hidden="true">
         {line.kind === 'addition' ? '+' : line.kind === 'deletion' ? '−' : ''}
       </span>
       <code>
         {line.kind === 'addition' || line.kind === 'deletion' ? (
-          <span className="tm-diffline__change tm-visually-hidden">
+          <span className="p-diffline__change p-visually-hidden">
             {line.kind === 'addition' ? 'Added: ' : 'Removed: '}
           </span>
         ) : null}
@@ -67,9 +67,9 @@ function DiffLineRow({
 /** Lines added and removed, in the verified and blocked inks; a change with neither reads +0. */
 export function DiffStat({ additions, deletions }: { additions: number; deletions: number }) {
   return (
-    <span className="tm-diffstat">
-      {additions || !deletions ? <span className="tm-diffstat__added">+{additions}</span> : null}
-      {deletions ? <span className="tm-diffstat__removed">−{deletions}</span> : null}
+    <span className="p-diffstat">
+      {additions || !deletions ? <span className="p-diffstat__added">+{additions}</span> : null}
+      {deletions ? <span className="p-diffstat__removed">−{deletions}</span> : null}
     </span>
   );
 }
@@ -272,8 +272,9 @@ export function DiffBand({ ref, and, label, folded, current, earlier, end, onPre
   );
 }
 
-/** One remark in a band: whose it is before the line of the code, a head with facts and its steps, and the words. */
-export function DiffSaid({ who, head, steps, children }: {
+/** What one person or agent said, in a band of a file or in a list: whose it is before the line of the words, a head with facts and its steps, and the words. */
+export function DiffSaid({ ref, who, head, steps, children }: {
+  ref?: Ref<HTMLDivElement> | undefined;
   /** Of a person. An account that is not known has no name. */
   who?: { name: string | undefined };
   head?: ReactNode;
@@ -281,7 +282,7 @@ export function DiffSaid({ who, head, steps, children }: {
   children?: ReactNode;
 }) {
   return (
-    <div className="p-said">
+    <div ref={ref} className="p-said">
       {who ? <span className="p-said__who"><Avatar name={who.name} /></span> : null}
       {head || steps ? <header className="p-said__head p-quiet p-tight">{head}{steps ? <span className="p-said__steps">{steps}</span> : null}</header> : null}
       {children}

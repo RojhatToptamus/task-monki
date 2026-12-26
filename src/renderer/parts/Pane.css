@@ -1,4 +1,4 @@
-.tm-panel-resize {
+.p-panel-resize {
   position: relative;
   z-index: var(--layer-handle);
   width: 9px;
@@ -12,7 +12,7 @@
 
 /* The boundary's own hairline is the handle; hover and focus brighten that
    line rather than painting a band over the panels. */
-.tm-panel-resize::before {
+.p-panel-resize::before {
   content: '';
   position: absolute;
   top: 0;
@@ -23,7 +23,7 @@
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
-.tm-panel-resize span {
+.p-panel-resize span {
   position: absolute;
   top: 0;
   left: 4px;
@@ -32,11 +32,13 @@
   background: var(--hair);
 }
 
-.app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus span {
+.p-panel-resize:hover::before,
+.app-shell[data-input-modality='keyboard'] .p-panel-resize:focus::before { background-color: var(--edge); }
+.app-shell[data-input-modality='keyboard'] .p-panel-resize:focus span {
   background: var(--accent);
 }
 
-.tm-panel-resize--horizontal {
+.p-panel-resize--horizontal {
   width: 100%;
   min-width: 0;
   height: 9px;
@@ -44,8 +46,8 @@
   cursor: row-resize;
 }
 
-.tm-panel-resize--horizontal span,
-.tm-panel-resize--horizontal::before {
+.p-panel-resize--horizontal span,
+.p-panel-resize--horizontal::before {
   top: 4px;
   bottom: auto;
   left: 0;
@@ -53,45 +55,48 @@
   height: 1px;
 }
 
-.tm-panel-resize--horizontal::before {
+.p-panel-resize--horizontal::before {
   height: 2px;
 }
 
 /* The head of a panel: as high as the page's tabs beside it, so the lines under the two meet. */
-.tm-panelhead { display: flex; flex: none; align-items: center; gap: 12px; height: var(--h-bar); padding: 0 16px; border-bottom: 1px solid var(--hair); }
-.tm-panelhead > h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
+.p-panelhead { display: flex; flex: none; align-items: center; gap: 12px; height: var(--h-bar); padding: 0 16px; border-bottom: 1px solid var(--hair); }
+.p-panelhead > h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
 /* A choice that is longer than its place scrolls, and nothing beside it moves. */
-.tm-panelhead__views { display: flex; flex: 0 1 auto; align-items: center; gap: 12px; min-width: 0; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
-.tm-panelhead__views > * { flex: none; }
-.tm-panelhead__actions { --p-hang: 1; display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; }
+.p-panelhead__views { display: flex; flex: 0 1 auto; align-items: center; gap: 12px; min-width: 0; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+.p-panelhead__views > * { flex: none; }
+.p-panelhead__actions { --p-hang: 1; display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; }
 /* Signs stand near each other. A step in words and a choice stand apart from what follows. */
-.tm-panelhead__actions > :is([data-look], [role='radiogroup']):not(:last-child) { margin-inline-end: 6px; }
+.p-panelhead__actions > :is([data-look], [role='radiogroup']):not(:last-child) { margin-inline-end: 6px; }
 
 /* The sheet clips its overflow, so the handle lies along its inside edge; the sheet's own seam is the line. */
-.tm-side-sheet__resize { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; margin: 0; z-index: var(--layer-handle); }
-.tm-side-sheet__resize span { background: transparent; }
+.p-side-sheet__resize { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; margin: 0; z-index: var(--layer-handle); }
+.p-side-sheet__resize span { background: transparent; }
 /* Hover and focus draw a 2px line on the sheet's own edge, not a band. */
-.tm-side-sheet__resize::before { left: 0; width: 2px; }
-.tm-side-sheet--floating { position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: var(--layer-overlay); display: flex; width: min(380px, calc(100% - 48px)); border-radius: var(--r-md); overflow: hidden; }
+.p-side-sheet__resize::before { left: 0; width: 2px; }
+/* It slides in from its edge. Docked, the page makes room at once, and only what the sheet holds fades. */
+.p-side-sheet--floating { --presence-in: var(--motion-slow); --presence-ease: var(--ease-drawer); --presence-from: translateX(8%); }
+.p-side-sheet[data-presence]:not(.p-side-sheet--floating) { opacity: 1; transform: none; transition: none; }
+.p-side-sheet--floating { background-color: var(--surface); box-shadow: var(--shadow-pop); position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: var(--layer-overlay); display: flex; width: min(380px, calc(100% - 48px)); border-radius: var(--r-md); overflow: hidden; }
 
-/* Expanded, the conversation takes the task page's place. Docked, the sheet
-   covers the page's sheet and its own as one sheet (the canvas rules are in
-   app-shell.css); floating, it fills the page it floated over and becomes its
-   sheet. Once covered, what is under it leaves the tab order and the
-   accessibility tree; it stays in view while the sheet grows over it and from
-   the moment the sheet shrinks. The page's parts are named: a rule that
-   reached every child would restyle the whole page whenever a row is added
-   anywhere in it. */
-.tm-side-sheet--floating[data-expanded] { inset: 0; width: auto; border-radius: 0; box-shadow: none; }
+/* Docked, it is a sheet of its own width beside the sheet of the page. */
+.p-side-sheet.p-side-sheet:not(.p-side-sheet--floating) { position: relative; display: flex; flex: 0 0 auto; }
+/* Expanded, it covers the sheet of the page and its own as one, from the left edge of the page on, and over the heads that stay there.
+   A stand-in holds its place, so the page under it does not move. */
+.p-side-sheet__room.p-side-sheet__room { flex: 0 0 auto; visibility: hidden; }
+.p-side-sheet.p-side-sheet[data-expanded]:not(.p-side-sheet--floating) { position: absolute; inset: 0; left: anchor(--p-page left); z-index: var(--layer-overlay); }
+.p-side-sheet[data-expand-motion] { z-index: var(--layer-overlay); }
+.p-side-sheet--floating[data-expanded] { inset: 0; width: auto; border-radius: 0; box-shadow: none; }
 
 .p-pane { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; background-color: var(--surface); box-shadow: var(--p-pane-edge, inset 1px 0 0 var(--edge)); }
 .p-pane:focus { outline: 0; }
 /* A sheet of its own has its edge already. */
-.tm-side-sheet { --p-pane-edge: 0 0 transparent; }
-.tm-side-sheet__slot { display: contents; }
+.p-side-sheet { --p-pane-edge: 0 0 transparent; }
+.p-side-sheet__slot { display: contents; }
 /* Docked, the page makes room at once and what the sheet holds fades; floating, the sheet itself slides in. */
-.tm-side-sheet:not(.tm-side-sheet--floating) .p-pane { transition: opacity var(--motion-small) var(--ease-out); }
-@starting-style { .tm-side-sheet:not(.tm-side-sheet--floating) .p-pane { opacity: 0; } }
-.tm-side-sheet[data-state='closed']:not(.tm-side-sheet--floating) .p-pane { opacity: 0; transition-duration: var(--motion-leave); }
+.p-side-sheet:not(.p-side-sheet--floating) .p-pane { transition: opacity var(--motion-small) var(--ease-out); }
+@starting-style { .p-side-sheet:not(.p-side-sheet--floating) .p-pane { opacity: 0; } }
+.p-side-sheet[data-state='closed']:not(.p-side-sheet--floating) .p-pane { opacity: 0; transition-duration: var(--motion-leave); }
 .p-pane__body { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; }
 .p-pane__foot { flex: none; padding: 0 16px 16px; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-last-input='key']) .p-side-sheet:not(.p-side-sheet--floating) .p-pane { transition: opacity var(--motion-fast) var(--ease-out) !important; } }

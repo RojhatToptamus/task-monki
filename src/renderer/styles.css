@@ -1,9 +1,3 @@
 @import '../../themes.css';
 @import './styles/foundation.css';
-@import './styles/base-components.css';
 @import './parts/index.css';
-@import './styles/agent-and-evidence.css';
-@import './styles/app-shell.css';
-@import './styles/task-detail.css';
-@import './styles/team.css';
-@import './styles/surfaces.css';

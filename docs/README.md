@@ -88,17 +88,18 @@ behavior and architecture, not private roadmap sequencing.
 ### Interface Design
 
 1. Root `DESIGN.md`
-   - Current interface principles, CSS-token rules, component guidance, status
-     semantics, accessibility expectations, and UI review checklist.
+   - The rules of the interface, each in one place: size, placement, words, states, color,
+     type, lines, motion, accessibility, and the check before a change is done.
 2. `docs/design/PARTS.md`
    - Each part of the interface, its properties and their values, written from the code.
-3. `docs/design/THEMES.md`
+3. `docs/design/PAGES.md`
+   - What each page shows, in which order, and who holds the next step.
+4. `docs/design/THEMES.md`
    - How the themes are made from their seeds, and the floors that they hold.
 
 Window behavior is implemented in `src/electron/main.ts`,
-`src/electron/windowChrome.ts`, and `src/renderer/styles/app-shell.css` (ordered
-through `src/renderer/styles.css`). There is no separate window-chrome design
-document.
+`src/electron/windowChrome.ts`, and `src/renderer/parts/Window.css`. There is no separate
+window-chrome design document.
 
 For agent-specific working instructions, start at root `AGENTS.md`.
 

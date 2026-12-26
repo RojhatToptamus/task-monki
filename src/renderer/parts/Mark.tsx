@@ -38,7 +38,7 @@ function ProviderMark({ agentId }: { agentId: AgentId }) {
     '--provider-mark-dark': `url("${mark.dark}")`,
     '--provider-mark-scale': `${mark.scale * 100}%`
   } as CSSProperties;
-  return <span className="tm-provider-mark" style={style} aria-hidden="true" />;
+  return <span className="p-provider-mark" style={style} aria-hidden="true" />;
 }
 
 /** From one state's pose into the next one's score: `--motion-move`, as anything that moves to a new place. */
@@ -65,7 +65,7 @@ function WorkingMark({ state, words }: { state: WorkingMarkState; words?: RefObj
   useEffect(() => { engine.current?.set(state); }, [state]);
   const pose = markPose(state);
   return (
-    <span ref={root} className="tm-mark" data-state={state} aria-hidden="true">
+    <span ref={root} className="p-mark" data-state={state} aria-hidden="true">
       {pose.map((tile, index) => (
         <i key={index} style={{ top: -MARK_TILE.size / 2, left: -MARK_TILE.size / 2, width: MARK_TILE.size, height: MARK_TILE.size, borderRadius: MARK_TILE.radius, translate: `${tile.x}px ${tile.y}px`, scale: String(tile.scale), opacity: tile.opacity }} />
       ))}
@@ -106,7 +106,7 @@ class MarkEngine {
     const from = this.tiles.map(poseOf);
     this.stop();
     this.movement = movement;
-    this.words?.classList.toggle('tm-lit', Boolean(movement));
+    this.words?.classList.toggle('p-lit', Boolean(movement));
     const score = movement ? markScore(movement) : undefined;
     const to = score ? score.tiles : markPose(state);
     const part = first ? to.map((_tile, index) => index) : castTiles(from, to);
@@ -137,7 +137,7 @@ class MarkEngine {
   dispose(): void {
     this.sight?.disconnect();
     this.stop();
-    this.words?.classList.remove('tm-lit');
+    this.words?.classList.remove('p-lit');
   }
 
   private stop(): void {
@@ -175,5 +175,5 @@ export function Mark(props: { agent: AgentId } | { work: WorkingMarkState; words
   if ('agent' in props) return <ProviderMark agentId={props.agent} />;
   if ('work' in props) return <WorkingMark state={props.work} {...(props.words ? { words: props.words } : {})} />;
   if ('accent' in props) return <span className="p-dot" style={{ '--p-dot': props.accent } as CSSProperties} aria-hidden="true" />;
-  return <span className="tm-board-color" data-board-color={props.color.toLowerCase()} aria-hidden="true" />;
+  return <span className="p-board-color" data-board-color={props.color.toLowerCase()} aria-hidden="true" />;
 }

@@ -48,10 +48,10 @@ export function DialogFrame({ title, width = 'form', top, expanded, busy = false
     return () => onOpenChange?.(false);
   }, [onOpenChange]);
   useDialogFocusBoundary({ dialogRef: ref, busy, onClose: onEscape, ...(initialFocusRef ? { initialFocusRef } : {}), ...(fallbackReturnFocusRef ? { fallbackReturnFocusRef } : {}), ...(returnFocus !== undefined ? { returnFocus } : {}), ...(shouldReturnFocus ? { shouldReturnFocus } : {}) });
-  const props = { 'aria-label': title, ...panel, className: 'tm-dialog', 'data-width': expanded ? 'file' : width, 'data-expanded': expanded || undefined, role: 'dialog', 'aria-modal': true, tabIndex: -1 } as const;
+  const props = { 'aria-label': title, ...panel, className: 'p-dialog', 'data-width': expanded ? 'file' : width, 'data-expanded': expanded || undefined, role: 'dialog', 'aria-modal': true, tabIndex: -1 } as const;
   const dialog = (
-    <div {...presence} {...piece('modal')} className="tm-modal" data-top={top || undefined}>
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onClose} />
+    <div {...presence} {...piece('modal')} className="p-modal" data-top={top || undefined}>
+      <div className="p-modal__scrim" onClick={busy ? undefined : onClose} />
       <StepSide.Provider value="end">{onSubmit ? <form {...props} ref={ref as RefObject<HTMLFormElement | null>} onSubmit={onSubmit}>{children}</form> : <div {...props} ref={ref as RefObject<HTMLDivElement | null>}>{children}</div>}</StepSide.Provider>
     </div>
   );
@@ -88,11 +88,11 @@ export function Dialog({ title, views, steps, detail, step, action, close = 'Can
     // With nothing to fill in or decide, the panel itself has the focus: on its close button, its tooltip would open and take Escape.
     <DialogFrame {...(close === null ? { panelRef: panel, initialFocusRef: panel } : {})} {...frame} busy={busy} title={title} {...(views ? {} : { 'aria-label': undefined, 'aria-labelledby': titleId })} {...(detail ? { 'aria-describedby': detailId } : {})}
       {...(onSubmit ? { onSubmit: (event) => { event.preventDefault(); onSubmit(); } } : {})}>
-      <div className="tm-dialog__head">
+      <div className="p-dialog__head">
         {views ?? <h2 id={titleId}>{title}</h2>}
-        {steps || close === null ? <div className="tm-dialog__steps p-quiet">{steps}{close === null ? <IconButton icon="close" label="Close" shortcut="Esc" disabled={busy} onPress={frame.onClose} /> : null}</div> : null}
+        {steps || close === null ? <div className="p-dialog__steps p-quiet">{steps}{close === null ? <IconButton icon="close" label="Close" shortcut="Esc" disabled={busy} onPress={frame.onClose} /> : null}</div> : null}
       </div>
-      <div className="tm-dialog__body" data-detail={detail ? '' : undefined}>
+      <div className="p-dialog__body" data-detail={detail ? '' : undefined}>
         {detail ? <p id={detailId}>{detail}</p> : null}
         {children}
         <ActionError error={step?.error} />
@@ -112,8 +112,8 @@ export function DialogFoot({ aside, children }: { aside?: ReactNode; children: R
   const [said, put] = useStepReasons();
   return (
     <StepReasons.Provider value={put}>
-      <div className="tm-dialog__foot">
-        {aside || said ? <div className="tm-dialog__start">{aside}{said ? <p className="tm-dialog__reason" aria-hidden="true">{said}</p> : null}</div> : null}
+      <div className="p-dialog__foot">
+        {aside || said ? <div className="p-dialog__start">{aside}{said ? <p className="p-dialog__reason" aria-hidden="true">{said}</p> : null}</div> : null}
         {children}
       </div>
     </StepReasons.Provider>

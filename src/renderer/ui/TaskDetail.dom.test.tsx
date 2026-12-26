@@ -1143,7 +1143,7 @@ describe('Task title placement', () => {
       expect(within(slot).getByRole('button', { name: 'Task options for Test task' })).toBeDefined();
       expect(screen.queryByRole('list', { name: 'Lifecycle' })).toBeNull();
       // Opening a tab never animates the title.
-      expect(slot.firstElementChild!.hasAttribute('data-instant')).toBe(true);
+      expect(slot.firstElementChild!.hasAttribute('data-moves')).toBe(false);
     }
 
     selectTab('Overview');
@@ -1198,18 +1198,18 @@ describe('Task title placement', () => {
 
     // Where the page already is on opening: shown as it is, never animated.
     act(() => report!([{ isIntersecting: true }]));
-    expect(row().hasAttribute('data-visible')).toBe(false);
+    expect(row().hasAttribute('data-shown')).toBe(false);
     expect(row().getAttribute('aria-hidden')).toBe('true');
 
     act(() => report!([{ isIntersecting: false }]));
-    expect(row().hasAttribute('data-visible')).toBe(true);
-    expect(row().hasAttribute('data-instant')).toBe(false);
+    expect(row().hasAttribute('data-shown')).toBe(true);
+    expect(row().hasAttribute('data-moves')).toBe(true);
     // The head keeps the page's heading; the top bar's copy is not a second one.
     expect(slot.contains(pageHeading())).toBe(false);
     expect(within(slot).getByRole('button', { name: 'Task options for Test task' })).toBeDefined();
 
     act(() => report!([{ isIntersecting: true }]));
-    expect(row().hasAttribute('data-visible')).toBe(false);
+    expect(row().hasAttribute('data-shown')).toBe(false);
     slot.remove();
     vi.unstubAllGlobals();
   });
@@ -1221,8 +1221,7 @@ describe('Task sections keyboard navigation', () => {
 
     const overview = screen.getByRole('tab', { name: 'Overview' });
     overview.focus();
-    // The Agent tab renders the task header inside its conversation, which
-    // remounts the tablist; focus must not fall to the page.
+    // The head of the page goes with the Overview; the tabs stay, and so does the focus.
     fireEvent.keyDown(overview, { key: 'ArrowRight' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Agent', selected: true })));
 

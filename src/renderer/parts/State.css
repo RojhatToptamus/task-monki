@@ -1,77 +1,9 @@
-/* Badge: a short state word on a 12–14% tint of its tone (DESIGN.md A.6).
-   One size everywhere — 20 tall, 6 radius, no border and no dot; the tint and
-   the ink are the whole signal. */
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--h-mark);
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-xs);
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-meta);
-  white-space: nowrap;
-}
-
-.tm-status-glyph {
-  color: var(--muted);
-}
-
-/* Inside a pill the glyph inherits the pill ink (6). */
-.status-pill .tm-status-glyph {
-  color: inherit;
-}
-
-.tm-status-glyph--working {
-  color: var(--accent);
-}
-
-.tm-status-glyph--waiting {
-  color: var(--waiting);
-}
-
-.tm-status-glyph--blocked {
-  color: var(--blocked);
-}
-
-.tm-status-glyph--verified {
-  color: var(--verified);
-}
-
-.status-pill__label {
-  color: inherit;
-}
-
-.status-pill--neutral {
-  color: var(--muted);
-}
-
-.status-pill--success {
-  color: var(--verified-ink);
-}
-
-.status-pill--action {
-  color: var(--waiting-ink);
-}
-
-.status-pill--error {
-  color: var(--blocked-ink);
-}
-
-.status-pill--info {
-  color: var(--accent-ink);
-}
-
-/* A state as a word in its tone, at the end of a row or a head. */
-.tm-state { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: var(--lh-ui); white-space: nowrap; }
-.tm-state > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tm-state:is([data-tone='action'], [data-tone='waiting']) { color: var(--waiting-ink); }
-.tm-state:is([data-tone='error'], [data-tone='blocked']) { color: var(--blocked-ink); }
-.tm-state[data-tone='success'] { color: var(--verified-ink); }
-.tm-state[data-tone='info'] { color: var(--accent-ink); }
+/* The sign of a state, in its hue. */
+.p-status-glyph { color: var(--muted); }
+.p-status-glyph--working { color: var(--accent); }
+.p-status-glyph--waiting { color: var(--waiting); }
+.p-status-glyph--blocked { color: var(--blocked); }
+.p-status-glyph--verified { color: var(--verified); }
 
 .p-state { --p-state-tone: var(--field); display: inline-flex; flex: 0 1 auto; justify-self: start; align-items: center; gap: 6px; min-width: 0; min-height: var(--h-mark); padding: 0 var(--p-state-inset); border-radius: var(--r-xs); background-color: color-mix(in srgb, var(--p-state-tone) var(--p-state-ground, 0%), transparent); color: var(--muted); font-size: var(--t-body); font-weight: var(--p-state-weight); line-height: var(--lh-body); white-space: nowrap; }
 .p-state__word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -80,3 +12,40 @@
 .p-state[data-tone='failed'] { --p-state-tone: var(--blocked-bg); color: var(--blocked-ink); }
 .p-state[data-tone='done'] { --p-state-tone: var(--verified-bg); color: var(--verified-ink); }
 .p-state[data-tone='info'] { --p-state-tone: var(--accent-soft); color: var(--accent-ink); }
+
+.p-stages { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--p-note-box); line-height: var(--lh-note); }
+.p-stages > li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.p-stages > li + li > svg:first-child { margin: 0 3px 0 1px; color: var(--faint); }
+/* A sign that begins the line stands on it by its drawing. */
+.p-stages > li:first-child > svg:first-child { translate: calc(-1 * var(--air)); }
+.p-stages > [data-state='upcoming'] { color: var(--faint); }
+.p-stages > [data-state='current'] { color: var(--text); font-weight: var(--w-medium); }
+
+/* Live text, such as a conversation's working line: at most one per surface.
+   The fill colour, not `color`, clears the glyphs, so a label's own ink or a
+   hover ink never paints over the highlight. Reduced motion leaves the words
+   still, in the label's own ink. */
+.p-shimmer {
+  background: linear-gradient(90deg, var(--text-soft) 35%, var(--text) 50%, var(--text-soft) 65%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: p-shimmer var(--motion-sweep) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .p-shimmer {
+    animation: none;
+    background: none;
+    -webkit-text-fill-color: currentcolor;
+  }
+}
+@keyframes p-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}

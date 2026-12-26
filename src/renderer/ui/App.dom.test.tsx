@@ -88,7 +88,7 @@ it('reads the proposal a task\'s Preview conversation left from its host as its 
   fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
   // Nothing else on the page uses it: a task opened on another tab does not read it (through a hub, a request each time).
   // The page's skeleton draws the same tabs, waiting (inert, which jsdom does not apply), until the task is read.
-  await waitFor(() => expect(screen.queryByRole('main', { name: 'Loading task' })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('main', { busy: true })).toBeNull());
   const preview = await screen.findByRole('tab', { name: 'Preview' });
   expect(getPreviewRecipeGeneration).not.toHaveBeenCalled();
   fireEvent.click(preview);
@@ -105,7 +105,7 @@ it('reads the proposal a task\'s Preview conversation left from its host as its 
 it('names the task as its board lists it while its page reads the rest', async () => {
   renderApp(localTestPlatform(localHost({ getTaskDetail: () => new Promise(() => undefined) })));
   fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
-  const loading = await screen.findByRole('main', { name: 'Loading task' });
+  const loading = await screen.findByRole('main', { busy: true });
   expect(within(loading).getByRole('heading', { name: task.title })).toBeTruthy();
 });
 

@@ -1,5 +1,5 @@
 /* The files of one message. */
-.task-attachments {
+.p-attachments {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -10,7 +10,7 @@
 }
 
 /* One file is one tile: its sign, its name and one fact, or the picture itself. */
-.task-attachment {
+.p-attachment {
   position: relative;
   display: flex;
   flex: 0 1 auto;
@@ -26,29 +26,29 @@
   line-height: var(--lh-ui);
 }
 
-.task-attachment:has(> .task-attachment__remove) { padding-right: 34px; }
-.task-attachment > svg { flex: none; color: var(--muted); }
-.task-attachment__body { display: grid; min-width: 0; }
+.p-attachment:has(> .p-attachment__remove) { padding-right: 34px; }
+.p-attachment > svg { flex: none; color: var(--muted); }
+.p-attachment__body { display: grid; min-width: 0; }
 
-.task-attachment :is(.task-attachment__name, .task-attachment__meta) {
+.p-attachment :is(.p-attachment__name, .p-attachment__meta) {
   overflow: hidden;
   min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.task-attachment__name { color: var(--text); font-weight: var(--w-regular); user-select: text; }
-.task-attachment__meta { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.p-attachment__name { color: var(--text); font-weight: var(--w-regular); user-select: text; }
+.p-attachment__meta { color: var(--text-soft); font-variant-numeric: tabular-nums; }
 /* What the file is here, then its size, each its own fact. */
-.task-attachment__label { margin-right: 8px; }
+.p-attachment__label { margin-right: 8px; }
 
 /* A reason is read in full, however long it is. */
-.task-attachment[data-failed] { max-width: min(320px, 100%); height: auto; min-height: var(--h-row-tall); padding-block: 6px; }
-.task-attachment[data-failed] .task-attachment__meta { color: var(--blocked-ink); white-space: normal; }
+.p-attachment[data-failed] { max-width: min(320px, 100%); height: auto; min-height: var(--h-row-tall); padding-block: 6px; }
+.p-attachment[data-failed] .p-attachment__meta { color: var(--blocked-ink); white-space: normal; }
 
-.task-attachment[data-picture] { flex: none; width: 72px; padding: 0; }
+.p-attachment[data-picture] { flex: none; width: 72px; padding: 0; }
 
-.task-attachment__picture {
+.p-attachment__picture {
   display: grid;
   grid-template: 100% / 100%;
   place-items: center;
@@ -59,15 +59,15 @@
   color: var(--muted);
 }
 
-.task-attachment__picture > * { grid-area: 1 / 1; }
-.task-attachment__picture > :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; }
+.p-attachment__picture > * { grid-area: 1 / 1; }
+.p-attachment__picture > :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; }
 
-.task-attachment__remove { position: absolute; top: 2px; right: 2px; border-radius: var(--r-xs); }
+.p-attachment__remove { position: absolute; top: 2px; right: 2px; border-radius: var(--r-xs); }
 /* On a picture it needs a ground. */
-.task-attachment[data-picture] > .task-attachment__remove { background-color: var(--card); }
-.task-attachment[data-picture] > .task-attachment__remove:hover { background-color: var(--overlay); }
+.p-attachment[data-picture] > .p-attachment__remove { background-color: var(--card); }
+.p-attachment[data-picture] > .p-attachment__remove:hover { background-color: var(--overlay); }
 
-.task-attachment__open {
+.p-attachment__open {
   padding: 0;
   border: 0;
   background: none;
@@ -75,12 +75,12 @@
   text-align: start;
 }
 
-.task-attachment__open:hover { text-decoration: underline; }
+.p-attachment__open:hover { text-decoration: underline; }
 /* One size whatever the file, so the dialog stands still while it is read. */
-.task-attachment-preview { display: grid; align-content: safe center; height: 65vh; margin-bottom: 24px; overflow: auto; user-select: text; }
-.task-attachment-preview > :not(img) { align-self: start; }
-.task-attachment-preview__image { display: block; max-width: 100%; max-height: 65vh; margin: auto; object-fit: contain; }
-.task-attachment-preview__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-help); }
+.p-attachment-preview { display: grid; align-content: safe center; height: 65vh; margin-bottom: 24px; overflow: auto; user-select: text; }
+.p-attachment-preview > :not(img) { align-self: start; }
+.p-attachment-preview__image { display: block; max-width: 100%; max-height: 65vh; margin: auto; object-fit: contain; }
+.p-attachment-preview__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-help); }
 
 /* Where files are chosen or dropped: as high as a row, and a dragged file changes its ground and its edge as in a field. */
 .p-addfiles { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-row); padding: 0 12px; border: 1px dashed var(--edge); border-radius: var(--r-sm); color: var(--text-soft); font-size: var(--t-body); }
