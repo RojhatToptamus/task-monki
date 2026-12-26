@@ -106,9 +106,9 @@ describe('InboxRow', () => {
     const subjectId = /id="([^"]+)"[^>]*data-role="code"[^>]*>(?:<[^>]+>)*npm test</.exec(html)?.[1];
     expect(subjectId).toBeTruthy();
     // Both decisions name the command they apply to.
-    expect(html).toMatch(new RegExp(`aria-describedby="${subjectId}"[^>]*>Deny</button>`));
-    expect(html).toMatch(new RegExp(`aria-describedby="${subjectId}"[^>]*>Allow once</button>`));
-    expect(html.indexOf('>Deny</button>')).toBeLessThan(html.indexOf('>Allow once</button>'));
+    expect(html).toMatch(new RegExp(`aria-describedby="${subjectId}"[^>]*>No</button>`));
+    expect(html).toMatch(new RegExp(`aria-describedby="${subjectId}"[^>]*>Yes</button>`));
+    expect(html.indexOf('>No</button>')).toBeLessThan(html.indexOf('>Yes</button>'));
   });
 
   it('quotes what the agent asks when it waits for answers', () => {

@@ -43,17 +43,17 @@ function interaction(
 const COMMAND = { startedAtMs: 1, command: "/bin/zsh -lc 'npm test -- shortlist'" };
 
 describe('inboxInteractionDecisions', () => {
-  it('offers Allow once and Deny for a plain command approval and names the command', () => {
+  it('offers Yes and No for a plain command approval and names the command', () => {
     const d = inboxInteractionDecisions(
       interaction('COMMAND_APPROVAL', ['ACCEPT', 'DECLINE'], COMMAND)
     );
     expect(d.subject).toBe('npm test -- shortlist');
     expect(d.approve).toEqual({
-      label: 'Allow once',
+      label: 'Yes',
       decision: { interactionType: 'COMMAND_APPROVAL', action: 'ACCEPT' }
     });
     expect(d.deny).toEqual({
-      label: 'Deny',
+      label: 'No',
       decision: { interactionType: 'COMMAND_APPROVAL', action: 'DECLINE' }
     });
   });
@@ -65,7 +65,7 @@ describe('inboxInteractionDecisions', () => {
       );
     expect(inline({ startedAtMs: 1 })).toEqual({});
     expect(inline(COMMAND, ['Writes outside the worktree.'])).toEqual({});
-    // A second line or a long tail would hide part of what "Allow once" runs.
+    // A second line or a long tail would hide part of what "Yes" runs.
     expect(inline({ startedAtMs: 1, command: "/bin/zsh -lc 'npm test\nrm -rf build'" })).toEqual({});
     expect(inline({ startedAtMs: 1, command: `npm test && ${'x'.repeat(120)}` })).toEqual({});
     // A host or extra paths widen the grant beyond the command text.

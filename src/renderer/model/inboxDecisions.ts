@@ -63,13 +63,13 @@ export function inboxInteractionDecisions(
   return {
     subject,
     approve: {
-      label: 'Allow once',
+      label: 'Yes',
       decision: { interactionType: 'COMMAND_APPROVAL', action: 'ACCEPT' }
     },
     ...(has(interaction, 'DECLINE')
       ? {
           deny: {
-            label: 'Deny',
+            label: 'No',
             decision: { interactionType: 'COMMAND_APPROVAL', action: 'DECLINE' } as const
           }
         }
