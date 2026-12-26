@@ -58,14 +58,13 @@ describe('CompletedChangeSummaryCard', () => {
     expect(html).not.toContain('Show 0 more files');
   });
 
-  it('renders missing, unavailable, loading, read-failure, empty, and uninterpretable states honestly', () => {
+  it('renders missing, unavailable, read-failure, empty, and uninterpretable states honestly', () => {
     const states = [
       ['NOT_CAPTURED', 'The changes were not read.'],
       [
         'DIFF_UNAVAILABLE',
         'The changes could not be read.'
       ],
-      ['LOADING', 'Loading changes…'],
       ['READ_FAILED', 'The changes could not be read.'],
       ['NO_CHANGES', 'No file changes'],
       ['UNINTERPRETABLE', 'The changes could not be read.']

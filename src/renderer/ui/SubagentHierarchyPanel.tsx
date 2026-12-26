@@ -8,8 +8,12 @@ import type {
 } from '../../shared/contracts';
 import { buildRunActivityProjection } from '../model/runActivity';
 import { RawProviderMessage } from './RawProviderMessage';
-import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
+import { Notice } from './Notice';
+import { SectionHead } from './Heads';
+import { Empty } from './Empty';
+import { Chip, StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 interface SubagentHierarchyPanelProps {
   sessions: AgentSessionRecord[];
@@ -65,21 +69,10 @@ export function SubagentHierarchyPanel({
 
   return (
     <section className="card subagent-hierarchy">
-      <div className="card__header">
-        <div>
-          <h3>Subagent hierarchy</h3>
-          <p className="provider-subtitle">Observed child threads.</p>
-        </div>
-        <span className="count-pill">
-          {subagents.length} {subagents.length === 1 ? 'child' : 'children'}
-        </span>
-      </div>
-      {unresolvedCount > 0 ? (
-        <p className="subagent-hierarchy__warning">
-          {unresolvedCount} relationship{unresolvedCount === 1 ? '' : 's'} need
-          review because provider identifiers were missing or contradictory.
-        </p>
-      ) : null}
+      <SectionHead title="Subagent hierarchy"><span>{subagents.length} {subagents.length === 1 ? 'child' : 'children'}</span></SectionHead>
+      <Notice tone="waiting">
+        {unresolvedCount > 0 ? `${unresolvedCount} relationship${unresolvedCount === 1 ? ' needs' : 's need'} review because provider identifiers were missing or contradictory.` : null}
+      </Notice>
       <div className="subagent-tree">
         {forest.map((node) => (
           <SubagentNode
@@ -129,28 +122,19 @@ function SubagentNode({
     <article
       className={`subagent-node subagent-node--${node.session.relationshipState.toLowerCase()}`}
     >
-      <details open={status === 'RUNNING' || status === 'PENDING_INIT'}>
-        <summary>
-          <span className="tm-disclosure__label">
-            <DisclosureChevron />
-            <span className="subagent-node__summary-copy">
-              <strong>{displayName}</strong>
-              <small className="provider-meta">
-                <span>{node.session.providerRole ?? '—'}</span>
-                <span className="provider-meta__id">{node.session.providerSessionId ?? '—'}</span>
-              </small>
-            </span>
-          </span>
-          <span className="subagent-node__badges">
-            <span className={`relationship-badge relationship-badge--${node.session.relationshipState.toLowerCase()}`}>
-              {humanizeEnum(node.session.relationshipState)}
-            </span>
-            <span className="provider-status">{humanizeEnum(status)}</span>
-          </span>
-        </summary>
+      <Disclosure open={status === 'RUNNING' || status === 'PENDING_INIT'} label={<span className="subagent-node__summary-copy">
+          <strong>{displayName}</strong>
+          <small className="provider-meta">
+            <span>{node.session.providerRole ?? '—'}</span>
+            <span className="provider-meta__id">{node.session.providerSessionId ?? '—'}</span>
+          </small>
+        </span>} end={<span className="subagent-node__badges">
+          <Chip tone={node.session.relationshipState === 'RESOLVED' ? 'success' : 'action'} label={humanizeEnum(node.session.relationshipState)} />
+          <StateWord>{humanizeEnum(status)}</StateWord>
+        </span>}>
         <div className="subagent-node__body">
           {node.session.relationshipDetail ? (
-            <p className="subagent-node__problem">{node.session.relationshipDetail}</p>
+            <Notice tone="waiting">{node.session.relationshipDetail}</Notice>
           ) : null}
           <dl className="provider-item-kv">
             <dt>Delegated prompt</dt>
@@ -171,7 +155,7 @@ function SubagentNode({
           </dl>
           <div className="subagent-node__activity">
             {sessionRuns.length === 0 ? (
-              <p className="muted">No child turn activity has been correlated yet.</p>
+              <Empty size="sm">No child turn activity has been correlated yet</Empty>
             ) : (
               sessionRuns.map((run) => (
                 <SubagentRunSummary
@@ -187,14 +171,12 @@ function SubagentNode({
           </div>
           {latestObservation ? (
             <footer className="subagent-node__provenance">
-              <span className="provenance-badge">
-                Latest source: {humanizeEnum(latestObservation.source)}
-              </span>
+              <Chip tone="neutral" label={`Latest source: ${humanizeEnum(latestObservation.source)}`} />
               <RawProviderMessage taskId={latestObservation.taskId} reference={latestObservation.rawMessage} />
             </footer>
           ) : null}
         </div>
-      </details>
+      </Disclosure>
       {node.children.length > 0 ? (
         <div className="subagent-node__children">
           {node.children.map((child) => (
@@ -229,18 +211,7 @@ function SubagentRunSummary({
     interactions
   }).rows.slice(-5);
   return (
-    <details className="subagent-run">
-      <summary>
-        <span className="tm-disclosure__label">
-          <DisclosureChevron />
-          <span className="provider-meta__id">{run.providerTurnId ?? shortId(run.id)}</span>
-          <span>{humanizeEnum(run.status)}</span>
-        </span>
-        <small className="provider-meta">
-          <span>{items.length} items</span>
-          <span>{interactions.length} requests</span>
-        </small>
-      </summary>
+    <Disclosure label={<span className="provider-meta"><span className="provider-meta__id">{run.providerTurnId ?? shortId(run.id)}</span><span>{humanizeEnum(run.status)}</span></span>} end={`${items.length} items, ${interactions.length} requests`}>
       <div>
         {activityRows.length > 0 ? (
           activityRows.map((row) => (
@@ -257,10 +228,10 @@ function SubagentRunSummary({
             </p>
           ))
         ) : (
-          <p className="muted">No curated activity rows for this turn.</p>
+          <Empty size="sm">No curated activity rows for this turn</Empty>
         )}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 

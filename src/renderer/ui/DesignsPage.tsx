@@ -7,7 +7,7 @@ import { sortedDesignProjects } from '../model/designs';
 import { listedDesigns, runnerDesignRights, type RunnerDesignRights } from '../model/runnerDesigns';
 import { runnerPresence, strandedExit } from '../model/team';
 import { teamLabel } from '../model/teamAdmin';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from './Dialog';
 import { useListFrame, type BarSlots } from './chat/listFrame';
 import type { ListWords } from './chat/useListSteps';
 import { DesignExternalLinkModal } from './AppOverlays';
@@ -225,7 +225,7 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
       <DesignsWorkspace {...local.workspace} {...shared} canvasOccluded={shared.canvasOccluded || Boolean(local.workspace.canvasOccluded)} />
     </HostContext.Provider>
   ) : (
-    <DesignsWorkspace {...UNSELECTED} {...shared} models={[]} runtimes={[]} desktopCanvasAvailable={false} />
+    <DesignsWorkspace {...UNSELECTED} {...shared} models={[]} runtimes={[]} desktopCanvasAvailable={false} loading={thisComputer} />
   );
   return (
     <>

@@ -20,27 +20,22 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
   </SharedProvider.Provider>;
 }
 
-export function Tooltip({ label, shortcut, side = 'bottom', quiet = false, children }: {
-  label: string;
+export function Tooltip({ label, shortcut, side = 'bottom', children }: {
+  /** Without words it shows nothing and keeps the control, and its focus, where it is: a held step says only why it waits. */
+  label: string | undefined;
   shortcut?: string;
   side?: 'top' | 'right' | 'bottom' | 'left';
-  /**
-   * Shows nothing while true, keeping the control it wraps where it is: a control whose tooltip says
-   * only why it waits (New task) keeps its element, and its focus, when it no longer waits.
-   */
-  quiet?: boolean;
   children: ReactElement;
 }) {
   const shared = useContext(SharedProvider);
   const [container, anchor] = useLayerContainer();
-  // Quiet, it keeps its root and trigger, so the control keeps its element, and draws nothing.
   const root = <RadixTooltip.Root>
     <RadixTooltip.Trigger asChild ref={anchor}>{children}</RadixTooltip.Trigger>
-    {quiet ? null : (
+    {label === undefined ? null : (
       <RadixTooltip.Portal container={container}>
         <RadixTooltip.Content className="tm-tooltip" side={side} sideOffset={4} collisionPadding={8}>
           {label}
-          {shortcut ? <kbd className="tm-tooltip__shortcut">{shortcut}</kbd> : null}
+          {shortcut ? <kbd>{shortcut}</kbd> : null}
         </RadixTooltip.Content>
       </RadixTooltip.Portal>
     )}

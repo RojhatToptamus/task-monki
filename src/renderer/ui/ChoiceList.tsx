@@ -2,6 +2,8 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, use
 import * as Popover from '@radix-ui/react-popover';
 import { Icon } from './Icon';
 import { useLayerContainer } from './layerContainer';
+import { RowsSkeleton, Skeleton } from './Skeleton';
+import { Empty } from './Empty';
 
 /** One thing to choose: its words, and at most one quiet note at the right edge. */
 export interface Choice {
@@ -71,7 +73,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   onChoose(value: string): void;
   /** Names the search. The list finds by itself, or its owner does, who then holds the words. */
   search?: { placeholder: string; query?: string; onQuery?(query: string): void };
-  /** What stands in place of the rows: that they are being read, or that there are none. */
+  /** What stands in place of the rows once they are read: that there are none, or why. */
   empty?: ReactNode;
   /** The field that keeps the focus, and gives its keys through the handle. */
   driven?: true;
@@ -79,6 +81,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   onActive?(id: string | undefined, value: string | undefined): void;
   disabled?: boolean;
   id?: string;
+  /** The rows are being read. */
   busy?: boolean;
   step?: ChoiceStep;
 }>(function ChoiceList({ label, groups, onChoose, search, empty, driven, onActive, disabled, id: givenId, busy, step }, ref) {
@@ -225,7 +228,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
           {group.folded ? option(foldKey(group.key), { label: group.folded.label }, () => unfold(group.key, group.folded!.choices), true) : null}
         </div>
       ))}
-      {!shown.length ? <p className="tm-menu__none" role="presentation">{empty ?? 'Nothing found'}</p> : null}
+      {shown.length ? null : busy ? <Skeleton><RowsSkeleton row="tm-menu__row" rows={4} /></Skeleton> : <Empty size="sm">{empty ?? 'Nothing found'}</Empty>}
     </div></div>
     {step ? <StepRow step={step} id={optionId(STEP)} active={at === STEP} open={stepping} onPoint={() => point(STEP)} onStay={stay} onOpen={() => { stay(); setActive(STEP); setStepping(true); }} onLeave={leaveStep} /> : null}
   </>;

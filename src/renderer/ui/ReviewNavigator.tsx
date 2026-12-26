@@ -7,9 +7,12 @@ import { discussionStateWord } from '../model/reviewRounds';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
+import { RowsSkeleton, Skeleton } from './Skeleton';
 import type { ReviewModel } from './useReviewModel';
-import { Icon } from './Icon';
 import { SearchField } from './SearchField';
+import { Segmented } from './Segmented';
+import { Empty } from './Empty';
+import { DisclosureChevron } from './DisclosureChevron';
 
 export type ReviewRail = 'files' | 'feedback';
 
@@ -38,16 +41,10 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
   const matches = query.trim() ? model.ordered.filter(({ file }) => matchesFileQuery(file.path, query)) : model.ordered;
   return (
     <div className="tm-review__rail">
-      <div className="segmented segmented--fill tm-review__rail-switch" role="group" aria-label="Show">
-        <button type="button" className="segmented__btn" aria-pressed={rail === 'files'} onClick={() => onRailChange('files')}>
-          Files<span className="tm-review__rail-count">
-            {viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span className="tm-visually-hidden">{viewedCount} of {fileCount} viewed</span></> : fileCount}
-          </span>
-        </button>
-        <button type="button" className="segmented__btn" aria-pressed={rail === 'feedback'} onClick={() => onRailChange('feedback')}>
-          Feedback<span className="tm-review__rail-count">{feedbackCount}</span>
-        </button>
-      </div>
+      <div className="tm-review__rail-switch"><Segmented label="Show" size="sm" fills value={rail} onChange={onRailChange} options={[
+        { value: 'files', label: 'Files', count: model.reading ? null : viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span className="tm-visually-hidden">{viewedCount} of {fileCount} viewed</span></> : fileCount },
+        { value: 'feedback', label: 'Feedback', count: feedbackCount }
+      ]} /></div>
       {rail === 'files' ? (
         <>
           <div className="tm-review__filter">
@@ -72,7 +69,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
                   />
                 ))}
               </ReviewFileList>
-            ) : fileCount ? <p className="tm-review__index-empty">No files match</p> : null}
+            ) : model.reading ? <Skeleton><RowsSkeleton row="tm-review__index-file" /></Skeleton> : fileCount ? <Empty size="sm">No files match</Empty> : null}
           </nav>
         </>
       ) : (
@@ -179,7 +176,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
     ...discussions.filter((discussion) => discussion.resolved).map(discussionRow)
   ];
   const shown = groups.filter((group) => group.rows.length > 0 || group.end);
-  if (!shown.length && !settled.length) return <p className="tm-review__index-empty">No feedback</p>;
+  if (!shown.length && !settled.length) return <Empty size="sm">No feedback</Empty>;
   return (
     <>
       {shown.map((group) => (
@@ -192,7 +189,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
       {settled.length ? (
         <section className="tm-review__index-group" aria-label="Settled">
           <button type="button" className="tm-review__index-label tm-review__index-fold" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)}>
-            <Icon name="chevron-right" size={13} />
+            <DisclosureChevron />
             Settled<span className="tm-review__index-count">{settled.length}</span>
           </button>
           {settledOpen ? settled : null}

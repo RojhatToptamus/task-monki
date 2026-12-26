@@ -2,10 +2,13 @@ import { useRef, useState, type FormEvent } from 'react';
 import type { DesignDetailSnapshot } from '../../shared/contracts';
 import { ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
 import type { PreviewAgentChat, PreviewProposalActions } from './preview/PreviewAgentProps';
-import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
 import { Select } from './Select';
+import { Notice } from './Notice';
+import { SectionHead } from './Heads';
+import { Disclosure } from './Disclosure';
+import { Fact, Facts } from './Fact';
 
 /**
  * Repository selection belongs to creation; application setup belongs to Preview. The Design's
@@ -66,7 +69,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
         return result;
       } }} /> : null}
     {spec ? <section className="tm-design-repository-setup__application" aria-labelledby="design-application-title">
-      <h3 id="design-application-title" className="tm-panel__title">Design target</h3>
+      <SectionHead id="design-application-title" title="Design target" />
       <form key={JSON.stringify(project.task.designPreviewTarget)} className="field-grid tm-design-repository-fields" onSubmit={event => void selectTarget(event)}>
         <label className="field"><span>Application</span><Select label="Application" name="routeId" fills value={routeId} onChange={setRouteId} disabled={busy || active}
           options={[{ value: 'app', label: 'Primary application' }, ...services.filter((id) => id !== 'app').map((id) => ({ value: id, label: id }))]} /></label>
@@ -74,15 +77,18 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
         <button className="outline-button" disabled={busy || active}>Select application</button>
       </form>
     </section> : null}
-    {error ? <p className="form-error" role="alert">{error}</p> : null}
+    <Notice>{error}</Notice>
     {project.turns.some(turn => !turn.runId && !turn.outcome) ? <div>
       {setup?.blocker && !setup.workspaceChanged ? <p className="tm-application-preview__notice">{setup.blocker}</p> : null}
-      <button className="primary-button" disabled={busy || active || Boolean(setup?.blocker)} title={setup?.blocker} onClick={() => void run(() => ops.startDesign({ designId: project.task.id }))}>Start Design</button>
+      <button className="primary-button" disabled={busy || active || Boolean(setup?.blocker)} onClick={() => void run(() => ops.startDesign({ designId: project.task.id }))}>Start Design</button>
     </div> : null}
-    {project.currentWorktree ? <details className="tm-preview-disclosure tm-design-repository-setup__workspace">
-      <summary><DisclosureChevron /><span>Workspace details</span></summary>
-      <dl className="tm-preview-keyvalues"><div><dt>Repository</dt><dd>{project.repository.name}</dd></div><div><dt>Base</dt><dd><code>{project.currentWorktree.baseRef ?? project.currentWorktree.baseSha.slice(0, 8)}</code></dd></div><div><dt>Branch</dt><dd><code>{project.currentWorktree.branchName}</code></dd></div></dl>
+    {project.currentWorktree ? <Disclosure label="Workspace details">
+      <Facts wraps>
+        <Fact label="Repository">{project.repository.name}</Fact>
+        <Fact label="Base"><code>{project.currentWorktree.baseRef ?? project.currentWorktree.baseSha.slice(0, 8)}</code></Fact>
+        <Fact label="Branch"><code>{project.currentWorktree.branchName}</code></Fact>
+      </Facts>
       {onOpenLocation && project.currentWorktree.status === 'PRESENT' ? <button className="outline-button" disabled={busy} onClick={() => void run(onOpenLocation)}>Open workspace</button> : null}
-    </details> : null}
+    </Disclosure> : null}
   </section>;
 }

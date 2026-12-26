@@ -50,7 +50,7 @@ function show(ops: OperationStubs, initial: ChatsPlace = {}) {
     places.push(place);
     return <NotifyProvider value={(message, _tone, action) => { notices.push({ message, ...(action ? { undo: action.onSelect } : {}) }); }}>
       <header><div ref={setLead} /><div ref={setBar} /></header>
-      <ChatsPage client={host} repositories={repositories} agents={chatAgents()} defaultSettings={{ runtimeId: 'codex', model: 'gpt-5.5' }} place={place} onPlace={setPlace}
+      <ChatsPage client={host} repositories={repositories} agents={chatAgents()} agentsReading={false} defaultSettings={{ runtimeId: 'codex', model: 'gpt-5.5' }} place={place} onPlace={setPlace}
         slots={{ lead, bar }} fallbackFocus={{ current: null }} {...calls} />
     </NotifyProvider>;
   }
@@ -136,6 +136,16 @@ describe('the list of chats', () => {
     expect(groups()).toEqual(before);
     fireEvent.pointerLeave(screen.getByRole('navigation', { name: 'Chats' }));
     expect(groups()[0]).toBe('Needs you: Lint');
+  });
+
+  it('keeps the name a press began on when it offers the whole of a cut one, so the click is not lost', async () => {
+    show({ listChats: async () => entries });
+    await list().findByText('Needs you');
+    const name = row('Lint').querySelector('.tm-chats__title')!;
+    Object.defineProperty(name, 'scrollWidth', { value: 1 });
+    fireEvent.pointerEnter(name.closest('.tm-chats__item')!);
+    expect(name.querySelector('.tm-chats__whole')).not.toBeNull();
+    expect(row('Lint').querySelector('.tm-chats__title')).toBe(name);
   });
 
   it('hides and comes back from the keyboard and its button, and is remembered', async () => {

@@ -14,6 +14,7 @@ import { ActionMenu } from './ActionMenu';
 import { formatStatusValue } from './display';
 import { formatShortAge } from '../model/timeAgo';
 import { ChoiceList, type ChoiceListHandle } from './ChoiceList';
+import { Notice } from './Notice';
 
 /**
  * Open issues or pull requests of the checkout's remote repository: one list,
@@ -96,10 +97,7 @@ export function RemoteWorkFields({
     <div className="tm-choices">
       <ChoiceList ref={list} label={label} disabled={locked || searchCannotHelp} busy={loading} onChoose={(key) => onSelect(items.find((item) => keyOf(item) === key))}
         search={{ placeholder: 'Search or paste a link', query, onQuery }}
-        empty={problem ? <span id={problemId} className="remote-work__problem" role="alert">
-          <span>{problem}</span>
-          {retryable ? <button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button> : null}
-        </span> : loading ? `Loading ${label.toLowerCase()}s…` : query.trim() ? `No ${label.toLowerCase()} matches` : `No open ${label.toLowerCase()}s`}
+        empty={problem ? <Notice id={problemId} action={retryable ? <button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button> : null}>{problem}</Notice> : query.trim() ? `No ${label.toLowerCase()} matches` : `No open ${label.toLowerCase()}s`}
         groups={[{ key: 'items', choices: problem ? [] : items.map((item) => {
           const number = formatRemoteWorkNumber(provider, kind, item.ref.number);
           const forkOwner = item.crossRepository ? item.headRepositoryPath?.split('/')[0] : undefined;

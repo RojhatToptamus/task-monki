@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, type RefObject } from 'react';
 import { Icon } from '../Icon';
 import type { AgentExecutionSettings, Repository } from '../../../shared/contracts';
 import { taskGoal } from '../../../shared/promptTemplates';
@@ -14,6 +14,8 @@ import { shortcut } from '../shortcut';
 import { Tooltip } from '../Tooltip';
 import { useAction } from '../useAction';
 import { useHostTask } from '../useHostTask';
+import { ChatSkeleton } from '../ChatSkeleton';
+import { Skeleton } from '../Skeleton';
 import { useTaskActions, type TaskPageEffect } from '../useTaskActions';
 import { quotedAnswer } from '../../model/sideQuestions';
 import type { ChatAgents } from './chatHost';
@@ -26,6 +28,7 @@ import { useChatStep } from './useChatStep';
 import { useChatList } from './useChatList';
 import { useListFrame, useWindowWidth, type BarSlots, type ListFrame } from './listFrame';
 import type { ListWords } from './useListSteps';
+import { Notice } from '../Notice';
 
 /** Below this width a side chat takes the list's place. */
 const LIST_AND_SIDE = 1_360;
@@ -52,10 +55,12 @@ export interface ChatsPlace {
  * Every chat of This computer in one place: the list beside the rail, the chat in its sheet and a
  * side chat in a second one. A chat of a task is the same one that the task's page shows.
  */
-export function ChatsPage({ client, repositories, agents, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, slots, fallbackFocus }: {
+export function ChatsPage({ client, repositories, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, slots, fallbackFocus }: {
   client: HostClient;
-  repositories: readonly Repository[];
+  /** Undefined until they are read. */
+  repositories: readonly Repository[] | undefined;
   agents: ChatAgents | undefined;
+  agentsReading: boolean;
   defaultSettings: AgentExecutionSettings & { runtimeId: string };
   place: ChatsPlace;
   onPlace(place: ChatsPlace): void;
@@ -66,7 +71,7 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
   fallbackFocus: RefObject<HTMLElement | null>;
 }) {
   const { entries, error, refresh } = useChatList(client);
-  const nameOf = useCallback((id: string) => repositories.find((repository) => repository.id === id)?.name, [repositories]);
+  const nameOf = useCallback((id: string) => repositories?.find((repository) => repository.id === id)?.name, [repositories]);
   const kept = useRef<ChatRow[]>([]);
   const rows = useMemo(() => entries && (kept.current = keepRows(kept.current, entries.map((entry) => chatRow(entry, nameOf(entry.repositoryId))))), [entries, nameOf]);
   const layout = useTaskSidePanelLayout(560);
@@ -104,7 +109,7 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
     ) : (
       <main className="tm-detail tm-chats">
         {frame.bar({ name: 'New chat' })}
-        <NewChat client={client} repositories={repositories} agents={agents} defaultSettings={defaultSettings} onStarted={(taskId) => onPlace({ taskId })} />
+        <NewChat client={client} repositories={repositories} agents={agents} agentsReading={agentsReading} defaultSettings={defaultSettings} onStarted={(taskId) => onPlace({ taskId })} />
       </main>
     )}
   </HostContext.Provider>;
@@ -162,7 +167,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
   ) : null;
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>
-    <main className="tm-detail tm-chats">
+    <main className="tm-detail tm-chats" aria-busy={detail || read.error ? undefined : true}>
       {bar({
         name: task?.title ?? '', ...(task ? { repository: repositoryName(task.repositoryId) ?? '' } : {}),
         more: started && task && detail ? [
@@ -195,7 +200,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
             action={{ label: 'Start work', busyLabel: 'Starting…', disabled: false, state: step.state('start'), onClick: () => void step.run(() => chat.writing!.send({
               chatId: taskId, id: crypto.randomUUID(), text: taskGoal(task), ...(task.initialAttachmentIds?.length ? { attachmentIds: task.initialAttachmentIds } : {})
             }), 'start') }} />} />
-      ) : read.error ? <p className="tm-error tm-error--page">{read.error}</p> : null}
+      ) : read.error ? <Notice place="page">{read.error}</Notice> : <Skeleton><ChatSkeleton placeholder="Write a message" /></Skeleton>}
       {modal}
       <Presence key={String(layout.docked)}>{side && !layout.docked ? <FloatingSidePanel>{side}</FloatingSidePanel> : null}</Presence>
     </main>

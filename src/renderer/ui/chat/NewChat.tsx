@@ -4,11 +4,14 @@ import { isWorkRepository, type AgentExecutionSettings, type Repository } from '
 import type { HostClient } from '../../api/hostClient';
 import { ableSettings, agentsThat, chosenSettings } from '../../model/chat/chatAgents';
 import { ActionMenu } from '../ActionMenu';
+import { ChatSkeleton } from '../ChatSkeleton';
+import { Skeleton } from '../Skeleton';
 import type { ChatAgents, ChatHost } from './chatHost';
 import { ChatField } from './ChatField';
 import { chatPlaceKey, chatReferences } from './chatHostBinding';
 import { useLeaving, useWritingDesk } from './writing';
 
+const PLACEHOLDER = 'Ask a question or describe a change';
 const LAST_REPOSITORY = 'task-monki.new-chat.repository';
 const DRAFT = 'task-monki.new-chat.draft';
 /** The chat that has no id yet. */
@@ -17,15 +20,17 @@ const NEW = 'new';
 const LAST_SETTINGS = 'task-monki.new-chat.settings';
 
 /** One field: the repository, the agent and the words. The agent reads and answers; a task can come of it later. */
-export function NewChat({ client, repositories, agents: everyAgent, defaultSettings, onStarted }: {
+export function NewChat({ client, repositories, agents: everyAgent, agentsReading, defaultSettings, onStarted }: {
   client: HostClient;
-  repositories: readonly Repository[];
+  /** Undefined until they are read. */
+  repositories: readonly Repository[] | undefined;
   agents: ChatAgents | undefined;
+  agentsReading: boolean;
   defaultSettings: AgentExecutionSettings & { runtimeId: string };
   onStarted(taskId: string): void;
 }) {
   const { ops, native } = client;
-  const available = repositories.filter((repository) => repository.status === 'AVAILABLE' && isWorkRepository(repository));
+  const available = (repositories ?? []).filter((repository) => repository.status === 'AVAILABLE' && isWorkRepository(repository));
   const [chosen, setChosen] = useState(() => stored(LAST_REPOSITORY));
   const repository = available.find((candidate) => candidate.id === chosen) ?? available[0];
   const [choice, setChoice] = useState<AgentExecutionSettings>();
@@ -46,7 +51,7 @@ export function NewChat({ client, repositories, agents: everyAgent, defaultSetti
   const settings = everyAgent && agents ? ableSettings(everyAgent, agents, own) : own;
   const host = useMemo<ChatHost>(() => ({
     taskId: NEW, place: () => desk.place(DRAFT),
-    ...(agents ? { agents } : {}),
+    ...(agents ? { agents } : {}), agentsReading,
     update: async () => undefined,
     removeChat: async () => undefined,
     writing: {
@@ -57,13 +62,14 @@ export function NewChat({ client, repositories, agents: everyAgent, defaultSetti
         readDraft: (attachmentId, draftId) => ops.readTaskAttachment({ attachmentId, draftId })
       }
     }
-  }), [agents, desk, native, ops]);
+  }), [agents, agentsReading, desk, native, ops]);
+  if (!repositories) return <><Skeleton /><ChatSkeleton starts placeholder={PLACEHOLDER} /></>;
   if (!repository) return <div className="tm-chat" data-new=""><div className="tm-chat__column"><p className="tm-chat-note">Add a repository in Settings first.</p></div></div>;
   return (
     <div className="tm-chat" data-new="">
       <div className="tm-chat__dock">
         <div className="tm-chat__column">
-          <ChatField host={host} chatId={NEW} place={place} {...(starts ? { away: 'The chat starts' } : {})} about={JSON.stringify([repository.id, settings])} label="New chat" placeholder="Ask a question or describe a change" settings={settings} onSettings={setChoice}
+          <ChatField host={host} chatId={NEW} place={place} {...(starts ? { away: 'The chat starts' } : {})} about={JSON.stringify([repository.id, settings])} label="New chat" placeholder={PLACEHOLDER} settings={settings} onSettings={setChoice}
             working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus
             before={available.length > 1 ? (
               <ActionMenu look="chip" icon="folder" selection="single" align="start" label={`Repository: ${repository.name}`} trigger={repository.name}

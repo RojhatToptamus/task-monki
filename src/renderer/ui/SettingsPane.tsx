@@ -1,5 +1,8 @@
 import { Children, useId, type ReactNode, type Ref } from 'react';
 import { DisclosureChevron } from './DisclosureChevron';
+import { RowsSkeleton, Skeleton } from './Skeleton';
+import { SectionHead } from './Heads';
+import { StateWord } from './StatusBadge';
 
 /** One Settings section: a heading, an optional action on its line, then rows or a table. */
 export function SettingsPane({
@@ -16,7 +19,7 @@ export function SettingsPane({
   children: ReactNode;
 }) {
   return (
-    <section ref={ref} id={`settings-panel-${id}`} className="tm-settings__pane" aria-labelledby={`settings-heading-${id}`}>
+    <section ref={ref} id={`settings-panel-${id}`} className="tm-settings__pane tm-flow" aria-labelledby={`settings-heading-${id}`}>
       <header className="tm-settings__pane-head">
         <h2 id={`settings-heading-${id}`}>{title}</h2>
         {action}
@@ -38,19 +41,19 @@ export function SettingsRow({ ref, label, description, name, children }: {
   children?: ReactNode;
 }) {
   return (
-    <div ref={ref} className="tm-settings__row" {...(name ? { role: 'group', 'aria-label': name } : {})}>
-      <div className="tm-settings__label">
-        <span className="tm-settings__k">{label}</span>
-        {description ? <span className="tm-settings__description">{description}</span> : null}
+    <div ref={ref} className="tm-row" {...(name ? { role: 'group', 'aria-label': name } : {})}>
+      <div className="tm-row__words">
+        <span className="tm-row__name">{label}</span>
+        {description ? <span className="tm-row__detail">{description}</span> : null}
       </div>
       {children}
     </div>
   );
 }
 
-/** A row's state at its right, in muted ink, or the tone of a step the person owes or a failure. */
-export function SettingsState({ text, tone, id }: { text: string; tone?: 'waiting' | 'blocked' | undefined; id?: string }) {
-  return <span id={id} className={tone ? `tm-settings__state tm-settings__state--${tone}` : 'tm-settings__state'}>{text}</span>;
+/** The rows of a list while it is read for the first time. */
+export function SettingsSkeleton() {
+  return <div aria-busy="true" data-reading=""><Skeleton><RowsSkeleton row="tm-row" lines={2} /></Skeleton></div>;
 }
 
 /**
@@ -70,9 +73,9 @@ export function SettingsDisclosureRow({ name, label, state, tone, open, onToggle
   const bodyId = useId();
   return (
     <div className="tm-settings__item" role="group" aria-label={name}>
-      <button type="button" className="tm-settings__item-head" aria-expanded={open} {...(open ? { 'aria-controls': bodyId } : {})} onClick={onToggle}>
-        <span className="tm-settings__k">{label}</span>
-        {state ? <SettingsState text={state} tone={tone} /> : null}
+      <button type="button" className="tm-row" aria-expanded={open} {...(open ? { 'aria-controls': bodyId } : {})} onClick={onToggle}>
+        <span className="tm-row__name">{label}</span>
+        {state ? <StateWord tone={tone}>{state}</StateWord> : null}
         <DisclosureChevron />
       </button>
       {open ? <div id={bodyId} className="tm-settings__item-body">{children}</div> : null}
@@ -93,8 +96,8 @@ export function SettingsItem({ ref, name, label, aside, children }: {
 }) {
   return (
     <div ref={ref} className="tm-settings__item" role="group" aria-label={name}>
-      <div className="tm-settings__item-head">
-        <span className="tm-settings__k">{label}</span>
+      <div className="tm-row">
+        <span className="tm-row__name">{label}</span>
         {aside}
       </div>
       {Children.toArray(children).length ? <div className="tm-settings__item-body">{children}</div> : null}
@@ -107,10 +110,7 @@ export function SettingsSubsection({ title, action, children }: { title: string;
   const headingId = useId();
   return (
     <section className="tm-settings__subsection" aria-labelledby={headingId}>
-      <header className="tm-settings__subsection-head">
-        <h3 id={headingId}>{title}</h3>
-        {action}
-      </header>
+      <SectionHead id={headingId} title={title}>{action}</SectionHead>
       {children}
     </section>
   );

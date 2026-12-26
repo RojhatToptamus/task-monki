@@ -13,6 +13,8 @@ import { ThreadRow, ThreadText } from './TeamThread';
 import { SendControl } from './SendControl';
 import { Tooltip } from './Tooltip';
 import { personName } from '../model/formatting';
+import { Notice } from './Notice';
+import { Empty } from './Empty';
 
 const REQUEST_CHARACTERS = 4_000;
 const NOTE_CHARACTERS = 1_000;
@@ -69,7 +71,7 @@ export function TaskRequests(props: TaskRequestsProps) {
       </div> : null}
       {list.requests.length ? <ul ref={listRef} className="tm-threads">
         {list.requests.map((request) => <RequestRow key={request.id} request={request} {...props} />)}
-      </ul> : list.driving ? <p className="tm-requests__empty">No requests</p> : null}
+      </ul> : list.driving ? <Empty>No requests</Empty> : null}
       {list.others > 0 ? <p className="tm-requests__others">
         {list.others === 1 ? '1 request from others' : `${list.others} requests from others`}
       </p> : null}
@@ -102,7 +104,7 @@ function RequestRow(props: TaskRequestsProps & { request: TeamRequest }) {
       {action ? <RequestDecision place="row" request={request} action={action} delivery={props.delivery} pending={pending}
         reasonId={props.reasonId} onAccept={props.onAccept} onDecline={props.onDecline} onJudge={props.onJudge}
         {...(action === 'judge' && props.onViewDiff ? { onViewDiff: () => props.onViewDiff!(request) } : {})} /> : null}
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
     </ThreadRow>
   );
 }
@@ -174,7 +176,7 @@ export function RequestDecision(props: {
         onClick={() => props.onJudge(request, 'CONFIRMED', '')}>Confirm change</button>
   ];
   const viewDiff = props.onViewDiff && !noting
-    ? <button key="diff" type="button" className="ghost-button button--sm tm-osection__link" onClick={props.onViewDiff}>View diff</button> : null;
+    ? <button key="diff" type="button" className="ghost-button button--sm" onClick={props.onViewDiff}>View diff</button> : null;
   const field = noting ? <>
     <label className="tm-visually-hidden" htmlFor={fieldId}>{deciding ? `Reply to ${author}` : 'What is still wrong'}</label>
     <textarea id={fieldId} className="interaction-question__input" rows={2} value={note} maxLength={NOTE_CHARACTERS}
@@ -291,7 +293,7 @@ export function RequestComposer(props: RequestComposerProps) {
     <div className="tm-agent-session__dock">
       <div className="tm-agent-session__footer">
         {body}
-        {props.error ? <p className="tm-error" role="alert">{props.error}</p> : null}
+        <Notice>{props.error}</Notice>
       </div>
     </div>
   );

@@ -624,7 +624,7 @@ it('returns focus after unlocking and clears secret input before transport settl
   fireEvent.click(screen.getByRole('button', { name: 'New secret' }));
   const canceled = await screen.findByLabelText('Secret value') as HTMLInputElement;
   fireEvent.change(canceled, { target: { value: 'SYNTHETIC_canceled' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(canceled.value).toBe('');
   view.unmount();
   keystore.current = undefined;

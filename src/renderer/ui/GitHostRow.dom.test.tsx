@@ -40,7 +40,7 @@ function renderRepositories(bridge: GitHostLinksBridge) {
 /** A host's row: its glyph and name, its state and step, and under it the line its step needs. */
 const card = (name: string) => screen.getByRole('group', { name });
 const line = (name: string) => within(card(name)).getByRole('status').textContent;
-const state = (name: string) => card(name).querySelector('.tm-settings__state')?.textContent;
+const state = (name: string) => card(name).querySelector('.tm-state')?.textContent;
 
 describe('this computer\'s repositories in Settings › Repositories', () => {
   it('lists the folders added by hand, whose each is, and opens to its folder and tasks', () => {

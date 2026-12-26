@@ -89,7 +89,6 @@ import { PointedContext } from './TaskRequests';
 import { withPointedElement } from '../../shared/pointedInstruction';
 import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
-import { chosenSettings } from '../model/chat/chatAgents';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
 import { type AskSubject, type ChatMessage } from '../../shared/chat';
@@ -97,7 +96,8 @@ import { taskGoal } from '../../shared/promptTemplates';
 import { DockedSidePanel, FloatingSidePanel, useTaskSidePanelLayout } from './TaskSidePanel';
 import { Presence } from './presence';
 import { OverviewSkeleton } from './TaskPageSkeleton';
-import { Skeleton } from './Skeleton';
+import { TaskMasthead, TaskNav, TaskRepository, type DetailTab } from './TaskHead';
+import { Bone, Skeleton } from './Skeleton';
 import { InteractionAuditPanel } from './InteractionAuditPanel';
 import { ProviderActivityPanel } from './ProviderActivityPanel';
 import { ProviderOverviewPanel } from './ProviderOverviewPanel';
@@ -157,8 +157,7 @@ import {
 import { selectProgressRun } from '../model/runProgress';
 import { buildReviewActivityViewModel, REVIEW_START_PENDING_TIMEOUT_MS } from '../model/reviewActivity';
 import { isAgentNetworkAccessEnabled } from '../model/agentPermissions';
-import { accessWords, modelWords } from '../model/chat/chatAgents';
-import { AccessibleTab } from './AccessibleTabs';
+import { accessWords, agentName, chosenSettings, modelWords } from '../model/chat/chatAgents';
 import {
   ReviewPanel,
   type ReviewActionPauseReason
@@ -170,7 +169,6 @@ import {
   interactionHeadline,
   OverviewRequest,
   OverviewSection,
-  PropRow,
   SlotActions,
   SlotContent,
   SlotFacts,
@@ -213,7 +211,7 @@ import { runsPreview } from '../model/applicationPreviewPanel';
 import { previewButtons } from '../model/teamPreview';
 import { requestAction, requestDelivery, requestOnItsWay, requestsOwed, requestToTake, teamRequestNote } from '../model/teamRequests';
 import type { ActionMenuItem } from './ActionMenu';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from './Dialog';
 import { RequestSlot, RunnerDriveBar, RunnerPlace } from './RunnerTaskParts';
 import { RequestComposer, TaskRequests } from './TaskRequests';
 import type { TeamTaskState } from './team/useTeamTask';
@@ -224,6 +222,11 @@ import type { EarlierTurns } from './useHostTask';
 import type { DeliveryRequesters } from '../../shared/deliveryAttribution';
 import type { DeliveryAuthorship } from '../../shared/taskCommits';
 import { failureMessage } from './ErrorDetail';
+import { Notice } from './Notice';
+import { SectionHead } from './Heads';
+import { Empty } from './Empty';
+import { Fact, Facts } from './Fact';
+import { Tooltip } from './Tooltip';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -327,6 +330,8 @@ export interface TaskDetailProps {
   attachments: TaskAttachmentRecord[];
   interactions: InteractionRequestRecord[];
   reviewDisabledReason?: string;
+  /** The agents have not answered yet: a step that starts a turn waits at its place, with no reason to state. */
+  agentsReading?: boolean;
   /** Where the Preview conversation's proposal is checked, saved or discarded; read while the Preview tab shows. */
   previewProposals?: PreviewProposalSource;
   onPrepareWorktree?(taskId: string, options?: { ask?: boolean }): Promise<boolean>;
@@ -387,7 +392,7 @@ interface HeadAction {
 type ReviewKey = 'review' | 'request' | 'stop' | 'start' | 'retry' | 'continue' | 'check' | 'checkout' | 'move';
 type DeliveryKey = 'sync' | 'push' | 'pull' | 'base' | 'fix' | 'rerun' | 'ready' | 'commit';
 
-export type DetailTab = 'agent' | 'overview' | 'review' | 'preview' | 'debug' | 'requests';
+export type { DetailTab };
 
 export function TaskDetail(props: TaskDetailProps) {
   const {
@@ -416,14 +421,14 @@ export function TaskDetail(props: TaskDetailProps) {
   const readable = !props.safe;
   // A runner reads out its review records through the hub, a pull request's feedback
   // among them; a source's snapshot is read where the checkout is.
-  const remoteSnapshot = useArtifactReading(task?.id, task?.remoteSource?.snapshotArtifactId, checkout ? props.onReadArtifact : undefined,
+  const { value: remoteSnapshot, reading: remoteReading } = useArtifactReading(task?.id, task?.remoteSource?.snapshotArtifactId, checkout ? props.onReadArtifact : undefined,
     (text) => sourceNumber === undefined ? undefined : parseRemoteWorkSnapshot(text, sourceNumber));
   // What people said on the pull request, with what the person already sent the agent and its answers.
   const feedbackNumber = reviewRollup?.pullRequestNumber;
-  const feedbackReading = useArtifactReading(reviewRollup?.taskId, feedbackNumber === undefined ? undefined : reviewRollup?.feedback?.artifactId,
+  const { value: feedback, reading: feedbackReading } = useArtifactReading(reviewRollup?.taskId, feedbackNumber === undefined ? undefined : reviewRollup?.feedback?.artifactId,
     props.onReadArtifact, (text) => feedbackNumber === undefined ? undefined : parsePullRequestFeedback(text, feedbackNumber));
   // While the next pull request's reading loads, the last one stays only for the same pull request.
-  const pullRequestFeedback = feedbackReading?.number === feedbackNumber ? feedbackReading : undefined;
+  const pullRequestFeedback = feedback?.number === feedbackNumber ? feedback : undefined;
   // A finished turn's answers do not change, so live items of a running turn do not re-read them.
   const roundAnswers = useRef(new Map<string, { fingerprint: string; answers: ReviewResponseAnswer[] }>());
   const requestRounds = useMemo(
@@ -517,6 +522,8 @@ export function TaskDetail(props: TaskDetailProps) {
   // request holds no other step, here as on its host; one read with the worktree (a task opened from a
   // pull request, an imported checkout) holds the task's steps there, and here (PR_STATUS_CARD_FLOW.md).
   const prRead = useAction();
+  // The page's own read, as the task opens: its failure stands on the reading's line, never as a notice the person did not ask for.
+  const [readByPage, setReadByPage] = useState(false);
   const readHoldsTask = task?.remoteSource?.kind === 'PULL_REQUEST' || worktree?.ownership === 'EXTERNAL';
   const reviewActionBusy = Boolean(review.running);
   const chatStep = useChatStep();
@@ -922,16 +929,8 @@ export function TaskDetail(props: TaskDetailProps) {
    * The page's head: its title, the steps and menu on its line, where the task stands, and what
    * follows. The same head with the task's detail and, for a shared task, without it.
    */
-  const masthead = (head: { title: string; actions?: ReactNode; context?: ReactNode; after?: ReactNode }) => (
-    <div className="tm-detail__masthead" inert={taskDetailModalOpen ? true : undefined} aria-hidden={taskDetailModalOpen ? true : undefined}>
-      <div className="tm-detail__row">
-        <h1 ref={setHeadTitle} className="tm-detail__title" tabIndex={-1}>{head.title}</h1>
-        {head.actions ? <div className="tm-detail__titleactions">{head.actions}</div> : null}
-      </div>
-      {head.context ? <div className="tm-detail__context">{head.context}</div> : null}
-      {head.after}
-    </div>
-  );
+  const masthead = (head: { title: string; actions?: ReactNode; context?: ReactNode; after?: ReactNode }) =>
+    <TaskMasthead {...head} titleRef={setHeadTitle} inert={taskDetailModalOpen} />;
   /** The task's menu: in its head and the top bar, and on a shared task's page without its detail. */
   const menu = (place: 'head' | 'titlebar', subject: {
     id: string; title: string; archived: boolean; repositoryId?: string; projection?: Task['projection'];
@@ -961,7 +960,7 @@ export function TaskDetail(props: TaskDetailProps) {
   /** What a shared task's own steps could not do, read whole on the page. */
   const teamErrors = (messages: Array<string | undefined>) => messages
     .filter((message): message is string => Boolean(message)).map((message) => (
-      <p key={message} className="tm-error tm-error--page" role="alert">{message}</p>
+      <Notice key={message} place="page">{message}</Notice>
     ));
   // The wheel's own outcome is the Now panel's fact; these are the task menu's steps.
   const teamStepErrors = team ? teamErrors([teamStepAction.error?.message]) : null;
@@ -1043,8 +1042,10 @@ export function TaskDetail(props: TaskDetailProps) {
               <div className="tm-detail__meta">{runnerPlace}</div>
             </>
           })}
+          {/* The task is on its way: its tabs stand where they will be. */}
+          {!shared.removed && !props.safe && !error && !stranded && online && shared.readsCode ? <TaskNav tab={tab} requests inert onSelect={() => undefined} /> : null}
         </div>
-        {shared.removed ? <p className="tm-error tm-error--page" role="alert">This task is no longer shared with you.</p> : <>
+        {shared.removed ? <Notice place="page">This task is no longer shared with you.</Notice> : <>
           {teamErrors([error])}
           {teamStepErrors}
           {props.safe ? teamRequests({ heading: true, lead: standing })
@@ -1069,7 +1070,7 @@ export function TaskDetail(props: TaskDetailProps) {
     return (
       <main className="tm-detail">
         <div className="tm-detail__body">
-          <div className="tm-grid__empty">No task selected</div>
+          <Empty>No task selected</Empty>
         </div>
       </main>
     );
@@ -1433,7 +1434,7 @@ export function TaskDetail(props: TaskDetailProps) {
               : 'Let the agent finish first.'
             : reviewActionPauseTitle ?? (busy ? taskActionBusyTitle : undefined));
         return {
-          disabled: Boolean(title),
+          disabled: Boolean(title) || props.agentsReading,
           title
         };
       }
@@ -1631,7 +1632,7 @@ export function TaskDetail(props: TaskDetailProps) {
     (Boolean(nextAction.primary) || nextAction.secondaries.length > 0 || prPlacement.createWithFinishing);
   // A runner's task has no runtime state here; its agent is the one the runtimes list names.
   const taskAgent = (props.runtimeState ?? props.runtimes?.find((candidate) => candidate.preflight.runtime.id === task.runtimeId))?.preflight.runtime;
-  const runtimeName = taskAgent?.displayName ?? task.runtimeId;
+  const runtimeName = taskAgent?.displayName ?? agentName(undefined, task.runtimeId);
   // What the agent did with the comments it was last sent, while its fixes are not on the pull request yet.
   const unpushedAnswersLine = (() => {
     const round = requestRounds.at(-1);
@@ -1678,7 +1679,7 @@ export function TaskDetail(props: TaskDetailProps) {
       repositoryBlockedReason ?? runtimeBlockedReason ?? (reviewActionBusy ? taskActionBusyTitle : undefined);
     const resume: SlotAction = {
       label: 'Continue work',
-      disabled: Boolean(blocked),
+      disabled: Boolean(blocked) || props.agentsReading,
       reason: blocked,
       ...startTaskAction('continue', () => tell('Continue'))
     };
@@ -1689,15 +1690,13 @@ export function TaskDetail(props: TaskDetailProps) {
           detail={runFailure?.detail}
           reported={runFailure?.reportedReason ? { source: runtimeName, text: runFailure.reportedReason } : undefined}
           primary={connectAgent ?? resume}
-          secondary={[...(connectAgent ? [resume] : []), conversationAction]}
+          secondary={[conversationAction, ...(connectAgent ? [resume] : [])]}
         />
       </DecisionSlot>
     );
   };
 
-  const reviewerName = reviewRun?.runtimeId
-    ? props.runtimes?.find((candidate) => candidate.preflight.runtime.id === reviewRun.runtimeId)?.preflight.runtime.displayName ?? runtimeName
-    : runtimeName;
+  const reviewerName = reviewRun?.runtimeId ? agentName({ runtimes: props.runtimes ?? [] }, reviewRun.runtimeId) : runtimeName;
   const runningDecision = () => {
     // A runner that is away is not known to be working: when it was last heard, and what may follow.
     const awayWork = reviewIsRunning ? 'review' as const
@@ -1815,6 +1814,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const attention = describeTaskAttention(task);
     // Starting a run needs the runtime and the new worktree's setup done, as on the Agent tab;
     // preparing a worktree needs neither.
+    const reading = setup.startsTurn && props.agentsReading;
     const blocked = repositoryBlockedReason ?? (setup.startsTurn ? runtimeBlockedReason ?? setupHeld : undefined) ?? reviewActionPauseTitle;
     // A delivery problem PR Status states beside its own action is not repeated here.
     const prStatesProblem =
@@ -1827,7 +1827,7 @@ export function TaskDetail(props: TaskDetailProps) {
           detail={attentionDetail}
           primary={chatOrigin && ready ? { label: 'Open the chat', onClick: () => setTab('agent') } : {
             label: setup.label,
-            disabled: setup.disabled || Boolean(setup.held ?? blocked),
+            disabled: setup.disabled || reading || Boolean(setup.held ?? blocked),
             reason: setup.held ?? blocked,
             ...startTaskAction('start', () => setup.onClick())
           }}
@@ -1856,7 +1856,12 @@ export function TaskDetail(props: TaskDetailProps) {
     );
   };
 
-  const readPullRequest = () => void prRead.run(async () => { await drive?.onRefreshGitHub(task.id); });
+  const readPullRequest = (byPage = false) => {
+    setReadByPage(byPage);
+    void prRead.run(async () => { await drive?.onRefreshGitHub(task.id); });
+  };
+  const { error: prReadError, ...prReadRunning } = prRead.state();
+  const prReadState: ActionState = { ...prReadRunning, ...(prReadError && !readByPage ? { error: prReadError } : {}) };
   // PR Status reads the pull request once as its task opens, for its driver, where the read holds no
   // other step, Refresh can go, and the last reading is older than `PULL_REQUEST_OPEN_READ_AGE_MS`.
   // A merged one has nothing left to read.
@@ -1871,8 +1876,8 @@ export function TaskDetail(props: TaskDetailProps) {
       {...(ownPush ? { pushYourself: ownPush } : {})}
       onConnect={gitHostLinks?.openSettings}
       onCreateDraftPr={openDraftPrModal}
-      refreshState={prRead.state()}
-      onRefresh={readPullRequest}
+      refreshState={prReadState}
+      onRefresh={() => readPullRequest()}
     />
   );
 
@@ -1903,7 +1908,7 @@ export function TaskDetail(props: TaskDetailProps) {
     importedBeforeFirstRun && primaryAction
       ? connectAgent && !primaryAction.held ? connectAgent : {
           label: primaryAction.label,
-          disabled: primaryAction.disabled || Boolean(primaryAction.held ?? runtimeBlockedReason),
+          disabled: primaryAction.disabled || (primaryAction.startsTurn && props.agentsReading) || Boolean(primaryAction.held ?? runtimeBlockedReason),
           reason: primaryAction.held ?? runtimeBlockedReason,
           ...startTaskAction('start', () => primaryAction.onClick())
         }
@@ -1954,7 +1959,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const steps = ([
       // Evidence from an earlier head is refreshed before anything acts on it.
       prStatus.kind === 'STALE' ? { action: { label: 'Refresh', disabled: prActionState.refreshDisabled, reason: prActionState.refreshReason,
-        onClick: readPullRequest, state: prRead.state() }, fact: prStatus.freshnessFact } : undefined,
+        onClick: () => readPullRequest(), state: prReadState }, fact: prStatus.freshnessFact } : undefined,
       props.onSyncPullRequest && prStatus.canSyncBranch ? { action: { label: 'Sync branch', disabled: prActionState.syncDisabled, reason: prActionState.syncReason,
         ...deliver('sync', async () => { await props.onSyncPullRequest?.(task.id); }) }, fact: prStatus.freshnessFact } : undefined,
       // A merge in progress is what Push update finishes, so it is the fact before the agent's answers.
@@ -2138,49 +2143,40 @@ export function TaskDetail(props: TaskDetailProps) {
   })();
 
   const detailsRows = (
-    <dl className="tm-props">
+    <Facts>
       {/* A shared task's place in its team first: where it runs and who works on it. */}
       {team ? <>
-        <PropRow label="Runner" value={facts.name} />
-        <PropRow label="Driver" value={nameOf(team.entry.driver) ?? 'None'} />
-        {team.entry.createdBy ? <PropRow label="Created by" value={nameOf(team.entry.createdBy)} /> : null}
+        <Fact label="Runner">{facts.name}</Fact>
+        <Fact label="Driver">{nameOf(team.entry.driver) ?? 'None'}</Fact>
+        {team.entry.createdBy ? <Fact label="Created by">{nameOf(team.entry.createdBy)}</Fact> : null}
       </> : null}
-      <PropRow label="Agent" value={runtimeName} />
-      {/* A setting's companion (effort, network) follows it in muted ink. */}
-      <PropRow label="Model" value={<>{model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
-        <span className="tm-props__sub">{humanizeEnum(effort)} effort</span></>} />
+      <Fact label="Agent">{runtimeName}</Fact>
+      <Fact label="Model" note={`${humanizeEnum(effort)} effort`}>
+        {model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
+      </Fact>
       {/* A runner's operator sets a shared task's access; only this computer's is a choice. */}
-      {team ? null : <PropRow label="Access" value={<>{(props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
-        <span className="tm-props__sub">Network {isAgentNetworkAccessEnabled(displayedAgentSettings) ? 'on' : 'off'}</span></>} />}
-      {worktree ? (
-        <PropRow
-          label={externalWork ? 'Compared to' : 'Base'}
-          // A branch is a string to copy, set in mono as the pull request's record sets it.
-          value={<>{worktree.baseRef ? <code>{worktree.baseRef}</code> : 'Detached HEAD'} <code title={worktree.baseSha}>{worktree.baseSha.slice(0, 7)}</code></>}
-        />
-      ) : null}
-      {/* The branch is in the page header. */}
-      {externalWork && worktree ? (
-        <PropRow label="Checkout" value={<code title={worktree.worktreePath}>{repositoryDisplayPath(worktree.worktreePath)}</code>} />
-      ) : null}
-    </dl>
+      {team ? null : <Fact label="Access" note={`Network ${isAgentNetworkAccessEnabled(displayedAgentSettings) ? 'on' : 'off'}`}>
+        {props.agentsReading ? <Bone size="medium" /> : (props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
+      </Fact>}
+      {/* A branch is a string to copy, set in mono as the pull request's record sets it; the task's own is in the page's head. */}
+      {worktree ? <Fact label={externalWork ? 'Compared to' : 'Base'}>{worktree.baseRef ? <code>{worktree.baseRef}</code> : 'Detached HEAD'} <code title={worktree.baseSha}>{worktree.baseSha.slice(0, 7)}</code></Fact> : null}
+      {externalWork && worktree ? <Fact label="Checkout"><code title={worktree.worktreePath}>{repositoryDisplayPath(worktree.worktreePath)}</code></Fact> : null}
+    </Facts>
   );
   const repositoryUnavailable = props.repository && props.repository.status !== 'AVAILABLE';
   // The title row's steps and menu, in the page head at the decision height or
   // in the window's top bar at the toolbar height. Only the head states the
   // repository's state, so only there does a step point to it.
   const stepButton = (action: HeadAction, place: 'head' | 'titlebar') => (
-    <BusyButton
-      key={action.label}
+    <Tooltip key={action.label} label={action.title}><BusyButton
       className={place === 'head' ? 'outline-button' : 'outline-button button--sm'}
       state={action.state}
       label={action.label}
       busyLabel={action.busyLabel}
       disabled={action.disabled}
-      title={action.title}
       aria-describedby={place === 'head' && repositoryUnavailable ? repositoryContextId : undefined}
       onClick={action.onClick}
-    />
+    /></Tooltip>
   );
   const taskSubject = {
     id: task.id, title: task.title, archived: task.workflowPhase === 'ARCHIVED', repositoryId: task.repositoryId, projection: task.projection
@@ -2192,13 +2188,7 @@ export function TaskDetail(props: TaskDetailProps) {
     context: <>
       <TaskLifecycleTrack steps={lifecycle} />
       <div id={repositoryContextId} className="tm-detail__meta">
-        <span className="tm-detail__repo">
-          <Icon name="worktree" size={13} />
-          <span>{props.repository?.name ?? 'Unknown repository'}</span>
-          {repositoryUnavailable ? (
-            <span className="tm-detail__repostate">{humanizeEnum(props.repository!.status)}</span>
-          ) : null}
-        </span>
+        <TaskRepository name={props.repository?.name ?? 'Unknown repository'} state={repositoryUnavailable ? humanizeEnum(props.repository!.status) : undefined} />
         {worktree?.branchName ? (
           <span className="tm-detail__branch" title={worktree.branchName}>
             <Icon name="branch" size={13} label="Branch" />
@@ -2295,47 +2285,10 @@ export function TaskDetail(props: TaskDetailProps) {
   const titleRowRequest = Boolean(pendingInteraction) && !['overview', 'agent', 'review'].includes(tab);
 
   const taskNav = (
-        <div className="tm-detail__nav" inert={taskDetailModalOpen ? true : undefined} aria-hidden={taskDetailModalOpen ? true : undefined}>
-        <div className="tm-tabs" role="tablist" aria-label="Task sections">
-          <AccessibleTab
-            id="task-detail-tab-overview"
-            panelId="task-detail-panel"
-            label="Overview"
-            selected={tab === 'overview'}
-            onSelect={() => setTab('overview')}
-          />
-          <AccessibleTab id="task-detail-tab-agent" panelId="task-detail-panel" label="Agent"
-            selected={tab === 'agent'} onSelect={() => setTab('agent')} />
-          <AccessibleTab
-            id="task-detail-tab-review"
-            panelId="task-detail-panel"
-            label="Review"
-            selected={tab === 'review'}
-            onSelect={() => {
-              setEvidenceGitSnapshotId(undefined);
-              setTab('review');
-            }}
-          />
-          <AccessibleTab
-            id="task-detail-tab-preview"
-            panelId="task-detail-panel"
-            label="Preview"
-            selected={tab === 'preview'}
-            onSelect={() => setTab('preview')}
-          />
-          {team ? <AccessibleTab id="task-detail-tab-requests" panelId="task-detail-panel" label="Requests"
-            selected={tab === 'requests'} onSelect={() => setTab('requests')} /> : null}
-          {/* Debug opens from the task menu and from History; it joins the bar only while open. */}
-          {tab === 'debug' ? (
-            <AccessibleTab
-              id="task-detail-tab-debug"
-              panelId="task-detail-panel"
-              label="Debug"
-              selected
-              onSelect={() => setTab('debug')}
-            />
-          ) : null}
-        </div>
+      <TaskNav tab={tab} requests={Boolean(team)} inert={taskDetailModalOpen} onSelect={(next) => {
+        if (next === 'review') setEvidenceGitSnapshotId(undefined);
+        setTab(next);
+      }}>
         {askOpensHere && askAvailable ? (
           <button
             ref={sideToggleRef}
@@ -2363,7 +2316,7 @@ export function TaskDetail(props: TaskDetailProps) {
               : null}
           </button>
         ) : null}
-      </div>
+      </TaskNav>
   );
 
   // The title row in the window's top bar. On a working tab its title is the
@@ -2401,14 +2354,15 @@ export function TaskDetail(props: TaskDetailProps) {
         inert={taskDetailModalOpen ? true : undefined}
         aria-hidden={taskDetailModalOpen ? true : undefined}
       >
-        {error ? <div className="tm-error tm-error--page">{error}</div> : null}
+        <Notice place="page">{error}</Notice>
         {teamStepErrors}
         {/* The title row's steps say why they failed under it, on the tabs that show them. */}
         {titleRowSteps.flatMap((step) => step.state?.error ?? []).map((failure) => (
-          <ActionError key={failure.message} error={failure} className="tm-error--page" />
+          <ActionError key={failure.message} error={failure} place="page" />
         ))}
 
-        {tab === 'overview' ? (
+        {/* The step and the request turn on what was said on the pull request and in the issue. */}
+        {tab === 'overview' && (remoteReading || feedbackReading) ? <Skeleton><OverviewSkeleton /></Skeleton> : tab === 'overview' ? (
           <div className="tm-overview">
             {/* The story: the step the task needs now, what was asked, what came of it. */}
             <div className="tm-overview__main">
@@ -2429,7 +2383,7 @@ export function TaskDetail(props: TaskDetailProps) {
                     aside={
                       // The Now panel already offers the conversation while it holds a run's step.
                       nowOffersConversation ? undefined : (
-                        <button type="button" className="ghost-button button--sm tm-osection__link" onClick={() => setTab('agent')}>
+                        <button type="button" className="ghost-button button--sm" onClick={() => setTab('agent')}>
                           Open conversation
                         </button>
                       )
@@ -2461,7 +2415,7 @@ export function TaskDetail(props: TaskDetailProps) {
             </div>
 
             {/* The record: how the task runs, its preview, and what happened. */}
-            <div className="tm-overview__side">
+            <div className="tm-overview__side tm-flow">
               <h2 className="tm-visually-hidden">Details and history</h2>
               {prRecord ? (
                 <PullRequestRecord
@@ -2470,8 +2424,9 @@ export function TaskDetail(props: TaskDetailProps) {
                     updated: prStatus.refreshedLine ? `Updated ${prStatus.refreshedLine}` : undefined,
                     disabled: prActionState.refreshDisabled,
                     reason: prActionState.refreshReason,
-                    state: prRead.state(),
-                    onRefresh: readPullRequest
+                    state: prReadState,
+                    ...(prReadError && readByPage ? { failed: prReadError.message } : {}),
+                    onRefresh: () => readPullRequest()
                   } : undefined}
                   onAskAgain={provider === 'GITHUB' && pullRequestOpen && props.onReplyToPullRequest ? async (reviewer) => {
                     const result = await props.onReplyToPullRequest!(task.id, [], [reviewer]);
@@ -2490,12 +2445,11 @@ export function TaskDetail(props: TaskDetailProps) {
                 title="Details"
                 inset
                 aside={checkout && externalWork && worktree?.status === 'PRESENT' ? (
-                  <button type="button" className="ghost-button button--sm tm-osection__link"
+                  <Tooltip label={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}><button type="button" className="ghost-button button--sm"
                     disabled={reviewActionsPaused || reviewActionBusy}
-                    title={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}
                     onClick={() => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'checkout')}>
                     Refresh checkout
-                  </button>
+                  </button></Tooltip>
                 ) : undefined}
               >
                 <ActionError error={review.state('checkout').error} />
@@ -2530,7 +2484,7 @@ export function TaskDetail(props: TaskDetailProps) {
               {...(worktree?.setup ? { setup: { setup: worktree.setup, ...(drives && props.onRunWorktreeSetup ? { onRun: (intent: 'RUN' | 'SKIP') => props.onRunWorktreeSetup!(task.id, intent) } : {}) } } : {})}
               {...(connectAgent ? { connect: connectAgent } : {})}
               {...(primaryAction && drives ? { action: {
-                label: primaryAction.label, busyLabel: 'Starting…', disabled: primaryAction.disabled || reviewActionsPaused || Boolean(primaryAction.held ?? repositoryHeld ?? setupHeld),
+                label: primaryAction.label, busyLabel: 'Starting…', disabled: primaryAction.disabled || (primaryAction.startsTurn && props.agentsReading) || reviewActionsPaused || Boolean(primaryAction.held ?? repositoryHeld ?? setupHeld),
                 ...(primaryAction.held ?? repositoryHeld ?? setupHeld ? { reason: primaryAction.held ?? repositoryHeld ?? setupHeld } : {}),
                 state: review.state('start'), onClick: () => void review.run(() => primaryAction.onClick(), 'start')
               } } : {})} />}
@@ -2835,7 +2789,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
       {/* Docking or floating as the window changes moves the panel at once; closing it, it leaves. */}
       <Presence key={String(sidePanelLayout.docked)}>{sidePanel && !sidePanelLayout.docked ? <FloatingSidePanel>{sidePanel.element}</FloatingSidePanel> : null}</Presence>
-      <ReadOnOpen taskId={task.id} due={readsOnOpen} lastRead={pullRequest?.observedAt} onRead={readPullRequest} />
+      <ReadOnOpen taskId={task.id} due={readsOnOpen} lastRead={pullRequest?.observedAt} onRead={() => readPullRequest(true)} />
     </main>,
     <Presence key={String(sidePanelLayout.docked)}>{sidePanel && sidePanelLayout.docked ? (
       <DockedSidePanel width={sidePanelLayout.width} maxWidth={sidePanelLayout.maxWidth} onWidthChange={sidePanelLayout.setWidth} label={sidePanel.label}>{sidePanel.element}</DockedSidePanel>
@@ -2845,7 +2799,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
 export function TaskWorkPanels({ children }: { children: ReactNode }) {
   return (
-    <section className="tm-workpanels" aria-labelledby="task-work-panels-title">
+    <section className="tm-workpanels tm-flow" aria-labelledby="task-work-panels-title">
       <h2 id="task-work-panels-title" className="tm-visually-hidden">
         Current work
       </h2>
@@ -2963,12 +2917,7 @@ function TaskHealthFindings({ findings }: { findings: Finding[] }) {
 
   return (
     <section className="card tm-healthfindings">
-      <div className="card__header">
-        <div>
-          <h3>Task health</h3>
-        </div>
-        <span className="tm-healthfindings__count">{findings.length}</span>
-      </div>
+      <SectionHead title="Task health"><span>{findings.length}</span></SectionHead>
       <div className="tm-reviewfindings__list tm-healthfindings__list">
         {sorted.map((finding, index) => {
           const tone = healthFindingTone(finding.severity);

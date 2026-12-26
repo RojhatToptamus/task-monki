@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { AgentItemRecord, AppUpdateEvent, RunOutputPayload, TaskDetailSnapshot } from '../../shared/contracts';
 import type { TaskDetailPage } from '../../shared/taskDetailPage';
@@ -125,4 +125,17 @@ it('shows the agent\'s words in the running turn as they stream, and the stored 
   act(() => host.emit(changed('run.terminal')));
   await waitFor(() => expect(getTaskDetail).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.getAllByRole('listitem').map((message) => message.textContent)).toEqual(['Rounding happens per line.']));
+});
+
+// Catches a change undone: the page opened again showed the settings of before a step, and the next
+// change of one of them saved all of them.
+it('does not show the task of before a step again when the page is left before the step\'s read answers', async () => {
+  const getTaskDetail = vi.fn().mockResolvedValueOnce(page('Before', ['r3'], null)).mockReturnValue(new Promise(() => undefined));
+  const host = testHost({ getTaskDetail });
+  const open = () => renderHook(() => useHostTask(host, taskId));
+  const first = open();
+  await waitFor(() => expect(first.result.current.content?.kind).toBe('FULL'));
+  act(() => { void first.result.current.refresh(); });
+  first.unmount();
+  expect(open().result.current.content).toBeUndefined();
 });

@@ -27,7 +27,7 @@ describe('CompletedChangeSummaryPanel', () => {
       />
     );
 
-    expect(screen.getByText('Loading changes…')).toBeDefined();
+    expect(screen.getByText('Loading')).toBeDefined();
     expect(screen.queryByText('No file changes')).toBeNull();
 
     await act(async () => {
@@ -37,7 +37,7 @@ describe('CompletedChangeSummaryPanel', () => {
 
     expect(screen.getByText('1 file changed')).toBeDefined();
     expect(screen.getByText('app.ts')).toBeDefined();
-    expect(screen.queryByText('Loading changes…')).toBeNull();
+    expect(screen.queryByText('Loading')).toBeNull();
   });
 
   it('opens the response capture even when newer worktree evidence exists', async () => {

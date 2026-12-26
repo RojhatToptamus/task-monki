@@ -3,8 +3,6 @@
 /* The Overview's Preview section: the state and since when (wrapping beneath it in the narrow record column, never cut off), then the serving addresses as property rows. */
 .tm-preview-overview__state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; margin: 0; color: var(--text); font-size: var(--t-body); }
 .tm-preview-overview__line { min-width: 0; color: var(--muted); font-size: var(--t-help); overflow-wrap: anywhere; }
-.tm-preview-overview .tm-props__row { align-items: center; }
-.tm-preview-overview .tm-props__row > dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-preview-overview__more { margin: 0; color: var(--muted); font-size: var(--t-help); }
 /* A runner's app opens in this client's window: its steps stand where a local preview's addresses do. */
 .tm-preview-overview__steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
@@ -21,17 +19,14 @@
  * task page's side sheet (TaskDetail). __main is positioned so visually hidden labels inside it
  * scroll with it instead of extending the document (see .tm-app in app-shell.css).
  */
-.tm-application-preview { --preview-head-top: 8px; --preview-statusrow: 44px; --preview-sections: 32px; position: relative; display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; font-size: var(--t-body); }
+.tm-application-preview { --preview-head-top: 8px; --preview-statusrow: 44px; position: relative; display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; font-size: var(--t-body); }
 .tm-application-preview__main { position: relative; container: application-preview / inline-size; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 /* The top padding gives the status row's controls the same space above as below, before the sections. */
-.tm-preview-head { position: sticky; top: 0; z-index: var(--layer-sticky); padding: var(--preview-head-top) var(--tm-gutter) 0; background: var(--surface); box-shadow: inset 0 -1px 0 var(--hair); }
+.tm-preview-head { position: sticky; top: 0; z-index: var(--layer-sticky); padding: var(--preview-head-top) var(--tm-gutter) 0; box-shadow: inset 0 -1px 0 var(--hair); }
 .tm-preview-statusrow { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: var(--preview-statusrow); min-width: 0; }
 .tm-preview-statusrow__actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
 /* Why the steps wait, such as an offline runner: said once, before them. */
 .tm-preview-statusrow__held { margin-right: 4px; color: var(--muted); font-size: var(--t-meta); white-space: nowrap; }
-/* The tabs fill the bar, so the selected underline lies on the head's hairline. */
-.tm-preview-sections { height: var(--preview-sections); align-items: stretch; }
-.tm-preview-sections .tm-tab { height: auto; }
 .tm-preview-body { display: grid; align-content: start; gap: 16px; min-width: 0; padding: 16px var(--tm-gutter) 32px; }
 .tm-preview-attention { min-width: 0; border-radius: var(--r-md); outline: 0; }
 .app-shell[data-input-modality='keyboard'] .tm-preview-attention:focus { box-shadow: 0 0 0 3px var(--focus-ring); }
@@ -51,43 +46,21 @@
 .tm-application-preview__endpoint > .tm-preview-address { max-width: 320px; }
 .tm-application-preview__muted,
 .tm-application-preview__notice { margin: 0; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: 1.5; }
-.tm-application-preview__error { margin: 0; color: var(--blocked-ink); font-size: var(--t-help); line-height: 1.5; white-space: normal; }
-.tm-application-preview__state { font-size: var(--t-help); color: var(--muted); white-space: nowrap; }
-.tm-application-preview__state-detail { margin-left: 8px; color: var(--muted); }
-.tm-application-preview__state:is([data-state='ready'], [data-state='succeeded']) { color: var(--verified-ink); }
-.tm-application-preview__state[data-state='failed'] { color: var(--blocked-ink); }
-.tm-application-preview__state:is([data-state='starting'], [data-state='running'], [data-state='waiting']) { color: var(--accent-ink); }
 .tm-application-preview__service-name { display: block; max-width: 320px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-application-preview__services { table-layout: fixed; }
 .tm-application-preview__services :is(th, td):first-child { width: 26%; }
 .tm-application-preview__services :is(th, td):nth-child(2) { width: 16%; }
 .tm-application-preview__services :is(th, td):nth-child(3) { width: 22%; }
 .tm-application-preview__services :is(th, td):last-child { width: 64px; text-align: right; }
-.tm-modal__panel.tm-application-preview__dialog { display: flex; flex-direction: column; max-height: calc(100vh - 48px); overflow: hidden; padding: 0; }
-.tm-application-preview__dialog--compact { max-width: 440px; }
-.tm-application-preview__dialog { font-size: var(--t-body); }
-.tm-application-preview__dialog-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 24px 16px; }
-.tm-application-preview__dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 0 24px 16px; }
-.tm-application-preview__dialog-head h3 { margin: 0; font-size: var(--t-heading); }
-.tm-application-preview__dialog form { display: flex; flex-direction: column; min-height: 0; }
-.tm-application-preview__dialog form > .tm-application-preview__dialog-body { display: grid; gap: 16px; }
-.tm-application-preview__dialog .field textarea { min-height: calc(var(--h-control) * 3); }
-.tm-application-preview__dialog .tm-modal__actions { flex: 0 0 auto; margin: 0; padding: 16px 24px 24px; border-top: 1px solid var(--hair); }
-.tm-application-preview__dialog .tm-modal__actions button { flex: 0 0 auto; }
-.tm-application-preview__checkbox { display: inline-flex; gap: 8px; align-items: center; font-size: var(--t-help); }
 .tm-application-secrets__search { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tm-application-secrets__search .field { width: min(100%, 320px); }
-.tm-application-secrets__row { gap: 12px; }
-.tm-application-secrets__row > svg { flex: 0 0 auto; color: var(--muted); }
 .tm-application-secrets__identity { flex: 1; min-width: 0; font-size: var(--t-help); }
 .tm-application-secrets__identity code { font-family: var(--font-mono); }
 .tm-application-secrets__identity > code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-application-secrets__identity details { color: var(--muted); margin-top: 4px; font-size: var(--t-meta); }
-.tm-application-secrets__identity details summary { display: flex; align-items: center; gap: 6px; width: fit-content; }
 .tm-application-secrets__identity details code { display: block; margin-top: 6px; }
 .tm-application-secrets__empty { display: grid; justify-items: start; gap: 12px; padding: 24px 0; }
 .tm-application-secrets__empty p { margin: 0; color: var(--muted); font-size: var(--t-body); }
-.tm-application-preview__empty { margin: 0; color: var(--muted); font-size: var(--t-help); }
 @container application-preview (max-width: 680px) {
   .tm-application-preview__table :is(th, td) { padding: 8px; }
   .tm-application-preview__endpoint > .tm-preview-address { max-width: 100%; }
@@ -104,59 +77,12 @@
   gap: 12px;
 }
 
-.tm-preview-disclosure {
-  margin-top: 10px;
-}
-
-.tm-preview-disclosure > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-soft);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-}
-
-.tm-preview-disclosure[open] > summary {
-  margin-bottom: 10px;
-}
-
-.tm-preview-keyvalues {
-  display: grid;
-  margin: 8px 0 0;
-}
-
-.tm-preview-keyvalues > div {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  gap: 10px;
-  padding: 7px 0;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-preview-keyvalues dt,
-.tm-preview-keyvalues dd {
-  margin: 0;
-  font-size: var(--t-meta);
-  line-height: 1.4;
-}
-
-.tm-preview-keyvalues dt {
-  color: var(--muted);
-}
-
-.tm-preview-keyvalues dd {
-  min-width: 0;
-  color: var(--text-soft);
-  overflow-wrap: anywhere;
-}
-
 /* Secret actions sit at the right of their row. */
 .tm-preview-secret-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 /* A decision block: one reason for attention, its context and the next action, as an object on
    the tab's plane (DESIGN §2.6). Only a kind that needs attention takes a tone. */
-.tm-decision { display: grid; gap: 10px; min-width: 0; padding: 16px; border-radius: var(--r-md); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-card); }
+.tm-decision { display: grid; gap: 10px; min-width: 0; padding: 16px; border-radius: var(--r-md); }
 .tm-decision__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
 .tm-decision__kind { color: var(--text-soft); font-size: var(--t-help); font-weight: var(--w-medium); }
 .tm-decision__kind--error { color: var(--blocked-ink); }
@@ -165,8 +91,6 @@
 .tm-decision__title { margin: 0; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: 1.35; }
 .tm-decision__summary { max-width: 78ch; margin: 0; color: var(--text-soft); font-size: var(--t-help); line-height: 1.5; }
 .tm-decision__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
-.tm-decision__actions .tm-preview-disclosure { margin: 0; }
-.tm-decision__actions .tm-preview-disclosure[open] { flex-basis: 100%; }
 
 /* Group labels and rows (DESIGN §3 group label, §5 settings row): no cards inside the block. */
 .tm-preview-group { margin: 4px 0 0; color: var(--muted); font-size: var(--t-group); font-weight: var(--w-medium); }
@@ -191,7 +115,7 @@
 .tm-preview-excerpt { display: grid; gap: 4px; }
 .tm-preview-excerpt__bar { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--t-help); }
 .tm-preview-excerpt__bar > .ghost-button { margin-left: auto; }
-.tm-preview-excerpt pre { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--well); color: var(--text-soft); font: var(--t-help)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tm-preview-excerpt pre { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); color: var(--text-soft); font: var(--t-help)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Activity: runs as rows, one per attempt: time, outcome and cause, Logs and As run. */
 .tm-preview-runs { display: grid; }
@@ -230,7 +154,7 @@
 /* Inline, the row or the progress line names what the form is for; the heading only names the form. */
 .tm-preview-secret-form > h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.tm-preview-agent__proposal { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--well); }
+.tm-preview-agent__proposal { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; padding: 10px 12px; border-radius: var(--r-sm); }
 .tm-preview-agent__proposal strong { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); }
 .tm-preview-agent__proposal span { color: var(--muted); font: var(--t-meta) var(--font-mono); }
 .tm-preview-agent__proposal .ghost-button { margin-left: auto; }

@@ -1,0 +1,45 @@
+import type { ComponentProps, ReactNode } from 'react';
+import { PageHead } from './Heads';
+import { Icon } from './Icon';
+import { Tabs } from './Tabs';
+
+export type DetailTab = 'agent' | 'overview' | 'review' | 'preview' | 'debug' | 'requests';
+
+/**
+ * The task page's head and tab bar, the same elements while the task is read and once it is: what
+ * the lists already say of the task stands from the first frame, and the rest comes beside it.
+ */
+export function TaskMasthead({ context, after, ...head }: Omit<ComponentProps<typeof PageHead>, 'children'> & { context?: ReactNode; after?: ReactNode }) {
+  return <PageHead {...head}>{context ? <div className="tm-detail__context">{context}</div> : null}{after}</PageHead>;
+}
+
+/** The repository's name after the lifecycle, with what follows it. */
+export function TaskRepository({ name, state }: { name: string; state?: string | undefined }) {
+  return (
+    <span className="tm-detail__repo">
+      <Icon name="worktree" size={13} />
+      <span>{name}</span>
+      {state ? <span className="tm-detail__repostate">{state}</span> : null}
+    </span>
+  );
+}
+
+const TABS: ReadonlyArray<readonly [DetailTab, string]> = [['overview', 'Overview'], ['agent', 'Agent'], ['review', 'Review'], ['preview', 'Preview']];
+
+/** Requests stands on a shared task; Debug opens from the task menu and History, and joins the bar only while open. */
+export function TaskNav({ tab, requests = false, onSelect, inert, children }: {
+  tab: DetailTab;
+  requests?: boolean;
+  onSelect(tab: DetailTab): void;
+  inert?: boolean;
+  children?: ReactNode;
+}) {
+  const tabs = [...TABS, ...(requests ? [['requests', 'Requests'] as const] : []), ...(tab === 'debug' ? [['debug', 'Debug'] as const] : [])];
+  return (
+    <div className="tm-detail__nav" inert={inert ? true : undefined} aria-hidden={inert ? true : undefined}>
+      <Tabs label="Task sections" value={tab} onChange={onSelect}
+        options={tabs.map(([value, label]) => ({ value, label, id: `task-detail-tab-${value}`, panelId: 'task-detail-panel' }))} />
+      {children}
+    </div>
+  );
+}

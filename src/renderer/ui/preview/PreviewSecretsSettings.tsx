@@ -3,23 +3,30 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import type { RendererOperations } from '../../../shared/host/operations';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
-import { PreviewDialog, message } from './previewPresentation';
-import { DisclosureChevron } from '../DisclosureChevron';
-import { SettingsPane } from '../SettingsPane';
+import { ConfirmDialog } from '../Dialog';
+import { message } from './previewPresentation';
+import { SettingsPane, SettingsSkeleton } from '../SettingsPane';
+import { useKept } from '../kept';
 import { ActionMenu } from '../ActionMenu';
 import { Presence } from '../presence';
-import { ActionButton, ActionError, useAction } from '../useAction';
+import { ActionError, useAction } from '../useAction';
 import { SearchField } from '../SearchField';
+import { Notice } from '../Notice';
+import { Empty } from '../Empty';
+import { Disclosure } from '../Disclosure';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 type SecretPage = Awaited<ReturnType<RendererOperations['listPreviewSecrets']>>;
+
+const NO_SECRETS: SecretPage = { ids: [], usage: {} };
 
 export function PreviewSecretsSettings() {
   const host = useHost();
   // The keystore is This computer's alone: absent on the development host.
   const api = host.previewSecrets ? host.ops : undefined;
-  const [status, setStatus] = useState<VaultStatus>();
-  const [page, setPage] = useState<SecretPage>({ ids: [], usage: {} });
+  const [read, setRead] = useKept<{ status: VaultStatus; page: SecretPage }>(host, 'secrets');
+  const status = read?.status;
+  const page = read?.page ?? NO_SECRETS;
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [cursors, setCursors] = useState<Array<string | undefined>>([
@@ -48,8 +55,7 @@ export function PreviewSecretsSettings() {
             ? await api.listPreviewSecrets({ query: search, after })
             : { ids: [], usage: {} };
         if (!disposed) {
-          setStatus(next);
-          setPage(result);
+          setRead({ status: next, page: result });
           setError(undefined);
         }
       } catch (cause) {
@@ -62,7 +68,7 @@ export function PreviewSecretsSettings() {
     return () => {
       disposed = true;
     };
-  }, [api, search, after, refresh]);
+  }, [api, search, after, refresh, setRead]);
   const run = (step: 'lock' | 'remember' | 'forget', work: () => Promise<unknown>) => action.run(async () => {
     await work();
     setRefresh((value) => value + 1);
@@ -120,9 +126,9 @@ export function PreviewSecretsSettings() {
       }
     >
       {!api ? (
-        <p className="tm-settings__empty">Secrets open only in the desktop app.</p>
+        <Empty>Secrets open only in the desktop app.</Empty>
       ) : !status ? (
-        <p className="tm-settings__empty" role="status">Loading…</p>
+        <SettingsSkeleton />
       ) : status.state !== 'unlocked' ? (
         <div className="tm-settings__list">
           <div className="tm-application-secrets__empty">
@@ -167,32 +173,27 @@ export function PreviewSecretsSettings() {
               Search
             </button>
             <span className="tm-application-preview__muted" role="status">
-              {loading ? 'Loading…' : `${page.ids.length} shown`}
+              {`${page.ids.length} shown`}
             </span>
           </form>
           <div className="tm-settings__list" aria-busy={loading}>
             {page.ids.length ? (
               page.ids.map((id) => (
                 <div
-                  className="tm-settings__row tm-application-secrets__row"
+                  className="tm-row"
                   key={id}
                 >
                   <Icon name="secret" />
                   <div className="tm-application-secrets__identity">
                     <code title={id}>{id}</code>
                     {page.usage[id]?.length ? (
-                      <details>
-                        <summary>
-                          <DisclosureChevron />
-                          Used in {page.usage[id].length} source{' '}
-                          {page.usage[id].length === 1 ? 'folder' : 'folders'}
-                        </summary>
+                      <Disclosure label={`Used in ${page.usage[id].length} source ${page.usage[id].length === 1 ? 'folder' : 'folders'}`}>
                         {page.usage[id].map((source) => (
                           <p key={source}>
                             <code>{source}</code>
                           </p>
                         ))}
-                      </details>
+                      </Disclosure>
                     ) : null}
                   </div>
                   <button
@@ -224,9 +225,7 @@ export function PreviewSecretsSettings() {
                 </div>
               ))
             ) : (
-              <div className="tm-settings__empty">
-                {search ? 'No matching secrets' : 'No secrets'}
-              </div>
+              <Empty>{search ? 'No matching secrets' : 'No secrets'}</Empty>
             )}
           </div>
           <div className="tm-application-preview__toolbar">
@@ -251,62 +250,27 @@ export function PreviewSecretsSettings() {
           </div>
         </>
       )}
-      {status?.state === 'unlocked' && status.warning ? (
-        <p role="status" className="form-warning">
-          {status.warning}
-        </p>
-      ) : null}
+      <Notice tone="waiting">{status?.state === 'unlocked' ? status.warning : null}</Notice>
       {removing ? null : <ActionError error={action.error} />}
       {error && !unlocking && !editing && !removing ? (
-        <p role="alert" className="tm-application-preview__error">
-          {error}{' '}
-          <button
-            className="ghost-button button--sm"
-            disabled={busy || loading}
-            onClick={() => setRefresh((value) => value + 1)}
-          >
-            Retry
-          </button>
-        </p>
+        <Notice action={<button className="ghost-button button--sm" disabled={busy || loading} onClick={() => setRefresh((value) => value + 1)}>Retry</button>}>{error}</Notice>
       ) : null}
       <Presence>{(unlocking || editing) && api ? <PreviewSecretDialog
         inPreview={false}
         fallbackReturnFocusRef={primaryAction}
         references={unlocking ? [] : editing?.create ? undefined : [editing!.id]}
         onClose={() => { setUnlocking(false); setEditing(undefined); }}
-        onSaved={async () => { setStatus(await api.getPreviewSecretsStatus()); setUnlocking(false); setEditing(undefined); setRefresh(value => value + 1); }}
+        onSaved={async () => { setRead({ status: await api.getPreviewSecretsStatus(), page }); setUnlocking(false); setEditing(undefined); setRefresh(value => value + 1); }}
       /> : null}</Presence>
       <Presence>{removing && api ? (
-        <PreviewDialog
-          fallbackReturnFocusRef={primaryAction}
-          size="compact"
-          title="Delete secret?"
-          busy={busy}
-          onClose={closeRemoval}
-          footer={
-            <>
-              <button
-                className="outline-button button--sm"
-                disabled={busy}
-                onClick={closeRemoval}
-              >
-                Cancel
-              </button>
-              <ActionButton action={action} step="delete" className="danger-button" label="Delete secret"
-                onRun={async () => {
-                  await api.removePreviewSecret({ id: removing });
-                  setRemoving(undefined);
-                  setRefresh((value) => value + 1);
-                }} />
-            </>
-          }
-        >
-          <p>
-            Previews that use <code>{removing}</code> need a new value before they
-            start again. Running ones keep it until they stop.
-          </p>
-          <ActionError error={action.error} />
-        </PreviewDialog>
+        <ConfirmDialog title="Delete secret?" confirmLabel="Delete secret" busyLabel="Deleting…" action={action} fallbackReturnFocusRef={primaryAction}
+          body={<>Previews that use <code>{removing}</code> need a new value before they start again. Running ones keep it until they stop.</>}
+          onCancel={closeRemoval}
+          onConfirm={async () => {
+            await api.removePreviewSecret({ id: removing });
+            setRemoving(undefined);
+            setRefresh((value) => value + 1);
+          }} />
       ) : null}</Presence>
     </SettingsPane>
   );

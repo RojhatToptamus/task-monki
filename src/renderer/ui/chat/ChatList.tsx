@@ -4,14 +4,16 @@ import type { ListView } from '../../model/workspaceLayout';
 import { ActionContextMenu, ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { Icon } from '../Icon';
-import { Pending } from '../pending';
 import { Presence } from '../presence';
+import { Notice } from '../Notice';
 import { SearchField } from '../SearchField';
+import { RowsSkeleton, Skeleton } from '../Skeleton';
 import { IS_MAC } from '../shortcut';
 import { Tooltip } from '../Tooltip';
 import { NameField } from './NameField';
 import { useFound } from './useChatList';
 import type { ListHost, ListSteps, ListWords } from './useListSteps';
+import { Empty } from '../Empty';
 
 const ORDERS: ReadonlyArray<{ order: ChatOrder; label: string }> = [{ order: 'TIME', label: 'By time' }, { order: 'REPOSITORY', label: 'By repository' }];
 /** So far the pointer moves before a press on a pinned row is a drag. */
@@ -176,11 +178,11 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
       {at.archive ? (
         <Archived rows={archived} open={open} host={host} words={words} events={events} onBack={() => at.onArchive(false)} />
       ) : <>
-        <div className="tm-chats__rows" ref={drag.scroller}>
-          {error ? <p className="tm-chats__line" role="alert">{error} <button type="button" className="link-button" onClick={() => void host.refresh()}>Try again</button></p> : null}
+        <div className="tm-chats__rows" ref={drag.scroller} aria-busy={steps.rows || error ? undefined : true}>
+          {error ? <Notice action={<button type="button" className="ghost-button button--sm" onClick={() => void host.refresh()}>Try again</button>}>{error}</Notice> : null}
           {note ? <p className="tm-chats__line">{note}</p> : null}
-          {steps.rows === undefined && !error ? <Pending><p className="tm-chats__line" role="status">Loading…</p></Pending> : null}
-          {steps.rows && !live.length && !error ? <p className="tm-chats__line">No {words.many} yet</p> : null}
+          {steps.rows || error ? null : <Skeleton><RowsSkeleton row="tm-chats__row" rows={6} /></Skeleton>}
+          {steps.rows && !live.length && !error ? <Empty size="sm">No {words.many} yet</Empty> : null}
           {groups.map((group) => {
             const folded = view.folded.includes(group.label);
             const rows = group.label === PINNED ? drag.order(group.rows) : group.rows;
@@ -243,7 +245,7 @@ function Archived({ rows, open, host, words, events, onBack }: {
         <ul>{shown.map((row, index) => (
           <Row key={row.id} row={row} open={row.id === open} sideChatId={undefined} asks={false} stop={index === 0} chosen={false} renaming={false} dragged={false} pinned={false} events={events} />
         ))}</ul>
-      ) : <p className="tm-chats__line">{query.trim() ? 'Nothing found' : 'Nothing is archived'}</p>}
+      ) : <Empty size="sm">{query.trim() ? 'Nothing found' : 'Nothing is archived'}</Empty>}
     </div>
   </>;
 }
@@ -286,7 +288,6 @@ const Row = memo(function Row({ row, open, sideChatId, asks, stop, chosen, renam
     const name = event.currentTarget.querySelector<HTMLElement>('.tm-chats__title');
     setLong(Boolean(name && name.scrollWidth > name.clientWidth));
   };
-  const name = <span className="tm-chats__title" data-new={(word?.tone === 'new') || undefined}>{row.title}</span>;
   return (
     <li>
       <div className="tm-chats__item" data-dragged={dragged || undefined} data-menu={(items.length > 0 && (near || menu)) || undefined} onPointerEnter={come} onPointerLeave={() => setNear(false)}
@@ -294,7 +295,8 @@ const Row = memo(function Row({ row, open, sideChatId, asks, stop, chosen, renam
         {renaming ? <NameField className="tm-chats__rename" name={row.title} onDone={(next) => events.named(row.id, next)} /> : (
           <button type="button" className="tm-chats__row" data-row={row.id} data-two={needs ? '' : undefined} tabIndex={stop ? 0 : -1} aria-current={open ? 'page' : undefined} aria-pressed={chosen || undefined}
             onClick={(event) => events.press(row.id, event)} onDoubleClick={() => events.rename(row.id)} onPointerDown={pinned ? (event) => events.drag(row.id, event) : undefined}>
-            {long ? <Tooltip label={row.title} side="right">{name}</Tooltip> : name}
+            {/* The tooltip lies on the name and does not wrap it: a press on an element that is replaced is no click. */}
+            <span className="tm-chats__title" data-new={(word?.tone === 'new') || undefined}>{row.title}{long ? <Tooltip label={row.title} side="right"><span className="tm-chats__whole" /></Tooltip> : null}</span>
             {word ? <span className="tm-chats__word" data-tone={word.tone}>{word.text}</span> : null}
             {needs ? <span className="tm-chats__needs" data-quiet={row.state !== 'NEEDS_PERSON' || undefined}>{needs}</span> : null}
           </button>

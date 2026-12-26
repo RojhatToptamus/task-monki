@@ -40,7 +40,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .ghost-button[aria-pressed='true'] { background-color: var(--sel); }
 .ghost-button:is(:disabled, [aria-disabled='true']) { color: var(--text-disabled); }
 /* Inside a notice every step takes the notice's ink, which is solved against its tint. */
-.tm-error .ghost-button { color: inherit; }
+.tm-notice .ghost-button { color: inherit; }
 
 .tm-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background: none; color: var(--muted); -webkit-app-region: no-drag; }
 .tm-iconbtn--sm { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
@@ -80,8 +80,23 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 
 /* Every button settles by a fraction on press and returns on release, or holds it while its step
    runs (DESIGN.md 6.5, 12). Fill and ink move with it, its size never does. */
-:where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn, .tm-chip, .segmented__btn) { transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+:where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn, .tm-chip, .segmented__btn) { transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
 :where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn):is(:not(:disabled):active, [aria-busy='true']) { transform: scale(0.97); }
+
+/* One of a few: a track without a rim, words that change their ink on hover, and the chosen one raised. The
+   weight never changes, so nothing moves. In a bar it is one step lower. */
+.segmented { display: inline-flex; flex: none; align-items: center; justify-self: start; gap: 2px; padding: 2px; border-radius: var(--r-sm); }
+.segmented__btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-toolbar); padding: 0 12px; border-radius: var(--r-xs); background: none; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
+.segmented__btn:has(> svg) { width: var(--h-toolbar); padding: 0; }
+.segmented[data-size='sm'] > .segmented__btn { height: var(--h-compact); font-size: var(--t-help); }
+.segmented[data-fills] { display: flex; justify-self: stretch; }
+.segmented[data-fills] > .segmented__btn { flex: 1; min-width: 0; padding: 0 8px; }
+.segmented__btn:not(:disabled, [aria-pressed='true']):hover { color: var(--text-soft); }
+/* It has no fill to darken, so it presses by ink. */
+.segmented__btn:not(:disabled, [aria-pressed='true']):active,
+.segmented__btn[aria-pressed='true']:not(:disabled) { color: var(--text); }
+.segmented__btn:disabled { color: var(--text-disabled); }
+.segmented__count { color: var(--faint); font-variant-numeric: tabular-nums; }
 
 /* Text fields and selects share one body. */
 .field > input,
@@ -100,8 +115,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 
 .tm-picker { display: contents; }
 .tm-select { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--h-control); padding: 0 10px 0 12px; text-align: start; white-space: nowrap; }
-.tm-select[data-size='sm'],
-.tm-input--sm { height: var(--h-toolbar); padding-inline: 10px 8px; }
+.tm-select[data-size='sm'] { height: var(--h-toolbar); padding-inline: 10px 8px; }
 .tm-select[data-fills] { display: flex; width: 100%; }
 .tm-select[data-empty] { color: var(--muted); }
 .tm-select > svg { flex: none; margin-left: auto; color: var(--muted); }
@@ -122,7 +136,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 
 /* Menus: one panel, one inset, one left edge for all words, one highlight. The highlight's corner is
    the panel's corner less the inset. */
-.tm-menu { z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; transform-origin: var(--radix-popper-transform-origin); --presence-from: scale(0.97); }
+.tm-menu { z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; transform-origin: var(--radix-popper-transform-origin); --presence-from: scale(0.97); }
 .tm-menu[data-width='wide'] { width: clamp(288px, var(--radix-popper-anchor-width, 288px), 360px); }
 /* Under a field: as wide as it or as its longest choice, its words on the field's words, eight rows at most. */
 .tm-menu[data-width='field'] { width: max-content; min-width: var(--radix-popper-anchor-width, 120px); max-width: max(var(--radix-popper-anchor-width, 0px), 360px); }
@@ -169,14 +183,13 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .tm-menu__copy > small { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 .tm-menu__copy ~ .tm-menu__note { flex: none; }
 /* What tells two choices apart, such as a folder, stays on one line. */
-:is(.tm-choices, .tm-chat-jump) .tm-menu__copy > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.tm-choices, .tm-dialog) .tm-menu__copy > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tm-menu__label { display: flex; align-items: center; gap: 10px; min-height: var(--h-row-dense); margin: 0; padding: 0 10px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 .tm-menu__group + .tm-menu__group { margin-top: 6px; }
 /* One hairline, from edge to edge, between things of another kind. */
 .tm-menu__line,
 .tm-menu__group[data-apart]::before { display: block; height: 1px; margin: 4px -4px; background: var(--hair); content: ''; }
-.tm-menu__none { margin: 0; padding: 4px 10px; color: var(--muted); }
 .tm-menu__foot { flex: none; margin: 0; padding: 7px 14px 8px; border-top: 1px solid var(--hair); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 /* The search of a menu: only words, on the edge of the rows' words, and a line under them. */
 .tm-menu__search { flex: none; width: 100%; height: var(--h-row); padding: 0 14px; border: 0; border-bottom: 1px solid var(--hair); outline: 0; background: none; color: var(--text); font: inherit; }
@@ -184,8 +197,8 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 /* A setting that belongs to the choice is one row like the others, and stays in view under the list. */
 .tm-menu__step { flex: none; padding: 0 4px 4px; }
 .tm-menu__step::before { display: block; height: 1px; margin: 0 -4px 4px; background: var(--hair); content: ''; }
-/* The same list inside a form: its own field, not a panel. */
-.tm-choices { display: flex; flex-direction: column; max-height: 280px; overflow: hidden; border-radius: var(--r-md); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
+/* The same list inside a form: its own field, not a panel, and one height whatever it holds. */
+.tm-choices { display: flex; flex-direction: column; height: 280px; overflow: hidden; border-radius: var(--r-md); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
 .tm-choices .tm-menu__row { min-height: var(--h-row-tall); }
 /* The point of a right click, that its menu opens from. */
 .tm-menu-anchor { position: fixed; width: 0; height: 0; pointer-events: none; }

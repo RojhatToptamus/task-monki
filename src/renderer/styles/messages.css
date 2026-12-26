@@ -41,14 +41,12 @@
 /* A quotation takes the one quote rule: a 2px --edge-raised line on its left. */
 .tm-message-markdown blockquote {
   padding-left: 12px;
-  box-shadow: inset 2px 0 0 var(--edge-raised);
   color: var(--muted);
 }
 
 .tm-message-markdown code {
   padding: 2px 4px;
   border-radius: var(--r-2xs);
-  background: var(--well);
   color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: var(--t-help);
@@ -61,7 +59,6 @@
   padding: 8px 12px;
   overflow-x: auto;
   border-radius: var(--r-sm);
-  background: var(--well);
   font: var(--t-meta)/var(--lh-meta) var(--font-mono);
 }
 
@@ -79,29 +76,7 @@
   text-underline-offset: 2px;
 }
 
-.tm-message-content { min-width: 0; overflow-wrap: anywhere; color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-prose); }
-.tm-message-content--user,
-.tm-message--user > .tm-message-content { padding: 10px 12px; border-radius: var(--r-md); background: var(--field); }
-.tm-message--user > .tm-message-content { max-width: var(--w-message); }
-.tm-message-content > p { margin: 0; white-space: pre-wrap; }
-
-/* Conversation log — one scrolling body; the jump back sits centred above the composer. */
-.tm-conversation { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
-.tm-conversation__viewport { flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable; }
-/* The history is a scroll region: it never shows the browser outline, and from
-   the keyboard it shows the token ring inside its own edge. */
-.tm-conversation__viewport:focus { outline: none; }
-.app-shell[data-input-modality='keyboard'] .tm-conversation__viewport:focus-visible { box-shadow: var(--focus-halo-inset); }
-.tm-conversation__content { min-width: 0; }
-
-/* Message anatomy — the user's words in a right-aligned bubble, agent prose on the sheet. */
-.tm-message { display: flex; flex-direction: column; min-width: 0; }
-.tm-message--user { align-items: flex-end; }
-.tm-message--user > .task-attachments { justify-content: flex-end; max-width: var(--w-message); margin-top: 8px; }
-.tm-message-content .task-attachments { margin-top: 8px; }
-.tm-message-content,
-.tm-message-markdown,
-.task-attachment-preview__content { user-select: text; }
+.tm-message-markdown { user-select: text; }
 
 /* Opening a disclosure fades its content in; the height changes at once
    (DESIGN.md 12 animates opacity, never layout). Radix skips this when a
@@ -110,10 +85,9 @@
 
 /* Plan — a card in the conversation; open while it is being worked or ended partway. */
 /* A collapsible card takes the radius of its collapsed 32px head (DESIGN.md §9). */
-.tm-plan-card { min-width: 0; border-radius: var(--r-sm); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-card); }
+.tm-plan-card { min-width: 0; border-radius: var(--r-sm); }
 .tm-plan-card__head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-control); padding: 0 12px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-help); text-align: left; }
 .tm-plan-card__head:hover { color: var(--text); }
-.tm-plan-card__head[data-state='open'] .tm-disclosure__chevron { transform: rotate(90deg); }
 .tm-plan-card__title { color: var(--text-soft); font-weight: var(--w-medium); }
 .tm-plan-card__count { margin-right: auto; font-size: var(--t-help); font-variant-numeric: tabular-nums; }
 .tm-plan-card__body { padding: 2px 12px 8px; }
@@ -123,13 +97,8 @@
    shares the line of the page's tab bar, its content keeps a 16px inset, and
    its composer has the main composer's height and 16px bottom inset, so with
    the panel open both sheets read as one balanced layout. */
-.tm-side-conversation { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); box-shadow: inset 1px 0 0 var(--edge); }
+.tm-side-conversation { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tm-side-conversation:focus { outline: 0; }
-.tm-side-conversation__head { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; min-width: 0; height: var(--h-head); padding: 0 10px 0 16px; box-shadow: inset 0 -1px 0 var(--hair); }
-.tm-side-conversation__head strong { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); white-space: nowrap; }
-
-/* Expand and Close sit together at the head's end, 2px apart like every pair of icon buttons. */
-.tm-side-conversation__actions { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; margin-left: auto; }
 
 /* The Preview renders its agent into the sheet's slot; the slot itself takes no box. */
 .tm-side-sheet__slot { display: contents; }
@@ -149,7 +118,7 @@
 .tm-side-sheet__resize span { background: transparent; }
 /* Hover and focus draw a 2px line on the sheet's own edge, not a band. */
 .tm-side-sheet__resize::before { left: 0; width: 2px; }
-.tm-side-sheet--floating { position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: var(--layer-overlay); display: flex; width: min(380px, calc(100% - 48px)); border-radius: var(--r-md); background: var(--surface); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); overflow: hidden; }
+.tm-side-sheet--floating { position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: var(--layer-overlay); display: flex; width: min(380px, calc(100% - 48px)); border-radius: var(--r-md); overflow: hidden; }
 
 /* Expanded, the conversation takes the task page's place. Docked, the sheet
    covers the page's sheet and its own as one sheet (the canvas rules are in

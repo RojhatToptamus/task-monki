@@ -6,8 +6,10 @@ import type { PullRequestRecordCheckRow, PullRequestRecordView, RecordTone } fro
 import { DisclosureChevron } from './DisclosureChevron';
 import { PullRequestStateIcon } from './PullRequestIcon';
 import { StatusGlyph } from './StatusBadge';
-import { OverviewSection, PropRow } from './TaskOverview';
+import { Fact, Facts } from './Fact';
+import { OverviewSection } from './TaskOverview';
 import { Tooltip } from './Tooltip';
+import { CodeSkeleton, Skeleton } from './Skeleton';
 import { ActionError, useAction, type ActionState } from './useAction';
 
 /**
@@ -16,8 +18,10 @@ import { ActionError, useAction, type ActionState } from './useAction';
  * the control so the keyboard reaches it too; a reason the card already states
  * elsewhere is tied by its id instead.
  */
-export function PullRequestRefresh({ updated, reason, describedBy, disabled, state, noun, onRefresh }: {
+export function PullRequestRefresh({ updated, failed, reason, describedBy, disabled, state, noun, onRefresh }: {
   updated?: string;
+  /** Why the page's own read failed: the reading shown is older. */
+  failed?: string;
   reason?: string;
   /** The id of the disabled reason when the card states it beside another action. */
   describedBy?: string;
@@ -32,11 +36,12 @@ export function PullRequestRefresh({ updated, reason, describedBy, disabled, sta
   const why = held ? reason : undefined;
   return (
     <span className="tm-prstatus__refreshline">
-      {why ? <span id={reasonId} className="tm-prstatus__refreshtext" title={why}>{why}</span>
+      {failed ? <span id={reasonId} className="tm-prstatus__refreshtext" data-tone="error" title={failed}>Not updated</span>
+        : why ? <span id={reasonId} className="tm-prstatus__refreshtext" title={why}>{why}</span>
         : updated ? <span className="tm-prstatus__refreshtext">{updated}</span> : null}
       <Tooltip label={`Refresh ${noun}`}>
         <button type="button" className="tm-iconbtn tm-iconbtn--sm" disabled={held} aria-busy={state?.busy || undefined} aria-label={`Refresh ${noun}`}
-          aria-describedby={why ? reasonId : held ? describedBy : undefined} onClick={onRefresh}>
+          aria-describedby={failed || why ? reasonId : held ? describedBy : undefined} onClick={onRefresh}>
           <Icon name="again" size={13} />
         </button>
       </Tooltip>
@@ -59,7 +64,7 @@ export function PullRequestRecord({
 }: {
   view: PullRequestRecordView;
   /** `describedBy`: the id of the reason, when the step beside the record states it. */
-  refresh?: { updated?: string; disabled: boolean; reason?: string; describedBy?: string; state?: ActionState; onRefresh(): void };
+  refresh?: { updated?: string; failed?: string; disabled: boolean; reason?: string; describedBy?: string; state?: ActionState; onRefresh(): void };
   /** When it was last read, for someone who cannot read it again here. */
   updated?: string;
   /** Opens the discussions where they are read and answered. */
@@ -100,8 +105,8 @@ export function PullRequestRecord({
       {/* The gates share one label column; the checks open under their own row. */}
       <div className="tm-prrecord__gates">
         {view.checks ? (
-          <dl className="tm-props">
-            <PropRow label="Checks" value={rows.length > 0 ? (
+          <Facts wraps>
+            <Fact label="Checks">{rows.length > 0 ? (
               <button type="button" className="tm-prrecord__toggle" aria-expanded={checksOpen} aria-controls={checksId}
                 onClick={() => setChecksOpen((open) => !open)}>
                 <span className="tm-prrecord__word" data-tone={view.checks.tone}>{view.checks.summary}</span>
@@ -109,17 +114,17 @@ export function PullRequestRecord({
               </button>
             ) : (
               <span className="tm-prrecord__word" data-tone={view.checks.tone}>{view.checks.summary}</span>
-            )} />
-          </dl>
+            )}</Fact>
+          </Facts>
         ) : null}
         {rows.length > 0 && checksOpen ? (
           <ul id={checksId} className="tm-prrecord__checks" aria-label="Checks">
             {rows.map((check) => <CheckRow key={`${check.name}-${check.workflow ?? ''}-${check.link ?? ''}`} check={check} />)}
           </ul>
         ) : null}
-        <dl className="tm-props">
+        <Facts wraps>
         {view.reviewers.length > 0 ? (
-          <PropRow label="Reviews" value={<>
+          <Fact label="Reviews">{<>
             <ul className="tm-prrecord__people">
               {view.reviewers.map((reviewer) => (
                 <li key={reviewer.name}>
@@ -139,21 +144,21 @@ export function PullRequestRecord({
               ))}
             </ul>
             <ActionError error={ask.error} />
-          </>} />
+          </>}</Fact>
         ) : view.review ? (
-          <PropRow label="Review" value={<span className="tm-prrecord__word" data-tone={view.review.tone}>{view.review.word}</span>} />
+          <Fact label="Review"><span className="tm-prrecord__word" data-tone={view.review.tone}>{view.review.word}</span></Fact>
         ) : null}
         {view.threads ? (
-          <PropRow label="Threads" value={view.threads.unresolved > 0 ? (
+          <Fact label="Threads">{view.threads.unresolved > 0 ? (
             <button type="button" className="link-button" onClick={onOpenThreads}>{view.threads.word}</button>
           ) : (
             <span className="tm-prrecord__word">{view.threads.word}</span>
-          )} />
+          )}</Fact>
         ) : null}
         {view.merge ? (
-          <PropRow label="Merge" value={<span className="tm-prrecord__word" data-tone={view.merge.tone}>{view.merge.word}</span>} />
+          <Fact label="Merge"><span className="tm-prrecord__word" data-tone={view.merge.tone}>{view.merge.word}</span></Fact>
         ) : null}
-        </dl>
+        </Facts>
       </div>
     </OverviewSection>
   );
@@ -272,21 +277,15 @@ export function FailingChecks({
       </ul>
       {rows.length > shown.length ? <p className="tm-slot__meta">{rows.length - shown.length} more failed</p> : null}
       {openCheck ? (
-        logs?.status === 'loading' ? (
-          // Reading holds the open log's height, so nothing below moves when it arrives.
-          <div id={logId} className="tm-prstep__log tm-prstep__log--loading">
-            <p className="tm-prstep__lognote">Reading the log…</p>
-          </div>
-        ) : logs?.status === 'error' ? (
-          <p id={logId} className="tm-prstep__lognote">Log could not be read</p>
-        ) : log ? (
-          <>
-            {log.truncated ? <p className="tm-prstep__lognote">Earlier lines left out</p> : null}
-            <div id={logId} className="tm-prstep__log">
-              <pre ref={logRef} tabIndex={0} aria-label={`End of the ${openCheck.name} log`}>{log.text}</pre>
-            </div>
-          </>
-        ) : <p id={logId} className="tm-prstep__lognote">No log for this check</p>
+        // One height whatever it holds, so nothing below moves when the log arrives.
+        <div id={logId} className="tm-prstep__log" aria-busy={logs?.status === 'loading' || undefined}>
+          {logs?.status === 'loading' ? <Skeleton><CodeSkeleton /></Skeleton>
+            : logs?.status === 'error' ? <p className="tm-prstep__lognote">Log could not be read</p>
+              : log ? <>
+                {log.truncated ? <p className="tm-prstep__lognote">Earlier lines left out</p> : null}
+                <pre ref={logRef} tabIndex={0} aria-label={`End of the ${openCheck.name} log`}>{log.text}</pre>
+              </> : <p className="tm-prstep__lognote">No log for this check</p>}
+        </div>
       ) : null}
     </div>
   );

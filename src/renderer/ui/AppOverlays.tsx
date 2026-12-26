@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Icon } from './Icon';
 import {
   BOARD_COLORS,
@@ -20,13 +20,14 @@ import type { RepositoryOption } from '../model/repositories';
 import { pluralize } from '../model/formatting';
 import { RepositoryPicker } from './RepositoryPicker';
 import { StatusGlyph } from './StatusBadge';
-import { useDialogFocusBoundary } from './dialogFocus';
-import { usePresence, usePresenceProps } from './presence';
-import { DisclosureChevron } from './DisclosureChevron';
+import { ConfirmDialog, Dialog, DialogCheck } from './Dialog';
+import { usePresence } from './presence';
 import { usePending } from './pending';
 import { StackedLabel } from './StackedLabel';
-import { ActionButton, ActionError, useAction } from './useAction';
+import { ActionButton, useAction } from './useAction';
 import { Select } from './Select';
+import { Disclosure } from './Disclosure';
+import { Fact, Facts } from './Fact';
 
 export type NotificationTone = 'info' | 'success' | 'error';
 
@@ -108,25 +109,13 @@ export function BoardEditorModal({
     current.includes(location) ? current.filter((candidate) => candidate !== location) : [...current, location]);
   const action = useAction<'save' | 'delete'>();
   const busy = Boolean(action.running);
-  const panelRef = useRef<HTMLFormElement>(null);
-  const nameInputRef = useRef<HTMLInputElement>(null);
-
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef: panelRef,
-    initialFocusRef: nameInputRef,
-    fallbackReturnFocusRef,
-    busy,
-    onClose: onCancel
-  });
 
   const chosen = (phases: WorkflowPhase[]) => phases.some((phase) => workflowPhases.includes(phase));
   const toggleWorkflowPhases = (phases: WorkflowPhase[]) => {
     const others = workflowPhases.filter((phase) => !phases.includes(phase));
     setWorkflowPhases(chosen(phases) ? others : [...others, ...phases]);
   };
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submit = () => {
     void action.run(async () => {
       if (!name.trim()) throw new Error('Enter a name for this saved view.');
       await onSave({ name, color, repositoryIds: runnersOnly ? [] : [...repositoryIds, ...elsewhere], workflowPhases, locations });
@@ -134,141 +123,92 @@ export function BoardEditorModal({
   };
 
   return (
-    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="board-editor-title">
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
-      <form
-        ref={panelRef}
-        className="tm-modal__panel tm-board-editor"
-        tabIndex={-1}
-        onSubmit={submit}
-      >
-        <h3 id="board-editor-title">{board ? 'Edit saved view' : 'New saved view'}</h3>
+    <Dialog title={board ? 'Edit saved view' : 'New saved view'} step={action} onClose={onCancel} onSubmit={submit} fallbackReturnFocusRef={fallbackReturnFocusRef}
+      {...(board ? { aside: <ActionButton action={action} step="delete" className="danger-button" label="Delete view" disabled={busy} onRun={() => onDelete(board.id)} /> } : {})}
+      action={<ActionButton action={action} step="save" type="submit" className="primary-button" label="Save view" busyLabel="Saving…" disabled={busy} />}>
+      <label className="field">
+        <span>Name</span>
+        <input
+          value={name}
+          maxLength={80}
+          disabled={busy}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </label>
 
-        <label className="field">
-          <span>Name</span>
-          <input
-            ref={nameInputRef}
-            value={name}
-            maxLength={80}
-            disabled={busy}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
+      <fieldset className="tm-board-editor__color">
+        <legend>Marker</legend>
+        <div className="tm-board-editor__swatches">
+          {BOARD_COLORS.map((option) => (
+            <label
+              className="tm-board-editor__swatch"
+              key={option}
+              title={BOARD_COLOR_LABELS[option]}
+            >
+              <input
+                type="radio"
+                className="tm-visually-hidden"
+                name="saved-view-color"
+                value={option}
+                checked={color === option}
+                disabled={busy}
+                aria-label={`${BOARD_COLOR_LABELS[option]} saved-view color`}
+                onChange={() => setColor(option)}
+              />
+              <span
+                className="tm-board-color"
+                data-board-color={option.toLowerCase()}
+                aria-hidden="true"
+              />
+            </label>
+          ))}
+        </div>
+      </fieldset>
 
-        <fieldset className="tm-board-editor__color">
-          <legend>Marker</legend>
-          <div className="tm-board-editor__swatches">
-            {BOARD_COLORS.map((option) => (
-              <label
-                className="tm-board-editor__swatch"
-                key={option}
-                title={BOARD_COLOR_LABELS[option]}
-              >
-                <input
-                  type="radio"
-                  className="tm-visually-hidden"
-                  name="saved-view-color"
-                  value={option}
-                  checked={color === option}
-                  disabled={busy}
-                  aria-label={`${BOARD_COLOR_LABELS[option]} saved-view color`}
-                  onChange={() => setColor(option)}
-                />
-                <span
-                  className="tm-board-color"
-                  data-board-color={option.toLowerCase()}
-                  aria-hidden="true"
-                />
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        {showLocations ? (
-          <fieldset className="tm-board-editor__filter">
-            <legend>Locations</legend>
-            <div className="tm-board-editor__filter-head">
-              <small>{locations.length === 0 ? 'Both locations' : `${locations.length} selected`}</small>
-              {locations.length > 0 ? (
-                <button type="button" disabled={busy} onClick={() => setLocations([])}>
-                  Use both
-                </button>
-              ) : null}
-            </div>
-            <div className="tm-board-editor__options">
-              {LOCATION_OPTIONS.map((option) => (
-                <label key={option.value} className="tm-board-editor__option">
-                  <input type="checkbox" checked={locations.includes(option.value)} disabled={busy}
-                    onChange={() => toggleLocation(option.value)} />
-                  <span>{option.label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        ) : null}
-
-        {offersRepositories ? <fieldset className="tm-board-editor__filter">
-          <legend>Repositories</legend>
-          <div className="tm-board-editor__filter-head">
-            <small>
-              {repositoryIds.length === 0 ? 'All repositories' : `${repositoryIds.length} selected`}
-            </small>
-            {repositoryIds.length > 0 ? (
-              <button type="button" disabled={busy} onClick={() => setRepositoryIds([])}>
-                Use all
-              </button>
-            ) : null}
-          </div>
-          <RepositoryPicker
-            options={repositories}
-            selectedIds={repositoryIds}
-            disabled={busy}
-            label="Saved-view repositories"
-            onChange={setRepositoryIds}
-          />
-        </fieldset> : null}
-
-        <fieldset className="tm-board-editor__filter">
-          <legend>Phases</legend>
-          <div className="tm-board-editor__filter-head">
-            <small>
-              {workflowPhases.length === 0 ? 'All phases' : `${BOARD_PHASE_OPTIONS.filter((option) => chosen(option.phases)).length} selected`}
-            </small>
-            {workflowPhases.length > 0 ? (
-              <button type="button" disabled={busy} onClick={() => setWorkflowPhases([])}>
-                Use all
-              </button>
-            ) : null}
-          </div>
-          <div className="tm-board-editor__options tm-board-editor__options--phases">
-            {BOARD_PHASE_OPTIONS.map((option) => (
-              <label key={option.label} className="tm-board-editor__option">
-                <input
-                  type="checkbox"
-                  checked={chosen(option.phases)}
-                  disabled={busy}
-                  onChange={() => toggleWorkflowPhases(option.phases)}
-                />
+      {showLocations ? (
+        <ViewFilter name="Locations" all="Both locations" chosen={locations.length} clear="Use both" disabled={busy} onClear={() => setLocations([])}>
+          <div className="tm-board-editor__options">
+            {LOCATION_OPTIONS.map((option) => (
+              <label key={option.value} className="tm-board-editor__option">
+                <input type="checkbox" checked={locations.includes(option.value)} disabled={busy} onChange={() => toggleLocation(option.value)} />
                 <span>{option.label}</span>
               </label>
             ))}
           </div>
-        </fieldset>
-
-        <ActionError error={action.error} className="tm-board-editor__error" />
-        <div className="tm-modal__actions tm-board-editor__actions">
-          {board ? (
-            <ActionButton action={action} step="delete" className="danger-button" label="Delete view" disabled={busy}
-              onRun={() => onDelete(board.id)} />
-          ) : null}
-          <span className="tm-board-editor__actions-spacer" />
-          <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>
-            Cancel
-          </button>
-          <ActionButton action={action} step="save" type="submit" className="primary-button" label="Save view" busyLabel="Saving…" disabled={busy} />
+        </ViewFilter>
+      ) : null}
+      {offersRepositories ? (
+        <ViewFilter name="Repositories" all="All repositories" chosen={repositoryIds.length} disabled={busy} onClear={() => setRepositoryIds([])}>
+          <RepositoryPicker options={repositories} selectedIds={repositoryIds} disabled={busy} label="Saved-view repositories" onChange={setRepositoryIds} />
+        </ViewFilter>
+      ) : null}
+      <ViewFilter name="Phases" all="All phases" chosen={BOARD_PHASE_OPTIONS.filter((option) => chosen(option.phases)).length} disabled={busy} onClear={() => setWorkflowPhases([])}>
+        <div className="tm-board-editor__options tm-board-editor__options--phases">
+          {BOARD_PHASE_OPTIONS.map((option) => (
+            <label key={option.label} className="tm-board-editor__option">
+              <input type="checkbox" checked={chosen(option.phases)} disabled={busy} onChange={() => toggleWorkflowPhases(option.phases)} />
+              <span>{option.label}</span>
+            </label>
+          ))}
         </div>
-      </form>
-    </div>
+      </ViewFilter>
+    </Dialog>
+  );
+}
+
+/** What a saved view is narrowed to: everything until something is chosen. */
+function ViewFilter({ name, all, chosen, clear = 'Use all', disabled, onClear, children }: {
+  name: string; all: string; chosen: number; clear?: string; disabled: boolean; onClear(): void; children: ReactNode;
+}) {
+  return (
+    <fieldset className="tm-board-editor__filter">
+      <legend>{name}</legend>
+      <div className="tm-board-editor__filter-head">
+        <small>{chosen === 0 ? all : `${chosen} selected`}</small>
+        {chosen > 0 ? <button type="button" className="link-button" disabled={disabled} onClick={onClear}>{clear}</button> : null}
+      </div>
+      {children}
+    </fieldset>
   );
 }
 
@@ -363,20 +303,8 @@ export function DesignExternalLinkModal({
   onConfirm(): Promise<boolean>;
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
   const open = useAction();
-  const busy = Boolean(open.running);
   const [expired, setExpired] = useState(false);
-
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef: panelRef,
-    initialFocusRef: cancelRef,
-    fallbackReturnFocusRef,
-    busy,
-    onClose: onCancel
-  });
 
   const confirm = async () => {
     const opened = await onConfirm().catch(() => {
@@ -391,37 +319,9 @@ export function DesignExternalLinkModal({
   };
 
   return (
-    <div
-      {...presence} className="tm-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="design-external-link-title"
-      aria-describedby="design-external-link-detail"
-    >
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
-      <div
-        ref={panelRef}
-        className="tm-modal__panel tm-design-external"
-        tabIndex={-1}
-      >
-        <h3 id="design-external-link-title">Open {destinationHost}?</h3>
-        <p id="design-external-link-detail">This link leaves the Design and opens in your browser.</p>
-        <ActionError error={open.error} className="tm-modal__error" />
-        <div className="tm-modal__actions">
-          <button
-            ref={cancelRef}
-            type="button"
-            className="outline-button"
-            disabled={busy}
-            onClick={onCancel}
-          >
-            {expired ? 'Close' : 'Cancel'}
-          </button>
-          <ActionButton action={open} className="primary-button" label="Open site" busyLabel="Opening…" disabled={busy || expired}
-            onRun={confirm} />
-        </div>
-      </div>
-    </div>
+    <Dialog title={`Open ${destinationHost}?`} detail="This link leaves the Design and opens in your browser." width="question" step={open} close={expired ? 'Close' : 'Cancel'}
+      onClose={onCancel} fallbackReturnFocusRef={fallbackReturnFocusRef}
+      action={<ActionButton action={open} className="primary-button" label="Open site" busyLabel="Opening…" disabled={expired} onRun={confirm} />} />
   );
 }
 
@@ -448,96 +348,44 @@ export function PrepareWorktreeModal({
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
   returnFocus?: HTMLElement | null;
 }) {
-  const panelRef = useRef<HTMLFormElement>(null);
-  const selectRef = useRef<HTMLButtonElement>(null);
   const selectedBase = inspection.bases.find(
     (candidate) => candidate.refName === selectedBaseRef
   );
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef: panelRef,
-    initialFocusRef: selectRef,
-    fallbackReturnFocusRef,
-    returnFocus,
-    busy,
-    onClose: onCancel
-  });
   const pending = usePending(busy);
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!busy && selectedBase) {
-      onConfirm();
-    }
-  };
 
   return (
-    <div
-      {...presence} className="tm-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="prepare-worktree-title"
-    >
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
-      <form
-        ref={panelRef}
-        className="tm-modal__panel tm-prepare-worktree"
-        tabIndex={-1}
-        onSubmit={submit}
-      >
-        <header className="tm-prepare-worktree__header">
-          <h3 id="prepare-worktree-title">Prepare worktree</h3>
-          <WorktreeDialogContext taskTitle={taskTitle} repositoryName={inspection.repositoryName} />
-        </header>
+    <Dialog title="Prepare worktree" busy={busy} onClose={onCancel} onSubmit={() => { if (!busy && selectedBase) onConfirm(); }}
+      detail={<WorktreeDialogContext taskTitle={taskTitle} repositoryName={inspection.repositoryName} />} {...(error ? { step: { error: new Error(error) } } : {})}
+      fallbackReturnFocusRef={fallbackReturnFocusRef} returnFocus={returnFocus}
+      action={<button type="submit" className="primary-button" disabled={!busy && !selectedBase} aria-busy={busy || undefined}>
+        <StackedLabel shown={pending ? 'Preparing…' : 'Prepare worktree'} labels={['Prepare worktree', 'Preparing…']} centred />
+      </button>}>
+      <label className="field">
+        <span>Base branch</span>
+        <Select label="Base branch" fills finds value={selectedBaseRef ?? ''} disabled={busy} onChange={(ref) => onSelectBase(ref || undefined)}
+          options={inspection.bases.map((base) => ({ value: base.refName ?? '', label: base.displayName, ...(base.current ? { note: 'Checked out' } : {}) }))} />
+      </label>
 
-        <label className="field tm-prepare-worktree__base">
-          <span>Base branch</span>
-          <Select label="Base branch" buttonRef={selectRef} fills finds value={selectedBaseRef ?? ''} disabled={busy} onChange={(ref) => onSelectBase(ref || undefined)}
-            options={inspection.bases.map((base) => ({ value: base.refName ?? '', label: base.displayName, ...(base.current ? { note: 'Checked out' } : {}) }))} />
-        </label>
+      <p>The agent works in its own copy of this branch. Uncommitted changes are not copied.</p>
 
-        <p>The agent works in its own copy of this branch. Uncommitted changes are not copied.</p>
-
-        <details className="tm-raw">
-          <summary className="tm-disclosure__label"><DisclosureChevron />Git details</summary>
-          <div className="tm-prepare-worktree__commit">
-            <span>Commit</span>
-            <code>{selectedBase?.sha ?? 'Unavailable'}</code>
-          </div>
-        </details>
-
-        {error ? (
-          <div className="tm-error tm-prepare-worktree__error" role="alert">
-            {error}
-          </div>
-        ) : null}
-
-        <small className="tm-prepare-worktree__trust">
-          Git hooks in this repository can run.
-        </small>
-
-        <div className="tm-modal__actions">
-          <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="submit" className="primary-button" disabled={!busy && !selectedBase} aria-busy={busy || undefined}>
-            <StackedLabel shown={pending ? 'Preparing…' : 'Prepare worktree'} labels={['Prepare worktree', 'Preparing…']} centred />
-          </button>
-        </div>
-      </form>
-    </div>
+      <Disclosure label="Git details">
+        <Facts wraps><Fact label="Commit"><code>{selectedBase?.sha ?? 'Unavailable'}</code></Fact></Facts>
+      </Disclosure>
+      <p className="tm-dialog__note">Git hooks in this repository can run.</p>
+    </Dialog>
   );
 }
 
 /** Which task and repository a worktree dialog acts on: the title, then the repository marked by its icon, as in the task's header. */
 function WorktreeDialogContext({ taskTitle, repositoryName }: { taskTitle: string; repositoryName: string }) {
   return (
-    <p className="tm-prepare-worktree__context">
+    <span className="tm-prepare-worktree__context">
       <span>{taskTitle}</span>
       <span className="tm-prepare-worktree__repo">
         <Icon name="worktree" size={13} />
         {repositoryName}
       </span>
-    </p>
+    </span>
   );
 }
 
@@ -560,80 +408,33 @@ export function RecoverWorktreeModal({
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
   returnFocus?: HTMLElement | null;
 }) {
-  const panelRef = useRef<HTMLFormElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const retry = inspection.worktree.status === 'ERROR';
   const title = retry ? 'Retry worktree setup' : 'Restore worktree';
   const busyTitle = retry ? 'Retrying…' : 'Restoring…';
   const pending = usePending(busy);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef: panelRef,
-    initialFocusRef: confirmRef,
-    fallbackReturnFocusRef,
-    returnFocus,
-    busy,
-    onClose: onCancel
-  });
 
   return (
-    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="recover-worktree-title">
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
-      <form
-        ref={panelRef}
-        className="tm-modal__panel tm-prepare-worktree"
-        tabIndex={-1}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!busy) onConfirm();
-        }}
-      >
-        <header className="tm-prepare-worktree__header">
-          <h3 id="recover-worktree-title">{title}</h3>
-          <WorktreeDialogContext taskTitle={taskTitle} repositoryName={inspection.repositoryName} />
-        </header>
+    <Dialog title={title} busy={busy} onClose={onCancel} onSubmit={() => { if (!busy) onConfirm(); }}
+      detail={<WorktreeDialogContext taskTitle={taskTitle} repositoryName={inspection.repositoryName} />} {...(error ? { step: { error: new Error(error) } } : {})}
+      fallbackReturnFocusRef={fallbackReturnFocusRef} returnFocus={returnFocus} initialFocusRef={confirmRef}
+      action={<button ref={confirmRef} type="submit" className="primary-button" aria-busy={busy || undefined}>
+        <StackedLabel shown={pending ? busyTitle : title} labels={[title, busyTitle]} centred />
+      </button>}>
+      <Facts><Fact label="Commit"><code title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>{(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}</code></Fact></Facts>
 
-        <div className="tm-prepare-worktree__commit">
-          <span>Commit</span>
-          <code title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>
-            {(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}
-          </code>
-        </div>
+      <p>
+        {retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}
+      </p>
 
-        <p>
-          {retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}
-        </p>
-
-        <details className="tm-raw">
-          <summary className="tm-disclosure__label"><DisclosureChevron />Git details</summary>
-          <div className="tm-prepare-worktree__commit">
-            <span>Branch</span>
-            <code>{inspection.worktree.branchName}</code>
-            <span>Original base</span>
-            <code>{inspection.worktree.baseRef ?? 'Detached HEAD'} @ {inspection.worktree.baseSha}</code>
-          </div>
-        </details>
-
-        <small className="tm-prepare-worktree__trust">
-          Git hooks in this repository can run.
-        </small>
-
-        {error ? (
-          <div className="tm-error tm-prepare-worktree__error" role="alert">
-            {error}
-          </div>
-        ) : null}
-
-        <div className="tm-modal__actions">
-          <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>
-            Cancel
-          </button>
-          <button ref={confirmRef} type="submit" className="primary-button" aria-busy={busy || undefined}>
-            <StackedLabel shown={pending ? busyTitle : title} labels={[title, busyTitle]} centred />
-          </button>
-        </div>
-      </form>
-    </div>
+      <Disclosure label="Git details">
+        <Facts wraps>
+          <Fact label="Branch"><code>{inspection.worktree.branchName}</code></Fact>
+          <Fact label="Original base"><code>{inspection.worktree.baseRef ?? 'Detached HEAD'} @ {inspection.worktree.baseSha}</code></Fact>
+        </Facts>
+      </Disclosure>
+      <p className="tm-dialog__note">Git hooks in this repository can run.</p>
+    </Dialog>
   );
 }
 
@@ -651,53 +452,12 @@ export function RepositoryDisconnectModal({
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
   const disconnect = useAction();
-  const busy = Boolean(disconnect.running);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef: panelRef,
-    initialFocusRef: cancelRef,
-    fallbackReturnFocusRef,
-    busy,
-    onClose: onCancel
-  });
   return (
-    <div
-      {...presence} className="tm-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="disconnect-repository-title"
-    >
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
-      <div
-        ref={panelRef}
-        className="tm-modal__panel tm-delete-modal"
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <h3 id="disconnect-repository-title">Disconnect {repository.name}?</h3>
-        <p>
-          {impact.taskCount > 0
-            ? `${pluralize(impact.taskCount, 'task')} and all files stay. Agents can work here again once you reconnect it.`
-            : 'All files stay.'}
-        </p>
-        {impact.blockingReason ? <div className="tm-error">{impact.blockingReason}</div> : <ActionError error={disconnect.error} />}
-        <div className="tm-modal__actions">
-          <button
-            ref={cancelRef}
-            type="button"
-            className="outline-button"
-            disabled={busy}
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          <ActionButton action={disconnect} className="danger-button" label="Disconnect repository" busyLabel="Disconnecting…"
-            disabled={Boolean(impact.blockingReason)} onRun={onConfirm} />
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog title={`Disconnect ${repository.name}?`} confirmLabel="Disconnect repository" busyLabel="Disconnecting…" action={disconnect} held={impact.blockingReason}
+      body={impact.taskCount > 0
+        ? `${pluralize(impact.taskCount, 'task')} and all files stay. Agents can work here again once you reconnect it.`
+        : 'All files stay.'}
+      onCancel={onCancel} onConfirm={onConfirm} fallbackReturnFocusRef={fallbackReturnFocusRef} />
   );
 }
 
@@ -718,73 +478,18 @@ export function DeleteTaskModal({
 }) {
   const [removeWorktree, setRemoveWorktree] = useState(false);
   const deletion = useAction();
-  const busy = Boolean(deletion.running);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
   const worktreeRemoval = describeWorktreeRemoval(worktree, gitSnapshot);
-  const canRemoveWorktree = Boolean(worktreeRemoval && !worktreeRemoval.blocked);
+  const removable = Boolean(worktreeRemoval && !worktreeRemoval.blocked);
   const external = worktree?.ownership === 'EXTERNAL';
-
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef: panelRef,
-    initialFocusRef: cancelRef,
-    fallbackReturnFocusRef,
-    busy,
-    onClose: onCancel
-  });
-
-  useEffect(() => {
-    setRemoveWorktree(false);
-  }, [task.id]);
-
-  useEffect(() => {
-    if (!canRemoveWorktree) {
-      setRemoveWorktree(false);
-    }
-  }, [canRemoveWorktree]);
-
   return (
-    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-task-title">
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
-      <div ref={panelRef} className="tm-modal__panel tm-delete-modal" tabIndex={-1}>
-        <h3 id="delete-task-title">Delete “{task.title}”?</h3>
-        <p>
-          Deletes its conversation, reviews and attached files. Its {external ? 'folder, ' : ''}commits and pull request stay,
-          and the agent may keep its own history.
-        </p>
-
-        {worktreeRemoval ? (
-          <label className={`tm-delete-modal__worktree ${worktreeRemoval.blocked ? 'tm-delete-modal__worktree--disabled' : ''}`}>
-            <input
-              type="checkbox"
-              checked={removeWorktree}
-              disabled={!canRemoveWorktree || busy}
-              onChange={(event) => setRemoveWorktree(event.target.checked)}
-            />
-            <span>
-              <strong>Also delete its worktree</strong>
-              <small>{worktreeRemoval.blocked ?? 'Its folder is removed from this computer.'}</small>
-            </span>
-          </label>
-        ) : null}
-
-        <ActionError error={deletion.error} />
-        <div className="tm-modal__actions">
-          <button
-            ref={cancelRef}
-            type="button"
-            className="outline-button"
-            disabled={busy}
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          <ActionButton action={deletion} className="danger-button" label="Delete task" busyLabel="Deleting…"
-            onRun={() => onConfirm(removeWorktree)} />
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog title={`Delete “${task.title}”?`} confirmLabel="Delete task" busyLabel="Deleting…" action={deletion}
+      body={`Deletes its conversation, reviews and attached files. Its ${external ? 'folder, ' : ''}commits and pull request stay, and the agent may keep its own history.`}
+      onCancel={onCancel} onConfirm={() => onConfirm(removable && removeWorktree)} fallbackReturnFocusRef={fallbackReturnFocusRef}>
+      {worktreeRemoval ? (
+        <DialogCheck checked={removable && removeWorktree} disabled={!removable || Boolean(deletion.running)} onChange={setRemoveWorktree}
+          note={worktreeRemoval.blocked ?? 'Its folder is removed from this computer.'}>Also delete its worktree</DialogCheck>
+      ) : null}
+    </ConfirmDialog>
   );
 }
 

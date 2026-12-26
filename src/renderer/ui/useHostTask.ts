@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { eventTaskId, type AppUpdateEvent, type TaskDetailSnapshot } from '../../shared/contracts';
+import type { TaskReviewDraft } from '../../shared/reviewDraft';
 import type { SafeTaskView, TaskDetailPage } from '../../shared/taskDetailPage';
 import type { HostClient } from '../api/hostClient';
 import { HostRequestError, isHostReconnected } from '../api/hostTransports';
@@ -7,6 +8,7 @@ import { earlierPage, mergeTaskPages, summaryRunIds, withNewestPage } from '../m
 import { createUpdateRefreshScheduler, taskDataRefreshPlan, type UpdateRefreshScheduler } from '../model/updateRefreshScheduler';
 import { liveAfterRead, NO_LIVE_OUTPUT, withLiveOutput, type LiveOutput } from '../model/liveOutput';
 import { failureMessage } from './ErrorDetail';
+import { forget, keep, kept } from './kept';
 
 /** A change is read at once; a turn's streamed activity once a second, on every host. */
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;
@@ -32,6 +34,8 @@ export interface HostTask {
   earlier?: EarlierTurns;
   /** Reads the task again now: a step the page shows the outcome of is done once it is read. */
   refresh(): Promise<void>;
+  /** The host has this review draft, which no event says: the page shows it when it is opened again. */
+  reviewDraftSaved(draft: TaskReviewDraft): void;
   /** The agent's words its turns streamed since the last read, for the turns to show as they arrive. */
   live: LiveOutput;
 }
@@ -44,6 +48,15 @@ interface Held {
   error?: string;
 }
 
+/** `held` with the review draft that the host was given last, which its newest page may not know. */
+function withReviewDraft(held: Held, reviewDraft: TaskReviewDraft): Held {
+  const [newest, ...older] = held.pages;
+  if (!newest) return held;
+  return { ...held, pages: [{ ...newest, detail: { ...newest.detail, task: { ...newest.detail.task, reviewDraft } } }, ...older] };
+}
+
+const heldKey = (taskId: string | undefined) => `task ${taskId ?? ''}`;
+
 /**
  * One open task, read from its host: its newest page, read again as its events say it
  * changed and everything again after a reconnect, and the older pages the person loads. A host
@@ -52,7 +65,8 @@ interface Held {
  * `taskId` (a task no longer shared), nothing is read or followed.
  */
 export function useHostTask(client: HostClient, taskId: string | undefined): HostTask {
-  const [held, setHeld] = useState<Held>({ taskId: taskId ?? '', pages: [] });
+  // Opened again, the task shows what it showed while it is read again.
+  const [held, setHeld] = useState<Held>(() => kept<Held>(client, heldKey(taskId)) ?? { taskId: taskId ?? '', pages: [] });
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   /** The newest page as it was when earlier turns could not be read: the next read of it asks again. */
   const [unread, setUnread] = useState<unknown>();
@@ -60,13 +74,20 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
   const [live, setLive] = useState<{ taskId: string; output: LiveOutput }>({ taskId: taskId ?? '', output: NO_LIVE_OUTPUT });
   const heldNow = useRef(held);
   heldNow.current = held;
+  const reads = useRef(0);
+  /** The last read that began before a step changed the task: until a later one answers, what is held is not kept. */
+  const outdated = useRef(0);
+  /** The review draft saved last, and the last read that began before it: a later one knows it. */
+  const saved = useRef<{ read: number; draft: TaskReviewDraft }>(undefined);
+  useEffect(() => {
+    if (held.taskId && !held.error && !outdated.current && (held.safe || held.pages.length)) keep(client, heldKey(held.taskId), held);
+  }, [client, held]);
   const changeLive = useCallback((change: (output: LiveOutput) => LiveOutput) => setLive((previous) => {
     const output = change(previous.taskId === taskId ? previous.output : NO_LIVE_OUTPUT);
     return previous.taskId === taskId && output === previous.output ? previous : { taskId: taskId ?? '', output };
   }), [taskId]);
   // An older read never replaces a newer one, and is stopped once a newer one starts: through a hub it
   // holds one of the person's places there until it is answered.
-  const reads = useRef(0);
   const reading = useRef<AbortController>(undefined);
   const current = useRef({ client, taskId });
   current.current = { client, taskId };
@@ -85,9 +106,14 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
       if (!fresh()) return;
       // A reader who does not read the repository reads no words of its agent.
       changeLive((output) => (result.kind === 'FULL' ? liveAfterRead(output, result.detail) : NO_LIVE_OUTPUT));
+      if (read > outdated.current) outdated.current = 0;
+      if (saved.current && read > saved.current.read) saved.current = undefined;
+      const draft = saved.current?.draft;
       setHeld((previous) => {
         const pages = previous.taskId === taskId ? previous.pages : [];
-        return result.kind === 'SAFE' ? { taskId, pages: [], safe: result } : { taskId, pages: withNewestPage(pages, result) };
+        if (result.kind === 'SAFE') return { taskId, pages: [], safe: result };
+        const next = { taskId, pages: withNewestPage(pages, result) };
+        return draft ? withReviewDraft(next, draft) : next;
       });
     } catch (caught) {
       if (!fresh() || unanswerable(caught)) return;
@@ -154,7 +180,21 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
     };
   }, [client, taskId, readNewest, changeLive]);
 
-  const refresh = useCallback(() => scheduled.current?.now() ?? readNewest(), [readNewest]);
+  const refresh = useCallback(() => {
+    // A page left before the read answers must not show the task of before the step when it is opened again.
+    outdated.current = reads.current;
+    if (taskId) forget(current.current.client, heldKey(taskId));
+    return scheduled.current?.now() ?? Promise.resolve();
+  }, [taskId]);
+  const reviewDraftSaved = useCallback((draft: TaskReviewDraft) => {
+    if (!taskId) return;
+    saved.current = { read: reads.current, draft };
+    setHeld((previous) => (previous.taskId === taskId ? withReviewDraft(previous, draft) : previous));
+    // A save that ends after the page is gone still reaches what the next page begins with.
+    const { client: now } = current.current;
+    const known = kept<Held>(now, heldKey(taskId));
+    if (known) keep(now, heldKey(taskId), withReviewDraft(known, draft));
+  }, [taskId]);
 
   const pages = taskId && held.taskId === taskId ? held.pages : undefined;
   const content = useMemo((): HostTaskContent | undefined => {
@@ -195,6 +235,7 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
     ...(taskId && held.taskId === taskId && held.error ? { error: held.error } : {}),
     ...(cursor ? { earlier: { loading: loadingEarlier, ...(unread !== undefined && unread === pages?.[0] ? { failed: true as const } : {}), onLoad: () => void loadEarlier() } } : {}),
     refresh,
+    reviewDraftSaved,
     live: taskId && live.taskId === taskId ? live.output : NO_LIVE_OUTPUT
   };
 }

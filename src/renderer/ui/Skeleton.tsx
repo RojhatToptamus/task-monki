@@ -1,8 +1,5 @@
 import type { ReactNode } from 'react';
-import { AttachmentComposerShell } from './AttachmentComposerShell';
 import { usePending } from './pending';
-import { SendControl } from './SendControl';
-import { Message, MessageContent } from './Message';
 
 /**
  * One bone of a skeleton (DESIGN.md §6.6), always hidden from assistive technology: a line of the
@@ -13,36 +10,40 @@ export function Bone({ size }: { size?: 'short' | 'medium' | 'long' }) {
 }
 
 /**
- * A region read for the first time: its own layout with bones where its content goes, shown only
- * once the read has lasted `--motion-wait`, and one polite "Loading". The region sets `aria-busy`
- * and hides the skeleton's parts; what it renders here is the real component's structure.
+ * A region read for the first time: its own layout from the first frame, so it has its size and what
+ * is known stands for real, with bones where its content goes. The bones, and anything else that
+ * only stands in (`.tm-wait`), show once the read has lasted `--motion-wait`, when one polite
+ * "Loading" is said. The region sets `aria-busy` and hides the bones' parts.
  */
-export function Skeleton({ children }: { children: ReactNode }) {
-  const shown = usePending(true, { hold: false });
+export function Skeleton({ children }: { children?: ReactNode }) {
+  const said = usePending(true, { hold: false });
   return <>
-    <span className="tm-visually-hidden" role="status">{shown ? 'Loading' : ''}</span>
-    {shown ? children : null}
+    <span className="tm-visually-hidden" role="status">{said ? 'Loading' : ''}</span>
+    {children}
   </>;
 }
 
-/** A conversation's exchanges, in the shared message anatomy: the person's words, then the answer. */
-export function ConversationSkeleton() {
+/**
+ * Rows of a list still being read, a two-line row's height or as `row`, its own row's class, has it:
+ * how many come is not known, so no line parts or closes them.
+ */
+export function RowsSkeleton({ row = 'tm-rowbones', rows = 3, lines = 1 }: { row?: string; rows?: number; lines?: 1 | 2 }) {
   return <>
-    {[0, 1].map((exchange) => (
-      <div key={exchange} className="tm-turn" aria-hidden="true">
-        <Message from="user"><MessageContent user><Bone size="long" /></MessageContent></Message>
-        <Message from="agent"><MessageContent><Bone /><Bone /><Bone size="medium" /></MessageContent></Message>
+    {Array.from({ length: rows }, (_, index) => (
+      <div key={index} className={`${row} tm-unframed`} aria-hidden="true">
+        <span className="tm-bonelines">
+          <Bone size={index % 2 ? 'short' : 'medium'} />
+          {lines === 2 ? <Bone size={index % 2 ? 'medium' : 'long'} /> : null}
+        </span>
       </div>
     ))}
   </>;
 }
 
-/**
- * The shared composer, empty, with its surface's own class and field class: its field and toolbar at
- * their own heights, and its send control waiting.
- */
-export function ComposerSkeleton({ className, field = 'tm-composer__input' }: { className?: string; field?: string }) {
-  return <AttachmentComposerShell className={className} toolbarAction={<SendControl state="send" label="Send" disabled />}>
-    <div className={field} />
-  </AttachmentComposerShell>;
+/** Changed code still being read: a file's name, then lines. */
+export function CodeSkeleton() {
+  return <div className="tm-codeskeleton" aria-hidden="true">
+    <Bone size="medium" />
+    {(['long', 'medium', 'long', 'short'] as const).map((size, index) => <Bone key={index} size={size} />)}
+  </div>;
 }

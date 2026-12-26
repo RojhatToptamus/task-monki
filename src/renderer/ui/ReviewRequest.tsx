@@ -6,11 +6,13 @@ import { isBlockingFinding, remoteProviderName } from '../../shared/contracts';
 import { formatCommentLocation } from '../model/formatting';
 import { discussionAuthor, discussionSummary, formatDiscussionLocation } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
-import { DisclosureChevron } from './DisclosureChevron';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { Presence, usePresenceProps } from './presence';
 import { ActionError, type ActionState } from './useAction';
+import { PanelHead, SectionHead } from './Heads';
+import { StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 export interface ReviewRequestAction {
   disabledReason?: string;
@@ -94,7 +96,8 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
       <Tooltip label={verb} shortcut={SUBMIT_SHORTCUT} side="top">
         <button
           type="button"
-          className="primary-button"
+          // The open sheet has the same step at its foot, and one of the two leads.
+          className={props.sheetOpen ? 'outline-button' : 'primary-button'}
           disabled={Boolean(request.disabledReason) && !request.state?.busy}
           aria-busy={request.state?.busy || undefined}
           aria-describedby={request.disabledReason ? reasonId : undefined}
@@ -123,7 +126,7 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
   return (
     <div className="tm-review__foot">
       {/* The foot's step says why it failed above it, until it runs again. */}
-      <ActionError error={(queued ? request?.state : finish?.state)?.error} className="tm-review__foot-error" />
+      <ActionError error={(queued ? request?.state : finish?.state)?.error} place="edge" />
       <div className="tm-review__request">
         <label className="tm-review__note">
           <span className="tm-visually-hidden">A note for the agent</span>
@@ -200,14 +203,13 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
   let position = 0;
   return (
     <div ref={sheetRef} id={props.id} {...presence} className="tm-review-sheet" role="dialog" aria-label={verb}>
-      <div className="tm-review-sheet__head">
-        <h2>{verb}</h2>
-        <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Close" onClick={() => onSheetOpenChange(false)}><Icon name="close" size={13} /></button>
-      </div>
+      <PanelHead title={verb}>
+        <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label="Close" onClick={() => onSheetOpenChange(false)}><Icon name="close" /></button></Tooltip>
+      </PanelHead>
       <div className="tm-review-sheet__body">
         {findings.length ? (
           <section className="tm-review-sheet__group" aria-label="To fix">
-            <h3>To fix</h3>
+            <SectionHead title="To fix" />
             {findings.map((finding) => (
               <div key={finding.id} className="tm-review-sheet__item">
                 <span className="tm-review-sheet__n">{(position += 1)}</span>
@@ -230,7 +232,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
         ) : null}
         {discussions.length ? (
           <section className="tm-review-sheet__group" aria-label={`From ${platformName}`}>
-            <h3>From {platformName}</h3>
+            <SectionHead title={`From ${platformName}`} />
             {discussions.map((discussion) => {
               const location = formatDiscussionLocation(discussion);
               return (
@@ -256,7 +258,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
         ) : null}
         {comments.length ? (
           <section className="tm-review-sheet__group" aria-label="Your comments">
-            <h3>Your comments</h3>
+            <SectionHead title="Your comments" />
             {comments.map((comment) => (
               <div key={comment.id} className="tm-review-sheet__item tm-review-sheet__item--comment">
                 <span className="tm-review-sheet__n">{(position += 1)}</span>
@@ -273,7 +275,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
         ) : null}
         {leftOut.length || plan.discussionsLeftOut.length ? (
           <section className="tm-review-sheet__group" aria-label="Left out">
-            <h3>Left out</h3>
+            <SectionHead title="Left out" />
             {plan.discussionsLeftOut.map((discussion) => (
               <div key={discussion.id} className="tm-review-sheet__item tm-review-sheet__item--out tm-review-sheet__item--discussion-out">
                 <span className="tm-review-sheet__who">{discussionAuthor(discussion) ?? 'Unknown'}</span>
@@ -286,7 +288,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
               <div key={finding.id} className="tm-review-sheet__item tm-review-sheet__item--out">
                 <span className="tm-review__severity" data-severity={finding.severity}>{severityLabel(finding)}</span>
                 <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowFinding(finding.id)}>{finding.title}</button>
-                <span className="tm-review-sheet__state">{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</span>
+                <StateWord>{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</StateWord>
                 {finding.state === 'OPEN' ? (
                   <button type="button" className="ghost-button button--sm" onClick={() => props.onIncludeFinding(finding.id, true)}>Add</button>
                 ) : <span />}
@@ -295,10 +297,9 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
           </section>
         ) : null}
         {instruction ? (
-          <details className="tm-review-sheet__instruction">
-            <summary><DisclosureChevron />Instruction</summary>
+          <Disclosure label="Instruction">
             <pre>{instruction}</pre>
-          </details>
+          </Disclosure>
         ) : null}
       </div>
       {/* A disabled send states its reason once, in the foot below. */}

@@ -57,6 +57,8 @@ export interface ChatHost {
   taskId: string;
   /** The agents' names and models; absent where the host chooses. */
   agents?: ChatAgents;
+  /** They have not answered yet: their controls wait at their place, and the words can go. */
+  agentsReading?: boolean;
   /** Its operator chooses the access, and the model that answers side chats: the field offers neither. */
   operated?: true;
   writing?: ChatWriting;

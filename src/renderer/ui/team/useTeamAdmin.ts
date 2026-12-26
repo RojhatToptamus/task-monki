@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SignedInDevice, TeamView } from '../../../shared/teamAdmin';
 import type { HubClient } from '../../api/hubClient';
+import { useKept } from '../kept';
 import type { HubSession } from './useHubSession';
+
+const NO_CLIENT = {};
 
 export interface TeamAdmin {
   /** Each of the person's teams, as the hub shows it to them. */
@@ -22,7 +25,8 @@ export function useTeamAdmin(session: HubSession | undefined): TeamAdmin | undef
   const client = session?.client;
   const subscribe = session?.subscribe;
   const memberships = session?.member?.memberships.map((membership) => `${membership.organizationId} ${membership.role}`).join('\n');
-  const [state, setState] = useState<{ client?: HubClient; teams: TeamView[]; devices: SignedInDevice[]; error?: string }>({ teams: [], devices: [] });
+  const [read, takeRead] = useKept<{ teams: TeamView[]; devices: SignedInDevice[] }>(client ?? NO_CLIENT, 'team admin');
+  const [failed, setFailed] = useState<{ client: HubClient; error: string }>();
   const [reads, setReads] = useState(0);
   useEffect(() => subscribe?.({
     signal: (signal) => {
@@ -35,16 +39,18 @@ export function useTeamAdmin(session: HubSession | undefined): TeamAdmin | undef
     const organizations = memberships ? memberships.split('\n').map((line) => line.split(' ')[0]!) : [];
     Promise.all([Promise.all(organizations.map((organizationId) => client.team(organizationId))), client.devices()]).then(
       ([teams, devices]) => {
-        if (current) setState({ client, teams, devices });
+        if (!current) return;
+        setFailed(undefined);
+        takeRead({ teams, devices });
       },
       (caught: unknown) => {
-        if (current) setState((previous) => ({ ...previous, client, error: caught instanceof Error ? caught.message : 'The team could not be read.' }));
+        if (current) setFailed({ client, error: caught instanceof Error ? caught.message : 'The team could not be read.' });
       }
     );
     return () => {
       current = false;
     };
-  }, [client, memberships, reads]);
+  }, [client, memberships, reads, takeRead]);
   const change = useCallback(async (work: (client: HubClient) => Promise<unknown>) => {
     if (!client) return;
     try {
@@ -53,6 +59,7 @@ export function useTeamAdmin(session: HubSession | undefined): TeamAdmin | undef
       setReads((count) => count + 1);
     }
   }, [client]);
-  if (!client || state.client !== client) return undefined;
-  return { teams: state.teams, devices: state.devices, ...(state.error ? { error: state.error } : {}), change };
+  const error = failed && failed.client === client ? failed.error : undefined;
+  if (!client || (!read && !error)) return undefined;
+  return { teams: read?.teams ?? [], devices: read?.devices ?? [], ...(error ? { error } : {}), change };
 }

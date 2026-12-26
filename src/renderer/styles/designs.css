@@ -7,17 +7,6 @@
   overflow: hidden;
 }
 
-/* The layout and device switches are the shared segmented control with icon
-   items: each item is a 28px square around a 16px glyph. Track, hover, press,
-   the chosen item and its focus all come from .segmented. */
-.tm-design-layout .segmented__btn,
-.tm-design-canvas__devices .segmented__btn {
-  display: grid;
-  place-items: center;
-  width: var(--h-toolbar);
-  padding: 0;
-}
-
 /* The sheet of a Design: its chat and its canvas */
 
 .tm-designs-main {
@@ -28,7 +17,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface);
 }
 
 /* What only a Design has in the window's bar, after its name. */
@@ -78,31 +66,15 @@
 /* The toolbar under a head is 40px (DESIGN.md 9.1): 28px controls, words from
    the 16px edge of the stage below. */
 .tm-design-canvas__toolbar {
-  min-height: var(--h-bar);
+  height: var(--h-bar);
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--hair);
-  background: var(--surface);
   overflow: hidden;
-}
-
-.tm-design-reference-history > summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-design-reference-history[open] > summary .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
-.tm-design-canvas__error {
-  margin: 8px 0 0;
-  color: var(--blocked-ink);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
 }
 
 /* Files and references */
@@ -115,33 +87,6 @@
   flex-direction: column;
   overflow: hidden;
   border-left: 1px solid var(--hair);
-  background: var(--panel);
-}
-
-/* A panel head: 48px, its words 16px in, the close button a 28px icon button. */
-.tm-design-files__head {
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 8px 6px 16px;
-  border-bottom: 1px solid var(--hair);
-}
-
-.tm-design-files__head h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--t-label);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-ui);
-}
-
-.tm-design-files__head p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
 }
 
 .tm-design-files__body {
@@ -159,31 +104,6 @@
   padding: 2px 0 12px;
 }
 
-.tm-design-files__section-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 2px 0 6px;
-}
-
-.tm-design-files__section-title h3 {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-group);
-  font-weight: var(--w-medium);
-}
-
-.tm-design-files__section-title > button {
-  min-height: var(--h-compact);
-  color: var(--accent-ink);
-  font-size: var(--t-meta);
-}
-
-.tm-design-files__section-title > button:hover {
-  color: var(--text);
-}
-
 .tm-design-files .task-attachments {
   margin: 8px 0 0;
   padding: 0;
@@ -193,7 +113,7 @@
    files are dragged over it, it takes the drop treatment the composer uses:
    the focus fill and an accent line. */
 .tm-design-reference-add {
-  border: 1px dashed var(--edge);
+  border: 1px dashed;
   border-radius: var(--r-sm);
   transition:
     background-color var(--motion-fast) var(--ease-out),
@@ -260,10 +180,6 @@
   background-color: var(--hover);
 }
 
-.tm-design-reference-row--selected {
-  background-color: var(--sel);
-}
-
 .tm-design-reference-row > label,
 .tm-design-reference-row--inactive {
   min-width: 0;
@@ -286,7 +202,6 @@
   place-items: center;
   border: 0;
   border-radius: var(--r-2xs);
-  background: var(--field);
   color: var(--muted);
 }
 
@@ -339,64 +254,6 @@
   padding-right: 54px;
 }
 
-
-.tm-design-reference-history {
-  margin-top: 8px;
-}
-
-.tm-design-project-files-section {
-  margin-top: 2px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-design-project-files-section > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--h-compact);
-  list-style: none;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.tm-design-project-files-section > summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-design-project-files-section > summary span:last-child {
-  font-variant-numeric: tabular-nums;
-}
-
-.tm-design-project-files-section__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tm-design-project-files-section[open] .tm-design-project-files-section__label .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
-.tm-design-project-files-section > .tm-design-project-files,
-.tm-design-project-files-section > .tm-design-files__empty {
-  margin-top: 8px;
-}
-
-.tm-design-reference-history > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--h-compact);
-  color: var(--muted);
-  font-size: var(--t-meta);
-  list-style: none;
-}
-
-.tm-design-reference-history > .tm-design-reference-list {
-  margin-top: 8px;
-}
-
 .tm-design-project-files li {
   min-width: 0;
   display: flex;
@@ -422,22 +279,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-.tm-design-files__empty,
-.tm-design-files__note,
-.tm-design-files__error {
+.tm-design-files__note {
   margin: 0;
   color: var(--muted);
   font-size: var(--t-meta);
   line-height: var(--lh-meta);
 }
 
-.tm-design-files__note,
-.tm-design-files__error {
+.tm-design-files__note {
   margin-top: 8px;
-}
-
-.tm-design-files__error {
-  color: var(--blocked-ink);
 }
 
 /* Native canvas placeholder */
@@ -448,7 +298,6 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
 }
 
 /* A 40px bar under the toolbar while a version other than the latest is shown. */
@@ -462,7 +311,6 @@
   padding: 6px 8px 6px 16px;
   overflow: hidden;
   border-bottom: 1px solid var(--hair);
-  background: var(--surface);
 }
 
 .tm-design-canvas__revision-actions > span {
@@ -515,7 +363,6 @@
 }
 
 .tm-design-canvas__versions [aria-current='true'] {
-  background-color: var(--sel);
   color: var(--text);
 }
 
@@ -529,10 +376,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.tm-design-canvas__devices {
-  flex: 0 0 auto;
 }
 
 .tm-design-canvas__device-size {
@@ -553,7 +396,6 @@
   align-items: stretch;
   overflow: auto;
   padding: 16px;
-  background: var(--panel);
   scrollbar-gutter: stable both-edges;
 }
 
@@ -564,10 +406,8 @@
   min-width: 280px;
   min-height: 100%;
   overflow: hidden;
-  border: 1px solid var(--edge-raised);
+  border: 1px solid;
   border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: var(--shadow-panel);
 }
 
 .tm-design-canvas__viewport[data-device='tablet'] {
@@ -581,7 +421,6 @@
 .tm-design-canvas__native-host {
   position: absolute;
   inset: 0;
-  background: var(--surface);
 }
 
 /* The last picture of the canvas, exactly where the canvas was. */
@@ -593,7 +432,6 @@
   width: 100%;
   height: 100%;
   border: 0;
-  background: var(--surface);
 }
 
 .tm-design-canvas__placeholder {
@@ -621,31 +459,6 @@
 
 .tm-design-canvas__placeholder .primary-button {
   margin-top: 4px;
-}
-
-/* A full-bleed notice across the foot of the pane: square, in its tone. */
-.tm-design-canvas__error {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 8px 12px;
-  background: var(--blocked-bg);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-}
-
-/* What the canvas waits for, after its versions. */
-.tm-design-canvas__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tm-design-canvas__state[data-tone='working'] {
-  color: var(--accent-ink);
-}
-
-.tm-design-canvas__state[data-tone='waiting'] {
-  color: var(--waiting-ink);
 }
 
 .tm-designs-state {
@@ -681,36 +494,6 @@
 
 .tm-designs-state .outline-button {
   margin-top: 8px;
-}
-
-/* A field: its label above at --t-label/500, then a 32px input with the
-   field fill and rim. Focus comes from the shared text-entry rule. */
-.tm-modal__field {
-  display: grid;
-  gap: 8px;
-  color: var(--text);
-  font-size: var(--t-label);
-  font-weight: var(--w-medium);
-}
-
-.tm-modal__field input {
-  width: 100%;
-  height: var(--h-control);
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background-color: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text);
-  font: var(--w-regular) var(--t-body) var(--font-ui);
-}
-
-.tm-modal__field input:hover:not(:focus):not(:disabled) {
-  background-color: var(--field-hover);
-}
-
-.tm-modal__panel.tm-design-external {
-  width: min(460px, 100%);
 }
 
 .tm-design-canvas__setup-title {
@@ -773,11 +556,6 @@
 
 .tm-design-repository-setup > .primary-button {
   align-self: flex-start;
-}
-
-.tm-design-repository-setup__workspace {
-  padding-top: 16px;
-  border-top: 1px solid var(--hair);
 }
 
 @container design-canvas (max-width: 600px) {

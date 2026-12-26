@@ -128,7 +128,9 @@ surface beside it is built at this table, not at the mock.
 | Container | Height | Controls inside | Icon | Text |
 |---|---|---|---|---|
 | Page head | title line `--lh-title` | `--h-control` buttons, `--h-icon` icon buttons | 16 | 22/500 title |
-| Workspace, panel or side panel head | `--h-head` 48 | `--h-toolbar` 28 | 16 | 15/500 |
+| New task's head | `--h-head` 48 | a 32px track, 28px icon buttons | 16 | 13 |
+| Tabs, and the head of a panel beside them or over the page | `--h-bar` 40 | `--h-toolbar` 28 | 16 | 13; a panel's name 13/500 |
+| Name of a group | `--h-compact` 24 | a 28px ghost step that overlaps its edges | 13 | 12/500 `--muted` |
 | Toolbar under a head (the Review bar) | `--h-bar` 40 | 28; a segmented track holds 24px segments | 16 | 13; meta 12 |
 | Content row, table head, file head | `--h-row` 36 | `--h-compact` 24 | 13 | 12 to 13 |
 | Dense row: rail, index, menu, diff gap | `--h-row-dense` 28 | 24 at most, usually none | 13 | 12 to 13 |
@@ -174,7 +176,7 @@ Where a thing goes follows from what it acts on and who owns the fact.
 | Thing | Goes | Never |
 |---|---|---|
 | The page's title | the page head; on a task's working tabs (Agent, Review, Preview), and on a reading page scrolled past its head, the window's top bar | a second bar inside the page that repeats it |
-| The surface's one primary action | where the eye ends: the right end of the Now panel, a modal, the Review foot | among secondary actions in a toolbar |
+| The surface's one primary action | where the eye ends: the right end of the Now panel, a modal, the Review foot. New task in the top bar is filled only on the Tasks page, which has no other | among secondary actions in a toolbar |
 | An action on one item | on the item: its row's hover slot, its head, its ⋯ menu | in a page toolbar away from the item |
 | An action on a line of code | in the line-number gutter | in a new column that pushes the code right |
 | A link to another tab | the right end of its section's header | inside body text |
@@ -321,8 +323,25 @@ review; a scope with no files is not offered. An empty section is not rendered.
   both labels in one grid cell and show one.
 - Actions revealed on hover hold their space at rest (`opacity`, never
   `display`).
-- Loading reserves the loaded size. Content arriving above the reading position
-  does not move what the user is reading.
+- **A surface opens at its loaded size**, in its first frame. What is known stands
+  for real from then on: titles, tabs, labels, fields and buttons. A field that
+  does not depend on the answer takes input while it is read. Only what is unknown
+  waits, in its place.
+- **Read before it is asked for, and keep what was read.** A surface opened again
+  shows what it last showed and is read again in place. Nothing waits for an
+  answer it does not show.
+- **What the agents can do is their programs' to answer, and may take seconds.** A
+  task is read, and a new one written, meanwhile. Only the model and access choices and
+  the step that starts a turn wait, in their place, and no reason is stated before it is
+  known.
+- **A part whose size is not known yet draws no frame**, and what stands under it
+  in its column comes with it. A list that scrolls inside a dialog has one height,
+  whatever it holds. Choices that an answer may bring hold their space.
+- An empty state, an error and its Retry stand in the loaded state's frame. A read
+  the person did not ask for never adds a notice that moves the page: its failure
+  takes the place of the reading's time.
+- Content arriving above the reading position does not move what the user is
+  reading.
 
 ### 6.4 One truth
 
@@ -395,10 +414,10 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
   approval waits on the person, it does not count. The shimmer
   clears the glyphs with the text fill colour, so a label's own ink or a hover
   never paints over it; reduced motion leaves the words still in that ink.
-  A surface read for the first time shows its skeleton after the pending
-  delay: its own layout, built from its own components, and only what is
-  known to come. A skeleton draws known chrome for real, waiting, and bones
-  only for data still on its way. Bones sit one neutral step off
+  A surface read for the first time is its own layout from the first frame,
+  built from its own components, and only what is known to come (§6.3). Bones
+  stand only for data still on its way, and show after the pending delay, so a
+  quick read never shows one. Bones sit one neutral step off
   their surface and breathe once per `--motion-pulse`, slower than live work,
   still under reduced motion; content replaces them in place. The region is
   busy and says "Loading" once; its bones are hidden from assistive
@@ -495,15 +514,14 @@ announces itself with a border.
 | `--field` | inputs, secondary buttons | control plane |
 | `--bubble` | the person's messages in a chat: `--field` in light, `--card` in dark | |
 | `--sel` | selected row, active tab | |
-| `--card` | a raised unit on the sheet; composers, menus and popovers | |
-| `--overlay` | tooltips and toasts only | top |
+| `--card` | a raised unit on the sheet; composers | |
+| `--overlay` | what floats: a menu, a search, a tooltip, a toast, a control over a scrolling page | top |
 
-**A floating layer is lifted by its edge and shadow, not by a brighter fill.**
-A modal is the surface plane with the `--edge` ring, `--shadow-modal` and the
-scrim behind it; a menu is the card plane with the `--edge` ring and
-`--shadow-pop`. Painting a modal with `--overlay` makes the largest layer the
-brightest object on screen, which is the opposite of focus. Overlay stays for
-the two smallest floating things, tooltips and toasts.
+**A floating layer is lifted by its edge and shadow first.** What floats over the page (a
+menu, a search, a tooltip, a toast) is one kind: the overlay plane with the `--edge-raised`
+ring and `--shadow-pop`. A modal is the surface plane with the `--edge` ring,
+`--shadow-modal` and the scrim behind it. Painting a modal with `--overlay` makes the largest
+layer the brightest object on screen, which is the opposite of focus.
 
 If a container needs a line to be legible against its host, the wrong plane was
 chosen. Add the line only after the plane has failed.
@@ -773,7 +791,7 @@ counts, dates, durations and setting values ("Can edit", "Low") are set in the
 interface face: a column of monospace values reads as a terminal, not as an app.
 Mono never sets prose, labels or buttons.
 
-Never centre a paragraph. `text-wrap: pretty` on prose. Truncate with ellipsis
+Never centre a paragraph. No word stands alone in a last line: the page wraps prose and titles so (`foundation.css`). Truncate with ellipsis
 and keep the full value in `title`; never wrap a machine value mid-token.
 
 ### 8.3 Icons
@@ -937,8 +955,8 @@ These are settled. Use the value, don't re-derive it.
 | Message field of a chat | one line at rest, grows with its text to 320 (40% of a low window) |
 | Menu | 240 wide, 288 for choices, 400 for commands and files, under a field as wide as the field, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
-| Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--card` with the `--edge` ring and `--shadow-pop` |
-| Modal | 440 confirm · 560 form · 640 creation (880 and the modal's full height when New task is expanded; remembered) · 720 payload |
+| Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--overlay` with the `--edge-raised` ring and `--shadow-pop` |
+| Modal | 440 a question · 560 a form · 640 a form with writing or many rows · 880 a file, or New task expanded (remembered) |
 | Side panel | 380 docked, resizable 320–560; floats over the content below a 560px content floor |
 | Settings section list | 212 |
 | Review index | 248 (208 when the task page is 1036 or narrower: the minimum window, or a docked side panel) |
@@ -961,12 +979,15 @@ copy.
   `tm-iconbtn--sm`; one that opens a panel beside the page (`tm-iconbtn--panel`) has no
   ground while the panel is open. Icon-only controls wrap in `Tooltip`. `SendControl` sends and stops.
 - Menus of steps: `ActionMenu` (`ActionContextMenu` at the pointer). Choices: `Select`,
-  or a `Picker` where the control is not a field, both on `ChoiceList`; `.segmented`
-  (`.segmented--fill` in a list column) for a few. Search: `SearchField`. On or off:
+  or a `Picker` where the control is not a field, both on `ChoiceList`; `Segmented`
+  for a few. The parts of a page: `Tabs`.
+- Heads: `PageHead`, `PanelHead` and, for the name of a group, `SectionHead`. Search: `SearchField`. On or off:
   `Switch`, and the native checkbox in a form.
-- Badges: `Chip`. Comparable lists: the `tm-table` container. Modals: `tm-modal` with
-  `useDialogFocusBoundary`.
-- Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`.
+- States: `Chip` and `StateWord`. A place that holds nothing: `Empty`. A line that opens what is under it: `Disclosure`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
+  `ConfirmDialog` for a question; `DialogFrame` where the head and the foot are the
+  surface's own (New task, Find).
+- Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`; a row that opens, `SettingsDisclosureRow`.
+- Facts to read, a name and its value: `Fact` in `Facts`.
 - Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedSidePanel` or
   `FloatingSidePanel`. A Design uses the same parts (`ChatField`, `RequestCard`,
   the turns).
@@ -975,10 +996,13 @@ copy.
   `AgentProfileSelect`).
 - Activity: `StatusGlyph` "working" is still; live text takes `.tm-shimmer`.
   Never a spinner. A first load: `Skeleton` around the surface's own layout,
-  with `Bone` where its content goes.
+  with `Bone` where its content goes and `RowsSkeleton` for a list. What only
+  stands in takes `.tm-wait`; a panel of unknown size, `.tm-unframed`; a part
+  that holds back what is under it, `data-reading` in a `.tm-flow` column. The
+  last answer to a read: `useKept`.
 - Entering and leaving: `Presence` around a surface its parent shows, or
   `usePresence` where the surface owns its open state.
-- Notices: `.tm-error` in its container, `.tm-error--page` on a page.
+- Notices: `Notice`, and `ActionError` for a step that failed. Under a field: `FieldError`.
 - Agents: their name. `ProviderMark` only in the list of agents (8.3).
 - Expand: `ExpandToggle`, at the end of a surface's head and before Close
   (named Expand and Collapse, or what it shows when the
@@ -1007,6 +1031,11 @@ padding, a fill, a corner or a type size. If a place needs something else, the s
 control learns it, for everyone. `npm run check:themes` refuses a native select, a search
 field, a menu, a list of choices or a button class of a page's own, and a page's style
 that draws a shared control.
+
+**One drawing of each part.** `parts.css` draws the shared parts of a page in the same
+way, each for one component. `surfaces.css` says what each thing stands on: its ground,
+its edge and its shadow, by its kind. No other stylesheet names a plane, an edge or a
+shadow (`npm run check:themes`), so a theme changes one place.
 
 **Buttons: four looks on two heights, no fifth.** Primary (`--primary` fill, `--on-primary`
 ink; one per surface), secondary (`--card` fill with the `--field-edge` rim),
@@ -1098,10 +1127,17 @@ failure, and a chat's and a Design's also through a restart. Sending empties the
 once. A message that takes longer to arrive stands above the field under "Sending". One
 that did not arrive stands in the field again, with the reason under it.
 
-**Counts.** One neutral count: 18 tall, `--r-pill`, `--field` with `--muted`
-ink, `--t-meta`/500 with tabular figures. A plain-text count in `--faint` is
-allowed only beside a heading, a segment's label, or inside a filled button
-(where a pill would have no edge against the button's own fill).
+**Counts and state words.** A count is quiet text beside what it counts, with tabular
+figures, never a pill. A state at the end of a row or a head is a `StateWord`: 12/400 in
+its tone. Alone on its line, or on a card, a state is a `Chip`. A key is quiet text beside
+the words of its step (`kbd`).
+
+**What opens.** A line opens what stands under it: `Disclosure`, 24 tall, the chevron before
+its words and a count after them. A whole row opens as in Settings, with the chevron at its
+end. `DisclosureChevron` is the one chevron that turns.
+
+**Empty places.** `Empty` stands where the first row would: as high as that row, on its
+text edge, never centered, with at most the one step that fills it.
 
 **Files.** One file is one tile, 48 tall, `--press` on `--r`: its sign, its name and one fact
 of it (how long pasted text is, or its size). A picture is the picture itself, 72 by 48, and
@@ -1114,11 +1150,12 @@ treatment, easing at `--motion-fast`. It is the one place hue marks a control's
 boundary for something other than its value, because the drop is about to set
 the value.
 
-**Notices.** One inline notice for a warning or an error inside a surface:
-`--r-sm`, 8×12 padding, `--t-help` on `--lh-ui`, the tone's `-bg` and `-ink`, and
-an optional 16px glyph. Everything inside it, a quoted reason or a caption
-included, takes the tone's ink: `--muted` and `--text-soft` are not solved
-against tints. A full-bleed notice across a pane (Stale) is square.
+**Notices.** One notice for a warning or an error inside a surface: a tinted field in
+its tone, 8px 12px, `--r-sm`, 12/400, its one step at its end in its ink, and the
+words behind it under Details. It has no margin: its container's gap places it. A page's own
+stands on the page's text edge; one under a bar runs from edge to edge and is square.
+A field's error is text in the place of its help, because it belongs to the field. Red
+says that something failed, amber that something needs the person's eye.
 
 **Wells.** A code or payload block is `--well`, `--r-sm`, mono `--t-meta` on
 `--lh-meta` at 400, padded 8×12; inline code is `--r-2xs`. A well that is itself
@@ -1139,9 +1176,10 @@ glyph gap, no border, no dot, and nothing in it moves. One size everywhere. A
 neutral label (a source, a kind) is the same shape on `--field` with `--muted`
 ink.
 
-**Key and value lists** inside a card or panel (read-only facts) take the table
-container's `--edge-raised` ring and `--hair` seams with 36px rows and no hover;
-they are not clickable, so nothing lights up.
+**Key and value lists** to read (`Facts`) have no lines and no frame: 28 a row, the names
+in one column as wide as the longest, the values in the next, and what belongs to a value in
+quiet ink under it. A value is cut at its end, or wraps where it has to be read whole.
+**Rows of a framed list** are 48 tall, with one line, with two, or with a 32px control.
 
 **Tables and comparable lists.** One container (`tm-table`, and the Inbox list):
 the `--edge-raised` ring drawn over the rows, `--r-md`, no fill of its own,
@@ -1149,14 +1187,14 @@ the `--edge-raised` ring drawn over the rows, `--r-md`, no fill of its own,
 `--hover` on hover, row actions in a menu revealed on hover and focus. Settings
 lists use the same container; a settings row is never a card.
 
-**Tooltips.** The `Tooltip` component (Radix) on `--overlay` with the `--edge`
-ring: 500ms before the first, instant between neighbours, the name and an
+**Tooltips.** The `Tooltip` component (Radix) in the float's frame
+(§7.2): 500ms before the first, instant between neighbours, the name and an
 optional shortcut, never information the decision needs.
 
 **Segmented vs menu.** Segmented for 2–4 options whose labels fit on one line at
 the narrowest width the container reaches; a dropdown for anything longer or
-open-ended. A wrapping segmented control is a bug. There is one segmented
-control (`.segmented`).
+open-ended. A wrapping segmented control is a bug. `Segmented` is the one: one stop for
+Tab, the arrow keys choose, 32 tall where a decision is made and 28 in a bar.
 
 **Menus.** Every menu, select and list of suggestions is one panel (`tm-menu`):
 `--overlay` with the `--edge-raised` rim and `--shadow-pop`, `--r-md`.
@@ -1217,14 +1255,17 @@ modals; never open a drawer from a modal. A modal is the surface plane with the
 `--edge` ring and `--shadow-modal` over the scrim, `--r-lg`, and enters with
 the modal motion (§12). Its anatomy is a title, at most one paragraph, the
 content, and the actions; no icon tile beside the title, because the title
-already names the act. A character count appears only near the limit.
+already names the act. The content scrolls between the head and the foot. The
+button that closes it stands first in the foot, and the head has a close button
+only where there is no foot. Why its step did not go stands last in the content,
+and why it waits at the start of the foot. A character count appears only near the limit.
 
 **Destructive actions.** Prefer undo over confirm. Confirm only when the action
 is unrecoverable, and then name the object in the button ("Delete branch", not
 "OK") and put the cancel first.
 
 **The step of a section** ("Open conversation", "Open review", "View diff") is a
-small ghost button at the end of its heading's line (`tm-osection__link`), and its
+small ghost button at the end of its heading's line (`SectionHead`), and its
 words end on the section's edge.
 
 **The list beside a chat** is one component (`useListFrame`, `ChatList`) for chats
@@ -1617,7 +1658,7 @@ correct answer far more often than a border is).
 | Card internal divider | — | `--hair` | — |
 | Settings panel / large settings group | — | `--edge-raised` ring, as `tm-table` | — |
 | Settings row separator | — | `--hair` | — |
-| Popover, dropdown, context menu | `--card` | `--edge` | `--shadow-pop` |
+| Popover, dropdown, context menu | `--overlay` | `--edge-raised` | `--shadow-pop` |
 | Menu item, hover | `--hover` | — | — |
 | Menu item, selected | `--sel` | — | — |
 | Menu separator | — | `--hair` | — |
@@ -1628,7 +1669,7 @@ correct answer far more often than a border is).
 | Section label | — | — | — (text `--muted`, `--t-help`/500) |
 | Side panel, docked | `--surface` (its own sheet) | `--hair` seam | — |
 | Side panel, floating | `--surface` | `--edge` | `--shadow-pop` |
-| Tooltip, toast | `--overlay` | `--edge` | `--shadow-pop` |
+| Tooltip, toast | `--overlay` | `--edge-raised` | `--shadow-pop` |
 | Table / comparable list | — | `--edge-raised` ring over the rows; `--hair` between rows | — |
 | Review thread (finding, discussion, the person's comment, the line composer) | `--card`, a band across the file | `--hair` seams where it meets code; the thread jumped to, or in focus: a 2px `--focus-ring` line down its left edge | — |
 | Review finding, earlier review | `--panel` band | `--hair` seams | — |
@@ -1798,9 +1839,11 @@ task's title), Designs, Previews, its Settings sections and the
 lists. The frame, the rail and New task's place stay usable. The words name
 this computer, never its engine.
 
-- **Starting and restarting** are one still, muted line where the content
-  goes, "Starting…" or "Restarting…", shown only after the pending delay, so
-  a quick start shows nothing.
+- **Starting** is a first read like any other: each page stands in its own
+  layout and its reads wait for the engine. On the very first start nothing is
+  known, not even which page comes, so the sheet stays empty until it is.
+- **Restarting** is one still, muted line where the content goes,
+  "Restarting…", shown only after the pending delay.
 - **Stopped** is one title in the state's words ("Task Monki could not start
   on this computer", "Task Monki keeps stopping on this computer", "Another
   Task Monki is using this computer's data", "Another version of Task Monki
@@ -1888,8 +1931,8 @@ and fact as its facts; the section is left out while every action is paused.
 **The pull request record.** First in the record column while a task has a pull
 request: the platform's state icon, the number in `--muted` and the title at
 `--t-body`/500 (two lines at most, a link to the platform), the branch and its
-base in mono `--t-help`, then one `tm-props` row per gate — Checks, Reviews (a
-line per reviewer: the state follows the name as Details sets a companion,
+base in mono `--t-help`, then one `Fact` per gate — Checks, Reviews (a
+line per reviewer: the state follows the name,
 muted unless it has a tone, and wraps beneath it whole when the pair does not
 fit; on a person who answered and is not asked yet, an icon to ask them to
 review again; a bot is never asked), Threads (a link to the Review tab while
@@ -1924,8 +1967,7 @@ reported, attributed, above the files Task Monki captured, or "No file changes"
 when the run left the worktree as it found it), and the agent review once one
 exists. A fixed
 300px record column beside it holds the pull request once one exists, then Details (one label and value per row; a
-setting's companion, such as the effort beside the model, follows in muted ink
-and wraps beneath rather than being cut off), the preview, and History: the date
+setting's companion, such as the model's effort, stands under it in muted ink), the preview, and History: the date
 once per day, then what happened with its time on the right and who recorded it
 beneath, with each entry's evidence left to the full ledger in Debug; Full history
 shows every entry in place. An empty section is never
@@ -2263,7 +2305,7 @@ resize edge is the sheet's own left edge; hover and focus draw a 2px line there.
 
 With a panel docked, the two sheets read as one layout: the page's tab bar shares
 the panel head's line and hairline, and both message fields end on one bottom
-line. The panel's head is 48px: the chat's name with a menu of the others, Expand,
+line. The panel's head is as high as the tabs, 40px: the chat's name with a menu of the others, Expand,
 Close. On the Chats page it has no head: the bar over it closes it, and the menu beside the
 chat's name holds its side chats. Expanded, the panel covers the page as one sheet with its thread in the
 reading column; closing ends it. Escape closes it, and focus returns to the

@@ -1,7 +1,7 @@
 import type { Board } from '../../../shared/contracts';
 import type { HostClient } from '../hostClient';
 import { isHostReconnected } from '../hostTransports';
-import type { Appearance, Preferences, SavedViews } from './platform';
+import type { Appearance, Preferences, PreferencesCache, SavedViews } from './platform';
 
 const sameBoards = (left: readonly Board[] | undefined, right: readonly Board[]) =>
   left !== undefined && JSON.stringify(left) === JSON.stringify(right);
@@ -15,19 +15,28 @@ const sameBoards = (left: readonly Board[] | undefined, right: readonly Board[])
  * views' list, unless a later read answered first or a view was saved or deleted after the read
  * was asked, so an older read never undoes a newer change. No read of the views' own follows a
  * change: the workspace reads its board again after every change to a view and after a restart.
+ * `cache` holds the last answers for the next page's first frame, before the host is there to ask.
  */
-export function hostStores(raw: HostClient): { host: HostClient; views: SavedViews; preferences: Preferences } {
+export function hostStores(raw: HostClient, cache?: PreferencesCache): { host: HostClient; views: SavedViews; preferences: Preferences } {
   let issued = 0;
   // Reads asked at or before this one are older than the views' last change.
   let current = 0;
   let boards: Board[] | undefined;
+  const cached = cache?.read();
+  let appearance = cached?.appearance;
+  const remember = () => {
+    const views = boards ?? cached?.views;
+    if (appearance && views) cache?.write({ appearance, views, revision: 0 });
+  };
   const listeners = new Set<() => void>();
   const waiting: Array<(boards: Board[]) => void> = [];
   const take = (next: Board[]) => {
     const changed = !sameBoards(boards, next);
     boards = next;
     for (const resolve of waiting.splice(0)) resolve(next);
-    if (changed) for (const listener of listeners) listener();
+    if (!changed) return;
+    remember();
+    for (const listener of listeners) listener();
   };
   /** A change the host confirmed: it is the views now, whatever a read asked before it says. */
   const changed = (change: (views: Board[]) => Board[]) => {
@@ -44,10 +53,15 @@ export function hostStores(raw: HostClient): { host: HostClient; views: SavedVie
     return snapshot;
   };
   const host: HostClient = { ...raw, ops: { ...raw.ops, getBoardSnapshot } };
-  const pick = ({ theme, themePreset }: Appearance): Appearance => ({ theme, themePreset });
+  const pick = ({ theme, themePreset }: Appearance): Appearance => {
+    appearance = { theme, themePreset };
+    remember();
+    return appearance;
+  };
   return {
     host,
     views: {
+      known: () => boards ?? cached?.views,
       // The board's views as last read; before the first read answers, they wait for it.
       list: () => (boards ? Promise.resolve(boards) : new Promise((resolve) => waiting.push(resolve))),
       async create(input) {
@@ -70,6 +84,7 @@ export function hostStores(raw: HostClient): { host: HostClient; views: SavedVie
       }
     },
     preferences: {
+      known: () => appearance,
       read: async () => pick(await raw.ops.getAppSettings()),
       write: async (change) => pick(await raw.ops.updateAppSettings(change)),
       // After a restart, everything is read again.

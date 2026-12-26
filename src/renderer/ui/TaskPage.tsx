@@ -11,6 +11,8 @@ import { useLocalWorkspace } from './local/localWorkspace';
 import { useHostTask } from './useHostTask';
 import { LiveOutputContext } from './liveOutputContext';
 import { useTaskActions, type TaskPageEffect } from './useTaskActions';
+import { Notice } from './Notice';
+import { PageHead } from './Heads';
 
 interface TaskPageProps {
   /** The task, by its host and its id: This computer's host id is `local`. */
@@ -37,7 +39,7 @@ export function TaskPage(props: TaskPageProps) {
   // This computer's own task, or one a runner shares with its team, reached through the hub session.
   const own = local && props.hostId === local.host.facts.hostId ? local.host : undefined;
   const client: HostClient | undefined = own ?? scope?.session.host(props.hostId);
-  if (!client) return <TaskPageSkeleton tab={props.initialTab} />;
+  if (!client) return <TaskPageSkeleton tab={props.initialTab} titlebarSlot={props.titlebarSlot} />;
   return (
     <HostContext.Provider value={client}>
       <HostTaskPage {...props} client={client} scope={own ? undefined : scope} />
@@ -85,19 +87,16 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
     });
     return () => window.cancelAnimationFrame(frame);
   }, [shown, shows, heading]);
-  const listedTitle = useLocalWorkspace()?.titleOf(taskId);
+  const local = useLocalWorkspace();
+  const listed = local?.listed(taskId);
+  const reading = shared ? !team : !read.error && !records;
 
-  if ((shared && !team) || (!shared && !records && !read.error)) return <TaskPageSkeleton tab={props.initialTab} title={listedTitle} />;
+  if (reading) return <TaskPageSkeleton tab={props.initialTab} listed={listed} titlebarSlot={props.titlebarSlot} />;
   if (!shared && !records) {
     return (
       <main className="tm-main" aria-live="polite">
-        <div className="tm-main__head">
-          <div>
-            <h1 className="tm-main__title">{listedTitle ?? 'Task'}</h1>
-            <span className="tm-main__subtitle">The task could not be loaded.</span>
-          </div>
-        </div>
-        <div className="tm-error tm-error--page">{read.error}</div>
+        <PageHead title={listed?.task.title ?? 'Task'} subtitle="The task could not be loaded." />
+        <Notice place="page">{read.error}</Notice>
       </main>
     );
   }

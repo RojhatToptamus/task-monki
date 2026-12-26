@@ -12,6 +12,7 @@ import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { useClampOverflow } from './useClampOverflow';
 import { ActionButton, ActionError, useAction } from './useAction';
 import type { ReviewHold } from '../model/reviewRounds';
+import { Notice } from './Notice';
 
 /** Replies shown before the rest fold behind a count. */
 const REPLIES_SHOWN = 3;
@@ -206,8 +207,8 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
         </div>
       ) : null}
       {answered ? <RequestItemAnswer answer={answered} /> : null}
-      <ActionError error={resolution.error} className="tm-review-thread__error" />
-      {warning ? <p className="form-error tm-review-thread__error" role="alert">{warning}</p> : null}
+      <ActionError error={resolution.error} />
+      <Notice>{warning}</Notice>
       {/* Answering is the conversation's last row, as on the platform. */}
       {reply && !discussion.resolved ? (
         <ReplyComposer reply={reply} author={author} platform={platform} resolvable={discussion.resolvable && !discussion.resolved}

@@ -31,7 +31,7 @@ export function KeyForm({ label, placeholder, submit, variant = 'primary', inval
   };
   return (
     <form className="tm-key-form" onSubmit={send}>
-      <input className="tm-settings__input tm-key-form__field" type="password" aria-label={label} placeholder={placeholder}
+      <input className="tm-input tm-key-form__field" type="password" aria-label={label} placeholder={placeholder}
         aria-invalid={invalid} {...(describedBy ? { 'aria-describedby': describedBy } : {})}
         value={key} disabled={disabled || state.busy} autoComplete="off" spellCheck={false} data-next-step=""
         onChange={(event) => setKey(event.target.value)} />

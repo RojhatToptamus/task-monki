@@ -4,7 +4,6 @@
 
 .tm-detail {
   position: relative;
-  background: var(--surface);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -22,7 +21,6 @@
 
 .tm-detail__chrome {
   flex: 0 0 auto;
-  background: var(--surface);
 }
 
 /* On a reading tab the head scrolls away with the page while the tab bar stays
@@ -40,65 +38,19 @@
   scrollbar-gutter: stable;
 }
 
-.tm-detail__masthead {
-  position: relative;
-  flex: 0 0 auto;
-  padding: 22px var(--tm-gutter) 4px;
-  background: var(--surface);
-}
-
-/* The task's tab bar is the same 48px line as an open side panel's head, so the
-   two titles and the hairlines under them meet; the assistant toggle sits at its right end. */
+/* The task's tabs stand on the same line as an open side panel's head, so the hairlines
+   under the two meet; the side chat's button stands at its right end. */
 .tm-detail__nav {
   display: flex;
   align-items: center;
   gap: 12px;
   flex: 0 0 auto;
   padding: 0 var(--tm-gutter);
-  background: var(--surface);
   box-shadow: inset 0 -1px 0 var(--hair);
-}
-
-.tm-detail__nav .tm-tab {
-  height: var(--h-head);
 }
 
 .tm-detail--agent,
 .tm-detail--review { overflow: hidden; }
-
-/* Title left, the task menu on the same line at the right edge. */
-.tm-detail__row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.tm-detail__title {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  font-size: var(--t-title);
-  font-weight: var(--w-title);
-  letter-spacing: -0.02em;
-  line-height: var(--lh-title);
-  color: var(--text);
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
-.tm-detail__title:focus {
-  outline: none;
-}
-
-.tm-detail__titleactions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-  /* Centre the controls on the title's first line. */
-  min-height: calc(var(--t-title) * 1.22);
-}
 
 .tm-detail__taskmenu {
   flex: 0 0 auto;
@@ -110,7 +62,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 24px;
-  margin-top: 10px;
+  margin-top: 8px;
   min-width: 0;
 }
 
@@ -212,60 +164,6 @@
   text-underline-offset: 2px;
 }
 
-.tm-tabs {
-  display: flex;
-  gap: 22px;
-}
-
-.tm-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  /* A tab bar under a head is a bar (DESIGN.md §3); a task's own nav, a head, sets its own. */
-  height: var(--h-bar);
-  padding: 0 1px;
-  margin: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: var(--t-body);
-  font-weight: var(--w-regular);
-  white-space: nowrap;
-  transition: color var(--motion-fast) var(--ease-out);
-}
-
-.tm-tab:hover {
-  color: var(--text-soft);
-}
-
-.tm-tab:active {
-  color: var(--text);
-}
-
-.app-shell[data-input-modality='keyboard'] .tm-tab:focus {
-  outline: 0;
-  border-radius: var(--r-xs);
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.tm-tab--active,
-.tm-tab--active:hover {
-  color: var(--text);
-}
-
-/* The selected tab changes ink, never weight, and takes the bar's 1px baseline
-   in that ink: the underline covers the hairline rather than sitting on it. */
-.tm-tab--active::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 1px;
-  background: var(--text);
-}
-
 .tm-detail__body {
   flex: 1;
   min-height: 0;
@@ -297,7 +195,7 @@
 
 @container task-body (max-width: 1215px) {
   .tm-overview {
-    grid-template-columns: minmax(0, 1fr) 260px;
+    grid-template-columns: minmax(0, 1fr) 280px;
     gap: 32px;
   }
 }
@@ -335,8 +233,6 @@
   padding: 16px;
   border: 0;
   border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-card);
 }
 
 /* The title and what it turns on are one group; groups in the panel sit 12 apart. */
@@ -346,13 +242,24 @@
   min-width: 0;
 }
 
+/* The step's name, and a way to where it came from at the end of its line. */
+.tm-slot__line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tm-slot__line > .ghost-button {
+  margin: -4px -12px -4px 0;
+}
+
 .tm-slot__headline {
   margin: 0;
   color: var(--text);
   font-size: var(--t-heading);
   font-weight: var(--w-medium);
   line-height: var(--lh-body);
-  text-wrap: balance;
 }
 
 .tm-slot__detail,
@@ -384,7 +291,6 @@
   max-width: 72ch;
   margin: 0;
   padding-left: 12px;
-  box-shadow: inset 2px 0 0 var(--edge-raised);
   color: var(--text-soft);
   font-size: var(--t-body);
   line-height: var(--lh-prose);
@@ -418,7 +324,6 @@
   max-width: 100%;
   padding: 6px 10px;
   border-radius: var(--r-xs);
-  background: var(--well);
   color: var(--text);
   font: var(--t-help)/1.5 var(--font-mono);
   white-space: pre-wrap;
@@ -475,7 +380,7 @@
    no rule runs under the label. */
 .tm-osection {
   display: grid;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -484,38 +389,9 @@
    ring or shadow, so the Now panel stays the page's one raised element. */
 .tm-osection--inset,
 .tm-workpanels > :is(.tm-prstatus, .tm-reviewcard) {
-  padding: 16px;
+  padding: 12px 16px 16px;
   border-radius: var(--r-md);
-  background: var(--panel);
 }
-
-.tm-osection__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-}
-
-.tm-osection__title {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-osection__aside {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  min-width: 0;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-/* The step of a section stands at the end of its heading's line: its words end on the section's edge,
-   and it gives the line no height. */
-.tm-osection__link { margin: calc((var(--lh-ui) - var(--h-toolbar)) / 2) -10px calc((var(--lh-ui) - var(--h-toolbar)) / 2) auto; }
 
 /* PR Status keeps its own head; on the Overview that head takes the section
    label's place and style. */
@@ -684,82 +560,8 @@
 }
 
 /* Blocks in a section sit 12 apart: the section's 8 and this. */
-.tm-oresult__report + .tm-changes,
-.tm-oresult__report + .tm-changes__none {
+.tm-oresult__report + .tm-changes {
   margin-top: 4px;
-}
-
-/* How the task runs and where its work lives: a label and its value per row, the value in the interface face unless it is a string to copy. */
-/* The label column is as wide as the longest label, up to 92px, and every row
-   shares it, so values keep the most room the record column can give. */
-.tm-props {
-  display: grid;
-  grid-template-columns: fit-content(92px) minmax(0, 1fr);
-  gap: 2px 12px;
-  margin: 0;
-}
-
-/* In the record column the groups share one label edge, at least as wide as the
-   pull request's gate labels, so a gate that appears moves no value and stacked
-   groups keep one value column. A longer label still fits whole. */
-.tm-overview__side .tm-props {
-  grid-template-columns: minmax(48px, max-content) minmax(0, 1fr);
-}
-
-.tm-props__row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: baseline;
-  min-height: 26px;
-  padding: 3px 0;
-}
-
-.tm-props__row > dt {
-  color: var(--muted);
-  font-size: var(--t-help);
-}
-
-.tm-props__row > dd {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--t-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A setting's companion value (effort beside the model, network beside access)
-   wraps beneath it whole rather than being cut off. */
-.tm-props__row > dd:has(.tm-props__sub) {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 8px;
-}
-
-.tm-props__sub {
-  color: var(--muted);
-}
-
-.tm-props__row code {
-  padding: 0;
-  background: none;
-  color: var(--text-soft);
-  font-family: var(--font-mono);
-  font-size: var(--t-help);
-}
-
-.tm-panel__title {
-  margin: 0 0 12px;
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  line-height: 1.2;
-  color: var(--text);
-}
-
-.tm-panel__title--flush {
-  margin: 0;
 }
 
 .tm-prstatus {
@@ -776,7 +578,6 @@
   min-width: 0;
   padding: 4px 4px 4px 12px;
   border-radius: var(--r-sm);
-  background: var(--well);
 }
 
 .tm-command code {
@@ -785,14 +586,6 @@
   color: var(--text-soft);
   font: var(--t-meta)/var(--lh-meta) var(--font-mono);
   overflow-wrap: anywhere;
-}
-
-.tm-prstatus__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
 }
 
 /* When the evidence was observed, or why it cannot be observed again now, beside the control that observes it. */
@@ -815,6 +608,10 @@
   text-overflow: ellipsis;
 }
 
+.tm-prstatus__refreshtext[data-tone='error'] {
+  color: var(--blocked-ink);
+}
+
 .tm-prstatus__identity {
   display: flex;
   align-items: baseline;
@@ -833,7 +630,6 @@
   color: var(--muted);
   font-weight: var(--w-regular);
 }
-
 
 .tm-prstatus__fact {
   max-width: 72ch;
@@ -960,8 +756,7 @@
   white-space: nowrap;
 }
 
-.tm-taskactivity__evidence,
-.tm-taskactivity__details {
+.tm-taskactivity__evidence {
   color: var(--text-soft);
   font-size: var(--t-help);
   line-height: 1.45;
@@ -972,129 +767,7 @@
   overflow-wrap: anywhere;
 }
 
-.tm-taskactivity__details > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  list-style: none;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.tm-taskactivity__details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-taskactivity__details > summary:hover {
-  color: var(--muted);
-}
-
-.tm-taskactivity__details[open] > summary .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
-.tm-taskactivity__evidence-rows {
-  display: grid;
-  gap: 0;
-  margin-top: 7px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-taskactivity__evidence-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: baseline;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--hair);
-  min-width: 0;
-}
-
-.tm-taskactivity__evidence-row > span,
-.tm-taskactivity__evidence-row > a {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-taskactivity__evidence-row > span {
-  color: var(--text-soft);
-}
-
-.tm-taskactivity__evidence-row a {
-  color: var(--text);
-  text-decoration: none;
-}
-
-.tm-taskactivity__evidence-row a:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.tm-taskactivity__evidence-row strong {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-}
-
-@media (max-width: 760px) {
-  .tm-taskactivity__evidence-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-
-  .tm-taskactivity__evidence-row strong {
-    white-space: normal;
-  }
-}
-
-/* Agent review gate: an Overview section, so its surface comes from the
-   inset record rule and its head takes the section label's place and style. */
-.tm-reviewcard__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tm-reviewcard__head .tm-panel__title {
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-/* When the running RunHeader fills the head, the head's own padding + divider
-   handle spacing — drop the RunHeader's default bottom margin so it centers in
-   the head row and aligns with the padded body below. */
-.tm-reviewcard__head--run .tm-runheader {
-  flex: 1;
-  min-width: 0;
-  margin-bottom: 0;
-}
-
-.tm-reviewcard__spacer {
-  flex: 1;
-}
-
-/* The state word carries the review's tone. */
-.tm-reviewcard__status {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-}
-
-.tm-reviewcard__status--success {
-  color: var(--verified-ink);
-}
-
-.tm-reviewcard__status--action {
-  color: var(--waiting-ink);
-}
-
-.tm-reviewcard__status--error {
-  color: var(--blocked-ink);
-}
+.tm-reviewcard__run .tm-runheader { margin-bottom: 0; }
 
 .tm-reviewcard__body {
   padding: 10px 0 0;
@@ -1165,265 +838,10 @@
   font-size: var(--t-meta);
 }
 
-.tm-reviewcard__raw {
-  margin-top: 0;
-  border-top: 1px solid var(--hair);
-}
-
-/* The disclosure sits on the section's own edge. */
-.tm-reviewcard__raw > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 42px;
-  padding: 0;
-  list-style: none;
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-reviewcard__raw > summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-reviewcard__raw > summary:hover {
-  color: var(--text);
-  background: var(--hover);
-}
-
-.tm-finding[open] > summary {
-  background: var(--field);
-}
-
-.tm-reviewcard__raw[open] > summary .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
 .tm-reviewfindings__list {
   margin: 0 -14px;
   border-top: 1px solid var(--hair);
   background: transparent;
-}
-
-.tm-finding {
-  border-top: 1px solid var(--hair);
-  background: transparent;
-  padding: 0;
-}
-
-.tm-finding:first-child {
-  border-top: 0;
-}
-
-.tm-finding summary {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) 12px;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 9px 14px;
-  color: var(--text);
-}
-
-.tm-finding summary:hover {
-  background: var(--hover);
-}
-
-.tm-finding summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-finding__severity {
-  display: inline-flex;
-  align-items: center;
-  margin-top: 0;
-  min-width: 0;
-}
-
-.tm-finding__severity span:last-child {
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  line-height: 1;
-}
-
-.tm-finding--error .tm-finding__severity {
-  color: var(--blocked-ink);
-}
-
-.tm-finding--action .tm-finding__severity {
-  color: var(--waiting-ink);
-}
-
-.tm-finding--info .tm-finding__severity {
-  color: var(--accent-ink);
-}
-
-.tm-finding--neutral .tm-finding__severity {
-  color: var(--muted);
-}
-
-.tm-finding__main {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.tm-finding__title {
-  color: var(--text);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  line-height: 1.35;
-}
-
-.tm-finding__ref {
-  overflow: hidden;
-  color: var(--muted);
-  font: var(--t-meta)/1.35 var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-finding__chevron {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.tm-finding[open] .tm-finding__chevron {
-  transform: rotate(90deg);
-}
-
-.tm-finding__detail {
-  padding: 2px 38px 13px 100px;
-}
-
-.tm-finding__detail p {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--t-help);
-  line-height: 1.5;
-}
-
-.tm-finding__detail p + p {
-  margin-top: 7px;
-}
-
-.tm-modal {
-  position: fixed;
-  inset: 0;
-  z-index: var(--layer-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-
-/* Anchored near the top, so switching New work and Import never moves the
-   header under the pointer. */
-.tm-modal--top {
-  align-items: flex-start;
-  padding-top: max(48px, 10vh);
-}
-
-/* A modal is a sheet lifted over a dimmed app (DESIGN.md A.3): the surface
-   plane with the floating edge and the modal shadow, never a brighter fill.
-   It enters and leaves with the modal motion (base-components.css). */
-.tm-modal__scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-}
-
-.tm-modal__panel {
-  position: relative;
-  z-index: var(--layer-sticky);
-  width: min(560px, 100%);
-  border: 0;
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  padding: 24px;
-  box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-modal);
-}
-
-/* A question before something that cannot be undone. */
-.tm-confirm {
-  width: min(440px, calc(100vw - 32px));
-  padding: 24px;
-}
-
-.tm-confirm h2 {
-  margin: 0 0 8px;
-  font-size: var(--t-heading);
-}
-
-/* The agents of Settings › Agents over another page: their rows keep that pane's line length. */
-.tm-modal__panel.tm-agents-dialog {
-  width: min(720px, 100%);
-  max-height: calc(100vh - max(48px, 10vh) - 24px);
-  overflow-y: auto;
-}
-
-.tm-agents-dialog h2 {
-  margin: 0 0 16px;
-  font-size: var(--t-heading);
-}
-
-.tm-modal__panel h3 {
-  margin: 0 0 8px;
-  color: var(--text);
-  font-size: var(--t-heading);
-  font-weight: var(--w-medium);
-}
-
-:where(.tm-modal__panel p) {
-  margin: 0 0 16px;
-  color: var(--text-soft);
-  font-size: var(--t-body);
-  line-height: 1.5;
-}
-
-.tm-modal__requirements {
-  margin: 4px 0 0;
-  padding: 2px 14px;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  list-style: none;
-}
-
-.tm-modal__requirement {
-  padding: 9px 0;
-  border-top: 1px solid var(--hair);
-  color: var(--text);
-  font-size: var(--t-body);
-  line-height: 1.45;
-}
-
-.tm-modal__requirement:first-child {
-  border-top: 0;
-}
-
-.tm-modal__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-/* A modal's error notice sits under the field it answers. */
-.tm-modal__error {
-  margin-top: 8px;
-}
-
-.tm-board-editor {
-  width: min(620px, 100%);
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
 }
 
 .tm-board-color[data-board-color='neutral'] {
@@ -1460,7 +878,7 @@
 .tm-board-editor__color legend {
   padding: 0;
   color: var(--text);
-  font-size: var(--t-help);
+  font-size: var(--t-label);
   font-weight: var(--w-medium);
 }
 
@@ -1512,7 +930,7 @@
 .tm-board-editor__filter legend {
   padding: 0;
   color: var(--text);
-  font-size: var(--t-help);
+  font-size: var(--t-label);
   font-weight: var(--w-medium);
 }
 
@@ -1522,12 +940,6 @@
   justify-content: space-between;
   min-height: 28px;
   color: var(--muted);
-}
-
-.tm-board-editor__filter-head button {
-  color: var(--accent-ink);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
 }
 
 .tm-board-editor__options {
@@ -1549,7 +961,6 @@
   padding: 8px;
   border: 0;
   border-radius: var(--r-xs);
-  background: var(--field);
   color: var(--text-soft);
   font-size: var(--t-help);
 }
@@ -1573,171 +984,16 @@
   font-size: var(--t-meta);
   text-transform: capitalize;
 }
-
-.tm-board-editor__error {
-  margin: 16px 0 0;
-}
-
-.tm-board-editor__actions-spacer {
-  flex: 1;
-}
-
-.tm-prepare-worktree { display: flex; flex-direction: column; gap: 16px; max-height: calc(100vh - 48px); overflow-y: auto; }
-.tm-prepare-worktree__header { display: grid; gap: 4px; }
-.tm-prepare-worktree__header h3 { margin: 0; font-size: var(--t-heading); }
 /* The task, then its repository marked by an icon, like the task's header. */
-.tm-prepare-worktree .tm-prepare-worktree__context { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; color: var(--muted); }
+.tm-prepare-worktree__context { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; color: var(--muted); }
 .tm-prepare-worktree__repo { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .tm-prepare-worktree__repo > svg { flex: 0 0 auto; color: var(--faint); }
-.tm-prepare-worktree p { margin: 0; font-size: var(--t-help); }
-.tm-prepare-worktree__base { margin: 0; }
-.tm-prepare-worktree__commit { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; padding-top: 8px; }
-.tm-prepare-worktree__commit span { color: var(--muted); font-size: var(--t-help); }
-.tm-prepare-worktree__commit code { min-width: 0; overflow-wrap: anywhere; font-size: var(--t-meta); }
-.tm-prepare-worktree__trust { color: var(--muted); font-size: var(--t-meta); line-height: 1.5; }
-.tm-prepare-worktree__error { margin: 0; }
-.tm-prepare-worktree .tm-modal__actions { margin: 0; padding-top: 16px; border-top: 1px solid var(--hair); gap: 8px; }
 
 @media (max-width: 620px) {
   .tm-board-editor__options,
   .tm-board-editor__options--phases {
     grid-template-columns: 1fr;
   }
-}
-
-.tm-modal__field {
-  margin-top: 16px;
-}
-
-.tm-modal__field small {
-  text-align: right;
-}
-
-/* A checkbox row in a dialog: Close the issue, Delete the branch. */
-.tm-modal__check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--h-compact);
-  margin-top: 12px;
-  color: var(--text-soft);
-  font-size: var(--t-body);
-}
-
-.tm-modal__check code {
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--t-help);
-}
-
-/* What the draft opens from and who stands behind it: one row per fact, the labels in one column. */
-.tm-draftpr-modal__context {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px 10px;
-  align-items: baseline;
-  margin-top: 14px;
-  padding: 12px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--well);
-}
-
-.tm-draftpr-modal__context div {
-  display: contents;
-}
-
-.tm-draftpr-modal__context span {
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-draftpr-modal__context strong {
-  min-width: 0;
-  color: var(--text);
-  font: var(--w-medium) var(--t-help)/1.4 var(--font-mono);
-  overflow-wrap: anywhere;
-}
-
-/* People are named in the interface's face; branches keep the code face. */
-.tm-draftpr-modal__context strong.tm-draftpr-modal__people {
-  font-family: var(--font-ui);
-}
-
-.tm-delete-modal .tm-modal__actions {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-delete-modal {
-  width: min(660px, 100%);
-}
-
-.tm-delete-modal__worktree {
-  display: flex;
-  gap: 11px;
-  margin-top: 14px;
-  padding: 13px 14px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  color: var(--text-soft);
-}
-
-.tm-delete-modal__worktree:has(input:not(:disabled)):hover {
-  background: var(--field-hover);
-}
-
-.tm-delete-modal__worktree--disabled strong {
-  color: var(--muted);
-}
-
-.tm-delete-modal__worktree input {
-  margin-top: 2px;
-}
-
-.tm-delete-modal__worktree span {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.tm-delete-modal__worktree strong {
-  color: var(--text);
-  font-size: var(--t-body);
-  font-weight: var(--w-medium);
-}
-
-.tm-delete-modal__worktree small {
-  color: var(--muted);
-  font-size: var(--t-help);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.tm-raw {
-  margin-top: 0;
-}
-
-.tm-raw summary {
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-family: var(--font-ui);
-}
-
-/* A well (DESIGN.md 10). */
-.tm-raw pre {
-  margin: 8px 0 0;
-  padding: 8px 12px;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  color: var(--text-soft);
-  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
-  overflow: auto;
-  white-space: pre-wrap;
 }
 
 /* One run header for any async operation: state · name · scope · elapsed · Stop. */
@@ -1847,22 +1103,6 @@
   color: var(--waiting);
 }
 
-.tm-plan__state {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: 18px;
-  text-align: right;
-}
-
-.tm-plan__step[data-state='failed'] .tm-plan__state {
-  color: var(--blocked-ink);
-}
-
-.tm-plan__step[data-state='stopped'] .tm-plan__state {
-  color: var(--waiting-ink);
-}
-
 .tm-change-summary {
   margin-top: 9px;
   padding-top: 8px;
@@ -1900,22 +1140,12 @@
   background: transparent;
 }
 
-.tm-change-summary__file,
-.tm-change-summary__more > summary {
-  min-height: 34px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-change-summary__file:first-child {
-  border-top: 0;
-}
-
 .tm-change-summary__file {
   display: grid;
+  min-height: var(--h-row-dense);
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0 12px;
-  padding: 6px 4px;
+  gap: 8px;
 }
 
 .tm-change-summary__capture {
@@ -1927,8 +1157,7 @@
   font-size: var(--t-meta);
 }
 
-.tm-change-summary__notice,
-.tm-change-summary__empty {
+.tm-change-summary__notice {
   margin: 0 0 8px;
   color: var(--text-soft);
   font-size: var(--t-help);
@@ -1955,31 +1184,6 @@
 
 .tm-change-summary__base {
   color: var(--text-soft);
-}
-
-.tm-change-summary__more > summary {
-  display: flex;
-  align-items: center;
-  padding: 7px 10px;
-  color: var(--text-soft);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  list-style: none;
-}
-
-.tm-change-summary__more > summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-change-summary__chevron {
-  margin-left: 8px;
-  color: var(--muted);
-  transition: transform var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
-}
-
-.tm-change-summary__more[open] .tm-change-summary__chevron {
-  color: var(--muted);
-  transform: rotate(90deg);
 }
 
 .tm-diffstat {
@@ -2025,7 +1229,6 @@
 }
 
 .tm-diffline__num {
-  background: var(--well);
   box-shadow: inset -1px 0 var(--hair);
   padding-right: 8px;
   color: var(--muted);
@@ -2064,7 +1267,6 @@
   width: 100%;
   min-width: 100%;
   padding: 5px 18px;
-  background: var(--field);
   color: var(--muted);
   font: var(--t-meta)/1.6 var(--font-mono);
   white-space: pre;
@@ -2086,23 +1288,13 @@
   color: var(--blocked-ink);
 }
 
-.tm-diffline--hunk {
-  background: var(--field);
-}
-
 .tm-diffline--hunk code {
-  background: var(--field);
   color: var(--muted);
   font-weight: var(--w-medium);
 }
 
-.tm-diffline--meta {
-  background: var(--field);
-}
-
 .tm-diffline--meta code,
 .tm-diffline--meta .tm-diffline__num {
-  background: var(--field);
   color: var(--muted);
 }
 
@@ -2119,16 +1311,6 @@
   border-radius: var(--r-md);
 }
 
-.tm-debug > .card > .card__header {
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom-color: var(--hair);
-}
-
-.tm-debug > .card > .card__header h3 {
-  font-size: var(--t-body);
-}
-
 /* A permanent fact is a plain muted caption, not a tinted full-width box
    (DESIGN.md §9). */
 
@@ -2137,57 +1319,14 @@
   gap: 12px;
 }
 
-.tm-healthfindings__count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--hair);
-  border-radius: var(--r-pill);
-  color: var(--muted);
-  font: var(--w-medium) var(--t-meta)/1 var(--font-ui);
-  font-variant-numeric: tabular-nums;
-}
-
 .tm-healthfindings__list {
   margin-top: 0;
 }
 
-.tm-healthfindings .tm-finding__title {
-  overflow-wrap: anywhere;
-}
-
-.tm-healthfindings .tm-finding__ref {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 720px) {
-
-  .tm-detail__masthead {
-    padding: 12px 14px 10px;
-  }
 
   .tm-detail__nav {
     padding: 0 14px;
-  }
-
-  .tm-detail__row {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .tm-detail__title {
-    font-size: var(--t-heading);
-  }
-
-  .tm-detail__titleactions {
-    align-self: flex-start;
-    justify-content: flex-start;
-    overflow: visible;
-    padding-bottom: 2px;
   }
 
   .tm-nextaction--task {
@@ -2197,14 +1336,6 @@
 
   .tm-detail__body:not(.tm-detail__body--pane) {
     padding: 14px 14px 24px;
-  }
-
-  .tm-tabs {
-    overflow-x: auto;
-  }
-
-  .tm-tab {
-    flex: 0 0 auto;
   }
 
   .tm-diffline {
@@ -2236,10 +1367,6 @@
     flex-wrap: wrap;
   }
 
-  .tm-plan__state {
-    margin-left: auto;
-  }
-
   .tm-change-summary__head {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
@@ -2248,13 +1375,6 @@
   .tm-change-summary__head > .outline-button {
     grid-column: 1;
     justify-self: start;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .tm-modal__scrim {
-    background: var(--ground);
-    backdrop-filter: none;
   }
 }
 
@@ -2267,13 +1387,7 @@
 .tm-reviewcard__closed { margin-left: 8px; color: var(--muted); }
 
 .tm-detail__assistant { position: relative; margin-left: auto; }
-.tm-detail__assistant-dot { position: absolute; top: 5px; left: 21px; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
-
-/* The pull request in the task's record: what it is, where it goes, and each
-   gate a merge waits on. A record group like Details: recessed, no actions. */
-.tm-prrecord .tm-osection__title {
-  white-space: nowrap;
-}
+.tm-detail__assistant-dot { position: absolute; top: 5px; left: 21px; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); }
 
 .tm-prrecord__identity {
   display: flex;
@@ -2342,17 +1456,10 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   flex: 0 0 auto;
 }
 
-/* The gates, and the checks that open under their row, at the gates' own spacing. */
+/* The gates, and the checks that open under their row. */
 .tm-prrecord__gates {
   display: grid;
-  gap: 2px;
   min-width: 0;
-}
-
-/* Gate values wrap rather than cut: a reviewer list has a line per person. */
-.tm-prrecord__gates .tm-props__row > dd {
-  overflow: visible;
-  white-space: normal;
 }
 
 /* The Checks word is its own disclosure, with a hit area of a compact control. */
@@ -2372,15 +1479,6 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
 
 .tm-prrecord__toggle:hover {
   background-color: var(--hover);
-}
-
-.tm-prrecord__toggle .tm-disclosure__chevron {
-  color: var(--muted);
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.tm-prrecord__toggle[aria-expanded='true'] .tm-disclosure__chevron {
-  transform: rotate(90deg);
 }
 
 .tm-prrecord__idle {
@@ -2607,15 +1705,6 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   white-space: nowrap;
 }
 
-.tm-prstep__checktoggle .tm-disclosure__chevron {
-  color: var(--muted);
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.tm-prstep__checktoggle[aria-expanded='true'] .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
 .tm-prstep__checktoggle .tm-prrecord__duration {
   margin-left: auto;
 }
@@ -2625,14 +1714,17 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
    a sideways scrollbar would take height and cut the top line. Reading holds
    the same height. */
 .tm-prstep__log {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  height: calc(var(--lh-meta) * 15 + 16px);
   padding: 8px 12px;
   border-radius: var(--r-sm);
-  background: var(--well);
 }
 
 .tm-prstep__log pre {
-  max-height: calc(var(--lh-meta) * 15);
+  flex: 1;
+  min-height: 0;
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -2641,10 +1733,6 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   font: var(--t-meta)/var(--lh-meta) var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.tm-prstep__log--loading {
-  min-height: calc(var(--lh-meta) * 15 + 16px);
 }
 
 .tm-prstep__lognote {
@@ -2671,31 +1759,22 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
 }
 
 .tm-merge-modal__branches .tm-merge-modal__sha {
-  margin-left: 6px;
+  /* At the line's end, where the branches' names do not move it. */
+  margin-left: auto;
   color: var(--muted);
 }
 
-.tm-merge-modal__methods {
-  margin-top: 4px;
-}
+.tm-merge-modal__choices { display: grid; justify-items: start; gap: 12px; }
 
 /* GitHub holds the merge: its reason in place of the choices, and where to see it. */
 .tm-merge-modal__held {
-  margin: 4px 0 0;
+  margin: 0;
   color: var(--waiting-ink);
   line-height: var(--lh-ui);
 }
 
-/* Replies: each discussion's answer, the person's to edit, keep or leave out. */
-.tm-reply-modal {
-  width: min(640px, 100%);
-}
-
 .tm-reply-modal__list {
   display: grid;
-  max-height: min(56vh, 560px);
-  margin-top: 4px;
-  overflow: auto;
 }
 
 .tm-reply {
@@ -2766,7 +1845,6 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   padding: 8px 10px;
   border: 0;
   border-radius: var(--r-sm);
-  background: var(--field);
   box-shadow: inset 0 0 0 1px var(--field-edge);
   color: var(--text);
   font-size: var(--t-body);
@@ -2774,9 +1852,8 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   resize: vertical;
 }
 
-.tm-reply > .tm-resolve-check,
-.tm-reply > .form-error {
-  padding-left: 24px;
+.tm-reply > :is(.tm-resolve-check, .tm-field-error) {
+  margin-left: 24px;
 }
 
 /* A reply that landed holds the checkbox's place with its mark. */
@@ -2789,5 +1866,9 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
 .tm-reply-modal__reviewers {
   display: grid;
   gap: 2px;
-  margin-top: 12px;
 }
+
+/* One finding about a task: how much it matters, what it is, and where it was seen. */
+.tm-finding { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.tm-finding > strong { color: var(--text); font-weight: var(--w-medium); }
+.tm-finding > code { color: var(--muted); font-size: var(--t-meta); }

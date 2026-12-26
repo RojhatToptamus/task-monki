@@ -16,6 +16,9 @@ import {
   codexCapabilities
 } from '../../core/agent/codex/codexCapabilities';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
+import type { HubAccount } from '../api/platform/platform';
+import { runnerTaskCreation } from '../model/runnerTaskCreation';
+import type { HubSession } from './team/useHubSession';
 import { NewTaskPanel } from './NewTaskPanel';
 import { OpenConnectionsContext } from './useConnections';
 import type { ConnectionSummary } from '../../shared/connections';
@@ -47,7 +50,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     renderPanel({});
     // Drawn on the page's body, a menu sits below the window's layer and never shows.
     fireEvent.click(screen.getByRole('button', { name: /^Model: / }));
-    expect((await screen.findByRole('listbox', { name: 'Model' })).closest('.newtask-modal')).not.toBeNull();
+    expect((await screen.findByRole('listbox', { name: 'Model' })).closest('.tm-modal')).not.toBeNull();
   });
 
   // Catches a model change that resets the chosen effort to the new model's default.
@@ -450,6 +453,26 @@ describe('mounted New task places', () => {
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
     // It is named by its first words, and its first turn begins at once.
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'Add a sync badge. It shows the last sync.', prompt: 'Add a sync badge.\nIt shows the last sync.' }), { start: true });
+  });
+});
+
+describe('mounted New task on a team\'s runners', () => {
+  // A dialog that mounts its fields once the hub answers opens as a small box and grows twice under the person.
+  it('opens with its whole form, to write in, while the hub still reads the repositories', async () => {
+    const membership = { organizationId: 'team-1', organizationName: 'Acme', role: 'member', canDrive: true, repositoryRead: true };
+    const session = {
+      client: { teamRepositories: () => new Promise(() => undefined) }, tasks: [], runners: [], teamRunners: [], loaded: true, connected: true,
+      member: { user: { id: 'person-1', email: 'dana@example.test', name: 'Dana' }, memberships: [membership], invitations: [] }
+    } as unknown as HubSession;
+    const state = { status: { state: 'SIGNED_IN' as const, hubUrl: 'https://hub.example.test' } };
+    renderPanel({
+      repositories: [], onCreate: undefined,
+      runner: { hub: { state: () => state, subscribe: () => () => undefined } as unknown as HubAccount, session, creation: runnerTaskCreation(() => false), onGoToSettings: vi.fn(), onCreated: vi.fn() }
+    });
+    for (const name of ['Runs on', 'Title', 'Description']) expect(screen.getByLabelText(name)).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Round the tax' } });
+    expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('Round the tax');
+    expect((screen.getByRole('button', { name: 'Create task' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

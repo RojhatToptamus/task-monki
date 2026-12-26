@@ -16,7 +16,3 @@ export function selectBoardTasks<T extends {
       (workflowPhases.size === 0 || workflowPhases.has(task.workflowPhase))
   );
 }
-
-export function shouldShowTaskRepository(board: Board | undefined): boolean {
-  return board?.repositoryIds.length !== 1;
-}

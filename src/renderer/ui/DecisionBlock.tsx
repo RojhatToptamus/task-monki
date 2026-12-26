@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { DisclosureChevron } from './DisclosureChevron';
+import { Disclosure } from './Disclosure';
 
 /** The shared decision anatomy: one reason for attention, optional context, one next action. */
 export function DecisionBlock({
@@ -37,13 +37,9 @@ export function DecisionBlock({
         <div className="tm-decision__actions">
           {actions}
           {details ? (
-            <details className="tm-preview-disclosure">
-              <summary>
-                <DisclosureChevron />
-                Details
-              </summary>
+            <Disclosure label="Details">
               {details}
-            </details>
+            </Disclosure>
           ) : null}
         </div>
       ) : null}

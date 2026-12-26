@@ -151,7 +151,11 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   // A runner task's drafts are the person's own on its host, written once they pause.
   const { remote } = client as Partial<HubHostClient>;
   const writeAgentDraft = useCallback((key: string, { text }: KeptWords) => remote!.updateChat({ ...draftChat(key), draft: text }), [remote]);
-  const writeReviewDraft = useCallback((id: string, draft: TaskReviewDraft) => remote!.saveTaskReviewDraft({ taskId: id, draft }), [remote]);
+  const { reviewDraftSaved } = read;
+  const writeReviewDraft = useCallback(async (id: string, draft: TaskReviewDraft) => {
+    await remote!.saveTaskReviewDraft({ taskId: id, draft });
+    reviewDraftSaved(draft);
+  }, [remote, reviewDraftSaved]);
   // While the runner is away its drafts wait as written, and nothing is said of them; the
   // session keeps those of this task's chats, for this page alone, until the runner takes them.
   const hubSession = useContext(HubSessionContext)?.session;
@@ -421,7 +425,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const keptMessages = useSame(team?.kept.messages);
   const awayWords = owner ? undefined : runnerAwayWords({ name: client.facts.name, ...client.facts.presence });
   const chatHost = !detail ? undefined : owner ? localChatHost({
-    client, taskId, detail, writes, agents: localAgents, refresh, track,
+    client, taskId, detail, writes, agents: localAgents, agentsReading: Boolean(workspace?.agentsReading), refresh, track,
     warm: warmEvery(`${client.facts.hostId}:${taskId}`, () => ops.warmTask({ taskId })),
     openChat: (id) => void effects.current({ kind: 'open', from: { hostId: client.facts.hostId, taskId }, hostId: client.facts.hostId, taskId: id, tab: 'agent' }),
     ...(worktree?.status === 'PRESENT' ? {
@@ -553,7 +557,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     ...(workspace?.connections ? { connections: workspace.connections } : {}),
     ...(workspace?.connectionCatalogs ? { connectionCatalogs: workspace.connectionCatalogs } : {}),
     ...(workspace?.activeConnections ? { activeConnections: workspace.activeConnections } : {}),
-    ...(task && !reviewRuntime ? { reviewDisabledReason: cannotReview ? 'This task\'s agent cannot review. Choose one for reviews in Settings › Models.' : reviewSelection.unavailableReason } : {}),
+    ...(workspace?.agentsReading ? { agentsReading: true } : task && !reviewRuntime ? { reviewDisabledReason: cannotReview ? 'This task\'s agent cannot review. Choose one for reviews in Settings › Models.' : reviewSelection.unavailableReason } : {}),
     server: detail?.agentServers.find((candidate) => candidate.id === run?.serverInstanceId),
     postRunEvidencePendingRunIds: detail?.postRunEvidencePendingRunIds,
     previewProposals: { ops, track, refresh },

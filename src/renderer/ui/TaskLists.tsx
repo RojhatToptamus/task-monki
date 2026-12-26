@@ -31,8 +31,9 @@ import { PullRequestStateIcon } from './PullRequestIcon';
 import { Chip } from './StatusBadge';
 import { TaskActionsMenu } from './TaskActionsMenu';
 import { HostContext } from './hostContext';
-import { Bone } from './Skeleton';
+import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import type { HostClient } from '../api/hostClient';
+import { Empty } from './Empty';
 
 /** A task to open, and where it lives: this computer opens its own page, a runner the hub's view. */
 export interface TaskTarget {
@@ -52,6 +53,9 @@ export interface LocalListActions {
 
 const NO_REPOSITORIES: readonly Repository[] = [];
 
+/** A card names its repository only where the list holds more than one. */
+const spansRepositories = (items: readonly ListedTask[]) => tasksSpanMultipleRepositories(items.flatMap((item) => (item.location === 'LOCAL' ? [item.task] : [])));
+
 function repositoryIdentity(item: ListedTask, repositoriesById: ReadonlyMap<string, Repository>, showRepository: boolean) {
   return item.location === 'LOCAL'
     ? selectTaskCardRepositoryIdentity(item.task.repositoryId, repositoriesById, showRepository)
@@ -62,7 +66,6 @@ function repositoryIdentity(item: ListedTask, repositoriesById: ReadonlyMap<stri
 export function TaskBoard({
   items,
   taskTitles,
-  showRepository,
   whole = true,
   reading = false,
   empty,
@@ -71,7 +74,6 @@ export function TaskBoard({
 }: {
   items: readonly ListedTask[];
   taskTitles: ReadonlyMap<string, string>;
-  showRepository: boolean;
   /** Its tasks are not read yet: each lane holds card bones (DESIGN.md §6.6). */
   reading?: boolean;
   /** It holds every task it lists: off while This computer's are missing, when its lanes count nothing. */
@@ -86,6 +88,7 @@ export function TaskBoard({
   const repositoriesById = new Map((local?.repositories ?? NO_REPOSITORIES).map((repository) => [repository.id, repository]));
   const cardsByColumn = BOARD_COLUMNS.map((column) => listColumn(items, column));
   const mixed = listMixesLocations(items);
+  const showRepository = spansRepositories(items);
 
   const moveFocus = (event: ReactKeyboardEvent<HTMLButtonElement>, columnIndex: number, taskIndex: number) => {
     const target = resolveBoardNavigationTarget(
@@ -149,10 +152,10 @@ export function TaskBoard({
   );
 }
 
-/** A card while its task is not read: the card's own frame, its title and one fact as bones. */
+/** A card while its task is not read: its title and one fact as bones. */
 function CardSkeleton() {
   return (
-    <article className="tm-card" aria-hidden="true">
+    <article className="tm-card tm-unframed" aria-hidden="true">
       <div className="tm-card__body">
         <div className="tm-card__titlerow"><span className="tm-card__title"><Bone /></span></div>
         <div className="tm-card__fact"><Bone size="short" /></div>
@@ -182,13 +185,13 @@ export function TaskCardGrid({
   onSelect(target: TaskTarget, trigger?: HTMLElement): void;
 }) {
   const shown = listView(items, view);
-  const showRepo = tasksSpanMultipleRepositories(shown.flatMap((item) => (item.location === 'LOCAL' ? [item.task] : [])));
+  const showRepo = spansRepositories(shown);
   const repositoriesById = new Map((local?.repositories ?? NO_REPOSITORIES).map((repository) => [repository.id, repository]));
   const mixed = listMixesLocations(shown);
   return (
     <div className="tm-grid">
       {reading ? <div className="tm-grid__inner"><CardSkeleton /><CardSkeleton /></div> : shown.length === 0 ? (
-        whole ? <div className="tm-grid__empty">Nothing here right now.</div> : null
+        whole ? <Empty>Nothing here right now.</Empty> : null
       ) : (
         <div className="tm-grid__inner">
           {shown.map((item) => (
@@ -327,6 +330,15 @@ export function inboxSubtitle(items: readonly ListedTask[], personId: string | u
 /** A Runner task's place in an Inbox row, as its card names it. */
 function runnerTagOf(place: RunnerPlaceVM | undefined): ReactNode {
   return place ? <RunnerTag name={place.name} {...(place.state ? { state: place.state } : {})} /> : undefined;
+}
+
+/** The Inbox while its tasks are read, in its own list's place. */
+export function InboxSkeleton() {
+  return (
+    <div className="tm-inbox" aria-busy="true"><div className="tm-inbox__inner">
+      <Skeleton><RowsSkeleton row="tm-inbox-row" lines={2} /></Skeleton>
+    </div></div>
+  );
 }
 
 /**

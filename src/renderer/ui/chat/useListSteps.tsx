@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { isBusy, type ChatRow, type ListStep } from '../../model/chat/chatList';
 import type { ActionMenuItem } from '../ActionMenu';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { ConfirmDialog, DialogCheck } from '../Dialog';
 import { failureNotice } from '../ErrorDetail';
 import { useNotify } from '../NotifyContext';
 import { Presence } from '../presence';
@@ -216,8 +216,7 @@ export function useListSteps({ rows: read, open, host, words, onAway }: {
           confirmLabel={`Delete ${deleting.length === 1 ? words.one : named(deleting)}`}
           onCancel={() => setDeleting(undefined)} onConfirm={() => void remove(deleting)}>
           {deleting.some((row) => row.worktree) ? (
-            <label className="tm-chats__choice"><input type="checkbox" checked={folders} onChange={(event) => setFolders(event.target.checked)} />
-              Also delete {deleting.length === 1 ? 'its worktree' : 'their worktrees'}</label>
+            <DialogCheck checked={folders} onChange={setFolders}>Also delete {deleting.length === 1 ? 'its worktree' : 'their worktrees'}</DialogCheck>
           ) : null}
         </ConfirmDialog>
       ) : null}</Presence>

@@ -156,6 +156,8 @@ export interface NativeAdapters {
 
 /** The saved views over the app's lists. */
 export interface SavedViews {
+  /** What is held at once, so the first frame shows them: the last ones the platform cached. */
+  known?(): Board[] | undefined;
   list(): Promise<Board[]>;
   create(input: CreateBoardRequest): Promise<Board>;
   update(input: UpdateBoardRequest): Promise<Board>;
@@ -180,8 +182,8 @@ export interface Preferences {
 }
 
 /**
- * A signed-in person's last saved views and appearance as their hub answered them, kept between pages
- * for the first frame and for a hub that does not answer; their hub holds their own.
+ * The last saved views and appearance as the hub or This computer's host answered them, kept between
+ * pages for the first frame and for a hub that does not answer; the hub or the host holds their own.
  */
 export interface PreferencesCache {
   read(): PersonPreferences | undefined;

@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import type { AgentProtocolMessageReference } from '../../shared/contracts';
-import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
+import { Bone, Skeleton } from './Skeleton';
+import { Notice } from './Notice';
+import { Chip } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 export function RawProviderMessage({
   taskId,
@@ -18,7 +21,7 @@ export function RawProviderMessage({
   const [loading, setLoading] = useState(false);
 
   if (!reference || !taskId) {
-    return <span className="provenance-badge">Journaled provider response</span>;
+    return <Chip tone="neutral" label="Journaled provider response" />;
   }
 
   const load = async () => {
@@ -38,17 +41,10 @@ export function RawProviderMessage({
   };
 
   return (
-    <details className="raw-provider-event" onToggle={(event) => {
-      if (event.currentTarget.open) {
-        void load();
-      }
-    }}>
-      <summary>
-        <DisclosureChevron /><span>Raw provider event #{reference.sequence}</span>
-      </summary>
-      {error ? <p className="form-error">{error}</p> : null}
-      <pre>{loading ? 'Loading…' : raw ?? 'Open to load the journal entry.'}</pre>
-    </details>
+    <Disclosure onOpen={() => void load()} label={`Raw provider event #${reference.sequence}`}>
+      <Notice>{error}</Notice>
+      <pre>{raw ?? <Skeleton><Bone size="medium" /></Skeleton>}</pre>
+    </Disclosure>
   );
 }
 

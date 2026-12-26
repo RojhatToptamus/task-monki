@@ -5,8 +5,7 @@ import type { DesignListItem } from '../../../shared/design';
 import type { HostClient } from '../../api/hostClient';
 import { formatDesignUpdatedAt } from '../../model/designs';
 import { ChoiceList, type Choice, type ChoiceListHandle } from '../ChoiceList';
-import { useDialogFocusBoundary } from '../dialogFocus';
-import { usePresenceProps } from '../presence';
+import { DialogFrame } from '../Dialog';
 import { useFound } from './useChatList';
 
 const SHOWN = 30;
@@ -51,11 +50,7 @@ export function ChatJump({ client, repositories, designsFirst = false, onChoose,
   const current = found?.query === query;
   /** Enter came before the chats for these words: the first of them opens. */
   const [wanted, setWanted] = useState(false);
-  const dialog = useRef<HTMLDivElement>(null);
   const list = useRef<ChoiceListHandle>(null);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({ dialogRef: dialog, trapFocus: true, busy: false, onClose, active: true });
-  useEffect(() => { list.current?.focus(); }, []);
   const choose = (value: string | undefined) => {
     if (!value) return;
     const at = value.indexOf(':');
@@ -65,16 +60,14 @@ export function ChatJump({ client, repositories, designsFirst = false, onChoose,
   const openFirst = useEffectEvent(() => { setWanted(false); choose(groups[0]?.choices[0]?.value); });
   useEffect(() => { if (wanted && current) openFirst(); }, [wanted, current]);
   return (
-    <div className="tm-chat-jump" {...presence} onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={dialog} className="tm-menu" role="dialog" aria-modal="true" aria-label="Find" onKeyDownCapture={(event) => {
-        if (event.key !== 'Enter' || current || event.nativeEvent.isComposing) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setWanted(true);
-      }}>
-        <ChoiceList ref={list} label="Chats and Designs" search={{ placeholder: 'Find a chat, a task or a Design', query, onQuery: (words) => { setQuery(words); setWanted(false); } }} empty={query && current ? 'Nothing found' : ''}
-          onChoose={choose} groups={groups} />
-      </div>
-    </div>
+    <DialogFrame title="Find" width="find" top onClose={onClose} onKeyDownCapture={(event) => {
+      if (event.key !== 'Enter' || current || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setWanted(true);
+    }}>
+      <ChoiceList ref={list} label="Chats and Designs" search={{ placeholder: 'Find a chat, a task or a Design', query, onQuery: (words) => { setQuery(words); setWanted(false); } }} busy={!found} empty={query && current ? 'Nothing found' : ''}
+        onChoose={choose} groups={groups} />
+    </DialogFrame>
   );
 }

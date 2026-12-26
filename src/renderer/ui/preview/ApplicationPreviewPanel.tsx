@@ -20,7 +20,7 @@ import { latestRunMeta, previewAddress, previewRunRows, primaryService, type Pre
 import { isTurnUnderWay } from '../../../shared/chat';
 import { DRAFT_REQUEST, investigationRequest, proposalSummary } from '../../model/previewAgentRequests';
 import { previewConfigurationChanges, type PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
-import { AccessibleTab } from '../AccessibleTabs';
+import { Tabs } from '../Tabs';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { DecisionBlock } from '../DecisionBlock';
 import { Chip } from '../StatusBadge';
@@ -35,11 +35,19 @@ import type { PreviewAgentChat, PreviewAgentHost, PreviewProposalActions } from 
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
 import { PreviewDiagnosisBlock, PreviewProjectFacts, PreviewRequirementsBlock, PreviewRunApprovalBlock, PreviewWorktreeBlock } from './PreviewDecisionBlocks';
 import { openPreviewAddress, PreviewAddressActions } from './PreviewAddress';
-import { expected, message, PreviewDialog } from './previewPresentation';
+import { ConfirmDialog } from '../Dialog';
+import { useAction } from '../useAction';
+import { expected, message } from './previewPresentation';
 import { useNotify } from '../NotifyContext';
 import { usePreviewData } from './previewData';
 import { useHost } from '../hostContext';
+import { useKept } from '../kept';
+import { Bone, Skeleton } from '../Skeleton';
 import { serves } from '../../api/hostClient';
+import { Notice } from '../Notice';
+import { Empty } from '../Empty';
+import { Fact, Facts } from '../Fact';
+import { Tooltip } from '../Tooltip';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
 
@@ -50,7 +58,7 @@ const STATIC_DRAFT = '# Describe the services this project needs.\nname: applica
  */
 function usePreviewReading(taskId: string, enabled: boolean, heard?: TaskPreviewState) {
   const source = usePreviewData();
-  const [reading, setReading] = useState<PreviewReading>();
+  const [reading, setReading] = useKept<PreviewReading>(useHost(), `preview ${taskId}`);
   const [error, setError] = useState<string>();
   const readNow = useRef<() => void>(() => undefined);
   // A run that starts moves on without the hub hearing of each step: it is read sooner.
@@ -98,7 +106,7 @@ function usePreviewReading(taskId: string, enabled: boolean, heard?: TaskPreview
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [taskId, enabled, source, heard]);
+  }, [taskId, enabled, source, heard, setReading]);
   return { reading, snapshot: reading?.snapshot ?? undefined, error, refresh: () => readNow.current() };
 }
 
@@ -124,8 +132,10 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
 }) {
   const { ops } = useHost();
   const reasonId = useId();
-  const { snapshot, error } = usePreviewReading(taskId, runner ? runner.online && runner.state !== 'UNAVAILABLE' : true, runner?.state);
+  const reads = runner ? runner.online && runner.state !== 'UNAVAILABLE' : true;
+  const { reading, snapshot, error } = usePreviewReading(taskId, reads, runner?.state);
   const notify = useNotify();
+  if (reads && !reading && !error) return <div aria-busy="true" data-reading=""><Skeleton><Bone size="medium" /></Skeleton></div>;
   if (!snapshot?.status && !error) return null;
   // A runner's preview read before it went away, or before its setup went, is not where it stands now.
   if (runner && (!runner.online || runner.state === 'UNAVAILABLE')) return null;
@@ -172,7 +182,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
         title="Preview"
         inset
         className="tm-preview-overview"
-        aside={<button type="button" className="ghost-button button--sm tm-osection__link" onClick={onOpen}>Open preview</button>}
+        aside={<button type="button" className="ghost-button button--sm" onClick={onOpen}>Open preview</button>}
       >
         <p className="tm-preview-overview__state">
           <span>{error ? 'Unavailable' : applicationPreviewStatus(status, !!snapshot?.approval, reachable).label}</span>
@@ -181,14 +191,9 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
         {previewWindow ? windowSteps : application ? (
           <PreviewAddressActions name="Application" address={application} onOpen={open} />
         ) : services.length ? (
-          <dl className="tm-props">
-            {services.slice(0, 3).map((row) => (
-              <div className="tm-props__row" key={row.id}>
-                <dt>{row.id}</dt>
-                <dd><PreviewAddressActions name={row.id} address={row.address} onOpen={open} /></dd>
-              </div>
-            ))}
-          </dl>
+          <Facts>
+            {services.slice(0, 3).map((row) => <Fact key={row.id} label={row.id}><PreviewAddressActions name={row.id} address={row.address} onOpen={open} /></Fact>)}
+          </Facts>
         ) : null}
         {!previewWindow && services.length > 3 ? <p className="tm-preview-overview__more">{services.length - 3} more in Preview</p> : null}
       </OverviewSection>
@@ -306,6 +311,7 @@ export function ApplicationPreviewPanel({
   const [logSelection, setLogSelection] = useState<{ attemptId: string; source?: string; failure?: boolean }>();
   const [secretReferences, setSecretReferences] = useState<string[]>();
   const [confirmData, setConfirmData] = useState(false);
+  const deletion = useAction();
   const [restartChanges, setRestartChanges] = useState<{ id: string; changes?: PreviewConfigurationChange[] }>();
   const loadedProposal = useRef<string | undefined>(undefined);
 
@@ -684,8 +690,8 @@ export function ApplicationPreviewPanel({
               // Floating over the Preview, the panel steps aside for the review.
               if (!host.docked) closeAgent();
             }}>View changes</button>
-            <button type="button" className="primary-button button--sm" disabled={busy || !draft || draft.draftId !== proposal.id || agentWorking}
-              title={agentWorking ? 'Wait for the agent to finish before saving.' : undefined} onClick={actions['save-and-review']}>Save and review</button>
+            <Tooltip label={agentWorking ? 'Wait for the agent to finish before saving.' : undefined}><button type="button" className="primary-button button--sm" disabled={busy || !draft || draft.draftId !== proposal.id || agentWorking}
+              onClick={actions['save-and-review']}>Save and review</button></Tooltip>
           </div>
         </div>
       ) : undefined}
@@ -816,7 +822,7 @@ export function ApplicationPreviewPanel({
               <strong title={projectName ?? 'Application'}>{projectName ?? 'Application'}</strong>
               {chipShown ? (
                 <span role="status" tabIndex={-1}>
-                  <Chip tone={row.chip.tone} label={row.chip.label} />
+                  {row.chip ? <Chip tone={row.chip.tone} label={row.chip.label} /> : <Bone size="short" />}
                 </span>
               ) : null}
               {controls && opensAddresses && row.url && serving && primaryAddress ? (
@@ -833,22 +839,21 @@ export function ApplicationPreviewPanel({
                 </button>
               ))}
               {row.reason ? (
-                <button type="button" className="ghost-button button--sm tm-preview-reason" title={row.primary?.disabledReason} onClick={showAttention}>
+                <Tooltip label={row.primary?.disabledReason}><button type="button" className="ghost-button button--sm tm-preview-reason" onClick={showAttention}>
                   {row.reason}
-                </button>
+                </button></Tooltip>
               ) : null}
               {pointButton}
               {primaryStep ? (
-                <button
+                <Tooltip label={waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryStep.disabledReason}><button
                   data-preview-primary
                   className="primary-button button--sm"
                   disabled={primaryDisabled}
-                  title={waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryStep.disabledReason}
                   aria-describedby={heldBy}
                   onClick={actions[primaryStep.action]}
                 >
                   {primaryStep.label}
-                </button>
+                </button></Tooltip>
               ) : null}
               {agent && !agentHost ? (
                 <button ref={ownAgentToggle} type="button" className="ghost-button button--sm tm-detail__assistant" aria-pressed={agentOpen}
@@ -868,25 +873,15 @@ export function ApplicationPreviewPanel({
             </div> : null}
           </div>
           {tabs.length ? (
-            <nav className="tm-tabs tm-preview-sections" role="tablist" aria-label="Preview sections">
-              {tabs.map((item) => (
-                <AccessibleTab
-                  key={item}
-                  id={`preview-tab-${item}`}
-                  panelId={`preview-panel-${item}`}
-                  label={item}
-                  selected={section === item}
-                  onSelect={() => {
-                    if (item === 'Configuration' && !draft && !asRun) void run(() => loadFile());
-                    else setSection(item);
-                  }}
-                />
-              ))}
-            </nav>
+            <Tabs label="Preview sections" value={section} options={tabs.map((item) => ({ value: item, label: item, id: `preview-tab-${item}`, panelId: `preview-panel-${item}` }))}
+              onChange={(item) => {
+                if (item === 'Configuration' && !draft && !asRun) void run(() => loadFile());
+                else setSection(item);
+              }} />
           ) : null}
         </header>
         <div className="tm-preview-body">
-          {(readError && (controls || runner?.online)) || error ? <p role="alert" className="form-error">{error ?? readError}</p> : null}
+          <Notice>{error ?? (controls || runner?.online ? readError : undefined)}</Notice>
           {controls && empty ? (
             <PreviewProjectFacts
               taskId={taskId}
@@ -900,7 +895,7 @@ export function ApplicationPreviewPanel({
           {tabs.length ? (
             <>
               <div role="tabpanel" id="preview-panel-Activity" aria-labelledby="preview-tab-Activity" hidden={section !== 'Activity'}>
-                {readWaits ? <p className="tm-application-preview__empty" role="status">{readWaits}</p> : null}
+                {readWaits ? <Empty>{readWaits}</Empty> : null}
                 {attention}
                 {readWaits ? null : <ApplicationActivity
                   status={status}
@@ -1008,32 +1003,14 @@ export function ApplicationPreviewPanel({
       </div>
       <Presence>{agentPanel}</Presence>
       <Presence>{confirmData && status?.data ? (
-        <PreviewDialog
-          title="Delete the preview’s data?"
-          busy={busy}
-          onClose={() => setConfirmData(false)}
-          onOpenChange={onModalOpenChange}
-          footer={
-            <>
-              <button className="outline-button button--sm" disabled={busy} onClick={() => setConfirmData(false)}>Cancel</button>
-              <button
-                className="danger-button"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await ops.deleteApplicationPreviewData({ taskId, expected: { attemptId: status.latest?.id ?? null, resources: status.data!.resources } });
-                    setConfirmData(false);
-                  })
-                }
-              >
-                Delete data
-              </button>
-            </>
-          }
-        >
-          <p>Deletes {status.data.resources.map((resource) => resource.name).join(', ')} and everything in it for this task.</p>
-          {error ? <p className="form-error">{error}</p> : null}
-        </PreviewDialog>
+        <ConfirmDialog title="Delete the preview’s data?" confirmLabel="Delete data" busyLabel="Deleting…" action={deletion} onOpenChange={onModalOpenChange}
+          body={`Deletes ${status.data.resources.map((resource) => resource.name).join(', ')} and everything in it for this task.`}
+          onCancel={() => { setConfirmData(false); deletion.clear(); }}
+          onConfirm={async () => {
+            await ops.deleteApplicationPreviewData({ taskId, expected: { attemptId: status.latest?.id ?? null, resources: status.data!.resources } });
+            setConfirmData(false);
+            refresh();
+          }} />
       ) : null}</Presence>
     </section>
   );

@@ -22,6 +22,8 @@ export interface DesignChatProps {
   model?: AgentModel;
   /** Why nothing can be sent now. */
   refineUnavailableReason?: string;
+  /** What decides whether something can be sent is still being read. */
+  held?: boolean;
   /** The same `id` again is the same message. */
   onSubmit(id: string, message: string, referenceIds: string[], attachmentDraftId?: string): Promise<void>;
   onStageAttachmentBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
@@ -119,7 +121,7 @@ export function DesignChat(props: DesignChatProps) {
         empty={<EmptyDesign project={project} />}
         field={{
           label: 'Refine this Design', placeholder: 'Describe the next change', choosesWhen: false, onAdd: { label: 'References', onOpen: props.onOpenReferences },
-          ...(away ? { away } : {}), ...(props.model ? { fileModel: props.model } : {}), ...(project.actions.canStop ? {} : { working: false }),
+          ...(away ? { away } : {}), ...(props.held ? { held: true } : {}), ...(props.model ? { fileModel: props.model } : {}), ...(project.actions.canStop ? {} : { working: false }),
           ...(chips.length ? { top: (
             <ul className="task-attachments" aria-label="Selected existing references">
               {chips.map(({ id, attachment }) => (

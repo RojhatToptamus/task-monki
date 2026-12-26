@@ -91,7 +91,7 @@ describe('ReviewWorkspace captured diff states', () => {
 
     rerender(<Harness findings={[]} currentDiffArtifactId="diff-2" artifacts={[artifact('diff-2')]} />);
     expect(screen.queryByRole('region', { name: 'src/first.ts' })).toBeNull();
-    expect(screen.getByText('Loading changes…')).toBeDefined();
+    expect(screen.getAllByText('Loading').length).toBeGreaterThan(0);
 
     await act(async () => { resolveSecond(diffFor('src/second.ts')); });
     expect(screen.getByRole('region', { name: 'src/second.ts' })).toBeDefined();

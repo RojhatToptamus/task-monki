@@ -72,6 +72,7 @@ import { setActiveConnection } from '../../api/connections';
 import type { LocalWorkspace } from './localWorkspace';
 import { useLocalDesigns } from './useLocalDesigns';
 import { Presence } from '../presence';
+import { SettingsSkeleton } from '../SettingsPane';
 
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;
 const unavailableSoftwareUpdateState: SoftwareUpdateState = {
@@ -211,9 +212,9 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const [isLoading, setIsLoading] = useState(true);
   // Whether its settings were ever read: until then setup's state is not known, whatever the defaults say.
   const [settingsRead, setSettingsRead] = useState(false);
-  // On the desktop the engine's starting line stays until the first read: one wait, one line.
-  const engineScreen: Exclude<HostStatus, { state: 'ready' }> | undefined =
-    engineStatus.state !== 'ready' ? engineStatus : engine && isLoading ? { state: 'starting' } : undefined;
+  // While the engine starts, its reads wait for it and every surface stands as one still read (DESIGN.md 6.6).
+  const engineScreen: Exclude<HostStatus, { state: 'ready' | 'starting' }> | undefined =
+    engineStatus.state === 'ready' || engineStatus.state === 'starting' ? undefined : engineStatus;
   const [error, setError] = useState<string | undefined>();
   // Each time This computer's host starts again, or after calls it never answered, it is read afresh.
   const [hostReads, setHostReads] = useState(0);
@@ -223,6 +224,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const [softwareUpdateState, setSoftwareUpdateState] = useState<SoftwareUpdateState>(unavailableSoftwareUpdateState);
   const [externalToolStatus, setExternalToolStatus] = useState<ExternalToolStatusReport>();
   const [runtimeCatalog, setRuntimeCatalog] = useState<AgentRuntimeCatalog>();
+  const [runtimesReading, setRuntimesReading] = useState(true);
   const [previewsPageState, setPreviewsPageState] = useState<PreviewsPageState>({ query: '', filter: 'all' });
   const previewsScrollPosition = useRef(0);
   const saveAgentDraftText = useCallback((key: string, { text, references }: KeptWords) => ops.updateChat({ ...draftChat(key), draft: text, draftReferences: references ?? [] }), [ops]);
@@ -341,32 +343,29 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const refreshDesignList = designs.refreshDesignList;
   useEffect(() => {
     let canceled = false;
-    async function load() {
-      try {
-        const [catalog, settings, tools] = await Promise.all([
-          ops.getAgentRuntimeCatalog(),
-          ops.getAppSettings(),
-          ops.getExternalToolStatus(),
-          refresh(),
-          refreshDesignList()
-        ]);
-        if (!canceled) {
-          setRuntimeCatalog(catalog);
-          setAppSettings(settings);
-          setSettingsRead(true);
-          setExternalToolStatus(tools);
-          // What failed against the host before is not this host's to report.
-          if (hostReads > 0) setError(undefined);
-        }
-      } catch (caught) {
-        if (!canceled && !isHostOffline(caught)) {
-          setError(failureMessage(caught, 'The tasks could not be loaded.'));
-        }
-      } finally {
-        if (!canceled) setIsLoading(false);
-      }
-    }
-    void load();
+    const failed = (caught: unknown) => {
+      if (!canceled && !isHostOffline(caught)) setError(failureMessage(caught, 'The tasks could not be loaded.'));
+    };
+    // The lists need the board and the settings. The agents and the tools are asked of their own
+    // programs, which takes longer, so nothing else waits for them.
+    void Promise.all([ops.getAppSettings(), refresh()]).then(([settings]) => {
+      if (canceled) return;
+      setAppSettings(settings);
+      setSettingsRead(true);
+      // What failed against the host before is not this host's to report.
+      if (hostReads > 0) setError(undefined);
+    }).catch(failed).finally(() => { if (!canceled) setIsLoading(false); });
+    void refreshDesignList();
+    void ops.getAgentRuntimeCatalog().then((catalog) => {
+      if (canceled) return;
+      setRuntimeCatalog(catalog);
+      setRuntimesReading(false);
+    }, (caught: unknown) => {
+      failed(caught);
+      // With no host to answer, the next one is asked.
+      if (!canceled && !isHostOffline(caught)) setRuntimesReading(false);
+    });
+    void ops.getExternalToolStatus().then((tools) => { if (!canceled) setExternalToolStatus(tools); }).catch(failed);
     return () => {
       canceled = true;
     };
@@ -416,7 +415,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     firstLaunchSetupCompleted: appSettings.firstLaunchSetupCompleted
   });
   // New task lists the person's GitHub repositories and This computer's folders itself.
-  const canCreateTask = !isLoading && repositorySetupState === 'complete';
+  const canCreateTask = repositorySetupState === 'complete';
   const taskCounts = useMemo(() => repositoryTaskCounts(snapshot.tasks), [snapshot.tasks]);
 
   useEffect(() => {
@@ -486,14 +485,17 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   // New task opens on Implementation's agent even while that agent is off, when it lists no models:
   // an agent that is off holds Create while it is chosen, and nothing falls back.
   const defaultTaskSettings = useMemo(
-    () => resolveModelExecutionSettings(
+    // Until the agents answer, it is what Settings names.
+    () => runtimesReading ? {
+      runtimeId: appSettings.defaultRuntimeId, model: appSettings.defaultModel, modelProvider: appSettings.defaultModelProvider, reasoningEffort: appSettings.defaultReasoningEffort
+    } : resolveModelExecutionSettings(
       runtimeModels,
       appSettings.defaultModel,
       appSettings.defaultReasoningEffort,
       appSettings.defaultRuntimeId,
       appSettings.defaultModelProvider
     ) ?? { runtimeId: appSettings.defaultRuntimeId },
-    [appSettings.defaultModel, appSettings.defaultModelProvider, appSettings.defaultReasoningEffort, appSettings.defaultRuntimeId, runtimeModels]
+    [appSettings.defaultModel, appSettings.defaultModelProvider, appSettings.defaultReasoningEffort, appSettings.defaultRuntimeId, runtimeModels, runtimesReading]
   );
 
 
@@ -574,7 +576,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const designAgents = useMemo(() => localChatAgents({ catalog: runtimeCatalog, connections, connectionCatalogs, activeConnections, discover: discoverAgentRuntimeModels, usual: defaultTaskSettings }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [runtimeCatalog, connections, connectionCatalogs, activeConnections, defaultTaskSettings]);
-  const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, words: agentDrafts, agents: designAgents, refresh });
+  const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, words: agentDrafts, agents: designAgents, agentsReading: runtimesReading, refresh });
   // The Chats page keeps its place while the person looks elsewhere.
   const [chatsPlace, setChatsPlace] = useState<ChatsPlace>({});
   const chatsPlaceRef = useRef(chatsPlace);
@@ -710,34 +712,40 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     setError(undefined);
   }, [ops]);
 
-  // Designs opens one way: at once while This computer's engine is ready, else as soon as it is,
-  // whether it was asked for while the engine was down or while this workspace's code loaded.
-  const engineReady = !engineScreen;
+  // Designs opens one way: at once while This computer's engine answers, or starts and answers
+  // what waits for it, else as soon as it does, whether Designs was asked for while the engine
+  // was down or while this workspace's code loaded.
+  const engineAnswers = !engineScreen;
   const designsPending = useRef(false);
   const openDesigns = designs.openDesignWorkspace;
   const showDesigns = () => {
     nav.showView('designs');
-    if (engineReady) void openDesigns();
+    if (engineAnswers) void openDesigns();
     else designsPending.current = true;
   };
   useEffect(() => {
     if (takeDesignsRequest()) designsPending.current = true;
-    if (!engineReady || !designsPending.current) return;
+    if (!engineAnswers || !designsPending.current) return;
     designsPending.current = false;
     const { view, openTask } = navRef.current.now();
     if (view === 'designs' && !openTask) void openDesigns();
-  }, [engineReady, openDesigns, takeDesignsRequest]);
+  }, [engineAnswers, openDesigns, takeDesignsRequest]);
   const modalOpen = Boolean(boardDeletion.open || repositoryDisconnect || designs.externalLinkRequest);
   const workspace: LocalWorkspace = {
     host,
     settings: appSettings,
     usualAgent: defaultTaskSettings,
     ...(runtimeCatalog ? { catalog: runtimeCatalog } : {}),
+    agentsReading: runtimesReading,
     discoverModels: discoverAgentRuntimeModels,
     refreshCatalog: async () => setRuntimeCatalog(await ops.getAgentRuntimeCatalog()),
     agentDrafts,
     reviewDrafts,
-    titleOf: (taskId) => snapshot.tasks.find((task) => task.id === taskId)?.title,
+    listed: (taskId) => {
+      const task = snapshot.tasks.find((candidate) => candidate.id === taskId);
+      const repository = snapshot.repositories.find((candidate) => candidate.id === task?.repositoryId)?.name;
+      return task && { task, ...(repository ? { repository } : {}) };
+    },
     ...(connections ? { connections } : {}),
     ...(connectionCatalogs ? { connectionCatalogs } : {}),
     activeConnections
@@ -756,6 +764,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     draft: designs.draft,
     models: designRuntimeCatalog?.models ?? [],
     runtimes: designRuntimeCatalog?.runtimes ?? [],
+    agentsReading: runtimesReading,
     defaultAgentSettings: defaultDesignSettings,
     loading: designs.loading,
     error: designs.error,
@@ -828,7 +837,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     } : {})
   }) : undefined;
   const newTaskWait = canCreateTask && !engineScreen ? undefined : localNewTaskWait({
-    ...(engineScreen ? { engine: engineScreen } : {}),
+    ...(engineScreen ? { engine: engineScreen } : isLoading ? { engine: { state: 'starting' as const } } : {}),
     setup: repositorySetupState
   });
   const parts: LocalParts = {
@@ -845,7 +854,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
     page: (view, slots = {}) => (view === 'chats' ? (
-      <ChatsPage client={host} repositories={snapshot.repositories} agents={designAgents} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
+      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
           onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={() => setFindingChat(true)} slots={slots} fallbackFocus={nav.root}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
@@ -894,7 +903,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         onRefreshAgentRuntimes: refreshAgentRuntimes
       },
       settings: {
-        ...(engineCover ? { cover: engineCover.content } : {}),
+        ...(engineCover ? { cover: engineCover.content } : isLoading ? { cover: <SettingsSkeleton /> } : {}),
         repositories: snapshot.repositories,
         taskCounts,
         appSettings,
@@ -911,7 +920,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         onDownloadSoftwareUpdate: downloadSoftwareUpdate,
         onInstallSoftwareUpdate: installSoftwareUpdate,
         externalToolStatus,
-        agentRuntimesLoading: isLoading && runtimeCatalog === undefined,
+        agentRuntimesLoading: runtimesReading,
         onRefreshExternalTools: refreshExternalToolStatus,
         onRefreshAgentRuntimes: refreshAgentRuntimes,
         onDiscoverAgentRuntimeModels: discoverAgentRuntimeModels,
@@ -941,6 +950,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         // Its picker groups models by connection, with each connection's own.
         models: connections ? withConnectionModels(runtimeModels, connectionCatalogs) : runtimeModels,
         runtimes: runtimeCatalog?.runtimes ?? [],
+        agentsReading: runtimesReading,
         agentOff: (runtimeId: string) => agentOffReason(appSettings, runtimeCatalog?.runtimes ?? [], runtimeId),
         defaultAgentSettings: defaultTaskSettings,
         ...(connectionCatalogs ? { connectionCatalogs } : {}),

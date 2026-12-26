@@ -7,6 +7,7 @@ import { ActionButtonTitle } from './ActionButtonTitle';
 import { CommandWell } from './CommandWell';
 import { PullRequestRefresh } from './PullRequestRecord';
 import { ActionError, type ActionState } from './useAction';
+import { SectionHead } from './Heads';
 
 /**
  * PR Status before a pull request exists: its state when there is one to tell,
@@ -48,14 +49,13 @@ export function PrStatusCard({
 
   return (
     <section className="tm-prstatus" aria-label={name}>
-      <div className="tm-prstatus__head">
-        <h3 className="tm-osection__title">{name}</h3>
+      <SectionHead title={name}>
         {view.canRefresh ? (
           <PullRequestRefresh updated={view.refreshedLine ? `Updated ${view.refreshedLine}` : undefined} reason={refreshReason}
             describedBy={sharedReason ? reasonId : undefined}
             disabled={actionState.refreshDisabled} state={refreshState} noun={remoteWorkNoun(provider, 'PULL_REQUEST')} onRefresh={onRefresh} />
         ) : null}
-      </div>
+      </SectionHead>
       {view.kind !== 'NO_PR' ? <p className="tm-prstatus__identity"><span className="tm-prstatus__state">{view.headline}</span></p> : null}
       {lead ? <p className="tm-prstatus__fact">{lead}</p> : null}
       {pushYourself?.command ? <CommandWell command={pushYourself.command} /> : null}

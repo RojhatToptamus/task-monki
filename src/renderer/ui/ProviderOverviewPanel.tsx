@@ -17,10 +17,13 @@ import {
   type NativeSessionControls
 } from '../model/providerNativeSession';
 import { RawProviderMessage } from './RawProviderMessage';
-import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
 import { useAction } from './useAction';
 import { Select } from './Select';
+import { Notice } from './Notice';
+import { SectionHead } from './Heads';
+import { Empty } from './Empty';
+import { Disclosure } from './Disclosure';
 
 interface ProviderOverviewPanelProps {
   task: Task;
@@ -78,11 +81,7 @@ export function ProviderOverviewPanel({
 
   return (
     <section className="card provider-overview">
-      <div className="card__header">
-        <div>
-          <h3>Reported by {runtime?.displayName ?? server?.runtimeId ?? task.runtimeId}</h3>
-        </div>
-      </div>
+      <SectionHead title={`Reported by ${runtime?.displayName ?? server?.runtimeId ?? task.runtimeId}`} />
 
       <div className="provider-section">
         <h4>Runtime</h4>
@@ -150,8 +149,7 @@ export function ProviderOverviewPanel({
           ) : null}
         </dl>
         {runtimeState?.preflight.readiness.diagnostics.length ? (
-          <details className="raw-provider-event">
-            <summary><span className="tm-disclosure__label"><DisclosureChevron />Show runtime diagnostics</span></summary>
+          <Disclosure label="Runtime diagnostics">
             {runtimeState.preflight.readiness.diagnostics.map((diagnostic) => (
               <dl
                 className="provider-item-kv"
@@ -170,11 +168,10 @@ export function ProviderOverviewPanel({
                 </dd>
               </dl>
             ))}
-          </details>
+          </Disclosure>
         ) : null}
         {runtimeResolution ? (
-          <details className="raw-provider-event">
-            <summary><span className="tm-disclosure__label"><DisclosureChevron />Show runtime resolution probes</span></summary>
+          <Disclosure label="Runtime resolution probes">
             <dl className="provider-item-kv">
               <dt>Selected</dt>
               <dd>
@@ -214,7 +211,7 @@ export function ProviderOverviewPanel({
                 <dd className="provider-kv__text">{probe.detail}</dd>
               </dl>
             ))}
-          </details>
+          </Disclosure>
         ) : null}
       </div>
 
@@ -247,10 +244,9 @@ export function ProviderOverviewPanel({
           />
         ) : null}
         {runtimeState?.native !== undefined ? (
-          <details className="raw-provider-event">
-            <summary><span className="tm-disclosure__label"><DisclosureChevron />Show runtime-native metadata</span></summary>
+          <Disclosure label="Runtime-native metadata">
             <pre>{JSON.stringify(runtimeState.native, null, 2)}</pre>
-          </details>
+          </Disclosure>
         ) : null}
       </div>
 
@@ -275,7 +271,7 @@ export function ProviderOverviewPanel({
             <RawProviderMessage taskId={task.id} reference={usage.rawMessage} />
           </>
         ) : (
-          <p className="muted">No provider usage notification observed.</p>
+          <Empty size="sm">No provider usage notification observed</Empty>
         )}
       </div>
     </section>
@@ -302,10 +298,7 @@ function NativeSessionControlsPanel({
 
   return (
     <div className="provider-native-controls">
-      <div className="provider-section__heading">
-        <h4>Native session controls</h4>
-        {!configurable ? <small>Available while the session is idle</small> : null}
-      </div>
+      <SectionHead title="Native session controls">{!configurable ? <small>Available while the session is idle</small> : null}</SectionHead>
       <div className="settings-table">
         {controls.controls.map((control) => (
           <label className="settings-table__row" key={control.id} title={control.description}>
@@ -319,7 +312,7 @@ function NativeSessionControlsPanel({
         ))}
       </div>
       {update.state().pending ? <p className="muted">Updating provider session…</p> : null}
-      {update.error ? <p className="provider-warning">{update.error.message}</p> : null}
+      <Notice>{update.error?.message}</Notice>
     </div>
   );
 }

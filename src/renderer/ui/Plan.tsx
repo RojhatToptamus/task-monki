@@ -3,6 +3,7 @@ import * as Collapsible from '@radix-ui/react-collapsible';
 import type { AgentPlanStep } from '../../shared/agent';
 import { DisclosureChevron } from './DisclosureChevron';
 import { Icon, type IconName } from './Icon';
+import { StateWord } from './StatusBadge';
 
 export type PlanStepStatus = AgentPlanStep['status'];
 
@@ -63,7 +64,7 @@ export function PlanList({
             <Icon name={stepMarker ? MARKER_MARKS[stepMarker] : STEP_MARKS[step.status]} className="tm-plan__mark" size={13} />
             <span className="tm-plan__label">{step.step}</span>
             {stepMarker ? (
-              <span className="tm-plan__state">{planStepStatusLabel(step, stepMarker)}</span>
+              <StateWord tone={stepMarker === 'failed' ? 'error' : undefined}>{planStepStatusLabel(step, stepMarker)}</StateWord>
             ) : (
               <span className="tm-visually-hidden">, {planStepStatusLabel(step)}</span>
             )}

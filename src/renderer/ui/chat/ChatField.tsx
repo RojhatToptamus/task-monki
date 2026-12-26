@@ -8,12 +8,14 @@ import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { AttachmentChip } from '../AttachmentChip';
 import { pastedTextName } from '../../model/attachmentWords';
 import { SendControl } from '../SendControl';
+import { Bone } from '../Skeleton';
 import { SUBMIT_SHORTCUT, Tooltip } from '../Tooltip';
 import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
 import type { ChatHost } from './chatHost';
 import { useWriting, type OutgoingMessage, type WritingPlace } from './writing';
 import { ModelMenu } from '../ModelMenu';
 import { SuggestMenu, suggestWord, type SuggestMenuHandle, type SuggestWord } from './SuggestMenu';
+import { FieldError } from '../Notice';
 
 /** Longer pasted text becomes a file of the message, so the field stays readable. */
 const PASTE_AS_FILE = 3_000;
@@ -66,6 +68,8 @@ export interface ChatFieldProps {
   /** False where files come by paste and drop alone. */
   offersFiles?: boolean;
   autoFocus?: boolean;
+  /** Nothing can be sent yet, and there is nothing to say about it: what decides is still being read. */
+  held?: boolean;
   /** The model that takes the files, where the field has no choice of one. */
   fileModel?: AgentModel;
   /** The words sent last, which the arrow up brings back into an empty field. */
@@ -103,7 +107,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   useEffect(() => place.settle());
   const hasFiles = files.items.length > 0;
   const has = Boolean(text.trim()) || hasFiles;
-  const can = has && !props.away && Boolean(host.writing) && !files.hasErrors && !files.modelError;
+  const can = has && !props.held && !props.away && Boolean(host.writing) && !files.hasErrors && !files.modelError;
   const access = catalog && props.withAccess ? accessChoices(catalog, settings) : [];
   const { write } = place;
 
@@ -217,6 +221,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
           </Tooltip>}
         </> : null}
         {props.before}
+        {host.agentsReading && props.picksAgent !== false ? <span className="tm-chip tm-chip--still"><Bone size="short" /></span> : null}
         {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(props.limits ? { limits: props.limits } : {})}
           onChange={(choice) => props.onSettings(withModel(host.agents!, settings, choice))} {...(props.withEffort === false ? {} : { onEffort: (reasoningEffort: string) => props.onSettings({ ...settings, reasoningEffort }) })}
           {...(props.fills !== undefined ? { note: `This chat fills ${props.fills}% of the model’s context` } : {})} /> : null}
@@ -237,7 +242,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
             area.current?.focus({ preventScroll: true });
           }} />
       </div>
-      {problem ? <p id={errorId} className="tm-chat-field__error" role="alert">{problem}</p> : null}
+      <FieldError id={errorId}>{problem}</FieldError>
       {props.away && has ? <p className="tm-chat-field__note">{props.away}</p> : null}
     </div>
   );

@@ -14,9 +14,10 @@ import {
 } from '../model/designs';
 import { Icon } from './Icon';
 import { DesignFrame, type DesignFrameSource } from './DesignFrame';
-import { StatusGlyph } from './StatusBadge';
+import { StateWord } from './StatusBadge';
 import { Tooltip } from './Tooltip';
 import { ActionButton, ActionError, useAction } from './useAction';
+import { Segmented } from './Segmented';
 
 /** What the canvas asks to show; whoever serves the Design's host adds which host it is. */
 export type DesignCanvasShowRequest = ShowDesignCanvasRequest;
@@ -48,19 +49,7 @@ export function DesignCanvasViewTools({ device, onDevice, onReload, onOpen }: {
   onOpen?(): void;
 }) {
   return <>
-    <div className="segmented tm-design-canvas__devices" role="group" aria-label="Canvas device">
-      {DEVICE_OPTIONS.map((option) => (
-        <Tooltip key={option.id} label={option.label}><button
-          type="button"
-          className="segmented__btn"
-          aria-label={option.label}
-          aria-pressed={device === option.id}
-          onClick={() => onDevice(option.id)}
-        >
-          {option.id === 'desktop' ? <Icon name="desktop" /> : option.id === 'tablet' ? <Icon name="tablet" /> : <Icon name="phone" />}
-        </button></Tooltip>
-      ))}
-    </div>
+    <Segmented label="Canvas device" size="sm" value={device} onChange={onDevice} options={DEVICE_OPTIONS.map(({ id, label }) => ({ value: id, label, icon: id }))} />
     <span className="tm-design-canvas__device-size">{DEVICE_OPTIONS.find((option) => option.id === device)!.size}</span>
     <Tooltip label="Reload preview"><button type="button" className="tm-iconbtn tm-design-canvas__tool" aria-label="Reload preview"
       disabled={!onReload} onClick={onReload}>
@@ -360,7 +349,7 @@ export function DesignCanvas({
               v{latestRevision.ordinal + 1}
             </span>
           ) : null}
-          {canvasStatus ? <span className="tm-design-canvas__state" data-tone={canvasStatus.tone} role="status"><StatusGlyph kind={canvasStatus.tone} />{canvasStatus.label}</span> : null}
+          {canvasStatus ? <span role="status"><StateWord tone={canvasStatus.tone === 'working' ? 'info' : canvasStatus.tone} glyph={canvasStatus.tone}>{canvasStatus.label}</StateWord></span> : null}
         </nav>}
         <div className="tm-design-canvas__tools">
           {setup ? <button
@@ -406,7 +395,7 @@ export function DesignCanvas({
         </div>
       </div>}
 
-      <ActionError error={canvas.error} className="tm-design-canvas__error" />
+      <ActionError error={canvas.error} place="edge" />
     </section>
   );
 }

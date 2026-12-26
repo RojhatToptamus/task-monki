@@ -13,13 +13,14 @@ export function useDesignPreviewChat(input: {
   detail: DesignDetailSnapshot | undefined;
   words: ChatWords;
   agents: ChatHost['agents'];
+  agentsReading: boolean;
   refresh(): Promise<unknown>;
 }): PreviewAgentChat | undefined {
   const { client, detail } = input;
   const records = useMemo(() => (detail ? designChatRecords(detail, detail.previewAgent ?? NO_CHAT) : undefined), [detail]);
   const desk = useWritingDesk();
   const host = useStableChatHost(records ? localChatHost({
-    client, taskId: records.task.id, detail: records, writes: { desk, hostId: client.facts.hostId, words: input.words }, agents: input.agents, refresh: input.refresh,
+    client, taskId: records.task.id, detail: records, writes: { desk, hostId: client.facts.hostId, words: input.words }, agents: input.agents, agentsReading: input.agentsReading, refresh: input.refresh,
     warm: () => undefined, track: (work) => work(), openChat: () => undefined
   }) : undefined);
   return useMemo(() => (host && records ? { host, detail: records } : undefined), [host, records]);

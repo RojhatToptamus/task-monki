@@ -49,7 +49,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
   const [selectedDesignId, setSelectedDesignId] = useState<string | undefined>();
   const [designDetail, setDesignDetail] = useState<DesignDetailSnapshot>();
   const [designDraft, setDesignDraft] = useState<DesignDraftRecord | null>(null);
-  const [designsLoading, setDesignsLoading] = useState(false);
+  // Until the list was read once, whether there is a Design to open is not known.
+  const [designsLoading, setDesignsLoading] = useState(true);
   const [designsError, setDesignsError] = useState<string | undefined>();
   const [externalLinkRequest, setExternalLinkRequest] = useState<DesignCanvasExternalLinkRequest>();
   const selectedDesignIdRef = useRef<string | undefined>(undefined);
@@ -81,9 +82,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
     const generation = ++designListReadGenerationRef.current;
     try {
       const next = await ops.listDesigns({});
-      if (generation !== designListReadGenerationRef.current) {
-        return undefined;
-      }
+      // A newer read decides what the list shows; this one still says which Designs there are.
+      if (generation !== designListReadGenerationRef.current) return next;
       setDesigns(next);
       setListed({ done: true });
       const currentDesignId = selectedDesignIdRef.current;
@@ -207,31 +207,20 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
   /** Designs opens on the Design shown last, or the newest; a link the canvas asked to open before is dropped. */
   const openDesignWorkspace = useCallback(async () => {
     setExternalLinkRequest(undefined);
-    setDesignsLoading(true);
     setDesignsError(undefined);
-    const listed = await refreshDesignList();
-    const availableDesigns = listed ?? designs;
-    const currentDesignId = selectedDesignIdRef.current;
-    const nextDesignId =
-      currentDesignId &&
-      (listed === undefined ||
-        availableDesigns.some((candidate) => candidate.id === currentDesignId))
-        ? currentDesignId
-        : availableDesigns[0]?.id;
-    if (!nextDesignId) {
-      designReadGenerationRef.current += 1;
-      selectedDesignIdRef.current = undefined;
-      setSelectedDesignId(undefined);
-      setDesignDetail(undefined);
-      setDesignDraft(null);
-      setDesignsLoading(false);
-      return;
-    }
-    await loadDesign(nextDesignId, {
-      select: nextDesignId !== currentDesignId,
-      showLoading: true
-    });
-  }, [designs, loadDesign, refreshDesignList]);
+    // The Design shown last still stands and is read again under it; else the newest one known opens
+    // at once. Neither waits for the list, which is read beside them.
+    const reading = refreshDesignList();
+    const held = selectedDesignIdRef.current !== undefined && designDetail?.design.id === selectedDesignIdRef.current;
+    const known = selectedDesignIdRef.current ?? designs[0]?.id;
+    if (known) await loadDesign(known, held ? {} : { select: true, showLoading: true });
+    else setDesignsLoading(!listed.done);
+    // Nothing was known, or what was is gone: the newest the list holds.
+    const newest = (await reading)?.[0]?.id;
+    if (selectedDesignIdRef.current) return;
+    if (newest) await loadDesign(newest, { select: true, showLoading: true });
+    else setDesignsLoading(false);
+  }, [designDetail, designs, listed.done, loadDesign, refreshDesignList]);
   const createDesign = useCallback(
     async (
       input: Pick<

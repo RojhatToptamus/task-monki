@@ -1,13 +1,14 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
 import type { AttachmentContent, AttachmentDescriptor, AttachmentKind } from '../../shared/attachments';
 import { attachmentWords } from '../model/attachmentWords';
-import { useDialogFocusBoundary } from './dialogFocus';
-import { Presence, usePresenceProps } from './presence';
+import { Dialog } from './Dialog';
+import { Presence } from './presence';
 import { failureMessage } from './ErrorDetail';
+import { Bone, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
+import { Notice } from './Notice';
 
 /** A file of a message that is being written. */
 export function AttachmentChip({ item, disabled, onRemove, onPreviewOpenChange }: {
@@ -160,39 +161,16 @@ function AttachmentPreview({ name, picture, read, disabled, onOpenChange }: Prev
   };
   return <>
     {picture ? <Tooltip label={name}><button type="button" className="task-attachment__picture" aria-label={`Preview ${name}`} disabled={disabled} onClick={() => void open()}>{picture}</button></Tooltip>
-      : <button type="button" className="task-attachment__name task-attachment__open" title={`Preview ${name}`} disabled={disabled} onClick={(event) => {
+      : <Tooltip label={`Preview ${name}`}><button type="button" className="task-attachment__name task-attachment__open" disabled={disabled} onClick={(event) => {
         const selection = window.getSelection();
         if (event.detail && selection?.toString() && event.currentTarget.contains(selection.anchorNode)) return;
         void open();
-      }}>{name}</button>}
-    <Presence>{preview ? <AttachmentPreviewDialog name={name} onClose={close} onOpenChange={onOpenChange}>
-      {preview.loading ? <p role="status">Loading preview…</p> : null}
-      {preview.error ? <p role="alert" className="tm-error">{preview.error}</p> : null}
+      }}>{name}</button></Tooltip>}
+    <Presence>{preview ? <Dialog title={name} width="large" close={null} onClose={close} onOpenChange={onOpenChange}><div className="task-attachment-preview">
+      {preview.loading ? <Skeleton><Bone size="long" /><Bone size="medium" /></Skeleton> : null}
+      <Notice>{preview.error}</Notice>
       {preview.image ? <img className="task-attachment-preview__image" src={preview.image} alt={name} /> : null}
       {preview.text !== undefined ? <pre className="task-attachment-preview__text">{preview.text}</pre> : null}
-    </AttachmentPreviewDialog> : null}</Presence>
+    </div></Dialog> : null}</Presence>
   </>;
-}
-
-function AttachmentPreviewDialog({ name, onClose, onOpenChange, children }: {
-  name: string;
-  onClose(): void;
-  onOpenChange?(open: boolean): void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLElement>(null);
-  const titleId = useId();
-  useLayoutEffect(() => {
-    onOpenChange?.(true);
-    return () => onOpenChange?.(false);
-  }, [onOpenChange]);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({ dialogRef: ref, busy: false, onClose });
-  return createPortal(<div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-    <div className="tm-modal__scrim" onClick={onClose} />
-    <section ref={ref} tabIndex={-1} className="tm-modal__panel task-attachment-preview">
-      <header className="task-attachment-preview__header"><h3 id={titleId}>{name}</h3><button type="button" className="ghost-button button--sm" aria-label="Close preview" onClick={onClose}><Icon name="close" /></button></header>
-      <div className="task-attachment-preview__content">{children}</div>
-    </section>
-  </div>, document.body);
 }

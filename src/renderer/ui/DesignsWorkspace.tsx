@@ -1,6 +1,7 @@
 import { Icon, type IconName } from './Icon';
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -45,12 +46,14 @@ import type { PreviewAgentChat, PreviewProposalActions } from './preview/Preview
 import { useWriting, useWritingDesk } from './chat/writing';
 import { DesignChat } from './designs/DesignChat';
 import { designReferenceIds, designReferences, useDesignPlace } from './designs/designPlace';
-import { useHost } from './hostContext';
+import { HostContext } from './hostContext';
 import { DesignFilesDrawer } from './DesignFilesDrawer';
 import { NewDesign, type CreateDesignInput, type RunnerDesignPlaces } from './designs/NewDesign';
-import { ComposerSkeleton, ConversationSkeleton, Skeleton } from './Skeleton';
+import { ChatSkeleton } from './ChatSkeleton';
+import { Skeleton } from './Skeleton';
 import type { ListFrame } from './chat/listFrame';
 import { PanelResizeHandle } from './PanelResizeHandle';
+import { Segmented } from './Segmented';
 import {
   focusedPanelWidth,
   persistDesignLayout,
@@ -90,6 +93,8 @@ export interface DesignsWorkspaceProps {
   frame?: DesignFrameSource;
   /** The Design's host checks its agent when a turn starts, as a runner does: the page lists none. */
   agentCheckedByHost?: boolean;
+  /** The agents are still being read: nothing is known of what this Design's can do. */
+  agentsReading?: boolean;
   /**
    * The Preview panel in a repository Design's setup, where the person sets its application up and
    * approves its runs: This computer's; a runner sets its up and approves them itself.
@@ -178,6 +183,7 @@ export function DesignsWorkspace({
   desktopCanvasAvailable,
   frame,
   agentCheckedByHost = false,
+  agentsReading = false,
   previewSetup = true,
   headerExtra,
   canvasOccluded = false,
@@ -229,7 +235,8 @@ export function DesignsWorkspace({
     setFilesOpen(false);
   }
   // What is not sent for the Design: its words, files and chosen references, wherever the page shows them.
-  const place = useWritingDesk().place(`${useHost().facts.hostId}/design/${shownDesignId ?? ''}`);
+  // The page stands before its host does, with no Design to write for.
+  const place = useWritingDesk().place(`${useContext(HostContext)?.facts.hostId ?? ''}/design/${shownDesignId ?? ''}`);
   useDesignPlace(place, shownDesignId, draft, {
     save: (body, referenceIds, attachmentDraftId, revision) => onSaveDraft(shownDesignId!, body, referenceIds, attachmentDraftId, revision),
     remove: (revision) => onDeleteDraft(shownDesignId!, revision)
@@ -261,7 +268,7 @@ export function DesignsWorkspace({
             model.modelProvider === project.task.agentSettings.modelProvider)
       )
     : undefined;
-  const refineUnavailableReason = project && !agentCheckedByHost
+  const refineUnavailableReason = project && !agentCheckedByHost && !agentsReading
     ? !projectRuntime
       ? 'This Design’s agent is not available.'
       : !projectRuntime.preflight.readiness.canStart
@@ -273,7 +280,7 @@ export function DesignsWorkspace({
     : undefined;
   const latestEntry = project?.conversation.at(-1);
   const retryEntry =
-    project?.actions.canRefine && !refineUnavailableReason && latestEntry &&
+    project?.actions.canRefine && !agentsReading && !refineUnavailableReason && latestEntry &&
     ['FAILED', 'NEEDS_ATTENTION', 'CANCELED'].includes(latestEntry.turn.outcome ?? '')
       ? latestEntry
       : undefined;
@@ -335,7 +342,7 @@ export function DesignsWorkspace({
   const showCreate = Boolean(onCreateDesign || runnerDesigns) &&
     (creating || (!loading && !error && !hasDesigns && !project));
   // The page stands as its skeleton while it is read, and says so.
-  const reading = !showCreate && !error && loading;
+  const reading = !showCreate && !error && loading && !project;
 
   return (
     <main ref={workspaceRef} className="tm-detail tm-designs" aria-label="Designs workspace">
@@ -359,7 +366,7 @@ export function DesignsWorkspace({
                 ) : null })}
               </>}
               {...(onCreateDesign ? { local: {
-                repositories, ...(onInspectRepository ? { onInspectRepository } : {}), agentProfiles, models, runtimes,
+                repositories, ...(onInspectRepository ? { onInspectRepository } : {}), agentProfiles, models, runtimes, agentsReading,
                 ...(defaultAgentSettings ? { defaultAgentSettings } : {}),
                 ...(onDiscoverAgentRuntimeModels ? { onDiscoverAgentRuntimeModels } : {}),
                 onStageAttachmentBatch, onDiscardAttachmentDraft, ...(onReadClipboardImage ? { onReadClipboardImage } : {}),
@@ -432,6 +439,7 @@ export function DesignsWorkspace({
                     place={place}
                     model={projectModel}
                     refineUnavailableReason={refineUnavailableReason}
+                    held={agentsReading}
                     onSubmit={(id, message, referenceIds, attachmentDraftId) =>
                       onSubmitRefinement(
                         project.design.id,
@@ -567,10 +575,7 @@ function DesignContentSkeleton({ layout }: { layout: DesignWorkspaceLayoutMode }
       <div className={`tm-designs-split tm-designs-split--${layout}`}>
         {layout !== 'canvas' ? (
           <div className="tm-designs-split__conversation">
-            <section className="tm-design-chat"><div className="tm-chat">
-              <div className="tm-chat__scroll"><div className="tm-chat__thread"><ConversationSkeleton /></div></div>
-              <div className="tm-chat__dock"><div className="tm-chat__column"><ComposerSkeleton /></div></div>
-            </div></section>
+            <section className="tm-design-chat"><ChatSkeleton placeholder="Describe the next change" /></section>
           </div>
         ) : null}
         {layout === 'split' ? <span /> : null}
@@ -601,13 +606,7 @@ function DesignLayouts({ layout, available, filesOpen, references, onLayout, onF
 }) {
   return (
     <div className="tm-designs-tools" inert={onLayout ? undefined : true}>
-      <div className="segmented tm-design-layout" role="group" aria-label="Design layout">
-        {available.map((option) => (
-          <Tooltip key={option} label={LAYOUTS[option].label}>
-            <button type="button" className="segmented__btn" aria-pressed={layout === option} aria-label={LAYOUTS[option].label} onClick={() => onLayout?.(option)}><Icon name={LAYOUTS[option].icon} /></button>
-          </Tooltip>
-        ))}
-      </div>
+      <Segmented label="Design layout" size="sm" value={layout} onChange={(option) => onLayout?.(option)} options={available.map((option) => ({ value: option, ...LAYOUTS[option] }))} />
       <button type="button" className="ghost-button button--sm" aria-expanded={filesOpen} aria-controls="design-files-drawer" onClick={onFiles}>
         References{references ? <span className="tm-designs-tools__count">{references}</span> : null}
       </button>

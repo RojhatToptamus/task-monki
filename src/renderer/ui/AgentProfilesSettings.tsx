@@ -8,6 +8,9 @@ import { AGENT_PROFILE_STARTERS } from '../model/agentProfileStarters';
 import { SettingsPane, SettingsRow } from './SettingsPane';
 import { ActionButton, useAction } from './useAction';
 import { Select } from './Select';
+import { Notice } from './Notice';
+import { Empty } from './Empty';
+import { Tooltip } from './Tooltip';
 
 export interface AgentProfilesSettingsActions {
   onSaveAgentProfile(input: SaveAgentProfileRequest): Promise<void>;
@@ -44,19 +47,14 @@ export function AgentProfilesSettings({
   };
   return (
     <SettingsPane id="profiles" title="Profiles" action={!draft ? (
-      <button
+      <Tooltip label={profiles.length >= AGENT_PROFILE_LIMITS.maxProfiles ? 'Delete a profile before creating another.' : undefined}><button
         type="button"
         className="primary-button button--sm"
         disabled={profiles.length >= AGENT_PROFILE_LIMITS.maxProfiles}
-        title={
-          profiles.length >= AGENT_PROFILE_LIMITS.maxProfiles
-            ? 'Delete a profile before creating another.'
-            : undefined
-        }
         onClick={() => edit({ name: '', description: '', instructions: '' })}
       >
         New profile
-      </button>
+      </button></Tooltip>
     ) : undefined}>
       {draft ? (
         <form className="tm-profile-editor" onSubmit={(event) => void save(event)}>
@@ -110,11 +108,7 @@ export function AgentProfilesSettings({
           <small id={instructionHelpId}>
             Up to 16 KB.
           </small>
-          {error ? (
-            <p role="alert" className="form-warning">
-              {error}
-            </p>
-          ) : null}
+          <Notice>{error}</Notice>
           {deleting ? (
             <div
               className="tm-profile-editor__delete"
@@ -195,7 +189,7 @@ export function AgentProfilesSettings({
           ))}
         </div>
       ) : (
-        <p className="tm-settings__empty">No profiles</p>
+        <Empty>No profiles</Empty>
       )}
     </SettingsPane>
   );

@@ -29,7 +29,8 @@ export type PreviewPrimaryAction =
 export type PreviewSecondaryAction = 'cancel' | 'stop' | 'discard' | 'revert' | 'save' | 'draft' | 'write';
 
 export interface PreviewStatusRowView {
-  chip: { label: string; tone: Tone };
+  /** Absent until the preview is read. */
+  chip?: { label: string; tone: Tone };
   url?: string;
   /** Shown beside a primary that requirements disable; it leads to the requirements in Activity. */
   reason?: string;
@@ -83,12 +84,8 @@ export function previewStatusRow(input: PreviewStatusRowInput): PreviewStatusRow
   const { snapshot, worktree, busy } = input;
   if (input.unavailable) return { chip: { label: 'Unavailable', tone: 'error' }, secondary: [] };
   if (worktree.state !== 'available') return worktreeRow(worktree);
-  if (!snapshot)
-    return {
-      chip: { label: 'Checking preview', tone: 'neutral' },
-      primary: { action: 'start', label: 'Start preview', disabled: true, disabledReason: 'Reading the preview state.' },
-      secondary: []
-    };
+  // Not read yet, neither its state nor its step is known.
+  if (!snapshot) return { secondary: [] };
   const status = snapshot.status;
   const serving = status?.active;
   const latest = status?.candidate ?? status?.latest;

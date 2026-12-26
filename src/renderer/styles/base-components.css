@@ -1,45 +1,9 @@
-/* ----------------------------------------------------------------------- */
-/* App shell                                                               */
-/* ----------------------------------------------------------------------- */
-
-.tm-disclosure__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* A summary that is itself the label carries the keyboard halo: it rounds and clears the text,
-   which keeps its place. */
-summary.tm-disclosure__label {
-  margin-inline: -4px;
-  padding-inline: 4px;
-  border-radius: var(--r-xs);
-}
-
-.tm-disclosure__chevron {
-  display: block;
-  flex: 0 0 auto;
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-details > summary {
-  list-style: none;
-}
-
-details > summary::-webkit-details-marker {
-  display: none;
-}
-
-details[open] > summary .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
+/* App shell */
 
 .app-shell {
   display: flex;
   height: 100vh;
   overflow: hidden;
-  background: var(--ground);
   color: var(--text);
 }
 
@@ -54,7 +18,6 @@ details[open] > summary .tm-disclosure__chevron {
   padding: 0 8px;
   border: 0;
   border-radius: var(--r-xs);
-  background: var(--field);
   color: var(--muted);
   font-size: var(--t-meta);
   font-weight: var(--w-medium);
@@ -71,7 +34,6 @@ details[open] > summary .tm-disclosure__chevron {
   width: var(--h-mark);
   height: var(--h-mark);
   border-radius: var(--r-pill);
-  background: var(--field);
   color: var(--muted);
   font-size: var(--t-meta);
   font-weight: var(--w-medium);
@@ -195,22 +157,18 @@ svg.tm-icon [data-solid] {
 }
 
 .status-pill--success {
-  background: var(--verified-bg);
   color: var(--verified-ink);
 }
 
 .status-pill--action {
-  background: var(--waiting-bg);
   color: var(--waiting-ink);
 }
 
 .status-pill--error {
-  background: var(--blocked-bg);
   color: var(--blocked-ink);
 }
 
 .status-pill--info {
-  background: var(--accent-soft);
   color: var(--accent-ink);
 }
 
@@ -248,11 +206,6 @@ svg.tm-icon [data-solid] {
   background: var(--hair);
 }
 
-.tm-panel-resize:hover::before,
-.app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus::before {
-  background: var(--edge);
-}
-
 .app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus span {
   background: var(--accent);
 }
@@ -282,62 +235,6 @@ svg.tm-icon [data-solid] {
 /* Main detail                                                             */
 /* ----------------------------------------------------------------------- */
 
-/* One segmented control for every switch (text or icons): a field track with no
-   rim, items that change ink on hover, and the chosen item raised on the card
-   plane with the one rim, so no ring sits inside another. The weight never
-   changes, so nothing shifts. */
-.segmented {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--r-sm);
-  background: var(--field);
-}
-
-.segmented__btn {
-  height: var(--h-toolbar);
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-xs);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--t-body);
-  font-weight: var(--w-regular);
-  white-space: nowrap;
-  /* The chosen item's fill and rim arrive together. */
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    box-shadow var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
-}
-
-.segmented__btn:not(:disabled):not([aria-pressed='true']):hover {
-  color: var(--text-soft);
-}
-
-/* A segment has no fill to darken: it presses by ink (foundation.css). */
-.segmented__btn:not(:disabled):not([aria-pressed='true']):active {
-  color: var(--text);
-}
-
-.segmented__btn[aria-pressed='true']:where(:not(:disabled)) {
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--edge-raised);
-  color: var(--text);
-}
-
-/* A list filter spans its column; each option takes an equal share. */
-.segmented--fill {
-  display: flex;
-}
-
-.segmented--fill .segmented__btn {
-  flex: 1;
-  min-width: 0;
-  padding: 0 8px;
-}
-
 .tm-actiontitle {
   display: inline-flex;
   min-width: 0;
@@ -354,44 +251,9 @@ svg.tm-icon [data-solid] {
 /* Card primitive */
 
 .card {
-  border: 1px solid var(--edge-raised);
+  border: 1px solid;
   border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: var(--shadow-card);
   padding: 16px;
-}
-
-.card__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--hair);
-}
-
-.card__header h3 {
-  margin: 0;
-  font-size: var(--t-heading);
-  font-weight: var(--w-medium);
-}
-
-.card__header span {
-  color: var(--muted);
-  font-size: var(--t-help);
-}
-
-.count-pill {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  background: var(--field);
-  color: var(--muted);
-  font: var(--w-medium) var(--t-meta)/18px var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
 /* Prompt & config card */
@@ -408,7 +270,7 @@ svg.tm-icon [data-solid] {
   color: var(--waiting-ink);
 }
 
-.interaction-answer { min-width: 0; padding: 12px; border-radius: var(--r-sm); background: var(--panel); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.interaction-answer { min-width: 0; padding: 12px; border-radius: var(--r-sm); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .interaction-answer dl { display: grid; gap: 12px; margin: 0; }
 .interaction-answer dl > div + div { padding-top: 12px; border-top: 1px solid var(--hair); }
 .interaction-answer dt { color: var(--muted); }
@@ -442,7 +304,6 @@ svg.tm-icon [data-solid] {
   field-sizing: content;
   border: 0;
   border-radius: var(--r-sm);
-  background: var(--field);
   box-shadow: inset 0 0 0 1px var(--field-edge);
   color: var(--text);
   font: var(--t-body)/1.5 var(--font-ui);
@@ -464,7 +325,6 @@ svg.tm-icon [data-solid] {
   min-width: 0;
   border: 0;
   border-radius: var(--r-md);
-  background: var(--card);
   box-shadow: inset 0 0 0 1px var(--field-edge);
 }
 
@@ -501,7 +361,6 @@ svg.tm-icon [data-solid] {
    row of the same chips outside a composer is a .tm-chip-row. */
 .tm-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 
-
 .tm-composer.tm-composer--paused { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .tm-composer.tm-composer--paused textarea { min-height: calc(var(--h-toolbar) + 12px); height: calc(var(--h-toolbar) + 12px); max-height: calc(var(--h-toolbar) + 12px); padding: 10px 12px; overflow: hidden; resize: none; color: var(--text-disabled); }
 /* As a size container the toolbar would report no width to its track, and Stop would stand outside the field. */
@@ -532,10 +391,6 @@ svg.tm-icon [data-solid] {
 }
 /* Menus, popovers and pickers grow from their trigger. */
 :is( .tm-review-sheet) { --presence-from: scale(0.96); }
-/* A modal's sheet scales in while the app dims behind it. */
-:is(.tm-modal__panel, .newtask-modal__panel) { transition: transform var(--motion-modal) var(--ease-out); }
-@starting-style { :is(.tm-modal__panel, .newtask-modal__panel) { transform: scale(0.97); } }
-.tm-modal[data-state='closed'] :is(.tm-modal__panel, .newtask-modal__panel) { transform: scale(0.97); transition-duration: var(--motion-fast); }
 /* The floating side panel slides in from its edge. Docked, the page makes room
    at once and only the panel's content fades, on the sheet that stays. */
 .tm-side-sheet--floating { --presence-in: var(--motion-slow); --presence-ease: var(--ease-drawer); --presence-from: translateX(8%); }
@@ -554,16 +409,15 @@ svg.tm-icon [data-solid] {
 /* Tooltip: the one surface on the overlay plane besides toasts (DESIGN.md
    A.3). It scales in from the trigger after the delay and appears instantly
    while the pointer moves between neighbours. */
-.tm-tooltip { z-index: var(--layer-tooltip); display: inline-flex; align-items: center; gap: 8px; max-width: 280px; padding: 5px 8px; border-radius: var(--r-xs); background: var(--overlay); color: var(--text); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); font-size: var(--t-help); font-weight: var(--w-medium); line-height: 1.35; transform-origin: var(--radix-tooltip-content-transform-origin); user-select: none; }
+.tm-tooltip { z-index: var(--layer-tooltip); display: inline-flex; align-items: center; gap: 8px; max-width: 280px; padding: 5px 8px; border-radius: var(--r-xs); color: var(--text); font-size: var(--t-help); font-weight: var(--w-medium); line-height: 1.35; transform-origin: var(--radix-tooltip-content-transform-origin); user-select: none; }
 .tm-tooltip[data-state='delayed-open'] { animation: tm-tooltip-in var(--motion-fast) var(--ease-out); }
-.tm-tooltip__shortcut { color: var(--muted); font: inherit; }
 @keyframes tm-tooltip-in { from { opacity: 0; transform: scale(0.97); } }
 
 /* Table: one container for every comparable list (DESIGN.md A.5) — the object
    edge drawn over the rows, 12px corners, no fill, hair dividers, a 36px
    header in muted ink and 48px rows that fill on hover. */
 .tm-table { position: relative; border-radius: var(--r-md); }
-.tm-table::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--edge-raised); pointer-events: none; }
+.tm-table::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .tm-table table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: auto; font-size: var(--t-body); }
 .tm-table th { height: var(--h-row); padding: 0 12px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); text-align: left; white-space: nowrap; }
 .tm-table th:first-child,
@@ -590,8 +444,27 @@ svg.tm-icon [data-solid] {
 
 /* A skeleton's bone (DESIGN.md §6.6): the height of the text it stands in, centred in that text's
    line (inline, so stacked lines keep the text's rhythm). One neutral step off any surface, one slow
-   breath while it waits; reduced motion ends the breath at full ink (foundation.css). */
-.tm-bone { display: inline-block; vertical-align: top; flex: 0 0 auto; width: 100%; max-width: 100%; height: 1em; margin-block: calc((1lh - 1em) / 2); border-radius: var(--r-xs); background: var(--press); animation: tm-bone-pulse var(--motion-pulse) var(--ease-breathe) infinite; }
+   breath while it waits; reduced motion ends the breath at full ink (foundation.css). It holds its
+   place from the first frame and shows only once the read has lasted --motion-wait, as does
+   anything else that only stands in for content (.tm-wait). */
+/* A panel, card or bubble whose size waits for its content: its first lines stand where they will be,
+   and its fill and edge come with the content (DESIGN.md §6.6). */
+.tm-unframed.tm-unframed.tm-unframed { border-color: transparent; background: none; box-shadow: none; }
+/* What a read may bring holds the size of what it does bring, in one cell, unseen: the part around
+   it never grows or shrinks when the answer comes. */
+.tm-samesize { display: grid; }
+.tm-samesize > * { grid-area: 1 / 1; min-width: 0; }
+.tm-samesize > .tm-samesize__holds { visibility: hidden; }
+.tm-rowbones { display: flex; align-items: center; min-height: var(--h-row-tall); padding-block: 4px; }
+/* A column's part that is still read (data-reading) may end anywhere, so what stands under it in the
+   column comes with it. */
+.tm-flow > :is([data-reading], :has([data-reading])) ~ * { visibility: hidden; }
+/* On the diff's own line box, under a file's head. */
+.tm-codeskeleton { display: grid; padding: 8px 12px; font-size: var(--t-help); line-height: var(--lh-body); }
+.tm-codeskeleton > :first-child { margin-bottom: 16px; }
+.tm-bonelines { grid-column: 1 / -1; display: grid; flex: 1 1 auto; min-width: 0; }
+.tm-wait { animation: tm-wait 0.01ms var(--motion-wait) backwards; }
+.tm-bone { display: inline-block; vertical-align: top; flex: 0 0 auto; width: 100%; max-width: 100%; height: 1em; margin-block: calc((1lh - 1em) / 2); border-radius: var(--r-xs); background: var(--press); animation: tm-wait 0.01ms var(--motion-wait) backwards, tm-bone-pulse var(--motion-pulse) var(--ease-breathe) infinite; }
 .tm-bone[data-size='short'] { width: var(--w-bone-short); }
 .tm-bone[data-size='medium'] { width: var(--w-bone-medium); }
 .tm-bone[data-size='long'] { width: var(--w-bone-long); }

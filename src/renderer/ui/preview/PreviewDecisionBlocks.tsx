@@ -6,11 +6,13 @@ import { previewFolderUsage, previewSecretsToResolve, type PreviewWorktreeAvaila
 import type { PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { DecisionBlock } from '../DecisionBlock';
-import { basename, CopyPath, DisclosureSummary, expected, GroupLabel, message, parentPath, PreviewRunReview, Row, shortenPath } from './previewPresentation';
+import { basename, CopyPath, expected, GroupLabel, message, parentPath, PreviewRunReview, Row, shortenPath } from './previewPresentation';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { useNotify } from '../NotifyContext';
 import { useHost } from '../hostContext';
 import { serves } from '../../api/hostClient';
+import { Disclosure } from '../Disclosure';
+import { Tooltip } from '../Tooltip';
 
 /** The worktree is gone, broken or not yet created: the block carries the consent the restore needs. The primary is in the status row. */
 export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: WorktreeRecord; availability: Exclude<PreviewWorktreeAvailability, { state: 'available' }> }) {
@@ -251,12 +253,11 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
         </div>
       ) : null}
       {unverified.length ? (
-        <details className="tm-preview-disclosure">
-          <DisclosureSummary>{unverified.length} other {unverified.length === 1 ? 'check' : 'checks'}</DisclosureSummary>
+        <Disclosure label={`${unverified.length} other ${unverified.length === 1 ? 'check' : 'checks'}`}>
           <div className="tm-preview-rows">
             {unverified.map((item, i) => <Row key={i} name={item.service ?? item.requirement} detail={item.message} end="Checked at start" />)}
           </div>
-        </details>
+        </Disclosure>
       ) : null}
     </DecisionBlock>
   );
@@ -310,10 +311,9 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
         </>
       ) : null}
       {restart ? (
-        <details className="tm-preview-disclosure">
-          <DisclosureSummary>Everything that will run</DisclosureSummary>
+        <Disclosure label="Everything that will run">
           {everything}
-        </details>
+        </Disclosure>
       ) : (
         everything
       )}
@@ -342,8 +342,8 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
       summary={diagnosis.summary}
       actions={primary ? (
         <>
-          <button className="outline-button button--sm" disabled={primary.disabled} title={primary.disabledReason} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button>
-          {secondary ? <button className="ghost-button button--sm" disabled={secondary.disabled} title={secondary.disabledReason} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button> : null}
+          <Tooltip label={primary.disabledReason}><button className="outline-button button--sm" disabled={primary.disabled} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button></Tooltip>
+          {secondary ? <Tooltip label={secondary.disabledReason}><button className="ghost-button button--sm" disabled={secondary.disabled} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button></Tooltip> : null}
           {more?.length ? <ActionMenu look="chip" label="More steps" trigger="More" items={more} /> : null}
         </>
       ) : undefined}

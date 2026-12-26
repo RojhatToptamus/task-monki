@@ -6,6 +6,8 @@ import {
   type ReviewWalkthroughState
 } from '../../shared/contracts';
 import { inspectGitDiffEvidence, type DiffFile } from '../model/diffEvidence';
+import { useHost } from './hostContext';
+import { keep, kept } from './kept';
 import { useReviewData } from './reviewData';
 
 export interface WalkthroughView {
@@ -40,7 +42,9 @@ export function useWalkthrough(taskId: string, state: ReviewWalkthroughState | u
   const reviewRunId = stored?.reviewRunId;
   const artifactId = stored?.artifactId;
   const key = reviewRunId && artifactId ? `${taskId}\u0000${reviewRunId}\u0000${artifactId}` : undefined;
-  const [reading, setReading] = useState<Reading>();
+  const host = useHost();
+  const [read, setReading] = useState<Reading>();
+  const reading = read?.key === key ? read : key ? kept<Reading>(host, `walkthrough ${key}`) : undefined;
   const data = useReviewData();
 
   // Both are immutable for their review: a reading already held for this one is not read again,
@@ -54,10 +58,12 @@ export function useWalkthrough(taskId: string, state: ReviewWalkthroughState | u
       data.readReviewedDiff({ taskId, reviewRunId })
         .catch((): ReviewChangesResult => ({ status: 'UNAVAILABLE', reason: 'UNREADABLE' }))
     ]).then(([walkthrough, diff]) => {
-      if (!canceled) setReading({ key, data, walkthrough, diff });
+      const whole = { key, data, ...(walkthrough ? { walkthrough } : {}), diff };
+      if (readWhole(whole)) keep(host, `walkthrough ${key}`, whole);
+      if (!canceled) setReading(whole);
     });
     return () => { canceled = true; };
-  }, [key, taskId, reviewRunId, artifactId, held, data]);
+  }, [host, key, taskId, reviewRunId, artifactId, held, data]);
 
   const current = reading?.key === key ? reading : undefined;
   const files = useMemo(

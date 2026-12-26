@@ -11,12 +11,14 @@ import { availableProviderCommandOptions, requestedEdits } from '../../model/age
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../../model/approvalCommand';
 import { abbreviateHomePath } from '../../model/repositories';
 import { ActionMenu } from '../ActionMenu';
-import { DisclosureChevron } from '../DisclosureChevron';
 import { useHost } from '../hostContext';
 import { ActionButton, useAction, type Action } from '../useAction';
 import { IS_MAC, shortcut } from '../shortcut';
 import { WorkingMark } from './WorkingMark';
 import { Select } from '../Select';
+import { Notice } from '../Notice';
+import { Disclosure } from '../Disclosure';
+import { Fact, Facts } from '../Fact';
 
 const QUICK_KEYS = 9;
 
@@ -75,12 +77,7 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
       {held && request.status === 'PENDING' ? <p className="tm-chat-request__line">{held}</p>
         : request.status === 'RESPONDING' ? <p className="tm-chat-request__line">Answered. The agent has not confirmed it yet.</p>
           : more ? <p className="tm-chat-request__line">{more} more after this</p> : null}
-      {error ? (
-        <div role="alert" className="tm-chat-request__error">
-          <p>The answer was not sent. Try again.</p>
-          <details><summary className="tm-disclosure__label"><DisclosureChevron />Details</summary><pre>{error}</pre></details>
-        </div>
-      ) : null}
+      <Notice detail={error}>{error ? 'The answer was not sent. Try again.' : null}</Notice>
     </section>
   );
 }
@@ -171,9 +168,9 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
   );
 }
 
-function Facts({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode] | undefined> }) {
+function Details({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode] | undefined> }) {
   const shown = rows.filter((row) => row !== undefined);
-  return shown.length ? <dl className="tm-chat-request__facts">{shown.map(([name, value], index) => <div key={`${name}:${index}`}><dt>{name}</dt><dd>{value}</dd></div>)}</dl> : null;
+  return shown.length ? <Facts wraps>{shown.map(([name, value], index) => <Fact key={`${name}:${index}`} label={name}>{value}</Fact>)}</Facts> : null;
 }
 
 function Warnings({ warnings }: { warnings: readonly string[] }) {
@@ -198,7 +195,7 @@ function Command({ request: record, worktreePath, warnings, ...parts }: PartProp
   return <>
     {command ? <pre tabIndex={0}>{command}</pre> : null}
     <Edits changes={edits} worktreePath={worktreePath} />
-    <Facts rows={[
+    <Details rows={[
       reason ? ['Why', reason] : undefined,
       paths.length ? ['Files', <span key="paths" className="tm-mono">{paths.join('\n')}</span>] : undefined,
       outside ? ['Folder', <span key="folder" className="tm-mono" title={outside}>{abbreviateHomePath(outside)}</span>] : undefined,
@@ -238,7 +235,7 @@ function refusal(record: InteractionRequestRecord, interactionType: 'COMMAND_APP
 function FileChange({ request: record, worktreePath, warnings, ...parts }: PartProps) {
   const request = record.request as AgentFileChangeApprovalRequest;
   return <>
-    <Facts rows={[
+    <Details rows={[
       request.reason ? ['Why', withoutWorktreePath(request.reason, worktreePath)] : undefined,
       request.grantRoot ? ['Folder', <span key="folder" className="tm-mono">{withoutWorktreePath(request.grantRoot, worktreePath)}</span>] : undefined
     ]} />
@@ -256,10 +253,9 @@ function FileChange({ request: record, worktreePath, warnings, ...parts }: PartP
 /** The files to change, each with its lines; those of a single one stand open. */
 function Edits({ changes, worktreePath }: { changes: ReadonlyArray<{ path: string; diff: string }>; worktreePath: string | undefined }) {
   return <>{changes.map((change, index) => (
-    <details key={`${index}:${change.path}`} open={changes.length === 1}>
-      <summary className="tm-disclosure__label"><DisclosureChevron /><span className="tm-mono">{withoutWorktreePath(change.path, worktreePath)}</span></summary>
+    <Disclosure key={`${index}:${change.path}`} open={changes.length === 1} label={<span className="tm-mono">{withoutWorktreePath(change.path, worktreePath)}</span>}>
       <pre tabIndex={0}>{change.diff}</pre>
-    </details>
+    </Disclosure>
   ))}</>;
 }
 
@@ -276,7 +272,7 @@ function Access({ request: record, warnings, ...parts }: PartProps) {
   ].filter((entry, index, all) => all.findIndex((other) => other.path === entry.path && other.access === entry.access) === index);
   const permissions = request.permissions;
   return <>
-    <Facts rows={[
+    <Details rows={[
       request.reason ? ['Why', request.reason] : undefined,
       ...entries.map(({ path, access }) => [access, (
         <span key={path} className="tm-mono" title={path}>{path === request.cwd ? 'Worktree' : path.startsWith(`${request.cwd}/`) ? path.slice(request.cwd.length + 1) : abbreviateHomePath(path)}</span>
@@ -300,7 +296,7 @@ function ToolForm({ request: record, warnings, ...parts }: PartProps) {
   const schema = request.mode === 'form' ? request.requestedSchema : undefined;
   return <>
     <p className="tm-chat-request__line">{request.message}</p>
-    {request.mode === 'url' ? <Facts rows={[['Address', <span key="url" className="tm-mono">{request.url}</span>]]} /> : null}
+    {request.mode === 'url' ? <Details rows={[['Address', <span key="url" className="tm-mono">{request.url}</span>]]} /> : null}
     {schema ? <SchemaForm schema={schema} values={values} disabled={!parts.enabled} onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))} /> : null}
     <Warnings warnings={warnings} />
     <YesNo {...parts} answers={{
