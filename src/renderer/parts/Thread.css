@@ -48,6 +48,7 @@
 
 .p-livelines { padding: 8px 12px; border-radius: var(--r-sm); background-color: var(--well); }
 .p-livelines > div { height: calc(5 * var(--lh-code)); overflow: hidden; color: var(--text-soft); font: var(--t-help)/var(--lh-code) var(--font-mono); white-space: pre; }
+.p-livelines[data-empty] > div { color: var(--muted); font-family: var(--font-ui); }
 
 /* Where the words of a search stand in it. */
 ::highlight(p-chat-find) { background-color: var(--accent-soft); }

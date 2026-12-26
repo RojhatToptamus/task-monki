@@ -85,7 +85,7 @@ export function TurnEnd({ last, now, acts, end, children }: {
   );
 }
 
-/** The newest lines that a step writes, at one height whatever arrives, filled from the top. */
+/** The newest lines that a step writes, at one height whatever arrives, filled from the top. Before the first it says that there are none. */
 export function LiveLines({ text }: { text: string }) {
-  return <div className="p-livelines"><div>{text.trimEnd().split('\n').slice(-5).join('\n')}</div></div>;
+  return <div className="p-livelines" data-empty={!text.trim() || undefined}><div>{text.trimEnd().split('\n').slice(-5).join('\n') || 'No output yet'}</div></div>;
 }
