@@ -1,11 +1,16 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
 import type { ReviewRequestItem, ReviewRequestRecord, ReviewResponseAnswer, TaskCommit } from '../../shared/contracts';
 import { shortSha } from '../model/formatting';
 import { formatShortAge } from '../model/timeAgo';
 import { ReviewAnswers } from './ReviewRound';
 import { Button } from '../parts/Button';
-import { useClampOverflow } from '../parts/useClampOverflow';
-import { DisclosureChevron } from '../parts/Disclosure';
+import { Columns } from '../parts/Columns';
+import { Fold } from '../parts/Disclosure';
+import { FactLine } from '../parts/Line';
+import { LongText } from '../parts/LongText';
+import { Quote } from '../parts/Quote';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
 
 export interface ReviewBriefContent {
   /** The task as asked. */
@@ -38,102 +43,38 @@ export function ReviewBrief({ content, folded, onFoldedChange }: {
   folded: boolean;
   onFoldedChange(folded: boolean): void;
 }) {
-  const bodyId = useId();
   const { asked, report, reviewer, round } = content;
   return (
-    <section className="tm-review-brief" aria-label="Brief" data-folded={folded ? '' : undefined}>
-      <button
-        type="button"
-        className="tm-review-brief__toggle"
-        aria-expanded={!folded}
-        aria-controls={bodyId}
-        aria-label={folded ? 'Show the brief' : 'Fold the brief'}
-        onClick={() => onFoldedChange(!folded)}
-      >
-        <DisclosureChevron />
-        {folded ? <span className="tm-review-brief__line">{asked ?? report?.text ?? reviewer?.summary}</span> : null}
-      </button>
-      {folded ? null : (
-        <div id={bodyId} className="tm-review-brief__grid">
-          {asked ? (
-            <BriefBlock label="Request">
-              <ClampedText lines={2} className="tm-review-brief__text">{asked}</ClampedText>
-            </BriefBlock>
-          ) : null}
-          {report ? (
-            <BriefBlock label={report.author}>
-              <ClampedText lines={3} className="tm-review-brief__quote">{report.text}</ClampedText>
-            </BriefBlock>
-          ) : null}
-          {reviewer?.summary ? (
-            <BriefBlock label="Review" meta={reviewer.author}>
-              <ClampedText lines={2} className="tm-review-brief__quote">{reviewer.summary}</ClampedText>
-            </BriefBlock>
-          ) : null}
-          {round ? (
-            <div className="tm-review-brief__block tm-review-brief__round">
-              <h3 className="tm-review-brief__label">
-                {round.by ? `Answers to the request by ${round.by}` : 'Answers to your request'}
-                {round.onReply ? <Button onPress={round.onReply}>Reply</Button> : null}
-              </h3>
-              <ReviewAnswers request={round.request} answers={round.answers} accepted={round.accepted} onShowItem={round.onShowItem} />
-            </div>
-          ) : null}
-        </div>
-      )}
-    </section>
+    <Fold label="Brief" open={!folded} onOpen={(open) => onFoldedChange(!open)} words={asked ?? report?.text ?? reviewer?.summary}>
+      <Stack>
+        {asked || report || reviewer?.summary ? <Columns kind="facts">
+          {asked ? <Quote from="Request" lines={2} opens>{asked}</Quote> : null}
+          {report ? <Quote from={report.author} lines={3} opens>{report.text}</Quote> : null}
+          {reviewer?.summary ? <Quote from={<FactLine facts={['Review', ...reviewer.author.map((fact) => <Text key={fact} role="note">{fact}</Text>)]} />} lines={2} opens>{reviewer.summary}</Quote> : null}
+        </Columns> : null}
+        {round ? (
+          <Section title={round.by ? `Answers to the request by ${round.by}` : 'Answers to your request'} steps={round.onReply ? <Button onPress={round.onReply}>Reply</Button> : null}>
+            <ReviewAnswers request={round.request} answers={round.answers} accepted={round.accepted} onShowItem={round.onShowItem} />
+          </Section>
+        ) : null}
+      </Stack>
+    </Fold>
   );
 }
 
-/**
- * A commit's brief, where the change's stands while the Diff reads one commit:
- * its number among the branch's commits, its hash, author and age, then its
- * message, the body kept to three lines until asked for.
- */
+/** A commit's brief, where the change's stands while the Diff reads one commit: which one it is, and its message. */
 export function ReviewCommitBrief({ commit, number, total }: { commit: TaskCommit; number: number; total: number }) {
   const age = formatShortAge(commit.authoredAt);
   return (
-    <section className="tm-review-brief tm-review-brief--commit" aria-label="Commit">
-      <div className="tm-review-brief__block">
-        <h3 className="tm-review-brief__label">
-          Commit {number} of {total}
-          <span><code>{shortSha(commit.sha)}</code></span>
-          {commit.author ? <span>{commit.author}</span> : null}
-          {age ? <span title={new Date(commit.authoredAt).toLocaleString()}>{age}</span> : null}
-        </h3>
-        <p className="tm-review-brief__text tm-review-brief__subject">{commit.subject}</p>
-        {commit.body ? <ClampedText lines={3} className="tm-review-brief__body">{commit.body}</ClampedText> : null}
-      </div>
-    </section>
-  );
-}
-
-function BriefBlock({ label, meta = [], children }: { label: string; meta?: string[]; children: ReactNode }) {
-  return (
-    <div className="tm-review-brief__block">
-      <h3 className="tm-review-brief__label">{label}{meta.map((fact) => <span key={fact}>{fact}</span>)}</h3>
-      {children}
-    </div>
-  );
-}
-
-/** Text clamped to a few lines; a click on it shows the rest when the clamp hides anything. */
-function ClampedText({ lines, className, children }: { lines: 2 | 3; className: string; children: string }) {
-  const [expanded, setExpanded] = useState(false);
-  const text = useRef<HTMLParagraphElement>(null);
-  const overflowing = useClampOverflow(text, expanded, children);
-  const clampable = overflowing || expanded;
-  return (
-    <p
-      ref={text}
-      className={`${className}${expanded ? '' : ` tm-review-brief__clamped--${lines}`}${clampable ? ' tm-review-brief__clampable' : ''}`}
-      role={clampable ? 'button' : undefined}
-      tabIndex={clampable ? 0 : undefined}
-      aria-expanded={clampable ? expanded : undefined}
-      onClick={clampable ? () => setExpanded((value) => !value) : undefined}
-      onKeyDown={clampable ? (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setExpanded((value) => !value); } } : undefined}
-    >
-      {children}
-    </p>
+    <Section label="Commit">
+      <Text role="note"><FactLine facts={[
+        `Commit ${number} of ${total}`,
+        <Text key="sha" role="code" tone="quiet">{shortSha(commit.sha)}</Text>,
+        ...(commit.author ? [commit.author] : []),
+        ...(age ? [<Text key="age" role="note" title={new Date(commit.authoredAt).toLocaleString()}>{age}</Text>] : [])
+      ]} /></Text>
+      <Text role="name" block>{commit.subject}</Text>
+      {commit.body ? <LongText lines={3}><Text block tone="soft">{commit.body}</Text></LongText> : null}
+    </Section>
   );
 }

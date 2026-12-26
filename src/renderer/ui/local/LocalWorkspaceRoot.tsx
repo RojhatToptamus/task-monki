@@ -108,7 +108,7 @@ function reviewFinishedNotice(task: BoardTaskSummary): { message: string; tone: 
 /** Where the person is in the app: the view, the task open on its page, and the one Forward opens. */
 export interface LocalPosition {
   view: AppView;
-  openTask?: TaskRef;
+  openTask?: TaskRef & { tab?: DetailTab };
 }
 
 /**
@@ -430,7 +430,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     }
   }, [activeRepositoryId, selectedRepositoryId, updateAppSettings]);
 
-  // A review that finishes says so wherever the person is; the Inbox keeps what it asks of them.
+  // A review that finishes says so wherever the person is, but not where its result shows; the Inbox keeps what it asks of them.
   const reviewStatusesRef = useRef<Map<string, string> | undefined>(undefined);
   useEffect(() => {
     const previous = reviewStatusesRef.current;
@@ -438,6 +438,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     if (!previous) return;
     for (const task of snapshot.tasks) {
       if (previous.get(task.id) !== 'RUNNING') continue;
+      const { openTask } = navRef.current.now();
+      if (openTask?.taskId === task.id && (openTask.tab === 'overview' || openTask.tab === 'review') && document.hasFocus()) continue;
       const notice = reviewFinishedNotice(task);
       if (notice) notify(notice.message, notice.tone);
     }

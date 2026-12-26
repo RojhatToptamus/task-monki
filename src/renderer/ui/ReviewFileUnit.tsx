@@ -1,26 +1,28 @@
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useState } from 'react';
 import { isBlockingFinding, type WorktreeRecord } from '../../shared/contracts';
-import type { DiffBlock, DiffFile } from '../model/diffEvidence';
+import type { DiffBlock as Block, DiffFile as ChangedFile } from '../model/diffEvidence';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
 import type { WholeFileState } from '../model/reviewContext';
 import type { OrderedReviewFile } from '../model/reviewOrder';
 import type { ReviewAnchors } from '../model/reviewReading';
 import { buildReviewDiffRows, fileLineAnchor, lineAnchorKey, linePlace, reviewRowRange, selectionRange, type ReviewDiffRow, type ReviewFindingView } from '../model/reviewWorkspace';
 import { Menu, type MenuItem } from '../parts/Menu';
-import { DiffStat } from '../parts/Diff';
+import { DiffBlock, DiffFile, DiffGap } from '../parts/Diff';
 import { ExpandToggle } from './ExpandToggle';
 import { FileMark, fileStatusLabel } from './FileMark';
-import { NearBox } from './nearView';
+import { NearBox } from '../parts/nearView';
 import { useOpenTargetMenuItems } from './OpenTargetMenu';
 import { ReviewBands } from './ReviewBands';
-import { severityLabel } from './ReviewFindingThread';
+import { Severity, severityLabel } from './Severity';
 import { ReviewGap } from './ReviewGap';
 import { ReviewLine } from './ReviewLine';
-import { Tooltip } from '../parts/Tooltip';
+import { CheckSign } from '../parts/Checkbox';
+import { List } from '../parts/List';
+import { Row } from '../parts/Row';
+import { Text } from '../parts/Text';
 import { useDiffSyntax } from '../parts/useSyntaxLines';
 import { useReviewActions, type LineSelection, type ReviewLanding, type ReviewModel } from './useReviewModel';
-import { DisclosureChevron } from '../parts/Disclosure';
-import { piece } from '../parts/piece';
+import type { GuideRun } from '../model/reviewWalkthrough';
 
 /** A run of one block's rows shown on its own, by line identity (`diffLineId`), under its caption. */
 export interface ReviewFileSegment {
@@ -28,12 +30,12 @@ export interface ReviewFileSegment {
   /** The run's first and last lines. */
   start: string;
   end: string;
-  /** What the run is, above it, such as a walkthrough's caption. */
-  caption?: ReactNode;
+  /** What the run is: a key change with its caption, or where it stands. */
+  label: GuideRun['label'];
 }
 
 interface ReviewFileUnitProps {
-  file: DiffFile;
+  file: ChangedFile;
   /** Folded to its head; what asks for something stays as one row each. */
   collapsed: boolean;
   /** Marked viewed; absent where nothing is marked, as on a commit. */
@@ -113,15 +115,13 @@ export function fileUnitProps(model: ReviewModel, entry: OrderedReviewFile) {
 export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnitProps) {
   const { file, collapsed, viewed, findings, discussions, anchors, composer, selection, fullScreen } = props;
   const actions = useReviewActions();
-  const parts = file.path.split('/');
-  const name = parts.pop() ?? file.path;
   const fileKey = `file:${file.id}`;
   const top = {
     findings: anchors.findings.byFile.get(file.id),
     discussions: anchors.discussions.byFile.get(file.id),
     comments: anchors.comments.byFile.get(file.id)
   };
-  const blockRows = (block: DiffBlock, segment?: ReviewFileSegment) => (
+  const blockRows = (block: Block, segment?: ReviewFileSegment) => (
     <ReviewRows
       file={file}
       block={block}
@@ -136,46 +136,32 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
       landed={props.landed}
     />
   );
+  const remarks = [
+    ...findings.map((finding) => <Row key={finding.id} lead={<Severity finding={finding} />} name={finding.title} onPress={() => actions.showFinding(finding.id)} />),
+    ...discussions.map((discussion) => <Row key={discussion.id} lead={<Text role="note">{discussionAuthor(discussion) ?? 'Unknown'}</Text>} name={discussionSummary(discussion)} onPress={() => actions.showDiscussion(discussion.id)} />)
+  ];
+  const status = fileStatusLabel(file)?.toLowerCase();
   return (
-    <section
-      className={`tm-review-file${collapsed ? ' tm-review-file--collapsed' : ''}`}
-      data-file-id={file.id}
-      data-expanded={fullScreen ? '' : undefined}
+    <DiffFile
+      id={file.id}
+      path={file.path}
+      state={status}
+      from={file.oldPath}
+      sign={<FileMark file={file} />}
+      additions={file.additions}
+      deletions={file.deletions}
+      open={!collapsed}
+      onOpen={(all) => actions.toggleCollapsed(file.id, all)}
+      full={fullScreen}
       hidden={props.hidden}
-      aria-label={file.path}
-    >
-      <header className="tm-review-file__head" {...piece('review-file-head')} onContextMenu={(event) => actions.openPathMenu(file.path, event)}>
-        <Tooltip label={collapsed ? 'Expand' : 'Collapse'} shortcut="⌥ all files">
-          <button
-            type="button"
-            className="tm-review-file__toggle"
-            aria-expanded={!collapsed}
-            aria-label={[`${collapsed ? 'Expand' : 'Collapse'} ${file.path}`, fileStatusLabel(file)?.toLowerCase()].filter(Boolean).join(', ')}
-            onClick={(event) => actions.toggleCollapsed(file.id, event.altKey)}
-          >
-            <DisclosureChevron />
-            <FileMark file={file} />
-            <span className="tm-review-file__path">
-              {parts.length ? <span className="tm-review-file__dir">{parts.join('/')}/</span> : null}
-              <span className="tm-review-file__name">{name}</span>
-            </span>
-          </button>
-        </Tooltip>
-        {file.oldPath ? <span className="tm-review-file__word">from <code>{file.oldPath}</code></span> : null}
-        {file.invisibleCharacters ? <span className="tm-review-file__word" data-tone="waiting">Invisible characters</span> : null}
-        <span className="tm-review-file__spacer" />
-        {findings.length ? (
-          <span className="tm-review-file__count" data-tone={findings.some(isBlockingFinding) ? 'blocked' : undefined}>{findingWords(findings)}</span>
-        ) : null}
-        <DiffStat additions={file.additions} deletions={file.deletions} />
-        {viewed === undefined ? null : (
-          <Tooltip label="Viewed" shortcut="V">
-            {/* The 16px mark sits in a 24px target, like every control in the head. */}
-            <label className="tm-review-file__viewed">
-              <input type="checkbox" aria-label="Viewed" checked={viewed} onChange={() => actions.setFileViewed(file.id, !viewed)} />
-            </label>
-          </Tooltip>
-        )}
+      onContextMenu={(event) => actions.openPathMenu(file.path, event)}
+      rest={remarks.length ? <List>{remarks}</List> : null}
+      notes={<>
+        {file.invisibleCharacters ? <Text role="note" tone="waiting">Invisible characters</Text> : null}
+        {findings.length ? <Text role="note" tone={findings.some(isBlockingFinding) ? 'failed' : 'quiet'}>{findingWords(findings)}</Text> : null}
+      </>}
+      steps={<>
+        {viewed === undefined ? null : <CheckSign label="Viewed" shortcut="V" checked={viewed} onChange={() => actions.setFileViewed(file.id, !viewed)} />}
         <FileMenu file={file} worktree={props.worktree} canComment={props.canComment} askable={Boolean(props.askable)} wholeFile={props.wholeFile} />
         {/* The head's Expand and Collapse are the chevron's, so this control names full screen. */}
         {fullScreen === undefined ? null : (
@@ -183,59 +169,33 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
             onToggle={(animate) => actions.showFullScreen(fullScreen ? undefined : file.id, animate)}
           />
         )}
-      </header>
-      {collapsed ? (
-        <>
-          {findings.map((finding) => (
-            <button key={finding.id} type="button" className="tm-review-checkpoint" onClick={() => actions.showFinding(finding.id)}>
-              <span className="tm-review__severity" data-severity={finding.severity}>{severityLabel(finding)}</span>
-              <span className="tm-review-checkpoint__title">{finding.title}</span>
-            </button>
-          ))}
-          {discussions.map((discussion) => (
-            <button key={discussion.id} type="button" className="tm-review-checkpoint" onClick={() => actions.showDiscussion(discussion.id)}>
-              <span className="tm-review-checkpoint__who">{discussionAuthor(discussion) ?? 'Unknown'}</span>
-              <span className="tm-review-checkpoint__title">{discussionSummary(discussion)}</span>
-            </button>
-          ))}
-        </>
-      ) : (
-        // Only a file near the view, or one kept, has its rows in the document; another holds their place.
-        <NearBox className="tm-review-file__body" keep={props.keepRendered} content={props.segments ?? file} estimate={() => estimatedHeight(file, props.segments)}>
-          {() => (
-            <>
-              {top.findings || top.discussions || top.comments || composer === fileKey ? <ReviewBands place="file" at={fileKey} file={file} {...top} /> : null}
-              {props.segments ? props.segments.map((segment) => {
-                const block = file.blocks.find((candidate) => candidate.id === segment.blockId);
-                return block ? (
-                  <div key={`${segment.blockId}:${segment.start}`} className="tm-review-block">
-                    {segment.caption}
-                    {blockRows(block, segment)}
-                  </div>
-                ) : null;
-              }) : file.blocks.map((block) => (
-                <div key={block.id} className="tm-review-block">
-                  {file.blocks.length > 1 ? <div className="tm-review-block__label">{block.label}</div> : null}
-                  {blockRows(block)}
-                </div>
-              ))}
-              {props.more ? (
-                <div className="tm-review-gap tm-review-gap--open">
-                  {/* The gutter's slot, empty, so the words sit on the code column as every gap's do. */}
-                  <span className="tm-review-gap__steps" />
-                  <button type="button" className="tm-review-gap__all" onClick={props.more.onOpen}><span>{props.more.label}</span></button>
-                </div>
-              ) : null}
-            </>
-          )}
-        </NearBox>
-      )}
-    </section>
+      </>}
+    >
+      {/* Only a file near the view, or one kept, has its rows in the document; another holds their place. */}
+      <NearBox keep={props.keepRendered} content={props.segments ?? file} estimate={() => estimatedHeight(file, props.segments)}>
+        {() => (
+          <>
+            {top.findings || top.discussions || top.comments || composer === fileKey ? <ReviewBands place="file" at={fileKey} file={file} {...top} /> : null}
+            {props.segments ? props.segments.map((segment) => {
+              const block = file.blocks.find((candidate) => candidate.id === segment.blockId);
+              if (!block) return null;
+              const { label } = segment;
+              return label.kind === 'place'
+                ? <DiffBlock key={`${segment.blockId}:${segment.start}`}><DiffGap words={label.lines} heading={label.heading} />{blockRows(block, segment)}</DiffBlock>
+                : <DiffBlock key={`${segment.blockId}:${segment.start}`} words={label.caption} symbol={label.symbol}>{blockRows(block, segment)}</DiffBlock>;
+            }) : file.blocks.map((block) => (
+              <DiffBlock key={block.id} name={file.blocks.length > 1 ? block.label : undefined}>{blockRows(block)}</DiffBlock>
+            ))}
+            {props.more ? <DiffGap words={props.more.label} onPress={props.more.onOpen} /> : null}
+          </>
+        )}
+      </NearBox>
+    </DiffFile>
   );
 });
 
-/** A line's least height, and a gap row's (`--lh-body`, `--h-row-dense`): a first guess until rows have rendered. */
-const LINE_HEIGHT = 20;
+/** A line's least height, and a gap row's (`--lh-code`, `--h-row-dense`): a first guess until rows have rendered. */
+const LINE_HEIGHT = 18;
 const GAP_HEIGHT = 28;
 /** Rows render in runs of this many, so one long file is only in the document where it is read. */
 const RUN_ROWS = 50;
@@ -248,7 +208,7 @@ function rowsHeight(rows: readonly ReviewDiffRow[]): number {
 }
 
 /** The height a body has at least, from its rows, before it has rendered once. */
-function estimatedHeight(file: DiffFile, segments?: readonly ReviewFileSegment[]): number {
+function estimatedHeight(file: ChangedFile, segments?: readonly ReviewFileSegment[]): number {
   let height = 0;
   for (const block of file.blocks) {
     const rows = buildReviewDiffRows(block.lines);
@@ -270,8 +230,8 @@ function estimatedHeight(file: DiffFile, segments?: readonly ReviewFileSegment[]
  * being edited, the range chosen in the gutter or the row a move landed on.
  */
 const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, composer, editing, selection, canComment, exactChanges, plain, landed }: {
-  file: DiffFile;
-  block: DiffBlock;
+  file: ChangedFile;
+  block: Block;
   segment?: ReviewFileSegment;
   anchors: ReviewAnchors;
   composer?: string;
@@ -311,8 +271,8 @@ const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, com
     const commentable = canComment && number !== undefined && !(exactChanges && line.kind === 'deletion');
     const place = linePlace(anchorOf, line);
     return (
-      <div key={key} className="tm-review-line-group" {...piece('review-line')}>
-        <ReviewLine
+      <ReviewLine
+          key={key}
           path={file.path}
           fileId={file.id}
           blockId={block.id}
@@ -324,12 +284,12 @@ const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, com
           commentable={commentable}
           plain={plain}
           tokens={syntax[index]}
-        />
+      >
         {findings || discussions || comments || composer === key
           ? <ReviewBands place="line" at={key} file={file} row={{ blockId: block.id, index, commentable }}
             findings={findings} discussions={discussions} comments={comments} />
           : null}
-      </div>
+      </ReviewLine>
     );
   };
   const runs: ReviewDiffRow[][] = [];
@@ -338,7 +298,7 @@ const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, com
     const keep = run.some((row) => row.kind === 'line' && (isChosen(row.index) ||
       (holding && holds(lineAnchorKey(file.id, block.id, row.line, row.index)))));
     return (
-      <NearBox key={part} className="tm-review-rows" keep={keep} content={segment ?? block} part={part} estimate={() => rowsHeight(run)}>
+      <NearBox key={part} keep={keep} content={segment ?? block} part={part} estimate={() => rowsHeight(run)}>
         {() => run.map((row, offset) => rowAt(row, part * RUN_ROWS + offset))}
       </NearBox>
     );
@@ -347,7 +307,7 @@ const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, com
 
 /** A file's "…" menu: comment on the whole file, ask about it, read it whole, then where it opens. */
 function FileMenu({ file, worktree, canComment, askable, wholeFile }: {
-  file: DiffFile;
+  file: ChangedFile;
   worktree?: Pick<WorktreeRecord, 'id' | 'taskId'>;
   canComment: boolean;
   askable: boolean;

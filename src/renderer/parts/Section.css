@@ -8,8 +8,8 @@
 
 .p-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 /* What the person chose in the list beside it: the name of a thing, and its sections stand apart. */
-.tm-sectionhead[data-level='2'] { --p-hang: 1; align-items: center; }
-.tm-sectionhead[data-level='2'] > h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
+.tm-sectionhead[data-level='2'] { --p-hang: 1; align-items: center; height: auto; min-height: var(--h-toolbar); }
+.tm-sectionhead[data-level='2'] > h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--p-heading, var(--t-heading)); font-weight: var(--w-medium); line-height: var(--lh-heading, var(--lh-body)); text-overflow: ellipsis; white-space: var(--p-heading-wrap, nowrap); }
 .tm-sectionhead[data-level='2'] .p-small { font-size: inherit; line-height: inherit; }
 .p-section[data-level='2'] { gap: 16px; }
 .p-section[data-level='2'] > .p-section:not(:nth-child(2)) { margin-top: 8px; }

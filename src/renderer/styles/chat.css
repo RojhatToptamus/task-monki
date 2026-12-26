@@ -34,7 +34,6 @@
 .tm-chat-me__from { margin: 0 0 4px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: var(--lh-ui); }
 .tm-chat-me__text { max-width: 85%; padding: 8px 14px; border-radius: var(--r-lg); background: var(--bubble); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
 .tm-chat-me > .task-attachments { justify-content: flex-end; margin: 0 0 6px; }
-.tm-chat-me > .tm-round { max-width: 85%; padding: 8px 14px; border-radius: var(--r-lg); background: var(--bubble); }
 .tm-chat-me__under { display: flex; align-items: center; gap: 8px; min-height: var(--h-icon); margin-bottom: -4px; color: var(--muted); font-size: var(--t-help); }
 .tm-chat-me__acts { display: flex; gap: 2px; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
 .tm-chat-me:is(:hover, :focus-within) .tm-chat-me__acts { opacity: 1; }

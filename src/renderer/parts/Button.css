@@ -10,7 +10,7 @@
 .p-button { margin-block: var(--p-step-block, 0px); }
 .p-button:where([data-look='plain']:last-child) { margin-inline-end: calc(-1 * var(--p-hang) * var(--p-step-hang)); }
 .p-button[data-look='plain']:last-child > .tm-stacked-label { justify-items: var(--p-words); }
-.p-button:where([data-look='plain']:first-child) { margin-inline-start: calc(-1 * var(--p-hang-start) * var(--p-step-hang)); }
+.p-button:where([data-look='plain']:first-child) { margin-inline-start: calc(-1 * var(--p-hang-start) * var(--p-step-hang) - var(--p-step-in, 0px)); }
 .p-button[data-look='plain'] { background-color: var(--p-step); box-shadow: var(--p-step-shadow); color: var(--p-step-ink); }
 .p-button[data-look='plain']:is(:hover, [aria-expanded='true']):not(:disabled, [aria-disabled='true']) { background-color: var(--p-step-hover); color: var(--p-step-ink-hover, var(--text)); }
 .p-button.p-button[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }

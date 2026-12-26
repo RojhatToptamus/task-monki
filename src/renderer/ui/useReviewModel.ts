@@ -762,6 +762,8 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
         placeIsWorktreeLine(diffFile, read.lineAnchor));
       const place: { fileId: string; lineAnchor?: string; offset?: number } | undefined =
         read && !lineKept ? { fileId: read.fileId } : read;
+      // What holds the keys in the mode that goes would take them with it.
+      if (scroller?.contains(document.activeElement)) scroller.focus({ preventScroll: true });
       setFocusedFileId(undefined);
       const entry = place ? current.readings[next].ordered.find((candidate) => candidate.file.id === place.fileId) : undefined;
       if (place && entry) {
@@ -1237,9 +1239,14 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   // the caret at the end of what it holds, with all of it shown; anything gone falls back to the scroller.
   useLayoutEffect(() => {
     if (!pendingFocus) return;
-    setPendingFocus(undefined);
     const scroller = scrollerRef.current;
+    const band = pendingFocus.to === 'comment' ? scroller?.querySelector(`[data-comment-id=${quoted(pendingFocus.id)}]`) : undefined;
+    // The task's draft gives a saved comment back in a later render: until then the scroller holds the keys for it.
+    if (pendingFocus.to === 'comment' && scroller && !band) { scroller.focus({ preventScroll: true }); return; }
+    setPendingFocus(undefined);
     if (!scroller) return;
+    // Whoever went on meanwhile keeps the keys where they are.
+    if (band && !band.contains(document.activeElement) && document.activeElement !== scroller && document.activeElement !== document.body) return;
     if (pendingFocus.to === 'composer') {
       const form = scroller.querySelector<HTMLElement>(pieces('comment-composer'));
       const field = form?.querySelector('textarea');
@@ -1249,10 +1256,9 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
       keepInView(scroller, form);
       return;
     }
-    const band = pendingFocus.to === 'comment' ? scroller.querySelector(`[data-comment-id=${quoted(pendingFocus.id)}]`) : undefined;
     const target = pendingFocus.to === 'control' ? pendingFocus.element : pendingFocus.restore ? band?.querySelector('button') : band;
     (target instanceof HTMLElement && target.isConnected ? target : scroller).focus({ preventScroll: true });
-  }, [pendingFocus, scrollerRef]);
+  }, [pendingFocus, scrollerRef, props.draft.comments]);
 
   // The page hides its tab bar while a file is full screen, and gets it back when the tab closes.
   const onFullScreenChange = props.onFullScreenChange;

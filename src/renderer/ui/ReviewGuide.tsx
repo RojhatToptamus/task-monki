@@ -1,13 +1,20 @@
-import { useId, useMemo } from 'react';
+import { useMemo } from 'react';
 import { pluralize } from '../model/formatting';
 import { stageProgress } from '../model/reviewWalkthrough';
-import { Steps } from '../parts/steps';
 import { Button } from '../parts/Button';
-import { DiffStat } from '../parts/Diff';
+import { Stage } from '../parts/Columns';
+import { DiffFiles, DiffStat } from '../parts/Diff';
+import { Line } from '../parts/Line';
+import { List } from '../parts/List';
+import { Quote } from '../parts/Quote';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { Bone, CodeSkeleton, Skeleton } from '../parts/Skeleton';
+import { Steps } from '../parts/steps';
+import { Text } from '../parts/Text';
 import { GeneralBands } from './ReviewBands';
 import { GuideFileUnit, GuideStageSection, type GuideScope } from './ReviewGuideStage';
-import { GuideAttentionList, GuideByline, GuideInlines } from './ReviewGuideParts';
-import { Bone, CodeSkeleton, Skeleton } from '../parts/Skeleton';
+import { GuideAttentionList, GuideInlines, guideByline } from './ReviewGuideParts';
 import type { ReviewModel } from './useReviewModel';
 
 /**
@@ -26,10 +33,10 @@ export function ReviewGuide({ model }: { model: ReviewModel }) {
   if (guide.status !== 'ready' || !guide.model) return <GuideBeforeWalkthrough scope={scope} />;
   const { stages } = guide.model;
   return (
-    <div className="tm-review-guide">
+    <>
       {stages.length > 1 ? <GuideOverview model={model} /> : null}
       {stages.map((stage) => <GuideStageSection key={stage.section} scope={scope} stage={stage} count={stages.length} />)}
-    </div>
+    </>
   );
 }
 
@@ -41,42 +48,26 @@ export function ReviewGuide({ model }: { model: ReviewModel }) {
  */
 function GuideOverview({ model }: { model: ReviewModel }) {
   const { guide, actions } = model;
-  const mapLabel = useId();
   const walkthrough = guide.model!;
   return (
-    <section className="tm-review-guide__stage tm-review-guide__stage--overview" data-stage="overview" aria-label="Overview">
-      <div className="tm-review-guide__column">
-        <GuideByline author={guide.author} />
-        <blockquote className="tm-review-guide__summary"><GuideInlines parts={walkthrough.summary} /></blockquote>
-        {walkthrough.attention.length ? <GuideAttentionList items={walkthrough.attention} actions={actions} /> : null}
-      </div>
-      <div className="tm-review-guide__code">
-        <nav className="tm-review-guide__map" aria-labelledby={mapLabel}>
-          <h2 className="tm-review-guide__map-head">
-            {/* The map is named by its count; the column's own header is not part of the name. */}
-            <span id={mapLabel}>{walkthrough.stages.length} intents</span>
-            <span className="tm-review-guide__map-viewed">Viewed</span>
-          </h2>
-          <ol>
-            {walkthrough.stages.map((stage) => {
-              const progress = stageProgress(stage, model.viewedIds);
-              return (
-                <li key={stage.section}>
-                  <button type="button" className="tm-review-guide__map-row" data-done={progress.viewed === progress.total ? '' : undefined}
-                    aria-label={`${stage.section + 1}. ${stage.title}, ${progress.viewed} of ${progress.total} viewed`} onClick={() => actions.showStage(stage.section)}>
-                    <span className="tm-review-guide__map-number" aria-hidden="true">{stage.section + 1}</span>
-                    <span className="tm-review-guide__map-title">{stage.title}</span>
-                    <span className="tm-review-guide__map-progress">{progress.viewed}/{progress.total}</span>
-                    {stage.lead.length ? <span className="tm-review-guide__map-lead"><GuideInlines parts={stage.lead} /></span> : null}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
-        <GuideOutside guide={guide} />
-      </div>
-    </section>
+    <Stage id="overview" label="Overview" place={guideByline(guide.author)} words={<>
+      <Quote><Text tone="soft"><GuideInlines parts={walkthrough.summary} /></Text></Quote>
+      {walkthrough.attention.length ? <GuideAttentionList items={walkthrough.attention} actions={actions} /> : null}
+    </>}>
+      <Section title={pluralize(walkthrough.stages.length, 'intent')} steps={<Text role="note">Viewed</Text>}><List ordered>
+        {walkthrough.stages.map((stage) => {
+          const { viewed, total } = stageProgress(stage, model.viewedIds);
+          return (
+            <Row key={stage.section} lead={<Text role="note">{stage.section + 1}</Text>} whole name={<Text role="name" tone={viewed === total ? 'quiet' : undefined}>{stage.title}</Text>}
+              label={`${stage.section + 1}. ${stage.title}, ${viewed} of ${total} viewed`} end={`${viewed}/${total}`} note={stage.lead.length ? <GuideInlines parts={stage.lead} /> : null} onPress={() => actions.showStage(stage.section)} />
+          );
+        })}
+      </List></Section>
+      {/* Feedback with no place in the code the Guide reads, framed as the Diff frames it. */}
+      {guide.outside.findings.length || guide.outside.discussions.length ? (
+        <Section title="Outside the change"><DiffFiles numbers={model.gutterWidth}><GeneralBands findings={guide.outside.findings} discussions={guide.outside.discussions} label="Outside the change" /></DiffFiles></Section>
+      ) : null}
+    </Stage>
   );
 }
 
@@ -97,77 +88,27 @@ function GuideBeforeWalkthrough({ scope }: { scope: GuideScope }) {
     (sum, { file }) => ({ additions: sum.additions + file.additions, deletions: sum.deletions + file.deletions }),
     { additions: 0, deletions: 0 }
   ), [model.ordered]);
+  const running = guide.status === 'running';
   return (
-    <div className="tm-review-guide">
-      <section className="tm-review-guide__stage tm-review-guide__stage--folders" aria-label="The change by folder">
-        <div className="tm-review-guide__column">
-          <GuideByline author={reviewing?.agent} />
-          <h2 className="tm-review-guide__title tm-review-guide__title--pending">
-            {guide.status === 'running' ? 'Arrives with the review' : guide.reason ?? 'Not written yet'}
-          </h2>
-          {guide.status === 'running' ? (
-            <>
-              {reviewing?.activity ? <p className="tm-review-guide__activity" title={reviewing.activity}>{reviewing.activity}</p> : null}
-              {reviewing?.onStop ? (
-                <div className="tm-review-guide__step"><Steps><Button state={reviewing.stop} onPress={reviewing.onStop}>Stop review</Button></Steps></div>
-              ) : null}
-            </>
-          ) : (
-            <>
-              {/* Without files, why: the capture could not be read, or holds none. */}
-              {model.reading ? <p className="tm-review-guide__facts"><Bone size="short" /></p> : model.ordered.length === 0 && model.emptyText ? <p className="tm-review-guide__facts">{model.emptyText}</p> : (
-                <p className="tm-review-guide__facts">
-                  <span>{pluralize(model.ordered.length, 'file')} changed</span>
-                  <DiffStat additions={totals.additions} deletions={totals.deletions} />
-                </p>
-              )}
-              {run ? (
-                <div className="tm-review-guide__step">
-                  <Steps><Button look={model.runLeads || !model.footLeads ? 'main' : 'plain'} state={run.state} busy="Starting…" held={run.disabledReason} onPress={run.onRun}>{run.label}</Button></Steps>
-                </div>
-              ) : null}
-            </>
-          )}
-        </div>
-        <div className="tm-review-guide__code">
-          <GeneralBands findings={guide.outside.findings} discussions={guide.outside.discussions} />
-          {guide.folders.map(({ folder, fileIds }) => (
-            <section key={folder} className="tm-review-guide__folder" aria-label={folder || 'Top level'}>
-              {folder ? <h3 className="tm-review-guide__folder-name">{folder}</h3> : null}
-              {fileIds.map((fileId) => <GuideFileUnit key={fileId} scope={scope} fileId={fileId} />)}
-            </section>
-          ))}
-        </div>
-      </section>
-    </div>
+    <Stage id="folders" label="The change by folder" place={guideByline(reviewing?.agent)} title={running ? 'Arrives with the review' : guide.reason ?? 'Not written yet'} words={<>
+      {running ? reviewing?.activity ? <Text role="note" lines={1} title={reviewing.activity}>{reviewing.activity}</Text> : null
+        // Without files, why: the capture could not be read, or holds none.
+        : model.reading ? <Bone size="short" /> : model.ordered.length === 0 && model.emptyText ? <Text tone="soft">{model.emptyText}</Text>
+          : <Line><Text tone="soft">{pluralize(model.ordered.length, 'file')} changed</Text><DiffStat additions={totals.additions} deletions={totals.deletions} /></Line>}
+      {running ? reviewing?.onStop ? <Steps><Button state={reviewing.stop} onPress={reviewing.onStop}>Stop review</Button></Steps> : null
+        : run ? <Steps><Button look={model.runLeads || !model.footLeads ? 'main' : 'plain'} state={run.state} busy="Starting…" held={run.disabledReason} onPress={run.onRun}>{run.label}</Button></Steps> : null}
+    </>}>
+      {guide.outside.findings.length || guide.outside.discussions.length ? <DiffFiles numbers={model.gutterWidth}><GeneralBands findings={guide.outside.findings} discussions={guide.outside.discussions} /></DiffFiles> : null}
+      {guide.folders.map(({ folder, fileIds }) => (
+        <Section key={folder} {...(folder ? { title: <Text role="code" tone="quiet">{folder}</Text> } : { label: 'Top level' })}>
+          <DiffFiles numbers={model.gutterWidth}>{fileIds.map((fileId) => <GuideFileUnit key={fileId} scope={scope} fileId={fileId} />)}</DiffFiles>
+        </Section>
+      ))}
+    </Stage>
   );
 }
 
 /** While a walkthrough is read: its byline at once, and its summary and first files holding their places. */
 function GuideReading({ author }: { author?: string }) {
-  return (
-    <div className="tm-review-guide" aria-busy="true">
-      <section className="tm-review-guide__stage" aria-label="Reading the walkthrough">
-        <div className="tm-review-guide__column">
-          <GuideByline author={author} />
-          <Skeleton><Bone /><Bone /><Bone size="medium" /></Skeleton>
-        </div>
-        <div className="tm-review-guide__code">
-          <CodeSkeleton />
-        </div>
-      </section>
-    </div>
-  );
-}
-
-/** Feedback with no place in the code the Guide reads, framed as the Diff frames it. */
-function GuideOutside({ guide }: { guide: ReviewModel['guide'] }) {
-  const { findings, discussions } = guide.outside;
-  if (!findings.length && !discussions.length) return null;
-  return (
-    <div className="tm-review-guide__outside">
-      <h3 className="tm-review-guide__label">Outside the change</h3>
-      <GeneralBands findings={findings} discussions={discussions} label="Outside the change" />
-    </div>
-  );
+  return <Stage id="reading" label="Reading the walkthrough" place={guideByline(author)} words={<Quote><Skeleton><Bone /><Bone /><Bone size="medium" /></Skeleton></Quote>}><CodeSkeleton /></Stage>;
 }

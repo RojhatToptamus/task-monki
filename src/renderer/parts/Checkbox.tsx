@@ -3,6 +3,7 @@ import { SHORT_LIST } from './choiceList';
 import { Empty } from './Empty';
 import { FieldTie } from './Field';
 import { SearchField } from './SearchField';
+import { Tooltip } from './Tooltip';
 
 /** Marks a thing, or a part of a form that is sent as a whole. A note under its words explains it. */
 export function Checkbox({ label, note, checked, disabled, onChange }: { label: ReactNode; note?: ReactNode; checked: boolean; disabled?: boolean | undefined; onChange(checked: boolean): void }) {
@@ -38,4 +39,9 @@ export function Checkboxes<T extends string>({ label, options, chosen, finds, di
       {found.length ? null : <Empty size="sm">Nothing found</Empty>}
     </div>
   </>;
+}
+
+/** The same in a head, as a sign alone. Its label is its tooltip. */
+export function CheckSign({ label, shortcut, checked, onChange }: { label: string; shortcut?: string; checked: boolean; onChange(checked: boolean): void }) {
+  return <Tooltip label={label} {...(shortcut ? { shortcut } : {})}><label className="p-checksign"><input type="checkbox" aria-label={label} checked={checked} onChange={(event) => onChange(event.target.checked)} /></label></Tooltip>;
 }

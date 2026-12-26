@@ -1,19 +1,21 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Checkbox } from '../parts/Checkbox';
 import { TextField } from '../parts/TextField';
 import { Link } from '../parts/Link';
-import { unseen } from '../parts/piece';
 import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
 import { remoteProviderName, type RemoteWorkComment } from '../../shared/contracts';
 import { commentParts, discussionAuthor, discussionCommentText, discussionSummary, reviewVerdictWords, type DiscussionView, type ReplyDraft } from '../model/pullRequestFeedback';
 import { discussionStateWord } from '../model/reviewRounds';
 import { formatShortAge } from '../model/timeAgo';
-import { Avatar } from '../parts/Avatar';
+import { DiffBand, DiffSaid, DiffSuggestion } from '../parts/Diff';
+import { Line } from '../parts/Line';
+import { LongText } from '../parts/LongText';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
 import { Prose } from '../parts/Prose';
 import { AnswerState, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
 import { SUBMIT_SHORTCUT } from '../parts/Tooltip';
-import { useClampOverflow } from '../parts/useClampOverflow';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
@@ -98,17 +100,14 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
     <IconButton icon="outside" label={`Open on ${platform}`} href={discussion.url} />
   ) : null;
 
+  const and = { 'data-discussion-id': discussion.id };
+  const name = `${platform} comment by ${author}`;
   if (foldedByDefault && !opened && !inRequest) {
     return (
-      <article ref={rootRef} className="tm-review-thread tm-review-thread--folded tm-review-thread--discussion" data-discussion-id={discussion.id}
-        tabIndex={-1} onFocus={onFocus} aria-label={`${platform} comment by ${author}`}>
-        <button type="button" className="tm-review-thread__fold" aria-expanded={false} onClick={() => { setOpened(true); keepKeys(); }}>
-          <span className="tm-review-thread__author">{author}</span>
-          <span className="tm-review-thread__summary">{discussionSummary(discussion)}</span>
-        </button>
-        {state ?? verdict ? <span>{state ?? verdict}</span> : null}
-        {openLink}
-      </article>
+      <DiffBand ref={rootRef} and={and} label={name} folded onFocus={onFocus} onPress={() => { setOpened(true); keepKeys(); }}
+        end={<>{state ?? verdict ? <Text role="note">{state ?? verdict}</Text> : null}{openLink}</>}>
+        <Text role="note" strong>{author}</Text><Text role="note" lines={1}>{discussionSummary(discussion)}</Text>
+      </DiffBand>
     );
   }
 
@@ -119,67 +118,43 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
   const elsewhere = discussion.commentCount - discussion.comments.length;
   const replaced = suggestionTarget(discussion, codeLines);
   return (
-    <article
-      ref={rootRef}
-      className={`tm-review-thread tm-review-thread--discussion${focused ? ' tm-review-thread--focused' : ''}`}
-      data-discussion-id={discussion.id}
-      tabIndex={-1}
-      onFocus={onFocus}
-      aria-label={`${platform} comment by ${author}`}
-    >
-      <div className="tm-review-thread__comment">
-        <Avatar name={first?.author} className="tm-review-thread__avatar" />
-        <header className="tm-review-thread__head">
-          <span className="tm-review-thread__author">{author}</span>
-          {verdict ? <span className="tm-review-thread__round">{verdict}</span> : null}
-          <CommentAge comment={first} />
-          {about ? <span className="tm-review-thread__about">{about}</span> : null}
-          {answered ? <AnswerState answer={answered} /> : state ? <span className="tm-review-thread__round">{state}</span> : null}
-          <span className="tm-review-thread__spacer" />
-          <span className="tm-review-thread__actions">
-            {/* An answered thread goes in the request again from under the answer, in the person's words. */}
-            {onToggleInclude && !discussion.resolved && (!answered?.onRequestAgain || inRequest) ? (
-              <Button {...(inRequest ? { icon: 'check' } : {})} shortcut="F" pressed={inRequest} onPress={() => {
-                onToggleInclude(discussion.id);
-                // Out of the request, a thread that starts as one line folds again.
-                if (inRequest && foldedByDefault && !opened) keepKeys();
-              }}>{inRequest ? 'In request' : 'Add to request'}</Button>
-            ) : null}
-            {onAsk ? (
-              <IconButton icon="side-chat" label="Ask about this discussion" onPress={onAsk} />
-            ) : null}
-            {/* Settling the thread is on its head, as a check: pressed, it is resolved. */}
-            {onResolve && discussion.resolvable ? (
-              <IconButton icon="done" label="Resolve thread" pressed={discussion.resolved} busy={resolution.state().busy} held={held?.reason} onPress={() => resolve(!discussion.resolved)} />
-            ) : null}
-            {openLink}
-            {foldedByDefault && !inRequest ? (
-              <IconButton icon="chevron-up" label="Fold" onPress={() => { setOpened(false); keepKeys(); }} />
-            ) : null}
-          </span>
-        </header>
-        {location ? <span className="tm-review-thread__location">{location}</span> : null}
+    <DiffBand ref={rootRef} and={and} label={name} current={focused} onFocus={onFocus}>
+      <DiffSaid who={{ name: first?.author }} head={<>
+        <Text role="name" lines={1}>{author}</Text>
+        {verdict ? <Text role="note">{verdict}</Text> : null}
+        <CommentAge comment={first} />
+        {about ? <Text role="note">{about}</Text> : null}
+        {answered ? <AnswerState answer={answered} /> : state ? <Text role="note">{state}</Text> : null}
+      </>} steps={<>
+        {/* An answered thread goes in the request again from under the answer, in the person's words. */}
+        {onToggleInclude && !discussion.resolved && (!answered?.onRequestAgain || inRequest) ? (
+          <Button {...(inRequest ? { icon: 'check' } : {})} shortcut="F" pressed={inRequest} onPress={() => {
+            onToggleInclude(discussion.id);
+            // Out of the request, a thread that starts as one line folds again.
+            if (inRequest && foldedByDefault && !opened) keepKeys();
+          }}>{inRequest ? 'In request' : 'Add to request'}</Button>
+        ) : null}
+        {onAsk ? <IconButton icon="side-chat" label="Ask about this discussion" onPress={onAsk} /> : null}
+        {/* Settling the thread is on its head, as a check: pressed, it is resolved. */}
+        {onResolve && discussion.resolvable ? (
+          <IconButton icon="done" label="Resolve thread" pressed={discussion.resolved} busy={resolution.state().busy} held={held?.reason} onPress={() => resolve(!discussion.resolved)} />
+        ) : null}
+        {openLink}
+        {foldedByDefault && !inRequest ? <IconButton icon="chevron-up" label="Fold" onPress={() => { setOpened(false); keepKeys(); }} /> : null}
+      </>}>
+        {location ? <Text role="code" tone="quiet">{location}</Text> : null}
         {first ? <CommentBody comment={first} platform={platform} replaced={replaced} /> : null}
-      </div>
-      {replies.length ? (
-        <div className="tm-review-thread__replies">
-          {/* The replies between the first comment and the latest ones stay on the platform. */}
-          {elsewhere > 0 ? <p className="tm-review-thread__earlier">{elsewhere} more {elsewhere === 1 ? 'reply' : 'replies'} on {platform}</p> : null}
-          {hiddenReplies ? (
-            <Link opens={false} onPress={() => { setRepliesOpen(true); keepKeys(); }}>{hiddenReplies} more {hiddenReplies === 1 ? 'reply' : 'replies'}</Link>
-          ) : null}
-          {shownReplies.map((comment, index) => (
-            <div key={`${comment.createdAt ?? ''}:${index}`} className="tm-review-thread__comment tm-review-thread__reply">
-              <Avatar name={comment.author} className="tm-review-thread__avatar" />
-              <span className="tm-review-thread__reply-head">
-                <span className="tm-review-thread__author">{comment.author ?? 'Unknown'}</span>
-                <CommentAge comment={comment} />
-              </span>
-              <CommentBody comment={comment} platform={platform} replaced={replaced} />
-            </div>
-          ))}
-        </div>
+      </DiffSaid>
+      {/* The replies between the first comment and the latest ones stay on the platform. */}
+      {elsewhere > 0 ? <Text role="note" block>{elsewhere} more {elsewhere === 1 ? 'reply' : 'replies'} on {platform}</Text> : null}
+      {hiddenReplies ? (
+        <Text role="note"><Link opens={false} onPress={() => { setRepliesOpen(true); keepKeys(); }}>{hiddenReplies} more {hiddenReplies === 1 ? 'reply' : 'replies'}</Link></Text>
       ) : null}
+      {shownReplies.map((comment, index) => (
+        <DiffSaid key={`${comment.createdAt ?? ''}:${index}`} who={{ name: comment.author }} head={<><Text role="name" lines={1}>{comment.author ?? 'Unknown'}</Text><CommentAge comment={comment} /></>}>
+          <CommentBody comment={comment} platform={platform} replaced={replaced} />
+        </DiffSaid>
+      ))}
       {answered ? <RequestItemAnswer answer={answered} /> : null}
       <ActionError error={resolution.error} />
       <Notice>{warning}</Notice>
@@ -188,7 +163,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
         <ReplyComposer reply={reply} author={author} platform={platform} resolvable={discussion.resolvable && !discussion.resolved}
           onWarning={setWarning} held={held} />
       ) : null}
-    </article>
+    </DiffBand>
   );
 }
 
@@ -210,7 +185,6 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning, held }:
   /** Why posting waits: the words can be written, and go once it does not. */
   held?: ReviewHold;
 }) {
-  const inputId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const [text, setText] = useState(reply.text ?? '');
   const [resolve, setResolve] = useState(false);
@@ -240,8 +214,7 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning, held }:
     posting.clear();
     leave();
   };
-  const post = async (event?: FormEvent) => {
-    event?.preventDefault();
+  const post = async () => {
     if (busy || held || !text.trim()) return;
     const posted = await posting.run(async () => {
       const warning = await reply.onPost(text.trim(), resolvable && resolve);
@@ -256,47 +229,41 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning, held }:
     if (!posted) formRef.current?.querySelector('textarea')?.focus();
   };
   return (
-    <form
-      ref={formRef}
-      className={`tm-review-thread__reply-row${open ? ' tm-review-thread__reply-row--open' : ''}`}
-      onSubmit={(event) => void post(event)}
-      onKeyDown={(event) => {
-        // Enter on the check would send the form; only ⌘↵ posts, as in the field.
-        if (event.key !== 'Enter' || !(event.target as HTMLElement).matches('input')) return;
-        event.preventDefault();
-        if (event.metaKey || event.ctrlKey) void post();
-      }}
-      onFocus={() => {
-        setFocused(true);
-        if (started) return;
-        setStarted(true);
-        // The drafted fact is only in the field: what is kept for the task is what the person typed.
-        if (!text) {
-          setSeededWith(draftBody);
-          setText(draftBody);
-        }
-      }}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}
-    >
-      <Avatar name={reply.viewer} className="tm-review-thread__avatar" />
-      <label {...unseen} htmlFor={inputId}>Reply to {author}</label>
-      <TextField id={inputId} lines={open ? 2 : 1} value={text} readOnly={busy} placeholder="Reply" onChange={write} onKeyDown={(event) => {
+    <DiffSaid who={{ name: reply.viewer }}>
+      <Stack ref={formRef} gap="items" label={`Reply to ${author}`} onSubmit={() => void post()}
+        onKeyDown={(event) => {
+          // Enter on the check would send the form; only ⌘↵ posts, as in the field.
+          if (event.key !== 'Enter' || !(event.target as HTMLElement).matches('input')) return;
+          event.preventDefault();
+          if (event.metaKey || event.ctrlKey) void post();
+        }}
+        onFocus={() => {
+          setFocused(true);
+          if (started) return;
+          setStarted(true);
+          // The drafted fact is only in the field: what is kept for the task is what the person typed.
+          if (!text) {
+            setSeededWith(draftBody);
+            setText(draftBody);
+          }
+        }}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}
+      >
+        <TextField label={`Reply to ${author}`} lines={open ? 2 : 1} value={text} readOnly={busy} placeholder="Reply" onChange={write} onKeyDown={(event) => {
           if (event.key === 'Escape') { event.preventDefault(); if (text) leave(); else cancel(); }
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void post(); }
-        }}
-      />
-      {open ? (
-        <div className="tm-review-thread__reply-tools">
-          {resolvable ? (
-            <Checkbox label="Resolve thread" checked={resolve} disabled={busy} onChange={setResolve} />
-          ) : null}
-          <span className="tm-review-comment-composer__spacer" />
-          <Button disabled={busy} onPress={cancel}>Cancel</Button>
-          <Button look="main" shortcut={SUBMIT_SHORTCUT} state={posting.state()} busy="Posting…" submits held={held?.reason} disabled={!text.trim()}>Reply</Button>
-        </div>
-      ) : null}
-      <ActionError error={posting.error} />
-    </form>
+        }} />
+        {open ? (
+          <Line tools end={<>
+            <Button disabled={busy} onPress={cancel}>Cancel</Button>
+            <Button look="main" shortcut={SUBMIT_SHORTCUT} state={posting.state()} busy="Posting…" submits held={held?.reason} disabled={!text.trim()}>Reply</Button>
+          </>}>
+            {resolvable ? <Checkbox label="Resolve thread" checked={resolve} disabled={busy} onChange={setResolve} /> : null}
+          </Line>
+        ) : null}
+        <ActionError error={posting.error} />
+      </Stack>
+    </DiffSaid>
   );
 }
 
@@ -320,7 +287,7 @@ function CommentBody({ comment, platform, replaced }: {
 }) {
   return (
     <CommentText text={discussionCommentText(comment.body)} replaced={replaced}>
-      {comment.truncated ? <p className="tm-review-thread__earlier">Continues on {platform}</p> : null}
+      {comment.truncated ? <Text role="note" block>Continues on {platform}</Text> : null}
     </CommentText>
   );
 }
@@ -337,53 +304,20 @@ export function CommentText({ text, replaced, children }: {
   /** What follows the words, such as where the rest of a cut comment is. */
   children?: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const textRef = useRef<HTMLDivElement>(null);
-  const textId = useId();
-  const overflowing = useClampOverflow(textRef, expanded, text);
   return (
-    <div className="tm-review-thread__body">
-      <div ref={textRef} id={textId} className={`tm-review-thread__text${expanded ? '' : ' tm-review-thread__text--clamped'}`}>
+    <Stack gap="lines">
+      <LongText lines={12}>
         {commentParts(text).map((part, index) => part.kind === 'text'
           ? <Prose key={index} text={part.text} />
-          : <SuggestedChange key={index} lines={part.lines} replaced={replaced?.(part.above, part.below)} />)}
-      </div>
-      {overflowing || expanded ? (
-        <Link opens={expanded} controls={textId} onPress={() => setExpanded((value) => !value)}>{expanded ? 'Show less' : 'Show full comment'}</Link>
-      ) : null}
+          : <DiffSuggestion key={index} lines={part.lines} replaced={replaced?.(part.above, part.below)} />)}
+      </LongText>
       {children}
-    </div>
-  );
-}
-
-/**
- * A suggested change as a diff: the lines it replaces, when the diff shows
- * them, then the lines it suggests. An empty suggestion removes the lines.
- */
-function SuggestedChange({ lines, replaced }: { lines: readonly string[]; replaced?: readonly string[] }) {
-  return (
-    <figure className="tm-suggestion">
-      <figcaption className="tm-suggestion__label">Suggested change</figcaption>
-      <div className="tm-suggestion__lines">
-        {replaced?.map((line, index) => (
-          <div key={`removed:${index}`} className="tm-suggestion__line tm-suggestion__line--removed">
-            <span aria-hidden="true">−</span>
-            <code><span {...unseen}>Removed: </span>{line || ' '}</code>
-          </div>
-        ))}
-        {lines.map((line, index) => (
-          <div key={`added:${index}`} className="tm-suggestion__line tm-suggestion__line--added">
-            <span aria-hidden="true">+</span>
-            <code><span {...unseen}>Added: </span>{line || ' '}</code>
-          </div>
-        ))}
-      </div>
-    </figure>
+    </Stack>
   );
 }
 
 function CommentAge({ comment }: { comment: RemoteWorkComment | undefined }) {
   const age = comment?.createdAt ? formatShortAge(comment.createdAt) : undefined;
   if (!age || !comment?.createdAt) return null;
-  return <time className="tm-review-thread__time" dateTime={comment.createdAt} title={new Date(comment.createdAt).toLocaleString()}>{age}</time>;
+  return <Text role="note" title={new Date(comment.createdAt).toLocaleString()}>{age}</Text>;
 }

@@ -4,6 +4,8 @@
 :is(.p-text, .p-small, [data-words]) .p-text:not([data-tone]) { color: inherit; }
 /* A paragraph has the length of a line that is easy to read. */
 p.p-text { max-width: 72ch; line-height: var(--lh-prose); white-space: pre-wrap; }
+/* A sign among words stands on their line. */
+.p-text svg { display: inline-block; vertical-align: -2px; }
 .p-text[data-role='read'] { font-size: var(--t-read); line-height: var(--lh-read); white-space: pre-line; }
 .p-text[data-role='name'] { font-weight: var(--w-medium); }
 .p-text[data-role='note'] { color: var(--muted); font-size: var(--p-note-box); line-height: var(--lh-note); }
@@ -16,3 +18,7 @@ p.p-text { max-width: 72ch; line-height: var(--lh-prose); white-space: pre-wrap;
 .p-text[data-tone='done'] { color: var(--verified-ink); }
 .p-text[data-tone='info'] { color: var(--accent-ink); }
 .p-text[data-lines='1'] { display: block; overflow-wrap: normal; text-overflow: ellipsis; white-space: nowrap; }
+.p-text[data-strong] { font-weight: var(--w-medium); }
+.p-text[data-struck] { text-decoration: line-through; text-decoration-color: var(--edge); }
+/* Code in a sentence has the ground of code, as in a message. */
+.p-text:is([data-role='body'], [data-role='read']) > .p-text[data-role='code'] > code, .p-text [role='button'] > .p-text[data-role='code'] > code { padding: 2px 4px; border-radius: var(--r-2xs); background-color: var(--well); color: var(--text-soft); }

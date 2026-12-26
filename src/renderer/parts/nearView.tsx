@@ -103,8 +103,7 @@ export const NearViewContext = createContext<NearView | undefined>(undefined);
  * `estimate()` before the content has rendered once. Outside a Review
  * scroller it always holds its content.
  */
-export function NearBox({ className, keep = false, content, part = 0, estimate, children }: {
-  className: string;
+export function NearBox({ keep = false, content, part = 0, estimate, children }: {
   /** The content stays wherever the box is, such as the place a move landed. */
   keep?: boolean;
   /** What the box shows, by which its height is kept: an object, and which part of it. */
@@ -129,7 +128,7 @@ export function NearBox({ className, keep = false, content, part = 0, estimate, 
   return (
     <div
       ref={ref}
-      className={className}
+      className="p-near"
       style={shown ? undefined : { height: view?.height(content, part) ?? estimate() }}
       aria-hidden={shown ? undefined : true}
       onFocus={() => setHoldsFocus(true)}

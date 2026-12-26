@@ -8,8 +8,8 @@ export type Piece =
   | 'now' | 'now-title' | 'steps' | 'state'
   | 'chat' | 'chat-field' | 'request' | 'side-chat' | 'text-line' | 'chat-block'
   | 'list-row' | 'list-name'
-  | 'review-file-head' | 'review-line' | 'review-line-number' | 'review-line-comment' | 'review-gap' | 'review-gap-label' | 'review-files' | 'review-file-name' | 'review-feedback'
-  | 'comment-composer'
+  | 'review-file-head' | 'review-line' | 'review-line-number' | 'review-line-comment' | 'review-gap' | 'review-gap-label'
+  | 'comment-composer' | 'page-scroller'
   | 'still' | 'log-stream' | 'log-message';
 
 /** Marks an element as this piece. */
