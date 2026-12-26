@@ -2226,8 +2226,9 @@ control's icon, state or tooltip already carries.
   sheet, and one primary: Request changes when something is queued
   (Address comments when what is queued is only the pull request's comments),
   otherwise the step that finishes the task, which waits as a secondary while
-  an out-of-date review's Run review again leads. With nothing to press it is
-  the field alone. The sheet (`Float`) lists what goes out in
+  an out-of-date review's Run review again leads. With nothing queued the
+  field and that step stand on one line, and with nothing to press it is the field
+  alone. The sheet (`Float`) lists what goes out in
   send order (To fix, From GitHub, Your comments), what is left out (with Add on
   a suggestion or an open discussion), and the instruction, one disclosure away.
   It has no step of its own: the one that sends stays under it.

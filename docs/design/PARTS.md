@@ -494,6 +494,7 @@ Where a person writes to an agent: the files, the words in a `TextField`, and on
 | Property | Value | |
 | --- | --- | --- |
 | `message` | `boolean` | It is a message field of its own, so its menus stand clear of all of it. |
+| `line` | `boolean` | Nothing is written and nothing waits: its button stands beside the words, on one line. |
 | `over` | `ReactNode` |  |
 | `top` | `ReactNode` | What the words are about, and files that are kept already. |
 | `note` | `ReactNode` | Why nothing can be sent now. |

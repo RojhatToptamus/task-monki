@@ -90,6 +90,7 @@ export function ReviewOutcome(props: ReviewOutcomeProps & { sheetId: string; sum
       {/* The foot's step says why it failed above it, until it runs again. */}
       <ActionError error={step?.state?.error} />
       <Composer
+        line={!queued}
         hint={step?.disabledReason}
         toolbarStart={queued ? (
           <Button ref={props.summaryRef} icon="chevron-up" opens={props.sheetOpen} controls={props.sheetId} onPress={() => props.onSheetOpenChange(!props.sheetOpen)}>{requestSummary(plan, comments)}</Button>

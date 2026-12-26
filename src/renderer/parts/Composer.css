@@ -16,8 +16,11 @@
 /* The hint takes only the room that the others leave, so it is the first to be cut. */
 .tm-composer__hint { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-help); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 /* The words of the first tool stand under the words of the field. */
-.tm-composer__toolbar { --p-step-in: 4px; }
-.tm-composer:not(:has(> .tm-composer__toolbar)) { --p-composer-under: 12px; }
+.tm-composer__toolbar { --p-step-in: var(--p-tools-in, 4px); }
+.tm-composer:is([data-line], :not(:has(> .tm-composer__toolbar))) { --p-composer-under: 12px; }
+.tm-composer[data-line] { --p-tools-pad: 0 8px 0 0; flex-direction: row; align-items: center; }
+.tm-composer.tm-composer[data-line] textarea { flex: 1; width: auto; min-width: 0; }
+.tm-composer[data-line] > .tm-composer__toolbar { flex: none; max-width: 70%; }
 .tm-composer__toolbar > button { flex-shrink: 0; }
 .tm-composer__toolbar > .tm-composer__hint + * { margin-left: 4px; }
 .tm-composer__note { margin: 0; padding: 0 16px 12px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
