@@ -4,6 +4,7 @@ import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import type { RunRecord } from '../../shared/contracts';
+import { sameFiles } from '../../shared/gitContent';
 import { serveCannedGitHub } from '../../testSupport/desktopGitHub';
 import { git } from '../git/gitCli';
 import {
@@ -44,6 +45,27 @@ describe('TaskManagerService evidence flow', () => {
     expect((await scenario.service.createDeliveryCommit({ taskId: task.id })).commitsAheadOfBase).toBe(1);
     expect((await git(worktree.worktreePath, ['log', '-1', '--format=%an <%ae>|%cn <%ce>'])).trim())
       .toBe('Dana Reyes <dana@example.invalid>|Dana Reyes <dana@example.invalid>');
+  });
+
+  it('reads the same files as the same, however much of them is committed', async () => {
+    const scenario = await createTaskMonkiScenario({ name: 'task-monki-same-files' });
+    const task = await scenario.createTask({ title: 'Same files', prompt: 'Add two files.' });
+    const { worktreePath } = await prepareTestWorktree(scenario.service, task.id);
+    const now = () => scenario.service.refreshEvidence({ taskId: task.id });
+    const before = await now();
+    await fs.writeFile(path.join(worktreePath, 'one.txt'), 'one\n');
+    await fs.writeFile(path.join(worktreePath, 'two.txt'), 'two\n');
+    const written = await now();
+    expect(sameFiles(before, written)).toBe(false);
+    // The person commits one of them by themselves, and Task Monki the rest.
+    await git(worktreePath, ['add', 'one.txt']);
+    await git(worktreePath, ['commit', '-m', 'One']);
+    const partly = await now();
+    const committed = await scenario.service.createDeliveryCommit({ taskId: task.id });
+    expect([partly.commitsAheadOfBase, committed.commitsAheadOfBase, committed.untrackedCount]).toEqual([1, 2, 0]);
+    expect([sameFiles(written, partly), sameFiles(written, committed)]).toEqual([true, true]);
+    await fs.writeFile(path.join(worktreePath, 'two.txt'), 'three\n');
+    expect(sameFiles(written, await now())).toBe(false);
   });
 
   it('observes post-run Git evidence after implementation completes', async () => {

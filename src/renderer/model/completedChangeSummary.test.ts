@@ -3,7 +3,7 @@ import type { AgentItemRecord, GitSnapshotRecord, RunRecord } from '../../shared
 import type { DiffFile } from './diffEvidence';
 import {
   buildCompletedChangeSummary,
-  hasNewerGitEvidence,
+  filesChangedSince,
   selectCompletedRunChangeSnapshot
 } from './completedChangeSummary';
 
@@ -144,8 +144,19 @@ describe('completed change summary model', () => {
       capturedAt: '2026-07-07T10:09:00.000Z'
     });
 
-    expect(hasNewerGitEvidence(captured, [captured, sameState, olderDifferentState])).toBe(false);
-    expect(hasNewerGitEvidence(captured, [captured, sameState, newerHead])).toBe(true);
+    expect(filesChangedSince(captured, [captured, sameState, olderDifferentState])).toBe(false);
+    expect(filesChangedSince(captured, [captured, sameState, newerHead])).toBe(true);
+  });
+
+  it('does not take a commit of the same files for a change, only other files', () => {
+    const captured = gitSnapshotFixture({ id: 'captured', dirtyFingerprint: 'two files not committed', treeSha: 'tree-1', capturedAt: '2026-07-07T10:10:00.000Z' });
+    const committed = gitSnapshotFixture({ id: 'committed', headSha: 'b'.repeat(40), dirtyFingerprint: 'clean', treeSha: 'tree-1', capturedAt: '2026-07-07T10:11:00.000Z' });
+    const edited = { ...committed, id: 'edited', dirtyFingerprint: 'one file', treeSha: 'tree-2', capturedAt: '2026-07-07T10:12:00.000Z' };
+    const putBack = { ...committed, id: 'put-back', capturedAt: '2026-07-07T10:13:00.000Z' };
+    expect(filesChangedSince(captured, [committed, captured])).toBe(false);
+    expect(filesChangedSince(captured, [edited, committed, captured])).toBe(true);
+    // What counts is what the worktree holds now.
+    expect(filesChangedSince(captured, [putBack, edited, committed, captured])).toBe(false);
   });
 });
 

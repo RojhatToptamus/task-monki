@@ -3,7 +3,7 @@ import { createInitialProjection } from '../../shared/contracts';
 import type { AgentReviewFinding, RunRecord, Task } from '../../shared/contracts';
 import type { FinishEvidenceState } from './taskFinish';
 import {
-  findCompletedCurrentImplementationRun,
+  findReviewSourceRun,
   isActiveNonReviewRun,
   isCompletedCurrentImplementationRun,
   selectNextAction,
@@ -204,7 +204,7 @@ describe('selectNextAction', () => {
         status: 'COMPLETED'
       });
       const currentRun = run({ id: 'current-run', mode, status: 'COMPLETED' });
-      const actionableSource = findCompletedCurrentImplementationRun(task, [
+      const actionableSource = findReviewSourceRun(task, [
         historicalImplementation,
         currentRun
       ]);
@@ -224,6 +224,20 @@ describe('selectNextAction', () => {
     }
   );
 
+  it('reviews finished work from the current turn, also where that one was stopped or failed after it', () => {
+    const task = createTask({ currentRunId: 'question', workflowPhase: 'REVIEW' });
+    const source = (status: RunRecord['status'], workflowPhase: Task['workflowPhase'] = 'REVIEW') =>
+      findReviewSourceRun({ ...task, workflowPhase }, [run({ id: 'implementation', status: 'COMPLETED' }), run({ id: 'question', mode: 'FOLLOW_UP', status })])?.id;
+    for (const status of ['INTERRUPTED', 'FAILED', 'LOST'] as const) {
+      expect(source(status)).toBe('question');
+      expect(source(status, 'IN_REVIEW')).toBe('question');
+      // Outside Review, the turn changed files and nobody has said that they are finished.
+      expect(source(status, 'IN_PROGRESS')).toBeUndefined();
+    }
+    expect(source('RECOVERY_REQUIRED')).toBeUndefined();
+    expect(source('RUNNING')).toBeUndefined();
+  });
+
   it('selects the exact current completed implementation for a fresh review', () => {
     const task = createTask({
       currentRunId: 'current-implementation',
@@ -240,7 +254,7 @@ describe('selectNextAction', () => {
     });
 
     expect(
-      findCompletedCurrentImplementationRun(task, [
+      findReviewSourceRun(task, [
         historicalImplementation,
         currentImplementation
       ])

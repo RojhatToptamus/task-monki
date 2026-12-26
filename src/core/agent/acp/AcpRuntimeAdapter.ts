@@ -286,6 +286,9 @@ interface BufferedAcpContentPart {
   byteCount: number;
   raw: AgentProtocolMessageReference;
   eventCount: number;
+  /** When its first and its last words arrived: it is stored later, often with its turn's end, and stands where it was said. */
+  startedAt: string;
+  endedAt: string;
 }
 
 interface BufferedAcpOutput {
@@ -5279,7 +5282,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         ['AGENT_MESSAGE', 'REASONING_SUMMARY', 'USER_MESSAGE'].includes(item.type)
       ) {
         await this.taskRuntime.upsertAgentItem(
-          { ...item, status: 'COMPLETED' },
+          // Stored before the end, its words ended no later than that.
+          { ...item, status: 'COMPLETED', providerCompletedAt: item.updatedAt },
           acpRuntimeOperationId('item/terminal', runId, item.id, terminal)
         );
       }
@@ -5363,6 +5367,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         }
       }
       part = buffer.parts.get(messageId);
+      const now = new Date().toISOString();
       if (!part) {
         part = {
           messageId,
@@ -5371,7 +5376,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           chunks: [],
           byteCount: 0,
           raw,
-          eventCount: 0
+          eventCount: 0,
+          startedAt: now,
+          endedAt: now
         };
         buffer.parts.set(messageId, part);
       }
@@ -5380,13 +5387,14 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         eventCounted = true;
       }
       part.raw = raw;
+      part.endedAt = now;
       appendBufferedText(part.chunks, segment, byteCount);
       part.byteCount += byteCount;
       buffer.partBytes += byteCount;
 
       if (updateType !== 'user_message_chunk' && byteCount > 0) {
         // Shown as it passes redaction; the output artifact keeps it in batches.
-        this.liveOutput.add(run, { kind: updateType === 'agent_message_chunk' ? 'MESSAGE' : 'OTHER', itemId: messageId, text: segment });
+        this.liveOutput.add(run, { kind: updateType === 'agent_message_chunk' ? 'MESSAGE' : 'OTHER', itemId: messageId, text: segment, begunAt: part.startedAt });
         const previousOutput = buffer.output.at(-1);
         if (previousOutput?.messageId === messageId) {
           appendBufferedText(previousOutput.chunks, segment, byteCount);
@@ -5569,7 +5577,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         type: part.itemType,
         status: terminal ? 'COMPLETED' : 'IN_PROGRESS',
         payload: newestTextPayload({ type: part.updateType, text: combined }),
-        rawMessage: part.raw
+        rawMessage: part.raw,
+        providerStartedAt: existing?.providerStartedAt ?? part.startedAt,
+        ...(terminal ? { providerCompletedAt: part.endedAt } : {})
       }, acpProtocolOperationId('item/stream-flush', part.raw, run.id, part.messageId));
       await this.recordRunActivity(run, part.updateType, part.raw, {
         providerItemId: part.messageId,

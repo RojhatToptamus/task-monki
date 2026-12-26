@@ -434,7 +434,9 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
   has nothing there: no result is not an error.
 - **Finished work is one line that opens.** It names what was done ("Read 6 files,
   ran npm test") and leaves the changed files to the turn's last row. Work that
-  runs shows its details at a fixed height, filled from the top.
+  runs shows its details at a fixed height, filled from the top. Its list holds every
+  command that ran, one that only reads too, and says each step in the past. A step
+  with another chat names it: Read “Tax for books”.
 - **A checklist is read by its marks.** An agent's plan is the one collection
   whose state is a mark, because every checklist reads that way: shapes, not
   colours — a check for done, a dot for the current step, a ring for what is

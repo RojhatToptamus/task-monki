@@ -134,10 +134,11 @@ folder, the branch and what the agent leaves to the person. They also ask it to 
 change before it ends its turn, and to claim only what it did.
 
 A new session of the same chat gets the chat's story: the person's messages, the
-agent's answers and what Git shows, each up to a limit (`handoverBlock`). The turn
-records how much of it the agent got (`TurnHandover`), and the chat shows it. A new
-session begins when the person chooses another agent, when the agent lost its
-session, or after `/clear`. After `/clear` it gets the facts and no earlier words.
+agents' answers, each with its agent and model, and what Git shows, each up to a limit
+(`handoverBlock`). The turn records how much of it the agent got (`TurnHandover`), and
+the chat shows it. A new session begins when the person chooses another agent, when the
+agent lost its session, or after `/clear`. After `/clear` it gets the facts and no
+earlier words.
 
 The app has commands of its own, which no agent gets: `/side` opens a side chat, `/back`
 puts the last message into the field to go back to it, and `/clear`.
@@ -181,10 +182,11 @@ begins at that answer again.
 
 An agent finds and reads the other chats of its repository with `list_chats` and
 `read_chat`. `ask_chat` asks a copy of another chat, so that chat goes on
-undisturbed. `write_to_chat` waits for the person's yes, unless the person named that
-chat in the message that the agent works on. `reply_to_chat` answers such a message
-once. Between two messages of the person, agents exchange at most six questions and
-messages (`CHAT_EXCHANGE_LIMIT`).
+undisturbed. The copy answers in words, which the app takes back: it has none of these
+tools and is told of none. `write_to_chat` waits for the person's yes, unless the person
+named that chat in the message that the agent works on. `reply_to_chat` answers such a
+message once. Between two messages of the person, agents exchange at most six questions
+and messages (`CHAT_EXCHANGE_LIMIT`).
 
 A message between chats carries its sender and approves nothing. A setting in
 Settings › Agents turns these tools off. An agent whose read-only process carries no

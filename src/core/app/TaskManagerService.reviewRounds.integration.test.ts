@@ -42,6 +42,55 @@ describe('TaskManagerService review rounds', () => {
   }, 30_000);
 
 
+  it('keeps finished work in Review after a message that was stopped, and gives it back after a request that was', async () => {
+    const s = await scenarios.create({ name: 'task-monki-stopped-beside-work' });
+    const task = await s.createTask({ title: 'Stopped beside work', prompt: 'Add the feature module.' });
+    const worktree = await prepareTestWorktree(s.service, task.id);
+    const change = (text: string) => fs.writeFile(path.join(worktree.worktreePath, 'feature.ts'), text);
+    const now = async () => (await s.store.getTask(task.id))!;
+    const stop = async (text: string, rest = {}, before?: () => Promise<void>) => {
+      const run = await sendTurn(s.service, { taskId: task.id, text, ...rest });
+      await before?.();
+      await s.service.stopChat({ taskId: task.id });
+      await s.waitForSnapshot((state) => Boolean(state.runs.find((item) => item.id === run.id && item.status === 'INTERRUPTED')?.afterGitSnapshotId));
+      return run;
+    };
+    const implementation = await sendTurn(s.service, { taskId: task.id });
+    await change('export const value = 1;\n');
+    await s.completeRun(implementation.id, 'Implemented the feature module.');
+    await s.waitForSnapshot((state) => state.tasks[0]!.workflowPhase === 'REVIEW');
+
+    // A question that the person stopped leaves the work reviewable, from the turn that is current now.
+    const question = await stop('Why one?');
+    expect((await now()).workflowPhase).toBe('REVIEW');
+    s.agent.nextRuntimeTurnResult = {
+      output: review({
+        verdict: 'NEEDS_CHANGES', summary: 'One leak.',
+        findings: [{ id: 'leak', severity: 'MAJOR', title: 'Listener leaks', explanation: 'It is never removed.', path: 'feature.ts', line: 1 }]
+      })
+    };
+    const reviewed = await s.service.startReview({ taskId: task.id, runId: question.id });
+    await s.waitForSnapshot((state) => reviewOf(state, task.id)?.status === 'NEEDS_CHANGES' &&
+      Boolean(state.runs.find((run) => run.id === reviewed.id)?.afterGitSnapshotId));
+
+    // A request moves the work to In Progress as it starts. Stopped before it changed a file, it gives it back.
+    const reviewRequest: ReviewRequestRecord = {
+      reviewRunId: reviewed.id, items: [{ number: 1, kind: 'FINDING', findingId: 'leak', severity: 'MAJOR', title: 'Listener leaks', path: 'feature.ts', line: 1 }]
+    };
+    await stop('Address the review.', { reviewRequest }, async () => expect((await now()).workflowPhase).toBe('IN_PROGRESS'));
+    await s.waitForSnapshot((state) => state.tasks[0]!.workflowPhase === 'REVIEW');
+    expect(reviewOf(await s.store.snapshot(), task.id)?.status).toBe('NEEDS_CHANGES');
+
+    // One that changed a file is unfinished work: the person sees it and takes it to Review without another turn.
+    await stop('Rename it.', {}, () => change('export const renamed = 1;\n'));
+    expect((await now()).workflowPhase).toBe('IN_PROGRESS');
+    expect(reviewOf(await s.store.snapshot(), task.id)?.status).toBe('STALE');
+    // A message stopped after it changes nothing about that.
+    await stop('And why?');
+    expect((await now()).workflowPhase).toBe('IN_PROGRESS');
+    expect((await s.service.transitionTask({ taskId: task.id, toPhase: 'REVIEW' })).workflowPhase).toBe('REVIEW');
+  }, 60_000);
+
   it('carries a request item by item, records the agent\'s answers, and gives the next review both', async () => {
     const s = await scenarios.create({ name: 'task-monki-review-round' });
     const task = await s.createTask({ title: 'Review rounds', prompt: 'Add the feature module.' });

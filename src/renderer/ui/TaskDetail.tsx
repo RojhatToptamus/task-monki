@@ -117,7 +117,7 @@ import { MergePullRequestModal, ReplyToReviewersModal } from './PullRequestDialo
 import { currentReviewRound, reviewRequestRounds } from '../model/reviewRounds';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
 import {
-  findCompletedCurrentImplementationRun,
+  findReviewSourceRun,
   isActiveNonReviewRun,
   selectNextAction,
   type NextActionId,
@@ -154,7 +154,7 @@ import {
   projectDebugTaskActivity,
   projectOverviewTaskActivity
 } from '../model/taskActivity';
-import { selectProgressRun } from '../model/runProgress';
+import { selectProgressRun, selectResultRun } from '../model/runProgress';
 import { buildReviewActivityViewModel, REVIEW_START_PENDING_TIMEOUT_MS } from '../model/reviewActivity';
 import { isAgentNetworkAccessEnabled } from '../model/agentPermissions';
 import { accessWords, agentName, chosenSettings, modelWords } from '../model/chat/chatAgents';
@@ -181,6 +181,7 @@ import { selectCompletedRunChangeSnapshot } from '../model/completedChangeSummar
 import { ApplicationPreviewOverview, ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
 import { usePreviewProposalActions, type PreviewProposalSource } from './usePreviewProposal';
 import {
+  canMoveUnfinishedWorkToReview,
   shouldShowMoveToReviewHeaderAction,
   canReviewExistingWork
 } from '../model/taskReviewActions';
@@ -1064,6 +1065,10 @@ export function TaskDetail(props: TaskDetailProps) {
   const progressTurn = useMemo(() => progressRun
     ? sessionTurn(progressRun, props.items, props.messages, { plans: planRevisions })
     : undefined, [progressRun, props.items, props.messages, planRevisions]);
+  const resultRun = task ? selectResultRun(task, progressRun, props.runs) : undefined;
+  const resultTurn = useMemo(() => resultRun && resultRun !== progressRun
+    ? sessionTurn(resultRun, props.items, props.messages, { plans: planRevisions })
+    : progressTurn, [resultRun, progressRun, progressTurn, props.items, props.messages, planRevisions]);
 
   if (!task || !reviewGate || !headerState || !prStatus || !overviewActivity || !debugActivity) {
     if (team) return teamHeadPage(team);
@@ -1098,12 +1103,10 @@ export function TaskDetail(props: TaskDetailProps) {
   });
   // The review run and projection remain historical display context. Starting
   // another review or review-derived follow-up always targets the exact current
-  // completed implementation run, never the source of an older review. Imported
-  // work in Review can also be reviewed before its first coding run.
-  const actionableReviewSourceRun = findCompletedCurrentImplementationRun(
-    task,
-    props.runs
-  );
+  // implementation run while the task holds finished work, never the source of an
+  // older review. Imported work in Review can also be reviewed before its first
+  // coding run.
+  const actionableReviewSourceRun = findReviewSourceRun(task, props.runs);
   const externalWork = worktree?.ownership === 'EXTERNAL';
   // An imported checkout or an opened pull request: reviewable before any turn, coded on from an instruction.
   const existingWork = startsFromExistingWork(task, worktree);
@@ -1151,7 +1154,7 @@ export function TaskDetail(props: TaskDetailProps) {
     ? runnerDeliveryState(desktopPrActionState, { away })
     : desktopPrActionState;
   const overviewPreview = progressTurn ? conversationPreview(progressTurn) : undefined;
-  const resultReport = progressTurn ? conversationAnswer(progressTurn) : undefined;
+  const resultReport = resultTurn ? conversationAnswer(resultTurn) : undefined;
   const evidenceGitSnapshot = evidenceGitSnapshotId
     ? gitSnapshots.find((candidate) => candidate.id === evidenceGitSnapshotId)
     : gitSnapshot;
@@ -1583,9 +1586,11 @@ export function TaskDetail(props: TaskDetailProps) {
   );
   // A turn that stopped (failed, interrupted, lost) waits on the person; the
   // Overview offers recovery, and the Review tab says so since it has no page head.
+  // One that the person stopped beside finished work asks for nothing: that work leads.
   const recoveryRun =
     implementationRun &&
-    ['FAILED', 'INTERRUPTED', 'RECOVERY_REQUIRED', 'LOST'].includes(implementationRun.status)
+    (['FAILED', 'RECOVERY_REQUIRED', 'LOST'].includes(implementationRun.status) ||
+      (implementationRun.status === 'INTERRUPTED' && !isReviewPhase(task.workflowPhase)))
       ? implementationRun
       : undefined;
   // A request waiting on the person: their own, back from the agent, to check, else the oldest
@@ -1622,6 +1627,7 @@ export function TaskDetail(props: TaskDetailProps) {
     prKind: prStatus.kind,
     overviewRelevant: shouldShowPrStatusOnOverview(prStatus),
     canCreateDraftPr: prStatus.canCreateDraftPr,
+    holdsFinishedWork: isReviewPhase(task.workflowPhase) && hasActionableReviewSource,
     pushYourself: Boolean(ownPush)
   });
   const prSectionVisible = prPlacement.section;
@@ -1683,6 +1689,12 @@ export function TaskDetail(props: TaskDetailProps) {
       reason: blocked,
       ...startTaskAction('continue', () => tell('Continue'))
     };
+    // What the turn left can go on without another one.
+    const moveState = canMoveUnfinishedWorkToReview(task, run, gitSnapshot) ? nextActionState('move-to-review') : undefined;
+    const take: SlotAction[] = moveState ? [{
+      label: 'Move to review', disabled: moveState.disabled, reason: moveState.disabled ? moveState.title : undefined,
+      ...(moveState.state ? { state: moveState.state } : {}), onClick: () => onNextAction('move-to-review')
+    }] : [];
     return (
       <DecisionSlot>
         <SlotContent
@@ -1690,7 +1702,7 @@ export function TaskDetail(props: TaskDetailProps) {
           detail={runFailure?.detail}
           reported={runFailure?.reportedReason ? { source: runtimeName, text: runFailure.reportedReason } : undefined}
           primary={connectAgent ?? resume}
-          secondary={[conversationAction, ...(connectAgent ? [resume] : [])]}
+          secondary={[...take, conversationAction, ...(connectAgent ? [resume] : [])]}
         />
       </DecisionSlot>
     );
@@ -2376,8 +2388,8 @@ export function TaskDetail(props: TaskDetailProps) {
                     source={remoteSource} snapshot={remoteSnapshot} linked={remoteSource?.kind !== 'PULL_REQUEST'}
                     sourceTitle={remoteSource && remoteSource.title !== task.title ? remoteSource.title : undefined} />
                 )}
-                {/* A run's result is what a completed run left behind; a running one has none yet. */}
-                {progressRun?.status === 'COMPLETED' ? (
+                {/* What the last completed turn left behind: one that was stopped after it takes nothing away. */}
+                {resultRun ? (
                   <OverviewSection
                     title="Result"
                     aside={
@@ -2392,8 +2404,8 @@ export function TaskDetail(props: TaskDetailProps) {
                     {resultReport ? (
                       <ReportedQuote source={runtimeName}>{resultReport}</ReportedQuote>
                     ) : null}
-                    <CompletedChangeSummaryPanel compact run={progressRun}
-                      capturePending={props.postRunEvidencePendingRunIds?.includes(progressRun.id)} gitSnapshots={gitSnapshots} artifacts={props.artifacts}
+                    <CompletedChangeSummaryPanel compact run={resultRun}
+                      capturePending={props.postRunEvidencePendingRunIds?.includes(resultRun.id)} gitSnapshots={gitSnapshots} artifacts={props.artifacts}
                       onViewDiff={(snapshotId) => { setEvidenceGitSnapshotId(snapshotId); setTab('review'); }} />
                   </OverviewSection>
                 ) : null}
@@ -2620,7 +2632,7 @@ export function TaskDetail(props: TaskDetailProps) {
               action: 'Go to request',
               onOpen: goToRequest
             } : recoveryRun ? {
-              label: nextAction.title,
+              label: runFailure?.title ?? nextAction.title,
               action: 'Go to agent',
               onOpen: () => setTab('agent')
             } : undefined}

@@ -77,6 +77,8 @@ export interface ChatHost {
   answersWith?: string;
   /** Where the person writes in a chat, with what is not sent yet. `side`: the kind of one that they can begin. */
   place(chatId: string, side?: 'SIDE' | 'PREVIEW'): WritingPlace;
+  /** The names of other chats, for the steps that are about one; absent where the page may not see them. */
+  chatNames?(chatIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /** Shows another chat of this host, by its task. */
   openChat?(taskId: string): void;
   update(change: Of<UpdateChatRequest>): Promise<void>;

@@ -1,7 +1,7 @@
 import type { AgentUserInputRequest } from '../../shared/agent';
 import { isTurnUnderWay } from '../../shared/chat';
 import type { RunRecord, TaskDetailSnapshot } from '../../shared/contracts';
-import { HANDOVER_COMMIT_LIMIT, type HandoverConversation, type HandoverFacts } from './chatPrompts';
+import { HANDOVER_COMMIT_LIMIT, turnAuthor, type HandoverConversation, type HandoverFacts } from './chatPrompts';
 import { listTaskCommits } from '../git/TaskCommits';
 import { runReplyText } from '../agent/runReply';
 
@@ -36,7 +36,8 @@ export async function readChatConversation(
   });
   const answers = await Promise.all(runs.filter((run) => run.status === 'COMPLETED').map(async (run) => ({
     at: run.endedAt ?? run.startedAt,
-    text: await runReplyText(run, readArtifact)
+    text: await runReplyText(run, readArtifact),
+    by: turnAuthor(run)
   })));
   return {
     messages: [...said.map((message) => ({ at: message.createdAt, text: message.text })), ...answersToQuestions]
@@ -68,5 +69,5 @@ export async function readHandoverFacts(
     ? await listTaskCommits(worktreePath, git.baseSha, git.headSha, HANDOVER_COMMIT_LIMIT)
       .then(({ commits: listed, total }) => ({ total, listed: listed.map(({ sha, subject }) => ({ sha, subject })) }), () => undefined)
     : undefined;
-  return { ...(commits ? { commits } : {}), ...(lastTurn ? { lastTurn } : {}), ...(checks ? { checks } : {}) };
+  return { ...(commits ? { commits } : {}), ...(lastTurn ? { lastTurn: { status: lastTurn.status, by: turnAuthor(lastTurn) } } : {}), ...(checks ? { checks } : {}) };
 }

@@ -1,3 +1,4 @@
+import { isTurnUnderWay } from '../../shared/chat';
 import type {
   DomainEvent,
   AgentReviewFinding,
@@ -328,11 +329,12 @@ function reduceWorkflowPhase(task: Task, event: DomainEvent, run?: RunRecord): T
       return FINISHED_WORK_PHASES.has(task.workflowPhase) ? 'IN_PROGRESS' : task.workflowPhase;
     // A provider's completion, or a reconciliation that finds one, is telemetry: the turn keeps
     // the phase until Task Monki's own Git outcome decides it. A stopped implementation is not
-    // review-ready either, so Continue work or Retry implementation stays the next action.
+    // review-ready either, so Continue work stays the next action. One that changed no file since the
+    // last completed turn leaves that turn's work in Review.
     case 'IMPLEMENTATION_OUTCOME_READY':
       return run &&
         isImplementationRunMode(run.mode) &&
-        run.status === 'COMPLETED' &&
+        (run.status === 'COMPLETED' || (!isTurnUnderWay(run.status) && getBoolean(event.payload, 'turnChanged') === false)) &&
         task.workflowPhase === 'IN_PROGRESS'
         ? 'REVIEW'
         : task.workflowPhase;

@@ -313,7 +313,9 @@ describe('Chats of one repository', () => {
     const login = await s.worked('Login.', 'login.txt', 'login\n');
     const run = await sendTurn(s.service, { taskId: dark.task.id, text: 'Go on.' });
     expect(await s.tool(run.id, 'list_chats', {})).toContain(login.task.id);
-    expect(await s.tool(run.id, 'read_chat', { chat: login.task.id })).toContain('Login.');
+    const read = await s.tool(run.id, 'read_chat', { chat: login.task.id });
+    expect(read).toContain('Login.');
+    expect(read).toMatch(/Agent, Codex \([^)]+\), \d{4}/u);
     expect(await s.tool(run.id, 'write_to_chat', { chat: login.task.id, message: 'Rename the token.' })).toContain('decides');
     const waiting = (await login.detail()).chatMessages.find((message) => message.sender)!;
     expect(waiting).toMatchObject({ state: 'WAITING', needsYes: true, sender: { chatId: dark.task.id } });
@@ -325,6 +327,22 @@ describe('Chats of one repository', () => {
     expect(await s.tool(delivered.runId!, 'reply_to_chat', { message: 'Done.' })).toContain('Sent');
     await expect(s.tool(delivered.runId!, 'reply_to_chat', { message: 'Again.' })).rejects.toThrow('already');
     expect((await dark.detail()).chatMessages.find((message) => message.replyTo === waiting.id)).toMatchObject({ text: 'Done.', state: 'WAITING' });
+  }, TIMEOUT);
+
+  it('asks a copy of another chat, which answers in words and is told of no tool that it lacks', async () => {
+    const s = await scenario();
+    const dark = await s.worked('Dark mode.', 'dark.txt', 'dark\n');
+    const login = await s.worked('Login.', 'login.txt', 'login\n');
+    const run = await sendTurn(s.service, { taskId: dark.task.id, text: 'Go on.' });
+    const answer = s.tool(run.id, 'ask_chat', { chat: login.task.id, question: 'Which token do you use?' });
+    const asked = async () => (await login.detail()).runs.find((candidate) => candidate.mode === 'SIDE_QUESTION' && candidate.status === 'RUNNING');
+    await expect.poll(asked, { timeout: 10_000 }).toBeDefined();
+    const { prompt } = s.agent.startedTurns.at(-1)!;
+    expect(prompt.startsWith('Which token do you use?')).toBe(true);
+    expect(prompt).toContain('wrote this, not the person');
+    expect(prompt).not.toContain('reply_to_chat');
+    await s.completeRun((await asked())!.id);
+    expect(await answer).toContain(`A copy of "${login.task.title}" answers:`);
   }, TIMEOUT);
 
   it('goes to a chat that the person named without another question, and stops the agents after six exchanges', async () => {

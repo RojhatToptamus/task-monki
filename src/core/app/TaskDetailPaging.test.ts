@@ -76,6 +76,16 @@ describe('paged task detail', () => {
     expect(latest.paging).toMatchObject({ includedRuns: 5, olderBeforeRunId: 'run-7' });
   });
 
+  it('carries the last completed turn with its items on every page, whose result a stopped turn after it leaves in place', () => {
+    const task = taskWith(12, 1);
+    task.task = { ...task.task, currentRunId: 'run-11', currentIterationId: 'iteration-1' } as never;
+    task.runs = task.runs.map((run) => ({ ...run, iterationId: 'iteration-1', mode: run.id === 'run-2' || run.id === 'run-11' ? 'FOLLOW_UP' : 'SIDE_QUESTION',
+      status: run.id === 'run-11' ? 'INTERRUPTED' : 'COMPLETED' })) as never;
+    const { detail } = pageTaskDetail(task, { runs: 5 });
+    expect(ids(detail.runs)).toContain('run-2');
+    expect(detail.agentItems.some((item) => item.runId === 'run-2')).toBe(true);
+  });
+
   it('holds whole runs, newest first, with what was recorded for them, and walks back to the first run', () => {
     const task = taskWith(12, 3);
     const latest = pageTaskDetail(task, { runs: 5 });

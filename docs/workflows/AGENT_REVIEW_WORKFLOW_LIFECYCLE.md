@@ -106,20 +106,29 @@ The important product rule is:
    outcome from the post-run snapshot. When the worktree differs from the task's
    base, `IMPLEMENTATION_OUTCOME_READY` moves the task to `REVIEW`. Without a change
    nothing is recorded, and the task stays `IN_PROGRESS`.
-   Failed, interrupted, and lost turns move nothing.
+   Failed, interrupted, and lost turns move nothing, with one exception. Where such a
+   turn left the files as the last completed turn left them, that turn's work is in
+   `REVIEW` again, as after a request that was stopped before it changed a file.
 
 A message to a task in Review, In Review or Done moves nothing by itself. When its
 turn changes the first file, `TURN_FILES_CHANGED` moves the task to `IN_PROGRESS`,
 and the turn's Git outcome brings it back to `REVIEW`. A message that carries a
 review request moves the task as its turn starts.
 
+In a Review phase the finished work therefore stands however the last turn ended
+(`holdsFinishedWork`): a turn that had changed a file would have moved the task out.
+Its result, agent review, commit and pull request steps stay. A turn that failed adds
+its own word and **Continue work** above them. One that the person stopped adds nothing.
+
 Expected UI:
 
 - Board column: In Progress while active.
 - Card chip: Running, needs approval, needs input, failed, etc.
 - After a completed turn with changes: Review column.
-- After a turn that was stopped, failed or lost its agent: Continue work on the
-  Overview and the next message in the chat; review is unavailable.
+- After a turn that was stopped, failed or lost its agent and left no finished work:
+  Continue work on the Overview and the next message in the chat; review is
+  unavailable. Where its files differ from the task's base, **Move to review** takes
+  them there without another turn.
 - After a completed turn that changed no file: "No files changed yet"; the next
   message goes on.
 - Review gate: `NOT_RUN` unless a previous review exists.
@@ -132,8 +141,8 @@ Expected UI:
    before its first coding run.
 2. `TaskManagerService.startReview` rejects active implementation-side runs.
 3. The source run must be the task's current implementation-side run, and it must
-   have ended. Superseded runs are rejected. The page offers a review only while
-   that run is a completed one.
+   have ended. Superseded runs are rejected. The page offers a review while the task
+   holds finished work: that run completed, or it ended in a Review phase.
    Imported work, and a pull request opened as a task, can omit the source run
    before its first implementation.
    Git and runtime admission checks must pass. Review still creates no primary

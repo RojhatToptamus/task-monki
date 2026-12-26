@@ -6,31 +6,35 @@ export const INSPECT_DESIGN_TOOL_NAME = 'inspect_design';
 export const INSPECT_PREVIEW_TOOL_NAME = 'inspect_preview';
 export const PROPOSE_PREVIEW_CONFIGURATION_TOOL_NAME = 'propose_preview_configuration';
 
-const CLIENT_TOOL_ACTIVITY_LABELS: Record<string, string> = {
-  [INSPECT_DESIGN_TOOL_NAME]: 'Checking the design',
-  [INSPECT_PREVIEW_TOOL_NAME]: 'Reading the preview',
-  [PROPOSE_PREVIEW_CONFIGURATION_TOOL_NAME]: 'Proposing a configuration',
-  list_chats: 'Looking for other chats',
-  read_chat: 'Reading another chat',
-  ask_chat: 'Asking another chat',
-  write_to_chat: 'Writing to another chat',
-  reply_to_chat: 'Answering another chat'
+/** A call to each of them: while it runs, once it is over, where it failed, and what it is about. */
+const CLIENT_TOOL_WORDS: Readonly<Record<string, { doing: string; did: string; failed: string; object: string }>> = {
+  [INSPECT_DESIGN_TOOL_NAME]: { doing: 'Checking', did: 'Checked', failed: 'Could not check', object: 'the design' },
+  [INSPECT_PREVIEW_TOOL_NAME]: { doing: 'Reading', did: 'Read', failed: 'Could not read', object: 'the preview' },
+  [PROPOSE_PREVIEW_CONFIGURATION_TOOL_NAME]: { doing: 'Proposing', did: 'Proposed', failed: 'Could not propose', object: 'a configuration' },
+  list_chats: { doing: 'Looking for', did: 'Looked for', failed: 'Could not look for', object: 'other chats' },
+  read_chat: { doing: 'Reading', did: 'Read', failed: 'Could not read', object: 'another chat' },
+  ask_chat: { doing: 'Asking', did: 'Asked', failed: 'Could not ask', object: 'another chat' },
+  write_to_chat: { doing: 'Writing to', did: 'Wrote to', failed: 'Could not write to', object: 'another chat' },
+  reply_to_chat: { doing: 'Answering', did: 'Answered', failed: 'Could not answer', object: 'another chat' }
 };
 
-/** The same calls once they are over, inside a line such as "Read 2 files, asked another chat". */
-const DONE: ReadonlyMap<string, string> = new Map([
-  ['Checking the design', 'checked the design'], ['Reading the preview', 'read the preview'], ['Proposing a configuration', 'proposed a configuration'],
-  ['Looking for other chats', 'looked for other chats'], ['Reading another chat', 'read another chat'], ['Asking another chat', 'asked another chat'],
-  ['Writing to another chat', 'wrote to another chat'], ['Answering another chat', 'answered another chat']
-]);
+const CHAT_NAME_LIMIT = 48;
 
-export function clientToolDoneLabel(activityLabel: string | undefined): string | undefined {
-  return activityLabel ? DONE.get(activityLabel) : undefined;
+/** What a call to a Task Monki tool does or did, in the person's words. `chat`: the name of the chat it is about, where that is known. */
+export function clientToolWords(tool: string, state: 'active' | 'completed' | 'failed', chat?: string): { label: string; object: string } {
+  const words = CLIENT_TOOL_WORDS[tool]!;
+  const name = chat && chat.length > CHAT_NAME_LIMIT ? `${chat.slice(0, CHAT_NAME_LIMIT - 1).trimEnd()}…` : chat;
+  return {
+    label: state === 'active' ? words.doing : state === 'failed' ? words.failed : words.did,
+    object: name && words.object === 'another chat' ? `“${name}”` : words.object
+  };
 }
 
-/** What a call to a Task Monki tool did, in the person's words; undefined for any other tool. */
+/** What a call to a Task Monki tool does, in the person's words; undefined for any other tool. */
 export function clientToolActivityLabel(tool: string | undefined): string | undefined {
-  return tool ? CLIENT_TOOL_ACTIVITY_LABELS[tool] : undefined;
+  if (!tool || !(tool in CLIENT_TOOL_WORDS)) return undefined;
+  const { label, object } = clientToolWords(tool, 'active');
+  return `${label} ${object}`;
 }
 
 /**
@@ -39,7 +43,7 @@ export function clientToolActivityLabel(tool: string | undefined): string | unde
  */
 export function clientToolNameFromIdentifier(identifier: string | undefined): string | undefined {
   if (!identifier) return undefined;
-  return Object.keys(CLIENT_TOOL_ACTIVITY_LABELS).find(
+  return Object.keys(CLIENT_TOOL_WORDS).find(
     (tool) => identifier === tool || identifier.endsWith(`__${tool}`) || identifier.endsWith(`_${tool}`) || identifier.endsWith(`: ${tool}`)
   );
 }

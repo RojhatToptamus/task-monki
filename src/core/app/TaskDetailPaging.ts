@@ -1,4 +1,5 @@
 import type { TaskDetailSnapshot } from '../../shared/contracts';
+import { lastCompletedTurn } from '../../shared/finishedWork';
 import type { TaskDetailPage } from '../../shared/taskDetailPage';
 
 export type { TaskDetailPage, TaskDetailPaging } from '../../shared/taskDetailPage';
@@ -73,15 +74,15 @@ function windowDetail(
   taskEvents: TaskDetailSnapshot['events']
 ): TaskDetailSnapshot {
   // Every page holds what the task's controls act on, however many turns, side questions or
-  // previews came after it: the task's current run, which its steps name, and the current agent
-  // review with the one before it (what changed since), with their records and the worktree record
+  // previews came after it: the task's current run, which its steps name, the last completed one,
+  // whose result it shows, and the current agent review with the one before it (what changed since), with their records and the worktree record
   // the review read.
   const review: { runId?: string; reviewedGitSnapshotId?: string } | undefined = snapshot.task.projection?.agentReview;
   const reviewRun = review?.runId ? snapshot.runs.find((run) => run.id === review.runId) : undefined;
   const reviews = snapshot.runs.filter((run) => run.mode === 'REVIEW').sort((left, right) => runTime(left).localeCompare(runTime(right)));
   const previousReview = reviewRun ? reviews[reviews.indexOf(reviewRun) - 1] : undefined;
   const currentRun = snapshot.task.currentRunId ? snapshot.runs.find((run) => run.id === snapshot.task.currentRunId) : undefined;
-  const pinned = [currentRun, reviewRun, previousReview].filter((run): run is TaskDetailSnapshot['runs'][number] => Boolean(run));
+  const pinned = [currentRun, lastCompletedTurn(snapshot.task, snapshot.runs), reviewRun, previousReview].filter((run): run is TaskDetailSnapshot['runs'][number] => Boolean(run));
   const runs = [...window, ...pinned.filter((run, index) => !window.includes(run) && pinned.indexOf(run) === index)];
   const runIds = new Set(runs.map((run) => run.id));
   const allRunIds = new Set(snapshot.runs.map((run) => run.id));

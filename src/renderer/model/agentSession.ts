@@ -2,7 +2,7 @@ import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord
 import type { ChatMessage } from '../../shared/chat';
 import { openSessionPerson, startersOf } from '../../shared/turnOwners';
 import { buildRunActivityProjection } from './runActivity';
-import { buildOverviewRunActivityRows, type OverviewActivityRow } from './overviewRunActivity';
+import { buildOverviewRunActivityRows, type OverviewActivityLeaf, type OverviewActivityRow } from './overviewRunActivity';
 
 export type SessionStep =
   | { key: string; at: string; kind: 'tool'; row: OverviewActivityRow }
@@ -27,6 +27,8 @@ export interface LiveMessage {
   itemId: string;
   text: string;
   at: string;
+  /** When the words began, by the clock of the turn's own host: their place among its steps. Without it they stand last. */
+  begunAt?: string;
   /** How much text the stored item held when these words began; a read of it with other text replaces them. */
   after: number;
 }
@@ -78,6 +80,8 @@ export function sessionTurn(run: RunRecord, items: AgentItemRecord[], messages: 
   summary?: boolean;
   /** The agent's words streamed since the last read (`liveOutput`). */
   live?: readonly LiveMessage[];
+  /** The names of other chats by their ids, as far as they are known. */
+  chatNames?: ReadonlyMap<string, string>;
 } = {}): SessionTurn {
   if (options.summary) {
     const state = turnState(run);
@@ -96,9 +100,14 @@ export function sessionTurn(run: RunRecord, items: AgentItemRecord[], messages: 
     : options.prompt !== undefined ? { kind: 'prompt', key: `${run.id}:prompt`, text: options.prompt, at: run.startedAt, ...(options.promptFrom ? { from: options.promptFrom } : {}) }
     : run.mode === 'FOLLOW_UP' ? { kind: 'marker', key: `${run.id}:marker`, label: 'Continued', at: run.startedAt, ...(options.startedBy ? { from: options.startedBy } : {}) }
     : undefined;
+  const { chatNames } = options;
+  const chatName = (chatId: string | undefined) => {
+    const named = chatId ?? authored?.sender?.chatId;
+    return named === run.chatId ? 'this chat' : (named && chatNames?.get(named)) || (chatId ? undefined : authored?.sender?.title);
+  };
   // A review is a detached gate; its findings belong to the review surface.
   const steps = run.mode === 'REVIEW' ? []
-    : sessionEntries(run, items, own.filter((item) => item.joined), options.cwd, options.plans, options.interactions, options.live);
+    : sessionEntries(run, items, own.filter((item) => item.joined), options.cwd, options.plans, options.interactions, options.live, chatName);
   const entries = authored?.reviewRequest ? withReviewAnswers(steps, authored.reviewRequest) : steps;
   const state = turnState(run);
   const end = run.endedAt ?? (state === 'active' ? undefined : run.lastEventAt);
@@ -165,9 +174,9 @@ export function agentMessageText(item: AgentItemRecord | undefined): string {
 
 /**
  * A run's entries in the order observed. Words streamed since the last read (`streamed`) continue the
- * stored message they belong to, or stand after everything else until it is stored.
+ * stored message they belong to. Until it is stored they stand where they began, or last where that is not known.
  */
-export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined: readonly ChatMessage[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = []): SessionEntry[] {
+export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined: readonly ChatMessage[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = [], chatName?: (chatId: string | undefined) => string | undefined): SessionEntry[] {
   const questions = interactions.filter((interaction) => interaction.runId === run.id && interaction.type === 'USER_INPUT');
   const questionItemIds = new Set(questions.flatMap((interaction) => interaction.providerItemId ? [interaction.providerItemId] : []));
   const runItems = items.filter((item) => item.runId === run.id && !questionItemIds.has(item.providerItemId));
@@ -185,14 +194,16 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
       const payload = item.payload as { summary?: unknown; text?: unknown } | null;
       const text = typeof payload?.text === 'string' ? payload.text
         : Array.isArray(payload?.summary) ? payload.summary.filter((part) => typeof part === 'string').join('\n\n') : '';
-      if (text.trim()) entries.push({ key: item.id, at: item.createdAt, kind: 'reasoning', text,
+      if (text.trim()) entries.push({ key: item.id, at: begunAt(item), kind: 'reasoning', text,
         active: live && item.status !== 'COMPLETED', seconds: reasoningSeconds(item) });
     }
     if (item.type !== 'AGENT_MESSAGE') continue;
     const text = agentMessageText(item) + (streamed.find((message) => message.itemId === item.providerItemId)?.text ?? '');
     if (!text.trim()) continue;
-    entries.push({ key: item.id, at: item.createdAt, kind: 'message', author: 'Agent', text });
+    entries.push({ key: item.id, at: begunAt(item), kind: 'message', author: 'Agent', text });
   }
+  const unstored = streamed.filter((message) => !runItems.some((item) => item.type === 'AGENT_MESSAGE' && item.providerItemId === message.itemId));
+  entries.push(...unstored.filter((message) => message.begunAt).map(liveEntry));
   // Providers may project the entire streamed response as the final message.
   // Keep a distinct final answer, but do not repeat messages already displayed.
   const messages = entries.flatMap((entry) => entry.kind === 'message' && entry.author === 'Agent' ? [entry] : [])
@@ -204,12 +215,14 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
     entries.push({ key: `${run.id}:final`, at: run.endedAt ?? run.lastEventAt ?? run.startedAt,
       kind: 'message', author: 'Agent', text: finalMessage });
   }
+  const approvedItems = new Set(interactions.flatMap((interaction) =>
+    interaction.runId === run.id && interaction.type === 'COMMAND_APPROVAL' && interaction.providerItemId ? [interaction.providerItemId] : []));
   const activity = buildRunActivityProjection({ run,
-    items: runItems.filter((item) => item.type !== 'AGENT_MESSAGE' && item.type !== 'REASONING_SUMMARY'), groupContext: false, cwd }).rows.flatMap((row) => buildOverviewRunActivityRows([row]));
+    items: runItems.filter((item) => item.type !== 'AGENT_MESSAGE' && item.type !== 'REASONING_SUMMARY'), groupContext: false, cwd, approvedItems, ...(chatName ? { chatName } : {}) }).rows.flatMap((row) => buildOverviewRunActivityRows([row]));
   // A step the person declined neither ran nor failed: what its agent says of an outcome is left out.
   const declined = new Set(runItems.filter((item) => item.status === 'DECLINED').map((item) => item.id));
   for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) {
-    Object.assign(row, { label: 'Declined', status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
+    Object.assign(row, { label: 'Declined', ...retold(row), status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
   }
   if (!live) {
     // A terminal run cannot leave a step looking active; the provider record is unchanged.
@@ -218,10 +231,11 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
         leaf.status = 'failed';
         leaf.tone = run.status === 'INTERRUPTED' ? 'neutral' : 'error';
         leaf.label = run.status === 'INTERRUPTED' ? 'Stopped' : 'Unfinished';
+        Object.assign(leaf, retold(leaf));
       }
     }
   }
-  const itemTimes = new Map(runItems.map((item) => [item.id, item.createdAt]));
+  const itemTimes = new Map(runItems.map((item) => [item.id, begunAt(item)]));
   for (const row of activity) entries.push({ key: row.key, at: itemTimes.get(row.sourceItemIds[0]) ?? row.at, kind: 'tool', row });
   const revisions = plans.filter((plan) => plan.runId === run.id).sort((a, b) => a.observedAt.localeCompare(b.observedAt));
   if (revisions.at(-1)?.steps.length) entries.push({ key: `${run.id}:plan`, at: revisions[0].observedAt, kind: 'plan', plan: revisions.at(-1)! });
@@ -233,11 +247,21 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
     if (previous?.kind === 'steps') previous.steps.push(entry);
     else grouped.push({ key: `steps:${entry.key}`, at: entry.at, kind: 'steps', steps: [entry] });
   }
-  for (const message of streamed) {
-    if (runItems.some((item) => item.type === 'AGENT_MESSAGE' && item.providerItemId === message.itemId)) continue;
-    grouped.push({ key: `live:${message.itemId}`, at: message.at, kind: 'message', author: 'Agent', text: message.text });
-  }
-  return grouped;
+  return [...grouped, ...unstored.filter((message) => !message.begunAt).map(liveEntry)];
+}
+
+function liveEntry({ itemId, text, at, begunAt }: LiveMessage): SessionEntry {
+  return { key: `live:${itemId}`, at: begunAt ?? at, kind: 'message', author: 'Agent', text };
+}
+
+/** When an item began. Its record can be younger: some agents' words are stored with the end of their turn. */
+function begunAt(item: AgentItemRecord): string {
+  return item.providerStartedAt ?? item.createdAt;
+}
+
+/** The rest of a step's sentence once its verb is another one, such as "Stopped": what it was doing. */
+function retold(leaf: OverviewActivityLeaf): Partial<OverviewActivityLeaf> {
+  return leaf.doing ? { detail: leaf.doing, detailKind: 'text' } : {};
 }
 
 export function reasoningLabel(seconds: number | undefined, active: boolean): string {

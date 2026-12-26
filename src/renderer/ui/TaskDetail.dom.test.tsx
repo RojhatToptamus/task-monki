@@ -280,6 +280,42 @@ describe('Overview decision slot', () => {
     expect(within(slot).queryByRole('button', { name: 'Continue work' })).toBeNull();
   });
 
+  it.each(['INTERRUPTED', 'FAILED'] as const)('keeps the result, the review and the commit of finished work after a %s question', (status) => {
+    const props = managed('MISSING', 'REVIEW');
+    props.worktree = { ...props.worktree!, status: 'PRESENT' };
+    props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', currentRunId: 'question', projection: { worktree: 'PRESENT', agentRun: status, git: 'DIRTY' } });
+    const implementation = makeRunRecord({ id: 'implementation', status: 'COMPLETED', finalMessage: 'I added the parser.', startedAt: '2026-01-01T00:00:00.000Z' });
+    props.run = makeRunRecord({ id: 'question', mode: 'FOLLOW_UP', status, startedAt: '2026-01-02T00:00:00.000Z' });
+    props.runs = [props.run, implementation];
+    props.gitSnapshot = makeGitSnapshotRecord({ status: 'DIRTY', workingDiffFileCount: 1, unstagedCount: 1 });
+    props.gitSnapshots = [props.gitSnapshot];
+    props.onCreateDeliveryCommit = vi.fn();
+    render(<Page {...props} />);
+    expect(screen.getByRole('heading', { name: 'Result' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Commit' })).toBeTruthy();
+    // Only a failure leaves something to go on with; the person stopped the other one.
+    expect(Boolean(screen.queryByRole('button', { name: 'Continue work' }))).toBe(status === 'FAILED');
+    expect(screen.queryByText('No completed implementation')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Run agent review' }));
+    expect(props.drive.onReview).toHaveBeenCalledExactlyOnceWith('question');
+  });
+
+  it('takes what a stopped turn left into Review without another turn', () => {
+    const props = managed('MISSING', 'REVIEW');
+    props.worktree = { ...props.worktree!, status: 'PRESENT' };
+    props.task = makeTaskRecord({ ...props.task, workflowPhase: 'IN_PROGRESS', currentRunId: 'run-1', projection: { worktree: 'PRESENT', agentRun: 'INTERRUPTED', git: 'DIRTY' } });
+    props.run = makeRunRecord({ id: 'run-1', status: 'INTERRUPTED' });
+    props.runs = [props.run];
+    props.gitSnapshot = makeGitSnapshotRecord({ status: 'DIRTY', workingDiffFileCount: 1 });
+    const { rerender } = render(<Page {...props} />);
+    const slot = within(screen.getByRole('region', { name: 'Current step' }));
+    expect(slot.getByRole('button', { name: 'Continue work' })).toBeTruthy();
+    fireEvent.click(slot.getByRole('button', { name: 'Move to review' }));
+    expect(props.drive.onTransition).toHaveBeenCalled();
+    rerender(<Page {...props} gitSnapshot={makeGitSnapshotRecord({ workingDiffFileCount: 0, committedDiffFileCount: 0 })} />);
+    expect(slot.queryByRole('button', { name: 'Move to review' })).toBeNull();
+  });
+
   it('leads with the way to sign in, and holds the work that cannot go on, while the task\'s account is signed out', async () => {
     const props = managed('MISSING', 'REVIEW');
     props.worktree = { ...props.worktree!, status: 'PRESENT' };

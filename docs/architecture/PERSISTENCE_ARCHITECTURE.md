@@ -114,6 +114,9 @@ worktrees outside this persistence root, in `~/.task-monki/worktrees`
 data is also outside this root.
 
 `review-snapshots` holds the trees of reviews and of turns. Backups leave it out.
+A Git snapshot records the id of its files' tree (`treeSha`) to compare by content: a
+commit of the same files is no change (`sameFiles`). No ref keeps that tree, and nothing
+reads it back.
 Without a tree, a review compares the changed files instead of the exact code, a turn
 shows no diff, and the files of that time cannot be put back.
 

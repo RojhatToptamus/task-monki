@@ -173,7 +173,7 @@ import path from 'node:path';
 import { commitIdentityEnvironment } from '../git/commitIdentity';
 import { UNTRUSTED_CHECKOUT_GIT_ENV, configureGitExecutablePath, git, gitSucceeds, isGitObjectId, type GitExecutionOptions } from '../git/gitCli';
 import { GitIgnoreChecks } from '../git/gitIgnores';
-import { buildDiffEvidence, captureExistingWorkEvidence, inspectExistingWorkSnapshot, inspectGitSnapshot, inspectGitWorkingTreeFingerprint, type PullRequestHead } from '../git/GitSnapshotService';
+import { buildDiffEvidence, captureExistingWorkEvidence, inspectExistingWorkSnapshot, inspectGitSnapshot, inspectGitWorkingTreeFingerprint, type GitObservation, type PullRequestHead } from '../git/GitSnapshotService';
 import { ReviewSnapshotStore, type ReviewChangeIndex } from '../git/ReviewSnapshotStore';
 import { isTaskCommit, listTaskCommits, readTaskCommitDiff } from '../git/TaskCommits';
 import type { ReadTaskCommitDiffRequest, ReadTaskCommitsRequest, TaskCommitDiffResult, TaskCommitsResult } from '../../shared/taskCommits';
@@ -246,6 +246,8 @@ import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
 import { chatTitleFrom, isTurnUnderWay } from '../../shared/chat';
+import { lastCompletedTurn } from '../../shared/finishedWork';
+import { sameFiles } from '../../shared/gitContent';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
 import { ChatLinks } from '../chat/ChatLinks';
 import { ChatService, type ChatMessageOrigin } from '../chat/ChatService';
@@ -4763,16 +4765,15 @@ export class TaskManagerService {
       ...await inspectExistingWorkSnapshot(storedWorktree),
       taskId: task.id, iterationId: storedWorktree.iterationId, worktreeId: storedWorktree.id
     } : await inspectGitSnapshot(storedWorktree, { pullRequestHead: await this.pullRequestHead(task) });
-    if (options.persistOnlyIfChanged) {
-      const latest = await this.store.getLatestGitSnapshot(task.id);
-      if (latest?.iterationId === storedWorktree.iterationId && sameGitObservation(latest, snapshot)) {
-        return latest;
-      }
+    const latest = await this.store.getLatestGitSnapshot(task.id);
+    if (options.persistOnlyIfChanged && latest?.iterationId === storedWorktree.iterationId && sameGitObservation(latest, snapshot)) {
+      return latest;
     }
+    const treeSha = await this.readTree(snapshot, latest);
     const diffEvidence = external
       ? (await captureExistingWorkEvidence(storedWorktree, snapshot)).diffEvidence
       : await buildDiffEvidence(storedWorktree);
-    const storedSnapshot = await this.store.recordGitSnapshot(snapshot, diffEvidence);
+    const storedSnapshot = await this.store.recordGitSnapshot({ ...snapshot, ...(treeSha ? { treeSha } : {}) }, diffEvidence);
     this.events.emit({
       type: 'git.updated',
       taskId: task.id,
@@ -4782,6 +4783,25 @@ export class TaskManagerService {
       at: new Date().toISOString()
     });
     return storedSnapshot;
+  }
+
+  /**
+   * The files of a worktree as one tree. Nothing is captured for it unless they moved and are not committed:
+   * the last reading knows them where nothing moved, and the commit where all is committed.
+   */
+  private async readTree(now: GitObservation & { worktreeId: string }, latest: GitSnapshotRecord | undefined): Promise<string | undefined> {
+    if (latest?.treeSha && latest.worktreeId === now.worktreeId && latest.headSha === now.headSha && latest.dirtyFingerprint === now.dirtyFingerprint) {
+      return latest.treeSha;
+    }
+    const committed = now.stagedCount === 0 && now.unstagedCount === 0 && now.untrackedCount === 0 && now.conflictedCount === 0;
+    try {
+      return committed
+        ? (await git(now.worktreePath, ['rev-parse', '--verify', 'HEAD^{tree}'])).trim()
+        : await this.reviewSnapshots.capture(now.worktreePath);
+    } catch {
+      // Files that Git cannot put into a tree now, as in a conflict, are compared by their state.
+      return undefined;
+    }
   }
 
   async createDeliveryCommit(input: CreateDeliveryCommitRequest): Promise<GitSnapshotRecord> {
@@ -5043,7 +5063,7 @@ export class TaskManagerService {
     const prBodyContent = buildPullRequestBody({
       task,
       gitDiffStat: latestGit.diffStat,
-      agentSummary: snapshot.runs.find((run) => run.id === task.currentRunId)?.finalMessage,
+      agentSummary: lastCompletedTurn(task, snapshot.runs.filter((run) => run.taskId === task.id))?.finalMessage,
       issueLine: issueReferenceLine(task, input.closeIssue !== false)
     });
     const bodyArtifact = await this.store.recordPullRequestBodyArtifact(task, prBodyContent);
@@ -5906,10 +5926,11 @@ export class TaskManagerService {
       { afterGitSnapshotId: snapshot.id },
       `post-run-git-snapshot:${run.id}:${snapshot.id}`
     );
-    if (isImplementationRunMode(run.mode) && run.status === 'COMPLETED') {
+    if (!isImplementationRunMode(run.mode)) return;
+    if (run.status === 'COMPLETED') {
       await this.reconcileImplementationOutcome(run, snapshot);
       await this.recordReviewRequestAnswer(run);
-    }
+    } else if (!isTurnUnderWay(run.status)) await this.reconcileImplementationOutcome(run, snapshot);
   }
 
   /** A finished reply to a review request, with the items whose answer the agent left to the person. */
@@ -5943,7 +5964,8 @@ export class TaskManagerService {
   /**
    * Task Monki's Git outcome of a completed implementation turn, decided once from its post-run
    * snapshot: with changes against its base the task enters Review, without any it stays where it
-   * is. A provider's completion leaves the phase alone.
+   * is. A provider's completion leaves the phase alone. A turn that was stopped or failed decides one
+   * thing: where it left the files as the last completed turn did, that turn's work is in Review again.
    */
   private async reconcileImplementationOutcome(
     run: RunRecord,
@@ -5966,14 +5988,19 @@ export class TaskManagerService {
   ): Promise<void> {
     const state = await this.store.snapshot();
     const task = state.tasks.find((candidate) => candidate.id === run.taskId);
-    if (!task || task.currentRunId !== run.id || run.status !== 'COMPLETED' ||
+    if (!task || task.currentRunId !== run.id || isTurnUnderWay(run.status) ||
         state.events.some((event) => event.runId === run.id && event.type === 'IMPLEMENTATION_OUTCOME_READY')) {
       return;
     }
     const before = state.gitSnapshots.find((candidate) => candidate.id === run.beforeGitSnapshotId);
     if (!before) throw new Error(`Run ${run.id} is missing its pre-run Git evidence.`);
-    const turnChanged = before.headSha !== after.headSha || before.dirtyFingerprint !== after.dirtyFingerprint;
+    const turnChanged = !sameFiles(before, after);
     if (turnChanged) await this.recordTurnFilesChanged(run);
+    if (run.status !== 'COMPLETED') {
+      const done = lastCompletedTurn(task, state.runs.filter((candidate) => candidate.taskId === task.id));
+      const left = state.gitSnapshots.find((candidate) => candidate.id === done?.afterGitSnapshotId);
+      if (!left || !sameFiles(left, after)) return;
+    }
     // A turn that only answered moves nothing: there is still nothing to review, or it was reviewable before.
     const current = await this.requireTask(task.id);
     if (current.workflowPhase !== 'IN_PROGRESS' || (after.committedDiffFileCount === 0 && after.workingDiffFileCount === 0)) return;
@@ -6967,6 +6994,7 @@ function sameGitObservation(
     id: _id,
     capturedAt: _capturedAt,
     diffArtifactId: _diffArtifactId,
+    treeSha: _treeSha,
     ...storedObservation
   } = stored;
   const normalizedObserved = Object.fromEntries(

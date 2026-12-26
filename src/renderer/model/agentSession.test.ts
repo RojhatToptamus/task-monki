@@ -82,7 +82,7 @@ describe('agent session history', () => {
     const entries = sessionEntries(makeRunRecord({ status: 'COMPLETED' }), [
       makeAgentItemRecord({ type: 'FILE_CHANGE', status: 'COMPLETED', payload: { tool: 'todowrite', state: { input: { todos: [] } } } })
     ], []);
-    expect(toolRows(entries)).toEqual([expect.objectContaining({ kind: 'tool', label: 'Tool', detail: 'todowrite' })]);
+    expect(toolRows(entries)).toEqual([expect.objectContaining({ kind: 'tool', label: 'Used', detail: 'todowrite' })]);
   });
 
   it('keeps tool starts between their surrounding messages when completion arrives later', () => {

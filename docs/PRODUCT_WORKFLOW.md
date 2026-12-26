@@ -636,7 +636,8 @@ In Progress:
   requirements remain in effect. Provider summaries cannot override user
   decisions. No separate requirements record is stored.
 - After a turn that was stopped, failed or lost its agent, the task stays where it
-  is. The Overview offers **Continue work**, which sends "Continue" to the chat. The
+  is. The Overview offers **Continue work**, which sends "Continue" to the chat, and
+  **Move to review** where the turn left changes. The
   last row of a failed turn offers the step its cause needs: Continue, Sign in,
   Choose a model, or Use another agent.
 - After a completed turn that changed no file, the next step is the next message.
@@ -647,8 +648,12 @@ Review:
 - Show verified evidence prominently, with PR Status as the primary delivery
   surface.
 - Allow Run agent review when no implementation-side run is active.
-- Require the current implementation-side run to have completed successfully;
-  unsuccessful or older superseded runs are not valid review sources.
+- Require finished work: the current implementation-side run completed, or it ended in
+  Review without changing a file, which leaves the completed work before it as it was.
+  Older superseded runs are not valid review sources.
+- Keep the Result, the review and the finishing steps after a turn that was stopped or
+  failed beside finished work. A failure is said above them with **Continue work**; a
+  turn that the person stopped asks for nothing.
 - Imported work, and a pull request opened as a task, can start review before
   its first coding run.
 - Allow Request changes only when the current review result has actionable

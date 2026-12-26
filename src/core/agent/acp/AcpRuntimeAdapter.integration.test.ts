@@ -4199,9 +4199,15 @@ describe('AcpRuntimeAdapter interaction materialization', () => {
       const internals = adapter as unknown as { inboundQueue: Promise<void>; flushRunContent(runId: string, terminal: boolean): Promise<void> };
       await internals.inboundQueue;
       await internals.flushRunContent(run.id, true);
-      const messages = (await store.snapshot()).agentItems
-        .filter((item) => item.runId === run.id && item.type === 'AGENT_MESSAGE').map(itemPayloadText);
-      expect(messages).toEqual(['I add the theme plus selector.', 'A new theme is there.']);
+      const items = (await store.snapshot()).agentItems.filter((item) => item.runId === run.id);
+      const messages = items.filter((item) => item.type === 'AGENT_MESSAGE');
+      expect(messages.map(itemPayloadText)).toEqual(['I add the theme plus selector.', 'A new theme is there.']);
+      // Both are stored once the turn ends, and each keeps the time at which it was said.
+      const [first, second] = messages;
+      const tool = items.find((item) => item.providerItemId === 'edit-1')!;
+      const times = [first!.providerStartedAt, first!.providerCompletedAt, tool.createdAt, second!.providerStartedAt, second!.providerCompletedAt];
+      expect(times.every(Boolean)).toBe(true);
+      expect(times).toEqual([...times].sort());
     } finally {
       await adapter.shutdown();
     }
@@ -5351,9 +5357,9 @@ describe('AcpRuntimeAdapter stream safety', () => {
 
       // The words before the pause reach the page before the words after it: the flush does not wait a second.
       expect(harness.observedEvents.filter((event) => event.type === 'run.output' && event.runId === harness.run.id).map((event) => event.payload)).toEqual([
-        { kind: 'OTHER', itemId: 'agent_thought_chunk:paced', text: 'Thinking.' },
-        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: 'Hello' },
-        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: ' world.' }
+        { kind: 'OTHER', itemId: 'agent_thought_chunk:paced', text: 'Thinking.', begunAt: expect.any(String) },
+        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: 'Hello', begunAt: stored!.providerStartedAt },
+        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: ' world.', begunAt: stored!.providerStartedAt }
       ]);
       expect(stored).toMatchObject({ providerItemId: 'agent_message_chunk:paced', payload: { text: 'Hello world.' } });
     } finally {

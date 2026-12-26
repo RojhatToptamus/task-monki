@@ -137,6 +137,29 @@ describe('what a working turn does now', () => {
     expect(turn.parts.map((part) => part.kind)).toEqual(['message']);
   });
 
+  it('keeps what was said before a step before it, while the turn works and once its words are stored', () => {
+    const sleep = (status: AgentItemRecord['status']) => command('sleep 12', { createdAt: at(2), status, payload: { command: 'sleep 12' } });
+    const parts = (turn: ReturnType<typeof now>) => turn.parts.map((part) => (part.kind === 'message' ? part.text : part.kind === 'steps' ? part.words : part.kind));
+    const before: LiveMessage = { itemId: 'first', text: 'Starting now.', at: at(3), begunAt: at(1), after: 0 };
+    const running = now('RUNNING', [sleep('IN_PROGRESS')], {}, [before]);
+    expect(words(running)).toBe('Running sleep 12');
+    expect(parts(running)).toEqual(['Starting now.']);
+    const after: LiveMessage = { itemId: 'second', text: 'It is', at: at(5), begunAt: at(4), after: 0 };
+    const writing = now('RUNNING', [sleep('COMPLETED')], {}, [before, after]);
+    expect(words(writing)).toBe('Writing');
+    expect(parts(writing)).toEqual(['Starting now.', 'Ran sleep 12', 'It is']);
+    // Words without the time of their start, as another computer sends them, stand last.
+    expect(parts(now('RUNNING', [sleep('COMPLETED')], {}, [{ itemId: 'late', text: 'It is', at: at(1), after: 0 }]))).toEqual(['Ran sleep 12', 'It is']);
+    // An agent's words can be stored all at once when its turn ends.
+    const stored = (id: string, text: string, begun: number) =>
+      makeAgentItemRecord({ id, providerItemId: id, payload: { text }, createdAt: at(9), updatedAt: at(9), providerStartedAt: at(begun), providerCompletedAt: at(begun, 3) });
+    const thought = { ...stored('thought', 'I wait.', 3), type: 'REASONING_SUMMARY' as const };
+    const done = now('COMPLETED', [sleep('COMPLETED'), stored('first', 'Starting now.', 1), thought, stored('second', 'It is over.', 4)]);
+    expect(parts(done)).toEqual(['Starting now.', 'Ran sleep 12', 'It is over.']);
+    expect(done.answer).toBe('It is over.');
+    expect(done.parts[1]).toMatchObject({ steps: [{ kind: 'tool' }, { kind: 'reasoning', seconds: 3 }] });
+  });
+
   it('says that it starts, thinks, writes or stops, and nothing while it waits for the person or once it ended', () => {
     const said = makeAgentItemRecord({ status: 'IN_PROGRESS', payload: { text: 'I will' } });
     expect(words(now('STARTING', []))).toBe('Starting');
@@ -166,10 +189,58 @@ describe('what a group of finished steps did', () => {
     expect(line([read('a.ts'), read('b.ts'), read('a.ts'), command('npm test'), command('npm run lint')])).toEqual(['Read 2 files, ran 2 commands']);
   });
 
+  it('names what it looked for on the web and the pages it read', () => {
+    const web = (id: string, payload: unknown) => makeAgentItemRecord({ id, type: 'WEB_SEARCH', payload });
+    const search = web('search', { type: 'webSearch', query: 'vat rate for books', action: { type: 'search', query: 'vat rate for books' } });
+    const page = (url: string) => web(url, { kind: 'fetch', title: 'Fetch', rawInput: { url } });
+    expect(line([search, page('https://example.com/a')])).toEqual(['Searched for vat rate for books, read https://example.com/a']);
+    expect(line([page('https://example.com/a'), page('https://example.com/b')])).toEqual(['Read 2 pages']);
+  });
+
   it('leaves changed files to the turn\'s last row where Git counts them', () => {
     expect(line([file('src/a.ts'), command('npm test')])).toEqual(['Changed src/a.ts, ran npm test']);
     expect(line([file('src/a.ts'), command('npm test')], { changes })).toEqual(['Ran npm test']);
     expect(line([file('src/a.ts')], { changes })).toEqual([]);
+  });
+
+  it('names every command the person approved, and what was listed', () => {
+    const list = command('ls -la', { providerItemId: 'list', payload: { command: 'ls -la', commandActions: [{ type: 'listFiles', path: null }] } });
+    expect(line([list, read('README.md')])).toEqual(['Listed project files, read README.md']);
+    const asked = makeInteractionRequest({ providerItemId: 'list', status: 'RESOLVED' });
+    const { turn } = thread({ runs: [run({ status: 'COMPLETED' })], agentItems: [list], interactionRequests: [asked] });
+    expect(turn!.parts).toMatchObject([{ words: 'Ran ls -la', steps: [{ row: { label: 'Ran', detail: 'ls -la' } }] }]);
+  });
+
+  it('says of its own tools what they did, with the chat by its name', () => {
+    const chatNames = new Map([['task-2', 'Tax for books']]);
+    const reads = (status: AgentItemRecord['status']) => makeAgentItemRecord({ id: 'reads', type: 'MCP_TOOL_CALL', status, payload: { title: 'mcp__task-monki-chats__read_chat', rawInput: { chat: 'task-2' } } });
+    const told = (status: RunRecord['status'], item: AgentItemRecord['status'], options: Partial<ChatThreadOptions> = { chatNames }) => {
+      const turn = thread({ runs: [run({ status })], agentItems: [reads(item)] }, options).turn!;
+      return turn.working?.words ?? turn.parts.map((part) => part.kind === 'steps' && part.words).join();
+    };
+    expect(told('RUNNING', 'IN_PROGRESS')).toBe('Reading “Tax for books”');
+    expect(told('COMPLETED', 'COMPLETED')).toBe('Read “Tax for books”');
+    expect(told('COMPLETED', 'COMPLETED', {})).toBe('Read another chat');
+    expect(told('INTERRUPTED', 'IN_PROGRESS')).toBe('Stopped reading “Tax for books”');
+    expect(told('COMPLETED', 'FAILED')).toBe('Could not read “Tax for books”');
+    // An answer goes to the chat whose agent opened the turn, which the call does not name.
+    const opened = makeChatMessage({ runId: 'run-1', sender: { chatId: 'task-3', title: 'Prices' } });
+    const answers = makeAgentItemRecord({ type: 'DYNAMIC_TOOL_CALL', payload: { tool: 'reply_to_chat', arguments: { message: 'Yes.' } } });
+    expect(thread({ runs: [run({ status: 'COMPLETED' })], agentItems: [answers], chatMessages: [opened] }).turn!.parts).toMatchObject([{ words: 'Answered “Prices”' }]);
+  });
+
+  it('does not claim that a step was done which failed or was stopped', () => {
+    const step = (id: string, status: AgentItemRecord['status'], type: AgentItemRecord['type'], payload: unknown) => makeAgentItemRecord({ id, status, type, payload });
+    const missing = step('missing', 'FAILED', 'OTHER', { kind: 'read', locations: [{ path: 'src/gone.ts' }] });
+    const refused = step('refused', 'FAILED', 'FILE_CHANGE', { kind: 'edit', locations: [{ path: 'src/a.ts' }] });
+    const listOf = (items: AgentItemRecord[], status: RunRecord['status']) => thread({ runs: [run({ status })], agentItems: items }).turn!.parts
+      .flatMap((part) => (part.kind === 'steps' ? part.steps.flatMap((entry) => (entry.kind === 'tool' ? [`${entry.row.label} ${entry.row.detail}`] : [])) : []));
+    expect(line([missing])).toEqual(['Could not read src/gone.ts']);
+    expect(line([missing, refused, command('npm test')], { changes })).toEqual(['2 steps failed, ran npm test']);
+    expect(listOf([missing, refused], 'COMPLETED')).toEqual(['Could not read src/gone.ts', 'Could not edit src/a.ts']);
+    const under = step('under', 'IN_PROGRESS', 'OTHER', { kind: 'read', locations: [{ path: 'README.md' }] });
+    expect(line([under], { status: 'INTERRUPTED' })).toEqual(['Stopped reading README.md']);
+    expect(listOf([under], 'INTERRUPTED')).toEqual(['Stopped reading README.md']);
   });
 
   it('does not claim that a declined command ran', () => {

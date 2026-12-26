@@ -1,5 +1,6 @@
-import type { RunRecord } from '../../shared/contracts';
-import type { ChatMessage } from '../../shared/chat';
+import type { RunRecord, Task } from '../../shared/contracts';
+import { isTurnUnderWay, type ChatMessage } from '../../shared/chat';
+import { lastCompletedTurn } from '../../shared/finishedWork';
 import { isImplementationRunMode } from '../../shared/contracts';
 
 /**
@@ -14,6 +15,17 @@ export function turnWorkingSince(
   if (!run) return '';
   const sent = messages.find((message) => message.runId === run.id && !message.joined)?.createdAt;
   return sent && sent < run.startedAt ? sent : run.startedAt;
+}
+
+/**
+ * The turn whose result the Overview shows: the last one where it completed, else the completed one before it, whose
+ * result a turn that was stopped or failed does not take away. A working turn has none yet.
+ */
+export function selectResultRun(
+  task: Pick<Task, 'currentIterationId'>, progressRun: RunRecord | undefined, runs: readonly RunRecord[]
+): RunRecord | undefined {
+  if (!progressRun || isTurnUnderWay(progressRun.status)) return undefined;
+  return progressRun.status === 'COMPLETED' ? progressRun : lastCompletedTurn(task, runs);
 }
 
 export function selectProgressRun(

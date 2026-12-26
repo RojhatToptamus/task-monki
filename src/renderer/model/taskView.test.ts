@@ -218,6 +218,9 @@ describe('task card view model', () => {
 
     // The decision slot offers Continue for an interrupted run, so the header says so.
     expect(status({ agentRun: 'INTERRUPTED', git: 'CONFLICTED' })).toBe('Interrupted');
+    // Stopped beside finished work, it leaves the task to its review. A failure is still said.
+    expect(status({ agentRun: 'INTERRUPTED' }, 'REVIEW')).toBe(status({ agentRun: 'COMPLETED' }, 'REVIEW'));
+    expect(status({ agentRun: 'FAILED' }, 'REVIEW')).toBe('Run failed');
     // Retry cannot run without the checkout, so the checkout comes first.
     expect(status({ agentRun: 'FAILED', worktree: 'MISSING' })).toBe('Checkout missing');
     // A request the user owes still leads.
