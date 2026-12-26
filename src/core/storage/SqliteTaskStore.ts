@@ -7625,7 +7625,8 @@ function projectDesignChat(state: StoreState, task: Task, entries: readonly Desi
   });
   const items: AgentItemRecord[] = [];
   let room: number = DESIGN_LIMITS.activityBytes;
-  for (const item of state.agentItems.filter((candidate) => runIds.has(candidate.runId)).sort((left, right) => right.createdAt.localeCompare(left.createdAt))) {
+  // The newest first, and those of one moment in the order in which they came.
+  for (const item of state.agentItems.filter((candidate) => runIds.has(candidate.runId)).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).reverse()) {
     room -= JSON.stringify(item).length;
     if (room < 0) break;
     items.push(item);
