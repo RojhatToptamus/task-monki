@@ -12,16 +12,24 @@ import type {
 import {
   buildRunActivityProjection,
   compactActivitySummary,
-  type RunActivityRow,
-  type RunActivitySection
+  type RunActivityRow
 } from '../model/runActivity';
 import { RawProviderMessage } from './RawProviderMessage';
 import { PlanList } from './Plan';
 import { StructuredData, humanizeEnum } from './display';
-import { Notice } from '../parts/Notice';
-import { Empty } from '../parts/Empty';
-import { Chip, StateWord } from '../parts/State';
+import { OpenRow } from './OpenRow';
+import { Code } from '../parts/Code';
 import { Disclosure } from '../parts/Disclosure';
+import { Empty } from '../parts/Empty';
+import { Fact, Facts } from '../parts/Facts';
+import { Group } from '../parts/Group';
+import { List } from '../parts/List';
+import { Notice } from '../parts/Notice';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
+import { State } from '../parts/State';
+import { Text, type TextTone } from '../parts/Text';
 import { pluralize } from '../model/formatting';
 
 interface ProviderActivityPanelProps {
@@ -81,488 +89,208 @@ export function ProviderActivityPanel({
     return null;
   }
 
+  const records = { sessionById, itemsByRun, plansByRun, interactionsByRun, eventsByRun };
   return (
-    <section className="card provider-activity">
-      <Disclosure open={hasLiveRun} label="Provider activity" end={`${runs.length} turns`}>
-        <div className="provider-turns provider-activity__body">
-          {runForest.map((node, index) => (
-            <ProviderRunView
-              key={node.run.id}
-              node={node}
-              depth={0}
-              initiallyOpen={index === 0}
-              sessionById={sessionById}
-              itemsByRun={itemsByRun}
-              plansByRun={plansByRun}
-              interactionsByRun={interactionsByRun}
-              eventsByRun={eventsByRun}
-            />
-          ))}
-        </div>
+    <Group title="Provider activity">
+      <Disclosure open={hasLiveRun} label={pluralize(runs.length, 'turn')}>
+        <List>{runForest.map((node, index) => <ProviderRun key={node.run.id} node={node} begins={index === 0} records={records} />)}</List>
       </Disclosure>
-    </section>
+    </Group>
   );
 }
 
-function ProviderRunView({
-  node,
-  depth,
-  initiallyOpen,
-  sessionById,
-  itemsByRun,
-  plansByRun,
-  interactionsByRun,
-  eventsByRun
-}: {
-  node: ProviderRunNode;
-  depth: number;
-  initiallyOpen: boolean;
+interface ProviderRecords {
   sessionById: Map<string, AgentSessionRecord>;
   itemsByRun: Map<string, AgentItemRecord[]>;
   plansByRun: Map<string, AgentPlanRevisionRecord[]>;
   interactionsByRun: Map<string, InteractionRequestRecord[]>;
   eventsByRun: Map<string, DomainEvent[]>;
-}) {
-  const run = node.run;
-  const session = sessionById.get(run.sessionId);
-  const runItems = [...(itemsByRun.get(run.id) ?? [])].sort((a, b) =>
-    a.createdAt.localeCompare(b.createdAt)
-  );
-  const plans = [...(plansByRun.get(run.id) ?? [])].sort(
-    (a, b) => a.revision - b.revision
-  );
-  const runInteractions = [...(interactionsByRun.get(run.id) ?? [])].sort((a, b) =>
-    a.requestedAt.localeCompare(b.requestedAt)
-  );
-  const providerEvents = eventsByRun.get(run.id) ?? [];
-  const activityProjection = buildRunActivityProjection({
-    run,
-    items: runItems,
-    interactions: runInteractions
-  });
-  const childLabel =
-    session?.role === 'SUBAGENT'
-      ? session.providerNickname ?? session.providerRole ?? 'Subagent'
-      : undefined;
+}
 
+const RUN_INKS: Partial<Record<RunRecord['status'], TextTone>> = { COMPLETED: 'done', FAILED: 'failed', LOST: 'failed', RUNNING: 'info' };
+
+/** One turn: what the provider reported of it, and the turns that it started itself. */
+function ProviderRun({ node: { run, children }, begins, records }: { node: ProviderRunNode; begins: boolean; records: ProviderRecords }) {
+  const session = records.sessionById.get(run.sessionId);
+  const items = [...(records.itemsByRun.get(run.id) ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const plans = [...(records.plansByRun.get(run.id) ?? [])].sort((a, b) => a.revision - b.revision);
+  const interactions = [...(records.interactionsByRun.get(run.id) ?? [])].sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
+  const events = records.eventsByRun.get(run.id) ?? [];
+  const child = session?.role === 'SUBAGENT' ? session : undefined;
   return (
-    <div className="provider-run-node" data-depth={depth}>
-      <Disclosure open={initiallyOpen || ['RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT'].includes(run.status)} label={<span className="provider-turn__copy">
-          <strong>{humanizeEnum(run.mode)} turn</strong>
-          <small className="provider-meta">
-            {childLabel ? <span>{childLabel}</span> : null}
-            <span>{new Date(run.startedAt).toLocaleString()}</span>
-            <span className="provider-meta__id">{run.providerTurnId ?? '—'}</span>
-          </small>
-        </span>} end={<StateWord tone={run.status === 'COMPLETED' ? 'success' : run.status === 'FAILED' || run.status === 'LOST' ? 'error' : run.status === 'RUNNING' ? 'info' : undefined}>{humanizeEnum(run.status)}</StateWord>}>
-        <div className="provider-turn__body">
-          {session?.role === 'SUBAGENT' ? (
-            <div className="provider-turn__child-context">
-              <strong>
-                Child thread {session.providerSessionId ?? session.id}
-              </strong>
-              <span className="provider-meta">
-                <span>{session.providerRole ?? 'role unreported'}</span>
-                <span>
-                  parent{' '}
-                  <span className="provider-meta__id">
-                    {session.providerParentSessionId ?? session.parentSessionId ?? 'unresolved'}
-                  </span>
-                </span>
-              </span>
-            </div>
-          ) : null}
-          <div className="provider-turn__provenance">
-            <Chip tone="neutral" label={`Status source: ${run.providerTerminalSource ? humanizeEnum(run.providerTerminalSource) : run.origin === 'PROVIDER_SUBAGENT' ? 'Observed provider child lifecycle' : 'Task Monki lifecycle'}`} />
-            {run.providerTerminalRawMessage ? (
-              <RawProviderMessage taskId={run.taskId} reference={run.providerTerminalRawMessage} />
-            ) : null}
-          </div>
-          {run.attachmentSubmissions?.length ? (
-            <AttachmentSubmissionDetails submissions={run.attachmentSubmissions} />
-          ) : null}
-          {plans.length > 0 ? <PlanHistory plans={plans} /> : null}
-          <ProviderActivitySections sections={activityProjection.sections} />
-          {runItems.length > 0 || providerEvents.length > 0 ? (
-            <Disclosure label="Raw protocol" end={`${pluralize(runItems.length, 'item')}, ${pluralize(providerEvents.length, 'event')}`}>
-              <div className="provider-raw-protocol__body">
-                {runItems.map((item) => (
-                  <ProviderItem key={item.id} item={item} />
-                ))}
-                {providerEvents.map((event) => (
-                  <ProviderLifecycleEvent key={event.id} event={event} />
-                ))}
-              </div>
-            </Disclosure>
-          ) : null}
-          {runItems.length === 0 && plans.length === 0 && runInteractions.length === 0 ? (
-            <Empty size="sm">No materialized provider items for this turn</Empty>
-          ) : null}
-        </div>
-      </Disclosure>
-      {node.children.length > 0 ? (
-        <div className="provider-run-node__children">
-          {node.children.map((child) => (
-            <ProviderRunView
-              key={child.run.id}
-              node={child}
-              depth={depth + 1}
-              initiallyOpen={false}
-              sessionById={sessionById}
-              itemsByRun={itemsByRun}
-              plansByRun={plansByRun}
-              interactionsByRun={interactionsByRun}
-              eventsByRun={eventsByRun}
-            />
-          ))}
-        </div>
+    <OpenRow begins={begins || ['RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT'].includes(run.status)} name={`${humanizeEnum(run.mode)} turn`}
+      note={<>{child ? `${child.providerNickname ?? child.providerRole ?? 'Subagent'}, ` : null}{new Date(run.startedAt).toLocaleString()} <Text role="code">{run.providerTurnId ?? '—'}</Text></>}
+      end={<State tone={RUN_INKS[run.status]}>{humanizeEnum(run.status)}</State>}>
+      <Facts wraps>
+        {child ? <>
+          <Fact label="Child thread"><Text role="code">{child.providerSessionId ?? child.id}</Text></Fact>
+          <Fact label="Role">{child.providerRole ?? 'role unreported'}</Fact>
+          <Fact label="Parent"><Text role="code">{child.providerParentSessionId ?? child.parentSessionId ?? 'unresolved'}</Text></Fact>
+        </> : null}
+        <Fact label="Status source">{run.providerTerminalSource ? humanizeEnum(run.providerTerminalSource) : run.origin === 'PROVIDER_SUBAGENT' ? 'Observed provider child lifecycle' : 'Task Monki lifecycle'}</Fact>
+      </Facts>
+      {run.providerTerminalRawMessage ? <RawProviderMessage taskId={run.taskId} reference={run.providerTerminalRawMessage} /> : null}
+      {run.attachmentSubmissions?.length ? <AttachmentSubmissionDetails submissions={run.attachmentSubmissions} /> : null}
+      {plans.length > 0 ? <PlanHistory plans={plans} /> : null}
+      {buildRunActivityProjection({ run, items, interactions }).sections.map((section) => (
+        <Section key={section.key} title={section.title} steps={<Text role="note">{pluralize(section.rows.length, 'row')}</Text>}>
+          <List>{section.rows.map((row) => <ActivityRow key={row.key} row={row} />)}</List>
+        </Section>
+      ))}
+      {items.length > 0 || events.length > 0 ? (
+        <Disclosure label="Raw protocol" end={`${pluralize(items.length, 'item')}, ${pluralize(events.length, 'event')}`}>
+          <Stack>
+            {items.map((item) => <ProviderItem key={item.id} item={item} />)}
+            {events.map((event) => <ProviderLifecycleEvent key={event.id} event={event} />)}
+          </Stack>
+        </Disclosure>
       ) : null}
-    </div>
+      {items.length === 0 && plans.length === 0 && interactions.length === 0 ? <Empty size="sm">No materialized provider items for this turn</Empty> : null}
+      {children.length > 0 ? <List label="Turns it started">{children.map((node) => <ProviderRun key={node.run.id} node={node} begins={false} records={records} />)}</List> : null}
+    </OpenRow>
   );
 }
 
-function AttachmentSubmissionDetails({
-  submissions
-}: {
-  submissions: AttachmentSubmissionRecord[];
-}) {
+function AttachmentSubmissionDetails({ submissions }: { submissions: AttachmentSubmissionRecord[] }) {
   return (
     <Disclosure label="Attachment submissions" end={`${pluralize(submissions.length, 'file')}, recorded after provider start`}>
-      <div className="provider-raw-protocol__body">
-        <p className="muted">
-          Submission evidence does not prove that the model read or used a file.
-        </p>
-        {[...submissions]
-          .sort((left, right) => left.ordinal - right.ordinal)
-          .map((submission) => (
-            <article className="provider-item provider-item--event" key={submission.attachmentId}>
-              <header>
-                <strong>
-                  {submission.kind === 'image' ? 'Image' : 'Text'} attachment #{submission.ordinal + 1}
-                </strong>
-                <span>{humanizeEnum(submission.transport)}</span>
-              </header>
-              <p className="provider-meta">
-                <span>{submission.mediaType}</span>
-                <span>{submission.byteCount.toLocaleString()} bytes</span>
-                <code className="provider-meta__id">sha256:{submission.sha256.slice(0, 12)}…</code>
-              </p>
-              <footer>
-                <span>
-                  {humanizeEnum(submission.correlation.kind)}{' '}
-                  <span className="provider-meta__id">{submission.correlation.id}</span>
-                </span>
-                <span>submitted {new Date(submission.submittedAt).toLocaleString()}</span>
-              </footer>
-            </article>
-          ))}
-      </div>
+      <Text role="note">Submission evidence does not prove that the model read or used a file.</Text>
+      <List>
+        {[...submissions].sort((left, right) => left.ordinal - right.ordinal).map((submission) => (
+          <Row key={submission.attachmentId} name={`${submission.kind === 'image' ? 'Image' : 'Text'} attachment #${submission.ordinal + 1}`}
+            note={<>{submission.mediaType}, {submission.byteCount.toLocaleString()} bytes, <Text role="code">sha256:{submission.sha256.slice(0, 12)}…</Text>, {humanizeEnum(submission.correlation.kind)} <Text role="code">{submission.correlation.id}</Text></>}
+            end={<><Text role="note">{humanizeEnum(submission.transport)}</Text><Text role="note">{new Date(submission.submittedAt).toLocaleString()}</Text></>} />
+        ))}
+      </List>
     </Disclosure>
   );
 }
 
-function ProviderActivitySections({ sections }: { sections: RunActivitySection[] }) {
-  if (sections.length === 0) {
-    return null;
-  }
+function ActivityRow({ row }: { row: RunActivityRow }) {
   return (
-    <div className="provider-activity-sections">
-      {sections.map((section) => (
-        <section className="provider-activity-section" key={section.key}>
-          <header>
-            <h4>{section.title}</h4>
-            <span>
-              {section.rows.length} {section.rows.length === 1 ? 'row' : 'rows'}
-            </span>
-          </header>
-          <div className="provider-activity-rows">
-            {section.rows.map((row) => (
-              <ProviderActivityRowView key={row.key} row={row} />
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function ProviderActivityRowView({ row }: { row: RunActivityRow }) {
-  return (
-    <article className={`provider-activity-row provider-activity-row--${row.category}`}>
-      <div className="provider-activity-row__main">
-        <span className="provider-activity-row__label">{row.label}</span>
-        <span className="provider-activity-row__detail provider-meta">
-          {row.detail || row.metric ? (
-            <>
-              {row.detail ? <span>{row.detail}</span> : null}
-              {row.metric ? <span>{row.metric}</span> : null}
-            </>
-          ) : (
-            'No detail reported'
-          )}
-        </span>
-        <StateWord tone={row.status === 'active' ? 'info' : row.status === 'failed' ? 'error' : undefined}>{humanizeEnum(row.status)}</StateWord>
-      </div>
-      {row.grouped && row.children && row.children.length > 0 ? (
+    <Row name={row.label} note={[row.detail, row.metric].filter(Boolean).join(', ') || 'No detail reported'}
+      end={<State tone={row.status === 'active' ? 'info' : row.status === 'failed' ? 'failed' : 'quiet'}>{humanizeEnum(row.status)}</State>}>
+      {row.grouped && row.children?.length ? (
         <Disclosure label={pluralize(row.children.length, 'detail')}>
-          <div>
-            {row.children.map((child) => (
-              <p key={child.key}>
-                <span>{compactActivitySummary(child)}</span>
-                <small>{new Date(child.at).toLocaleTimeString()}</small>
-              </p>
-            ))}
-          </div>
+          <List>{row.children.map((child) => <Row key={child.key} name={compactActivitySummary(child)} end={new Date(child.at).toLocaleTimeString()} />)}</List>
         </Disclosure>
       ) : null}
-    </article>
+    </Row>
   );
 }
 
 function ProviderLifecycleEvent({ event }: { event: DomainEvent }) {
   const payload = asObject(event.payload);
   const eventType = stringValue(payload.eventType) ?? 'provider/event';
-  const provenance = asProtocolReference(payload.provenance);
   return (
-    <article className="provider-item provider-item--event">
-      <header>
-        <strong>{providerEventTitle(eventType)}</strong>
-        <span>{new Date(event.receivedAt).toLocaleTimeString()}</span>
-      </header>
-      {eventType === 'error' ? (
-        <StructuredData value={payload.error ?? {}} />
-      ) : eventType === 'model/rerouted' ? (
-        <p className="provider-meta">
-          <span>
-            {stringValue(payload.fromModel) ?? 'unknown'} → {stringValue(payload.model) ?? 'unknown'}
-          </span>
-          {payload.reason ? <span>{String(payload.reason)}</span> : null}
-        </p>
-      ) : eventType === 'turn/diff/updated' ? (
-        <p>
-          Provider aggregate diff updated ({Number(payload.byteCount ?? 0).toLocaleString()}{' '}
-          bytes).
-        </p>
-      ) : eventType === 'thread/compacted' ? (
-        <p>The agent runtime reported automatic context compaction.</p>
-      ) : (
-        <p>{stringValue(payload.message) ?? eventType}</p>
-      )}
-      <footer>
-        <RawProviderMessage taskId={event.taskId} reference={provenance} />
-      </footer>
-    </article>
+    <Section title={providerEventTitle(eventType)} steps={<Text role="note">{new Date(event.receivedAt).toLocaleTimeString()}</Text>}>
+      {eventType === 'error' ? <StructuredData value={payload.error ?? {}} /> : <Text block tone="soft">{
+        eventType === 'model/rerouted' ? `${stringValue(payload.fromModel) ?? 'unknown'} → ${stringValue(payload.model) ?? 'unknown'}${payload.reason ? `, ${String(payload.reason)}` : ''}`
+          : eventType === 'turn/diff/updated' ? `Provider aggregate diff updated (${Number(payload.byteCount ?? 0).toLocaleString()} bytes).`
+            : eventType === 'thread/compacted' ? 'The agent runtime reported automatic context compaction.'
+              : stringValue(payload.message) ?? eventType
+      }</Text>}
+      <RawProviderMessage taskId={event.taskId} reference={asProtocolReference(payload.provenance)} />
+    </Section>
   );
 }
 
 function PlanHistory({ plans }: { plans: AgentPlanRevisionRecord[] }) {
   const latest = plans.at(-1);
-  if (!latest) {
-    return null;
-  }
+  if (!latest) return null;
   return (
-    <div className="provider-item provider-item--plan">
-      <header>
-        <strong>Plan history</strong>
-        <span>
-          Revision {latest.revision} of {plans.length}
-        </span>
-      </header>
-      {latest.explanation ? <p>{latest.explanation}</p> : null}
+    <Section title="Plan history" steps={<Text role="note">Revision {latest.revision} of {plans.length}</Text>}>
+      {latest.explanation ? <Text block tone="soft">{latest.explanation}</Text> : null}
       <PlanList steps={latest.steps} />
       {plans.length > 1 ? (
         <Disclosure label={`${plans.length - 1} earlier revisions`}>
-          {plans.slice(0, -1).reverse().map((plan) => (
-            <div key={plan.id}>
-              <strong>Revision {plan.revision}</strong>
-              <span>{plan.steps.map((step) => step.step).join(' → ')}</span>
-            </div>
-          ))}
+          <List>{plans.slice(0, -1).reverse().map((plan) => <Row key={plan.id} name={`Revision ${plan.revision}`} note={plan.steps.map((step) => step.step).join(' → ')} />)}</List>
         </Disclosure>
       ) : null}
       <RawProviderMessage taskId={latest.taskId} reference={latest.rawMessage} />
-    </div>
+    </Section>
   );
 }
 
 function ProviderItem({ item }: { item: AgentItemRecord }) {
   const payload = asObject(item.payload);
   return (
-    <article className={`provider-item provider-item--${item.type.toLowerCase()}`}>
-      <header>
-        <strong>{itemTitle(item.type, payload)}</strong>
-        <span className="provider-meta">
-          <span>{humanizeEnum(item.status)}</span>
-          <span>{humanizeEnum(item.type)}</span>
-        </span>
-      </header>
+    <Section title={itemTitle(item.type, payload)} steps={<Text role="note">{humanizeEnum(item.status)}, {humanizeEnum(item.type)}</Text>}>
       <ItemBody type={item.type} payload={payload} />
-      <footer>
-        <RawProviderMessage taskId={item.taskId} reference={item.rawMessage} />
-      </footer>
-    </article>
+      <RawProviderMessage taskId={item.taskId} reference={item.rawMessage} />
+    </Section>
   );
 }
 
-function ItemBody({
-  type,
-  payload
-}: {
-  type: AgentItemRecord['type'];
-  payload: Record<string, unknown>;
-}) {
-  if (type === 'USER_MESSAGE') {
-    return <p className="provider-message">{extractUserText(payload) || 'User input'}</p>;
-  }
-  if (type === 'AGENT_MESSAGE') {
-    return <p className="provider-message">{stringValue(payload.text) || 'No text'}</p>;
-  }
-  if (type === 'REASONING_SUMMARY') {
-    const summaries = stringArray(payload.summary);
-    return (
-      <>
+const Said = ({ children }: { children: string }) => <Text block tone="soft">{children}</Text>;
+
+function ItemBody({ type, payload }: { type: AgentItemRecord['type']; payload: Record<string, unknown> }) {
+  const text = (key: string) => stringValue(payload[key]);
+  switch (type) {
+    case 'USER_MESSAGE': return <Said>{extractUserText(payload) || 'User input'}</Said>;
+    case 'AGENT_MESSAGE': return <Said>{text('text') || 'No text'}</Said>;
+    case 'REVIEW': return <Said>{text('review') || 'Review mode event'}</Said>;
+    case 'PLAN': return <Said>{text('text') || 'Plan item'}</Said>;
+    case 'CONTEXT_COMPACTION': return <Said>The agent runtime reported conversation context compaction.</Said>;
+    case 'REASONING_SUMMARY': {
+      const summaries = stringArray(payload.summary);
+      return <>
         <Notice tone="waiting">A summary of its reasoning from the provider, not the reasoning itself.</Notice>
-        {summaries.length > 0 ? (
-          summaries.map((summary, index) => <p key={index}>{summary}</p>)
-        ) : (
-          <Empty size="sm">No readable summary was included</Empty>
-        )}
-      </>
-    );
-  }
-  if (type === 'COMMAND_EXECUTION') {
-    return (
-      <dl className="provider-item-kv">
-        <dt>Command</dt>
-        <dd><code>{stringValue(payload.command) || 'unknown'}</code></dd>
-        <dt>Working directory</dt>
-        <dd>{stringValue(payload.cwd) || 'unknown'}</dd>
-        <dt>Exit / duration</dt>
-        <dd className="provider-kv__text">
-          {formatNullable(payload.exitCode)} / {formatDuration(payload.durationMs)}
-        </dd>
-        {Array.isArray(payload.commandActions) && payload.commandActions.length > 0 ? (
-          <>
-            <dt>Parsed actions</dt>
-            <dd>
-              <StructuredData value={payload.commandActions} />
-            </dd>
-          </>
-        ) : null}
-        {stringValue(payload.aggregatedOutput) ? (
-          <>
-            <dt>Output</dt>
-            <dd>
-              <Disclosure label="Command output, as the provider reports it">
-                <pre>{stringValue(payload.aggregatedOutput)}</pre>
-              </Disclosure>
-            </dd>
-          </>
-        ) : null}
-      </dl>
-    );
-  }
-  if (type === 'FILE_CHANGE') {
-    const changes = Array.isArray(payload.changes) ? payload.changes : [];
-    return (
-      <div className="provider-files">
-        {changes.map((change, index) => {
-          const value = asObject(change);
-          return (
-            <Disclosure key={`${stringValue(value.path)}:${index}`} label={<>{stringValue(value.kind) || 'change'} <span className="provider-meta__id">{stringValue(value.path) || 'unknown'}</span></>}>
-              <pre>{stringValue(value.diff) || 'No provider diff.'}</pre>
-            </Disclosure>
-          );
-        })}
-      </div>
-    );
-  }
-  if (type === 'MCP_TOOL_CALL' || type === 'DYNAMIC_TOOL_CALL') {
-    return (
-      <dl className="provider-item-kv">
-        <dt>Tool</dt>
-        <dd>
-          {[stringValue(payload.server), stringValue(payload.namespace), stringValue(payload.tool)]
-            .filter(Boolean)
-            .join(' / ')}
-        </dd>
-        <dt>Arguments</dt>
-        <dd>
-          <StructuredData value={payload.arguments ?? {}} />
-        </dd>
-        {payload.result || payload.contentItems || payload.error ? (
-          <>
-            <dt>Result</dt>
-            <dd>
-              <StructuredData value={payload.result ?? payload.contentItems ?? payload.error} />
-            </dd>
-          </>
-        ) : null}
-      </dl>
-    );
-  }
-  if (type === 'WEB_SEARCH') {
-    return (
-      <dl className="provider-item-kv">
-        <dt>Query</dt>
-        <dd className="provider-kv__text">{stringValue(payload.query) || 'unknown'}</dd>
-        {payload.action ? (
-          <>
-            <dt>Action</dt>
-            <dd>
-              <StructuredData value={payload.action} />
-            </dd>
-          </>
-        ) : null}
-      </dl>
-    );
-  }
-  if (type === 'CONTEXT_COMPACTION') {
-    return <p>The agent runtime reported conversation context compaction.</p>;
-  }
-  if (type === 'REVIEW') {
-    return <p className="provider-message">{stringValue(payload.review) || 'Review mode event'}</p>;
-  }
-  if (type === 'PLAN') {
-    return <p className="provider-message">{stringValue(payload.text) || 'Plan item'}</p>;
-  }
-  if (type === 'SUBAGENT') {
-    if (stringValue(payload.type) === 'collabAgentToolCall') {
-      const receivers = stringArray(payload.receiverThreadIds);
+        {summaries.length > 0 ? summaries.map((summary, index) => <Said key={index}>{summary}</Said>) : <Empty size="sm">No readable summary was included</Empty>}
+      </>;
+    }
+    case 'COMMAND_EXECUTION': return <>
+      <Facts wraps>
+        <Fact label="Command"><Text role="code">{text('command') || 'unknown'}</Text></Fact>
+        <Fact label="Working directory"><Text role="code">{text('cwd') || 'unknown'}</Text></Fact>
+        <Fact label="Exit / duration">{formatNullable(payload.exitCode)} / {formatDuration(payload.durationMs)}</Fact>
+        {Array.isArray(payload.commandActions) && payload.commandActions.length > 0 ? <Fact label="Parsed actions"><StructuredData value={payload.commandActions} /></Fact> : null}
+      </Facts>
+      {text('aggregatedOutput') ? <Disclosure label="Command output, as the provider reports it"><Code>{text('aggregatedOutput')}</Code></Disclosure> : null}
+    </>;
+    case 'FILE_CHANGE': return <>{(Array.isArray(payload.changes) ? payload.changes : []).map((change, index) => {
+      const value = asObject(change);
       return (
-        <dl className="provider-item-kv">
-          <dt>Collaboration tool</dt>
-          <dd className="provider-kv__text">{humanizeEnum(stringValue(payload.tool) ?? 'unknown')}</dd>
-          <dt>Sender thread</dt>
-          <dd>{stringValue(payload.senderThreadId) ?? 'unknown'}</dd>
-          <dt>Receiver threads</dt>
-          <dd>{receivers.length > 0 ? receivers.join(', ') : 'none reported'}</dd>
-          <dt>Delegated prompt</dt>
-          <dd className="provider-kv__text">{stringValue(payload.prompt) ?? 'not supplied'}</dd>
-          <dt>Requested model / effort</dt>
-          <dd className="provider-kv__text">
-            {stringValue(payload.model) ?? 'inherited or unknown'} /{' '}
-            {stringValue(payload.reasoningEffort) ?? 'inherited or unknown'}
-          </dd>
-          <dt>Reported agent states</dt>
-          <dd>
-            <StructuredData value={payload.agentsStates ?? {}} />
-          </dd>
-        </dl>
+        <Disclosure key={`${stringValue(value.path)}:${index}`} label={<>{stringValue(value.kind) || 'change'} <Text role="code">{stringValue(value.path) || 'unknown'}</Text></>}>
+          <Code>{stringValue(value.diff) || 'No provider diff.'}</Code>
+        </Disclosure>
+      );
+    })}</>;
+    case 'MCP_TOOL_CALL':
+    case 'DYNAMIC_TOOL_CALL': {
+      const result = payload.result || payload.contentItems || payload.error;
+      return (
+        <Facts wraps>
+          <Fact label="Tool"><Text role="code">{[text('server'), text('namespace'), text('tool')].filter(Boolean).join(' / ')}</Text></Fact>
+          <Fact label="Arguments"><StructuredData value={payload.arguments ?? {}} /></Fact>
+          {result ? <Fact label="Result"><StructuredData value={payload.result ?? payload.contentItems ?? payload.error} /></Fact> : null}
+        </Facts>
       );
     }
-    return (
-      <dl className="provider-item-kv">
-        <dt>Activity</dt>
-        <dd className="provider-kv__text">{humanizeEnum(stringValue(payload.kind) ?? 'unknown')}</dd>
-        <dt>Child thread</dt>
-        <dd>{stringValue(payload.agentThreadId) ?? 'unknown'}</dd>
-        <dt>Agent path</dt>
-        <dd>{stringValue(payload.agentPath) ?? 'not reported'}</dd>
-      </dl>
+    case 'WEB_SEARCH': return (
+      <Facts wraps>
+        <Fact label="Query">{text('query') || 'unknown'}</Fact>
+        {payload.action ? <Fact label="Action"><StructuredData value={payload.action} /></Fact> : null}
+      </Facts>
     );
+    case 'SUBAGENT': return text('type') === 'collabAgentToolCall' ? (
+      <Facts wraps>
+        <Fact label="Collaboration tool">{humanizeEnum(text('tool') ?? 'unknown')}</Fact>
+        <Fact label="Sender thread"><Text role="code">{text('senderThreadId') ?? 'unknown'}</Text></Fact>
+        <Fact label="Receiver threads"><Text role="code">{stringArray(payload.receiverThreadIds).join(', ') || 'none reported'}</Text></Fact>
+        <Fact label="Delegated prompt">{text('prompt') ?? 'not supplied'}</Fact>
+        <Fact label="Requested model / effort">{text('model') ?? 'inherited or unknown'} / {text('reasoningEffort') ?? 'inherited or unknown'}</Fact>
+        <Fact label="Reported agent states"><StructuredData value={payload.agentsStates ?? {}} /></Fact>
+      </Facts>
+    ) : (
+      <Facts wraps>
+        <Fact label="Activity">{humanizeEnum(text('kind') ?? 'unknown')}</Fact>
+        <Fact label="Child thread"><Text role="code">{text('agentThreadId') ?? 'unknown'}</Text></Fact>
+        <Fact label="Agent path"><Text role="code">{text('agentPath') ?? 'not reported'}</Text></Fact>
+      </Facts>
+    );
+    default: return <Empty size="sm">Provider item type: {text('type') || type}</Empty>;
   }
-  return <Empty size="sm">Provider item type: {stringValue(payload.type) || type}</Empty>;
 }
 
 function itemTitle(

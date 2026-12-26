@@ -1,14 +1,14 @@
 {
   "styles": {
-    "line-height-literal": 40,
-    "height-literal": 11,
+    "line-height-literal": 27,
+    "height-literal": 10,
     "hover-background-shorthand": 2
   },
   "renderer": {
     "native-title-on-button": 0
   },
   "parts": {
-    "drawn-outside-the-parts": 3159,
+    "drawn-outside-the-parts": 2753,
     "draws-another-part": 58
   }
 }

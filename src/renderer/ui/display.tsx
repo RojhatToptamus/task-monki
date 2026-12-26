@@ -2,7 +2,11 @@ import {
   humanizeEnum,
   looksLikeInternalEnum
 } from '../model/formatting';
+import { Code } from '../parts/Code';
 import { Disclosure } from '../parts/Disclosure';
+import { Fact, Facts } from '../parts/Facts';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
 
 export {
   formatStatusValue,
@@ -21,80 +25,38 @@ export function StructuredData({
   rawLabel = 'View raw JSON',
   emptyLabel = 'No structured details.'
 }: StructuredDataProps) {
-  if (isEmptyValue(value)) {
-    return <span className="muted">{emptyLabel}</span>;
-  }
-
+  if (isEmptyValue(value)) return <Text tone="quiet">{emptyLabel}</Text>;
   return (
-    <div className="structured-data">
+    <Stack gap="lines">
       <StructuredValue value={value} depth={0} />
-      <Disclosure label={rawLabel}>
-        <pre>{stringifyJson(value)}</pre>
-      </Disclosure>
-    </div>
+      <Disclosure label={rawLabel}><Code>{stringifyJson(value)}</Code></Disclosure>
+    </Stack>
   );
 }
 
-function StructuredValue({
-  value,
-  depth
-}: {
-  value: unknown;
-  depth: number;
-}) {
+function StructuredValue({ value, depth }: { value: unknown; depth: number }) {
   if (Array.isArray(value)) {
-    return (
-      <ol className="structured-data__list">
-        {value.map((entry, index) => (
-          <li key={index}>
-            <StructuredValue value={entry} depth={depth + 1} />
-          </li>
-        ))}
-      </ol>
-    );
+    return <Stack gap="lines" list>{value.map((entry, index) => <StructuredValue key={index} value={entry} depth={depth + 1} />)}</Stack>;
   }
-
   if (isRecord(value)) {
     const entries = Object.entries(value).filter(([, entry]) => entry !== undefined);
-    if (entries.length === 0) {
-      return <span className="muted">Empty object.</span>;
-    }
-
-    if (depth > 1) {
-      return <code>{stringifyCompact(value)}</code>;
-    }
-
+    if (entries.length === 0) return <Text tone="quiet">Empty object.</Text>;
+    if (depth > 1) return <Text role="code">{stringifyCompact(value)}</Text>;
     return (
-      <dl className="structured-data__grid">
-        {entries.map(([key, entry]) => (
-          <div className="structured-data__row" key={key}>
-            <dt>{humanizeEnum(key)}</dt>
-            <dd>
-              <StructuredValue value={entry} depth={depth + 1} />
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <Facts wraps>
+        {entries.map(([key, entry]) => <Fact key={key} label={humanizeEnum(key)}><StructuredValue value={entry} depth={depth + 1} /></Fact>)}
+      </Facts>
     );
   }
-
   return <PrimitiveValue value={value} />;
 }
 
 function PrimitiveValue({ value }: { value: unknown }) {
-  if (value === null) {
-    return <span className="muted">null</span>;
-  }
-  if (typeof value === 'boolean') {
-    return <span>{value ? 'true' : 'false'}</span>;
-  }
-  if (typeof value === 'number') {
-    return <span>{value.toLocaleString()}</span>;
-  }
-  if (typeof value === 'string') {
-    return looksLikeInternalEnum(value) ? <span>{humanizeEnum(value)}</span> : <span>{value}</span>;
-  }
-  return <code>{String(value)}</code>;
+  if (value === null) return <Text tone="quiet">null</Text>;
+  if (typeof value === 'boolean') return <Text>{value ? 'true' : 'false'}</Text>;
+  if (typeof value === 'number') return <Text>{value.toLocaleString()}</Text>;
+  if (typeof value === 'string') return <Text>{looksLikeInternalEnum(value) ? humanizeEnum(value) : value}</Text>;
+  return <Text role="code">{String(value)}</Text>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
