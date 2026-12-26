@@ -1600,6 +1600,36 @@ describe('SqliteTaskStore', () => {
     expect(reloadedTask.projection.agentReview?.result?.verdict).toBe('PASSED');
   });
 
+  it('reads a change of one task without touching the records of another, and lets no reader change a record', async () => {
+    const { store, first, second } = await twoTasksWithARun('task-manager-shared-records-');
+    const before = await store.snapshot();
+    await updateTestRun(store, first.id, { finalMessage: 'Done.' });
+    const after = await store.snapshot();
+    expect(after.runs.find((run) => run.id === first.id)?.finalMessage).toBe('Done.');
+    const ofSecond = (snapshot: typeof after) => [
+      snapshot.tasks.find((task) => task.id === second.taskId), snapshot.runs.find((run) => run.id === second.id),
+      snapshot.agentSessions.find((session) => session.id === second.sessionId), snapshot.artifacts.find((artifact) => artifact.id === second.promptArtifactId)
+    ];
+    ofSecond(after).forEach((record, index) => {
+      expect(record).toBeDefined();
+      expect(record).toBe(ofSecond(before)[index]);
+    });
+    expect(() => { after.runs.find((run) => run.id === second.id)!.requestedSettings.model = 'another'; }).toThrow(TypeError);
+    after.runs.length = 0;
+    expect((await store.snapshot()).runs).toHaveLength(2);
+  });
+
+  it.each([
+    ['a turn that another task\'s unchanged run has', { providerTurnId: 'turn-1' }, 'provider turn identity is duplicated'],
+    ['a snapshot that is not there', { afterGitSnapshotId: 'missing' }, 'run git snapshot ownership']
+  ])('refuses a changed run with %s, after a state that held together', async (_label, update, error) => {
+    const { store, first, second } = await twoTasksWithARun('task-manager-changed-relations-');
+    await updateTestRun(store, second.id, { providerTurnId: 'turn-1' });
+    await store.snapshot();
+    await updateTestRun(store, first.id, update);
+    await expect(store.snapshot()).rejects.toThrow(error);
+  });
+
   it.each([
     ['review run', 'runId'],
     ['source run', 'sourceRunId'],
@@ -1846,6 +1876,24 @@ function runtimeFixture(store: SqliteTaskStore): {
 } {
   const persistence = persistenceFixture(store);
   return { store: persistence.agentRuntime, task: persistence.taskRuntime };
+}
+
+/** Two tasks with a run each, read once. */
+async function twoTasksWithARun(prefix: string) {
+  const dir = await testDirectory(prefix);
+  const store = await createStore(dir);
+  const repositoryId = (await addTestRepository(store, dir)).id;
+  const runs: RunRecord[] = [];
+  for (const title of ['First', 'Second']) {
+    const task = await store.createTask({ title, prompt: 'Work.', repositoryId });
+    const { iteration, worktree } = await store.createIterationAndWorktree({
+      task, branchName: `codex/${title}`, worktreePath: path.join(dir, task.id), baseSha: 'base'
+    });
+    const session = await createTestAgentSession(store, { task, iteration, worktree, runtimeId: task.runtimeId });
+    runs.push(await createTestRun(store, { task, session, mode: 'IMPLEMENTATION', prompt: 'Work.' }));
+  }
+  await store.snapshot();
+  return { store, first: runs[0]!, second: runs[1]! };
 }
 
 async function createTestAgentSession(

@@ -517,7 +517,8 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     });
     await sessionStart;
     const queued = (await runtime.task.snapshot()).runs[0]!;
-    expect(queued).toMatchObject({ status: 'QUEUED', providerTurnId: undefined });
+    expect(queued.status).toBe('QUEUED');
+    expect(queued.providerTurnId).toBeUndefined();
 
     await expect(orchestrator.interruptRun(queued.id)).resolves.toBeUndefined();
     releaseSession();
@@ -585,7 +586,8 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     });
     await providerStart;
     const sending = (await runtime.task.snapshot()).runs[0]!;
-    expect(sending).toMatchObject({ status: 'STARTING', providerTurnId: undefined });
+    expect(sending.status).toBe('STARTING');
+    expect(sending.providerTurnId).toBeUndefined();
 
     await expect(orchestrator.interruptRun(sending.id)).rejects.toThrow(
       'The agent is still starting.'

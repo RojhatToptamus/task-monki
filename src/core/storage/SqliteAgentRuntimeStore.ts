@@ -76,7 +76,7 @@ import type {
   AppDatabaseTransaction,
   SqlReader
 } from './sqlite/AppDatabase';
-import { AgentRuntimeStateMapper } from './sqlite/AgentRuntimeStateMapper';
+import { AgentRuntimeStateMapper, insertRuntimeEvents } from './sqlite/AgentRuntimeStateMapper';
 import {
   changedNothing,
   draftOf,
@@ -202,6 +202,9 @@ export interface SqliteAgentRuntimeStoreOptions {
   createId?: () => string;
 }
 
+/** The state that a write changes, and the events that it appends. No state holds events: they are in the database alone. */
+type RuntimeDraft = AgentRuntimeStoreState & { events: AgentRuntimeEventRecord[] };
+
 interface RuntimeTransactionState {
   state: AgentRuntimeStoreState;
 }
@@ -260,6 +263,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
   private readonly protocolJournal: AgentProtocolJournal;
   private readonly stateMapper: AgentRuntimeStateMapper;
   private readonly transactionStateKey = {};
+  private readonly taskProjections = new WeakMap<AgentRuntimeStoreState, TaskRuntimeProjection>();
   private readonly artifactsDir: string;
   private committedState = emptyState();
   private initPromise?: Promise<void>;
@@ -294,6 +298,15 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
 
   private currentState(): AgentRuntimeStoreState {
     return this.state;
+  }
+
+  /** What tasks see of the records of `state`, as far as it was read. A write hands it on to the state it makes. */
+  private taskProjection(state: AgentRuntimeStoreState): TaskRuntimeProjection {
+    const existing = this.taskProjections.get(state);
+    if (existing) return existing;
+    const created: TaskRuntimeProjection = { records: new WeakMap(), lists: new Map() };
+    this.taskProjections.set(state, created);
+    return created;
   }
 
   private assertManagedFilePublicationAllowed(): void {
@@ -404,9 +417,10 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
     await this.protocolJournal.close();
   }
 
+  /** The records as they are stored: frozen, so a reader changes only its own lists. */
   async snapshot(): Promise<AgentRuntimeStoreState> {
     await this.init();
-    return clone(this.currentState());
+    return draftOf(this.currentState());
   }
 
   async createAgentServer(
@@ -1547,28 +1561,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
           JSON.stringify(record)
         ]
       );
-      transaction.run(
-        `INSERT INTO runtime_events (
-           id, event_ordinal, type, run_id, session_id, queue_entry_id,
-           artifact_id, operation_id, occurred_at, payload_json
-         ) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`,
-        [
-          event.id,
-          event.ordinal,
-          event.type,
-          event.runId ?? null,
-          event.sessionId ?? null,
-          event.operationId,
-          event.occurredAt,
-          JSON.stringify(event)
-        ]
-      );
-      const compactedEvent = state.events.length >= AGENT_RUNTIME_LIMITS.maxEvents
-        ? state.events[0]
-        : undefined;
-      if (compactedEvent) {
-        transaction.run('DELETE FROM runtime_events WHERE id = ?', [compactedEvent.id]);
-      }
+      insertRuntimeEvents(transaction, [event], event.ordinal + 1);
       persistRuntimeOperationReceipts(transaction, [event]);
       const nextRevision = state.revision + 1;
       const nextEventOrdinal = state.nextEventOrdinal + 1;
@@ -1584,8 +1577,6 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
 
       transaction.afterCommit(() => {
         state.telemetryRecords.push(frozen(record));
-        if (compactedEvent) state.events.shift();
-        state.events.push(frozen(event));
         state.revision = nextRevision;
         state.nextEventOrdinal = nextEventOrdinal;
       });
@@ -2103,7 +2094,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
     return {
       async snapshot() {
         await store.init();
-        return projectTaskRuntimeSnapshot(store.state, store.artifactsDir);
+        return projectTaskRuntimeSnapshot(store.state, store.artifactsDir, store.taskProjection(store.state));
       },
       createTaskSession(input) {
         return store.createTaskSession(input);
@@ -3143,14 +3134,13 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
           !(record.runId && runIds.has(record.runId))
       );
       purgeTypedRecords(draft, sessionIds, runIds, owns);
-      draft.events = draft.events.filter(
-        (event) =>
-          !owns(event.owner) &&
-          !(event.sessionId && sessionIds.has(event.sessionId)) &&
-          !(event.runId && runIds.has(event.runId)) &&
-          !(event.queueEntryId && queueEntryIds.has(event.queueEntryId)) &&
-          !(event.artifactId && artifactIds.has(event.artifactId))
-      );
+      // The database removes the events of a session, a run or a queue entry with it.
+      for (const { id, payload_json } of transaction.all<{ id: string; payload_json: string }>(
+        'SELECT id, payload_json FROM runtime_events WHERE run_id IS NULL AND session_id IS NULL AND queue_entry_id IS NULL'
+      )) {
+        const { owner } = JSON.parse(payload_json) as AgentRuntimeEventRecord;
+        if (owner && owns(owner)) transaction.run('DELETE FROM runtime_events WHERE id = ?', [id]);
+      }
       deleteRuntimeOperationReceipts(transaction, receiptOwnerId);
       return {
         sessionCount: sessions.length,
@@ -3270,26 +3260,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
         payload: { requestFingerprint: fingerprint }
       };
       requireSafeId(event.id, 'runtime event id');
-      transaction.run(
-        `INSERT INTO runtime_events (
-           id, event_ordinal, type, run_id, session_id, queue_entry_id,
-           artifact_id, operation_id, occurred_at, payload_json
-         ) VALUES (?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, ?)`,
-        [
-          event.id,
-          event.ordinal,
-          event.type,
-          event.operationId,
-          event.occurredAt,
-          JSON.stringify(event)
-        ]
-      );
-      const compactedEvent = state.events.length >= AGENT_RUNTIME_LIMITS.maxEvents
-        ? state.events[0]
-        : undefined;
-      if (compactedEvent) {
-        transaction.run('DELETE FROM runtime_events WHERE id = ?', [compactedEvent.id]);
-      }
+      insertRuntimeEvents(transaction, [event], event.ordinal + 1);
       persistRuntimeOperationReceipts(transaction, [event]);
 
       const nextRevision = state.revision + 1;
@@ -3305,8 +3276,6 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       }
 
       transaction.afterCommit(() => {
-        if (compactedEvent) state.events.shift();
-        state.events.push(frozen(event));
         state.revision = nextRevision;
         state.nextEventOrdinal = nextEventOrdinal;
         state.shutdownLatched = latched;
@@ -3443,7 +3412,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
 
   private mutate<T>(
     operation: (
-      draft: AgentRuntimeStoreState,
+      draft: RuntimeDraft,
       transaction: AppDatabaseTransaction
     ) => T | Promise<T>,
     collectTerminalServers = false
@@ -3455,23 +3424,27 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       await this.ensureInitialized();
       const stored = await this.database.write(async (transaction) => {
         const previous = this.state;
-        const draft = draftOf(previous);
+        const draft: RuntimeDraft = { ...draftOf(previous), events: [] };
         const result = await operation(draft, transaction);
+        const { events, ...next } = draft;
         const prunedServerIds = collectTerminalServers
-          ? pruneUnreferencedTerminalAgentServers(draft)
+          ? pruneUnreferencedTerminalAgentServers(next)
           : [];
-        const change = runtimeStateChange(previous, draft);
-        if (changedNothing(change) && sameMetadata(draft, previous)) return clone(result);
-        draft.revision += 1;
-        validateChange(draft, change);
-        await this.stateMapper.persist(change, draft);
-        persistRuntimeOperationReceipts(
-          transaction,
-          change.events.written.map(({ record }) => record)
-        );
-        transaction.setLocal(this.transactionStateKey, { state: draft });
+        const change = runtimeStateChange(previous, next);
+        if (changedNothing(change) && sameMetadata(next, previous)) return clone(result);
+        next.revision += 1;
+        if (movesReferences(change)) {
+          validateState(next);
+        } else {
+          validateChange(next, change);
+          this.taskProjections.set(next, this.taskProjection(previous));
+        }
+        validateNewEvents(events, previous.nextEventOrdinal, next.nextEventOrdinal);
+        await this.stateMapper.persist(change, next, events);
+        persistRuntimeOperationReceipts(transaction, events);
+        transaction.setLocal(this.transactionStateKey, { state: next });
         transaction.afterCommit(() => {
-          this.state = draft;
+          this.state = next;
         });
         transaction.afterCommitDeferred(() => {
           const cleanup = cleanupPrunedServerJournals(
@@ -3581,7 +3554,7 @@ function agentServerDiagnosticTimestamp(server: AgentServerInstance): number {
 }
 
 function appendEvent(
-  state: AgentRuntimeStoreState,
+  state: RuntimeDraft,
   createId: () => string,
   occurredAt: string,
   event: Omit<AgentRuntimeEventRecord, 'id' | 'ordinal' | 'occurredAt'>
@@ -3592,9 +3565,6 @@ function appendEvent(
     ordinal: state.nextEventOrdinal++,
     occurredAt
   });
-  if (state.events.length > AGENT_RUNTIME_LIMITS.maxEvents) {
-    state.events.splice(0, state.events.length - AGENT_RUNTIME_LIMITS.maxEvents);
-  }
 }
 
 /**
@@ -3625,7 +3595,7 @@ function sessionConnection(
 }
 
 function insertRuntimeSession(
-  draft: AgentRuntimeStoreState,
+  draft: RuntimeDraft,
   input: CreateRuntimeSessionInput,
   now: string,
   createId: () => string
@@ -3677,7 +3647,7 @@ function insertRuntimeSession(
 }
 
 function insertRuntimeRun(
-  draft: AgentRuntimeStoreState,
+  draft: RuntimeDraft,
   input: CreateRuntimeRunInput,
   initial: Pick<
     AgentRuntimeRunRecord,
@@ -3752,7 +3722,7 @@ function insertRuntimeRun(
 }
 
 function insertQueueEntry(
-  draft: AgentRuntimeStoreState,
+  draft: RuntimeDraft,
   run: AgentRuntimeRunRecord,
   priority: AgentSchedulerPriority,
   operationId: string,
@@ -3818,7 +3788,7 @@ function insertQueueEntry(
 type RuntimeRunUpdate = Parameters<AgentRuntimeStore['updateRun']>[2];
 
 function updateRuntimeRunRecord(
-  draft: AgentRuntimeStoreState,
+  draft: RuntimeDraft,
   transaction: SqlReader,
   runId: string,
   expectedRevision: number,
@@ -3904,7 +3874,7 @@ function updateRuntimeRunRecord(
 }
 
 function appendInitialRunArtifacts(input: {
-  draft: AgentRuntimeStoreState;
+  draft: RuntimeDraft;
   run: AgentRuntimeRunRecord;
   createId: () => string;
   artifacts: readonly AgentRuntimeArtifactRecord[];
@@ -3993,8 +3963,7 @@ function emptyState(): AgentRuntimeStoreState {
     planRevisions: [],
     usageSnapshots: [],
     settingsObservations: [],
-    subagentObservations: [],
-    events: []
+    subagentObservations: []
   };
 }
 
@@ -4065,7 +4034,7 @@ const COLLECTION_LABELS = [
   ['telemetryRecords', 'telemetry records'], ['items', 'items'], ['interactions', 'interactions'],
   ['planRevisions', 'plan revisions'], ['usageSnapshots', 'usage snapshots'],
   ['settingsObservations', 'settings observations'], ['subagentObservations', 'subagent observations'],
-  ['queueEntries', 'queue entries'], ['events', 'events']
+  ['queueEntries', 'queue entries']
 ] as const satisfies ReadonlyArray<readonly [RuntimeCollection, string]>;
 
 function sameMetadata(left: AgentRuntimeStoreState, right: AgentRuntimeStoreState): boolean {
@@ -4104,8 +4073,7 @@ function validateMetadata(state: AgentRuntimeStoreState): void {
     !Array.isArray(state.planRevisions) ||
     !Array.isArray(state.usageSnapshots) ||
     !Array.isArray(state.settingsObservations) ||
-    !Array.isArray(state.subagentObservations) ||
-    !Array.isArray(state.events)
+    !Array.isArray(state.subagentObservations)
   ) {
     throw new Error('Agent runtime store metadata is invalid.');
   }
@@ -4116,8 +4084,7 @@ function validateMetadata(state: AgentRuntimeStoreState): void {
     state.queueEntries.length > AGENT_RUNTIME_LIMITS.maxQueueEntries ||
     state.artifacts.length > AGENT_RUNTIME_LIMITS.maxArtifacts ||
     state.telemetryRecords.length > AGENT_RUNTIME_LIMITS.maxTelemetryRecords ||
-    typedRecordCount(state) > AGENT_RUNTIME_LIMITS.maxTypedRecords ||
-    state.events.length > AGENT_RUNTIME_LIMITS.maxEvents
+    typedRecordCount(state) > AGENT_RUNTIME_LIMITS.maxTypedRecords
   ) {
     throw new Error('Agent runtime store collection exceeds its safety limit.');
   }
@@ -4133,14 +4100,6 @@ function validateState(state: AgentRuntimeStoreState): void {
     artifacts: new Map(state.artifacts.map((artifact) => [artifact.id, artifact]))
   });
   validatePlanRevisionOrder(state.planRevisions);
-  let priorOrdinal = 0;
-  for (const event of state.events) {
-    if (event.ordinal <= priorOrdinal) throw new Error('Agent runtime event ordinals are invalid.');
-    priorOrdinal = event.ordinal;
-  }
-  if (state.nextEventOrdinal <= priorOrdinal) {
-    throw new Error('Agent runtime next event ordinal is invalid.');
-  }
   if (state.nextQueueOrdinal <= state.queueEntries.reduce((highest, entry) => Math.max(highest, entry.enqueueOrdinal), 0)) {
     throw new Error('Agent runtime next queue ordinal is invalid.');
   }
@@ -4148,12 +4107,11 @@ function validateState(state: AgentRuntimeStoreState): void {
 
 /**
  * Checks what a write changed in a state that was valid before it. An unchanged record stays valid as long as all
- * that it refers to is still there and still belongs to the same owner, session and run. Where a write takes such a
- * record away or moves it, the whole state is checked. The schema refuses a second record with the same key in the
- * same transaction.
+ * that it refers to is still there and still belongs to the same owner, session and run: a write that takes such a
+ * record away or moves it (`movesReferences`) is not for here. The schema refuses a second record with the same key
+ * in the same transaction.
  */
 function validateChange(state: AgentRuntimeStoreState, change: RuntimeStateChange): void {
-  if (movesReferences(change)) return validateState(state);
   validateMetadata(state);
   for (const [key, label] of COLLECTION_LABELS) {
     for (const { record, before } of change[key].written) {
@@ -4172,22 +4130,21 @@ function validateChange(state: AgentRuntimeStoreState, change: RuntimeStateChang
   });
   const planned = new Set(written.planRevisions.map((record) => record.runId));
   if (planned.size) validatePlanRevisionOrder(state.planRevisions.filter((record) => planned.has(record.runId)));
-  if (written.events.some((event) => event.ordinal >= state.nextEventOrdinal)) {
-    throw new Error('Agent runtime next event ordinal is invalid.');
-  }
   if (written.queueEntries.some((entry) => entry.enqueueOrdinal >= state.nextQueueOrdinal)) {
     throw new Error('Agent runtime next queue ordinal is invalid.');
   }
 }
 
+/** Whether a write takes away or moves what unchanged records refer to, or what their projection takes from it. */
 function movesReferences(change: RuntimeStateChange): boolean {
   return (
-    COLLECTION_LABELS.some(([key]) => key !== 'events' && change[key].removed.length > 0) ||
+    COLLECTION_LABELS.some(([key]) => change[key].removed.length > 0) ||
     change.sessions.written.some(({ record, before }) => before &&
-      !(sameRecord(before.owner, record.owner) && before.accessEpoch.epoch === record.accessEpoch.epoch && before.runtimeId === record.runtimeId)) ||
+      !(sameRecord(before.owner, record.owner) && before.accessEpoch.epoch === record.accessEpoch.epoch && before.runtimeId === record.runtimeId &&
+        sameRecord(before.taskContext, record.taskContext))) ||
     change.runs.written.some(({ record, before }) => before &&
       !(sameRecord(before.owner, record.owner) && sameRecord(before.scope, record.scope) && before.sessionId === record.sessionId &&
-        before.sessionAccessEpoch === record.sessionAccessEpoch &&
+        before.sessionAccessEpoch === record.sessionAccessEpoch && before.requestedSettings.runtimeId === record.requestedSettings.runtimeId &&
         (['promptArtifactId', 'outputArtifactId', 'diagnosticArtifactId', 'finalArtifactId'] as const)
           .every((key) => before[key] === undefined || before[key] === record[key]))) ||
     change.artifacts.written.some(({ record, before }) => before && before.runId !== record.runId)
@@ -4404,10 +4361,15 @@ function validateRecords(
     requireRevision(entry.recordRevision);
     requireTimestamp(entry.enqueuedAt);
   }
-  for (const event of checked.events) {
-    if (!Number.isSafeInteger(event.ordinal) || event.ordinal < 1) {
-      throw new Error('Agent runtime event ordinals are invalid.');
-    }
+}
+
+/** Checks the events that a write appends: they follow the last one without a gap. The log itself is checked at load. */
+function validateNewEvents(events: readonly AgentRuntimeEventRecord[], first: number, next: number): void {
+  if (events.some((event, index) => event.ordinal !== first + index) || next !== first + events.length) {
+    throw new Error('Agent runtime event ordinals are invalid.');
+  }
+  for (const event of events) {
+    requireSafeId(event.id, 'runtime event id');
     requireTimestamp(event.occurredAt);
   }
 }
@@ -4685,55 +4647,59 @@ function assertTypedSessionRecord(
   return session;
 }
 
+/**
+ * What tasks see of the runtime's records. A record never changes, so each is projected once, and a list with the same
+ * records stays the same list: a reader sees by the object whether anything changed for it.
+ */
+interface TaskRuntimeProjection {
+  records: WeakMap<object, object>;
+  lists: Map<RuntimeCollection, { source: readonly object[]; list: readonly object[] }>;
+}
+
+type TaskOwned<T> = T & { owner: Extract<AgentOwnerScope, { kind: 'TASK' }> };
+
 function projectTaskRuntimeSnapshot(
   state: AgentRuntimeStoreState,
-  artifactsDir: string
+  artifactsDir: string,
+  projection: TaskRuntimeProjection
 ): TaskAgentRuntimeSnapshot {
-  const sessions = state.sessions.filter(
-    (session): session is AgentRuntimeSessionRecord & {
-      owner: Extract<AgentOwnerScope, { kind: 'TASK' }>;
-    } => session.owner.kind === 'TASK'
-  );
-  const sessionById = new Map(sessions.map((session) => [session.id, session]));
-  const runs = state.runs.filter(
-    (run): run is AgentRuntimeRunRecord & {
-      owner: Extract<AgentOwnerScope, { kind: 'TASK' }>;
-    } => run.owner.kind === 'TASK'
-  );
-  const runById = new Map(runs.map((run) => [run.id, run]));
+  const list = <K extends RuntimeCollection, P extends object>(
+    key: K, project: (record: AgentRuntimeStoreState[K][number]) => P, newestFirst = false
+  ): readonly P[] => {
+    const source = state[key];
+    const known = projection.lists.get(key);
+    if (known?.source === source) return known.list as readonly P[];
+    const projected: P[] = [];
+    for (const record of source) {
+      if ('owner' in record && record.owner?.kind !== 'TASK') continue;
+      let value = projection.records.get(record) as P | undefined;
+      if (!value) {
+        value = project(record);
+        // A field that the record does not have is not there, as in every other stored record.
+        for (const field in value) if (value[field] === undefined) delete value[field];
+        projection.records.set(record, frozen(value));
+      }
+      projected.push(value);
+    }
+    if (newestFirst) projected.reverse();
+    projection.lists.set(key, { source, list: projected });
+    return projected;
+  };
+  let sessions: Map<string, AgentRuntimeSessionRecord> | undefined;
+  let runs: Map<string, AgentRuntimeRunRecord> | undefined;
+  const session = (id: string) => requireMappedSession(sessions ??= new Map(state.sessions.map((record) => [record.id, record])), id);
+  const run = (id: string) => requireMappedRun(runs ??= new Map(state.runs.map((record) => [record.id, record])), id);
   return {
-    runs: [...runs].reverse().map((run) => projectTaskRun(run, state)),
-    agentServers: clone(state.servers),
-    agentSessions: sessions.map(projectTaskSession),
-    agentItems: state.items
-      .filter((record) => record.owner.kind === 'TASK')
-      .map((record) => projectTaskItem(record, requireMappedRun(runById, record.runId))),
-    agentPlanRevisions: [...state.planRevisions]
-      .reverse()
-      .filter((record) => record.owner.kind === 'TASK')
-      .map((record) => projectTaskPlan(record, requireMappedRun(runById, record.runId))),
-    agentUsageSnapshots: [...state.usageSnapshots]
-      .reverse()
-      .filter((record) => record.owner.kind === 'TASK')
-      .map((record) => projectTaskUsage(record, requireMappedSession(sessionById, record.sessionId))),
-    agentSettingsObservations: [...state.settingsObservations]
-      .reverse()
-      .filter((record) => record.owner.kind === 'TASK')
-      .map((record) => projectTaskSettings(record, requireMappedSession(sessionById, record.sessionId))),
-    agentSubagentObservations: [...state.subagentObservations]
-      .reverse()
-      .filter((record) => record.owner.kind === 'TASK')
-      .map((record) => projectTaskSubagent(record, requireMappedSession(sessionById, record.sessionId))),
-    interactionRequests: state.interactions
-      .filter((record) => record.owner.kind === 'TASK')
-      .map((record) => projectTaskInteraction(record, state)),
-    artifacts: state.artifacts
-      .filter(
-        (artifact): artifact is AgentRuntimeArtifactRecord & {
-          owner: Extract<AgentOwnerScope, { kind: 'TASK' }>;
-        } => artifact.owner.kind === 'TASK'
-      )
-      .map((artifact) => projectTaskArtifact(artifact, artifactsDir))
+    runs: list('runs', (record) => projectTaskRun(record, state), true),
+    agentServers: list('servers', (record) => record),
+    agentSessions: list('sessions', projectTaskSession),
+    agentItems: list('items', (record) => projectTaskItem(record, run(record.runId))),
+    agentPlanRevisions: list('planRevisions', (record) => projectTaskPlan(record, run(record.runId)), true),
+    agentUsageSnapshots: list('usageSnapshots', (record) => projectTaskUsage(record, session(record.sessionId)), true),
+    agentSettingsObservations: list('settingsObservations', (record) => projectTaskSettings(record, session(record.sessionId)), true),
+    agentSubagentObservations: list('subagentObservations', (record) => projectTaskSubagent(record, session(record.sessionId)), true),
+    interactionRequests: list('interactions', (record) => projectTaskInteraction(record, state)),
+    artifacts: list('artifacts', (record) => projectTaskArtifact(record as TaskOwned<AgentRuntimeArtifactRecord>, artifactsDir))
   };
 }
 
@@ -4765,8 +4731,8 @@ function projectTaskSession(session: AgentRuntimeSessionRecord): AgentSessionRec
     worktreePath: session.taskContext.worktreePath,
     status: session.status,
     materialized: session.materialized,
-    requestedSettings: clone(session.requestedSettings),
-    observedSettings: clone(session.observedSettings),
+    requestedSettings: session.requestedSettings,
+    observedSettings: session.observedSettings,
     ...(session.connectionId ? { connectionId: session.connectionId } : {}),
     ...(session.accountHash ? { accountHash: session.accountHash } : {}),
     ...(session.standingRules ? { standingRules: session.standingRules } : {}),
@@ -4800,14 +4766,14 @@ function projectTaskRun(
     parentRunId: run.parentRunId,
     generationKey: run.generationKey,
     chatId: run.taskDetails?.chatId,
-    changes: clone(run.taskDetails?.changes),
-    handover: clone(run.taskDetails?.handover),
+    changes: run.taskDetails?.changes,
+    handover: run.taskDetails?.handover,
     retryOfRunId: run.taskDetails?.retryOfRunId,
     continuedFromRunId: run.taskDetails?.continuedFromRunId,
     status: run.status,
     recoveryState: run.recoveryState,
-    requestedSettings: clone(run.requestedSettings),
-    observedSettings: clone(run.observedSettings),
+    requestedSettings: run.requestedSettings,
+    observedSettings: run.observedSettings,
     promptArtifactId: run.promptArtifactId,
     outputArtifactId: run.outputArtifactId,
     diagnosticArtifactId: run.diagnosticArtifactId,
@@ -4819,7 +4785,7 @@ function projectTaskRun(
       source === 'RECOVERY_RESUME_RESPONSE'
         ? source
         : undefined,
-    providerTerminalRawMessage: clone(run.providerTerminalRawMessage),
+    providerTerminalRawMessage: run.providerTerminalRawMessage,
     startedAt: run.startedAt ?? run.createdAt,
     lastEventAt: run.lastEventAt,
     endedAt: run.endedAt,
@@ -4827,9 +4793,9 @@ function projectTaskRun(
     eventCount: run.taskDetails?.eventCount ?? 0,
     lastEventType: run.taskDetails?.lastEventType,
     finalMessage: run.taskDetails?.finalMessage,
-    attachmentSelection: clone(run.attachmentSelection),
-    attachmentSubmissions: clone(run.attachmentSubmissions),
-    ...(run.billing ? { billing: clone(run.billing) } : {})
+    attachmentSelection: run.attachmentSelection,
+    attachmentSubmissions: run.attachmentSubmissions,
+    ...(run.billing ? { billing: run.billing } : {})
   };
 }
 
@@ -4847,8 +4813,8 @@ function projectTaskItem(
     providerItemId: record.providerItemId,
     type: record.type,
     status: record.status,
-    payload: clone(record.payload),
-    rawMessage: clone(record.rawMessage),
+    payload: record.payload,
+    rawMessage: record.rawMessage,
     outputArtifactId: record.outputArtifactId,
     providerStartedAt: record.providerStartedAt,
     providerCompletedAt: record.providerCompletedAt,
@@ -4879,13 +4845,13 @@ function projectTaskInteraction(
     providerItemId: record.providerItemId,
     type: record.type,
     status: record.status,
-    request: clone(record.request),
-    allowedActions: clone(record.allowedActions),
+    request: record.request,
+    allowedActions: record.allowedActions,
     policyWarnings: [...record.policyWarnings],
-    requestRawMessage: clone(record.requestRawMessage),
-    decision: clone(record.decision),
-    responseRawMessage: clone(record.responseRawMessage),
-    resolution: clone(record.resolution),
+    requestRawMessage: record.requestRawMessage,
+    decision: record.decision,
+    responseRawMessage: record.responseRawMessage,
+    resolution: record.resolution,
     requestedAt: record.requestedAt,
     respondedAt: record.respondedAt,
     resolvedAt: record.resolvedAt
@@ -4914,7 +4880,7 @@ function projectTaskPlan(
     : undefined;
   if (!session) throw new Error('Task plan has a non-Task run.');
   const { owner: _owner, clientOperationId: _operation, requestFingerprint: _fingerprint, recordRevision: _recordRevision, ...value } = record;
-  return { ...clone(value), ...session, runtimeId: run.requestedSettings.runtimeId! };
+  return { ...value, ...session, runtimeId: run.requestedSettings.runtimeId! };
 }
 
 function projectTaskUsage(
@@ -4923,7 +4889,7 @@ function projectTaskUsage(
 ): AgentUsageSnapshotRecord {
   const identity = taskObservationIdentity(session);
   const { owner: _owner, clientOperationId: _operation, requestFingerprint: _fingerprint, recordRevision: _revision, ...value } = record;
-  return { ...clone(value), ...identity };
+  return { ...value, ...identity };
 }
 
 function projectTaskSettings(
@@ -4932,7 +4898,7 @@ function projectTaskSettings(
 ): AgentSettingsObservationRecord {
   const identity = taskObservationIdentity(session);
   const { owner: _owner, clientOperationId: _operation, requestFingerprint: _fingerprint, recordRevision: _revision, ...value } = record;
-  return { ...clone(value), ...identity };
+  return { ...value, ...identity };
 }
 
 function projectTaskSubagent(
@@ -4941,7 +4907,7 @@ function projectTaskSubagent(
 ): AgentSubagentObservationRecord {
   const identity = taskObservationIdentity(session);
   const { owner: _owner, clientOperationId: _operation, requestFingerprint: _fingerprint, recordRevision: _revision, ...value } = record;
-  return { ...clone(value), ...identity };
+  return { ...value, ...identity };
 }
 
 function projectTaskArtifact(
@@ -5422,7 +5388,7 @@ function immutableObservation<T extends object>(
 }
 
 function appendTypedRecordEvent(
-  draft: AgentRuntimeStoreState,
+  draft: RuntimeDraft,
   createId: () => string,
   record: {
     id: string; owner: AgentOwnerScope; sessionId: string; runId?: string;

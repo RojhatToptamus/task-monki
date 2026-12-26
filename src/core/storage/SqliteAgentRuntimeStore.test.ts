@@ -6,7 +6,8 @@ import {
   AGENT_RUNTIME_LIMITS,
   type AgentExecutionContext,
   type AgentOwnerScope,
-  type AgentRunScope
+  type AgentRunScope,
+  type AgentRuntimeEventRecord
 } from '../../shared/agentRuntime';
 import { createAgentSessionAccessEpoch } from '../agent/AgentRuntimeOwnership';
 import { createDomainEvent } from './domainEvent';
@@ -658,7 +659,7 @@ describe('SqliteAgentRuntimeStore', () => {
     expect(await fixture.store.recordTelemetry(request)).toEqual(stored);
     expect(await fixture.store.listTelemetryByOwner(taskOwner)).toEqual([stored]);
     expect(
-      (await fixture.store.snapshot()).events.filter(
+      (await runtimeEvents(fixture.database)).filter(
         (event) => event.type === 'TELEMETRY_RECORDED'
       )
     ).toHaveLength(1);
@@ -713,6 +714,7 @@ describe('SqliteAgentRuntimeStore', () => {
   it('rolls back both telemetry rows and their event when the direct transaction fails', async () => {
     const fixture = await storeFixture();
     const before = await fixture.store.snapshot();
+    const eventsBefore = await runtimeEvents(fixture.database);
     await fixture.database.write((transaction) => {
       transaction.run(
         `CREATE TRIGGER reject_telemetry_event
@@ -737,9 +739,9 @@ describe('SqliteAgentRuntimeStore', () => {
     expect(await fixture.store.snapshot()).toMatchObject({
       revision: before.revision,
       nextEventOrdinal: before.nextEventOrdinal,
-      telemetryRecords: before.telemetryRecords,
-      events: before.events
+      telemetryRecords: before.telemetryRecords
     });
+    expect(await runtimeEvents(fixture.database)).toEqual(eventsBefore);
     expect(
       await fixture.database.read((reader) =>
         reader.get('SELECT id FROM runtime_telemetry WHERE id = ?', [request.id])
@@ -1295,17 +1297,18 @@ describe('SqliteAgentRuntimeStore', () => {
     await fixture.store.close();
 
     let restarted = fixture.openStore();
-    const atCapacity = await restarted.snapshot();
-    expect(atCapacity.events).toHaveLength(AGENT_RUNTIME_LIMITS.maxEvents);
-    const firstRetainedOrdinal = atCapacity.events[0]!.ordinal;
+    await restarted.init();
+    const atCapacity = await runtimeEvents(fixture.database);
+    expect(atCapacity).toHaveLength(AGENT_RUNTIME_LIMITS.maxEvents);
+    const firstRetainedOrdinal = atCapacity[0]!.ordinal;
     expect(
-      atCapacity.events.some((event) => event.operationId === 'retention-lease')
+      atCapacity.some((event) => event.operationId === 'retention-lease')
     ).toBe(false);
     await restarted.setShutdownLatched(true, 'retention-shutdown');
-    const afterShutdown = await restarted.snapshot();
-    expect(afterShutdown.events).toHaveLength(AGENT_RUNTIME_LIMITS.maxEvents);
-    expect(afterShutdown.events[0]!.ordinal).toBeGreaterThan(firstRetainedOrdinal);
-    expect(afterShutdown.events.at(-1)).toMatchObject({
+    const afterShutdown = await runtimeEvents(fixture.database);
+    expect(afterShutdown).toHaveLength(AGENT_RUNTIME_LIMITS.maxEvents);
+    expect(afterShutdown[0]!.ordinal).toBeGreaterThan(firstRetainedOrdinal);
+    expect(afterShutdown.at(-1)).toMatchObject({
       operationId: 'retention-shutdown',
       type: 'SHUTDOWN_LATCHED'
     });
@@ -1341,7 +1344,7 @@ describe('SqliteAgentRuntimeStore', () => {
       leased.recordRevision,
       'retention-settle-queue'
     );
-    expect((await restarted.snapshot()).events).toHaveLength(
+    expect(await runtimeEvents(fixture.database)).toHaveLength(
       AGENT_RUNTIME_LIMITS.maxEvents
     );
     await restarted.close();
@@ -1370,9 +1373,39 @@ describe('SqliteAgentRuntimeStore', () => {
         'retention-enqueue-next'
       )
     ).resolves.toMatchObject({ status: 'QUEUED' });
-    expect((await restarted.snapshot()).events).toHaveLength(
+    expect(await runtimeEvents(fixture.database)).toHaveLength(
       AGENT_RUNTIME_LIMITS.maxEvents
     );
+  });
+
+  it('refuses a log of events at a start whose event disagrees with its columns or comes after the next number', async () => {
+    const fixture = await storeFixture();
+    await fixture.store.setShutdownLatched(true, 'log-first');
+    await fixture.store.setShutdownLatched(false, 'log-second');
+    await fixture.store.close();
+    const damaged = async (statement: string, error: string) => {
+      await fixture.database.write((transaction) => { transaction.run(statement); });
+      await expect(fixture.openStore().init()).rejects.toThrow(error);
+    };
+    await damaged("UPDATE runtime_events SET type = 'QUEUE_LEASED' WHERE event_ordinal = 1", 'column type does not match');
+    await fixture.database.write((transaction) => { transaction.run("UPDATE runtime_events SET type = 'SHUTDOWN_LATCHED' WHERE event_ordinal = 1"); });
+    await damaged("UPDATE store_metadata SET next_event_ordinal = 2 WHERE domain = 'RUNTIME'", 'next event ordinal is invalid');
+  });
+
+  it('removes the events of a purged request, also one that names only its owner', async () => {
+    const fixture = await storeFixture();
+    const session = await fixture.store.createSession(sessionInput('purged-session', refinementOwner, 'purged-session-create'));
+    await fixture.store.recordTelemetry({
+      id: 'purged-telemetry', kind: 'SERVER', owner: refinementOwner, clientOperationId: 'purged-telemetry-operation',
+      payload: { status: 'READY' }, observedAt: '2026-07-13T00:05:00.000Z'
+    });
+    await fixture.store.setShutdownLatched(true, 'kept-event');
+    expect((await runtimeEvents(fixture.database)).map((event) => event.sessionId ?? event.owner?.kind ?? event.operationId))
+      .toEqual([session.id, 'PROMPT_REFINEMENT', 'kept-event']);
+    await fixture.store.purgePromptRefinement((refinementOwner as Extract<AgentOwnerScope, { kind: 'PROMPT_REFINEMENT' }>).requestId);
+    expect((await runtimeEvents(fixture.database)).map((event) => event.operationId)).toEqual(['kept-event']);
+    await fixture.store.close();
+    await expect(fixture.openStore().init()).resolves.toBeUndefined();
   });
 
   it('bounds application-wide receipts and retains the current shutdown replay', async () => {
@@ -1937,6 +1970,14 @@ async function replaceRuntimeEventHistory(
       [firstOrdinal + eventCount]
     );
   });
+}
+
+/** The database's log of events, oldest first. */
+async function runtimeEvents(database: AppDatabase): Promise<AgentRuntimeEventRecord[]> {
+  return database.read((reader) =>
+    reader.all<{ payload_json: string }>('SELECT payload_json FROM runtime_events ORDER BY event_ordinal')
+      .map(({ payload_json }) => JSON.parse(payload_json) as AgentRuntimeEventRecord)
+  );
 }
 
 async function runtimeReceiptCount(

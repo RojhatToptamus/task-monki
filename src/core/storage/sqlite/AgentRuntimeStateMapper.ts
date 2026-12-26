@@ -1,7 +1,9 @@
-import type {
-  AgentOwnerScope,
-  AgentRuntimeArtifactRecord,
-  AgentRuntimeStoreState
+import {
+  AGENT_RUNTIME_LIMITS,
+  type AgentOwnerScope,
+  type AgentRuntimeArtifactRecord,
+  type AgentRuntimeEventRecord,
+  type AgentRuntimeStoreState
 } from '../../../shared/agentRuntime';
 import type {
   AppDatabase,
@@ -10,14 +12,15 @@ import type {
   SqlValue
 } from './AppDatabase';
 import type { ManagedFileStore } from './ManagedFileStore';
-import { frozen, type CollectionChange, type RuntimeCollection, type RuntimeStateChange } from './runtimeStateChange';
+import type { ListChange } from './listChange';
+import { frozen, type RuntimeCollection, type RuntimeStateChange } from './runtimeStateChange';
 
 type RuntimeCollectionKey = Exclude<RuntimeCollection, 'artifacts'>;
 type RuntimeRecord = { id: string } & Record<string, unknown>;
 type RowValues = Record<string, SqlValue>;
 
-interface RuntimeCollectionCodec {
-  key: RuntimeCollectionKey;
+interface RuntimeCollectionCodec<K = RuntimeCollectionKey> {
+  key: K;
   table: string;
   orderBy: string;
   values(record: RuntimeRecord): RowValues;
@@ -223,8 +226,10 @@ const COLLECTIONS: readonly RuntimeCollectionCodec[] = [
       status: field(record, 'status'),
       observed_at: field(record, 'observedAt')
     })
-  ),
-  {
+  )
+] as const;
+
+const EVENTS: RuntimeCollectionCodec<'events'> = {
     key: 'events',
     table: 'runtime_events',
     orderBy: 'event_ordinal, id',
@@ -240,8 +245,10 @@ const COLLECTIONS: readonly RuntimeCollectionCodec[] = [
       occurred_at: field(record, 'occurredAt'),
       payload_json: json(record)
     })
-  }
-] as const;
+  };
+
+/** How many events a check of the log holds in memory at once. */
+const EVENT_PAGE = 5_000;
 
 function typedCodec(
   key: RuntimeCollectionKey,
@@ -289,7 +296,7 @@ export class AgentRuntimeStateMapper {
       }
       state.artifacts = this.loadArtifacts(reader);
       if (!metadata) {
-        if (hasRecords(state)) {
+        if (hasRecords(state) || reader.get('SELECT 1 AS present FROM runtime_events LIMIT 1')) {
           throw new Error('Runtime persistence records exist without runtime metadata.');
         }
         return state;
@@ -301,12 +308,17 @@ export class AgentRuntimeStateMapper {
         metadata.shutdown_latched,
         'runtime shutdown latch'
       );
+      validateRuntimeEvents(reader, state);
       return state;
     });
   }
 
-  /** Writes the rows of what changed, and the metadata of the state that this makes. */
-  async persist(change: RuntimeStateChange, next: AgentRuntimeStoreState): Promise<void> {
+  /** Writes the rows of what changed, the write's own events, and the metadata of the state that this makes. */
+  async persist(
+    change: RuntimeStateChange,
+    next: AgentRuntimeStoreState,
+    events: readonly AgentRuntimeEventRecord[] = []
+  ): Promise<void> {
     await this.database.write((transaction) => {
       for (const codec of [...COLLECTIONS].reverse()) {
         for (const { id } of change[codec.key].removed) transaction.run(`DELETE FROM ${codec.table} WHERE id = ?`, [id]);
@@ -314,13 +326,10 @@ export class AgentRuntimeStateMapper {
       this.deleteRemovedArtifacts(transaction, change.artifacts);
 
       for (const codec of COLLECTIONS) {
-        if (codec.key === 'events') continue;
         upsertWritten(transaction, codec, change, next);
       }
       this.upsertWrittenArtifacts(transaction, change.artifacts);
-      const eventCodec = COLLECTIONS.find((codec) => codec.key === 'events');
-      if (!eventCodec) throw new Error('Runtime event persistence codec is missing.');
-      upsertWritten(transaction, eventCodec, change, next);
+      insertRuntimeEvents(transaction, events, next.nextEventOrdinal);
       transaction.run(
         `INSERT INTO store_metadata (
            domain, record_revision, next_event_ordinal, next_queue_ordinal,
@@ -442,7 +451,7 @@ export class AgentRuntimeStateMapper {
 
   private upsertWrittenArtifacts(
     transaction: AppDatabaseTransaction,
-    change: CollectionChange<AgentRuntimeArtifactRecord>
+    change: ListChange<AgentRuntimeArtifactRecord>
   ): void {
     const publishedStorageKeys: string[] = [];
     for (const { record: artifact, before: prior } of change.written) {
@@ -493,7 +502,7 @@ export class AgentRuntimeStateMapper {
 
   private deleteRemovedArtifacts(
     transaction: AppDatabaseTransaction,
-    change: CollectionChange<AgentRuntimeArtifactRecord>
+    change: ListChange<AgentRuntimeArtifactRecord>
   ): void {
     for (const artifact of change.removed) {
       queueFileDeletion(transaction, artifact.storageKey, 'RUNTIME_ARTIFACT_REMOVED');
@@ -532,7 +541,7 @@ function parseRecord(payload: string, table: string): RuntimeRecord {
 
 function parseIndexedRecord(
   row: Record<string, SqlValue>,
-  codec: RuntimeCollectionCodec,
+  codec: RuntimeCollectionCodec<string>,
   state: AgentRuntimeStoreState
 ): RuntimeRecord {
   if (typeof row.payload_json !== 'string') {
@@ -563,8 +572,44 @@ function upsertWritten(
   }
 }
 
+/** Appends events to the log, and removes those that its limit leaves out. */
+export function insertRuntimeEvents(
+  transaction: AppDatabaseTransaction,
+  events: readonly AgentRuntimeEventRecord[],
+  nextEventOrdinal: number
+): void {
+  if (!events.length) return;
+  for (const event of events) {
+    const values = EVENTS.values(event as unknown as RuntimeRecord);
+    const columns = Object.keys(values);
+    transaction.run(
+      `INSERT INTO ${EVENTS.table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+      columns.map((column) => values[column] ?? null)
+    );
+  }
+  transaction.run('DELETE FROM runtime_events WHERE event_ordinal < ?', [nextEventOrdinal - AGENT_RUNTIME_LIMITS.maxEvents]);
+}
+
+/** Checks the whole log at a start, a page at a time: each event with its columns, and the order of all. */
+function validateRuntimeEvents(reader: SqlReader, state: AgentRuntimeStoreState): void {
+  let last = 0;
+  for (;;) {
+    const rows = reader.all<Record<string, SqlValue>>(
+      `SELECT * FROM ${EVENTS.table} WHERE event_ordinal > ? ORDER BY ${EVENTS.orderBy} LIMIT ${EVENT_PAGE}`, [last]
+    );
+    for (const row of rows) {
+      const event = parseIndexedRecord(row, EVENTS, state) as unknown as AgentRuntimeEventRecord;
+      if (!Number.isSafeInteger(event.ordinal) || event.ordinal <= last) throw new Error('Agent runtime event ordinals are invalid.');
+      if (!Number.isFinite(Date.parse(event.occurredAt))) throw new Error('Agent runtime timestamp is invalid.');
+      last = event.ordinal;
+    }
+    if (rows.length < EVENT_PAGE) break;
+  }
+  if (state.nextEventOrdinal <= last) throw new Error('Agent runtime next event ordinal is invalid.');
+}
+
 function indexedValues(
-  codec: RuntimeCollectionCodec,
+  codec: RuntimeCollectionCodec<string>,
   record: RuntimeRecord,
   state: AgentRuntimeStoreState
 ): RowValues {

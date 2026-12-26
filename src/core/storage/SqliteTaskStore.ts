@@ -134,7 +134,10 @@ import {
 import {
   AppDatabase
 } from './sqlite/AppDatabase';
+import { listChange } from './sqlite/listChange';
 import type { ManagedFileStore } from './sqlite/ManagedFileStore';
+import { frozen, storedCopy } from './sqlite/runtimeStateChange';
+import { sameRecord } from './sqlite/sameRecord';
 import {
   TaskStateMapper,
   type PersistedTaskState
@@ -645,6 +648,9 @@ export class SqliteTaskStore {
   private readonly transactionStateKey = {};
   private committedState: StoreState = createEmptyState();
   private publishedState: StoreState = this.committedState;
+  /** The last state whose records were found to belong together. The next one is checked where it differs. */
+  private checkedState?: StoreState;
+  private readonly ownedRuntimeLists: OwnedRuntimeLists = { tasks: [], lists: new WeakMap() };
   private loaded = false;
   private lifecycle: StoreLifecycle = 'NEW';
   private initialization?: Promise<void>;
@@ -731,12 +737,10 @@ export class SqliteTaskStore {
 
   private async refreshAgentRuntimeProjectionInternal(): Promise<void> {
     if (!this.taskRuntime) return;
-    const projection = await this.taskRuntime.snapshot();
-    const projected = withTaskRuntimeProjection(this.state, projection);
-    validatePersistedRelationships(projected);
-    validatePersistedDesignRelationships(projected);
-    validatePersistedRuntimeIdentity(projected);
-    this.state = projected;
+    const projected = withTaskRuntimeProjection(this.state, await this.taskRuntime.snapshot(), this.ownedRuntimeLists);
+    if (projected !== this.checkedState) validateTaskRelations(projected, this.checkedState);
+    this.checkedState = projected;
+    if (projected !== this.state) this.state = projected;
   }
 
   private publishCurrentState(): void {
@@ -801,7 +805,9 @@ export class SqliteTaskStore {
     await enforcePosixMode(this.baseDir, 0o700);
     await this.attachmentFiles.init();
     await this.artifactFiles.init();
-    this.state = withEmptyTaskRuntimeProjection(await this.stateMapper.load());
+    const loaded = await this.stateMapper.load();
+    for (const list of Object.values(loaded)) if (Array.isArray(list)) list.forEach(frozen);
+    this.state = withEmptyTaskRuntimeProjection(loaded);
     validateLoadedTaskState(this.state);
     await this.attachmentFiles.reconcile(
       this.state.attachments,
@@ -892,10 +898,13 @@ export class SqliteTaskStore {
     await this.artifactFiles.reconcile(this.state.artifacts);
   }
 
+  /** The records as they are stored: frozen, so a reader changes only its own lists. */
   async snapshot(): Promise<TaskSnapshot> {
     await this.init();
     await this.refreshAgentRuntimeProjection();
-    return clone(this.state);
+    return Object.fromEntries(
+      Object.entries(this.state).map(([key, value]) => [key, Array.isArray(value) ? [...value] : value])
+    ) as unknown as TaskSnapshot;
   }
 
   async getBoardSnapshot(): Promise<BoardSnapshot> {
@@ -1095,7 +1104,7 @@ export class SqliteTaskStore {
 
     const taskRecords = <T extends { taskId: string }>(records: readonly T[]): T[] =>
       records.filter((record) => record.taskId === taskId);
-    return clone({
+    return {
       schemaVersion: state.schemaVersion,
       task,
       repository: state.repositories.find(
@@ -1127,7 +1136,7 @@ export class SqliteTaskStore {
       artifacts: taskRecords(state.artifacts),
       attachments: taskRecords(state.attachments),
       textExcerpts: []
-    });
+    };
   }
 
   async getRepository(repositoryId: string): Promise<Repository | undefined> {
@@ -2541,12 +2550,19 @@ export class SqliteTaskStore {
         if (stored && stored.taskId !== taskId) throw new Error('The chat does not belong to this task.');
         const chat = clone(stored ?? options.create ?? (chatId === taskId ? mainChat(task) : undefined));
         if (!chat || chat.id !== chatId) throw new UserFacingError('This chat is gone.');
-        const messages = clone(this.state.chatMessages.filter((message) => message.chatId === chatId));
-        const result = change({ chat, messages, addedIds });
+        const before = new Map(this.state.chatMessages.filter((message) => message.chatId === chatId).map((message) => [message.id, message]));
+        const drafts = [...before.values()].map((message) => ({ ...message }));
+        const result = change({ chat, messages: drafts, addedIds });
+        // A message that says the same as before stays the stored one, so a long chat costs a write only what changed.
+        const messages = drafts.map((message) => {
+          const known = before.get(message.id);
+          return known && sameRecord(known, message) ? known : message;
+        });
         const now = new Date().toISOString();
         validateChat(chat as unknown as Record<string, unknown>);
         const availableIds = new Set(this.state.attachments.filter((file) => file.taskId === taskId).map((file) => file.id));
         for (const message of messages) {
+          if (message === before.get(message.id)) continue;
           validateChatMessage(message as unknown as Record<string, unknown>);
           if (message.chatId !== chatId || message.taskId !== taskId) throw new Error('A message does not belong to its chat.');
           if (message.attachmentIds?.some((id) => !availableIds.has(id))) throw new Error('A message attachment does not belong to this task.');
@@ -5470,10 +5486,10 @@ export class SqliteTaskStore {
     await this.database.write(async (transaction) => {
       const staged = transaction.getLocal<TaskTransactionState>(this.transactionStateKey);
       const previous = staged?.state ?? this.publishedState;
+      keepWrittenRecords(previous, next);
       this.stateMapper.persist(
         transaction,
-        withoutTaskRuntimeProjection(previous),
-        withoutTaskRuntimeProjection(next)
+        ...withoutTaskRuntimeProjections(previous, next)
       );
       transaction.setLocal(this.transactionStateKey, { state: next });
       transaction.afterCommit(() => {
@@ -5493,6 +5509,20 @@ export class SqliteTaskStore {
   }
 }
 
+/**
+ * Makes each record that `next` wrote the store's own, frozen copy, so that neither the writer's own objects nor a
+ * reader can change what is stored.
+ */
+function keepWrittenRecords(previous: StoreState, next: StoreState): void {
+  for (const [key, list] of Object.entries(next)) {
+    if (!Array.isArray(list)) continue;
+    const records = list as Array<{ id: string }>;
+    for (const { record } of listChange(previous[key as keyof StoreState] as unknown as Array<{ id: string }>, records).written) {
+      if (!Object.isFrozen(record)) records[records.indexOf(record)] = storedCopy(record);
+    }
+  }
+}
+
 const TASK_RUNTIME_ARTIFACT_KINDS = new Set<ArtifactKind>([
   'agent-prompt',
   'agent-output',
@@ -5500,38 +5530,44 @@ const TASK_RUNTIME_ARTIFACT_KINDS = new Set<ArtifactKind>([
   'agent-final'
 ]);
 
+/** What a projection found out about the runtime's lists: it holds as long as they and the tasks here are the same. */
+interface OwnedRuntimeLists {
+  tasks: readonly Task[];
+  /** The records of the tasks here, by the runtime's list. */
+  lists: WeakMap<readonly object[], readonly object[]>;
+  artifacts?: { runtime: readonly ArtifactRecord[]; result: ArtifactRecord[] };
+}
+
+/** Whether a task came or went. */
+function otherTasks(before: readonly Task[], after: readonly Task[]): boolean {
+  const { written, removed } = listChange(before, after);
+  return removed.length > 0 || written.some((change) => !change.before);
+}
+
+/** `state` with what tasks see of the runtime's records, or `state` itself where that is what it has. */
 function withTaskRuntimeProjection(
   state: StoreState,
-  runtime: TaskAgentRuntimeSnapshot
+  runtime: TaskAgentRuntimeSnapshot,
+  owned: OwnedRuntimeLists
 ): StoreState {
-  const taskIds = new Set(state.tasks.map((task) => task.id));
-  const runs = runtime.runs.filter((run) => taskIds.has(run.taskId));
-  const agentSessions = runtime.agentSessions.filter((session) =>
-    taskIds.has(session.taskId)
-  );
-  const agentItems = runtime.agentItems.filter((item) => taskIds.has(item.taskId));
-  const agentPlanRevisions = runtime.agentPlanRevisions.filter((plan) =>
-    taskIds.has(plan.taskId)
-  );
-  const agentUsageSnapshots = runtime.agentUsageSnapshots.filter((usage) =>
-    taskIds.has(usage.taskId)
-  );
-  const agentSettingsObservations = runtime.agentSettingsObservations.filter(
-    (observation) => taskIds.has(observation.taskId)
-  );
-  const agentSubagentObservations = runtime.agentSubagentObservations.filter(
-    (observation) => taskIds.has(observation.taskId)
-  );
-  const interactionRequests = runtime.interactionRequests.filter((interaction) =>
-    taskIds.has(interaction.taskId)
-  );
-  const runtimeArtifacts = runtime.artifacts.filter((artifact) =>
-    taskIds.has(artifact.taskId)
-  );
+  if (otherTasks(owned.tasks, state.tasks)) owned.lists = new WeakMap();
+  owned.tasks = state.tasks;
+  let taskIds: Set<string> | undefined;
+  /** The records of the tasks that are here: the list itself where it holds no others. */
+  const own = <T extends { taskId: string }>(records: readonly T[]): T[] => {
+    let mine = owned.lists.get(records) as T[] | undefined;
+    if (!mine) {
+      const ids = taskIds ??= new Set(state.tasks.map((task) => task.id));
+      mine = (records.every((record) => ids.has(record.taskId)) ? records : records.filter((record) => ids.has(record.taskId))) as T[];
+      owned.lists.set(records, mine);
+    }
+    return mine;
+  };
+  const runs = own(runtime.runs);
   const referencesById = new Map(
     state.designReferences.map((reference) => [reference.id, reference])
   );
-  const runsById = new Map(runs.map((run) => [run.id, run]));
+  const runsById = new Map((state.designTurns.length ? runs : []).map((run) => [run.id, run]));
   const deliveredAtByReferenceId = new Map<string, string>();
   for (const turn of state.designTurns) {
     if (!turn.runId) continue;
@@ -5556,33 +5592,45 @@ function withTaskRuntimeProjection(
     }
   }
 
-  return {
+  const runtimeArtifacts = own(runtime.artifacts);
+  const artifacts = owned.artifacts?.result === state.artifacts && owned.artifacts.runtime === runtimeArtifacts ? state.artifacts : [
+    ...state.artifacts.filter((artifact) => !TASK_RUNTIME_ARTIFACT_KINDS.has(artifact.kind)),
+    ...runtimeArtifacts
+  ];
+  owned.artifacts = { runtime: runtimeArtifacts, result: sameList(artifacts, state.artifacts) ? state.artifacts : artifacts };
+  const projected: StoreState = {
     ...state,
-    designReferences: state.designReferences.map((reference) => {
-      const firstDeliveredAt = deliveredAtByReferenceId.get(reference.id);
-      return firstDeliveredAt
-        ? { ...reference, firstDeliveredAt }
-        : reference;
-    }),
+    designReferences: deliveredAtByReferenceId.size
+      ? state.designReferences.map((reference) => {
+          const firstDeliveredAt = deliveredAtByReferenceId.get(reference.id);
+          return firstDeliveredAt ? frozen({ ...reference, firstDeliveredAt }) : reference;
+        })
+      : state.designReferences,
     runs,
-    agentServers: runtime.agentServers,
-    agentSessions,
-    agentItems,
-    agentPlanRevisions,
-    agentUsageSnapshots,
-    agentSettingsObservations,
-    agentSubagentObservations,
-    interactionRequests,
-    artifacts: [
-      ...state.artifacts.filter(
-        (artifact) => !TASK_RUNTIME_ARTIFACT_KINDS.has(artifact.kind)
-      ),
-      ...runtimeArtifacts
-    ]
+    agentServers: runtime.agentServers as AgentServerInstance[],
+    agentSessions: own(runtime.agentSessions),
+    agentItems: own(runtime.agentItems),
+    agentPlanRevisions: own(runtime.agentPlanRevisions),
+    agentUsageSnapshots: own(runtime.agentUsageSnapshots),
+    agentSettingsObservations: own(runtime.agentSettingsObservations),
+    agentSubagentObservations: own(runtime.agentSubagentObservations),
+    interactionRequests: own(runtime.interactionRequests),
+    artifacts: owned.artifacts.result
   };
+  return (Object.keys(projected) as Array<keyof StoreState>).every((key) => projected[key] === state[key]) ? state : projected;
 }
 
-function withoutTaskRuntimeProjection(state: StoreState): PersistedTaskState {
+function sameList(left: readonly unknown[], right: readonly unknown[]): boolean {
+  return left === right || (left.length === right.length && left.every((item, index) => item === right[index]));
+}
+
+/** What the task tables hold of two states. Where both have the same artifacts, so do the results. */
+function withoutTaskRuntimeProjections(previous: StoreState, next: StoreState): [PersistedTaskState, PersistedTaskState] {
+  const before = withoutTaskRuntimeProjection(previous);
+  return [before, withoutTaskRuntimeProjection(next, previous.artifacts === next.artifacts ? before.artifacts : undefined)];
+}
+
+function withoutTaskRuntimeProjection(state: StoreState, artifacts?: ArtifactRecord[]): PersistedTaskState {
   return {
     schemaVersion: state.schemaVersion,
     repositories: state.repositories,
@@ -5605,9 +5653,7 @@ function withoutTaskRuntimeProjection(state: StoreState): PersistedTaskState {
     mergeSnapshots: state.mergeSnapshots,
     previewGenerations: state.previewGenerations,
     events: state.events,
-    artifacts: state.artifacts.filter(
-      (artifact) => !TASK_RUNTIME_ARTIFACT_KINDS.has(artifact.kind)
-    ),
+    artifacts: artifacts ?? state.artifacts.filter((artifact) => !TASK_RUNTIME_ARTIFACT_KINDS.has(artifact.kind)),
     attachments: state.attachments
   };
 }
@@ -5796,17 +5842,140 @@ function withEmptyTaskRuntimeProjection(state: PersistedTaskState): StoreState {
 
 function validateLoadedTaskState(current: StoreState): void {
   validateCurrentStoreRecords(current);
-  validatePersistedRelationships(current);
-  validatePersistedDesignRelationships(current);
-  validatePersistedRuntimeIdentity(current);
+  validateTaskRelations(current);
   validatePersistedRepositoryReferences(current);
   validatePersistedBoards(current);
   validatePersistedTaskCreationMetadata(current);
   validatePersistedAttachments(current);
 }
 
+/**
+ * Checks that the records of tasks and of their agents belong together. After `checked`, a state that did, only the
+ * changed records are checked, by the same rules, in a state of their own with all that they refer to. Where such a
+ * part does not hold together, or records went away or moved to another owner, the whole state decides.
+ */
+function validateTaskRelations(state: StoreState, checked?: StoreState): void {
+  const part = checked && changedPart(state, checked);
+  if (part) {
+    try {
+      validateTaskRelationsOf(part, hasRuntimeProjection(state));
+      return;
+    } catch {
+      // The part can lack a record that it needs. The whole state cannot.
+    }
+  }
+  validateTaskRelationsOf(state, hasRuntimeProjection(state));
+}
+
+function validateTaskRelationsOf(state: StoreState, withRuntime: boolean): void {
+  validatePersistedRelationships(state, withRuntime);
+  validatePersistedDesignRelationships(state, withRuntime);
+  validatePersistedRuntimeIdentity(state);
+}
+
+function hasRuntimeProjection(state: StoreState): boolean {
+  return state.runs.length > 0 || state.agentSessions.length > 0 || state.interactionRequests.length > 0;
+}
+
+/** The lists whose records refer to each other, all of one task or Design. */
+const RELATED_LISTS = [
+  'repositories', 'tasks', 'chatMessages', 'designTurns', 'designReferences', 'designRevisions', 'designSourceActions',
+  'iterations', 'worktrees', 'runs', 'agentServers', 'agentSessions', 'agentItems', 'agentPlanRevisions',
+  'agentUsageSnapshots', 'agentSettingsObservations', 'agentSubagentObservations', 'interactionRequests', 'gitSnapshots',
+  'githubRepositories', 'branchPublications', 'pullRequests', 'ciRollups', 'reviewRollups', 'mergeSnapshots',
+  'previewGenerations', 'artifacts', 'attachments'
+] as const satisfies ReadonlyArray<keyof StoreState>;
+type RelatedList = (typeof RELATED_LISTS)[number];
+type RelatedRecord = { id: string } & Record<string, unknown>;
+
+/** What a record says about where it belongs. While these stay the same, the records that refer to it stay valid. */
+const PLACE_FIELDS = [
+  'taskId', 'designId', 'repositoryId', 'iterationId', 'worktreeId', 'worktreePath', 'ownership', 'sessionId', 'runId',
+  'parentSessionId', 'serverInstanceId', 'runtimeId', 'kind', 'mode', 'role', 'origin', 'generationKey', 'retryOfRunId', 'clientMessageId'
+] as const;
+
+/** The fields that name a record of another list. Reviews and evidence name theirs deeper in a record. */
+const REFERENCE_FIELDS: ReadonlyArray<readonly [string, RelatedList]> = [
+  ['repositoryId', 'repositories'], ['taskId', 'tasks'], ['iterationId', 'iterations'], ['currentIterationId', 'iterations'],
+  ['worktreeId', 'worktrees'], ['currentWorktreeId', 'worktrees'], ['sessionId', 'agentSessions'], ['parentSessionId', 'agentSessions'],
+  ['currentAgentSessionId', 'agentSessions'], ['runId', 'runs'], ['parentRunId', 'runs'], ['sourceRunId', 'runs'],
+  ['reviewRunId', 'runs'], ['currentRunId', 'runs'], ['messageId', 'chatMessages'], ['serverInstanceId', 'agentServers'],
+  ['promptArtifactId', 'artifacts'], ['outputArtifactId', 'artifacts'], ['diagnosticArtifactId', 'artifacts'],
+  ['finalArtifactId', 'artifacts'], ['diffArtifactId', 'artifacts'], ['bodyArtifactId', 'artifacts'],
+  ['snapshotArtifactId', 'artifacts'], ['artifactId', 'artifacts'], ['beforeGitSnapshotId', 'gitSnapshots'],
+  ['afterGitSnapshotId', 'gitSnapshots'], ['reviewedGitSnapshotId', 'gitSnapshots']
+];
+
+/** What only one record of all tasks may have: a second one is found although only one of the two changed. */
+const SINGLE_KEYS: Partial<Record<RelatedList, (record: never) => string | undefined>> = {
+  tasks: (task: Task) => task.remoteSource && remoteWorkKey(taskRemoteSourceRef(task.remoteSource)),
+  agentSessions: (session: AgentSessionRecord) => session.providerSessionId && `${session.runtimeId}\u0000${session.providerSessionId}`,
+  runs: (run: RunRecord) => run.providerTurnId && `${run.runtimeId}\u0000${run.providerTurnId}`,
+  interactionRequests: (request: InteractionRequestRecord) => interactionOccurrenceIdentity(request)
+};
+
+/** The changed records of `state` with all that they refer to, or nothing where only the whole state can tell. */
+function changedPart(state: StoreState, checked: StoreState): StoreState | undefined {
+  const part = new Map(RELATED_LISTS.map((key) => [key, new Set<RelatedRecord>()]));
+  const designs = new Set<string>();
+  const open: Array<{ key: RelatedList; record: RelatedRecord }> = [];
+  const listOf = (key: RelatedList) => state[key] as unknown as readonly RelatedRecord[];
+  const add = (key: RelatedList, record: RelatedRecord) => {
+    if (part.get(key)!.has(record)) return;
+    part.get(key)!.add(record);
+    open.push({ key, record });
+    const design = record.designId ?? (key === 'tasks' && record.kind === 'DESIGN' ? record.id : undefined);
+    if (typeof design === 'string') designs.add(design);
+  };
+  for (const key of RELATED_LISTS) {
+    const { written, removed } = listChange(checked[key] as unknown as readonly RelatedRecord[], listOf(key));
+    if (removed.length) return undefined;
+    for (const { record, before } of written) {
+      if (before && (PLACE_FIELDS.some((field) => before[field] !== undefined && before[field] !== record[field]) ||
+        // The decisions on a review's answers name the items of the request that a message sent.
+        !sameRecord(before.reviewRequest, record.reviewRequest))) return undefined;
+      add(key, record);
+      const keyOf = SINGLE_KEYS[key] as ((record: RelatedRecord) => string | undefined) | undefined;
+      const single = keyOf?.(record);
+      if (!single || (before && keyOf?.(before) === single)) continue;
+      const other = listOf(key).find((candidate) => candidate !== record && keyOf?.(candidate) === single);
+      if (other) add(key, other);
+    }
+  }
+  const follow = (from: RelatedList, value: unknown): void => {
+    if (typeof value !== 'object' || value === null) return;
+    if (Array.isArray(value)) return value.forEach((entry) => follow(from, entry));
+    const fields = value as Record<string, unknown>;
+    for (const [field, key] of REFERENCE_FIELDS) {
+      // A turn names the one before it, and so on to the first. Only what a subagent reports depends on such a link.
+      if (field === 'parentRunId' && from !== 'agentSubagentObservations') continue;
+      const id = fields[field];
+      const record = typeof id === 'string' ? listOf(key).find((candidate) => candidate.id === id) : undefined;
+      if (record) add(key, record);
+    }
+    // What a review, its evidence, a remote source or a protocol message names.
+    for (const key of ['projection', 'agentReview', 'findingDecisions', 'requestItemDecisions', 'walkthrough', 'reviewRequest', 'feedback', 'remoteSource', 'rawMessage', 'requestRawMessage', 'responseRawMessage']) {
+      follow(from, fields[key]);
+    }
+  };
+  const followAll = () => {
+    for (let next = open.pop(); next; next = open.pop()) follow(next.key, next.record);
+  };
+  followAll();
+  // A Design is checked as a whole: the order of its turns and its revisions concerns all of them.
+  if (designs.size) {
+    for (const key of RELATED_LISTS) {
+      for (const record of listOf(key)) {
+        if (designs.has(String(record.taskId ?? record.designId ?? record.id))) add(key, record);
+      }
+    }
+    followAll();
+  }
+  return { ...state, ...Object.fromEntries([...part].map(([key, records]) => [key, [...records]])) } as StoreState;
+}
+
 /** A task's remote source names its own captured text, and only one task claims an item. */
-function validatePersistedRelationships(state: StoreState): void {
+function validatePersistedRelationships(state: StoreState, withRuntime: boolean): void {
   const tasks = indexUniqueRecords(state.tasks, 'tasks');
   const iterations = indexUniqueRecords(state.iterations, 'iterations');
   const worktrees = indexUniqueRecords(state.worktrees, 'worktrees');
@@ -5827,10 +5996,6 @@ function validatePersistedRelationships(state: StoreState): void {
   const reviewRollups = indexUniqueRecords(state.reviewRollups, 'reviewRollups');
   const mergeSnapshots = indexUniqueRecords(state.mergeSnapshots, 'mergeSnapshots');
   indexUniqueRecords(state.interactionRequests, 'interactionRequests');
-  const hasRuntimeProjection =
-    state.runs.length > 0 ||
-    state.agentSessions.length > 0 ||
-    state.interactionRequests.length > 0;
 
   for (const iteration of state.iterations) {
     const worktree = iteration.worktreeId
@@ -5916,7 +6081,7 @@ function validatePersistedRelationships(state: StoreState): void {
     const run = artifact.runId ? runs.get(artifact.runId) : undefined;
     if (
       !tasks.has(artifact.taskId) ||
-      (hasRuntimeProjection &&
+      (withRuntime &&
         artifact.runId &&
         (!run || run.taskId !== artifact.taskId))
     ) {
@@ -6017,7 +6182,7 @@ function validatePersistedRelationships(state: StoreState): void {
       ? sessions.get(task.currentAgentSessionId)
       : undefined;
     const run = task.currentRunId ? runs.get(task.currentRunId) : undefined;
-    if (hasRuntimeProjection) {
+    if (withRuntime) {
       assertAgentReviewOwnership(runs, artifacts, gitSnapshots, messages, task);
     }
     if (
@@ -6026,12 +6191,12 @@ function validatePersistedRelationships(state: StoreState): void {
         (!worktree ||
           worktree.taskId !== task.id ||
           (iteration && worktree.iterationId !== iteration.id))) ||
-      (hasRuntimeProjection && task.currentAgentSessionId &&
+      (withRuntime && task.currentAgentSessionId &&
         (!session ||
           session.taskId !== task.id ||
           (iteration && session.iterationId !== iteration.id) ||
           (worktree && session.worktreeId !== worktree.id))) ||
-      (hasRuntimeProjection && task.currentRunId &&
+      (withRuntime && task.currentRunId &&
         (!run ||
           run.taskId !== task.id ||
           (iteration && run.iterationId !== iteration.id) ||
@@ -6572,7 +6737,7 @@ function validatePersistedRepositoryReferences(state: StoreState): void {
   }
 }
 
-function validatePersistedDesignRelationships(state: StoreState): void {
+function validatePersistedDesignRelationships(state: StoreState, withRuntime: boolean): void {
   const tasks = new Map(state.tasks.map((task) => [task.id, task]));
   const repositories = new Map(
     state.repositories.map((repository) => [repository.id, repository])
@@ -6588,10 +6753,6 @@ function validatePersistedDesignRelationships(state: StoreState): void {
     'designSourceActions'
   );
   const designRunsByGeneration = new Map<string, RunRecord[]>();
-  const hasRuntimeProjection =
-    state.runs.length > 0 ||
-    state.agentSessions.length > 0 ||
-    state.interactionRequests.length > 0;
 
   for (const task of state.tasks) {
     const repository = repositories.get(task.repositoryId);
@@ -6797,7 +6958,7 @@ function validatePersistedDesignRelationships(state: StoreState): void {
     ) {
       invalidPersistedRelationship('Design turn reference ownership');
     }
-    if (hasRuntimeProjection && turn.runId) {
+    if (withRuntime && turn.runId) {
       const run = runs.get(turn.runId);
       if (
         !run ||
@@ -6808,7 +6969,7 @@ function validatePersistedDesignRelationships(state: StoreState): void {
         invalidPersistedRelationship('Design turn Run ownership');
       }
     }
-    if (hasRuntimeProjection) {
+    if (withRuntime) {
       validatePersistedDesignCheckpoint(state, design, turn, runs.get(turn.runId ?? ''));
     }
   }
@@ -6834,7 +6995,7 @@ function validatePersistedDesignRelationships(state: StoreState): void {
       attachment.taskId !== design.id ||
       (reference.projectAssetPath !== undefined &&
         !isSafeDesignProjectPath(reference.projectAssetPath)) ||
-      (hasRuntimeProjection &&
+      (withRuntime &&
         reference.firstDeliveredAt !== undefined &&
         !state.designTurns.some((turn) => {
           if (!turn.referenceIds.includes(reference.id) || !turn.runId) return false;
@@ -6878,7 +7039,7 @@ function validatePersistedDesignRelationships(state: StoreState): void {
         !turn ||
         turn.designId !== design.id ||
         turn.outcome !== 'READY' ||
-        (hasRuntimeProjection &&
+        (withRuntime &&
           (!run ||
             run.taskId !== design.id ||
             run.id !== turn.runId ||
