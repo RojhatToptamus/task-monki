@@ -313,21 +313,6 @@ summary,
   color: var(--text-disabled);
 }
 
-.app-shell :where(.outline-button, .danger-button):disabled {
-  background: var(--field-disabled);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text-disabled);
-}
-
-/* A disabled primary keeps its place but not its fill (DESIGN.md A.4), so it
-   matches the disabled half of a split send control beside it. One that must
-   still say why on hover and focus (New task waiting) is aria-disabled. */
-.app-shell :where(.primary-button):is(:disabled, [aria-disabled='true']) {
-  background: var(--primary-disabled);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text-disabled);
-}
-
 .tm-visually-hidden {
   position: absolute;
   width: 1px;
@@ -361,14 +346,14 @@ summary,
 
 /* Text entry is exempt from modality suppression: on a dark theme a caret alone
    does not show which field holds it. */
-.app-shell :where(input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input, .tm-chat-find > input), textarea:not(.tm-composer textarea, .tm-chat-field > textarea), .tm-select):is(:focus, [aria-expanded='true']) {
+.app-shell :where(input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input), textarea:not(.tm-composer textarea, .tm-chat-field > textarea), .tm-select):is(:focus, [aria-expanded='true']) {
   outline: 0;
   background-color: var(--field-focus);
   box-shadow: inset 0 0 0 1px var(--field-edge-focus);
 }
 
 .app-shell[data-input-modality='keyboard'] :where(
-  input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input, .tm-chat-find > input),
+  input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input),
   textarea:not(.tm-composer textarea, .tm-chat-field > textarea),
   .tm-select
 ):focus {

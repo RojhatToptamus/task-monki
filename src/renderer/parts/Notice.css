@@ -12,6 +12,3 @@
 
 /* A step in it takes its ink, one step lower, and stands on the first line of the words. */
 .tm-notice { --p-control: var(--h-compact); --p-sign: none; --p-sign-small: block; --p-step-ink: currentColor; --p-step-ink-hover: currentColor; --p-step-block: calc((var(--lh-ui) - var(--h-compact)) / 2); }
-
-/* For the pages that do not use the part yet. */
-.tm-notice > .ghost-button { flex: none; margin-block: -5px; }

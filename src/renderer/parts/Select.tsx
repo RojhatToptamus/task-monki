@@ -18,8 +18,6 @@ export interface SelectOption<T extends string = string> {
  * label in a row it is as wide as its widest option, so a choice moves nothing. In a form it fills the field.
  */
 export function Select<T extends string>({ label, value, options, onChange, placeholder = 'Choose', disabled, fills, showsNote, finds, id, describedBy, invalid, buttonRef }: {
-  name?: string;
-  size?: 'sm';
   label: string;
   value: T | '';
   options: readonly SelectOption<T>[];

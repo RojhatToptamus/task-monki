@@ -1,6 +1,6 @@
 {
   "styles": {
-    "line-height-literal": 42,
+    "line-height-literal": 40,
     "height-literal": 11,
     "hover-background-shorthand": 2
   },
@@ -9,6 +9,6 @@
   },
   "parts": {
     "drawn-outside-the-parts": 3591,
-    "draws-another-part": 115
+    "draws-another-part": 63
   }
 }

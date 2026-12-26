@@ -44,19 +44,6 @@
 /* Main detail                                                             */
 /* ----------------------------------------------------------------------- */
 
-.tm-actiontitle {
-  display: inline-flex;
-  min-width: 0;
-}
-
-.tm-actiontitle > button {
-  width: 100%;
-}
-
-.tm-actiontitle--disabled > button:disabled {
-  pointer-events: none;
-}
-
 /* Card primitive */
 
 .card {
@@ -84,46 +71,6 @@
 .interaction-answer dt { color: var(--muted); }
 .interaction-answer dd { margin: 5px 0 0; color: var(--text); white-space: pre-wrap; }
 .interaction-answer__status { margin: 10px 0 0; color: var(--muted); font-size: var(--t-label); }
-
-.interaction-question {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.interaction-question legend,
-.interaction-question > span {
-  padding: 0 0 6px;
-  color: var(--text);
-  font-size: var(--t-label);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  font-weight: var(--w-medium);
-}
-
-.interaction-question textarea.interaction-question__input {
-  display: block;
-  width: 100%;
-  min-height: var(--h-control);
-  max-height: 200px;
-  padding: 8px 10px;
-  resize: none;
-  field-sizing: content;
-  border: 0;
-  border-radius: var(--r-sm);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text);
-  font: var(--t-body)/1.5 var(--font-ui);
-}
-.interaction-question textarea.interaction-question__input:focus {
-  background: var(--field-focus);
-  box-shadow: inset 0 0 0 1px var(--field-edge-focus);
-}
-.app-shell[data-input-modality='keyboard'] .interaction-question textarea.interaction-question__input:focus {
-  box-shadow: inset 0 0 0 1px var(--field-edge-focus), 0 0 0 3px var(--focus-ring);
-}
-.interaction-question textarea.interaction-question__input:disabled { background: var(--field-disabled); color: var(--text-disabled); }
 
 /* A control inside a composer toolbar (the model, access, a mode) reads as part
    of the composer: no fill or rim of its own until it is hovered or open. A
@@ -176,12 +123,10 @@
 /* The lines of §9.2 for what the pages still draw: a part keeps them itself, so each name here goes with its page. */
 /* What has no ground at rest stands on a line by its words or its sign, and its hover ground hangs over
    it by --hang. A head or a bar ends on its line with one of these or with a button that has a ground. */
-.ghost-button { --hang: 12px; }
-:is(.tm-chip, .tm-iconbtn) { --hang: 8px; }
-.tm-iconbtn--sm:has(> svg[width='16']) { --hang: 6px; }
-:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-prstatus__refreshline, .tm-notice, .tm-detail__nav, .tm-slot__line, .tm-prstep__check, .tm-card__titlerow, .tm-previews__actions, .tm-preview-statusrow__actions, .tm-review__bar, .tm-review-file__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item, .newtask-modal__head-actions, .field__header-actions, .tm-settings__steps) > :is(.ghost-button, .tm-chip, .tm-iconbtn):last-child { margin-inline-end: calc(-1 * var(--hang)); }
-:is(.tm-review-thread__reply-tools, .tm-review-answer__actions, .tm-review-guide__step, .tm-preview-env__add, .tm-repository-setup__add) > :is(.ghost-button, .tm-chip, .tm-iconbtn):first-child,
-:is(.tm-preview-more, .tm-side-conversation__title) { margin-inline-start: calc(-1 * var(--hang)); }
+.tm-chip { --hang: 8px; }
+:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-prstatus__refreshline, .tm-notice, .tm-detail__nav, .tm-slot__line, .tm-prstep__check, .tm-card__titlerow, .tm-previews__actions, .tm-preview-statusrow__actions, .tm-review__bar, .tm-review-file__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item, .newtask-modal__head-actions, .field__header-actions, .tm-settings__steps) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
+:is(.tm-review-thread__reply-tools, .tm-review-answer__actions, .tm-review-guide__step, .tm-preview-env__add, .tm-repository-setup__add) > .tm-chip:first-child,
+.tm-side-conversation__title { margin-inline-start: calc(-1 * var(--hang)); }
 /* A sign has air inside its box (--air, a share of its width). At the start or the end of a line it moves
    by that, so its drawing stands on the line and nothing beside it moves. */
 :is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-card__fact, .tm-card__pr, .tm-prrecord__identity, .tm-prrecord__check, .tm-prstep__checktoggle, .tm-prstep__comment, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label, .tm-application-secrets__empty) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }

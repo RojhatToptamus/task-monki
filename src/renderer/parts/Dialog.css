@@ -27,10 +27,3 @@
 .tm-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
 .tm-dialog__start { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; }
 .tm-dialog__reason { min-width: 0; margin: 0; color: var(--muted); font-size: var(--t-help); }
-
-/* For the pages that do not use the part yet. */
-.tm-dialog__check { display: flex; align-items: flex-start; gap: 8px; color: var(--text); line-height: var(--lh-body); }
-.tm-dialog .tm-dialog__check > input[type='checkbox'] { margin-block: calc((var(--lh-body) - 16px) / 2); }
-.tm-dialog__check > span { min-width: 0; overflow-wrap: anywhere; }
-.tm-dialog__check small { display: block; color: var(--muted); font-size: var(--t-help); }
-.tm-dialog__check[data-disabled] { color: var(--text-disabled); }

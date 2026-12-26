@@ -11,12 +11,3 @@
 .p-iconbutton:active:not(:disabled, [aria-disabled='true']) { background-image: linear-gradient(var(--press), var(--press)); }
 .p-iconbutton:is(:active:not(:disabled, [aria-disabled='true']), [aria-busy='true']) { transform: scale(0.97); }
 .p-iconbutton:is(:disabled, [aria-disabled='true']) { color: var(--text-disabled); }
-
-/* For the pages that do not use the part yet. */
-.tm-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background: none; color: var(--muted); -webkit-app-region: no-drag; }
-.tm-iconbtn--sm { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
-.tm-iconbtn:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
-.tm-iconbtn:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
-.tm-iconbtn.tm-iconbtn[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
-.tm-iconbtn--panel:is([aria-pressed='true'], [aria-expanded='true']):not(:hover) { background-color: transparent; }
-.tm-iconbtn:disabled { color: var(--text-disabled); }

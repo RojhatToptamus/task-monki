@@ -52,7 +52,6 @@ const owners = [
   { pattern: /role="switch"/g, message: 'a switch of its own; use Switch' },
   { pattern: /className=[^>]*\bp-/g, message: 'a class of a part; use the part' }
 ];
-const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'tm-iconbtn--panel', 'segmented__btn']);
 const BUTTON_CLASS = /(?<![\w-])[a-z][\w-]*?(?:btn|button)(?:--[\w-]+)?(?![\w-])/g;
 const ratchets = {
   'native-title-on-button': { pattern: /<button\b[^>]*\btitle=/g, message: 'native title on a button; name it with Tooltip and state a disabled reason beside the actions (DESIGN.md §4, §10)' }
@@ -86,9 +85,7 @@ for (const file of [...sourceFiles(uiDirectory, '.tsx'), ...sourceFiles(partsDir
     for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message} (DESIGN.md §10)`);
   }
   if (!name.startsWith('parts/')) for (const [, words] of source.matchAll(/class(?:Name)?=(?:\{?["'`])([^"'`]*)/gi)) {
-    for (const [found] of words.matchAll(BUTTON_CLASS)) {
-      if (!BUTTONS.has(found)) failures.push(`${name} ${found} is no shared button; use one of ${[...BUTTONS].join(', ')} (DESIGN.md §10)`);
-    }
+    for (const [found] of words.matchAll(BUTTON_CLASS)) failures.push(`${name} ${found} is a button of its own; use Button, IconButton or Link (DESIGN.md §10)`);
   }
   for (const { pattern, message } of rules) {
     for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message}: ${match[0].trim().slice(0, 60)}`);

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState, isValidElement, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Icon, type IconName } from './Icon';
 import { menuPlace, useLayerContainer } from './layerContainer';
@@ -7,7 +7,7 @@ import { Tooltip } from './Tooltip';
 import { piece, pieces } from './piece';
 
 /** What opens a menu: its value in a row of tools or in a form, or its words as a step. With no words it is a sign. */
-const LOOKS = { chip: 'tm-chip', field: 'tm-select', step: 'p-button', sign: 'p-iconbutton', 'icon-sm': 'tm-iconbtn tm-iconbtn--sm', outline: 'outline-button', 'outline-sm': 'outline-button button--sm', ghost: 'ghost-button button--sm' } as const;
+const LOOKS = { chip: 'tm-chip', field: 'tm-select', step: 'p-button', sign: 'p-iconbutton' } as const;
 
 export interface MenuItem {
   id?: string;
@@ -136,7 +136,7 @@ function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOpt
 export function Menu({ className, look = 'chip', selection = 'multiple', choices, align = 'end', side = 'top', wide = false, disabled, label, tooltip, trigger, icon, items, note, open, closeOnSelect = true, onOpenChange }: {
   /** Places the button in its row; its look is `look`. */
   className?: string;
-  look?: 'chip' | 'field' | 'step' | 'icon-sm' | 'outline' | 'outline-sm' | 'ghost';
+  look?: 'chip' | 'field' | 'step';
   selection?: 'single' | 'multiple';
   /** With a single selection beside other items, the choices' name ("Access"). */
   choices?: string;
@@ -167,11 +167,10 @@ export function Menu({ className, look = 'chip', selection = 'multiple', choices
   const shown = open ?? ownOpen;
   const presence = usePresence(shown);
   const control = useRef<HTMLButtonElement>(null);
-  const own = look !== 'field' && look !== 'step' && isValidElement(trigger) || look === 'outline' || look === 'outline-sm' || look === 'ghost' || look === 'icon-sm';
-  const drawn = own && look === 'chip' ? 'tm-iconbtn' : LOOKS[trigger === undefined ? 'sign' : look];
+  const drawn = LOOKS[trigger === undefined ? 'sign' : look];
   const button = <DropdownMenu.Trigger asChild>
     <button ref={(element) => { control.current = element; anchor(element); }} type="button" className={className ? `${drawn} ${className}` : drawn} aria-label={label} disabled={disabled} data-fills={look === 'field' || undefined} data-look={look === 'step' ? 'plain' : undefined}>
-      {trigger === undefined ? <><Icon name={icon ?? 'more'} /><Icon name={icon ?? 'more'} size={13} /></> : own || look === 'step' ? trigger
+      {trigger === undefined ? <><Icon name={icon ?? 'more'} /><Icon name={icon ?? 'more'} size={13} /></> : look === 'step' ? trigger
         : <>{icon ? <Icon name={icon} /> : null}<span className="tm-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></>}
     </button>
   </DropdownMenu.Trigger>;

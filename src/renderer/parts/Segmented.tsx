@@ -14,8 +14,6 @@ export interface Segment<T extends string> {
   count?: ReactNode;
   /** Why this one cannot be chosen now. The keys reach it, and it says so. */
   held?: string | undefined;
-  disabled?: boolean;
-  describedBy?: string | undefined;
 }
 
 /**
@@ -23,8 +21,6 @@ export interface Segment<T extends string> {
  * and the arrow keys, Home and End choose. `fills` gives each an equal share of its column.
  */
 export function Segmented<T extends string>({ label, labelledBy, value, options, panel, onChange, fills, disabled, held, shortcut }: {
-  size?: 'sm';
-  hint?: string | undefined;
   /** Its name, where no `Field` gives it. */
   label?: string;
   labelledBy?: string;
@@ -52,7 +48,7 @@ export function Segmented<T extends string>({ label, labelledBy, value, options,
         return (
           <Tooltip key={option.value} label={waits ?? names} {...(shortcut && !waits ? { shortcut } : {})}>
             <button type="button" className="segmented__btn" role={panel ? 'tab' : 'radio'} {...(panel ? { 'aria-selected': chosen, 'aria-controls': panel } : { 'aria-checked': chosen })} data-chosen={chosen || undefined}
-              disabled={disabled || option.disabled} aria-disabled={waits ? true : undefined} tabIndex={option.value === stop ? 0 : -1} aria-label={option.icon ? option.label : undefined} aria-keyshortcuts={shortcut ? spokenKeys(shortcut) : undefined} aria-describedby={waits ? `${id}-${option.value}` : undefined}
+              disabled={disabled} aria-disabled={waits ? true : undefined} tabIndex={option.value === stop ? 0 : -1} aria-label={option.icon ? option.label : undefined} aria-keyshortcuts={shortcut ? spokenKeys(shortcut) : undefined} aria-describedby={waits ? `${id}-${option.value}` : undefined}
               onClick={() => { if (!chosen && !waits) onChange(option.value); }}>
               {option.icon ? <Icon name={option.icon} /> : option.label}{option.count !== undefined ? <span className="segmented__count">{option.count}</span> : null}
               {waits ? <span id={`${id}-${option.value}`} hidden>{waits}</span> : null}

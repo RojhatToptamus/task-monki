@@ -143,13 +143,3 @@ export function ConfirmDialog({ body, confirmLabel, busyLabel, action, held, dan
     </Dialog>
   );
 }
-
-/** A choice of a dialog that is on or off, with the line that explains it. */
-export function DialogCheck({ checked, disabled, onChange, note, children }: { checked: boolean; disabled?: boolean; onChange(checked: boolean): void; note?: ReactNode; children: ReactNode }) {
-  return (
-    <label className="tm-dialog__check" data-disabled={disabled || undefined}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-      <span>{children}{note ? <small>{note}</small> : null}</span>
-    </label>
-  );
-}

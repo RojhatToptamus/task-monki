@@ -4,6 +4,3 @@
 .tm-sectionhead > svg { align-self: center; }
 
 .p-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
-
-/* For the pages that do not use the part yet. */
-.tm-sectionhead > :is(svg, .tm-iconbtn) { align-self: center; }

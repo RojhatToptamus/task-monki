@@ -4,7 +4,7 @@ import { spokenKeys } from './shortcut';
 import { Tooltip } from './Tooltip';
 
 /** Copies text and says for a moment that it did. */
-export function useCopied(onFail?: () => void): [boolean, (text: string | Promise<string>) => void] {
+function useCopied(onFail?: () => void): [boolean, (text: string | Promise<string>) => void] {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -60,32 +60,6 @@ export function IconButton({ icon, label, shortcut, href, copies, onFail, presse
     <Tooltip label={held ?? name} {...(shortcut && !held ? { shortcut } : {})}>
       <button ref={ref} type="button" className="p-iconbutton" aria-label={name} aria-keyshortcuts={shortcut ? spokenKeys(shortcut) : undefined} aria-pressed={pressed} aria-expanded={opens} aria-controls={controls} aria-busy={busy || undefined}
         aria-disabled={held ? true : undefined} aria-describedby={held ? id : undefined} disabled={disabled && !busy && !held} onClick={press}>{sign}</button>
-    </Tooltip>
-  );
-}
-
-/** The copy glyph, swapped for a check while the copy is confirmed. */
-export function CopyGlyph({ copied, size = 16 }: { copied: boolean; size?: 13 | 16 }) {
-  return copied ? <Icon name="check" size={size} /> : <Icon name="copy" size={size} />;
-}
-
-/** An icon button that copies a value; it confirms on itself rather than elsewhere on the page. */
-export function CopyIconButton({ value, label, size = 16, className = 'tm-iconbtn', onError }: {
-  /** The text, or a function that reads it when the button is pressed. */
-  value: string | (() => string);
-  /** What is copied, as the button's accessible name, such as "Copy response". */
-  label: string;
-  size?: 13 | 16;
-  className?: string;
-  onError?(): void;
-}) {
-  const [copied, copy] = useCopied(onError);
-  const name = copied ? 'Copied' : label;
-  return (
-    <Tooltip label={name}>
-      <button type="button" className={className} aria-label={name} onClick={() => copy(typeof value === 'function' ? value() : value)}>
-        <CopyGlyph copied={copied} size={size} />
-      </button>
     </Tooltip>
   );
 }

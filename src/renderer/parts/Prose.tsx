@@ -1,4 +1,4 @@
-import { createContext, Fragment, memo, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, Fragment, memo, useContext, useMemo, type ReactNode } from 'react';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
@@ -165,25 +165,4 @@ function isSafeLink(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** Copies text and shows that it did for a moment, at the same place. */
-export function CopyButton({ text, label, className = '' }: { text: string | (() => string | Promise<string>); label: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(typeof text === 'string' ? text : await text());
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1_500);
-    } catch {
-      setCopied(false);
-    }
-  };
-  return (
-    <Tooltip label={copied ? 'Copied' : label}>
-      <button type="button" className={`tm-iconbtn ${className}`.trim()} aria-label={copied ? 'Copied' : label} onClick={() => void copy()}>
-        {copied ? <Icon name="check" /> : <Icon name="copy" />}
-      </button>
-    </Tooltip>
-  );
 }

@@ -158,8 +158,6 @@ Words in markdown, as an agent writes them. They are parsed again only when they
 | --- | --- | --- |
 | `text *` | `string` |  |
 
-Also here: `CopyButton`.
-
 ### Code
 
 What a program wrote. A long one scrolls inside it: `from="end"` opens at its end, where the end matters, and `fixed` keeps its height while it is read. A command to run has a button that `copies` it.
@@ -227,8 +225,6 @@ A step in words. A surface has one `main` step. The place decides how high it is
 | `onPress` | `(event: MouseEvent<HTMLButtonElement>) => void` |  |
 | `children *` | `string` |  |
 
-Also here: `BusyButton`, `ActionButton`.
-
 ### IconButton
 
 A step as a sign. Its label is its tooltip, so no sign stands without words. `pressed` is for something that stays on, `held` says why it waits, and `disabled` is for the moment in which another step runs. The place decides its size.
@@ -249,8 +245,6 @@ A step as a sign. Its label is its tooltip, so no sign stands without words. `pr
 | `disabled` | `boolean \| undefined` |  |
 | `ref` | `Ref<HTMLButtonElement>` |  |
 | `onPress` | `(event: MouseEvent<HTMLButtonElement>) => void` |  |
-
-Also here: `CopyGlyph`, `CopyIconButton`.
 
 ### Field
 
@@ -305,8 +299,6 @@ The one select: a field that shows its value and opens the list of choices. Besi
 
 | Property | Value | |
 | --- | --- | --- |
-| `name` | `string` |  |
-| `size` | `'sm'` |  |
 | `label *` | `string` |  |
 | `value *` | `T \| ''` |  |
 | `options *` | `readonly SelectOption<T>[]` |  |
@@ -328,7 +320,7 @@ The one menu of steps, on Radix: a button and what it opens. With `trigger` the 
 | Property | Value | |
 | --- | --- | --- |
 | `className` | `string` | Places the button in its row; its look is `look`. |
-| `look` | `'chip' \| 'field' \| 'step' \| 'icon-sm' \| 'outline' \| 'outline-sm' \| 'ghost'` |  |
+| `look` | `'chip' \| 'field' \| 'step'` |  |
 | `selection` | `'single' \| 'multiple'` |  |
 | `choices` | `string` | With a single selection beside other items, the choices' name ("Access"). |
 | `align` | `'start' \| 'end'` |  |
@@ -377,8 +369,6 @@ One of a few, all in view: a value, or with `panel` which view that panel shows.
 
 | Property | Value | |
 | --- | --- | --- |
-| `size` | `'sm'` |  |
-| `hint` | `string \| undefined` |  |
 | `label` | `string` | Its name, where no `Field` gives it. |
 | `labelledBy` | `string` |  |
 | `value *` | `T \| undefined` |  |
@@ -658,7 +648,7 @@ A dialog: its title, what it asks for, and its steps, the one that closes it fir
 | `closeRef` | `RefObject<HTMLButtonElement \| null>` |  |
 | `aside` | `ReactNode` | Another step, at the start of the foot, such as Delete. |
 
-Also here: `DialogFrame`, `DialogFoot`, `ConfirmDialog`, `DialogCheck`.
+Also here: `DialogFrame`, `DialogFoot`, `ConfirmDialog`.
 
 ### Float
 
