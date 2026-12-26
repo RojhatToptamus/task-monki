@@ -818,7 +818,6 @@ export class SqliteTaskStore {
     );
     await this.stateMapper.retryPendingArtifactGarbageCollection();
     await this.reconcileArtifacts();
-    await this.stateMapper.verifyArtifactIntegrity();
     this.publishCurrentState();
     this.loaded = true;
   }

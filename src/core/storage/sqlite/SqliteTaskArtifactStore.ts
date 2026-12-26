@@ -59,10 +59,6 @@ export class SqliteTaskArtifactStore {
     return { storageKey, byteCount: record.byteCount, sha256: revision[2]! };
   }
 
-  async verify(record: ArtifactRecord): Promise<void> {
-    await this.managedFiles.verify(this.reference(record));
-  }
-
   async read(record: ArtifactRecord, maxBytes: number): Promise<Buffer> {
     return this.managedFiles.read(this.reference(record), maxBytes);
   }

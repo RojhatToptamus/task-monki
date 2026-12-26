@@ -32,7 +32,14 @@ remote, GitHub, or Preview resources.
 ## Startup Order
 
 `TaskManagerService` opens and validates the durable store and settles the messages
-of every chat (Chats, below). It then reconciles external state in this order:
+of every chat (Chats, below). None of this runs a program, so the host is ready from here
+on: it answers the reads that the stores alone answer (`fromStores` in the operation
+catalogue: the settings, the lists, a task's detail and its files) as they were recorded
+last. Every other call waits in its place until the order below ends. So no person's step is
+written before recovery, and no program that starts or says its version holds the first
+screen. At the end `projection.updated` makes the page read again what recovery changed.
+
+It then reconciles external state in this order:
 
 1. Preview stops resources that carry Task Monki's exact durable ownership
    identity and records the observed result.
@@ -296,7 +303,7 @@ to This computer's host, an Electron utility process
 `HostSupervisor` starts the host, hands each renderer load a MessagePort, and
 decides what happens when the host ends:
 
-- A host that fails before it is ready is classified and never restarted:
+- A host that cannot open its profile, or whose recovery fails, is classified and never restarted:
   `PROFILE_LOCKED` (another live owner holds the profile lease),
   `PROFILE_OLDER_VERSION` or `PROFILE_OTHER_VERSION` (an older or another version of
   the app wrote the database), `PROFILE_CORRUPT`, or
@@ -310,7 +317,7 @@ decides what happens when the host ends:
 - **Start fresh** starts the host once with `setAsideOlderData`. The host moves the
   `storage` folder aside whole and opens a new one
   (`PERSISTENCE_ARCHITECTURE.md`, Schema). No other start moves data.
-- A host that ends while ready is restarted after 1, 5 and 15 seconds. A
+- A host that ends while ready, during recovery too, is restarted after 1, 5 and 15 seconds. A
   fourth crash within five minutes stops it, shown as above. The new host runs
   the startup order above; no call is replayed. A call in flight when the host
   died fails with `HOST_OFFLINE`. The page takes only the port it asked for
@@ -331,8 +338,8 @@ decides what happens when the host ends:
   routes main holds, shuts the service down and closes persistence. Main kills
   the host if it has not exited within 60 seconds.
 
-Before the host is ready it serves no caller, main's own operations included:
-nothing in startup recovery calls back into main. Owned children of a host
+Before the host is ready it serves no caller, and during recovery main's own operations
+wait as a person's do: nothing in startup recovery calls back into main. Owned children of a host
 that died are stopped by their launchers, and previews by the supervisor's
 parent-death handling, as for a crashed app before.
 

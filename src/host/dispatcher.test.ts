@@ -72,6 +72,16 @@ describe('HostDispatcher', () => {
     await expect(dispatcher.call('getAppSettings', undefined, 'shell')).resolves.toBe('getAppSettings');
   });
 
+  it('refuses the calls it holds when the host stops before it recovered', async () => {
+    const { service, calls } = recordingService();
+    const dispatcher = new HostDispatcher(service);
+    dispatcher.open();
+    const held = dispatcher.call('createTask', { title: 't', prompt: 'p', repositoryId: 'r' }, 'renderer');
+    await dispatcher.stop();
+    await expect(held).rejects.toMatchObject({ code: 'HOST_STOPPING' });
+    expect(calls).toEqual([]);
+  });
+
   it('checks size, then the input, then who calls, before the service sees anything', async () => {
     const { service, calls } = recordingService();
     const dispatcher = ready(service);

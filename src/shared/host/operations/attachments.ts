@@ -24,6 +24,7 @@ export const ATTACHMENTS_OPERATIONS = {
   /** Through a hub a page of the file from `offset` (`AttachmentPage`), which the client puts together. */
   readTaskAttachment: query<ReadTaskAttachmentRequest, AttachmentContent, RemoteAttachmentReadInput>({
     parse: object('the request'),
+    fromStores: true,
     remote: { access: 'readCode' }
   }),
 } as const;

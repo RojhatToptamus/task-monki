@@ -824,7 +824,12 @@ export class TaskManagerService {
     });
   }
 
-  init(): Promise<void> {
+  /**
+   * Opens the stores, then recovers what an earlier process left (CRASH_RECOVERY.md). `opened` is
+   * called between the two: from then on a read that needs only the stores can be answered, while
+   * recovery still asks Git, the remotes and the agents' programs.
+   */
+  init(opened?: () => void): Promise<void> {
     if (this.lifecycleState === 'READY') return Promise.resolve();
     if (this.initWork) return this.initWork;
     if (
@@ -834,10 +839,12 @@ export class TaskManagerService {
       return Promise.reject(new UserFacingError('Task Monki is closing.'));
     }
     this.lifecycleState = 'INITIALIZING';
-    const work = this.withRuntimeLifecycleChange(() => this.initializeInternal())
+    const work = this.withRuntimeLifecycleChange(() => this.initializeInternal(opened))
       .then(() => {
         this.assertInitializing();
         this.lifecycleState = 'READY';
+        // What was read meanwhile is read again: recovery changed records without an event for each.
+        this.events.emit({ type: 'projection.updated', scope: { kind: 'APP' }, payload: {}, at: new Date().toISOString() });
         // Once ready, since a Disconnect a stop cut short stops turns as Stop does: it finishes,
         // and each runtime's own login is checked once. Nothing waits on either.
         this.connectionStartup = this.connections.startup()
@@ -856,7 +863,7 @@ export class TaskManagerService {
     return work;
   }
 
-  private async initializeInternal(): Promise<void> {
+  private async initializeInternal(opened?: () => void): Promise<void> {
     let designDrafts: DesignDraftRecord[] = [];
     if (this.designDrafts) {
       await this.designDrafts.init();
@@ -881,6 +888,16 @@ export class TaskManagerService {
       await this.reconcileDesignDrafts(designDrafts);
     }
     this.assertInitializing();
+    this.codexAdapter?.setClientToolHandler((input) => this.clientToolBridge.invoke(input));
+    this.appSettings = await this.loadBoundarySafeAppSettings();
+    this.assertInitializing();
+    // Connections' records, before any turn: no provider starts for them.
+    await this.connections.init();
+    this.assertInitializing();
+    await this.assertRuntimeEnablementValid(this.appSettings);
+    this.assertInitializing();
+    // Nothing above runs a program. Everything below may, so it holds no read of the stores.
+    opened?.();
     if (this.designSource) {
       const stored = await this.store.snapshot();
       await this.designSource.reconcileOrphanedRepositories(stored.repositories);
@@ -891,13 +908,6 @@ export class TaskManagerService {
         .catch((error: unknown) => this.log?.(`Design's browser was not cleaned up: ${error instanceof Error ? error.message : String(error)}`));
       this.assertInitializing();
     }
-    this.codexAdapter?.setClientToolHandler((input) => this.clientToolBridge.invoke(input));
-    this.appSettings = await this.loadBoundarySafeAppSettings();
-    this.assertInitializing();
-    // Connections' records, before any turn: no provider starts for them.
-    await this.connections.init();
-    this.assertInitializing();
-    await this.assertRuntimeEnablementValid(this.appSettings);
     await this.applyRuntimeSettings({
       updateAgentRuntimeIds: this.runtimeRegistry
         .list()

@@ -251,22 +251,6 @@ export class ManagedFileStore {
     });
   }
 
-  cleanupStaleTemporaryFiles(): Promise<number> {
-    return this.enqueue(async () => {
-      await ensureManagedDirectory(this.rootDirectory);
-      const files = await collectManagedFiles(this.rootDirectory);
-      const cutoff = this.now().getTime() - this.staleTempAgeMs;
-      let removed = 0;
-      for (const file of files) {
-        if (!file.temporary || file.stat.mtimeMs > cutoff) continue;
-        await fs.unlink(file.absolutePath);
-        await syncDirectoryIfSupported(path.dirname(file.absolutePath));
-        removed += 1;
-      }
-      return removed;
-    });
-  }
-
   /** Waits until every managed-file operation admitted before this call settles. */
   async drain(): Promise<void> {
     await this.enqueue(async () => undefined);
