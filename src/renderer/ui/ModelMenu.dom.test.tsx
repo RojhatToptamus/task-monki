@@ -140,6 +140,12 @@ it('keeps an effort that the person chose for a model that offers it, and leaves
   expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'plain' }), undefined);
 });
 
+it('leaves out the agent in the name of its default alone, which stands under the agent', async () => {
+  show({ ...chatAgents(), models: [makeModel('codex', 'gpt-5.5'), makeModel(CLAUDE_ID, 'default', { displayName: 'Claude default' }), makeModel(CLAUDE_ID, 'opus', { displayName: 'Claude Opus' })] });
+  await act(async () => { fireEvent.click(trigger()); });
+  expect(within(screen.getByRole('group', { name: 'Claude' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Default', 'Claude Opus']);
+});
+
 it('names why a model cannot do the work, and does not take it', async () => {
   const { onChange } = show(chatAgents(), { limits: { model: (model) => (model.model === 'opus' ? 'Reads no images' : undefined) } });
   await act(async () => { fireEvent.click(trigger()); });

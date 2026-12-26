@@ -89,8 +89,8 @@ export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onCha
   useEffect(() => { if (shown) readChosen(); }, [shown]);
 
   const listed = groups.map((group): ChoiceGroup => {
-    // Under its agent's name a model needs no word of it: "Claude default" is "Default" there.
-    const nameIn = (name: string) => (name.startsWith(`${group.name} `) ? `${name.charAt(group.name.length + 1).toLocaleUpperCase()}${name.slice(group.name.length + 2)}` : name);
+    // Under its agent's name its default needs no second name: "Claude default" is "Default" there.
+    const nameIn = (name: string) => (name.toLocaleLowerCase() === `${group.name} default`.toLocaleLowerCase() ? 'Default' : name);
     const runtime = agents.runtimes.find((candidate) => candidate.preflight.runtime.id === group.runtimeId)!;
     const row = (model: AgentModel): Choice => {
       const id = `${model.runtimeId}/${model.modelProvider ?? ''}/${model.model}`;
