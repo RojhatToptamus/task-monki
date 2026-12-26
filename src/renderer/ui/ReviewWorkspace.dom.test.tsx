@@ -171,7 +171,7 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     const settled = within(screen.getByRole('navigation', { name: 'Feedback' })).getByRole('region', { name: 'Settled' });
     expect(within(settled).queryByText('Unclear name')).toBeNull();
     fireEvent.click(within(settled).getByRole('button', { name: /Settled/ }));
-    expect(within(settled).getByText('Unclear name').closest(pieces('review-feedback'))?.textContent).toContain('Resolved');
+    expect(within(settled).getByText('Unclear name').closest('li')?.textContent).toContain('Resolved');
   });
 
   it('shows a finding under its line and dismisses it with a reason, or a reason and a note', async () => {
@@ -629,7 +629,7 @@ describe('ReviewWorkspace pull request discussions', () => {
     fireEvent.click(screen.getByRole('button', { name: /^1 GitHub comment/ }));
     const sheet = screen.getByRole('dialog', { name: 'Address comments' });
     expect(within(within(sheet).getByRole('region', { name: 'From GitHub' })).getByText('Return seconds here.')).toBeDefined();
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Address comments' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Address comments' }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ includedDiscussionIds: ['open'] }));
     // Sending answers the sheet.
     expect(screen.queryByRole('dialog', { name: 'Address comments' })).toBeNull();
@@ -885,7 +885,7 @@ describe('ReviewWorkspace commits and files', () => {
     window.localStorage.clear();
   });
 
-  const files = () => within(screen.getByRole('navigation', { name: 'Files' })).getAllByRole('button').map((row) => row.querySelector(pieces('review-file-name'))?.textContent);
+  const files = () => within(screen.getByRole('navigation', { name: 'Files' })).getAllByRole('button').flatMap((row) => row.dataset.file ?? []);
 
   it('reads the branch commit by commit as history, from the menu and with [ and ], and back to the whole change', async () => {
     render(<Harness gitSnapshotId="snapshot-1" />);
@@ -930,7 +930,7 @@ describe('ReviewWorkspace commits and files', () => {
     await screen.findByRole('region', { name: 'src/limit.ts' });
     await waitFor(() => expect(api.listTaskCommits).toHaveBeenCalled());
     await act(async () => undefined);
-    const scroller = document.querySelector<HTMLElement>(pieces('review-files'))!;
+    const scroller = document.querySelector<HTMLElement>(pieces('page-scroller'))!;
     Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 5000 });
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 600 });
     scroller.scrollTop = 900;
@@ -978,7 +978,7 @@ describe('ReviewWorkspace reading position', () => {
   it('marks the file being read in the navigator, and moves the mark with K and V', async () => {
     render(<Harness findings={[]} />);
     const sections = [await screen.findByRole('region', { name: 'src/a.ts' }), screen.getByRole('region', { name: 'src/b.ts' })];
-    const scroller = sections[0]!.closest<HTMLElement>(pieces('review-files'))!;
+    const scroller = sections[0]!.closest<HTMLElement>(pieces('page-scroller'))!;
     const navigator = screen.getByRole('navigation', { name: 'Files' });
     const rows = within(navigator).getAllByRole('button');
     // The scroller's top is at 100 and it is 600 tall, so its reading band runs to 280.
@@ -1034,7 +1034,9 @@ describe('ReviewWorkspace showing one file', () => {
     expect(screen.queryByRole('region', { name: 'src/other.ts' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Exit full screen' }));
     // The review takes the page: its toolbar, navigator and foot step aside, and the page hides its tab bar.
-    expect(screen.getByRole('region', { name: 'Review' }).hasAttribute('data-file-full-screen')).toBe(true);
+    expect(screen.queryByRole('tab', { name: 'Guide' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Files' })).toBeNull();
+    expect(screen.queryByPlaceholderText('Add a note')).toBeNull();
     expect(onFullScreenChange).toHaveBeenLastCalledWith(true);
 
     fireEvent.keyDown(document.activeElement!, { key: 'j' });

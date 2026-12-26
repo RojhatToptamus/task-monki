@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { DiffFile } from '../model/diffEvidence';
 import { pluralize } from '../model/formatting';
 import { stageProgress, type GuideFile, type GuideRun, type GuideStage } from '../model/reviewWalkthrough';
 import type { OrderedReviewFile } from '../model/reviewOrder';
+import { DiffFiles } from '../parts/Diff';
+import { Disclosure } from '../parts/Disclosure';
 import { IconButton } from '../parts/IconButton';
+import { Line } from '../parts/Line';
+import { List } from '../parts/List';
 import { Menu, type MenuItem } from '../parts/Menu';
+import { Only, Stage, StageLine } from '../parts/Columns';
+import { Quote } from '../parts/Quote';
+import { Row } from '../parts/Row';
+import { Text } from '../parts/Text';
 import { GeneralBands } from './ReviewBands';
-import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
+import { ReviewFileRow } from './ReviewFileRow';
 import { ReviewFileUnit, fileUnitProps, type ReviewFileSegment } from './ReviewFileUnit';
-import { GuideAttentionList, GuideByline, GuideExplanation, GuideInlines, GuideRunLabel } from './ReviewGuideParts';
+import { GuideAttentionList, GuideExplanation, GuideInlines, guideByline } from './ReviewGuideParts';
 import type { ReviewModel } from './useReviewModel';
-import { DisclosureChevron } from '../parts/Disclosure';
 
 /** A stage lists this many files at most; the rest are one row, "N more files", which never grows the column. */
 const LISTED_FILES = 10;
@@ -36,41 +43,29 @@ export function GuideStageSection({ scope, stage, count }: { scope: GuideScope; 
   const { model } = scope;
   const { actions, guide } = model;
   const single = count === 1;
-  const titleId = useId();
-  const columnRef = useRef<HTMLDivElement>(null);
+  const wordsRef = useRef<HTMLDivElement>(null);
+  const files = !single || stage.files.length > 1 ? <Only when="beside"><GuideFileList scope={scope} stage={stage} /></Only> : null;
+  const told = <>
+    {stage.explanation.length ? <GuideExplanation spans={stage.explanation} actions={actions} /> : null}
+    {stage.attention.length ? <GuideAttentionList items={stage.attention} actions={actions} /> : null}
+    {files}
+  </>;
   return (
-    <section className="tm-review-guide__stage" data-stage={stage.section} aria-labelledby={single ? undefined : titleId} aria-label={single ? 'Walkthrough' : undefined}>
-      <div ref={columnRef} className="tm-review-guide__column">
-        {single ? (
-          <>
-            <GuideByline author={guide.author} />
-            <blockquote className="tm-review-guide__summary"><GuideInlines parts={guide.model!.summary} /></blockquote>
-          </>
-        ) : (
-          <>
-            <header className="tm-review-guide__head">
-              <h2 id={titleId} className="tm-review-guide__title">{stage.title}</h2>
-              {model.props.onAskAboutStage ? (
-                <span className="tm-review-guide__ask"><IconButton icon="side-chat" label="Ask about this intent" onPress={() => actions.askAboutStage(stage.section)} /></span>
-              ) : null}
-            </header>
-            <div className="tm-review-guide__meta">
-              <StageMenu model={model} stage={stage} count={count} />
-              <FilesMenu model={model} stage={stage} />
-            </div>
-          </>
-        )}
-        {stage.explanation.length ? <GuideExplanation spans={stage.explanation} actions={actions} /> : null}
-        {stage.attention.length ? <GuideAttentionList items={stage.attention} actions={actions} /> : null}
-        {!single || stage.files.length > 1 ? <GuideFileList scope={scope} stage={stage} /> : null}
-      </div>
-      {single ? null : <StageLine model={model} stage={stage} count={count} block={columnRef} />}
-      <div className="tm-review-guide__code">
+    <Stage id={stage.section} wordsRef={wordsRef} {...(single ? { label: 'Walkthrough', place: guideByline(guide.author) } : {
+      title: stage.title,
+      steps: model.props.onAskAboutStage ? <IconButton icon="side-chat" label="Ask about this intent" onPress={() => actions.askAboutStage(stage.section)} /> : null,
+      line: <GuideStageLine model={model} stage={stage} count={count} block={wordsRef} />
+    })}
+      words={single ? <><Quote><Text tone="soft"><GuideInlines parts={guide.model!.summary} /></Text></Quote>{told}</> : <>
+        <Line tools><StageMenu model={model} stage={stage} count={count} /><Only when="over"><FilesMenu model={model} stage={stage} /></Only></Line>
+        {told}
+      </>}>
+      <DiffFiles numbers={model.gutterWidth}>
         {/* With no overview, what is said about the whole change leads the code. */}
         {single ? <GeneralBands findings={guide.outside.findings} discussions={guide.outside.discussions} /> : null}
         <GuideStageFiles scope={scope} stage={stage} />
-      </div>
-    </section>
+      </DiffFiles>
+    </Stage>
   );
 }
 
@@ -142,40 +137,29 @@ function GuideFileList({ scope, stage }: { scope: GuideScope; stage: GuideStage 
   const restCurrent = Boolean(activeFileId && rest.includes(activeFileId));
   const filesById = new Map(stage.files.map((file) => [file.file.id, file.file]));
   return (
-    <div className="tm-review-guide__files" role="group" aria-label="Files">
-      <ReviewFileList current={restCurrent ? 'rest' : activeFileId}>
-        {listed.map((fileId) => (
-          <ReviewFileRow
-            key={fileId}
-            file={filesById.get(fileId)!}
-            current={activeFileId === fileId}
-            viewed={model.viewedIds.has(fileId)}
-            feedback={notes.get(fileId)?.count ?? 0}
-            blocking={notes.get(fileId)?.blocking ?? false}
-            onSelect={showFile}
-          />
-        ))}
-        {rest.length ? (
-          <button
-            type="button"
-            className="tm-review__index-file tm-review-guide__rest"
-            aria-current={restCurrent ? 'true' : undefined}
-            onClick={() => showFile(rest[0]!)}
-          >
-            <span className="tm-review__index-path">{pluralize(rest.length, 'more file')}</span>
-          </button>
-        ) : null}
-      </ReviewFileList>
-    </div>
+    <List label="Files">
+      {listed.map((fileId) => (
+        <ReviewFileRow
+          key={fileId}
+          file={filesById.get(fileId)!}
+          current={activeFileId === fileId}
+          viewed={model.viewedIds.has(fileId)}
+          feedback={notes.get(fileId)?.count ?? 0}
+          blocking={notes.get(fileId)?.blocking ?? false}
+          onSelect={showFile}
+        />
+      ))}
+      {rest.length ? <Row name={pluralize(rest.length, 'more file')} current={restCurrent} onPress={() => showFile(rest[0]!)} /> : null}
+    </List>
   );
 }
 
 /**
- * Stacked, a 28px line holds the stage, its place and the file being read once
+ * Over its code, a line holds the stage, its place and the file being read once
  * the stage's block has scrolled away. It takes no room in the flow, and the
  * file heads stick under it.
  */
-function StageLine({ model, stage, count, block }: { model: ReviewModel; stage: GuideStage; count: number; block: RefObject<HTMLElement | null> }) {
+function GuideStageLine({ model, stage, count, block }: { model: ReviewModel; stage: GuideStage; count: number; block: RefObject<HTMLElement | null> }) {
   const [shown, setShown] = useState(false);
   const { actions } = model;
   useEffect(() => {
@@ -189,15 +173,7 @@ function StageLine({ model, stage, count, block }: { model: ReviewModel; stage: 
     return () => observer.disconnect();
   }, [actions, block]);
   const reading = stage.files.find((file) => file.file.id === model.activeFileId);
-  return (
-    <div className="tm-review-guide__line-anchor" aria-hidden="true">
-      <div className="tm-review-guide__line" data-shown={shown ? '' : undefined}>
-        <span className="tm-review-guide__line-title">{stage.title}</span>
-        <span className="tm-review-guide__line-place">{stage.section + 1}/{count}</span>
-        {reading ? <span className="tm-review-guide__line-file">{pathParts(reading.file).name}</span> : null}
-      </div>
-    </div>
-  );
+  return <StageLine shown={shown} name={stage.title} note={`${stage.section + 1}/${count}`} code={reading ? pathParts(reading.file).name : undefined} />;
 }
 
 /**
@@ -211,22 +187,9 @@ function GuideStageFiles({ scope, stage }: { scope: GuideScope; stage: GuideStag
     <>
       {stage.shown.map((fileId) => <GuideFileUnit key={fileId} scope={scope} fileId={fileId} />)}
       {stage.folded.length ? (
-        <>
-          <button
-            type="button"
-            className="tm-review-guide__more-files"
-            aria-expanded={open}
-            onClick={() => model.actions.toggleStageFiles(stage.section)}
-          >
-            <DisclosureChevron />
-            <span>{pluralize(stage.folded.length, 'more file')}</span>
-          </button>
-          {open ? (
-            <div className="tm-review-guide__group">
-              {stage.folded.map((fileId) => <GuideFileUnit key={fileId} scope={scope} fileId={fileId} />)}
-            </div>
-          ) : null}
-        </>
+        <Disclosure label={pluralize(stage.folded.length, 'more file')} open={open} onToggle={() => model.actions.toggleStageFiles(stage.section)}>
+          {open ? stage.folded.map((fileId) => <GuideFileUnit key={fileId} scope={scope} fileId={fileId} />) : null}
+        </Disclosure>
       ) : null}
     </>
   );
@@ -256,7 +219,7 @@ export function GuideFileUnit({ scope, fileId }: { scope: GuideScope; fileId: st
 }
 
 function segmentOf(run: GuideRun): ReviewFileSegment {
-  return { blockId: run.blockId, start: run.start, end: run.end, caption: <GuideRunLabel label={run.label} /> };
+  return { blockId: run.blockId, start: run.start, end: run.end, label: run.label };
 }
 
 function pathParts(file: DiffFile): { folder: string; name: string } {

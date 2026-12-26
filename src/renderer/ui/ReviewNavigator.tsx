@@ -1,40 +1,43 @@
-import { useCallback, useId, useState, type ReactElement, type RefObject } from 'react';
+import { useCallback, useId, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { remoteProviderName, type AgentReviewResolvedFinding, type ReviewComment } from '../../shared/contracts';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
 import { matchesFileQuery } from '../model/reviewNavigation';
 import { discussionStateWord } from '../model/reviewRounds';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
-import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
-import { settledLabel, severityLabel } from './ReviewFindingThread';
+import { ReviewFileRow } from './ReviewFileRow';
+import { Severity, settledLabel } from './Severity';
 import { Link } from '../parts/Link';
+import { List } from '../parts/List';
+import { Row } from '../parts/Row';
+import { FactLine } from '../parts/Line';
+import { SideGroup, SideList } from '../parts/SideList';
 import { RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import type { ReviewModel } from './useReviewModel';
 import { SearchField } from '../parts/SearchField';
 import { Segmented } from '../parts/Segmented';
+import { Spoken, Text } from '../parts/Text';
 import { Empty } from '../parts/Empty';
-import { DisclosureChevron } from '../parts/Disclosure';
-import { unseen, piece } from '../parts/piece';
 
 export type ReviewRail = 'files' | 'feedback';
 
+/** What the list beside the Diff shows. The workspace keeps it, so a trip to the Guide and back finds it as it was. */
+export interface ReviewRailState { rail: ReviewRail; query: string }
+
 /**
- * The Diff's navigator: its switch on top, then the files in reading order
- * under a filter, with the current one under the `--sel` plane, or every
- * finding, comment and discussion by what happens to it. The workspace keeps
- * the choice, so a trip to the Guide and back finds it as it was.
+ * The list beside the Diff: its switch on top, then the files in reading order under a filter, or every finding, comment and
+ * discussion by what happens to it.
  */
-export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
+export function ReviewNavigator({ model, state: { rail, query }, onState, filterRef }: {
   model: ReviewModel;
-  rail: ReviewRail;
-  onRailChange(rail: ReviewRail): void;
+  state: ReviewRailState;
+  onState(next: Partial<ReviewRailState>): void;
   /** The filter's field, which / puts the caret in. */
   filterRef: RefObject<HTMLInputElement | null>;
 }) {
   const { actions, props } = model;
   const comments = props.draft.comments;
   const { notes } = model;
-  const [query, setQuery] = useState('');
   const panelId = useId();
   const openFile = useCallback((fileId: string) => actions.showFile(fileId, { open: true }), [actions]);
   const viewedCount = model.ordered.filter(({ file }) => model.viewedIds.has(file.id)).length;
@@ -43,57 +46,48 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
     comments.length + model.discussions.filter((discussion) => !discussion.resolved).length;
   const matches = query.trim() ? model.ordered.filter(({ file }) => matchesFileQuery(file.path, query)) : model.ordered;
   return (
-    <div className="tm-review__rail">
-      <div className="tm-review__rail-switch"><Segmented label="Show" panel={panelId} fills value={rail} onChange={onRailChange} options={[
-        { value: 'files', label: 'Files', count: model.reading ? null : viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span {...unseen}>{viewedCount} of {fileCount} viewed</span></> : fileCount },
+    <SideList label={rail === 'files' ? 'Files' : 'Feedback'} wide busy={model.reading} panel={panelId} foot={null} head={<>
+      <Segmented label="Show" panel={panelId} fills value={rail} onChange={(next) => onState({ rail: next })} options={[
+        { value: 'files', label: 'Files', count: model.reading ? null : viewedCount ? <Spoken words={`${viewedCount} of ${fileCount} viewed`}>{viewedCount}/{fileCount}</Spoken> : fileCount },
         { value: 'feedback', label: 'Feedback', count: feedbackCount }
-      ]} /></div>
-      {rail === 'files' ? (
-        <>
-          <div className="tm-review__filter">
-            <SearchField ref={filterRef} label="Filter files" value={query} onChange={setQuery} onKeyDown={(event) => {
-              // Enter goes to the first file that matches; Escape clears the filter, then hands the keys back to the code.
-              if (event.key === 'Enter' && matches[0]) { event.preventDefault(); openFile(matches[0].file.id); }
-              if (event.key === 'Escape' && !query) { event.preventDefault(); actions.scroller()?.focus({ preventScroll: true }); }
-            }} />
-          </div>
-          <nav id={panelId} className="tm-review__index" aria-label="Files">
-            {matches.length ? (
-              <ReviewFileList current={model.activeFileId}>
-                {matches.map(({ file }) => (
-                  <ReviewFileRow
-                    key={file.id}
-                    file={file}
-                    current={model.activeFileId === file.id}
-                    viewed={model.viewedIds.has(file.id)}
-                    feedback={notes.get(file.id)?.count ?? 0}
-                    blocking={notes.get(file.id)?.blocking ?? false}
-                    onSelect={openFile}
-                  />
-                ))}
-              </ReviewFileList>
-            ) : model.reading ? <Skeleton><RowsSkeleton row="tm-review__index-file" /></Skeleton> : fileCount ? <Empty size="sm">No files match</Empty> : null}
-          </nav>
-        </>
-      ) : (
-        <nav id={panelId} className="tm-review__index" aria-label="Feedback">
-          <FeedbackList
-            plan={props.plan}
-            findingsSendable={props.findingsSendable}
-            findings={props.findings}
-            comments={comments}
-            discussions={model.discussions}
-            moreDiscussionsUrl={props.moreDiscussionsUrl}
-            resolved={props.resolvedFindings ?? []}
-            focusedFindingId={model.focusedFindingId}
-            focusedDiscussionId={model.focusedDiscussionId}
-            onShowFinding={actions.showFinding}
-            onShowComment={actions.showComment}
-            onShowDiscussion={actions.showDiscussion}
-          />
-        </nav>
-      )}
-    </div>
+      ]} />
+      {rail === 'files' ? <SearchField ref={filterRef} label="Filter files" value={query} onChange={(next) => onState({ query: next })} onKeyDown={(event) => {
+        // Enter goes to the first file that matches; Escape clears the filter, then hands the keys back to the code.
+        if (event.key === 'Enter' && matches[0]) { event.preventDefault(); openFile(matches[0].file.id); }
+        if (event.key === 'Escape' && !query) { event.preventDefault(); actions.scroller()?.focus({ preventScroll: true }); }
+      }} /> : null}
+    </>}>
+      {rail === 'feedback' ? (
+        <FeedbackList
+          plan={props.plan}
+          findingsSendable={props.findingsSendable}
+          findings={props.findings}
+          comments={comments}
+          discussions={model.discussions}
+          moreDiscussionsUrl={props.moreDiscussionsUrl}
+          resolved={props.resolvedFindings ?? []}
+          focusedFindingId={model.focusedFindingId}
+          focusedDiscussionId={model.focusedDiscussionId}
+          onShowFinding={actions.showFinding}
+          onShowComment={actions.showComment}
+          onShowDiscussion={actions.showDiscussion}
+        />
+      ) : matches.length ? (
+        <List>
+          {matches.map(({ file }) => (
+            <ReviewFileRow
+              key={file.id}
+              file={file}
+              current={model.activeFileId === file.id}
+              viewed={model.viewedIds.has(file.id)}
+              feedback={notes.get(file.id)?.count ?? 0}
+              blocking={notes.get(file.id)?.blocking ?? false}
+              onSelect={openFile}
+            />
+          ))}
+        </List>
+      ) : model.reading ? <Skeleton><RowsSkeleton /></Skeleton> : fileCount ? <Empty size="sm">No files match</Empty> : null}
+    </SideList>
   );
 }
 
@@ -122,7 +116,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
     <FeedbackRow
       key={finding.id}
       text={finding.title}
-      lead={{ label: severityLabel(finding), tone: finding.severity === 'BLOCKER' || finding.severity === 'MAJOR' ? 'blocked' : undefined }}
+      lead={<Severity finding={finding} />}
       state={state}
       place={placeOf(finding)}
       current={focusedFindingId === finding.id}
@@ -130,7 +124,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
     />
   );
   const commentRow = (comment: ReviewComment) => (
-    <FeedbackRow key={comment.id} text={comment.text} lead={{ label: 'You' }} place={placeOf(comment)} onSelect={() => onShowComment(comment.id)} />
+    <FeedbackRow key={comment.id} text={comment.text} lead="You" place={placeOf(comment)} onSelect={() => onShowComment(comment.id)} />
   );
   // Other people's words lead with what they said; who said it follows with its state and place.
   const discussionRow = (discussion: DiscussionView) => {
@@ -139,7 +133,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
       <FeedbackRow
         key={discussion.id}
         text={discussionSummary(discussion)}
-        lead={{ label: discussionAuthor(discussion) ?? 'Unknown' }}
+        lead={discussionAuthor(discussion) ?? 'Unknown'}
         state={state}
         stateTone={discussion.sent?.outcome === 'NEEDS_DECISION' && !discussion.resolved ? 'waiting' : undefined}
         place={placeOf(discussion)}
@@ -150,7 +144,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
   };
   // A resolved finding is no longer in the code, so it has nowhere to go to.
   const resolvedRow = (finding: AgentReviewResolvedFinding) => (
-    <FeedbackRow key={finding.previousFindingId} text={finding.title} lead={{ label: 'Resolved' }} state={finding.note} />
+    <FeedbackRow key={finding.previousFindingId} text={finding.title} lead="Resolved" state={finding.note} />
   );
   const platform = discussions[0] ? remoteProviderName(discussions[0].provider) : undefined;
   const added = new Set(plan.discussions.map((discussion) => discussion.id));
@@ -160,7 +154,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
     .sort((left, right) => discussionRank(left) - discussionRank(right));
   // A bounded read says so where the discussions are listed, with the way to the rest.
   const more = platform && moreDiscussionsUrl
-    ? <span className="tm-review__index-more"><Link href={moreDiscussionsUrl}>More on {platform}</Link></span>
+    ? <Text role="note"><Link href={moreDiscussionsUrl}>More on {platform}</Link></Text>
     : undefined;
   const onPlatformGroup = platform ? [{ label: `On ${platform}`, rows: onPlatform.map(discussionRow), end: more }] : [];
   const groups: Array<{ label: string; rows: ReactElement[]; end?: ReactElement }> = findingsSendable
@@ -183,53 +177,29 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
   return (
     <>
       {shown.map((group) => (
-        <section key={group.label} className="tm-review__index-group" aria-label={group.label}>
-          <h3 className="tm-review__index-label">{group.label}<span className="tm-review__index-count">{group.rows.length}</span></h3>
-          {group.rows}
-          {group.end}
-        </section>
+        <SideGroup key={group.label} name={group.label} count={group.rows.length} steps={group.end}><List>{group.rows}</List></SideGroup>
       ))}
-      {settled.length ? (
-        <section className="tm-review__index-group" aria-label="Settled">
-          <button type="button" className="tm-review__index-label tm-review__index-fold" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)}>
-            <DisclosureChevron />
-            Settled<span className="tm-review__index-count">{settled.length}</span>
-          </button>
-          {settledOpen ? settled : null}
-        </section>
-      ) : null}
+      {settled.length ? <SideGroup name="Settled" count={settled.length} open={settledOpen} onOpen={() => setSettledOpen(!settledOpen)}><List>{settled}</List></SideGroup> : null}
     </>
   );
 }
 
-/**
- * A row of the Feedback list, as every list rail's row: what was said, then
- * who said it (or the finding's severity), its state and where it is.
- */
+/** What was said, and under it who said it or how grave it is, its state and where it is. */
 function FeedbackRow({ text, lead, state, stateTone, place, current, onSelect }: {
   text: string;
-  lead: { label: string; tone?: 'blocked' };
+  lead: ReactNode;
   state?: string;
   stateTone?: 'waiting';
   place?: { short: string; full: string };
   current?: boolean;
   onSelect?(): void;
 }) {
-  const content = (
-    <>
-      <span className="tm-review__feedback-title">{text}</span>
-      <span className="tm-review__feedback-meta">
-        <span className="tm-review__feedback-lead" data-tone={lead.tone}>{lead.label}</span>
-        {state ? <span className="tm-review__feedback-state" data-tone={stateTone}>{state}</span> : null}
-        {place ? <span className="tm-review__feedback-place" title={place.full}>{place.short}</span> : null}
-      </span>
-    </>
-  );
-  return onSelect ? (
-    <button type="button" className="tm-review__feedback" {...piece('review-feedback')} aria-current={current ? 'true' : undefined} onClick={onSelect}>
-      {content}
-    </button>
-  ) : <div className="tm-review__feedback" {...piece('review-feedback')}>{content}</div>;
+  const facts = [
+    lead,
+    ...(state ? [stateTone ? <Text key="state" role="note" tone={stateTone}>{state}</Text> : state] : []),
+    ...(place ? [<Text key="place" role="code" tone="quiet" title={place.full}>{place.short}</Text>] : [])
+  ];
+  return <Row name={text} note={<FactLine facts={facts} />} {...(current ? { current } : {})} {...(onSelect ? { onPress: onSelect } : {})} />;
 }
 
 /** Where an item is, short for the rail ("cli.js:69"), and whole for its title. */

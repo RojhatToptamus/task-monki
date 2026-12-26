@@ -7,11 +7,18 @@ import {
   type ReviewResponseAnswer,
   type ReviewResponseOutcome
 } from '../../shared/contracts';
-import { findingLevel } from '../model/findings';
 import { REVIEW_OUTCOME_LABELS, requestItemLocation, requestItemText } from '../model/reviewRounds';
 import { MessageTime } from './Message';
 import { BAND } from './reviewPlace';
+import { Severity } from './Severity';
+import { Bubble } from '../parts/Bubble';
+import { FactLine, Line } from '../parts/Line';
 import { Link } from '../parts/Link';
+import { List } from '../parts/List';
+import { Quote } from '../parts/Quote';
+import { Row } from '../parts/Row';
+import { Stack } from '../parts/Stack';
+import { Text, type TextTone } from '../parts/Text';
 import { Button } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
@@ -20,18 +27,17 @@ import type { ReviewHold } from '../model/reviewRounds';
 /** A request sent from the Review tab, as it reads in the chat: item by item, then the note. */
 export function ReviewRequestItems({ request }: { request: ReviewRequestRecord }) {
   return (
-    <div className="tm-round">
-      <p className="tm-round__lead">Requested changes</p>
-      <ol className="tm-round__items">
+    <Bubble><Stack gap="items">
+      <Text role="name" block>Requested changes</Text>
+      <List ordered>
         {request.items.map((item) => (
           <RoundItem key={item.number} item={item}
-            lead={item.kind === 'FINDING'
-              ? <span className="tm-review__severity" data-severity={item.severity}>{findingLevel(item.severity).label}</span>
-              : <span className="tm-round__kind">{item.kind === 'DISCUSSION' ? item.author ?? remoteProviderName(item.provider) : 'Comment'}</span>} />
+            lead={item.kind === 'FINDING' ? <Severity finding={{ severity: item.severity }} />
+              : <Text role="note" strong>{item.kind === 'DISCUSSION' ? item.author ?? remoteProviderName(item.provider) : 'Comment'}</Text>} />
         ))}
-      </ol>
-      {request.note ? <p className="tm-round__note">{request.note}</p> : null}
-    </div>
+      </List>
+      {request.note ? <Text block>{request.note}</Text> : null}
+    </Stack></Bubble>
   );
 }
 
@@ -49,40 +55,36 @@ export function ReviewAnswers({ request, answers, accepted, onShowItem }: {
 }) {
   const byItem = new Map(answers.map((answer) => [answer.item, answer]));
   return (
-    <ol className="tm-round__items tm-round__answers" aria-label="Answers to the review request">
+    <List ordered label="Answers to the review request">
       {request.items.map((item) => {
         const answer = byItem.get(item.number);
         const settled = Boolean(answer && accepted?.has(item.number));
         return (
-          <RoundItem key={item.number} item={item} outcome={settled ? 'ACCEPTED' : answer?.outcome ?? 'NONE'} onShow={onShowItem}
-            lead={<span className="tm-round__outcome">{settled ? 'Accepted' : answer ? REVIEW_OUTCOME_LABELS[answer.outcome] : 'No answer'}</span>}>
-            {answer?.note ? <span className="tm-round__answer">{answer.note}</span> : null}
-          </RoundItem>
+          <RoundItem key={item.number} item={item} note={answer?.note} {...(onShowItem ? { onShow: onShowItem } : {})}
+            lead={<Text role="note" strong tone={settled || !answer ? 'quiet' : OUTCOME_TONES[answer.outcome]}>{settled ? 'Accepted' : answer ? REVIEW_OUTCOME_LABELS[answer.outcome] : 'No answer'}</Text>} />
         );
       })}
-    </ol>
+    </List>
   );
 }
 
-function RoundItem({ item, lead, outcome, onShow, children }: {
+const OUTCOME_TONES: Partial<Record<ReviewResponseOutcome, TextTone>> = { FIXED: 'done', NEEDS_DECISION: 'waiting' };
+
+/** One item: its number, what it says, where it is, and the answer. */
+function RoundItem({ item, lead, note, onShow }: {
   item: ReviewRequestItem;
   lead: ReactNode;
-  outcome?: string;
+  note?: string | undefined;
   onShow?(item: ReviewRequestItem): void;
-  children?: ReactNode;
 }) {
   const location = requestItemLocation(item);
   return (
-    <li data-outcome={outcome}>
-      <span className="tm-round__num">{item.number}</span>
-      <span className="tm-round__body">
-        <span className="tm-round__head">{lead}<span className="tm-round__text">{requestItemText(item)}</span></span>
-        {location ? onShow && item.path
-          ? <span className="tm-round__where"><Link onPress={() => onShow(item)}>{location}</Link></span>
-          : <span className="tm-round__where">{location}</span> : null}
-        {children}
-      </span>
-    </li>
+    <Row whole lead={<Text role="note">{item.number}</Text>} name={<>{lead} {requestItemText(item)}</>} note={location || note ? (
+      <Stack gap="lines">
+        {location ? <Text role="code" tone="quiet">{onShow && item.path ? <Link onPress={() => onShow(item)}>{location}</Link> : location}</Text> : null}
+        {note ? <Quote>{note}</Quote> : null}
+      </Stack>
+    ) : null} />
   );
 }
 
@@ -105,24 +107,12 @@ export interface ItemAnswer {
 
 /** An item's state on its band's head: the agent's answer under its mark, or Accepted once the person settled it. */
 export function AnswerState({ answer }: { answer: Pick<ItemAnswer, 'outcome' | 'accepted'> }) {
-  return answer.accepted
-    ? <span className="tm-review-thread__round">Accepted</span>
-    : <span className="tm-review-thread__round tm-review-answer__state">{REVIEW_OUTCOME_LABELS[answer.outcome]}</span>;
+  return <Text role="note">{answer.accepted ? 'Accepted' : REVIEW_OUTCOME_LABELS[answer.outcome]}</Text>;
 }
 
 /** The agent's own words on an answer, quoted under its name and the time it answered. */
 export function AnswerQuote({ agent, at, note }: Pick<ItemAnswer, 'agent' | 'at'> & { note: string }) {
-  return (
-    <figure className="tm-review-answer__quote">
-      {agent || at ? (
-        <figcaption className="tm-review-answer__by">
-          {agent ? <span className="tm-review-answer__agent">{agent}</span> : null}
-          {at ? <MessageTime value={at} /> : null}
-        </figcaption>
-      ) : null}
-      <blockquote>{note}</blockquote>
-    </figure>
-  );
+  return <Quote from={agent || at ? <FactLine facts={[...(agent ? [agent] : []), ...(at ? [<MessageTime key="at" value={at} />] : [])]} /> : undefined}>{note}</Quote>;
 }
 
 /**
@@ -150,24 +140,22 @@ export function RequestItemAnswer({ answer }: { answer: ItemAnswer }) {
   const choices = answer.accepted ? Boolean(answer.onDecide) : Boolean(answer.onDecide || answer.onRequestAgain);
   if (!answer.note && !choices) return null;
   return (
-    <div className="tm-review-answer">
+    <Stack gap="items">
       {answer.note ? <AnswerQuote agent={answer.agent} at={answer.at} note={answer.note} /> : null}
       {choices ? (
-        <div className="tm-review-answer__actions">
+        <Line tools>
           {answer.accepted ? <ReopenAnswer answer={answer} /> : (
             <>
               {answer.onDecide ? (
                 <Button state={decision.state('ACCEPT')} held={answer.held?.reason} onPress={(event) => decide('ACCEPT', event)}>Accept answer</Button>
               ) : null}
-              {answer.onRequestAgain ? (
-                <Button onPress={answer.onRequestAgain}>Add to request</Button>
-              ) : null}
+              {answer.onRequestAgain ? <Button onPress={answer.onRequestAgain}>Add to request</Button> : null}
             </>
           )}
-        </div>
+        </Line>
       ) : null}
       <ActionError error={decision.error} />
-    </div>
+    </Stack>
   );
 }
 

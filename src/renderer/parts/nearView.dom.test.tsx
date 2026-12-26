@@ -22,7 +22,7 @@ function Boxes({ keep, hiddenFrom }: { keep?: number; hiddenFrom?: number }) {
       <NearViewContext.Provider value={view}>
         {CONTENT.map((content) => (
           <section key={content.index} data-box={content.index} hidden={hiddenFrom !== undefined && content.index >= hiddenFrom}>
-            <NearBox className="box" content={content} keep={keep === content.index} estimate={() => 100}>
+            <NearBox content={content} keep={keep === content.index} estimate={() => 100}>
               {() => <p data-height="640">Rows of box {content.index}</p>}
             </NearBox>
           </section>

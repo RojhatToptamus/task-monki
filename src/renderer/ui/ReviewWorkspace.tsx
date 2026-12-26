@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { AgentReviewGateStatus } from '../../shared/contracts';
 import type { ReviewMode } from '../model/reviewNavigation';
@@ -7,20 +7,24 @@ import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
 import { Menu, type MenuItem } from '../parts/Menu';
 import { MessageTime } from './Message';
-import { NearView, NearViewContext } from './nearView';
+import { NearView, NearViewContext } from '../parts/nearView';
+import { FactLine, Line } from '../parts/Line';
+import { Page } from '../parts/Page';
+import { State } from '../parts/State';
+import { StepReasons, Steps, saidHere } from '../parts/steps';
+import { Spoken, Text } from '../parts/Text';
 import { OpenTargetContextMenu } from './OpenTargetMenu';
 import { Presence } from '../parts/presence';
 import { ReviewDiff } from './ReviewDiff';
 import { ReviewGuide } from './ReviewGuide';
-import { ReviewNavigator, type ReviewRail } from './ReviewNavigator';
-import { ReviewOutcome } from './ReviewRequest';
+import { ReviewNavigator, type ReviewRailState } from './ReviewNavigator';
+import { ReviewOutcome, ReviewRequestSheet } from './ReviewRequest';
 import { useClock } from './chat/useClock';
 import { ActionError } from '../parts/Notice';
 import { useReviewKeys } from './useReviewKeys';
 import { ReviewActionsProvider, ReviewBandsProvider, useReviewModel, type ReviewWorkspaceProps } from './useReviewModel';
 import { Notice } from '../parts/Notice';
 import { Segmented } from '../parts/Segmented';
-import { piece } from '../parts/piece';
 
 export type { ReviewWorkspaceProps } from './useReviewModel';
 
@@ -30,16 +34,16 @@ const MODES: ReadonlyArray<{ mode: ReviewMode; label: string }> = [{ mode: 'guid
  * The agent review's state in the Review bar. Where people already reviewed
  * the pull request, no agent review is not "not reviewed".
  */
-function reviewHeadline(status: AgentReviewGateStatus | undefined, openCount: number, working?: boolean, peopleReviewed?: boolean): { label: string; tone?: 'blocked' | 'waiting' | 'verified' } {
+function reviewHeadline(status: AgentReviewGateStatus | undefined, openCount: number, working?: boolean, peopleReviewed?: boolean): { label: string; tone?: 'failed' | 'waiting' | 'done' } {
   if (working && status !== 'RUNNING') return { label: 'Fixing review feedback' };
   switch (status) {
     case 'RUNNING': return { label: 'Reviewing' };
     // The diff changed after the review.
     case 'STALE': return { label: 'Review out of date', tone: 'waiting' };
-    case 'PASSED': return { label: 'Review passed', tone: 'verified' };
-    case 'NEEDS_CHANGES': return openCount > 0 ? { label: 'Needs changes', tone: 'blocked' } : { label: 'No open findings', tone: 'verified' };
+    case 'PASSED': return { label: 'Review passed', tone: 'done' };
+    case 'NEEDS_CHANGES': return openCount > 0 ? { label: 'Needs changes', tone: 'waiting' } : { label: 'No open findings', tone: 'done' };
     case 'INCONCLUSIVE': return { label: 'Review inconclusive', tone: 'waiting' };
-    case 'FAILED': return { label: 'Review failed', tone: 'waiting' };
+    case 'FAILED': return { label: 'Review failed', tone: 'failed' };
     case 'CANCELED': return { label: 'Review stopped', tone: 'waiting' };
     default: return { label: peopleReviewed ? 'No agent review' : 'Not reviewed' };
   }
@@ -60,11 +64,12 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
   // Which file bodies and runs of rows are near the scroller's view, so only those rows are in the document.
   const [nearView] = useState(() => new NearView());
   useLayoutEffect(() => (scrollerRef.current ? nearView.connect(scrollerRef.current) : undefined), [nearView]);
-  const [rail, setRail] = useState<ReviewRail>('files');
+  const [rail, setRail] = useState<ReviewRailState>({ rail: 'files', query: '' });
+  const changeRail = (next: Partial<ReviewRailState>) => setRail((now) => ({ ...now, ...next }));
   // / finds a file: the navigator shows the files, and its filter takes the caret.
   const onKeyDown = useReviewKeys(model, {
     findFile: () => {
-      flushSync(() => setRail('files'));
+      flushSync(() => changeRail({ rail: 'files' }));
       filterRef.current?.focus();
       filterRef.current?.select();
     }
@@ -106,140 +111,111 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
   const requestChanges = props.requestChanges && { ...props.requestChanges, onSubmit: actions.submitRequest };
   const { runLeads } = model;
   const workId = useId();
+  const sheetId = useId();
+  const summaryRef = useRef<HTMLButtonElement>(null);
   const run = props.runReview;
   // Why the decisions below wait, once, whatever the bar leads with: each held control says it too.
-  const heldReason = model.held ? <span className="tm-review__meta">{model.held.reason}</span> : null;
+  const heldReason = model.held ? <Text role="note">{model.held.reason}</Text> : null;
+
+  const running = review?.status === 'RUNNING';
+  const time = running
+    // A review under way shows its time running, or none while it is only as last read.
+    ? props.reviewing?.startedAt && !props.reviewing.still ? <Elapsed since={props.reviewing.startedAt} /> : null
+    : review?.reviewedAt && review.status !== 'NOT_RUN' && !review.working ? <Text role="note"><MessageTime value={review.reviewedAt} /></Text> : null;
+  const bar = props.historical ? (
+    <Line end={<Button onPress={props.historical.onBack}>Back to current changes</Button>}>
+      <Text role="name">{props.historical.capturedAt ? 'Earlier version' : 'Earlier version not kept'}</Text>
+      {props.historical.capturedAt ? <Text role="note"><FactLine facts={[
+        ...(props.historical.headSha ? [<Text key="sha" role="code" tone="quiet">{props.historical.headSha.slice(0, 8)}</Text>] : []),
+        <MessageTime key="at" value={props.historical.capturedAt} />
+      ]} /></Text> : null}
+      {heldReason}
+    </Line>
+  ) : (
+    <Line end={diffMode ? <>
+      <Menu
+        look="chip"
+        label="Changes to show"
+        selection="single"
+        side="bottom"
+        wide={numbered}
+        trigger={model.scopeChoices.find((choice) => sameScope(choice.scope, scope))?.label ?? 'All changes'}
+        items={scopeItems}
+      />
+      {/* While a commit is read, the next and previous ones are a step away; after the menu, so they never move. */}
+      {scope.kind === 'commit' ? <>
+        <IconButton icon="chevron-left" label="Previous commit" shortcut="[" disabled={!model.commitSteps.previous} onPress={() => actions.stepCommit(-1)} />
+        <IconButton icon="chevron-right" label="Next commit" shortcut="]" disabled={!model.commitSteps.next} onPress={() => actions.stepCommit(1)} />
+      </> : null}
+      <Menu label="View options" tooltip="View" side="bottom" icon="view" items={viewItems} />
+    </> : null}>
+      <Segmented label="Read as" panel={workId} shortcut="G" value={mode} onChange={(next) => actions.setMode(next)} options={MODES.map(({ mode: value, label }) => ({ value, label }))} />
+      {props.agentRequest ? <>
+        <State tone="waiting">{props.agentRequest.label}</State>
+        <Steps><Button onPress={props.agentRequest.onOpen}>{props.agentRequest.action}</Button></Steps>
+        {heldReason}
+      </> : <>
+        <State tone={headline.tone ?? 'quiet'} moving={(running || review?.working) && !props.reviewing?.still}>{headline.label}</State>
+        {time}
+        {heldReason}
+        {/* A finished, current review can run again from beside its time; held, it keeps its place. */}
+        {rerunSettled && run && (run.state.busy || !run.disabledReason || model.held) && !guideHoldsRun ? (
+          <IconButton icon="again" label={run.label} busy={run.state.busy} held={model.held?.reason} onPress={run.onRun} />
+        ) : null}
+        {/* The review that changes the state sits beside it, as a step with a ground; scope and view keep the far end. */}
+        {run && !rerunSettled && !guideHoldsRun ? (
+          <StepReasons.Provider value={heldReason ? saidHere : undefined}><Steps><Button look={runLeads ? 'main' : 'plain'} state={run.state} busy="Starting…" held={run.disabledReason} onPress={run.onRun}>{run.label}</Button></Steps></StepReasons.Provider>
+        ) : null}
+      </>}
+    </Line>
+  );
+  // A file shown alone has the page for itself.
+  const alone = Boolean(model.focusedFile);
+  const outcome = {
+    plan,
+    comments: draft.comments,
+    note: draft.note,
+    onNoteChange: actions.setNote,
+    request: requestChanges,
+    finish: props.finish,
+    leads: model.footLeads,
+    sheetOpen: model.sheetOpen,
+    onSheetOpenChange: actions.setSheetOpen,
+    onIncludeFinding: actions.setIncluded,
+    onIncludeDiscussion: actions.setDiscussionIncluded,
+    onShowDiscussion: (discussionId: string) => { actions.setSheetOpen(false); actions.showDiscussion(discussionId); },
+    onDismissFinding: actions.openDismiss,
+    onDeleteComment: actions.deleteComment,
+    onShowFinding: (findingId: string) => { actions.setSheetOpen(false); actions.showFinding(findingId); },
+    onShowComment: (commentId: string) => { actions.setSheetOpen(false); actions.showComment(commentId); }
+  };
 
   return (
     <ReviewActionsProvider value={actions}>
       <ReviewBandsProvider value={model.bands}>
-        <section className="tm-review" aria-label="Review" data-review-mode={mode} data-file-full-screen={model.focusedFile ? '' : undefined} onKeyDown={onKeyDown}>
-          <div className="tm-review__bar">
-            {props.historical ? null : (
-              <Segmented label="Read as" panel={workId} shortcut="G" value={mode} onChange={(next) => actions.setMode(next)} options={MODES.map(({ mode: value, label }) => ({ value, label }))} />
-            )}
-            {props.historical ? (
-              <>
-                <span className="tm-review__headline">{props.historical.capturedAt ? 'Earlier version' : 'Earlier version not kept'}</span>
-                {props.historical.capturedAt ? (
-                  <span className="tm-review__meta">
-                    {props.historical.headSha ? <code>{props.historical.headSha.slice(0, 8)}</code> : null}
-                    <MessageTime value={props.historical.capturedAt} />
-                  </span>
-                ) : null}
-                {heldReason}
-                <span className="tm-review__bar-end" />
-                <Button onPress={props.historical.onBack}>Back to current changes</Button>
-              </>
-            ) : (
-              <>
-                {props.agentRequest ? (
-                  <>
-                    <span className="tm-review__headline" data-tone="waiting">{props.agentRequest.label}</span>
-                    <Button onPress={props.agentRequest.onOpen}>{props.agentRequest.action}</Button>
-                    {heldReason}
-                  </>
-                ) : (
-                  <>
-                    <span className={`tm-review__headline${(review?.status === 'RUNNING' || review?.working) && !props.reviewing?.still ? ' tm-shimmer' : ''}`}
-                      data-tone={headline.tone}>
-                      {headline.label}
-                    </span>
-                    {/* A review under way shows its time running, or none while it is only as last read. */}
-                    {review?.status === 'RUNNING' ? (props.reviewing?.startedAt && !props.reviewing.still
-                      ? <span className="tm-review__meta"><Elapsed since={props.reviewing.startedAt} /></span> : null
-                    ) : review?.reviewedAt && review.status !== 'NOT_RUN' && !review.working ? (
-                      <span className="tm-review__meta"><MessageTime value={review.reviewedAt} /></span>
-                    ) : null}
-                    {heldReason}
-                    {/* A finished, current review can run again from beside its time; held, it keeps its place. */}
-                    {rerunSettled && run && (run.state.busy || !run.disabledReason || model.held) && !guideHoldsRun ? (
-                      <IconButton icon="again" label={run.label} busy={run.state.busy} held={model.held?.reason} onPress={run.onRun} />
-                    ) : null}
-                    {/* The review that changes the state sits beside it; scope and view keep the far end. */}
-                    {run && !rerunSettled && !guideHoldsRun ? (
-                      <Button look={runLeads ? 'main' : 'plain'} state={run.state} busy="Starting…" held={run.disabledReason} onPress={run.onRun}>{run.label}</Button>
-                    ) : null}
-                  </>
-                )}
-                <span className="tm-review__bar-end" />
-                {diffMode ? (
-                  <>
-                    <Menu
-                      look="chip"
-                      label="Changes to show"
-                      selection="single"
-                      side="bottom"
-                      wide={numbered}
-                      trigger={model.scopeChoices.find((choice) => sameScope(choice.scope, scope))?.label ?? 'All changes'}
-                      items={scopeItems}
-                    />
-                    {/* While a commit is read, the next and previous ones are a step away; after the menu, so they never move. */}
-                    {scope.kind === 'commit' ? (
-                      <span className="tm-review__steps">
-                        <IconButton icon="chevron-left" label="Previous commit" shortcut="[" disabled={!model.commitSteps.previous} onPress={() => actions.stepCommit(-1)} />
-                        <IconButton icon="chevron-right" label="Next commit" shortcut="]" disabled={!model.commitSteps.next} onPress={() => actions.stepCommit(1)} />
-                      </span>
-                    ) : null}
-                    <Menu
-                      label="View options"
-                      tooltip="View"
-                      side="bottom"
-                      icon="view"
-                      items={viewItems}
-                    />
-                  </>
-                ) : null}
-              </>
-            )}
-          </div>
-
+        <Page label="Review" fills onKeyDown={onKeyDown} bar={alone ? null : bar} notice={alone ? null : <>
           {/* Running or stopping the review says why it failed under the bar, wherever its control sat. */}
-          <ActionError error={run?.state.error ?? props.reviewing?.stop.error} place="edge" />
+          <ActionError error={run?.state.error ?? props.reviewing?.stop.error} />
           {/* The Guide reads the capture too until a walkthrough brings its own code. */}
-          {model.incomplete && (diffMode || !model.guide.model) ? (
-            <Notice tone="waiting" place="edge">Some changes could not be read. Other files may have changed too.</Notice>
-          ) : null}
-          <div id={workId} className="tm-review__work">
-            {diffMode ? <ReviewNavigator model={model} rail={rail} onRailChange={setRail} filterRef={filterRef} /> : null}
-            {/* One scroller for the code, whichever mode reads it; heads stick at its --review-sticky-top. */}
-            <div ref={scrollerRef} className="tm-review__scroller" {...piece('review-files')} tabIndex={-1} style={{ '--review-num': `${model.gutterWidth}px` } as CSSProperties}>
-              <NearViewContext.Provider value={nearView}>
-                {diffMode ? <ReviewDiff model={model} /> : <ReviewGuide model={model} />}
-              </NearViewContext.Provider>
-            </div>
-          </div>
-
-          {props.historical || props.readOnly ? null : (
-            <ReviewOutcome
-              plan={plan}
-              comments={draft.comments}
-              note={draft.note}
-              onNoteChange={actions.setNote}
-              request={requestChanges}
-              finish={props.finish}
-              leads={model.footLeads}
-              sheetOpen={model.sheetOpen}
-              onSheetOpenChange={actions.setSheetOpen}
-              onIncludeFinding={actions.setIncluded}
-              onIncludeDiscussion={actions.setDiscussionIncluded}
-              onShowDiscussion={(discussionId) => { actions.setSheetOpen(false); actions.showDiscussion(discussionId); }}
-              onDismissFinding={actions.openDismiss}
-              onDeleteComment={actions.deleteComment}
-              onShowFinding={(findingId) => { actions.setSheetOpen(false); actions.showFinding(findingId); }}
-              onShowComment={(commentId) => { actions.setSheetOpen(false); actions.showComment(commentId); }}
-            />
-          )}
-
+          {model.incomplete && (diffMode || !model.guide.model) ? <Notice tone="waiting">Some changes could not be read. Other files may have changed too.</Notice> : null}
+        </>} foot={alone || props.historical || props.readOnly ? null : <ReviewOutcome {...outcome} sheetId={sheetId} summaryRef={summaryRef} />}>
+          {diffMode && !alone ? <ReviewNavigator model={model} state={rail} onState={changeRail} filterRef={filterRef} /> : null}
+          {/* One scroller for the code, whichever mode reads it. */}
+          <Page key="code" label={diffMode ? 'Diff' : 'Guide'} scroller={scrollerRef} width={diffMode && !alone ? undefined : 'edge'} id={workId}>
+            <NearViewContext.Provider value={nearView}>
+              {diffMode ? <ReviewDiff model={model} /> : <ReviewGuide model={model} />}
+            </NearViewContext.Provider>
+          </Page>
+          <Presence>{model.sheetOpen && !alone ? <ReviewRequestSheet {...outcome} id={sheetId} summaryRef={summaryRef} /> : null}</Presence>
           <Presence>{model.pathMenu ? (
             <OpenTargetContextMenu target={model.pathMenu.target} position={model.pathMenu.position} onClose={actions.closePathMenu} onError={actions.notifyError} />
           ) : null}</Presence>
-        </section>
+        </Page>
       </ReviewBandsProvider>
     </ReviewActionsProvider>
   );
 }
 
 function Elapsed({ since }: { since: string }) {
-  return <time aria-hidden="true">{useClock(since)}</time>;
+  return <Text role="note"><Spoken words="">{useClock(since)}</Spoken></Text>;
 }

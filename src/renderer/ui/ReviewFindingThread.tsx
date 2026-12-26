@@ -1,18 +1,20 @@
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { TextField } from '../parts/TextField';
+import { DiffBand, DiffSaid } from '../parts/Diff';
+import { Line } from '../parts/Line';
+import { Text } from '../parts/Text';
 import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
 import type { ReviewFindingDismissReason } from '../../shared/contracts';
-import { findingLevel } from '../model/findings';
 import { isBlockingFinding } from '../../shared/contracts';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
 import { Menu, type MenuItem } from '../parts/Menu';
+import { Severity, settledLabel, severityLabel } from './Severity';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
 import { Segmented } from '../parts/Segmented';
-import { unseen } from '../parts/piece';
 
 /** Why a finding is dismissed: the reviewer is wrong, the code is so on purpose, or it waits. */
 const DISMISS_REASON_LABELS: Record<ReviewFindingDismissReason, string> = {
@@ -20,22 +22,6 @@ const DISMISS_REASON_LABELS: Record<ReviewFindingDismissReason, string> = {
   ACCEPTED: 'Intentional',
   DEFERRED: 'Won’t fix now'
 };
-
-const SETTLED_LABELS: Record<ReviewFindingDismissReason, string> = {
-  NOT_A_PROBLEM: 'Marked incorrect',
-  ACCEPTED: 'Marked intentional',
-  DEFERRED: 'Won’t fix now'
-};
-
-export function severityLabel(finding: Pick<ReviewFindingView, 'severity'>): string {
-  return findingLevel(finding.severity).label;
-}
-
-/** How a dismissed finding reads: its reason, and its note when it has one. */
-export function settledLabel(finding: ReviewFindingView): string {
-  const label = finding.dismissal ? SETTLED_LABELS[finding.dismissal.reason] : 'Dismissed';
-  return finding.dismissal?.note ? `${label}: ${finding.dismissal.note}` : label;
-}
 
 /**
  * One finding under the line it is about: the reasoning, and Ask and Dismiss on
@@ -76,7 +62,6 @@ export function ReviewFindingThread({
   const [note, setNote] = useState('');
   // Dismissing or restoring, one at a time; a failure stays on the thread, which keeps its input for a retry.
   const decision = useAction<'dismiss' | 'restore'>();
-  const noteId = useId();
   const rootRef = useRef<HTMLElement>(null);
 
   const run = (step: 'dismiss' | 'restore', action: () => Promise<void>) => void decision.run(async () => {
@@ -87,28 +72,25 @@ export function ReviewFindingThread({
     rootRef.current?.focus({ preventScroll: true });
   }, step);
 
+  const and = { 'data-finding-id': finding.id };
   if (finding.state !== 'OPEN') {
     return (
-      <article ref={rootRef} className="tm-review-thread tm-review-thread--folded" data-finding-id={finding.id} tabIndex={-1}>
-        <span className="tm-review__severity" data-severity={finding.severity}>{severityLabel(finding)}</span>
-        <span className="tm-review-thread__struck" title={finding.title}>{finding.title}</span>
-        <span>{settledLabel(finding)}</span>
+      <DiffBand ref={rootRef} and={and} folded end={<>
+        <ActionError error={decision.error} />
         {finding.state === 'DISMISSED' && actionable && onRestore ? (
           <Button state={decision.state('restore')} held={held?.reason} onPress={() => run('restore', () => onRestore(finding.id))}>Restore</Button>
         ) : null}
-        <ActionError error={decision.error} />
-      </article>
+      </>}>
+        <Severity finding={finding} quiet /><Text role="note" struck lines={1} title={finding.title}>{finding.title}</Text><Text role="note" lines={1}>{settledLabel(finding)}</Text>
+      </DiffBand>
     );
   }
 
   if (answer?.accepted) {
     return (
-      <article ref={rootRef} className="tm-review-thread tm-review-thread--folded" data-finding-id={finding.id} tabIndex={-1}>
-        <span className="tm-review__severity" data-severity={finding.severity}>{severityLabel(finding)}</span>
-        <span className="tm-review-answer__settled" title={finding.title}>{finding.title}</span>
-        <span>Accepted</span>
-        <ReopenAnswer answer={answer} />
-      </article>
+      <DiffBand ref={rootRef} and={and} folded end={<ReopenAnswer answer={answer} />}>
+        <Severity finding={finding} quiet /><Text role="note" lines={1} title={finding.title}>{finding.title}</Text><Text role="note">Accepted</Text>
+      </DiffBand>
     );
   }
 
@@ -120,59 +102,38 @@ export function ReviewFindingThread({
     { id: 'note', label: 'With a note…', separated: true, onSelect: () => onDismissingChange(true) }
   ];
   return (
-    <article
-      ref={rootRef}
-      className={`tm-review-thread${focused ? ' tm-review-thread--focused' : ''}${actionable ? '' : ' tm-review-thread--earlier'}`}
-      data-finding-id={finding.id}
-      tabIndex={-1}
-      onFocus={onFocus}
-      aria-label={`${severityLabel(finding)} finding: ${finding.title}`}
-    >
-      <header className="tm-review-thread__head">
-        <span className="tm-review__severity" data-severity={finding.severity}>{severityLabel(finding)}</span>
-        {round ? <span className="tm-review-thread__round">{round === 'STILL_OPEN' ? 'Still open' : 'New'}</span> : null}
-        <strong>{finding.title}</strong>
-        {about ? <span className="tm-review-thread__about">{about}</span> : null}
+    <DiffBand ref={rootRef} and={and} label={`${severityLabel(finding)} finding: ${finding.title}`} current={focused} earlier={!actionable} onFocus={onFocus}>
+      <DiffSaid head={<>
+        <Severity finding={finding} />
+        {round ? <Text role="note">{round === 'STILL_OPEN' ? 'Still open' : 'New'}</Text> : null}
+        <Text role="name">{finding.title}</Text>
+        {about ? <Text role="note">{about}</Text> : null}
         {answer ? <AnswerState answer={answer} /> : null}
-        <span className="tm-review-thread__spacer" />
-        {actionable ? (
-          <span className="tm-review-thread__actions">
-            {/* Blocker and Major are in the request already; a suggestion is added here, or under the agent's answer once it has one. */}
-            {!blocking && (!answer || inRequest) && onToggleInclude ? (
-              <Button {...(inRequest ? { icon: 'check' } : {})} shortcut="F" pressed={inRequest} onPress={() => onToggleInclude(finding.id)}>{inRequest ? 'In request' : 'Add to request'}</Button>
-            ) : null}
-            {onAsk ? (
-              <IconButton icon="side-chat" label="Ask about this finding" shortcut="A" onPress={() => onAsk(finding.id)} />
-            ) : null}
-            {onDismiss ? (
-              <Menu
-                label="Dismiss this finding"
-                tooltip="Dismiss"
-                side="bottom"
-                icon="close"
-                items={dismissItems}
-                disabled={Boolean(held)}
-              />
-            ) : null}
-          </span>
+      </>} steps={actionable ? <>
+        {/* Blocker and Major are in the request already; a suggestion is added here, or under the agent's answer once it has one. */}
+        {!blocking && (!answer || inRequest) && onToggleInclude ? (
+          <Button {...(inRequest ? { icon: 'check' } : {})} shortcut="F" pressed={inRequest} onPress={() => onToggleInclude(finding.id)}>{inRequest ? 'In request' : 'Add to request'}</Button>
         ) : null}
-      </header>
-      {location ? <span className="tm-review-thread__location">{location}</span> : null}
-      <p className="tm-review-thread__why">{finding.explanation}</p>
-      {finding.recommendation ? <p className="tm-review-thread__fix">{finding.recommendation}</p> : null}
+        {onAsk ? <IconButton icon="side-chat" label="Ask about this finding" shortcut="A" onPress={() => onAsk(finding.id)} /> : null}
+        {onDismiss ? <Menu label="Dismiss this finding" tooltip="Dismiss" side="bottom" icon="close" items={dismissItems} disabled={Boolean(held)} /> : null}
+      </> : null}>
+        {location ? <Text role="code" tone="quiet">{location}</Text> : null}
+        <Text block tone="soft">{finding.explanation}</Text>
+        {finding.recommendation ? <Text block>{finding.recommendation}</Text> : null}
+      </DiffSaid>
       {answer ? <RequestItemAnswer answer={answer} /> : null}
       {dismissing && onDismiss && !held ? (
-        <form className="tm-review-thread__dismiss" onSubmit={(event) => { event.preventDefault(); run('dismiss', () => onDismiss(finding.id, reason, note.trim() || undefined)); }}>
-          <Segmented label="Why dismiss it" value={reason} onChange={setReason}
-            options={(Object.keys(DISMISS_REASON_LABELS) as ReviewFindingDismissReason[]).map((value) => ({ value, label: DISMISS_REASON_LABELS[value] }))} />
-          <label {...unseen} htmlFor={noteId}>A note for the next review (optional)</label>
-          <TextField id={noteId} starts maxLength={500} value={note} placeholder="Add a note" onChange={setNote}
-            onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onDismissingChange(false); } }} />
+        <Line wraps tools onSubmit={() => run('dismiss', () => onDismiss(finding.id, reason, note.trim() || undefined))} end={<>
           <Button onPress={() => onDismissingChange(false)}>Cancel</Button>
           <Button look="main" state={decision.state('dismiss')} submits>Dismiss</Button>
-        </form>
+        </>}>
+          <Segmented label="Why dismiss it" value={reason} onChange={setReason}
+            options={(Object.keys(DISMISS_REASON_LABELS) as ReviewFindingDismissReason[]).map((value) => ({ value, label: DISMISS_REASON_LABELS[value] }))} />
+          <TextField label="A note for the next review (optional)" starts maxLength={500} value={note} placeholder="Add a note" onChange={setNote}
+            onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onDismissingChange(false); } }} />
+        </Line>
       ) : null}
       <ActionError error={decision.error} />
-    </article>
+    </DiffBand>
   );
 }

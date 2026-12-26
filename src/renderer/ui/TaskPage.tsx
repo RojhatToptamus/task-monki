@@ -24,6 +24,8 @@ interface TaskPageProps {
   headingRef?: RefObject<HTMLHeadingElement | null>;
   titlebarSlot?: HTMLElement | null;
   initialTab?: DetailTab;
+  /** Which of its tabs shows now. */
+  onTab?(tab: DetailTab): void;
   /** The root holds a dialog of its own over the page. */
   covered?: boolean;
 }
@@ -105,6 +107,7 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
     titlebarSlot: props.titlebarSlot,
     headingRef: heading,
     ...(props.initialTab ? { initialTab: props.initialTab } : {}),
+    ...(props.onTab ? { onTab: props.onTab } : {}),
     onModalOpenChange
   };
   // On a runner, each reader reads a turn's "Billed to" as theirs or its person's.

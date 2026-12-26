@@ -1,6 +1,55 @@
-import type { ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { IconButton } from './IconButton';
+import { usePresenceProps } from './presence';
 
-/** A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, and at the `end` of a thread the way back to it. */
-export function Float({ label, at, children }: { label: string; at: 'top' | 'foot' | 'end'; children: ReactNode }) {
-  return <section className="p-float" data-at={at} aria-label={label}>{children}</section>;
+/**
+ * A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, and
+ * at the `end` of a thread the way back to it. With `onClose` it has a head with its `title`, and it goes with Escape or a press
+ * beside it. It grows from its `opener`, which has the keys again when it closes.
+ */
+export function Float({ id, label, at, title, opener, onClose, children }: {
+  id?: string;
+  label: string;
+  at: 'top' | 'foot' | 'end';
+  title?: string;
+  opener?: RefObject<HTMLElement | null>;
+  onClose?(): void;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLElement>(null);
+  const presence = usePresenceProps();
+  const close = useRef(onClose);
+  useLayoutEffect(() => { close.current = onClose; });
+  useLayoutEffect(() => {
+    const from = opener?.current?.getBoundingClientRect();
+    const own = box.current;
+    if (from && own) own.style.transformOrigin = `${from.left + from.width / 2 - own.getBoundingClientRect().right + own.offsetWidth}px 100%`;
+  }, [opener]);
+  const closes = Boolean(onClose);
+  useEffect(() => {
+    if (!closes) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!box.current?.contains(target) && !opener?.current?.contains(target)) close.current?.();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      close.current?.();
+      opener?.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [closes, opener]);
+  if (!onClose) return <section className="p-float" data-at={at} aria-label={label}>{children}</section>;
+  return (
+    <section ref={box} id={id} {...presence} className="p-float" data-at={at} data-titled="" role="dialog" aria-label={label}>
+      <header className="p-float__head p-quiet"><h2>{title}</h2><IconButton icon="close" label="Close" onPress={onClose} /></header>
+      <div className="p-float__body">{children}</div>
+    </section>
+  );
 }

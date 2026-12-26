@@ -181,7 +181,7 @@ Where a thing goes follows from what it acts on and who owns the fact.
 | An action on one item | on the item: its row's hover slot, its head, its ⋯ menu | in a page toolbar away from the item |
 | An action on a line of code | in the line-number gutter | in a new column that pushes the code right |
 | A link to another tab | the right end of its section's header | inside body text |
-| A state | once, in its owner: the badge on a card, the reason line in the Inbox, the Now panel title on a task page, the toolbar headline on the Review tab | as chip, headline and section label together |
+| A state | once, in its owner: the badge on a card, the reason line in the Inbox, the Now panel title on a task page, the state in the bar of the Review tab | as chip, headline and section label together |
 | A count | beside what it counts: a segment, a heading, a summary button | on a page tab; as a number over a rail icon |
 | A disabled action's reason | beside the actions, once, tied by `aria-describedby` | under every disabled button; in a tooltip alone |
 | Overrides and rare actions | last, under More | before the primary |
@@ -758,9 +758,9 @@ Interface type is one sans; machine values are one mono. No third family.
 | Group and section label | `--t-group` | 12 / 500 `--muted` |
 
 Line boxes are whole pixels in single-line controls, rows, headings and code:
-`--lh-meta` 16, `--lh-ui` 18, `--lh-body` 20 (13px text in a control or row, a
-15px heading, and 12px code, so a diff row is exactly 20), `--lh-code` 18 for code
-in a chat, `--lh-read` 22 for a chat's words, `--lh-chapter` 24
+`--lh-meta` 16, `--lh-ui` 18, `--lh-body` 20 (13px text in a control or row, and a
+15px heading), `--lh-code` 18 for code
+in a chat and a diff, `--lh-read` 22 for a chat's words, `--lh-chapter` 24
 for a chapter, and `--lh-title` 28 for a page title. Only multi-line
 reading text uses the `--lh-prose` factor (1.55). A single-line control's height
 comes from its height token, never from a line-height times a size plus padding.
@@ -890,7 +890,7 @@ Radii are tokens, not literals, and each step has one job:
 | `--r-2xs` | 4 | keyboard keys, checkboxes, tiny inline marks such as the diff's comment "+" |
 | `--r-xs` | 6 | badges, menu items, list and index rows |
 | `--r-sm` | 8 | buttons, fields, icon buttons, rail items; review files and everything in the diff |
-| `--r` | 10 | menus and anchored popovers, the Review request sheet included |
+| `--r` | 10 | menus and anchored popovers |
 | `--r-md` | 12 | sheets, side panels, cards, composers, tables, a floating side sheet |
 | `--r-lg` | 14 | modals |
 | `--r-pill` | 999 | counts, dots and radios |
@@ -1493,7 +1493,6 @@ movement keeps them. Durations and curves are tokens.
 | A pending mark, busy label or placeholder | nothing; it appears at once after the delay and stays at least the hold | `--motion-wait` 300ms delay, `--motion-hold` 500ms | — |
 | Something moving on screen | its current position | `--motion-move` (200ms) | `--ease-in-out` |
 | Travel to a place in code: a file row, a term, an attention line, a menu choice, J/K, N/P, [ ] | where the scroller is; from one viewport short of a far target | `--motion-travel` 200ms | `--ease-in-out` |
-| A list's current-row plane (`--sel`) | the previous row; still when rows move under it or it first appears | `--motion-move` 200ms | `--ease-in-out` |
 | Expanding or collapsing a surface (a side panel, New task) | its old box, its children held at their size | `--motion-slow` 280ms | `--ease-drawer` |
 | A Review file shown full screen, and back | its place in the list | `--motion-move` 200ms | `--ease-in-out` |
 
@@ -1860,7 +1859,8 @@ finished review waits on the person in one of four words, as the board card
 says it too: Agent asked a question (an answer to a request needs their
 decision), Review failed, Fixes ready for review (the agent answered a request
 and the code changed), Needs changes. A review that finishes also says so in a
-toast, wherever the person is.
+toast, wherever the person is, but not on the Overview and the Review tab of its
+task, which show the result.
 
 **Agents.** Settings › Agents follows Repositories. Its head keeps Recheck,
 a sign, which reads the runtimes again and checks every connection.
@@ -2039,8 +2039,8 @@ window's top bar and the code gets the room. Nothing on the tab explains itself 
 control's icon, state or tooltip already carries.
 
 - *Toolbar* (40px). The mode control (Guide, Diff; G switches) leads; then the
-  review in one phrase in
-  its tone's ink and its time (No agent review, not Not reviewed, once people
+  review's state on its ground, as in every bar, and its time (Needs changes in the waiting tone,
+  as everywhere, and Review failed in the failed one; No agent review, not Not reviewed, once people
   reviewed the pull request; Fixing review feedback while the agent takes a
   turn after the review; the agent's request, such as "Codex asked a question",
   with Go to request while it waits on the person; a turn that stopped, such as
@@ -2056,33 +2056,31 @@ control's icon, state or tooltip already carries.
   While a commit is read, Previous and Next commit sit after the menu, so they
   never move as its subject changes. Then a View icon (By importance, By path;
   expand or collapse every file); all of these in the Diff alone; and the review
-  action. A stale review keeps Run review again as the primary
+  action, a step with a ground beside the state it changes. A stale review keeps Run review again as the primary
   there, in both modes, until a request is written, whose sending in the foot
   then leads; a finished, current one offers it as an icon beside its time.
   When the Guide has no walkthrough to show, its step sits where the
   walkthrough would be instead, the primary only where the foot offers none.
-- *Navigator* (248px on `--panel`, in the Diff). Its switch (Files, with viewed
+- *Navigator* (a wide `SideList`: 264, and 224 in a narrow page, in the Diff). Its switch (Files, with viewed
   progress as "2/7", and Feedback) sits at its top. Files: the shared file
   filter (every word typed is in the path, in any case; Enter goes to the first
   file it keeps, Escape clears it and then gives the keys back; / finds it),
   then the files by importance: files with an open
   Blocker or Major, then code with each test right after the code it covers,
   then styles and markup, configuration, documentation, and generated files,
-  collapsed. One 28px row each: the file's mark, the name in mono, its folder
+  collapsed. One `Row` each: the file's mark, the name in mono, its folder
   muted, a comment count when it has feedback, then the counts or the viewed
   check; "No files match" when the filter keeps none. The file
   being read, followed as the person scrolls and set by every move, sits on
-  `--sel`: one plane under the rows that slides to the current row. Feedback
+  `--sel`, as the chosen row of every list. Feedback
   lists every finding and comment by what happens to it, each group's label
   with its count: To send, Suggestions, On GitHub (the pull request's
   discussions not added: unsent ones that still ask for something, then sent
   ones, then remarks), or for an out-of-date review From the earlier review;
   then what is settled (dismissed or accepted findings, those a re-review
   resolved, threads resolved on GitHub) as one last group, Settled, folded until
-  opened. Each row has two lines: what was said, then who said it (a
-  finding's severity, blocker and major in `--blocked-ink`), its state, and its
-  place as the file and line (the whole path in its title); the author gives way
-  first when the line is short. On GitLab the words are GitLab's. When the
+  opened. Each row has two lines: what was said, then who said it (a finding's severity, blocker and major in `--blocked-ink`), its state, and its
+  place as the file and line (the whole path in its title). On GitLab the words are GitLab's. When the
   platform has more discussions than were read, More on GitHub ends its group.
 - *Brief.* Facts before opinions: the request, what the agent reported (quoted),
   then the review's summary. After the agent answers a request, its answer to
@@ -2124,9 +2122,7 @@ control's icon, state or tooltip already carries.
   it: under the last line of its range, a band across the file on `--card`
   with a `--hair` seam where it meets code (bands in a row share one), no ring,
   radius or shadow. Its words keep one reading column from the code column,
-  720px at most, and each author's mark (a 24px avatar: initials on `--edge`,
-  which holds on the band's `--card`, in `--text-soft`, or a person glyph when
-  the account is unknown) hangs in the gutter beside their name, so a comment and the code it is about start on one
+  720px at most, and each author's mark (the `Avatar`) hangs in the gutter beside their name, so a comment and the code it is about start on one
   column. A band says the lines it is about only where its place does not:
   under its row only a range ("Lines 3–5"), at its file's top any line ("Line
   19"; the person's own on the old side are "Removed", the platform's "Old"),
@@ -2135,7 +2131,7 @@ control's icon, state or tooltip already carries.
   reads as its facts first (who, when, which lines, its state) and its
   controls last, at the right end. Every
   comment's words read the same, the person's own and other people's: rendered
-  markdown in `--text-soft`, clamped until Show full comment. Nothing inside a
+  markdown in `--text-soft`, cut after twelve lines until Show more. Nothing inside a
   band is a box of its own: a suggested change is a `--well` with the diff's
   tints on its lines, the label above it; folded, a thread is a 28px row on
   `--panel` like a gap, who or what it is first in `--muted`, its line cut short
@@ -2199,8 +2195,7 @@ control's icon, state or tooltip already carries.
   that opens it. None goes to the agent unless added; N and P step through open
   discussions after the findings.
 - *Comments* are the person's own, in the same band: their mark and You, and
-  icon-only Edit and Delete on the head while the pointer or the keys are on
-  it. They can be written any time the current diff is shown and are saved
+  Edit and Delete as signs on the head. They can be written any time the current diff is shown and are saved
   with the task as written. One is written at a time, and its composer is the
   comment it becomes: the same head, the field on the code column, then Ask at
   its left (it hands the lines and the text to a side chat instead of the request),
@@ -2222,14 +2217,16 @@ control's icon, state or tooltip already carries.
   a quote of the item, on the row its band sits under as the diff shown
   numbers it, or on its file when that row takes no comment (a removed line in
   what changed since the review).
-- *Foot.* Always present: when something is queued, its summary ("1 fix, 2
-  GitHub comments, 1 comment"), which opens the request sheet; a note that grows
-  to four lines; and one primary: Request changes when something is queued
+- *Foot.* Always present: the message field to the agent, and in its tools what
+  is queued ("1 fix, 2 GitHub comments, 1 comment"), which opens the request
+  sheet, and one primary: Request changes when something is queued
   (Address comments when what is queued is only the pull request's comments),
   otherwise the step that finishes the task, which waits as a secondary while
-  an out-of-date review's Run review again leads. The sheet lists what goes out in
+  an out-of-date review's Run review again leads. With nothing to press it is
+  the field alone. The sheet (`Float`) lists what goes out in
   send order (To fix, From GitHub, Your comments), what is left out (with Add on
   a suggestion or an open discussion), and the instruction, one disclosure away.
+  It has no step of its own: the one that sends stays under it.
   Sending closes the sheet, and so does taking out its last item. A request
   goes out numbered, findings, then discussions quoted with their authors, then
   comments; in the task's chat it reads as a
@@ -2272,7 +2269,7 @@ first; each stage is a sticky column beside its code, and the code is read in
 the Diff's own file units. Its code is the change the review read, from the
 base to that code, so a worktree that moved since keeps one set of line numbers.
 
-- *Overview.* The column: Walkthrough by and the agent with its mark, said once
+- *Overview.* The column: Walkthrough by and the agent, said once
   for the whole Guide; the summary quoted under a 2px `--edge-raised` rule; at
   most three attention lines, each a button to where it lands: an open finding,
   led by its severity word with its file and line under it, a file it names,
@@ -2284,14 +2281,14 @@ base to that code, so a worktree that moved since keeps one set of line numbers.
   code, resting where it sticks while its code passes; the next stage's seam
   pushes it away, so the scroll is the transition. The title is the intent's
   chapter, at `--t-chapter` on `--lh-chapter` and centred on the line of the
-  first file's head, with Ask about this intent beside it while the pointer or
-  the keys are on the column; a 20px meta row: the counter "2/3", which opens
+  first file's head, with Ask about this intent at the end of its line; then the counter "2/3", which opens
   the menu of stages (a `Menu` 280 wide: Overview, then each intent with
   its number, a title wrapping to two lines and its files viewed, the current
   one on `--sel`); the explanation at `--t-body` on `--lh-prose`
   with its terms; at most two attention lines; then the intent's files as the
   navigator's rows, those its code shows first, at most ten, then one row for
-  the rest. The file being read takes the sliding `--sel` plane. A column
+  the rest. The file being read sits on `--sel`, whose ground hangs
+  over the line that its words stand on. A column
   taller than the code area scrolls within itself.
 - *Code.* The files that hold a key change or open feedback: the key change
   first under the walkthrough's caption (12/500 `--text-soft`, with the symbol

@@ -6,7 +6,8 @@ import { pluralize } from '../model/formatting';
 import { keepInView } from './travel';
 import { useOptionalReviewActions } from './useReviewModel';
 import { IconButton } from '../parts/IconButton';
-import { piece, pieces } from '../parts/piece';
+import { pieces } from '../parts/piece';
+import { DiffGap } from '../parts/Diff';
 
 type GapRow = Extract<ReviewDiffRow, { kind: 'gap' }>;
 
@@ -20,34 +21,15 @@ type GapRow = Extract<ReviewDiffRow, { kind: 'gap' }>;
 export function ReviewGap({ row, onReveal }: { row: GapRow; onReveal?(from: number, to: number): void }) {
   const actions = useOptionalReviewActions();
   const words = pluralize(row.hidden, 'unchanged line');
-  const heading = row.heading ? <code>{row.heading}</code> : null;
-  if (!row.reveal || !onReveal || !actions) {
-    return (
-      <div className="tm-review-gap" {...piece('review-gap')}>
-        {row.hidden > 0 ? <span>{words}</span> : null}
-        {heading}
-      </div>
-    );
-  }
+  if (!row.reveal || !onReveal || !actions) return <DiffGap words={row.hidden > 0 ? words : undefined} heading={row.heading} />;
   const steps = gapSteps(row.reveal);
   const reveal = (range: readonly [number, number]) => (event: ReactMouseEvent<HTMLElement>) =>
     revealInPlace(actions.scroller(), event, () => onReveal(range[0], range[1]));
   return (
-    <div className="tm-review-gap tm-review-gap--open" {...piece('review-gap')}>
-      {/* Fixed slots in the gutter, so each step sits in one place on every gap row. */}
-      <span className="tm-review-gap__steps">
-        {steps.up ? (
-          <IconButton icon="lines-above" label="Expand up" onPress={reveal(steps.up)} />
-        ) : <span />}
-        {steps.down ? (
-          <IconButton icon="lines-below" label="Expand down" onPress={reveal(steps.down)} />
-        ) : null}
-      </span>
-      <button type="button" className="tm-review-gap__all" {...piece('review-gap-label')} aria-label={`Expand ${words}`} onClick={reveal([row.reveal.from, row.reveal.to])}>
-        <span>{words}</span>
-        {heading}
-      </button>
-    </div>
+    <DiffGap words={words} heading={row.heading} label={`Expand ${words}`} onPress={reveal([row.reveal.from, row.reveal.to])} steps={<>
+      {steps.up ? <IconButton icon="lines-above" label="Expand up" onPress={reveal(steps.up)} /> : null}
+      {steps.down ? <IconButton icon="lines-below" label="Expand down" onPress={reveal(steps.down)} /> : null}
+    </>} />
   );
 }
 

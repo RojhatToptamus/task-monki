@@ -86,7 +86,7 @@ export function Composer({
           ))}
         </ul>
       ) : null}
-      <FieldTie.Provider value={{}}><div className="tm-composer__toolbar p-quiet">
+      {attachments || toolbarStart || toolbarAction || hint ? <FieldTie.Provider value={{}}><div className="tm-composer__toolbar p-quiet">
         {!compact ? <>
           {attachments && canAdd ? <>
             <input
@@ -108,7 +108,7 @@ export function Composer({
           <span className="tm-composer__hint" title={typeof hint === 'string' ? hint : undefined}>{hint}</span>
         </> : null}
         {toolbarAction}
-      </div></FieldTie.Provider>
+      </div></FieldTie.Provider> : null}
       {attachments?.isDragging ? (
         <div className="task-attachment-drop" aria-hidden="true">
           <Icon name="plus" />

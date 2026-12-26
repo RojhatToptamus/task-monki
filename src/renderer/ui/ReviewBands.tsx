@@ -1,6 +1,6 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ReviewComment } from '../../shared/contracts';
-import type { DiffFile } from '../model/diffEvidence';
+import type { DiffFile as ChangedFile } from '../model/diffEvidence';
 import { formatFindingLocation } from '../model/findings';
 import { discussionSummary, formatDiscussionLocation, type DiscussionView } from '../model/pullRequestFeedback';
 import type { BandAnswer } from '../model/reviewRounds';
@@ -8,13 +8,15 @@ import { sideLines, type ReviewFindingView } from '../model/reviewWorkspace';
 import { TextField } from '../parts/TextField';
 import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
-import { Avatar } from '../parts/Avatar';
+import { DiffBand, DiffFile, DiffSaid } from '../parts/Diff';
+import { Line } from '../parts/Line';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
 import { CommentText, ReviewDiscussionThread } from './ReviewDiscussionThread';
 import { ReviewFindingThread } from './ReviewFindingThread';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
 import { SUBMIT_SHORTCUT } from '../parts/Tooltip';
 import { useReviewActions, useReviewBands, type CommentDraft } from './useReviewModel';
-import { piece, unseen } from '../parts/piece';
 
 /** Where a band sits: under the last line it is about, at its file's top, or above the files. */
 type BandPlace = 'line' | 'file' | 'general';
@@ -27,9 +29,7 @@ export function GeneralBands({ findings, discussions, label = 'Feedback without 
 }) {
   if (!findings.length && !discussions.length) return null;
   return (
-    <section className="tm-review-general" aria-label={label}>
-      <ReviewBands place="general" findings={findings} discussions={discussions} />
-    </section>
+    <DiffFile label={label}><ReviewBands place="general" findings={findings} discussions={discussions} /></DiffFile>
   );
 }
 
@@ -47,7 +47,7 @@ export function ReviewBands({ place, at, file, row, findings, discussions, comme
   /** The place's key (`lineAnchorKey`, or `file:<id>`): the composer opens here when it is this one. */
   at?: string;
   /** Its file, under a line or at its top: what a suggested change replaces is read from it. */
-  file?: DiffFile;
+  file?: ChangedFile;
   /** Under a line, that row of the diff shown, and whether it takes comments. */
   row?: { blockId: string; index: number; commentable: boolean };
   findings?: readonly ReviewFindingView[];
@@ -151,41 +151,31 @@ export function ReviewBands({ place, at, file, row, findings, discussions, comme
 function ReviewCommentBand({ comment, about, answer }: { comment: ReviewComment; about?: string; answer?: ItemAnswer }) {
   const actions = useReviewActions();
   const { canComment, deletedCommentIds } = useReviewBands();
+  const and = { 'data-comment-id': comment.id };
   if (deletedCommentIds.has(comment.id)) {
     return (
-      <div className="tm-review-thread tm-review-thread--folded" data-comment-id={comment.id} tabIndex={-1}>
-        <span className="tm-review-thread__author">You</span>
-        <span className="tm-review-thread__struck" title={comment.text}>{commentLine(comment)}</span>
-        <span>Deleted</span>
-        <Button onPress={() => actions.restoreComment(comment.id)}>Restore</Button>
-      </div>
+      <DiffBand and={and} folded end={<Button onPress={() => actions.restoreComment(comment.id)}>Restore</Button>}>
+        <Text role="note">You</Text><Text role="note" struck lines={1} title={comment.text}>{commentLine(comment)}</Text><Text role="note">Deleted</Text>
+      </DiffBand>
     );
   }
   if (answer?.accepted) {
     return (
-      <div className="tm-review-thread tm-review-thread--folded" data-comment-id={comment.id} tabIndex={-1}>
-        <span className="tm-review-thread__author">You</span>
-        <span className="tm-review-answer__settled" title={comment.text}>{commentLine(comment)}</span>
-        <span>Accepted</span>
-        <ReopenAnswer answer={answer} />
-      </div>
+      <DiffBand and={and} folded end={<ReopenAnswer answer={answer} />}>
+        <Text role="note">You</Text><Text role="note" lines={1} title={comment.text}>{commentLine(comment)}</Text><Text role="note">Accepted</Text>
+      </DiffBand>
     );
   }
   return (
-    <div className="tm-review-comment" data-comment-id={comment.id} tabIndex={-1}>
-      <div className="tm-review-thread__comment">
-        <OwnHead about={about} answer={answer}>
-          {!answer && canComment ? (
-            <span className="tm-review-thread__actions tm-review-comment__actions">
-              <IconButton icon="edit" label="Edit comment" onPress={() => actions.editComment(comment)} />
-              <IconButton icon="delete" label="Delete comment" onPress={() => actions.deleteComment(comment.id, { focus: true })} />
-            </span>
-          ) : null}
-        </OwnHead>
+    <DiffBand and={and}>
+      <OwnRemark about={about} answer={answer} steps={!answer && canComment ? <>
+        <IconButton icon="edit" label="Edit comment" onPress={() => actions.editComment(comment)} />
+        <IconButton icon="delete" label="Delete comment" onPress={() => actions.deleteComment(comment.id, { focus: true })} />
+      </> : null}>
         <CommentText text={comment.text} />
-      </div>
+      </OwnRemark>
       {answer ? <RequestItemAnswer answer={answer} /> : null}
-    </div>
+    </DiffBand>
   );
 }
 
@@ -207,48 +197,36 @@ function CommentComposer({ draft, about }: { draft: CommentDraft; about?: string
     setOpened(draft);
     setText(actions.commentText());
   }
-  const id = useId();
   return (
-    <form className="tm-review-comment-composer" {...piece('comment-composer')} tabIndex={-1} onSubmit={(event) => { event.preventDefault(); actions.saveComment(); }}>
-      <div className="tm-review-thread__comment">
-        <OwnHead about={about} />
-        <label {...unseen} htmlFor={id}>Comment</label>
-        <TextField id={id} lines={2} value={text} placeholder="Add a comment" onChange={(words) => { setText(words); actions.setCommentText(words); }} onKeyDown={(event) => {
+    <DiffBand onSubmit={actions.saveComment}>
+      <OwnRemark about={about}>
+        <Stack gap="items">
+          <TextField label="Comment" lines={2} value={text} placeholder="Add a comment" onChange={(words) => { setText(words); actions.setCommentText(words); }} onKeyDown={(event) => {
             if (event.key === 'Escape') { event.preventDefault(); actions.leaveComposer(); }
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); actions.saveComment(); }
-          }}
-        />
-        <div className="tm-review-thread__reply-tools">
-          {/* A question about the lines goes to Ask; a comment goes in the request. */}
-          {canAskAboutLines && !draft.editingId && draft.line ? (
-            <Button onPress={actions.askAboutLines}>Ask</Button>
-          ) : null}
-          <span className="tm-review-comment-composer__spacer" />
-          <Button onPress={actions.closeComposer}>Cancel</Button>
-          <Button look="main" shortcut={SUBMIT_SHORTCUT} submits disabled={!text.trim()}>{draft.editingId ? 'Save' : 'Comment'}</Button>
-        </div>
-      </div>
-    </form>
+          }} />
+          <Line tools end={<>
+            <Button onPress={actions.closeComposer}>Cancel</Button>
+            <Button look="main" shortcut={SUBMIT_SHORTCUT} submits disabled={!text.trim()}>{draft.editingId ? 'Save' : 'Comment'}</Button>
+          </>}>
+            {/* A question about the lines goes to Ask; a comment goes in the request. */}
+            {canAskAboutLines && !draft.editingId && draft.line ? <Button onPress={actions.askAboutLines}>Ask</Button> : null}
+          </Line>
+        </Stack>
+      </OwnRemark>
+    </DiffBand>
   );
 }
 
-/**
- * The person's head on what they write: their mark, then its facts (You, the
- * lines when its place does not say them, the agent's answer), then its controls.
- */
-function OwnHead({ about, answer, children }: { about?: string; answer?: ItemAnswer; children?: ReactNode }) {
+/** What the person writes: You, the lines when its place does not say them, the agent's answer, and what can be done with it. */
+function OwnRemark({ about, answer, steps, children }: { about?: string; answer?: ItemAnswer; steps?: ReactNode; children: ReactNode }) {
   const { viewer } = useReviewBands();
   return (
-    <>
-      <Avatar name={viewer} className="tm-review-thread__avatar" />
-      <header className="tm-review-thread__head">
-        <span className="tm-review-thread__author">You</span>
-        {about ? <span className="tm-review-thread__about">{about}</span> : null}
-        {answer ? <AnswerState answer={answer} /> : null}
-        <span className="tm-review-thread__spacer" />
-        {children}
-      </header>
-    </>
+    <DiffSaid who={{ name: viewer }} steps={steps} head={<>
+      <Text role="name">You</Text>
+      {about ? <Text role="note">{about}</Text> : null}
+      {answer ? <AnswerState answer={answer} /> : null}
+    </>}>{children}</DiffSaid>
   );
 }
 

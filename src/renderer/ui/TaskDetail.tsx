@@ -378,6 +378,8 @@ export interface TaskDetailProps {
   /** This computer's Archive and Delete; a shared task's are by the person's rights (`team`). */
   onArchive?(taskId: string): void;
   onRequestDelete?(taskId: string): void;
+  /** Which tab shows now. */
+  onTab?(tab: DetailTab): void;
   /** Shows another task, such as one that this one conflicts with. */
   onOpenTask?(taskId: string): void;
   onModalOpenChange(open: boolean): void;
@@ -456,6 +458,8 @@ export function TaskDetail(props: TaskDetailProps) {
     [pullRequestFeedback, requestRounds, pullRequestOpen]
   );
   const [tab, setTab] = useState<DetailTab>(props.initialTab ?? 'overview');
+  const { onTab } = props;
+  useEffect(() => { onTab?.(tab); }, [onTab, tab]);
   const { team, drive } = props;
   const drives = Boolean(drive);
   // A host's records are as last read; while it is offline nothing reaches it.

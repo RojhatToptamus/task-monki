@@ -12,6 +12,9 @@ svg.tm-icon {
 /* The part of a sign that says something waits. */
 .tm-icon__mark { color: var(--icon-mark, currentColor); }
 
+svg.tm-icon[data-mark='done'] { --icon-mark: var(--verified-ink); }
+svg.tm-icon[data-mark='failed'] { --icon-mark: var(--blocked-ink); }
+
 svg.tm-icon [data-solid] {
   fill: currentColor;
   stroke: none;
