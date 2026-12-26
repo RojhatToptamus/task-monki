@@ -275,25 +275,18 @@ export const TASK_MANAGER_THEME_PRESETS = [
   'graphite',
   'umber',
   'nocturne',
-  'parchment',
-  'harbor',
-  'forge',
-  'axis',
-  'paper',
-  'signal',
-  'monolith',
-  'workbench',
-  'blueprint',
-  'brasspants',
-  'codechimp',
-  'greaseball',
-  'sockpuppet'
+  'blueprint'
 ] as const;
 
 export type TaskManagerThemePreset = (typeof TASK_MANAGER_THEME_PRESETS)[number];
 
 export function isTaskManagerThemePreset(value: unknown): value is TaskManagerThemePreset {
   return TASK_MANAGER_THEME_PRESETS.includes(value as TaskManagerThemePreset);
+}
+
+/** A stored choice of theme: one that the app no longer has gives the default, so it never costs the person the rest. */
+export function storedThemePreset(value: unknown): unknown {
+  return typeof value === 'string' && !isTaskManagerThemePreset(value) ? DEFAULT_TASK_MANAGER_APP_SETTINGS.themePreset : value;
 }
 
 export const TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION = 1 as const;

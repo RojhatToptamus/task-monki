@@ -4,118 +4,120 @@ How Task Monki's themes are authored and derived, and the floors every token is
 held to. Read this only to change a theme or add a token; building UI needs
 `DESIGN.md` and the tokens, never these internals.
 
-## A theme is seven seeds
+## A theme is six seeds
 
-Themes are authored as seven values per mode — `surface`, `ink`, `accent`,
-`selection`, `added`, `removed`, `skill` — and every other token is **derived**
-from them by fixed ratios (see `theme-tokens.json`). Consequences:
+There are four themes: Graphite (the default), Umber, Nocturne and Blueprint.
+Each is six values per mode: `surface`, `ink`, `accent`, `added`, `removed` and
+`skill`. Every other token is **derived** from them, by the same rules in every
+theme. Consequences:
 
-- Adding a theme means adding seven values. Never hand-pick a `--card`, a
-  `--hair` or a shadow for one theme.
-- Any new token must be expressible as a function of the seeds, or it belongs in
-  the invariant set (DESIGN.md §7.5).
-- Two themes may not differ structurally. If a theme needs a component-level
-  override to look right, the derivation is wrong, not the component.
-- **A derivation may scale lightness. It may only offset chroma.** Chroma moves
-  by an absolute amount, identical in every theme, and not at all when the seed
-  is achromatic (C < 0.002 — below that its hue angle is rounding noise). Never
-  multiply chroma, and never clamp it *upward* toward a target: a floor on chroma
-  is an instruction to invent colour. A rule whose **output** varies per theme is
-  per-theme authorship wearing a formula — scaling plane chroma by the ladder
-  offset over the theme's own ground lightness is invisible on a near-neutral
-  theme and turns a chromatic one into a Solarized variant of itself.
-- Exactly two quantities may legitimately differ per theme: the seven **seeds**,
-  which are authored, and any value **solved against a stated floor** — the inks
-  and the line weights. A floor is a constraint. A preference is not.
+- A theme differs from another in hue and colour, never in structure. If a theme
+  needs a rule of its own to look right, the derivation is wrong.
+- A new token is a function of the seeds, or it belongs to the invariants
+  (`DESIGN.md` §8 and §9).
+- Exactly two quantities differ per theme: the seeds, and any value solved
+  against a stated floor (the inks, the lines, the focus halo).
+- **One hue and one amount of colour for all planes.** A rule moves lightness,
+  never colour. A plane that gains colour as it gets lighter looks tinted beside
+  the others, and two small tints side by side look dirty.
+- A new theme must be clearly different from the others on the board and in
+  Settings, in both modes. A theme that a person cannot name from a picture is
+  not added.
 
-## The surface ladder in L*
+## Heights
 
-Rules, all measured in **CIE L*** — not in mix fractions, which collapse to
-nothing near black:
+A person tells four heights apart: the window, the sheet, an object that rests on
+the sheet, and what floats. All are measured in **CIE L***, the scale of
+perceived lightness, because a mix fraction means nothing near black.
 
-- Adjacent planes are **1.5–3 L*** apart. Ground → overlay spans ~15 L* in dark
-  and ~6 L* in light; the whole ladder is deliberately narrow.
-- **A control is never less than 2.5 L* from any plane it can sit on.** `--field`
-  is checked against both `--surface` and `--card`, because a field appears on
-  each.
-- **Every state step is smaller than the smallest structural step.** If hovering a
-  thing moves it further than the thing is separated from its background, the
-  interaction reads as elevation and the structure reads as nothing.
-- Direction is a mode decision: a field is **recessed** in light and **raised** in
-  dark. The distance is not a mode decision.
-- The rail is always `--ground`; the sheet is always lighter than the rail; and
-  in light mode nothing is `#fff` — the lightest value in the set is `--overlay`.
-- Chroma rises slightly with each rung in dark mode, which is what keeps a warm
-  theme warm as it lightens instead of drifting grey.
+| Plane | Dark, L* above the seed | Light, L* |
+|---|---|---|
+| `--ground`, the window | 0 | 95 |
+| `--well`, code and output | 0.7 | 95 |
+| `--panel`, a side list or a recess | 1.1 | 95 |
+| `--surface`, the sheet | 2.9 | 97.6 |
+| `--card`, an object | 6.7 | 100 |
+| `--overlay`, what floats | 9.6 | 100 |
+
+- In light mode an object is white, and the window, a side list, a recess and code
+  share one quiet tone. A third grey between two others reads as dirt.
+- In dark mode the seed is the darkest plane, and a higher thing is lighter.
+- Window, sheet and object are at least 2 L* apart. The build fails when they are
+  not.
+
+## What lies over its host
+
+A field, a control in dark mode, a pointed row, a pressed one and a chosen one are
+**the theme's ink at an alpha over the plane they stand on**: light in dark mode,
+shade in light mode (`ALPHA` in `tools/theme-derivation.mjs`). So a chosen row
+differs from the sheet, a card and a menu alike, and is never a hole in a lighter
+plane. A field is at least 2.5 L* from its host.
+
+These tokens are not opaque. Never use one to cover other content; a sticky head
+takes the plane it stands on.
+
+## Elevation
+
+**A height is one whole token.** `--shadow-card`, `--shadow-control`,
+`--shadow-pop` and `--shadow-modal` each hold the edge, the light and the shadow
+of their height (`ELEVATION`). A component sets `box-shadow` to one token and adds
+no rim of its own.
+
+- **Dark mode shows a height with light.** The top edge catches light from above, an
+  object has a very quiet light on its upper part (`--light-card`, a
+  `background-image`), and a small shadow stands under it. A person sees an object,
+  never a gradient or an outline.
+- **Light mode shows it with shadow.** A white object has a thin edge and a soft
+  shadow. `--light-card` is `none`.
+- The value `none` is valid only as a whole. Inside a list of shadows it makes the
+  whole declaration invalid, and the edge beside it disappears too.
+- The light on an object is two or three levels of 255 over 200px. The browser mixes
+  neighbouring levels, so it shows no bands. There is no blur and no filter.
 
 ## Ink floors
 
-Every ink value is **solved per theme** against all twelve planes it can land on —
-`--ground`, `--panel`, `--surface`, `--well`, `--field`, `--field-hover`,
-`--field-focus`, `--field-disabled`, `--sel`, `--card`, `--card-hover`,
-`--overlay` — not merely against the sheet. Measured floors: `--text` ≥7:1,
-`--text-soft` and `--muted` ≥4.5:1, every status `-ink` ≥4.5:1,
-`--text-disabled` ≥3.5:1, `--faint` and `--idle` ≥3:1 (they label, they don't
-carry prose).
+Every ink is **solved per theme** against every plane it can land on, the ones that
+lie over a host included, each over the side list, the sheet, a card and a menu.
+Floors: `--text` 7:1, `--text-soft` and `--muted` 4.5:1, every status `-ink`
+4.5:1, `--text-disabled` 3.5:1, `--faint` and `--idle` 3:1 (they label, they do
+not carry prose). `--text` and `--text-soft` are also solved over a control.
 
-A status `-ink` is additionally solved against **its own tint over every host the
-pill can sit on** — `--waiting-ink` on `--waiting-bg` over `--card`, over
-`--overlay`, over `--well`. A pill that is legible on the sheet and muddy in a
-menu is the classic version of this bug.
+A status `-ink` is also solved over its own `-bg` on each of these planes.
 
-**`--placeholder` is `--muted`, not `--faint`.** Placeholder text is prose the
-user reads before typing, so it takes a prose floor. Defining it as an alias of
-the label ink is what produced 3.0:1 placeholders and four screens quietly
-substituting their own value.
+`--placeholder` is `--muted`: placeholder text is prose that a person reads before
+typing. Never set small text below `--muted`, and never put prose on a status hue's
+base value. Dark mode has the same floors as light mode.
 
-Never set small text below `--muted`. Never put prose on a status hue's base
-value — that's what the `-ink` variant is for. Re-solve whenever any plane or
-either end of the ramp moves; a hand-nudged ink is how a menu becomes unreadable
-in one theme only.
+## Lines
 
-Dark mode is not a place where the floors relax. Same numbers, same twelve
-planes.
+A line states the ratio it must clear, not its alpha, and the alpha is solved per
+theme and mode against each host: `--hair` 1.1:1, `--edge-raised` 1.12 to 1.14:1,
+`--edge` 1.12 to 1.17:1, `--field-edge-focus` 1.9:1 in dark mode and 1.75:1 in light
+mode. `--field-edge` is clear at rest: the field's fill says where it is.
 
-## Line ratios
+## More contrast
 
-- **A line states the ratio it must clear, not its alpha.** Each weight is solved
-  per theme and per mode against **both** surfaces it separates — `--hair`
-  1.14:1, `--field-edge` 1.21–1.24:1, `--field-edge-focus` 1.75–1.90:1,
-  `--edge-raised` 1.22–1.30:1, `--edge` 1.36–1.40:1. A fixed alpha does not land the same way twice: 0.10 over ink on a
-  near-black ground is a clear rim, and the same 0.10 inside a light menu at
-  L* 22 is nothing.
+With the system's "more contrast" setting, every line, field, control and object
+takes `--control-edge`, a 3:1 line (`foundation.css`). No height rests on tone or
+shadow alone there. A new elevation or line token joins that rule in the same change.
 
-## Polarity
+## Status grounds
 
-- **Polarity is automatic, and it is the whole reason this works in both modes.**
-  Every one of them is alpha over `ink`, so the same token is a dark hairline in
-  light mode and a light rim in dark mode. That is not a trick, it is the right
-  physics: in light mode an object's edge is where it *casts* shade, in dark mode
-  it is where it *catches* light. Light mode pairs the hairline with a soft
-  shadow; dark mode uses the hairline alone, because a cast shadow on near-black
-  is invisible at a 1px scale.
-
-## Shadow layers
-
-- **Every light-mode shadow is two layers**: a 1–4px contact shadow that sets the
-  object *on* the plane, plus a wider ambient one. One blurred layer at the same
-  total weight reads as a smudge; two read as a resting object. In dark mode a
-  floating layer instead gets a 1px top rim (folded into `--shadow-pop` and
-  `--shadow-modal`) — the light-from-above read a cast shadow cannot give on
-  near-black.
+The ground of a status word and of a changed line in a diff is a bright and clear
+version of the status hue, laid over its plane (`TINT`). The hue itself is too dull
+for it: a dark amber over white turns beige, and a soft one over near-black turns
+brown.
 
 ## Waiting hue and invariants
 
-- The waiting hue is held near-constant across all themes so "needs you" reads
-  identically everywhere, and is separated from that theme's accent by **≥24° of
-  hue or ≥8 L***. Radii, spacing, motion and layer indices are likewise
-  theme-independent.
+The waiting hue is the same in every theme, so "needs you" reads alike everywhere.
+Radii, spacing, motion and layer indices do not depend on the theme either.
 
 ## Categorical hues
 
 Categorical hues identify a thing (a repo, an agent, a saved view). They carry no
-state and are **derived, not seeded** — the `skill` seed is the only authored
-value behind them:
+state and are **derived, not seeded**; the `skill` seed is the only authored value
+behind them:
 
 > `--id-N` = `skill` converted to OKLCH, then hue-rotated by `(N − 2) × 60°`, with
 > L and C clamped into the per-mode band — dark `L 0.72–0.80`, `C 0.075–0.135`;
@@ -123,9 +125,8 @@ value behind them:
 > in sRGB gamut. `--id-2` keeps the `skill` hue (zero rotation); the same
 > lightness, chroma, and gamut constraints still apply.
 
-Six evenly spaced hues at one lightness and one chroma, so they read as one
-family and no single category shouts. Resolved values for all 16 themes are in
-`theme-tokens.json`; no theme hand-picks them.
+Six evenly spaced hues at one lightness and one chroma read as one family, and no
+single category shouts.
 
 ## Syntax inks
 
@@ -142,12 +143,11 @@ Code is coloured by kind in three hues and a comment ink (`SYNTAX` in
 - **Hue and chroma are fixed,** the same in every theme, like the waiting hue,
   so code reads alike everywhere: chroma 0.085 dark and 0.10 light, from a
   designed L* of 74 dark and 42 light. Only lightness is solved.
-- **The hues sit between the status hues** (blocked ~25°, waiting ~75°,
-  verified ~150°): no token reads as a state, and a changed line's tint keeps
+- **The hues sit between the status hues** (blocked ~25°, waiting ~70°,
+  verified ~150°): no token reads as a state, and a changed line's ground keeps
   its meaning.
 - **Each ink clears 4.5:1 on every plane code sits on:** `--surface`, `--well`
-  and `--card`, and the diff tints (`--verified` and `--blocked` at 10%) over
-  `--surface` and `--well`.
+  and `--card`, and the diff grounds over `--surface` and `--well`.
 - **A comment is the theme's own ink,** its chroma offset by +0.02 (none for an
   achromatic ink), solved outward from the sheet's lightness so it lands on the
   4.5 floor. It recedes by lightness, never by italics.
@@ -157,17 +157,11 @@ Code is coloured by kind in three hues and a comment ink (`SYNTAX` in
 
 ## Completeness and integration
 
-`tools/build-themes.mjs` is the only place theme colour is authored. It holds the
-seven seeds per theme; `tools/theme-derivation.mjs` holds the derivation itself as
-pure functions — the ladder, the ink solver and the measurement pass — so they can
-be read and tested on their own. Together they emit two generated files:
-`themes.css` (what the app loads) and `theme-tokens.json` (the same data plus
-seeds, floors, ladder offsets and measurements, for tooling).
-**16 themes × 2 modes × 71 tokens**, every set complete.
-
-Both files live in the repository. A derivation that exists only on one machine
-makes the committed output the de-facto rule, and the output is the one artefact
-review cannot check.
+`tools/build-themes.mjs` is the only place theme colour is authored: it holds the
+seeds. `tools/theme-derivation.mjs` holds the derivation as pure functions. Together
+they emit `themes.css` (what the app loads) and `theme-tokens.json` (the same data
+with seeds, floors, heights and measurements, for tooling). Every theme has every
+token in both modes.
 
 ```bash
 node tools/build-themes.mjs           # regenerate both files
@@ -180,29 +174,18 @@ The theme carrier is the **root element**:
 <html data-theme="umber" data-mode="dark">
 ```
 
-Theme names lowercase; `data-mode` is `light`, `dark`, or **omitted** to follow
-`prefers-color-scheme`. It must sit on `<html>` — put it on an inner wrapper and
-`body` falls outside the token scope, which forces someone to hardcode a
-background and breaks overscroll, print and browser UI in every light theme.
+Theme names are lowercase; `data-mode` is `light`, `dark`, or **omitted** to follow
+`prefers-color-scheme`. It must sit on `<html>`: on an inner wrapper, `body` falls
+outside the token scope.
 
-Rules that follow:
+- Read values from the generated CSS. Never compute a derivation at runtime, never
+  pick a value for one theme by hand, never edit the generated files.
+- A new token goes into the generator, so every theme gets it in the same change.
+- To remove a theme, remove its seeds and its name in `TASK_MANAGER_THEME_PRESETS`
+  (`src/shared/agent.ts`). A stored choice of it then gives the default theme.
+- `--check` fails on a stale generated file, an incomplete token set, planes out of
+  order or less than 2 L* apart, a field closer than 2.5 L* to its host, an ink under
+  its floor, a status ink under its floor on its own ground, a syntax ink under 4.5:1
+  on a code plane or a diff ground, and a `--focus-ring` under 3:1 on any plane.
 
-- Read values from the generated CSS. Never compute a derivation at runtime,
-  never hand-pick a value for one theme, never hand-edit the generated files.
-- Adding a theme = adding one seven-value entry to the generator. Adding a token
-  = adding it to the generator so all 32 sets get it in the same change. A token
-  present in 31 sets is a blank surface in the 32nd, and blanks do not warn.
-- Add `--check` to CI. It fails on: a stale generated file · an incomplete token
-  set · a ladder that is not monotonic in either mode · a `--field` closer than
-  2.5 L* to a host plane · a state step larger than the smallest structural step ·
-  any ink under its floor, including a status ink on its own tint over `--card`,
-  `--well` and `--overlay` · a syntax ink under 4.5:1 on a code plane or a diff
-  tint · an accent and waiting hue closer than 24° and 8 L* · a `--focus-ring`
-  under 3:1 over any plane.
-  These are precisely the things review cannot see.
-
-Measured worst case across all 32 sets: `--text` 9.63:1, `--text-soft` 5.48,
-`--muted` and `--placeholder` 4.68, status inks 4.68 (including on their own
-tints), `--syn-*` 4.67 (on the diff tints), `--text-disabled` 3.63, `--faint`
-3.13, `--idle` 3.12, `--id-*` 3.52, `--focus-ring` 3.00. `theme-tokens.json`
-records the current values.
+`theme-tokens.json` records the measured worst case of each floor.

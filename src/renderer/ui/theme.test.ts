@@ -17,7 +17,7 @@ describe('theme runtime behavior', () => {
 
   it('uses the generated default for an untrusted preset', () => {
     expect(resolveThemePreset('not-a-theme')).toBe(DEFAULT_THEME_PRESET);
-    expect(resolveThemePreset('harbor')).toBe('harbor');
+    expect(resolveThemePreset('blueprint')).toBe('blueprint');
   });
 
   it('applies the preset and explicit mode only to the document root', () => {

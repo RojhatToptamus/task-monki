@@ -769,10 +769,7 @@ function ThemePresetPicker({
   return (
     <Picker label="Theme" open={open} align="end" onHighlight={preview}
       onOpenChange={(next) => { setOpen(next); if (!next) onPreview(null); }}
-      groups={(['Authored', 'Catalog'] as const).map((group) => ({
-        key: group, label: group,
-        choices: THEME_PRESETS.filter((preset) => preset.group === group).map((preset) => ({ value: preset.id, label: preset.label, lead: dot(preset.id), chosen: preset.id === value }))
-      }))}
+      groups={[{ key: 'themes', choices: THEME_PRESETS.map((preset) => ({ value: preset.id, label: preset.label, lead: dot(preset.id), chosen: preset.id === value })) }]}
       onChoose={(preset) => { void Promise.resolve(onChange(preset as ThemePreset)).finally(() => onPreview(null)); }}
       trigger={
         <button type="button" className="tm-select" aria-label={`Theme: ${themePresetDefinition(value).label}`} aria-expanded={open}>

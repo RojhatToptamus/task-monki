@@ -13,6 +13,7 @@ import type {
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   isTaskManagerThemePreset,
+  storedThemePreset,
   MAX_CONCURRENT_AGENTS,
   TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION
 } from '../../shared/agent';
@@ -215,7 +216,7 @@ export function normalizeAppSettings(value: unknown): TaskManagerAppSettings {
         'Reset the local application settings or restore a compatible backup.'
     );
   }
-  const record = value;
+  const record = { ...value, themePreset: storedThemePreset(value.themePreset) };
   if (!isCurrentAppSettingsRecord(record)) {
     throw new Error(
       `Task Monki app settings schema ${TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION} is invalid. ` +

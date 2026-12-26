@@ -22,7 +22,7 @@ Every value here is a token; the cited section owns the details.
 | Heights | 32 decision controls, 28 toolbar controls and icon buttons, 24 controls inside a row, 20 badges and avatars, 28 dense rows, 36 rows and file heads, 40 a toolbar under a head, 48 heads and two-line rows (`--h-*`, §3) |
 | Radii | 4 marks and keys, 6 rows and badges, 8 controls and anything shorter than 40px, 10 menus, 12 cards, sheets and tables, 14 modals (`--r-*`, §9) |
 | Spacing | 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48 (§9) |
-| Colour | roles, never values (§7): planes `--ground`, `--panel`, `--surface`, `--well`, `--field`, `--sel`, `--card`, `--overlay`; ink `--text`, `--text-soft`, `--muted`, `--faint`; lines `--hair`, `--field-edge`, `--edge-raised`, `--edge`; `--accent` for action, focus and running work; `--waiting`, `--blocked`, `--verified`, `--idle`, each with `-ink` and `-bg` |
+| Colour | roles, never values (§7): planes `--ground`, `--panel`, `--surface`, `--well`, `--card`, `--control`, `--overlay`; over any plane `--field`, `--hover`, `--sel`; heights `--shadow-card`, `--shadow-control`, `--shadow-pop`, `--shadow-modal`; ink `--text`, `--text-soft`, `--muted`, `--faint`; lines `--hair`, `--field-edge`, `--edge-raised`, `--edge`; `--accent` for action, focus and running work; `--waiting`, `--blocked`, `--verified`, `--idle`, each with `-ink` and `-bg` |
 | Buttons | primary (one per surface), secondary, ghost, danger; 32 tall, or 28 with `button--sm`; icon buttons 28, or 24 inside a row (§10) |
 | Icons | `Icon` by name at 13, 16 or 18, 12 only inside a 16px mark; an agent has its name and no icon (§8) |
 | Motion | 120ms feedback, 180ms menus, 220ms modals, 280ms drawers, 200ms something moving; ease out; nothing animates when a tab opens; keyboard actions are instant (§12) |
@@ -92,12 +92,14 @@ you took.
    this?* If the answer is nothing, delete it.
 2. **One fact, one owner.** A value appears once per surface, in the place with
    the authority to state it. Repetition reads as two different facts.
-3. **Structure is fill, not outline.** Depth comes from surface steps. Borders
-   are for real boundaries, never for defining a control that already has a fill.
+3. **Structure is an object on a ground, not an outline.** A thing has a plane of
+   its own, and light and shadow show that it lies above the plane below. A box that
+   is only a border, and paint without depth, both look poor.
 4. **Quiet by default, loud on purpose.** Colour, weight and motion are a budget.
    Spend them where the user must act, and nowhere else.
-5. **Dark is not inverted light.** It is a first-class palette. Elevation goes
-   *lighter* on a near-black ground; shadows carry almost nothing.
+5. **Dark is not inverted light.** Both are first-class. In dark mode a higher thing
+   is lighter, and its top edge catches light. In light mode an object is white on a
+   quiet ground, and a soft shadow lifts it.
 6. **Tell the truth about state.** Never show a spinner for something that isn't
    running, a stale value as if it were fresh, or a disabled control with no
    reason attached.
@@ -475,37 +477,43 @@ to nothing, so a selected row silently disappears while the markup still looks
 correct. Any file that consumes these components ships the **complete** set,
 never a subset trimmed to what it happened to need.
 
-Theme colour is authored only in `tools/build-themes.mjs`, from seven seeds per
+Theme colour is authored only in `tools/build-themes.mjs`, from six seeds per
 theme and mode, and derived from them; how, and the floors it is held to, are in
 `docs/design/THEMES.md`. Never hand-pick a value for one theme and never edit the
 generated `themes.css` or `theme-tokens.json`.
 
-### 7.2 Surfaces, a strict ladder
+### 7.2 Planes and heights
 
-Eight planes and one alias, one order, both modes. Elevation is **fill**; a plane never
-announces itself with a border.
+A person tells four heights apart: the window, the sheet, an object that rests on
+the sheet, and what floats. Each has its plane, and a height above the sheet has one
+shadow token that holds its edge, its light and its shadow.
 
-| Token | Role | Position |
+| Token | Role | Its shadow token |
 |---|---|---|
-| `--ground` | window frame: titlebar and icon rail; the plane everything sits on | bottom |
-| `--panel` | rail inside a sheet: the Review index, the Settings section list, folded code | |
-| `--surface` | the content sheet, side panels, modals | |
-| `--well` | code and read-only payload blocks | recessed from the sheet |
-| `--field` | inputs, secondary buttons | control plane |
-| `--bubble` | the person's messages in a chat: `--field` in light, `--card` in dark | |
-| `--sel` | selected row, active tab | |
-| `--card` | a raised unit on the sheet; composers, menus and popovers | |
-| `--overlay` | tooltips and toasts only | top |
+| `--ground` | the window: titlebar and icon rail | |
+| `--panel` | a side list inside a sheet, a recess for records, folded code | |
+| `--well` | code and read-only payloads | |
+| `--surface` | the content sheet and side panels; in dark mode a dialog too | a dialog: `--shadow-modal` |
+| `--card` | an object on the sheet: a board card, a framed list, the Now panel, a message field; in light mode a dialog | `--shadow-card`; a dialog: `--shadow-modal` |
+| `--control` | what a person presses: a secondary button, a select, the chosen segment | `--shadow-control` |
+| `--overlay` | what floats: a menu, a popover, a tooltip, a toast | `--shadow-pop` |
 
-**A floating layer is lifted by its edge and shadow, not by a brighter fill.**
-A modal is the surface plane with the `--edge` ring, `--shadow-modal` and the
-scrim behind it; a menu is the card plane with the `--edge` ring and
-`--shadow-pop`. Painting a modal with `--overlay` makes the largest layer the
-brightest object on screen, which is the opposite of focus. Overlay stays for
-the two smallest floating things, tooltips and toasts.
+**What lies over its host** is not a plane but the theme's ink at an alpha, so it works
+on every plane: `--field` where a person writes, `--hover`, `--press`, `--sel`. Never
+use one of these to cover other content.
 
-If a container needs a line to be legible against its host, the wrong plane was
-chosen. Add the line only after the plane has failed.
+- **An object is a plane with its shadow token,** never an outline on the sheet and
+  never a flat fill alone. It also takes `--light-card` as its `background-image`,
+  the quiet light on its upper part in dark mode.
+- **Not everything is an object.** A list that is the page has no frame: its rows stand
+  on the sheet with a `--hair` between them. A side list, code, rows and the sheet itself
+  take no light and no shadow.
+- **What a person presses is raised, what a person writes in is flat.** A button and a
+  select are `--control` with `--shadow-control`; a text field is `--field` without an
+  edge. A message field on a page is an object, because it stands on the sheet by itself.
+- **No object in an object.** Inside a card, parts are divided by space or a `--hair`.
+- `--bubble`, a person's words in a chat, is `--field` in light mode and `--card` in dark
+  mode, without a shadow.
 
 ### 7.3 States
 
@@ -515,12 +523,12 @@ resting separation of the thing it is applied to.
 
 | State | Treatment |
 |---|---|
-| hover | One small fill step in the direction the element already sits — `--hover` on a transparent row, `--field-hover` on a control, `--card-hover` on a card. Never on a multi-line text surface (a single-line field lifts to `--field-hover`); never a shadow change; never another role's token. |
+| hover | One small fill step — `--hover` on a transparent row, `--field-hover` on a field, `--control-hover` on a control, `--card-hover` on a card. Never on a multi-line text surface (a single-line field lifts to `--field-hover`); never a shadow change; never another role's token. |
 | focus | Text surfaces: `--field-focus` fill plus the resting rim strengthened to `--field-edge-focus` — **neutral, never the accent hue**. Quiet, and it fires however focus arrived — including a plain pointer click. |
 | focus-visible | Keyboard traversal only: adds the 3px `--focus-ring` halo. This is the one loud state in the system, and a mouse click must never produce it. |
 | active | `--press` over the rest fill. The primary family, whose fill is already ink, uses `--primary-press` — an ink overlay on an ink fill is invisible. Only a control that owns a fill takes it, which is why hover rules set `background-color` and never the shorthand (it would erase the overlay). A tab, a segment, a text link, a disclosure row, a switch and a scrim have no fill to darken and press by ink alone — never a grey box; a menu trigger opens on press, so its open state is its press. |
-| selected | `--sel`, one fixed rung: above the hover step, below `--card`. Identical weight in every theme. |
-| disabled | `--field-disabled` fill and `--text-disabled` ink. **Never an opacity, and never a weaker boundary** — a disabled control reads *inert*, not *absent*, so its `--control-edge` or `--field-edge` stays at full strength. |
+| selected | `--sel`: the ink over the host, clearly stronger than hover and without any hue. A selection is not an object, so it has no edge and no shadow. The chosen segment of a track is a control. |
+| disabled | `--field-disabled` fill and `--text-disabled` ink. **Never an opacity.** A disabled control lies flat: it loses its shadow, because it cannot be pressed, and keeps its fill, so it reads *inert* and not *absent*. A checkbox keeps its `--control-edge`. |
 
 Inactive-but-enabled is expressed as **ink** — `--muted` text with no fill — never
 as opacity on a full-strength row.
@@ -550,55 +558,37 @@ hand.
 
 ### 7.5 Lines, shadows and focus
 
-- **Five line weights, one job each.** Every line in the app is one of these,
-  and which one you need follows from what the thing *is*:
+- **Few lines, one job each.** At rest an object, a control and a field have no line of
+  their own: their plane and their shadow token say where they are.
 
   | Weight | Belongs to | Examples |
   |---|---|---|
-  | `--hair` | an **interior divider** — content continuing on the same plane | rows in a list, a footer inside a card, a settings separator |
-  | `--field-edge` | the **resting boundary of a filled control** | input, textarea, composer, select trigger, secondary button |
-  | `--field-edge-focus` | the same rim while the control **holds focus** — one notch darker/lighter, same hue-free ink | focused input, textarea, composer |
-  | `--edge-raised` | the boundary of an **object** resting on its plane | card, panel, response, decision block |
-  | `--edge` | a **floating** layer's boundary, and a drawer's edge | drawer edge, menu, popover, modal, tooltip |
+  | `--hair` | an **interior divider** — content continuing on the same plane — and the seam of two planes | rows in a list, a footer inside a card, the rail and a sheet |
+  | `--field-edge` | the rim of a field; clear at rest, a 3:1 line under "more contrast" | input, textarea, a composer in a form |
+  | `--field-edge-focus` | the same rim while the field **holds focus** | focused input, textarea, message field |
+  | `--edge-raised` | a thing that is known by a line alone | the bar beside a quote, a review file in the diff |
+  | `--edge` | a drawer's edge, a scrollbar's thumb, a resize handle | |
 
-  Two structural planes meet on a `--hair` seam (the rail and a sheet, a sheet
-  and a docked side panel); `--edge` is only for what floats or slides over.
+  `--control-edge` is an opaque 3:1 line for a control with nothing else to be known
+  by: an unchecked checkbox, a radio, a switch that is off.
 
-  `--control-edge` is separate from these five: an opaque 3:1 line for a control
-  with no fill at all to be identified by (an unchecked checkbox, a radio, a
-  toggle track in the off position).
-
-- **A filled control carries exactly one line: `--field-edge`.** The fill step is
-  what says *recessed*; the rim is what says *where*. It is an inset 1px
-  box-shadow, never a border, so no geometry moves between rest, hover and focus.
-  Focus does not add a second line and does not recolour this one — it swaps the
-  same rim to `--field-edge-focus`, one notch up in the identical neutral ink.
-  Do not put two lines on one control or draw a line **instead of** the fill step.
-  An object — something with a boundary that sits above its plane and could
-  conceptually be picked up — gets `--edge-raised` instead.
-- **Where the plane changes, no divider.** The fill already said it. Two lines
-  within 14px of each other means one of them is wrong. A hairline over the sheet
-  is a larger local step than the card step above it, so an interior line is the
-  more expensive tool, not the cheaper one — reach for the plane first, and let
-  the object's own edge do the boundary work.
-- **Elevation:** `--shadow-card` for things resting on the sheet,
-  `--shadow-panel`, then `--shadow-pop` for
-  menus and popovers and `--shadow-modal`. **Light mode only** — in dark, cards
-  and panels cast nothing, because a shadow on near-black is invisible and the
-  attempt produces mud. A hover never crosses shadow tiers: `--shadow-pop` on a
-  card that has not left the sheet is the loudest mistake available here.
-- **Neither mode may depend on a cue the other one zeroes out.** Dark has no cast
-  shadow; light has a compressed fill step near white. So anything that must read
-  as a distinct object carries **two** cues in each mode, and they are not the
-  same two: dark leans on the fill step plus `--edge-raised`, light on
-  `--edge-raised` plus the shadow. A container drawn only with `--shadow-panel`
-  is invisible in dark; one drawn only with a fill step is invisible in light.
+- **Where the plane changes, no divider.** The plane already said it. Two lines within
+  14px of each other means one of them is wrong.
+- **Elevation is one token.** A component writes `box-shadow: var(--shadow-card)` (or
+  `-control`, `-pop`, `-modal`) and nothing beside it: the edge and the light are inside.
+  A rim added to it is a doubled edge. A hover never changes the height.
+- **A person must see an object, never the effect.** If the light on a card reads as a
+  gradient, or its edge as an outline, it is too strong. No glow, no blur, no coloured
+  light, and no shadow in a colour.
+- **More contrast.** With the system's setting every field, control and object gets a 3:1
+  edge (`foundation.css`). A component that uses the tokens gets it without a rule of its own.
 - **Focus, two treatments, and the loud one is keyboard-only:**
   1. Any focus on a text surface, including a pointer click, moves the fill to
      `--field-focus` and strengthens the resting rim from `--field-edge` to
      `--field-edge-focus` — the same neutral ink, one notch up, same 1px inset
      box-shadow. That is the quiet confirmation the caret landed; it is not a
-     ring, and it carries **no hue**.
+     ring, and it carries **no hue**. On a message field it takes the place of the
+     field's shadow.
   2. `:focus-visible` — keyboard traversal — adds the 3px `--focus-ring` halo,
      where the job is to *find* the caret rather than confirm it. This is the
      only place the accent hue appears in a focus state, it sits **outside** the
@@ -607,9 +597,8 @@ hand.
      plane (§13); an accent seed that cannot carry it fails the build.
 
   The halo is a token, `--focus-halo`, and it **adds** to a control's resting
-  rim: a control that rests on a rim (a secondary button, the selected segment)
-  writes `box-shadow: <its rim>, var(--focus-halo)`, so focus never erases the
-  edge. A row inside a scrolling or clipped list, where an outside halo would be
+  shadow: a control writes `box-shadow: var(--shadow-control), var(--focus-halo)`, so
+  focus never flattens it. A row inside a scrolling or clipped list, where an outside halo would be
   cut, takes `--focus-halo-inset` (2px, inward). A thread in the Review diff
   is a band across its file, so it marks the one jumped to or in focus with a
   2px `--focus-ring` line down its left edge, along the file's own edge, rather
@@ -668,19 +657,20 @@ is asking at that moment.
 
 | The user is asking | Answered by | Not by |
 |---|---|---|
-| Can I type here? | the field's fill | a border, a hover |
+| Can I type here? | the field's quiet fill | a border, a hover |
+| Can I press this? | a raised control | a grey fill with a grey outline |
 | Is this clickable? | one hover step | a shadow, a colour change |
 | Where am I? | `--sel` | a stripe, a bold border |
 | Did that work? | one status tone, one carrier | a tint on the mark *and* the heading *and* the border |
-| What is on top? | the plane, plus a shadow in light mode | a shadow in dark mode |
+| What is on top? | the plane and its shadow token | a brighter outline |
 | What is this thing? | `--id-*` on a dot | a coloured label |
 
 If a treatment answers none of them, it is decoration; remove it. If two
 treatments answer the same one, one of them is noise. Use the lightest treatment
 that works, and exactly one per question.
 
-This cuts both ways, and the second direction is the one that gets missed. Dark
-themes read as a wireframe of near-identical grey boxes when contrast has been
+This cuts both ways, and the second direction is the one that gets missed. A
+theme reads as a wireframe of near-identical grey boxes when contrast has been
 spent on distinctions nobody asked about — a divider beside a plane change, a
 stripe beside a pill — while the distinctions that were asked about, like *can I
 type here*, went unfunded. The remedy is not more contrast. It is fewer, larger,
@@ -936,7 +926,7 @@ These are settled. Use the value, don't re-derive it.
 | Message field of a chat | one line at rest, grows with its text to 320 (40% of a low window) |
 | Menu | 240 wide, 320 to 360 for long names, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
-| Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--card` with the `--edge` ring and `--shadow-pop` |
+| Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--overlay` with `--shadow-pop` |
 | Modal | 440 confirm · 560 form · 640 creation (880 and the modal's full height when New task is expanded; remembered) · 720 payload |
 | Side panel | 380 docked, resizable 320–560; floats over the content below a 560px content floor |
 | Settings section list | 212 |
@@ -989,7 +979,7 @@ copy.
 | Content | Container |
 |---|---|
 | Items compared against each other | rows in the `tm-table` container |
-| The one step the sheet asks for | the Now panel, the sheet's only raised card |
+| The one step the sheet asks for | the Now panel, the sheet's only object |
 | Reference or record content | an inset group on `--panel`, no ring |
 | The story: request, result | a flat section, a quiet label then content |
 | Code and raw payloads | a `--well` |
@@ -1007,7 +997,7 @@ field, a menu, a list of choices or a button class of a page's own, and a page's
 that draws a shared control.
 
 **Buttons: four looks on two heights, no fifth.** Primary (`--primary` fill, `--on-primary`
-ink; one per surface), secondary (`--field` fill with the `--field-edge` rim),
+ink; one per surface), secondary (`--control` with `--shadow-control`),
 ghost (no fill until the pointer, for tools and for the step at the end of a
 heading), destructive (soft tint, never a filled red block). 32 tall with 13/500
 labels where a decision is made, 28 with 12/500 on `button--sm` in a bar. Choose the
@@ -1026,8 +1016,8 @@ same padding, same radius, same minimum width — so a pair aligns to the pixel.
 transparent border on one of them to "reserve space" is not that: it offsets the
 label by its own width.
 
-**No rim inside a rim.** Where a part of a control is raised (a chosen
-segment), it carries the rim and its container does not.
+**The chosen segment is a control** (`--control`, `--shadow-control`) in a flat track
+(`--field`). The track has no edge.
 
 **States must not move geometry.** Size, padding, border width and radius are
 identical across rest, hover, active, focus and disabled — only fill, ink and
@@ -1035,13 +1025,10 @@ ring change. A disabled control's reason is stated once beside the actions and
 tied with `aria-describedby`; a tooltip alone never reaches the keyboard. When
 there is nothing to act on, hide the action instead (§6.1).
 
-**Fields.** A filled well (`--field`) carrying one line, `--field-edge`, as an
-inset 1px box-shadow — separated from its host by ≥2.5 L* so the fill still
-carries it on both a sheet and a card, with the rim making the boundary
-unambiguous where the two planes are close. Single-line controls are
+**Fields.** A quiet fill (`--field`) without an edge, at least 2.5 L* from its host on
+every plane. Single-line controls are
 `--h-control` tall with `--r-sm`. Hover lifts to `--field-hover`; focus per §7.5
-— `--field-focus` fill and the same rim swapped to the neutral
-`--field-edge-focus`, never an accent border; placeholder is
+— `--field-focus` fill and the neutral `--field-edge-focus`, never an accent border; placeholder is
 `--placeholder` (= `--muted`). Label above at `--t-label`/500, help text below at
 `--t-help` `--muted`, error text replaces help text and carries `--blocked-ink`.
 Never rely on placeholder as the label.
@@ -1066,8 +1053,8 @@ order too. A question with choices takes one press; Cmd+1 to Cmd+9 press them fr
 anywhere in the chat, and the field below takes any other answer. A form of
 several questions says how many are answered beside its button.
 
-**The message field.** One line at rest, on `--card`, with one rim and no line
-inside. It takes text in every state. Its button is an arrow, or a square while
+**The message field.** One line at rest, an object on the sheet (`--card`,
+`--shadow-card`), with no line inside. It takes text in every state. Its button is an arrow, or a square while
 the agent works and nothing is written; it has no words and is never the filled
 button of the page. Enter sends, and Shift+Enter makes a line. While an agent
 works, Enter gives the message to its next step, and Cmd+Enter keeps it until the
@@ -1503,7 +1490,7 @@ also answer all five:
 1. Does an existing pattern cover this with a prop? (If yes, use it.)
 2. What does the user learn or do that they couldn't before?
 3. Which token roles does it use — and does it need a new one? A new token must
-   derive from the seven seeds (`docs/design/THEMES.md`) and be added to every mode.
+   derive from the six seeds (`docs/design/THEMES.md`) and be added to every mode.
 4. What are its rest, hover, active, focus, disabled, loading, empty, error and
    overflow states?
 5. How does it behave at the minimum width, with the longest realistic content,
@@ -1529,7 +1516,7 @@ correct answer far more often than a border is).
 | Rail | `--ground` | — | — | — |
 | Rail item, rest | — | `--muted` | — | — |
 | Rail item, hover | `--hover` | `--text-soft` | — | — |
-| Rail item, selected | `--card` (raised, clearly apart from hover) | `--text` | — | — |
+| Rail item, selected | `--sel` | `--text` | — | — |
 | Rail dot, waiting on you or an update | `--accent` | — | 2px ring in the item's fill | — |
 | Content sheet | `--surface` | `--text` | `--hair` seam (outset) | — |
 | Rail inside a sheet (Review index, Settings sections) | `--panel` or none | `--text-soft` | `--hair` on the attached edge | — |
@@ -1563,30 +1550,30 @@ correct answer far more often than a border is).
 
 | Element | Background | Border | Shadow |
 |---|---|---|---|
-| Card | `--card` | `--edge-raised` | `--shadow-card` |
-| Card, hover (clickable) | `--card-hover` | `--edge-raised` | `--shadow-card` (unchanged: hover is a fill step) |
+| Card, plan card, decision, request | `--card`, `--light-card` | — | `--shadow-card` |
+| Card, hover (clickable) | `--card-hover` | — | `--shadow-card` (unchanged: hover is a fill step) |
 | Card internal divider | — | `--hair` | — |
-| Settings panel / large settings group | — | `--edge-raised` ring, as `tm-table` | — |
+| Framed list (Settings group, table) | `--card`, `--light-card` | — | `--shadow-card` |
+| List that is the page (Inbox) | — | `--hair` between rows, from the edge of the words | — |
 | Settings row separator | — | `--hair` | — |
-| Popover, dropdown, context menu | `--card` | `--edge` | `--shadow-pop` |
-| Menu item, hover | `--hover` | — | — |
-| Menu item, selected | `--sel` | — | — |
+| Menu, popover, dropdown, context menu | `--overlay`, `--light-card` | — | `--shadow-pop` |
+| Menu item, pointed | `--press` | — | — |
+| Menu item, chosen | — (a check) | — | — |
 | Menu separator | — | `--hair` | — |
-| Modal | `--surface` | `--edge` | `--shadow-modal` |
+| Modal | `--surface` in dark mode, `--card` in light mode | — | `--shadow-modal` |
 | Modal scrim | `--scrim` | — | — |
-| Now panel | `--card` | `--edge-raised` | `--shadow-card` |
+| Now panel | `--card`, `--light-card` | — | `--shadow-card` |
 | Overview record group (Details, preview, History, agent review, PR) | `--panel` | — | — |
 | Section label | — | — | — (text `--muted`, `--t-help`/500) |
 | Side panel, docked | `--surface` (its own sheet) | `--hair` seam | — |
-| Side panel, floating | `--surface` | `--edge` | `--shadow-pop` |
-| Tooltip, toast | `--overlay` | `--edge` | `--shadow-pop` |
-| Table / comparable list | — | `--edge-raised` ring over the rows; `--hair` between rows | — |
+| Side panel, floating | `--surface` | — | `--shadow-pop` |
+| Tooltip, toast | `--overlay` | — | `--shadow-pop` |
 | Review thread (finding, discussion, the person's comment, the line composer) | `--card`, a band across the file | `--hair` seams where it meets code; the thread jumped to, or in focus: a 2px `--focus-ring` line down its left edge | — |
 | Review finding, earlier review | `--panel` band | `--hair` seams | — |
 | Folded thread, dismissed finding | `--panel`, a 28px row like a gap | `--hair` seams | — |
 | Suggested change in a comment | `--well`, its lines in the diff's tints | — | — |
 | Code / payload block | `--well` | — | — |
-| Message field of a chat | `--card` | `--edge-raised`; focused: `--field-edge-focus` | — |
+| Message field of a chat | `--card`, `--light-card` | focused: `--field-edge-focus` | `--shadow-card` |
 | The person's message | `--bubble` | — | — |
 | Empty state container | — | — | — |
 
@@ -1596,8 +1583,8 @@ correct answer far more often than a border is).
 |---|---|---|---|
 | Primary button, rest | `--primary` | `--on-primary` | — |
 | Primary button, hover | `--primary-hover` | `--on-primary` | — |
-| Secondary button, rest | `--field` | `--text` | — |
-| Secondary button, hover | `--field-hover` | `--text` | — |
+| Secondary button, rest | `--control` | `--text` | `--shadow-control` |
+| Secondary button, hover | `--control-hover` | `--text` | `--shadow-control` |
 | Ghost / icon button, rest | — | `--muted` | — |
 | Ghost / icon button, hover | `--hover` | `--text` | — |
 | Destructive button, rest | `--blocked-bg` | `--blocked-ink` | — |
@@ -1607,28 +1594,28 @@ correct answer far more often than a border is).
 | Any other button, active | `--press` over its rest fill | unchanged | — |
 | Any button, focus (pointer) | unchanged | unchanged | — |
 | Any button, focus-visible | unchanged | unchanged | `--focus-ring` 3px |
-| Primary button, disabled | `--primary-disabled` | `--text-disabled` | `--field-edge` inset 1px — the fill alone reads absent on its host |
-| Any other button, disabled | `--field-disabled` | `--text-disabled` | its resting rim, unchanged (§7.3) |
-| Input / textarea, rest | `--field` | `--text` | `--field-edge` inset 1px |
+| Primary button, disabled | `--primary-disabled` | `--text-disabled` | — |
+| Any other button, disabled | `--field-disabled` | `--text-disabled` | — |
+| Input / textarea, rest | `--field` | `--text` | `--field-edge`, clear at rest |
 | Input, hover (single-line only) | `--field-hover` | `--text` | — |
 | Input, focus (any) | `--field-focus` | `--text` | `--field-edge-focus` inset 1px (neutral) |
 | Input, focus-visible | `--field-focus` | `--text` | + `--focus-ring` 3px |
 | Input, error | `--field` | `--text` | `--blocked` inset 1px |
-| Input, disabled | `--field-disabled` | `--text-disabled` | `--field-edge`, unchanged (§7.3) |
+| Input, disabled | `--field-disabled` | `--text-disabled` | as at rest |
 | Placeholder | — | `--placeholder` | — |
-| Composer surface | `--card` | `--text` | edge as input, no hover |
+| Composer in a form | `--field` | `--text` | as an input, no hover |
 | Composer hint / affordance row | — | `--muted` | — |
-| Segmented track | `--field`, `--r-sm` | — | `--field-edge` inset |
+| Segmented track | `--field`, `--r-sm` | — | — |
 | Segmented item, inactive | — | `--muted` | — |
-| Segmented item, active | `--card`, `--r-xs` | `--text` (weight unchanged) | `--edge-raised` inset |
-| Select trigger | `--field` | `--text`, chevron `--muted` | as input |
-| Checkbox / radio, unchecked | `--field` | — | `--control-edge` inset 1px |
+| Segmented item, active | `--control`, `--r-xs` | `--text` (weight unchanged) | `--shadow-control` |
+| Select trigger | `--control`, hover and open `--control-hover` | `--text`, chevron `--muted` | `--shadow-control` |
+| Checkbox / radio, unchecked | `--control` | — | `--control-edge` inset 1px |
 | Checkbox / radio, checked | `--accent` | `--on-primary` | — |
 | Toggle track, off | `--field` | `--control-edge` inset 1px | — |
 | Toggle track, on | `--accent` | — (the fill is unmistakable) | — |
 | Toggle track, disabled | `--field-disabled` | `--control-edge` inset 1px | — |
-| Toggle knob, off / disabled | `--overlay` | `--edge-raised` inset 1px | `--shadow-card` |
-| Toggle knob, on | `--control-knob-on` | `--edge-raised` inset 1px | `--shadow-card` |
+| Toggle knob, off / disabled | `--overlay` | — | `--shadow-control` |
+| Toggle knob, on | `--control-knob-on` | — | `--shadow-control` |
 | Slider track / fill / knob | `--field` / `--accent` / `--card` | — | — |
 | Search field | `--field` | `--text`, icon `--faint` | as input |
 | Filter chip, rest / active | `--field` / `--sel` | `--muted` / `--text` | — |
@@ -1674,7 +1661,7 @@ inside it reads as a second fact.
 | History row | — | title `--text`, source `--text-soft`, time `--muted`; no mark |
 | Stale ribbon | `--waiting-bg` | `--waiting-ink` |
 | Skeleton / loading placeholder | `--field` | — |
-| Diff added / removed | `--diff-added-bg` / `--diff-removed-bg` (`--verified` / `--blocked` at 10%) | number and marker `--verified-ink` / `--blocked-ink`; code in its syntax inks (A.2) |
+| Diff added / removed | `--diff-added-bg` / `--diff-removed-bg` (clear versions of `--verified` / `--blocked`) | number and marker `--verified-ink` / `--blocked-ink`; code in its syntax inks (A.2) |
 | Accent-tinted surface (selected filter, active pill, `@`-mention chip) | `--accent-soft` | `--accent-ink` |
 | Categorical dot / bar (repo, agent, saved view) | `--id-1` … `--id-6` (§7.7) | label stays `--text` / `--muted` |
 | Avatar fallback (initials; a person glyph when the account is unknown) | `--field` | `--muted` |
@@ -2279,12 +2266,12 @@ starts from is a chip in its toolbar, as the model is.
 
 ## Appendix C — where things live
 
-- **`tools/build-themes.mjs`** — the seven seeds per theme, emission, and
+- **`tools/build-themes.mjs`** — the six seeds per theme, emission, and
   `--check`. The only file where theme colour is authored.
-- **`tools/theme-derivation.mjs`** — the derivation as pure functions: the surface
-  ladder, the ink solver, the measurement pass. No I/O, so it is unit-testable and
+- **`tools/theme-derivation.mjs`** — the derivation as pure functions: the
+  heights, the ink solver, the measurement pass. No I/O, so it is unit-testable and
   readable on its own.
-- **`themes.css`** — generated; what the app loads. 16 themes as
+- **`themes.css`** — generated; what the app loads. Four themes as
   `[data-theme][data-mode]` blocks, plus `--font-*` and `--r-*`.
 - **`theme-tokens.json`** — generated; same data plus seeds, contrast floors and
   measurements, for tooling.
