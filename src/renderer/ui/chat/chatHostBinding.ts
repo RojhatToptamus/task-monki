@@ -4,6 +4,7 @@ import type { ChatRecords } from '../../model/chat/chatThread';
 import type { TaskModelChoice } from '../../../shared/collab/domain';
 import type { HostClient } from '../../api/hostClient';
 import { attachmentBatchCall, readRemoteAttachment, type HubHostClient } from '../../api/hubHost';
+import { keptModelNames } from '../modelNames';
 import type { useTaskDraftStore } from '../useTaskDraftStore';
 import { withConnectionModels } from '../../model/connections';
 import type { ChatAgents, ChatHost, ChatWriting } from './chatHost';
@@ -30,7 +31,7 @@ export function localChatAgents(input: {
   const { catalog, connections, connectionCatalogs, activeConnections, discover } = input;
   return catalog ? {
     models: connections ? withConnectionModels(catalog.models, connectionCatalogs) : catalog.models,
-    runtimes: catalog.runtimes,
+    runtimes: catalog.runtimes, names: keptModelNames(),
     ...(connections ? { connections } : {}), ...(connectionCatalogs ? { connectionCatalogs } : {}), ...(activeConnections ? { activeConnections } : {}), ...(discover ? { discover } : {})
   } : undefined;
 }

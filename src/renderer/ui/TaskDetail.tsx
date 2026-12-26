@@ -834,7 +834,7 @@ export function TaskDetail(props: TaskDetailProps) {
     // The step holds until the team's record says archived, which offers an admin's Delete… at once.
     return [
       ...(share && (drives || ownership?.ownsTurns) ? [{
-        id: 'share', label: 'Share my conversation', description: 'Your turns, not side chats or drafts', separated: true, pressed: share.shared,
+        id: 'share', label: 'Share my conversation', description: 'Your turns, not side chats or drafts', separated: true, on: share.shared,
         ...held(share.held), onSelect: () => teamAct('share', () => share.onChange(!share.shared))
       }] : []),
       ...(drive && archived ? [{

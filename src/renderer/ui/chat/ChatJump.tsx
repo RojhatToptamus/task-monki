@@ -3,6 +3,7 @@ import type { ChatListEntry } from '../../../shared/chat';
 import type { Repository } from '../../../shared/contracts';
 import type { DesignListItem } from '../../../shared/design';
 import type { HostClient } from '../../api/hostClient';
+import { formatDesignUpdatedAt } from '../../model/designs';
 import { ChoiceList, type Choice, type ChoiceListHandle } from '../ChoiceList';
 import { useDialogFocusBoundary } from '../dialogFocus';
 import { usePresenceProps } from '../presence';
@@ -23,15 +24,16 @@ export function ChatJump({ client, repositories, designsFirst = false, onChoose,
 }) {
   const [query, setQuery] = useState('');
   const nameOf = (id: string | undefined) => repositories.find((candidate) => candidate.id === id)?.name;
+  /** Where it is and when something last happened in it, so two of one name are told apart. */
+  const facts = (archived: boolean, repositoryId: string | undefined, at: string) => [archived ? 'Archived' : nameOf(repositoryId), formatDesignUpdatedAt(at)].filter(Boolean).join(', ');
   const chat = (entry: ChatListEntry): Choice => {
-    const note = entry.archived ? 'Archived' : nameOf(entry.repositoryId);
+    const note = facts(Boolean(entry.archived), entry.repositoryId, entry.at);
     // The repository stands in the row anyway.
     const place = entry.match && entry.match.in !== 'REPOSITORY' ? entry.match.text : undefined;
-    return { value: `CHAT:${entry.taskId}`, label: entry.title, ...(note ? { note } : {}), ...(place ? { detail: place } : {}) };
+    return { value: `CHAT:${entry.taskId}`, label: entry.title, note, ...(place ? { detail: place } : {}) };
   };
   const design = (entry: DesignListItem): Choice => {
-    const note = entry.status === 'ARCHIVED' ? 'Archived' : nameOf(entry.repositoryId);
-    return { value: `DESIGN:${entry.id}`, label: entry.title, ...(note ? { note } : {}) };
+    return { value: `DESIGN:${entry.id}`, label: entry.title, note: facts(entry.status === 'ARCHIVED', entry.repositoryId, entry.updatedAt) };
   };
   const found = useFound(query, async (words) => {
     const asked = words.trim() ? { query: words } : {};

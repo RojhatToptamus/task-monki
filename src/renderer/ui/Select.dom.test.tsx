@@ -4,12 +4,12 @@ import { expect, it, vi } from 'vitest';
 import { SearchField } from './SearchField';
 import { Select, type SelectOption } from './Select';
 
-function show(options: readonly SelectOption[], start = '') {
+function show(options: readonly SelectOption[], start = '', more: { finds?: true } = {}) {
   const onChange = vi.fn();
   const outer = vi.fn();
   function Field() {
     const [value, setValue] = useState(start);
-    return <div onKeyDown={outer}><Select label="Branch" value={value} options={options} onChange={(next) => { onChange(next); setValue(next); }} name="branch" /></div>;
+    return <div onKeyDown={outer}><Select label="Branch" {...more} value={value} options={options} onChange={(next) => { onChange(next); setValue(next); }} name="branch" /></div>;
   }
   const { container } = render(<form><Field /></form>);
   return { onChange, outer, form: container.querySelector('form')! };
@@ -49,8 +49,15 @@ it('says why an option cannot be chosen, and does not take it', async () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
-it('has a search only in a long list, and Escape clears the search before it closes the list, and closes nothing around it', async () => {
-  const { onChange, outer } = show(Array.from({ length: 30 }, (_, index) => ({ value: `b${index}`, label: `branch ${index}` })));
+it('has no search, however many options it has, unless their number has no end', async () => {
+  show(Array.from({ length: 20 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) })), '6');
+  await act(async () => { fireEvent.click(field()); });
+  expect(screen.queryByRole('combobox', { name: 'Find' })).toBeNull();
+  expect(highlighted()).toBe('6');
+});
+
+it('has a search in a long list of any length, and Escape clears the search before it closes the list, and closes nothing around it', async () => {
+  const { onChange, outer } = show(Array.from({ length: 30 }, (_, index) => ({ value: `b${index}`, label: `branch ${index}` })), '', { finds: true });
   await act(async () => { fireEvent.click(field()); });
   const search = screen.getByRole<HTMLInputElement>('combobox', { name: 'Find' });
   expect(document.activeElement).toBe(search);

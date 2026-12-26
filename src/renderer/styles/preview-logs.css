@@ -7,9 +7,6 @@
 .tm-preview-logs__toolbar { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--h-toolbar); }
 .tm-preview-logs__toolbar > .field { margin: 0; }
 .tm-preview-log-search { flex: 1 1 240px; min-width: 140px; max-width: 360px; margin-left: 4px; }
-.tm-preview-log-search > svg { top: calc((var(--h-toolbar) - 16px) / 2); left: 9px; }
-.tm-preview-log-search > input { height: var(--h-toolbar); padding-left: 32px; font-size: var(--t-help); }
-.tm-preview-log-search > input::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
 .tm-preview-logs__tools { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: auto; }
 .tm-preview-logs__matches { display: flex; align-items: center; gap: 2px; margin-right: 10px; }
 .tm-preview-log-count { padding: 0 6px; color: var(--muted); font-size: var(--t-meta); font-feature-settings: 'tnum'; white-space: nowrap; }

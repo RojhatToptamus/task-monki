@@ -85,6 +85,8 @@ contextBridge.exposeInMainWorld('taskMonkiDesktop', desktop);
 const designCanvas: DesignCanvasApi = {
   show: (input) => invokeIpc('design:canvas:show', input),
   hide: (input) => invokeIpc('design:canvas:hide', input),
+  picture: (designId) => invokeIpc('design:canvas:picture', designId),
+  cover: (input) => invokeIpc('design:canvas:cover', input),
   refresh: (input) => invokeIpc('design:canvas:refresh', input),
   approveExternal: (input) =>
     invokeIpc('design:canvas:approve-external', input),

@@ -860,7 +860,7 @@ it('names the model that the agent goes on with before its catalog loads, and le
     { agents: { ...chatAgents(), models: [] } });
   const view = render(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={agent} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Preview agent' }));
-  const model = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Model: scenario-model in Codex' });
+  const model = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Model: Scenario Model in Codex' });
   expect(model().disabled).toBe(false);
   const agents = { ...chatAgents(), runtimes: [codexState('Connection unavailable.'), chatAgents().runtimes[1]!] };
   view.rerender(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={{ ...agent, host: { ...agent.host, agents } }} />);

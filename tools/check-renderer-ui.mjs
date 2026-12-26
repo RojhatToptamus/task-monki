@@ -38,7 +38,7 @@ const owners = [
   { pattern: /role="(?:listbox|option)"/g, owner: 'ChoiceList.tsx', message: 'a list of choices of its own; use Select or Picker' },
   { pattern: /role="(?:menu|menuitem\w*)"/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
   { pattern: /@radix-ui\/react-dropdown-menu/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
-  { pattern: /@radix-ui\/react-popover/g, owner: 'Picker.tsx', message: 'a panel of its own; use Picker' },
+  { pattern: /@radix-ui\/react-popover/g, owner: ['Picker.tsx', 'ChoiceList.tsx'], message: 'a panel of its own; use Picker' },
   { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
 ];
 const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'tm-iconbtn--panel', 'segmented__btn']);
@@ -71,7 +71,7 @@ for (const file of sourceFiles(uiDirectory, '.tsx')) {
   // One component draws the set; a drawing anywhere else is an icon that does not belong to it.
   if (name !== 'Icon.tsx' && source.includes('<svg')) failures.push(`${name}:${lineOf(source.indexOf('<svg'))} a drawing of its own; use Icon (DESIGN.md §8.3)`);
   for (const { pattern, owner, message } of owners) {
-    if (name === owner) continue;
+    if ([owner].flat().includes(name)) continue;
     for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message} (DESIGN.md §10)`);
   }
   for (const [, words] of source.matchAll(/class(?:Name)?=(?:\{?["'`])([^"'`]*)/gi)) {

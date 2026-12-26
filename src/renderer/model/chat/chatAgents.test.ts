@@ -68,7 +68,9 @@ it('names the agent beside a model only where two agents offer one of that name,
   expect(modelWords(catalog, { runtimeId: 'codex' }).shown).toBe('GPT-5.5');
   expect(modelWords(catalog, { runtimeId: CLAUDE_ID }).shown).toBe('Claude, its default');
   // A model that its agent no longer lists keeps its name.
-  expect(modelWords(catalog, { runtimeId: 'codex', model: 'gpt-gone' }).shown).toBe('gpt-gone');
+  // One that no catalog holds has the name that its agent gave it before, or its id in words, never the id itself.
+  expect(modelWords(catalog, { runtimeId: 'codex', model: 'openai/gpt-gone' }).shown).toBe('GPT Gone');
+  expect(modelWords({ ...catalog, names: { 'codex/haiku': 'Haiku 5.5' } }, { runtimeId: 'codex', model: 'haiku' }).shown).toBe('Haiku 5.5');
 });
 
 describe('what the next turn runs with', () => {

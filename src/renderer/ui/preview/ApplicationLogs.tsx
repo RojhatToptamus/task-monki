@@ -498,14 +498,14 @@ function RunLogs({
     ...(!full && sources.length > 1
       ? [{
           label: 'Side by side',
-          pressed: side,
+          on: side,
           disabled: !sideBySideAvailable,
           disabledReason: SIDE_BY_SIDE_REASON,
           onSelect: toggleSideBySide
         }]
       : []),
     ...(!full && query
-      ? [{ label: 'Matches only', pressed: matchesOnly, onSelect: () => setMatchesOnly((value) => !value) }]
+      ? [{ label: 'Matches only', on: matchesOnly, onSelect: () => setMatchesOnly((value) => !value) }]
       : []),
     ...(!full ? [{ label: 'Copy visible logs', onSelect: copyVisible }] : []),
     ...(singleFailed && onTaskAgent

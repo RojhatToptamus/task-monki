@@ -62,6 +62,7 @@ import {
   type ThemePreset
 } from './theme';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
+import { keptModelNames } from './modelNames';
 import { Picker } from './Picker';
 import { Switch } from './Switch';
 
@@ -322,7 +323,7 @@ function ModelSettings({
   const connectionModels = connections ? withConnectionModels(enabledModels, catalogs) : enabledModels;
   // Each picker groups by agent, on its active source, which Settings › Agents chooses.
   const picker = {
-    runtimes: enabledRuntimes,
+    runtimes: enabledRuntimes, names: keptModelNames(),
     models: connectionModels,
     ...(connections ? { connections, activeConnections: active, ...(catalogs ? { connectionCatalogs: catalogs } : {}) } : {}),
     ...(onDiscoverAgentRuntimeModels ? { discover: onDiscoverAgentRuntimeModels } : {})
@@ -352,7 +353,8 @@ function ModelSettings({
     fallback?: string;
     /** Under the picker: the agent is off, or the chosen model is no longer offered. */
     note?: string;
-    reset?: { label: string; onReset(): void };
+    /** Its own choice of having no model. */
+    onNone?(): void;
     operation?: AgentExecutionOperation;
     /** `effort`: the one shown, where the model offers it. */
     onSelect(model: AgentModel | undefined, runtimeId: string, effort: string | undefined): void;
@@ -363,7 +365,6 @@ function ModelSettings({
     return (
       <SettingsRow label={input.label}>
         <div className="tm-model-row">
-          {input.reset ? <button type="button" className="ghost-button button--sm" onClick={input.reset.onReset}>{input.reset.label}</button> : null}
           <div className="tm-model-row__picker">
             <ModelMenu
               label={input.label}
@@ -371,7 +372,7 @@ function ModelSettings({
               side="bottom"
               agents={picker}
               value={{ runtimeId: input.runtimeId, ...(input.model ? { model: input.model.model, modelProvider: input.model.modelProvider } : {}), reasoningEffort: input.effort }}
-              {...(fallback ? { none: fallback } : {})}
+              {...(fallback ? { none: fallback } : {})} {...(input.onNone ? { onNone: input.onNone } : {})}
               {...(input.operation ? { limits: {
                 agent: (runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!),
                 model: (model: AgentModel, runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!, { model })
@@ -443,12 +444,9 @@ function ModelSettings({
           runtimeId: selected.reviewRuntimeId,
           model: selected.selectedReviewModel,
           effort: selected.selectedReviewEffort,
-          ...(selected.selectedReviewModel ? {
-            reset: {
-              label: 'Use each task\'s model',
-              onReset: () => void onSetAppSettings({ reviewRuntimeId: null, reviewModel: null, reviewModelProvider: null, reviewReasoningEffort: null })
-            }
-          } : { fallback: 'Each task\'s model', note: '' }),
+          fallback: 'Each task\'s model',
+          onNone: () => void onSetAppSettings({ reviewRuntimeId: null, reviewModel: null, reviewModelProvider: null, reviewReasoningEffort: null }),
+          ...(selected.selectedReviewModel ? {} : { note: '' }),
           operation: 'REVIEW',
           onSelect: (model, runtimeId, effort) => void onSetAppSettings({
             reviewRuntimeId: runtimeId,
@@ -767,7 +765,7 @@ function ThemePresetPicker({
   useEffect(() => () => onPreview(null), [onPreview]);
   const dot = (preset: ThemePreset) => <span className="tm-theme-dot" style={{ '--theme-option-accent': themeTokens(preset, mode)['--accent'] } as CSSProperties} />;
   return (
-    <Picker label="Theme" open={open} align="end" onHighlight={preview}
+    <Picker label="Theme" open={open} width="field" onHighlight={preview}
       onOpenChange={(next) => { setOpen(next); if (!next) onPreview(null); }}
       groups={(['Authored', 'Catalog'] as const).map((group) => ({
         key: group, label: group,

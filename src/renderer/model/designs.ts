@@ -32,7 +32,7 @@ export interface DesignWorkspaceLayoutView {
 
 export type DesignCanvasPresentation =
   | { kind: 'DESKTOP_ONLY'; title: string; detail: string }
-  | { kind: 'HIDDEN'; title: string; detail: string }
+  | { kind: 'HIDDEN' }
   | { kind: 'PLACEHOLDER'; title: string; detail: string; restart: boolean; failed?: boolean }
   | { kind: 'NATIVE'; target: DesignCanvasTarget; progress: boolean };
 
@@ -81,11 +81,7 @@ export function designCanvasPresentation(input: {
     };
   }
   if (input.occluded) {
-    return {
-      kind: 'HIDDEN',
-      title: 'Preview hidden',
-      detail: ''
-    };
+    return { kind: 'HIDDEN' };
   }
   if (
     (canvas.state === 'READY' || canvas.state === 'PREVIEWING') &&

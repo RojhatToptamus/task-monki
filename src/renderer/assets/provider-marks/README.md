@@ -62,9 +62,7 @@ Only the file names changed. Do not edit, recolour, crop or redraw them.
 
 - Source: Anthropic's extension `anthropic.claude-code` 2.1.358 for Visual Studio
   Code. Read 26 December 2026.
-- Guideline: `https://www.anthropic.com/legal/trademark-guidelines`. Anthropic allows
-  its marks only in material that it approved before, and no change of colour. The
-  symbol alone exists in one colour, so both modes show the same file.
+- File: the symbol exists in one colour, so both modes show the same file.
 
 ## Adding an agent
 

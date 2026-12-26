@@ -221,7 +221,7 @@ export function NewDesign({ head, local, runners, starts }: {
   };
   const placeChip = (local ? 1 : 0) + places.length > 1 ? (
     <ActionMenu look="chip" selection="single" side="top" align="start" disabled={submitting}
-      label={`Place: ${runner?.name ?? 'This computer'}`} trigger={runner?.name ?? 'This computer'} {...(runner ? { icon: 'runner' as const } : {})}
+      label={`Place: ${runner?.name ?? 'This computer'}`} trigger={runner?.name ?? 'This computer'}
       items={[
         ...(local ? [{ id: LOCAL, label: 'This computer', pressed: !runner, onSelect: () => choosePlace(LOCAL) }] : []),
         ...places.map((candidate): ActionMenuItem => ({
@@ -242,7 +242,7 @@ export function NewDesign({ head, local, runners, starts }: {
         pressed: option.id === repositoryId, onSelect: () => void inspectRepository(option.id) }))];
   const repositoryName = runner ? teamRow?.repository.name : localOptions.find((option) => option.id === repositoryId)?.name ?? 'Blank';
   const repositoryChip = repositoryItems.length > 1 || (runner && teamRow) ? (
-    <ActionMenu look="chip" icon="folder" selection="single" side="top" align="start" disabled={submitting}
+    <ActionMenu look="chip" selection="single" side="top" align="start" disabled={submitting}
       label={`Repository: ${repositoryName ?? ''}`} trigger={repositoryName}
       items={repositoryItems} />
   ) : null;

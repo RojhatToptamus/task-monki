@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/contracts';
 import type {
   DesignCanvasApi,
+  CoverDesignCanvasRequest,
   HideDesignCanvasRequest,
   RefreshDesignCanvasRequest,
   ShowDesignCanvasRequest
@@ -544,6 +545,11 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
     },
     [canvas, reportDesignCanvasError]
   );
+  const pictureDesignCanvas = useCallback((designId: string) => canvas!.picture(designId), [canvas]);
+  const coverDesignCanvas = useCallback((input: CoverDesignCanvasRequest) => {
+    // Out of sight or not, nothing is lost: the next step of the page says it again.
+    void canvas?.cover(input).catch(() => undefined);
+  }, [canvas]);
   const refreshDesignCanvas = useCallback(
     async (input: RefreshDesignCanvasRequest) => {
       if (!canvas) {
@@ -703,7 +709,7 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
     openDesignLocation,
     restoreDesignRevision,
     duplicateDesign,
-    ...(canvas ? { showDesignCanvas, hideDesignCanvas } : {}),
+    ...(canvas ? { showDesignCanvas, hideDesignCanvas, pictureDesignCanvas, coverDesignCanvas } : {}),
     refreshDesignCanvas,
     approveExternalLink,
     dismissExternalLink,

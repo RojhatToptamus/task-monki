@@ -33,7 +33,7 @@
 
 /* The rail: its switch on top, then files in reading order under their filter, or every finding and comment by what happens to it. */
 .tm-review__rail { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
-.tm-review__filter { flex: 0 0 auto; margin: 8px 8px 0; padding-right: 4px; }
+.tm-review__filter { flex: 0 0 auto; margin: 8px 8px 0; }
 .tm-review__index { display: flex; flex: 1; flex-direction: column; gap: 1px; min-height: 0; padding: 8px; overflow-y: auto; }
 .tm-review__index-group { display: flex; flex-direction: column; }
 .tm-review__index-group + .tm-review__index-group { margin-top: 12px; }

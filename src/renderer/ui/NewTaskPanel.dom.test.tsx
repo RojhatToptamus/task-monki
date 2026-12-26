@@ -60,8 +60,10 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     renderPanel({ models, runtimes: [{ preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'),
       capabilities: codexCapabilities() }, models, refreshedAt: '2026-08-27T00:00:00.000Z' }], defaultAgentSettings: { runtimeId: 'codex', model: 'gpt' }, onCreate });
     fireEvent.click(screen.getByRole('button', { name: /^Model: / }));
-    fireEvent.click(await screen.findByRole('radio', { name: 'Medium' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Opus in Codex' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Effort: High' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Medium' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Model: GPT in Codex, effort Medium' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Opus in Codex' }));
     expect(await screen.findByRole('button', { name: 'Model: Opus in Codex, effort Medium' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());

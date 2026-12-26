@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type {
+  CoverDesignCanvasRequest,
   HideDesignCanvasRequest,
   RefreshDesignCanvasRequest,
   ShowDesignCanvasRequest
@@ -12,7 +13,6 @@ import {
   type DesignProjectDetail
 } from '../model/designs';
 import { Icon } from './Icon';
-import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { DesignFrame, type DesignFrameSource } from './DesignFrame';
 import { StatusGlyph } from './StatusBadge';
 import { Tooltip } from './Tooltip';
@@ -21,6 +21,7 @@ import { ActionButton, ActionError, useAction } from './useAction';
 /** What the canvas asks to show; whoever serves the Design's host adds which host it is. */
 export type DesignCanvasShowRequest = ShowDesignCanvasRequest;
 export type DesignCanvasHideRequest = HideDesignCanvasRequest;
+export type DesignCanvasCoverRequest = CoverDesignCanvasRequest;
 export type DesignCanvasRefreshRequest = RefreshDesignCanvasRequest;
 
 type CanvasDevice = 'desktop' | 'tablet' | 'phone';
@@ -82,6 +83,8 @@ export interface DesignCanvasProps {
   conversationVisible?: boolean;
   onShowCanvas?(request: DesignCanvasShowRequest): void | Promise<void>;
   onHideCanvas?(request: DesignCanvasHideRequest): void;
+  onPictureCanvas?(designId: string): Promise<string | undefined>;
+  onCoverCanvas?(request: DesignCanvasCoverRequest): void;
   onRefresh(request: DesignCanvasRefreshRequest): Promise<void>;
   onRestart(designId: string): Promise<void>;
   onRetryUpdate?(): Promise<void>;
@@ -108,6 +111,8 @@ export function DesignCanvas({
   conversationVisible = false,
   onShowCanvas,
   onHideCanvas,
+  onPictureCanvas,
+  onCoverCanvas,
   onRefresh,
   onRestart,
   onRetryUpdate,
@@ -124,11 +129,8 @@ export function DesignCanvas({
   const [failedGenerationId, setFailedGenerationId] = useState<string>();
   const [setupOpen, setSetupOpen] = useState<boolean>();
   const setupVisible = Boolean(setup && (setupRequired || setupOpen));
-  // The desktop canvas is a view above the page, hidden under the page's own menus and dialogs; a
-  // framed Design is in the page, under them already, and stays loaded: hiding it would end its
-  // entry and enter it again.
   const presentation = designCanvasPresentation({
-    project, desktopAvailable: desktopAvailable || Boolean(framed), occluded: (occluded && !framed) || setupVisible
+    project, desktopAvailable: desktopAvailable || Boolean(framed), occluded: setupVisible
   });
   const generationId = presentation.kind === 'NATIVE' ? presentation.target.generationId : undefined;
   const routeId = presentation.kind === 'NATIVE' ? presentation.target.routeId : undefined;
@@ -147,25 +149,15 @@ export function DesignCanvas({
     latestRevision && selectedRevision && selectedRevision.id !== latestRevision.id
   );
   const activeOrdinal = latestRevision?.ordinal ?? 1;
-  const displayedTarget = previewInProgress
-    ? project.task.designPreviewTarget : selectedRevision?.target ?? project.task.designPreviewTarget;
   const sourceFile =
     project.projectFiles.find((file) => file.path.endsWith('/index.html') || file.path === 'index.html') ??
     project.projectFiles[0];
-  const footerSource = displayedTarget ? (
-    <span className="tm-design-canvas__source" title={`${displayedTarget.routeId}${displayedTarget.entryPath}`}>
-      {displayedTarget.routeId}{displayedTarget.entryPath}
-    </span>
-  ) : sourceFile && !viewingEarlierRevision ? (
-    <span className="tm-design-canvas__source" title={`${sourceFile.path}, ${formatAttachmentBytes(sourceFile.byteCount)}`}>
-      {sourceFile.path}
-    </span>
-  ) : null;
-  const canvasStatus = canvasStatusView(
-    project,
-    activeOrdinal,
-    viewingEarlierRevision ? selectedRevision?.ordinal : undefined
-  );
+  /** Where a version comes from and when, for the one who points at it. */
+  const versionFacts = (revision: DesignProjectDetail['revisions'][number]) => [
+    formatDesignUpdatedAt(revision.createdAt),
+    revision.target ? `${revision.target.routeId}${revision.target.entryPath}` : revision.id === latestRevision?.id ? sourceFile?.path : undefined
+  ].filter(Boolean).join(', ');
+  const canvasStatus = viewingEarlierRevision ? undefined : canvasStatusView(project, activeOrdinal);
 
   useLayoutEffect(() => {
     if (!generationId || !routeId || !revision || !onShowCanvas || framed) {
@@ -236,6 +228,31 @@ export function DesignCanvas({
     framed
   ]);
 
+  // The desktop canvas is a view above the page. While a menu or a dialog of the page is open, its last
+  // picture stands in its place, so nothing changes behind them. A framed Design is under them anyway.
+  const designId = project.design.id;
+  const covered = occluded && !framed && generationId !== undefined;
+  const [still, setStill] = useState<{ generationId: string; address: string }>();
+  const stillImage = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (!covered || !onCoverCanvas) return undefined;
+    let current = true;
+    void Promise.resolve(onPictureCanvas?.(designId)).catch(() => undefined).then(async (address) => {
+      if (!current) return;
+      if (address) {
+        setStill({ generationId, address });
+        // The view leaves once the picture is on the screen.
+        await new Promise((resolve) => { window.requestAnimationFrame(resolve); });
+        await stillImage.current?.decode().catch(() => undefined);
+      }
+      if (current) onCoverCanvas({ designId, covered: true });
+    });
+    return () => {
+      current = false;
+      onCoverCanvas({ designId, covered: false });
+    };
+  }, [covered, designId, generationId, onCoverCanvas, onPictureCanvas]);
+
   const reload = async () => {
     if (framed) {
       setFailedGenerationId(undefined);
@@ -283,6 +300,7 @@ export function DesignCanvas({
       <span className="tm-visually-hidden">
         The preview is shown in the canvas.
       </span>
+      {still && still.generationId === generationId ? <img ref={stillImage} className="tm-design-canvas__still" src={still.address} alt="" /> : null}
       {failedGenerationId === generationId ? (
         <div className="tm-design-canvas__placeholder" role="alert">
           <strong>Preview could not load</strong>
@@ -291,7 +309,7 @@ export function DesignCanvas({
         </div>
       ) : null}
     </div>
-  ) : (
+  ) : presentation.kind === 'HIDDEN' ? null : (
     <div className="tm-design-canvas__placeholder" aria-live="polite">
       <strong>{presentation.title}</strong>
       {presentation.kind === 'PLACEHOLDER' && presentation.failed && conversationVisible ? null : presentation.detail ? <span>{presentation.detail}</span> : null}
@@ -316,9 +334,8 @@ export function DesignCanvas({
               !previewInProgress && revision.id === selectedRevision?.id;
             const current = revision.id === latestRevision?.id;
             return (
-              <button
+              <Tooltip key={revision.id} label={versionFacts(revision)}><button
                 type="button"
-                key={revision.id}
                 aria-current={selected ? 'true' : undefined}
                 aria-label={
                   selected
@@ -335,7 +352,7 @@ export function DesignCanvas({
                 onClick={() => void canvas.run(() => onSelectRevision(revision.id), 'select')}
               >
                 v{revision.ordinal}
-              </button>
+              </button></Tooltip>
             );
           })}
           {previewInProgress && latestRevision ? (
@@ -343,6 +360,7 @@ export function DesignCanvas({
               v{latestRevision.ordinal + 1}
             </span>
           ) : null}
+          {canvasStatus ? <span className="tm-design-canvas__state" data-tone={canvasStatus.tone} role="status"><StatusGlyph kind={canvasStatus.tone} />{canvasStatus.label}</span> : null}
         </nav>}
         <div className="tm-design-canvas__tools">
           {setup ? <button
@@ -388,46 +406,20 @@ export function DesignCanvas({
         </div>
       </div>}
 
-      {canvasStatus || footerSource || selectedRevision ? <footer className="tm-design-canvas__footer">
-        {canvasStatus ? <span className="tm-design-canvas__state" data-tone={canvasStatus.tone}>
-          <StatusGlyph kind={canvasStatus.tone} />
-          {canvasStatus.label}
-        </span> : null}
-        {footerSource}
-        <span className="tm-design-canvas__footer-spacer" />
-        {selectedRevision ? <time dateTime={selectedRevision.createdAt}>{formatDesignUpdatedAt(selectedRevision.createdAt)}</time> : null}
-      </footer> : null}
       <ActionError error={canvas.error} className="tm-design-canvas__error" />
     </section>
   );
 }
 
-function canvasStatusView(
-  project: DesignProjectDetail,
-  ordinal: number,
-  viewedOrdinal?: number
-): { label: string; tone: 'idle' | 'working' | 'waiting' | 'verified' } | undefined {
-  if (viewedOrdinal !== undefined) {
-    return { label: `v${viewedOrdinal} preview`, tone: 'idle' };
+/** What the canvas waits for. A version that is ready says so by being there. */
+function canvasStatusView(project: DesignProjectDetail, ordinal: number): { label: string; tone: 'working' | 'waiting' } | undefined {
+  if (project.canvas.state === 'PREVIEWING') return { label: 'Checking', tone: 'working' };
+  switch (designProjectStatus(project)) {
+    case 'STARTING':
+    case 'RUNNING': return { label: project.revisions.length ? `Building v${ordinal + 1}` : 'Building', tone: 'working' };
+    case 'UPDATING': return { label: 'Rebuilding', tone: 'working' };
+    case 'NEEDS_INPUT': return { label: 'Waiting for input', tone: 'waiting' };
+    // The Design's own row and chat say the rest.
+    default: return undefined;
   }
-  if (project.canvas.state === 'PREVIEWING') {
-    const candidateOrdinal = project.revisions.length === 0 ? 1 : ordinal + 1;
-    return { label: `Checking v${candidateOrdinal}`, tone: 'working' };
-  }
-  const status = designProjectStatus(project);
-  if (status === 'STARTING' || status === 'RUNNING') {
-    return { label: `Building v${ordinal}`, tone: 'working' };
-  }
-  if (status === 'UPDATING') {
-    return { label: `Rebuilding v${ordinal + 1}`, tone: 'working' };
-  }
-  if (status === 'READY') {
-    return { label: `v${ordinal} ready`, tone: 'verified' };
-  }
-  if (status === 'NEEDS_INPUT') {
-    return { label: 'Waiting for input', tone: 'waiting' };
-  }
-  // The Design's own status already says it needs attention.
-  if (status === 'NEEDS_ATTENTION') return undefined;
-  return { label: `v${ordinal} archived`, tone: 'idle' };
 }

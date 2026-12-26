@@ -584,6 +584,9 @@
   background: var(--surface);
 }
 
+/* The last picture of the canvas, exactly where the canvas was. */
+.tm-design-canvas__still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+
 /* A runner's Design in the browser: its preview origin in a sandboxed frame. */
 .tm-design-canvas__frame {
   display: block;
@@ -630,24 +633,7 @@
   line-height: var(--lh-ui);
 }
 
-/* A status line under the stage, on the sheet like the toolbar above it. */
-.tm-design-canvas__footer {
-  min-width: 0;
-  min-height: 28px;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 16px;
-  overflow: hidden;
-  border-top: 1px solid var(--hair);
-  background: var(--surface);
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-  white-space: nowrap;
-}
-
+/* What the canvas waits for, after its versions. */
 .tm-design-canvas__state {
   display: inline-flex;
   align-items: center;
@@ -658,27 +644,8 @@
   color: var(--accent-ink);
 }
 
-.tm-design-canvas__state[data-tone='verified'] {
-  color: var(--verified-ink);
-}
-
 .tm-design-canvas__state[data-tone='waiting'] {
   color: var(--waiting-ink);
-}
-
-.tm-design-canvas__state[data-tone='blocked'] {
-  color: var(--blocked-ink);
-}
-
-.tm-design-canvas__source {
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  text-overflow: ellipsis;
-}
-
-.tm-design-canvas__footer-spacer {
-  flex: 1;
 }
 
 .tm-designs-state {

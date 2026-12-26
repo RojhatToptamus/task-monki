@@ -50,6 +50,7 @@ import type { NewTaskLocalProps } from '../NewTaskPanel';
 import { failureMessage, failureNotice } from '../ErrorDetail';
 import { useNotify } from '../NotifyContext';
 import { draftChat, localChatAgents } from '../chat/chatHostBinding';
+import { keepModelNames } from '../modelNames';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
 import { ChatJump } from '../chat/ChatJump';
 import { ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
@@ -569,6 +570,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     }
   };
   // A repository Design's setup talks with the Preview agent as a task's Preview tab does.
+  useEffect(() => { if (runtimeCatalog) keepModelNames(runtimeCatalog.models); }, [runtimeCatalog]);
   const designAgents = useMemo(() => localChatAgents({ catalog: runtimeCatalog, connections, connectionCatalogs, activeConnections, discover: discoverAgentRuntimeModels }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [runtimeCatalog, connections, connectionCatalogs, activeConnections]);
@@ -791,6 +793,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     },
     onShowCanvas: designs.showDesignCanvas,
     onHideCanvas: designs.hideDesignCanvas,
+    onPictureCanvas: designs.pictureDesignCanvas,
+    onCoverCanvas: designs.coverDesignCanvas,
     onRetryLoad: designs.retryLoad
   };
 

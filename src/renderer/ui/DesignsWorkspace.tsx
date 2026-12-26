@@ -33,6 +33,7 @@ import {
 import {
   DesignCanvas,
   DesignCanvasViewTools,
+  type DesignCanvasCoverRequest,
   type DesignCanvasHideRequest,
   type DesignCanvasRefreshRequest,
   type DesignCanvasShowRequest
@@ -144,6 +145,8 @@ export interface DesignsWorkspaceProps {
   onSeen?(designId: string): Promise<void>;
   onShowCanvas?(request: DesignCanvasShowRequest): void | Promise<void>;
   onHideCanvas?(request: DesignCanvasHideRequest): void;
+  onPictureCanvas?(designId: string): Promise<string | undefined>;
+  onCoverCanvas?(request: DesignCanvasCoverRequest): void;
   onRetryLoad?(): void;
 }
 
@@ -201,6 +204,8 @@ export function DesignsWorkspace({
   onSeen,
   onShowCanvas,
   onHideCanvas,
+  onPictureCanvas,
+  onCoverCanvas,
   onRetryLoad
 }: DesignsWorkspaceProps) {
   const workspaceRef = useRef<HTMLElement>(null);
@@ -510,6 +515,8 @@ export function DesignsWorkspace({
                     occluded={canvasOccluded || previewSetupModalOpen || attachmentPreviewOpen}
                     onShowCanvas={onShowCanvas}
                     onHideCanvas={onHideCanvas}
+                    onPictureCanvas={onPictureCanvas}
+                    onCoverCanvas={onCoverCanvas}
                     onRefresh={onRefreshCanvas}
                     onRestart={onRestartCanvas}
                     onRetryUpdate={retryEntry ? () => onSubmitRefinement(

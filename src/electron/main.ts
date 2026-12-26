@@ -66,6 +66,7 @@ import type { DesignCanvasHostEvent, DesignCanvasRuntime } from './DesignCanvasH
 import { DesignCanvasHost } from './DesignCanvasHost';
 import type {
   ApproveDesignCanvasExternalRequest,
+  CoverDesignCanvasRequest,
   HideDesignCanvasRequest,
   RefreshDesignCanvasRequest,
   ShowDesignCanvasRequest
@@ -444,6 +445,10 @@ function installIpcHandlers(): void {
       requireDesignCanvasHost().hide(input);
     }
   );
+  handleTrustedIpc('design:canvas:picture', async (_, designId: string) => requireDesignCanvasHost().picture(designId));
+  handleTrustedIpc('design:canvas:cover', async (_, input: CoverDesignCanvasRequest) => {
+    if (!shutdownPromise) requireDesignCanvasHost().cover(input);
+  });
   handleTrustedIpc(
     'design:canvas:refresh',
     async (_, input: RefreshDesignCanvasRequest) =>

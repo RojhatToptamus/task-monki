@@ -1011,7 +1011,7 @@ describe('mounted Design workspace', () => {
       right: 1_600, bottom: 720, toJSON: () => ({})
     });
     onTestFinished(() => boundsSpy.mockRestore());
-    const onHideCanvas = vi.fn();
+    const onCoverCanvas = vi.fn();
     const onStageAttachmentBatch = vi.fn(async () => ({
       id: 'post-create-draft',
       attachments: [],
@@ -1021,7 +1021,7 @@ describe('mounted Design workspace', () => {
     const onAddReferences = vi.fn(async () => []);
     const view = render(
       <DesignsWorkspace
-        {...workspaceProps({ onStageAttachmentBatch, onAddReferences, onHideCanvas })}
+        {...workspaceProps({ onStageAttachmentBatch, onAddReferences, onCoverCanvas })}
       />
     );
     fireEvent.click(referencesButton());
@@ -1036,13 +1036,12 @@ describe('mounted Design workspace', () => {
     fireEvent.change(input, {
       target: { files: [file] }
     });
-    onHideCanvas.mockClear();
     const chip = screen.getByRole('button', { name: 'copy.txt' });
     chip.focus();
     fireEvent.click(chip);
     const preview = await screen.findByRole('dialog', { name: 'copy.txt' });
     expect(await within(preview).findByText('Reference copy')).toBeTruthy();
-    expect(onHideCanvas).toHaveBeenCalled();
+    await waitFor(() => expect(onCoverCanvas).toHaveBeenLastCalledWith({ designId: 'design-1', covered: true }));
     fireEvent.keyDown(within(preview).getByRole('button', { name: 'Close preview' }), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'copy.txt' })).toBeNull());
     expect(screen.getByRole('dialog', { name: 'Files and references' })).toBeTruthy();
@@ -1471,7 +1470,7 @@ describe('mounted Design workspace', () => {
     expect(screen.getByRole('region', { name: 'Preview configuration' })).toBeTruthy();
   });
 
-  it('reports only the selected stored canvas target and finite host bounds', () => {
+  it('reports only the selected stored canvas target and finite host bounds', async () => {
     const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 12,
       y: 24,
@@ -1565,25 +1564,31 @@ describe('mounted Design workspace', () => {
     expect(screen.getByLabelText('Quiet portfolio preview')).toBeTruthy();
     expect(onHideCanvas).not.toHaveBeenCalled();
 
-    view.rerender(<DesignsWorkspace {...props} canvasOccluded />);
-    expect(screen.getByText('Preview hidden')).toBeTruthy();
-    expect(onHideCanvas).toHaveBeenCalled();
+    // A menu of the page: the last picture takes the place of the native view, whose page goes on.
+    const onPictureCanvas = vi.fn(async () => 'data:image/jpeg;base64,cGljdHVyZQ==');
+    const onCoverCanvas = vi.fn();
+    view.rerender(<DesignsWorkspace {...props} onPictureCanvas={onPictureCanvas} onCoverCanvas={onCoverCanvas} canvasOccluded />);
+    await waitFor(() => expect(onCoverCanvas).toHaveBeenCalledWith({ designId: 'design-1', covered: true }));
+    expect(document.querySelector('.tm-design-canvas__still')?.getAttribute('src')).toBe('data:image/jpeg;base64,cGljdHVyZQ==');
+    expect(onHideCanvas).not.toHaveBeenCalled();
+    view.rerender(<DesignsWorkspace {...props} onPictureCanvas={onPictureCanvas} onCoverCanvas={onCoverCanvas} />);
+    expect(onCoverCanvas).toHaveBeenLastCalledWith({ designId: 'design-1', covered: false });
 
     view.unmount();
     boundsSpy.mockRestore();
   });
 
-  it('hides the native canvas while a reference preview is open and restores it on Escape', async () => {
+  it('takes the native canvas out of sight while a reference preview is open, and back on Escape', async () => {
     const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, width: 1_600, height: 600, top: 0, left: 0,
       right: 1_600, bottom: 600, toJSON: () => ({})
     });
     onTestFinished(() => boundsSpy.mockRestore());
     const onShowCanvas = vi.fn();
-    const onHideCanvas = vi.fn();
+    const onCoverCanvas = vi.fn();
     const project = projectWithTwoReferences();
     render(<DesignsWorkspace {...workspaceProps({
-      project, onShowCanvas, onHideCanvas,
+      project, onShowCanvas, onCoverCanvas,
       draft: { designId: project.design.id, body: '', referenceIds: ['reference-first'],
         recordRevision: 1, updatedAt: '2026-08-20T10:00:00.000Z' },
       onReadAttachment: async (attachmentId) => ({ attachmentId, displayName: 'first-direction.txt',
@@ -1592,17 +1597,15 @@ describe('mounted Design workspace', () => {
     })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Chat and canvas' }));
     expect(onShowCanvas).toHaveBeenCalled();
-    onHideCanvas.mockClear();
     const chip = screen.getByRole('button', { name: 'first-direction.txt' });
     chip.focus();
     fireEvent.click(chip);
     const preview = await screen.findByRole('dialog', { name: 'first-direction.txt' });
     expect(await within(preview).findByText('First direction.')).toBeTruthy();
-    expect(onHideCanvas).toHaveBeenCalled();
-    onShowCanvas.mockClear();
+    await waitFor(() => expect(onCoverCanvas).toHaveBeenLastCalledWith({ designId: project.design.id, covered: true }));
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(onShowCanvas).toHaveBeenCalled();
+    expect(onCoverCanvas).toHaveBeenLastCalledWith({ designId: project.design.id, covered: false });
     expect(document.activeElement).toBe(chip);
   });
 
@@ -1653,7 +1656,6 @@ describe('mounted Design workspace', () => {
     render(<DesignsWorkspace {...workspaceProps({ onShowCanvas, onRefreshCanvas })} />);
 
     expect(await screen.findByText('Preview could not load')).toBeTruthy();
-    expect(screen.getByText('v1 ready')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry preview' }));
     expect(await screen.findByText('Still unavailable')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry preview' }));
@@ -1803,7 +1805,6 @@ describe('mounted Design workspace', () => {
       canvas: { state: 'READY', target: { generationId: 'generation-1', routeId: 'shop', revision: 'generation-1:published', revisionId: 'revision-1' } }
     } })} />);
     expect(screen.queryByRole('button', { name: 'Restore version 1 as a new version' })).toBeNull();
-    expect(screen.getByText('shop/old')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Back to v2' })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('button', { name: 'Version 1 options' }), { key: 'Enter' });
     expect(screen.queryByRole('menuitem', { name: 'Restore this version' })).toBeNull();
@@ -1858,13 +1859,12 @@ describe('mounted Design workspace', () => {
       generationId: 'candidate-1',
       routeId: 'route-1'
     }));
-    expect(screen.getByText('Checking v2')).toBeTruthy();
+    expect(screen.getByText('Checking')).toBeTruthy();
     expect(screen.getByText('v2').getAttribute('aria-current')).toBe('true');
     expect(
       (screen.getByRole('button', { name: 'Open preview in browser' }) as HTMLButtonElement)
         .disabled
     ).toBe(true);
-    expect(screen.queryByText('v1 ready')).toBeNull();
     expect(onOpenCanvas).not.toHaveBeenCalled();
     boundsSpy.mockRestore();
   });

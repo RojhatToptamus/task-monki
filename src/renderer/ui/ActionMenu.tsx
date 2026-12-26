@@ -25,6 +25,8 @@ export interface ActionMenuItem {
   disabled?: boolean;
   disabledReason?: string;
   pressed?: boolean;
+  /** A switch: its row says On or Off at the right edge, and a press turns it. */
+  on?: boolean;
   /** A quiet word at the right edge, such as a state. */
   meta?: string;
   metaTone?: 'blocked';
@@ -63,7 +65,7 @@ function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuB
   const renderItem = (item: ActionMenuItem, index: number) => {
     const key = `${id}-${index}`;
     const description = item.disabled ? item.disabledReason ?? item.description : item.description;
-    const note = item.meta ?? item.shortcut;
+    const note = item.on === undefined ? item.meta ?? item.shortcut : item.on ? 'On' : 'Off';
     const describedBy = [item.meta ? `${key}-meta` : '', description ? key : ''].filter(Boolean).join(' ');
     const words = description
       ? <span className="tm-menu__copy"><span>{item.label}</span><small id={key}>{description}</small></span>
@@ -104,7 +106,8 @@ function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuB
       }
     };
     const checked = <>{content}{item.pressed ? <Icon name="check" size={13} className="tm-menu__check" /> : null}</>;
-    const element = item.pressed === undefined ? <DropdownMenu.Item {...props}>{content}</DropdownMenu.Item>
+    const element = item.on !== undefined ? <DropdownMenu.CheckboxItem checked={item.on} {...props}>{content}</DropdownMenu.CheckboxItem>
+      : item.pressed === undefined ? <DropdownMenu.Item {...props}>{content}</DropdownMenu.Item>
       : selection === 'single' ? <DropdownMenu.RadioItem value={item.id ?? item.label} {...props}>{checked}</DropdownMenu.RadioItem>
       : <DropdownMenu.CheckboxItem checked={item.pressed} {...props}>{checked}</DropdownMenu.CheckboxItem>;
     return <Fragment key={item.id ?? item.label}>{separator}{element}</Fragment>;

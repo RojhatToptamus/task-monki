@@ -935,7 +935,7 @@ These are settled. Use the value, don't re-derive it.
 | Single-line field | 32 tall, 12 horizontal pad, value text 13/400 on `--lh-body` (field-style triggers and chips too) |
 | Textarea / composer in a form | 88 min body plus the 42 toolbar, 10–12 pad, text on `--lh-body` |
 | Message field of a chat | one line at rest, grows with its text to 320 (40% of a low window) |
-| Menu | 240 wide, 288 for choices and commands (360 under a wide field), 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
+| Menu | 240 wide, 288 for choices and commands, under a field as wide as the field, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
 | Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--card` with the `--edge` ring and `--shadow-pop` |
 | Modal | 440 confirm · 560 form · 640 creation (880 and the modal's full height when New task is expanded; remembered) · 720 payload |
@@ -1161,23 +1161,30 @@ control (`.segmented`).
 - One left edge for all words: rows, group labels and the search. An icon stands
   before the words in every row of a menu or in none.
 - One highlight, which the pointer and the keys share, one neutral step above the
-  panel. Under it the words take full ink; the others are a little quieter. What is
-  chosen has a check at the right edge and no fill.
+  panel. What is chosen has a check at the right edge and no fill. A list opens on it,
+  and it is always in the list.
 - Rows are 28 tall. A quiet note, such as a command or a shortcut, ends at the right
   edge on the same line.
 - Groups of one kind are parted by space and a quiet label. One hairline, from edge
   to edge, parts things of another kind, and a menu rarely needs a second.
-- A list of more than 12 choices has a search on top: only words, with a line under
-  them. In a shorter one, typing goes to the row. The panel keeps its width while the
+- A list whose length has no end (models, repositories, branches) has a search on top
+  once it holds more than 12 choices: only words, with a line under them. In every other
+  one, typing goes to the row. The panel keeps its width while the
   person searches.
 - A long list shows what most people pick first, in the order its source gives, and
   the rest behind one quiet row ("More models"). The search finds all of them.
-- The scroll bar lies over the inset, and a list that goes on fades at that edge.
+- A setting that belongs to the choice, such as the effort of a model, is one row under
+  the list: its name, what it is now and an arrow to its own choices.
+- A switch says On or Off at the right edge.
+- The scroll bar lies over the inset, quietly, while the pointer is in the list, and a
+  list that goes on fades at that edge.
 - What cannot be chosen says why in place of its note. The destructive step is last.
 - Escape clears the search, then closes. The focus returns to the control at once.
 
 **Selects.** A select is a field that shows its value. Beside a label in a row it is as wide as
-its widest option, so a choice moves nothing. In a form it fills the field.
+its widest option, so a choice moves nothing. In a form it fills the field. Its panel is as
+wide as the field or as its longest option, stands on one of the field's edges with its words
+on the field's words, and shows eight rows at most.
 
 **Search.** The search of a page is a quiet field without a rim; its placeholder
 names what it searches. Focus is one step lighter with the caret. Escape clears it
@@ -2270,7 +2277,10 @@ own step at the end of the bar is **Make it a task** or **Open task**.
 
 **The chat of a Design is the same chat.** The canvas stands beside it, and the bar has
 the layouts and the references. A turn that made a version ends in "Version 3" with its
-menu at the right end of the turn's last row; one that made none says why there.
+menu at the right end of the turn's last row; one that made none says why there. The versions
+stand above the canvas, each with its time and file in its tooltip, and what the canvas waits
+for stands after them. While something of the page lies over the canvas, its last picture
+stands in its place, so nothing changes behind a menu.
 
 **A new chat is one field** in the middle of the sheet, with the repository and the
 model in its row. **Find** (Cmd+K) is one field over the page with the chats and

@@ -91,7 +91,7 @@ export function TeamRunners({ team, session, change }: {
                 const allowed = answer && answer.was === kept ? answer.allowed : kept;
                 const members = manages && runner.state === 'ONLINE' && takesOwnAccounts(facts) && allowed !== undefined ? [{
                   label: RUNNER_CONNECTION_WORDS.membersOwnAccounts,
-                  pressed: allowed,
+                  on: allowed,
                   onSelect: () => void allowMembers(runner.hostId, !allowed, kept === true, facts?.personalKeys)
                 }] : [];
                 return (

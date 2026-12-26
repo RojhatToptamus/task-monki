@@ -19,7 +19,7 @@ export function RepositorySelect({ options, selectedId, disabled = false, label,
   onChange(repositoryId: string): void;
 }) {
   return (
-    <Select label={label} value={selectedId} fills showsNote disabled={disabled || options.length === 0} onChange={onChange} {...(describedBy ? { describedBy } : {})}
+    <Select label={label} value={selectedId} fills showsNote finds disabled={disabled || options.length === 0} onChange={onChange} {...(describedBy ? { describedBy } : {})}
       placeholder={options.length ? 'Select a repository' : emptyLabel}
       options={options.map((option) => {
         const notes = optionNotes?.(option.id) ?? [];

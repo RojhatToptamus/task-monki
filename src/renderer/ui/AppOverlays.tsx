@@ -491,7 +491,7 @@ export function PrepareWorktreeModal({
 
         <label className="field tm-prepare-worktree__base">
           <span>Base branch</span>
-          <Select label="Base branch" buttonRef={selectRef} fills value={selectedBaseRef ?? ''} disabled={busy} onChange={(ref) => onSelectBase(ref || undefined)}
+          <Select label="Base branch" buttonRef={selectRef} fills finds value={selectedBaseRef ?? ''} disabled={busy} onChange={(ref) => onSelectBase(ref || undefined)}
             options={inspection.bases.map((base) => ({ value: base.refName ?? '', label: base.displayName, ...(base.current ? { note: 'Checked out' } : {}) }))} />
         </label>
 

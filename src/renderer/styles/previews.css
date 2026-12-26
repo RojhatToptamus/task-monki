@@ -7,12 +7,20 @@
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 0 var(--tm-gutter);
+  /* The list under it keeps room for its scroll bar, so both end on one edge. */
+  padding: 0 calc(var(--tm-gutter) + 9px) 0 var(--tm-gutter);
   box-shadow: inset 0 -1px 0 var(--hair);
 }
 
 .tm-previews__toolbar .tm-tabs {
   flex-shrink: 0;
+}
+
+/* What finds a row stands at the right, clear of the line that the tabs stand on. */
+.tm-previews__toolbar > .tm-search {
+  flex: 0 1 240px;
+  align-self: flex-start;
+  margin: 0 0 8px auto;
 }
 
 .tm-previews__list {

@@ -14,6 +14,8 @@ export interface AgentCatalog {
   connections?: readonly ConnectionSummary[];
   connectionCatalogs?: readonly ConnectionCatalog[];
   activeConnections?: ActiveConnections;
+  /** Names of models that no catalog holds now, by `agent/id`. */
+  names?: Readonly<Record<string, string>>;
 }
 
 export interface ModelChoice {
@@ -109,6 +111,15 @@ export function modelLabel(model: AgentModel): { by?: string; label: string } {
   return at > 0 ? { by: whole.slice(0, at), label: whole.slice(at + 3) } : { label: whole };
 }
 
+/** The name of a model that no catalog holds now: the one its agent gave it before, or its id in words. */
+export function modelNameOf(catalog: Pick<AgentCatalog, 'names'>, choice: { runtimeId?: string; model: string }): string {
+  const kept = catalog.names?.[`${choice.runtimeId}/${choice.model}`];
+  if (kept) return kept;
+  return choice.model.slice(choice.model.lastIndexOf('/') + 1).split(/[-_\s]+/u).filter(Boolean)
+    // Letters without a vowel are an abbreviation.
+    .map((part) => (/^[^\daeiouy]+$/iu.test(part) ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1))).join(' ') || choice.model;
+}
+
 function providerName(id: string): string {
   return id.split(/[-_]/u).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 }
@@ -125,7 +136,7 @@ export function findModel(catalog: Pick<AgentCatalog, 'models'>, choice: Pick<Ag
 export function modelWords(catalog: AgentCatalog, choice: Pick<AgentExecutionSettings, 'runtimeId' | 'model' | 'modelProvider'>): { shown: string; spoken: string } {
   const agent = agentName(catalog, choice.runtimeId ?? '');
   const known = findModel(catalog, choice) ?? (choice.model ? undefined : catalog.models.find((model) => model.runtimeId === choice.runtimeId && model.isDefault));
-  const { by, label } = known ? modelLabel(known) : { by: undefined, label: choice.model ?? `${agent}, its default` };
+  const { by, label } = known ? modelLabel(known) : { by: undefined, label: choice.model ? modelNameOf(catalog, { runtimeId: choice.runtimeId, model: choice.model }) : `${agent}, its default` };
   const twins = catalog.models.filter((model) => modelLabel(model).label === label);
   const whole = by && twins.some((model) => model.runtimeId === known!.runtimeId && modelLabel(model).by !== by) ? `${label} from ${by}` : label;
   const named = catalog.runtimes.some((runtime) => runtime.preflight.runtime.id === choice.runtimeId) || isAgentId(choice.runtimeId);
