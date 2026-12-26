@@ -5,6 +5,7 @@ import { mainChat, type ChatListEntry } from '../../../shared/chat';
 import { formatDesignUpdatedAt } from '../../model/designs';
 import type { DesignListItem, Repository, TaskDetailSnapshot } from '../../../shared/contracts';
 import type { TaskDetailPage } from '../../../shared/taskDetailPage';
+import { RECONNECTED } from '../../api/hostTransports';
 import { chatAgents } from '../../../testSupport/chatTestKit';
 import { testHost, type OperationStubs } from '../../../testSupport/hostTestKit';
 import { makeChatMessage, makeChatRecords, makeRunRecord, makeTaskRecord, TEST_NOW } from '../../../testSupport/rendererRecords';
@@ -122,6 +123,10 @@ describe('the list of chats', () => {
     await press(list().getByRole('button', { name: 'Try again' }));
     expect(row('Round the tax')).toBeTruthy();
     expect(list().queryByRole('alert')).toBeNull();
+    // After the host came back, nothing the page holds is current.
+    listChats.mockResolvedValue([entry('a', 'Round the total')]);
+    act(() => host.emit(RECONNECTED));
+    expect(await list().findByText('Round the total')).toBeTruthy();
   });
 
   it('holds every row where it is while the pointer is on it', async () => {

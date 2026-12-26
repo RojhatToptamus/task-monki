@@ -7,12 +7,12 @@ import { IconButton } from '../../parts/IconButton';
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { useDialogFocusBoundary } from '../../parts/dialogFocus';
 import { ExpandToggle, isExpandShortcut } from '../ExpandToggle';
-import { useSideSheetExpansion } from '../../parts/Pane';
+import { Pane, useSideSheetExpansion } from '../../parts/Pane';
 import type { ChatHost } from './chatHost';
 import { ChatView, type ChatViewHandle } from './ChatView';
 import { useChatStep } from './useChatStep';
-import { PanelHead } from '../../parts/Pane';
-import { piece } from '../../parts/piece';
+import { Line } from '../../parts/Line';
+import { Text } from '../../parts/Text';
 
 /** A task's side chats, the newest first, with a new one and the end of the one that shows. */
 export function sideChatItems({ detail, host, chatId, onChat, act }: {
@@ -88,28 +88,20 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, bare = fa
     if (!sheet.expanded) returnFocusRef?.current?.focus({ preventScroll: true });
   };
   return (
-    <aside ref={root} className="tm-side-conversation" {...piece('side-chat')} aria-label={title ?? 'Side chat'} tabIndex={-1} onKeyDown={onKeyDown}>
-      {bare ? null : <PanelHead title={onChat && others.length ? (
-        <Menu look="chip" className="tm-side-conversation__title" align="start" selection="single" label="Side chats" trigger={name}
-          items={sideChatItems({ detail, host, chatId, onChat, act })} />
-      ) : name}>
-        {sheet.available ? <ExpandToggle expanded={sheet.expanded} onToggle={(animate) => sheet.setExpanded(!sheet.expanded, animate)} subject="side chat" /> : null}
-        <IconButton icon="close" label={`Close ${title ?? 'the side chat'}`} onPress={() => {
-          onClose();
-          returnFocusRef?.current?.focus({ preventScroll: true });
-        }} />
-      </PanelHead>}
+    <Pane fills ref={root} label={title ?? 'Side chat'} onKeyDown={onKeyDown} {...(bare ? {} : { title: onChat && others.length ? (
+      <Menu look="chip" align="start" selection="single" label="Side chats" trigger={name} items={sideChatItems({ detail, host, chatId, onChat, act })} />
+    ) : name, steps: <>
+      {sheet.available ? <ExpandToggle expanded={sheet.expanded} onToggle={(animate) => sheet.setExpanded(!sheet.expanded, animate)} subject="side chat" /> : null}
+      <IconButton icon="close" label={`Close ${title ?? 'the side chat'}`} onPress={() => {
+        onClose();
+        returnFocusRef?.current?.focus({ preventScroll: true });
+      }} />
+    </> })}>
       <ChatView detail={detail} chatId={chatId} begins={kind} host={host} label={name} handle={view} seen autoFocus={!docked || Boolean(focusToken)}
         {...(subject ? { subject } : {})} onSubjectSent={() => onSubjectChange?.(undefined)} {...(answerStep ? { answerStep } : {})} {...(empty ? { empty } : {})}
-        above={<>
-          {above}
-          {subject && subjectNames ? (
-            <p className="tm-ask__subject">
-              <span>About {askSubjectLabel(subject, subjectNames)}</span>
-              <IconButton icon="close" label="Ask about the whole task" onPress={() => onSubjectChange?.(undefined)} />
-            </p>
-          ) : null}
-        </>} />
-    </aside>
+        above={above} {...(subject && subjectNames ? { field: { top: (
+          <Line end={<IconButton icon="close" label="Ask about the whole task" onPress={() => onSubjectChange?.(undefined)} />}><Text role="note" lines={1}>About {askSubjectLabel(subject, subjectNames)}</Text></Line>
+        ) } } : {})} />
+    </Pane>
   );
 }

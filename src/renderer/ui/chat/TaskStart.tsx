@@ -1,12 +1,13 @@
 import type { AttachmentContent, TaskAttachmentRecord } from '../../../shared/attachments';
 import type { Task, WorktreeSetup } from '../../../shared/contracts';
-import { StepSide, Steps } from '../../parts/steps';
+import { Steps } from '../../parts/steps';
 import { Button } from '../../parts/Button';
-import { StoredAttachment } from '../../parts/Attachment';
-import { ActionError } from '../../parts/Notice';
+import { Attachments, StoredAttachment } from '../../parts/Attachment';
+import { Bubble } from '../../parts/Bubble';
+import { Code } from '../../parts/Code';
+import { Stack } from '../../parts/Stack';
+import { ActionError, Notice } from '../../parts/Notice';
 import { useAction, type ActionState } from '../../parts/useAction';
-import { Notice } from '../../parts/Notice';
-import { unseen } from '../../parts/piece';
 
 export interface TaskStartAction {
   label: string;
@@ -33,24 +34,17 @@ export function TaskStart({ task, attachments, setup, connect, action, onReadAtt
 }) {
   const files = attachments.filter((file) => task.initialAttachmentIds?.includes(file.id));
   return (
-    <div className="tm-chat-start">
-      <h3 {...unseen}>What this task asks for</h3>
-      <div className="tm-chat-start__words">{task.prompt.trim() || task.title}</div>
-      {files.length ? (
-        <ul className="task-attachments" aria-label="Files">
+    <Stack>
+      <Bubble files={files.length ? (
+        <Attachments label="Files">
           {files.map((file) => <StoredAttachment key={file.id} attachment={file} {...(onReadAttachment ? { onRead: () => onReadAttachment(file.id) } : {})} />)}
-        </ul>
-      ) : null}
+        </Attachments>
+      ) : null}>{task.prompt.trim() || task.title}</Bubble>
       {setup?.setup.status === 'FAILED' ? <FailedSetup {...setup} /> : null}
-      {connect ? (
-        <div className="tm-chat-start__acts"><span>{connect.note}</span><Button look="main" onPress={connect.onClick}>{connect.label}</Button></div>
-      ) : action ? (
-        <StepSide.Provider value="end">
-          <Steps><Button look="main" state={action.state} busy={action.busyLabel} held={action.reason} disabled={action.disabled} onPress={action.onClick}>{action.label}</Button></Steps>
-        </StepSide.Provider>
-      ) : null}
+      {connect ? <Steps note={connect.note}><Button look="main" onPress={connect.onClick}>{connect.label}</Button></Steps>
+        : action ? <Steps><Button look="main" state={action.state} busy={action.busyLabel} held={action.reason} disabled={action.disabled} onPress={action.onClick}>{action.label}</Button></Steps> : null}
       <ActionError error={action?.state.error} />
-    </div>
+    </Stack>
   );
 }
 
@@ -59,18 +53,16 @@ function FailedSetup({ setup, onRun }: { setup: WorktreeSetup; onRun?(intent: 'R
   const action = useAction<'RUN' | 'SKIP'>();
   const run = (intent: 'RUN' | 'SKIP') => { if (onRun) void action.run(() => onRun(intent), intent); };
   return (
-    <div role="group" aria-label="Setup">
+    <Stack gap="items" label="Setup">
       <Notice>{setup.exitCode !== undefined ? `Setup failed with exit code ${setup.exitCode}.` : 'Setup failed.'}</Notice>
-      {setup.log ? <pre className="tm-chat-output" tabIndex={0} aria-label="Setup output">{setup.log}</pre> : null}
+      {setup.log ? <Code label="Setup output" from="end">{setup.log}</Code> : null}
       <ActionError error={action.error} />
       {onRun ? (
-        <StepSide.Provider value="end">
-          <Steps>
-            <Button state={action.state('RUN')} busy="Running…" disabled={Boolean(action.running)} onPress={() => run('RUN')}>Run setup again</Button>
-            <Button state={action.state('SKIP')} disabled={Boolean(action.running)} onPress={() => run('SKIP')}>Go on without setup</Button>
-          </Steps>
-        </StepSide.Provider>
+        <Steps>
+          <Button state={action.state('RUN')} busy="Running…" disabled={Boolean(action.running)} onPress={() => run('RUN')}>Run setup again</Button>
+          <Button state={action.state('SKIP')} disabled={Boolean(action.running)} onPress={() => run('SKIP')}>Go on without setup</Button>
+        </Steps>
       ) : null}
-    </div>
+    </Stack>
   );
 }

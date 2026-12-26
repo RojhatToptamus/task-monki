@@ -17,12 +17,19 @@ import { Menu } from '../../parts/Menu';
 import { useHost } from '../hostContext';
 import { useAction, type Action } from '../../parts/useAction';
 import { IS_MAC, shortcut } from '../../parts/shortcut';
-import { Select } from '../../parts/Select';
-import { Notice } from '../../parts/Notice';
-import { ChatAsk, ChatAskSteps } from './ChatAsk';
+import { Card } from '../../parts/Card';
+import { Code } from '../../parts/Code';
 import { Disclosure } from '../../parts/Disclosure';
 import { Fact, Facts } from '../../parts/Facts';
-import { pieces, unseen } from '../../parts/piece';
+import { Line } from '../../parts/Line';
+import { List } from '../../parts/List';
+import { Notice } from '../../parts/Notice';
+import { Row } from '../../parts/Row';
+import { Select } from '../../parts/Select';
+import { Stack } from '../../parts/Stack';
+import { Steps } from '../../parts/steps';
+import { Text } from '../../parts/Text';
+import { pieces } from '../../parts/piece';
 
 const QUICK_KEYS = 9;
 
@@ -69,18 +76,18 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
   const parts = { request, worktreePath, answer, respond, enabled: waits && held === undefined };
   const warnings = request.type === 'USER_INPUT' ? [] : request.policyWarnings;
   return (
-    <ChatAsk ref={card} title={requestTitle(request, worktreePath)} data-kind={request.type === 'USER_INPUT' ? 'question' : 'permission'} id="action-required">
+    <Card waits ref={card} title={requestTitle(request, worktreePath)} id="action-required">
       {request.type === 'COMMAND_APPROVAL' ? <Command {...parts} warnings={warnings} />
         : request.type === 'FILE_CHANGE_APPROVAL' ? <FileChange {...parts} warnings={warnings} />
           : request.type === 'PERMISSION_APPROVAL' ? <Access {...parts} warnings={warnings} />
             : request.type === 'MCP_ELICITATION' ? <ToolForm {...parts} warnings={warnings} />
               : request.type === 'USER_INPUT' ? <Questions {...parts} card={card} agentDecides={agentDecides} />
-                : <p className="tm-chat-request__line">It was declined.</p>}
-      {held && request.status === 'PENDING' ? <p className="tm-chat-request__line">{held}</p>
-        : request.status === 'RESPONDING' ? <p className="tm-chat-request__line">Answered. The agent has not confirmed it yet.</p>
-          : more ? <p className="tm-chat-request__line">{more} more after this</p> : null}
+                : <Text role="note">It was declined.</Text>}
+      {held && request.status === 'PENDING' ? <Text block role="note">{held}</Text>
+        : request.status === 'RESPONDING' ? <Text block role="note">Answered. The agent has not confirmed it yet.</Text>
+          : more ? <Text block role="note">{more} more after this</Text> : null}
       <Notice detail={error}>{error ? 'The answer was not sent. Try again.' : null}</Notice>
-    </ChatAsk>
+    </Card>
   );
 }
 
@@ -128,7 +135,7 @@ interface Answers {
   others: ReadonlyArray<{ id: string; label: string; decision: AgentInteractionDecision }>;
 }
 
-/** No with its reason, No, the answers that last longer, and Yes. */
+/** Yes, No, No with its reason, and the answers that last longer. */
 function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer: Action; enabled: boolean; respond: Respond }) {
   const [because, setBecause] = useState(false);
   const [reason, setReason] = useState('');
@@ -142,29 +149,29 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
       setBecause(false);
       requestAnimationFrame(() => back.current?.focus());
     };
+    const send = () => { if (enabled) void answer.run(say, 'no'); };
     return (
-      <form className="tm-chat-request__acts" onSubmit={(event) => {
-        event.preventDefault();
-        if (enabled) void answer.run(say, 'no');
-      }}
-        onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); leave(); } }}>
-        <TextField ref={field} label="Reason" value={reason} placeholder="Reason" onChange={setReason} />
-        <Button onPress={leave}>Cancel</Button>
-        <Button state={answer.state('no')} disabled={!enabled} onPress={() => void answer.run(say, 'no')}>Send no</Button>
-      </form>
+      <Line end={<><Button onPress={leave}>Cancel</Button><Button state={answer.state('no')} disabled={!enabled} onPress={send}>Send no</Button></>}>
+        <TextField ref={field} label="Reason" value={reason} placeholder="Reason" onChange={setReason} onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === 'Enter') send();
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          leave();
+        }} />
+      </Line>
     );
   }
   return (
-    <ChatAskSteps lead={others.length ? (
-        <Menu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers"
-          items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
-      ) : null}>
-      {no ? <>
-        <Button ref={back} disabled={!enabled} onPress={() => setBecause(true)}>{`${no.label}, because…`}</Button>
-        <Button state={answer.state('no')} disabled={!enabled} onPress={() => void answer.run(() => respond(no.decision), 'no')}>{no.label}</Button>
-      </> : null}
+    <Steps>
       {yes ? <Button look="main" state={answer.state('yes')} disabled={!enabled} onPress={() => void answer.run(() => respond(yes.decision), 'yes')}>{yes.label}</Button> : null}
-    </ChatAskSteps>
+      {no ? <Button state={answer.state('no')} disabled={!enabled} onPress={() => void answer.run(() => respond(no.decision), 'no')}>{no.label}</Button> : null}
+      {no ? <Button ref={back} disabled={!enabled} onPress={() => setBecause(true)}>{`${no.label}, because…`}</Button> : null}
+      {others.length ? (
+        <Menu align="start" label="More answers" tooltip="More answers"
+          items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
+      ) : null}
+    </Steps>
   );
 }
 
@@ -174,7 +181,7 @@ function Details({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode] | 
 }
 
 function Warnings({ warnings }: { warnings: readonly string[] }) {
-  return <>{warnings.map((warning) => <p key={warning} className="tm-chat-request__line tm-chat-needs">{warning}</p>)}</>;
+  return <>{warnings.map((warning) => <Text key={warning} block role="note" tone="waiting">{warning}</Text>)}</>;
 }
 
 /** The command, and besides it only what widens what Yes allows: why, paths, a folder outside the worktree, the network. */
@@ -193,13 +200,13 @@ function Command({ request: record, worktreePath, warnings, ...parts }: PartProp
   const outside = request.cwd && !isWithinWorktree(request.cwd, worktreePath) ? request.cwd : undefined;
   const network = request.networkApprovalContext;
   return <>
-    {command ? <pre tabIndex={0}>{command}</pre> : null}
+    {command ? <Code label="Command">{command}</Code> : null}
     <Edits changes={edits} worktreePath={worktreePath} />
     <Details rows={[
       reason ? ['Why', reason] : undefined,
-      paths.length ? ['Files', <span key="paths" className="tm-mono">{paths.join('\n')}</span>] : undefined,
-      outside ? ['Folder', <span key="folder" className="tm-mono" title={outside}>{abbreviateHomePath(outside)}</span>] : undefined,
-      network?.host ? ['Network', <span key="network" className="tm-mono">{network.protocol ? `${network.protocol}://${network.host}` : network.host}</span>] : undefined
+      paths.length ? ['Files', <Text key="paths" role="code">{paths.join('\n')}</Text>] : undefined,
+      outside ? ['Folder', <Text key="folder" role="code" title={outside}>{abbreviateHomePath(outside)}</Text>] : undefined,
+      network?.host ? ['Network', <Text key="network" role="code">{network.protocol ? `${network.protocol}://${network.host}` : network.host}</Text>] : undefined
     ]} />
     <Warnings warnings={warnings} />
     <YesNo {...parts} answers={request.providerOptions !== undefined ? providerAnswers(record, request, configures) : {
@@ -237,7 +244,7 @@ function FileChange({ request: record, worktreePath, warnings, ...parts }: PartP
   return <>
     <Details rows={[
       request.reason ? ['Why', withoutWorktreePath(request.reason, worktreePath)] : undefined,
-      request.grantRoot ? ['Folder', <span key="folder" className="tm-mono">{withoutWorktreePath(request.grantRoot, worktreePath)}</span>] : undefined
+      request.grantRoot ? ['Folder', <Text key="folder" role="code">{withoutWorktreePath(request.grantRoot, worktreePath)}</Text>] : undefined
     ]} />
     <Edits changes={request.changes ?? []} worktreePath={worktreePath} />
     <Warnings warnings={warnings} />
@@ -253,8 +260,8 @@ function FileChange({ request: record, worktreePath, warnings, ...parts }: PartP
 /** The files to change, each with its lines; those of a single one stand open. */
 function Edits({ changes, worktreePath }: { changes: ReadonlyArray<{ path: string; diff: string }>; worktreePath: string | undefined }) {
   return <>{changes.map((change, index) => (
-    <Disclosure key={`${index}:${change.path}`} open={changes.length === 1} label={<span className="tm-mono">{withoutWorktreePath(change.path, worktreePath)}</span>}>
-      <pre tabIndex={0}>{change.diff}</pre>
+    <Disclosure key={`${index}:${change.path}`} open={changes.length === 1} label={<Text role="code" tone="soft">{withoutWorktreePath(change.path, worktreePath)}</Text>}>
+      <Code label={`Changes in ${withoutWorktreePath(change.path, worktreePath)}`}>{change.diff}</Code>
     </Disclosure>
   ))}</>;
 }
@@ -275,7 +282,7 @@ function Access({ request: record, warnings, ...parts }: PartProps) {
     <Details rows={[
       request.reason ? ['Why', request.reason] : undefined,
       ...entries.map(({ path, access }) => [access, (
-        <span key={path} className="tm-mono" title={path}>{path === request.cwd ? 'Worktree' : path.startsWith(`${request.cwd}/`) ? path.slice(request.cwd.length + 1) : abbreviateHomePath(path)}</span>
+        <Text key={path} role="code" title={path}>{path === request.cwd ? 'Worktree' : path.startsWith(`${request.cwd}/`) ? path.slice(request.cwd.length + 1) : abbreviateHomePath(path)}</Text>
       )] as const),
       permissions.network?.enabled !== undefined ? ['Network', permissions.network.enabled ? 'On' : 'Off'] : undefined
     ]} />
@@ -295,8 +302,8 @@ function ToolForm({ request: record, warnings, ...parts }: PartProps) {
   const [values, setValues] = useState<Record<string, FormValue>>({});
   const schema = request.mode === 'form' ? request.requestedSchema : undefined;
   return <>
-    <p className="tm-chat-request__line">{request.message}</p>
-    {request.mode === 'url' ? <Details rows={[['Address', <span key="url" className="tm-mono">{request.url}</span>]]} /> : null}
+    <Text block>{request.message}</Text>
+    {request.mode === 'url' ? <Details rows={[['Address', <Text key="url" role="code">{request.url}</Text>]]} /> : null}
     {schema ? <SchemaForm schema={schema} values={values} disabled={!parts.enabled} onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))} /> : null}
     <Warnings warnings={warnings} />
     <YesNo {...parts} answers={{
@@ -313,7 +320,7 @@ type FormValue = string | boolean | string[];
 function SchemaForm({ schema, values, disabled, onChange }: {
   schema: { [key: string]: AgentJsonValue }; values: Record<string, FormValue>; disabled: boolean; onChange(key: string, value: FormValue): void;
 }) {
-  return <div className="tm-chat-request__form">{Object.entries(isObject(schema.properties) ? schema.properties : {}).map(([key, described]) => {
+  return <Stack>{Object.entries(isObject(schema.properties) ? schema.properties : {}).map(([key, described]) => {
     const field = isObject(described) ? described : {};
     const label = typeof field.title === 'string' ? field.title : key;
     if (field.type === 'boolean') {
@@ -325,12 +332,10 @@ function SchemaForm({ schema, values, disabled, onChange }: {
     if (many) {
       const chosen = Array.isArray(value) ? value : [];
       return (
-        <fieldset className="field" key={key} disabled={disabled}>
-          <legend>{label}</legend>
-          {options!.map((option) => <Checkbox key={option} label={option} disabled={disabled} checked={chosen.includes(option)}
-            onChange={(checked) => onChange(key, options!.filter((item) => (item === option ? checked : chosen.includes(item))))} />)}
-          {typeof field.description === 'string' ? <small>{field.description}</small> : null}
-        </fieldset>
+        <Field key={key} label={label} help={typeof field.description === 'string' ? field.description : undefined}>
+          <Stack gap="items" label={label}>{options!.map((option) => <Checkbox key={option} label={option} disabled={disabled} checked={chosen.includes(option)}
+            onChange={(checked) => onChange(key, options!.filter((item) => (item === option ? checked : chosen.includes(item))))} />)}</Stack>
+        </Field>
       );
     }
     return (
@@ -342,7 +347,7 @@ function SchemaForm({ schema, values, disabled, onChange }: {
         )}
       </Field>
     );
-  })}</div>;
+  })}</Stack>;
 }
 
 function schemaContent(schema: { [key: string]: AgentJsonValue }, values: Record<string, FormValue>): AgentJsonValue {
@@ -391,13 +396,11 @@ function Questions({ request: record, answer, enabled, respond, card, agentDecid
   });
   if (!record.allowedActions.includes('ANSWER')) return null;
   if (quick) {
-    return <>{quick.map((option, index) => (
-      <button key={option.label} type="button" className="tm-chat-choice" disabled={!enabled} onClick={() => choose(option.label)}>
-        <span><span>{option.label}</span>{option.description ? <small>{option.description}</small> : null}</span>
-        {index < QUICK_KEYS ? <kbd aria-hidden="true">{shortcut(String(index + 1))}</kbd> : null}
-      </button>
-    ))}
-    {agentDecides && only!.isOther ? <button type="button" className="tm-chat-choice" disabled={!enabled} onClick={() => choose('Decide for me')}><span>Decide for me</span></button> : null}</>;
+    return <List label="Answers">
+      {quick.map((option, index) => <Row key={option.label} whole name={option.label} note={option.description} disabled={!enabled} onPress={() => choose(option.label)}
+        label={[option.label, option.description].filter(Boolean).join(' ')} {...(index < QUICK_KEYS ? { end: shortcut(String(index + 1)) } : {})} />)}
+      {agentDecides && only!.isOther ? <Row name="Decide for me" disabled={!enabled} onPress={() => choose('Decide for me')} /> : null}
+    </List>;
   }
   // One open question without choices is answered in the field below.
   if (only && !only.options?.length) return null;
@@ -405,18 +408,18 @@ function Questions({ request: record, answer, enabled, respond, card, agentDecid
   const missing = questions.filter((question) => !answers[question.id]!.length);
   const decides = agentDecides && missing.length > 0 && missing.every((question) => question.isOther && question.options?.length);
   return <>
-    <div className="tm-chat-request__form">{questions.map((question) => (
+    <Stack>{questions.map((question) => (
       <QuestionField key={question.id} question={question} titled={!only} value={given[question.id] ?? { selected: [], other: '' }} disabled={!enabled}
         onChange={(value) => setGiven((current) => ({ ...current, [question.id]: value }))} />
-    ))}</div>
-    <div className="tm-chat-request__acts">
-      {missing.length && !only ? <span className="tm-chat-request__line">{questions.length - missing.length} of {questions.length} answered</span> : null}
-      <span className="tm-chat-tools__space" />
+    ))}</Stack>
+    <Line end={<Steps>
+      <Button look="main" state={answer.state('answer')} disabled={!enabled || missing.length > 0} onPress={() => void answer.run(() => reply(answers), 'answer')}>Answer</Button>
       {decides ? (
         <Button state={answer.state('agent')} disabled={!enabled} onPress={() => void answer.run(() => reply(Object.fromEntries(questions.map((question) => [question.id, answers[question.id]!.length ? answers[question.id]! : ['Decide for me']]))), 'agent')}>{missing.length < questions.length ? 'Decide the rest' : 'Decide for me'}</Button>
       ) : null}
-      <Button look="main" state={answer.state('answer')} disabled={!enabled || missing.length > 0} onPress={() => void answer.run(() => reply(answers), 'answer')}>Answer</Button>
-    </div>
+    </Steps>}>
+      {missing.length && !only ? <Text role="note">{questions.length - missing.length} of {questions.length} answered</Text> : null}
+    </Line>
   </>;
 }
 
@@ -427,26 +430,23 @@ function answerOf(value: QuestionAnswer | undefined): string[] {
 function QuestionField({ question, titled, value, disabled, onChange }: {
   question: Question; titled: boolean; value: QuestionAnswer; disabled: boolean; onChange(value: QuestionAnswer): void;
 }) {
-  const kind = question.allowsMultiple ? 'checkbox' : 'radio';
-  const other = (
-    <TextField lines={1} label={question.options?.length ? `${question.question} Something else` : question.question} placeholder={question.options?.length ? 'Something else' : 'Your answer'}
+  const { options } = question;
+  const other = !options?.length || question.isOther ? (
+    <TextField lines={1} label={options?.length ? `${question.question} Something else` : question.question} placeholder={options?.length ? 'Something else' : 'Your answer'}
       disabled={disabled} value={value.other} onChange={(other) => onChange({ selected: question.allowsMultiple || !other.trim() ? value.selected : [], other })} />
-  );
-  return (
-    <fieldset className="tm-chat-question">
-      <legend {...(titled ? {} : unseen)}>{question.question}</legend>
-      {question.options?.map((option) => (
-        <label key={option.label} className="tm-chat-choice">
-          <input type={kind} name={question.id} disabled={disabled} checked={value.selected.includes(option.label)}
-            onChange={(event) => onChange(question.allowsMultiple
-              ? { ...value, selected: event.target.checked ? [...value.selected, option.label] : value.selected.filter((label) => label !== option.label) }
-              : { selected: [option.label], other: '' })} />
-          <span><span>{option.label}</span>{option.description ? <small>{option.description}</small> : null}</span>
-        </label>
+  ) : null;
+  const answers = (
+    <Stack gap="items" label={question.question}>
+      {options?.map((option) => (
+        <Checkbox key={option.label} label={option.label} note={option.description} disabled={disabled} checked={value.selected.includes(option.label)} {...(question.allowsMultiple ? {} : { among: question.id })}
+          onChange={(checked) => onChange(question.allowsMultiple
+            ? { ...value, selected: checked ? [...value.selected, option.label] : value.selected.filter((label) => label !== option.label) }
+            : { selected: [option.label], other: '' })} />
       ))}
-      {!question.options?.length || question.isOther ? other : null}
-    </fieldset>
+      {other}
+    </Stack>
   );
+  return titled ? <Field label={question.question}>{answers}</Field> : answers;
 }
 
 /** What the agent waits for, the oldest first: the card shows the first, and words in the field answer no other. */

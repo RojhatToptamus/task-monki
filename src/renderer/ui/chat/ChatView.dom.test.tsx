@@ -226,8 +226,8 @@ describe('going back to an earlier message', () => {
     // Only what stands from that message on is left behind.
     expect(aside()).toEqual([false, true]);
     // The files stay unless the person chooses otherwise.
-    expect(screen.getByRole('radio', { name: 'Keep the files' })).toHaveProperty('checked', true);
-    expect(screen.getByRole('status').textContent).toBe('');
+    expect(screen.getByRole('radio', { name: 'Keep the files', checked: true })).toBeTruthy();
+    expect(screen.queryByText(/^Takes back/u)).toBeNull();
     await click('Files go back too', 'radio');
     expect(screen.getByRole('status').textContent).toBe('Takes back your own change in README.md');
     expect(screen.getByText('.env stays as it is: no version could bring it back')).toBeTruthy();

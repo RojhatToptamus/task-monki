@@ -53,7 +53,7 @@ describe('leave to run a command', () => {
     expect(onRespond).not.toHaveBeenCalled();
     await click('No, because…');
     fireEvent.change(reason(), { target: { value: ' Use pnpm here. ' } });
-    await act(async () => { fireEvent.submit(reason().form!); });
+    await act(async () => { fireEvent.keyDown(reason(), { key: 'Enter' }); });
     expect(onRespond).toHaveBeenCalledExactlyOnceWith(request, { interactionType: 'COMMAND_APPROVAL', action: 'DECLINE' }, 'Use pnpm here.');
   });
 
@@ -63,7 +63,7 @@ describe('leave to run a command', () => {
     const view = renderWithHost(testHost({}))(card());
     await click('No, because…');
     view.rerender(card('studio-mac is offline'));
-    await act(async () => { fireEvent.submit(screen.getByRole<HTMLInputElement>('textbox', { name: 'Reason' }).form!); });
+    await act(async () => { fireEvent.keyDown(screen.getByRole('textbox', { name: 'Reason' }), { key: 'Enter' }); });
     expect(onRespond).not.toHaveBeenCalled();
   });
 

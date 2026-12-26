@@ -614,7 +614,7 @@ hand.
      `--field-edge-focus` — the same neutral ink, one notch up, same 1px inset
      box-shadow. That is the quiet confirmation the caret landed; it is not a
      ring, and it carries **no hue**. On a message field it takes the place of the
-     field's shadow.
+     field's shadow, and the keys show no more there: a person writes in it all the time.
   2. `:focus-visible` — keyboard traversal — adds the 3px `--focus-ring` halo,
      where the job is to *find* the caret rather than confirm it. This is the
      only place the accent hue appears in a focus state, it sits **outside** the
@@ -1031,10 +1031,12 @@ components are these. Use the shared one for equivalent content, and never build
 - Facts to read, a name and its value: `Fact` in `Facts`.
 - A page in a page, such as a task's preview: `Page` with a `label`. Its bar is its head and stands over its
   tabs, and each tab keeps its `TabPanel`. The tools of what a tab shows are a `Line` with `tools`.
-- Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedPane` or
-  `FloatingPane`. A Design uses the same parts (`ChatField`, `RequestCard`,
-  the turns).
-- A chat's field: `ChatField` with `ModelMenu`, the access menu and `SuggestMenu`.
+- Chats: `ChatView` with a `ChatHost`, drawn with `Thread`, `Turn`, `Bubble`, `Prose` and `OpenLine`;
+  `SideChat` holds one in a `Pane`, docked or floating. A Design uses the same ones (`ChatField`,
+  `RequestCard`, the turns).
+- What waits for the person's answer, above the field or in a proposal: a `Card` that `waits`.
+- A chat's field: `ChatField`, a `Composer` with `ModelMenu`, the access menu and `SuggestMenu`. What
+  waits over it stands in a `ComposerStack`.
   Forms: `Composer`, with the chips (`ModelMenu`, `AccessMenu`,
   `AgentProfileSelect`).
 - Activity: `StatusGlyph` "working" is still; live text takes `.tm-shimmer`.
@@ -1137,10 +1139,11 @@ only where it has more to show than its line: the command, its error or its outp
 one `--well` block divided by hairlines. A step that the person refused reads "Declined",
 and never as done or failed.
 
-**Requests.** Every request card ends the same way: actions at the right,
+**Requests.** A card that asks is a raised card as any other. The still mark in `--waiting` stands before its
+title, whose words are in full ink, and nothing else in it takes that tone but a warning. Every one ends the same way: actions at the right,
 declining first and the accepting one last. While the app asks for a decision,
-only the accepting button is filled. Answers that hold for longer than this once are a menu at
-the left end of the row, which shows with the pointer or the focus on the card. A provider's own options are put in that
+only the accepting button is filled. Answers that hold for longer than this once are a menu
+before the others. In a low window the card scrolls, and the field stays in view. A provider's own options are put in that
 order too. A question with choices takes one press; Cmd+1 to Cmd+9 press them from
 anywhere in the chat, and the field below takes any other answer. A form of
 several questions says how many are answered beside its button.
@@ -1200,7 +1203,8 @@ A field's error is text in the place of its help, because it belongs to the fiel
 says that something failed, amber that something needs the person's eye.
 
 **Wells.** A code or payload block is `--well`, `--r-sm`, mono `--t-meta` on
-`--lh-meta` at 400, padded 8×12; inline code is `--r-2xs`. A well that is itself
+`--lh-meta` at 400, padded 8×12; inline code is `--r-2xs`. The code
+of an answer is read, so it is `--t-help` on `--lh-code`. A well that is itself
 a working surface (`Log`) is `--r-md`. A `Log` follows its end until the person scrolls away, and
 takes up to four programs beside each other. `--well` holds code and raw
 payloads (commands and their output, JSON, protocol messages, logs), never
@@ -1488,10 +1492,10 @@ movement keeps them. Durations and curves are tokens.
 | Title row in the top bar, as a reading tab's head scrolls away | 6px up while it fades in; leaves at 120ms; still when a tab opens | `--motion-standard` 180ms | `--ease-out` |
 | Disclosure content | nothing: it is there at once, and the chevron turns | — | — |
 | The list beside Chats and Designs | the page's sheet slides over it and off it; its words are laid out once and glide to their new middle | `--motion-move` 200ms | `--ease-in-out` |
-| Jump to the end of a chat | 4px up; leaves at 120ms; stays mounted | `--motion-standard` 180ms | `--ease-out` |
+| Jump to the end of a chat | 4px up; stays mounted | `--motion-small` 120ms | `--ease-out` |
 | Toast | 8px up; leaves 4px down at 120ms | `--motion-toast` 240ms | `--ease-out` |
 | A pending mark, busy label or placeholder | nothing; it appears at once after the delay and stays at least the hold | `--motion-wait` 300ms delay, `--motion-hold` 500ms | — |
-| Something moving on screen | its current position | `--motion-move` (200ms) | `--ease-in-out` |
+| Something moving on screen, and the working mark as it takes another state | its current position | `--motion-move` (200ms) | `--ease-in-out` |
 | Travel to a place in code: a file row, a term, an attention line, a menu choice, J/K, N/P, [ ] | where the scroller is; from one viewport short of a far target | `--motion-travel` 200ms | `--ease-in-out` |
 | Expanding or collapsing a surface (a side panel, New task) | its old box, its children held at their size | `--motion-slow` 280ms | `--ease-drawer` |
 | A Review file shown full screen, and back | its place in the list | `--motion-move` 200ms | `--ease-in-out` |
@@ -2363,11 +2367,11 @@ chat's name holds its side chats. Expanded, the panel covers the page as one she
 reading column; closing ends it. Escape closes it, and focus returns to the
 button. An empty side chat shows its field alone; the placeholder says what to ask.
 Each answer that the page can use carries that action at the right end of its row ("Add to my
-message", "Add to request"). A question about a finding or lines of the diff shows them above
-the field, with a control that clears it, and above the question once asked.
+message", "Add to request"). A question about a finding or lines of the diff shows them in
+the field, over its words, with a control that clears it, and above the question once asked.
 
 **The Agent tab is the task's chat.** Before its first message it shows what the
-task asks for, and the button that sends it. The field below takes other words just
+task asks for, as the message that it will be, and the button that sends it. The field below takes other words just
 as well. The thread starts under the tab bar, which stays pinned while it scrolls;
 the title row is in the window's top bar, and nothing slides away.
 

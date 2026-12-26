@@ -1,5 +1,10 @@
-import { Icon } from '../parts/Icon';
+import { Bubble } from '../parts/Bubble';
+import { Composer, SendControl } from '../parts/Composer';
+import { StillChip } from '../parts/Menu';
 import { Bone } from '../parts/Skeleton';
+import { Stack } from '../parts/Stack';
+import { TextField } from '../parts/TextField';
+import { Thread, ThreadBlock, Turn } from '../parts/Thread';
 
 /**
  * A chat while it is read, in the chat's own frame: what was said as bones, and its field at its
@@ -7,23 +12,14 @@ import { Bone } from '../parts/Skeleton';
  */
 export function ChatSkeleton({ placeholder, starts = false }: { placeholder: string; starts?: boolean }) {
   return (
-    <div className="tm-chat" inert aria-hidden="true" data-new={starts ? '' : undefined}>
-      <div className="tm-chat__scroll"><div className="tm-chat__thread">
-        {[0, 1].map((turn) => (
-          <div key={turn} className="tm-chat__block">
-            <div className="tm-chat-me"><div className="tm-chat-me__text tm-unframed"><Bone size="long" /></div></div>
-            <div className="tm-chat-said"><Bone /><Bone /><Bone size="medium" /></div>
-          </div>
-        ))}
-      </div></div>
-      <div className="tm-chat__dock"><div className="tm-chat__column"><div className="tm-chat-field">
-        <textarea rows={1} disabled placeholder={placeholder} />
-        <div className="tm-chat-tools">
-          <span className="tm-chip tm-chip--still"><Bone size="short" /></span>
-          <span className="tm-chat-tools__space" />
-          <span className="tm-send" data-stops="false" aria-disabled="true"><Icon name="send" /></span>
-        </div>
-      </div></div></div>
-    </div>
+    <Thread inert starts={starts} foot={(
+      <Composer toolbarStart={<StillChip><Bone size="short" /></StillChip>} toolbarAction={<SendControl state="send" label="Send" disabled onSend={() => undefined} />}>
+        <TextField lines={1} value="" disabled placeholder={placeholder} label="" />
+      </Composer>
+    )}>
+      {[0, 1].map((turn) => (
+        <ThreadBlock key={turn}><Turn asked={<Bubble reading><Bone size="long" /></Bubble>}><Stack gap="lines"><Bone /><Bone /><Bone size="medium" /></Stack></Turn></ThreadBlock>
+      ))}
+    </Thread>
   );
 }

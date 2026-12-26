@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { textMatches } from '../../model/chat/textMatches';
 import type { EarlierTurns } from '../useHostTask';
+import { Float } from '../../parts/Float';
 import { SearchField } from '../../parts/SearchField';
 import { IconButton } from '../../parts/IconButton';
+import { Text } from '../../parts/Text';
 import { pieces } from '../../parts/piece';
 
 /** Text is read again this long after the thread changed under the search. */
@@ -88,13 +90,13 @@ export function ChatFind({ thread, scroller, earlier, onClose }: {
   };
   const count = !query.trim() ? '' : places.length ? `${Math.min(at, places.length - 1) + 1} of ${places.length}` : reads ? 'Reading…' : 'Not found';
   return (
-    <div className="tm-chat-find" role="search" aria-label="Find in this chat" onKeyDown={onKeyDown}>
+    <Float at="top" label="Find in this chat" onKeyDown={onKeyDown}>
       <SearchField ref={input} label="Find in this chat" value={query} onChange={setQuery} onKeyDown={(event) => { if (event.key === 'Escape') event.preventDefault(); }} />
-      <span className="tm-chat-find__count" role="status">{count}</span>
+      <Text role="note" live>{count}</Text>
       <IconButton icon="chevron-up" label="Previous" shortcut="⇧↵" disabled={!places.length} onPress={() => move(-1)} />
       <IconButton icon="chevron-down" label="Next" shortcut="↵" disabled={!places.length} onPress={() => move(1)} />
       <IconButton icon="close" label="Close the search" onPress={onClose} />
-    </div>
+    </Float>
   );
 }
 

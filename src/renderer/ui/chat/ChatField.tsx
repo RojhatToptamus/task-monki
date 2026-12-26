@@ -3,11 +3,9 @@ import type { AgentExecutionSettings, AgentModel } from '../../../shared/contrac
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
 import { accessChoices, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
-import { IconButton } from '../../parts/IconButton';
-import { Menu, type MenuItem } from '../../parts/Menu';
-import { Attachment } from '../../parts/Attachment';
+import { Menu, StillChip, type MenuItem } from '../../parts/Menu';
 import { pastedTextName } from '../../model/attachmentWords';
-import { SendControl } from '../../parts/Composer';
+import { Composer, SendControl } from '../../parts/Composer';
 import { Bone } from '../../parts/Skeleton';
 import { SUBMIT_SHORTCUT } from '../../parts/Tooltip';
 import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
@@ -15,8 +13,7 @@ import type { ChatHost } from './chatHost';
 import { useWriting, type OutgoingMessage, type WritingPlace } from './writing';
 import { ModelMenu } from '../ModelMenu';
 import { SuggestMenu, suggestWord, type SuggestMenuHandle, type SuggestWord } from './SuggestMenu';
-import { FieldError } from '../../parts/Field';
-import { piece } from '../../parts/piece';
+import { TextField } from '../../parts/TextField';
 
 /** Longer pasted text becomes a file of the message, so the field stays readable. */
 const PASTE_AS_FILE = 3_000;
@@ -44,6 +41,8 @@ export interface ChatFieldProps {
   away?: string;
   label: string;
   placeholder: string;
+  /** It begins a piece of work, and the page has nothing else: the field shows that there is room to describe it. */
+  starts?: boolean;
   settings: AgentExecutionSettings & { runtimeId: string };
   onSettings(settings: AgentExecutionSettings): void;
   /** False where the host answers with its own choice of agent. */
@@ -154,9 +153,9 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   const choosing = word?.kind === '/' && !emptyMenu;
   const problem = writing.error ?? files.overflowError ?? files.modelError ?? files.draftError;
   return (
-    <div className="tm-chat-field" {...piece('chat-field')} data-dragging={files.isDragging || undefined}
-      onDragEnter={files.dragEnter} onDragOver={files.dragOver} onDragLeave={files.dragLeave} onDrop={files.drop}>
-      {word && host.suggest ? (
+    <Composer message attachments={files} canAdd={Boolean(host.writing?.files) && props.offersFiles !== false} attachmentLabel="Files of this message"
+      {...(props.onAdd ? { addButtonLabel: props.onAdd.label, onAddButtonClick: props.onAdd.onOpen } : {})} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})}
+      over={word && host.suggest ? (
         <SuggestMenu ref={suggestions} id={menuId} word={word} chatId={chatId} suggest={host.suggest} onActive={setOption} onEmpty={setEmptyMenu}
           onChoose={(insert, at, chosen) => {
             setWord(undefined);
@@ -176,17 +175,34 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
             });
           }} />
       ) : null}
-      {props.top}
-      {hasFiles ? (
-        <ul className="task-attachments" aria-label="Files of this message">
-          {files.items.map((item) => <Attachment key={item.clientId} item={item} disabled={files.removeBlocked} onRemove={() => void files.remove(item.clientId)} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
-        </ul>
-      ) : null}
-      <textarea ref={area} rows={1} autoFocus={props.autoFocus} value={text} aria-label={props.label} placeholder={props.placeholder} spellCheck maxLength={CHAT_MESSAGE_MAX_LENGTH}
+      top={props.top} error={problem} errorId={errorId} note={props.away && has ? props.away : null}
+      toolbarStart={<>
+        {props.before}
+        {host.agentsReading && props.picksAgent !== false ? <StillChip><Bone size="short" /></StillChip> : null}
+        {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(props.limits ? { limits: props.limits } : {})}
+          onChange={(choice) => props.onSettings(withModel(host.agents!, settings, choice))} {...(props.withEffort === false ? {} : { onEffort: (reasoningEffort: string) => props.onSettings({ ...settings, reasoningEffort }) })}
+          {...(props.fills !== undefined ? { note: `This chat fills ${props.fills}% of the model’s context` } : {})} /> : null}
+        {access.length > 1 ? (
+          <Menu look="chip" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
+            trigger={access.find((choice) => choice.selected)?.label ?? 'Own access'}
+            items={access.map((choice) => ({ id: choice.key, label: choice.label, pressed: choice.selected, onSelect: () => props.onSettings({ ...settings, ...choice.settings }) }))} />
+        ) : null}
+      </>}
+      toolbarAction={<>
+        {props.after}
+        {props.choosesWhen && has ? <Menu label="When to send" tooltip="When to send" icon="chevron-down" items={when} /> : null}
+        <SendControl state={!has && props.working ? 'stop' : 'send'} label="Send" shortcut="↵" stopShortcut="Esc Esc" disabled={choosing || (!can && (has || !props.working))}
+          onStop={() => { props.onStop(); area.current?.focus({ preventScroll: true }); }}
+          onSend={(event) => {
+            send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
+            area.current?.focus({ preventScroll: true });
+          }} />
+      </>}>
+      <TextField ref={area} lines={props.starts ? 3 : 1} starts={props.autoFocus} value={text} label={props.label} placeholder={props.placeholder} spellCheck maxLength={CHAT_MESSAGE_MAX_LENGTH}
         {...(word && !emptyMenu ? { role: 'combobox', 'aria-expanded': true, 'aria-controls': menuId, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': option } : {})}
-        aria-describedby={problem ? errorId : undefined}
+        describedBy={problem ? errorId : undefined}
         onFocus={() => host.writing?.warm?.()}
-        onChange={(event) => { write(event.target.value); look(); }}
+        onChange={(next) => { write(next); look(); }}
         onSelect={look}
         onBlur={() => setWord(undefined)}
         onPaste={(event) => {
@@ -214,36 +230,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
             write(props.lastWords);
           }
         }} />
-      <div className="tm-chat-tools">
-        {host.writing?.files ? <>
-          <input ref={files.inputRef} className="task-attachment-input" type="file" multiple tabIndex={-1} aria-hidden="true" onChange={files.selectFiles} />
-          {props.offersFiles === false ? null : <IconButton icon="plus" label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onPress={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())} />}
-        </> : null}
-        {props.before}
-        {host.agentsReading && props.picksAgent !== false ? <span className="tm-chip tm-chip--still"><Bone size="short" /></span> : null}
-        {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(props.limits ? { limits: props.limits } : {})}
-          onChange={(choice) => props.onSettings(withModel(host.agents!, settings, choice))} {...(props.withEffort === false ? {} : { onEffort: (reasoningEffort: string) => props.onSettings({ ...settings, reasoningEffort }) })}
-          {...(props.fills !== undefined ? { note: `This chat fills ${props.fills}% of the model’s context` } : {})} /> : null}
-        {access.length > 1 ? (
-          <Menu look="chip" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
-            trigger={access.find((choice) => choice.selected)?.label ?? 'Own access'}
-            items={access.map((choice) => ({ id: choice.key, label: choice.label, pressed: choice.selected, onSelect: () => props.onSettings({ ...settings, ...choice.settings }) }))} />
-        ) : null}
-        <span className="tm-chat-tools__space" />
-        {props.after}
-        {props.choosesWhen && has ? (
-          <Menu className="tm-chat-when" label="When to send" tooltip="When to send" icon="chevron-down" items={when} />
-        ) : null}
-        <SendControl state={!has && props.working ? 'stop' : 'send'} label="Send" shortcut="↵" stopShortcut="Esc Esc" disabled={choosing || (!can && (has || !props.working))}
-          onStop={() => { props.onStop(); area.current?.focus({ preventScroll: true }); }}
-          onSend={(event) => {
-            send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
-            area.current?.focus({ preventScroll: true });
-          }} />
-      </div>
-      <FieldError id={errorId}>{problem}</FieldError>
-      {props.away && has ? <p className="tm-chat-field__note">{props.away}</p> : null}
-    </div>
+    </Composer>
   );
 });
 

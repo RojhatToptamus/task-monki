@@ -1,3 +1,2 @@
-/* A question in a chat, and the target of a Design. They go with their pages. */
-.field { display: flex; flex-direction: column; gap: 7px; }
+/* The target of a Design. It goes with its page. */
 .field-grid { display: grid; gap: 14px; }

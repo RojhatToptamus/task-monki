@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { chatGroups, mayRename, type ChatRow } from '../../model/chat/chatList';
 import { LIST_WIDTH, persistListView, savedListView, type ListPlace, type ListView } from '../../model/workspaceLayout';
 import { IconButton } from '../../parts/IconButton';
 import { Menu, type MenuItem } from '../../parts/Menu';
-import { PanelResizeHandle } from '../../parts/resizeHandle';
 import { changeWithMotion } from '../../parts/expandMotion';
-import { Presence, usePresenceProps } from '../../parts/presence';
+import { DockedList, FloatingList, ListBar } from '../../parts/SideList';
+import { Presence } from '../../parts/presence';
 import { keysName, keysPressed, type Keys } from '../../parts/shortcut';
 import { ChatList } from './ChatList';
 import { NameField } from './NameField';
@@ -120,12 +120,9 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
   return {
     list: <>
       {floats ? (
-        <Presence>{shown ? <FloatingList width={view.width} opener={toggle} onClose={() => setFloating(false)}>{list}</FloatingList> : null}</Presence>
+        <Presence>{shown ? <OverPage width={view.width} opener={toggle} onClose={() => setFloating(false)}>{list}</OverPage> : null}</Presence>
       ) : (
-        <div ref={docked} className="tm-chats__rail" data-closed={!shown || undefined} inert={shown ? undefined : true} style={{ '--w-list': `${view.width}px` } as CSSProperties}>
-          {list}
-          <PanelResizeHandle className="tm-chats__resize" label={`Resize the list of ${words.many}`} value={view.width} min={LIST_WIDTH.least} max={LIST_WIDTH.most} defaultValue={LIST_WIDTH.usual} onChange={(width) => change({ width })} />
-        </div>
+        <DockedList ref={docked} label={`Resize the list of ${words.many}`} width={view.width} least={LIST_WIDTH.least} most={LIST_WIDTH.most} usual={LIST_WIDTH.usual} closed={!shown} onWidth={(width) => change({ width })}>{list}</DockedList>
       )}
     </>,
     covers: menu || steps.asks || (floats && shown),
@@ -136,29 +133,23 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
       const own = [...items.filter((item) => !item.danger), ...more.map((item, index) => (index ? item : { ...item, separated: true })), ...items.filter((item) => item.danger)];
       return <>
         {steps.dialog}
-        {slot ? createPortal(<>
-          <IconButton ref={toggle} icon="list" label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} shortcut={keysName(LIST_KEYS.toggle)} opens={shown} onPress={turn} />
-          {host.begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={host.begin} /> : null}
-          {host.find ? <IconButton icon="search" label="Find" shortcut={keysName(LIST_KEYS.find)} onPress={host.find} /> : null}
-          <div ref={head} className="tm-chats__bar" data-beside={(shown && !floats) || undefined} style={{ '--w-list': `${view.width}px` } as CSSProperties}>
-            {renamingTitle && openRow ? (
-              <NameField className="tm-chats__name" name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} />
-            ) : <h1 className={open ? 'tm-titlebar__title' : 'tm-visually-hidden'} title={name} onDoubleClick={mayRename(openRow) ? renameTitle : undefined}>{openRow?.title ?? name}</h1>}
-            {within ? <span className="tm-chats__repo">{within}</span> : null}
-            {own.length ? <Menu label="More" tooltip="More" side="bottom" align="start" items={own} onOpenChange={setMenu} /> : null}
-            <span className="tm-chat-tools__space" />
-            {end}
-          </div>
-        </>, slot) : null}
+        {slot ? createPortal(
+          <ListBar ref={head} width={view.width} beside={shown && !floats} name={openRow?.title ?? name} said={!open} place={within} {...(mayRename(openRow) ? { onRename: renameTitle } : {})} steps={end}
+            tools={<>
+              <IconButton ref={toggle} icon="list" label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} shortcut={keysName(LIST_KEYS.toggle)} opens={shown} onPress={turn} />
+              {host.begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={host.begin} /> : null}
+              {host.find ? <IconButton icon="search" label="Find" shortcut={keysName(LIST_KEYS.find)} onPress={host.find} /> : null}
+            </>}
+            field={renamingTitle && openRow ? <NameField name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} /> : null}
+            menu={own.length ? <Menu label="More" tooltip="More" side="bottom" align="start" items={own} onOpenChange={setMenu} /> : null} />, slot) : null}
       </>;
     }
   };
 }
 
 /** The list over the page of a narrow window: a press beside it or Escape closes it. */
-function FloatingList({ width, opener, onClose, children }: { width: number; opener: React.RefObject<HTMLButtonElement | null>; onClose(): void; children: ReactNode }) {
+function OverPage({ width, opener, onClose, children }: { width: number; opener: React.RefObject<HTMLButtonElement | null>; onClose(): void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const presence = usePresenceProps();
   const close = useEffectEvent(onClose);
   useEffect(() => {
     const press = (event: PointerEvent) => {
@@ -177,7 +168,7 @@ function FloatingList({ width, opener, onClose, children }: { width: number; ope
       document.removeEventListener('keydown', key);
     };
   }, [opener]);
-  return <div ref={box} {...presence} className="tm-chats__rail" data-floating="" style={{ '--w-list': `${width}px` } as CSSProperties}>{children}</div>;
+  return <FloatingList ref={box} width={width}>{children}</FloatingList>;
 }
 
 export function useWindowWidth(): number {

@@ -17,45 +17,24 @@
 .tm-design-canvas__frame { background-color: var(--surface); }
 
 /* Beside or below the page: a list, a panel, a record, what is set aside. */
-.tm-canvas__content > .tm-chats__rail,
 .tm-design-files,
-.tm-side-conversation,
-.tm-design-canvas__stage,
-.interaction-answer { background-color: var(--panel); }
-.tm-side-conversation { box-shadow: inset 1px 0 0 var(--edge); }
+.tm-design-canvas__stage { background-color: var(--panel); }
 
 /* Rests on the page: an object of its own, a framed list, a message field. */
-.tm-plan-card,
-.tm-drivebar,
-.tm-chat-request,
-.tm-chat-field { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
+.tm-drivebar { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
 /* It shows another page, and on a plane that large the light would show as a gradient. */
 .tm-design-canvas__viewport { background-color: var(--card); box-shadow: var(--shadow-card); }
 
 /* What a program wrote, or a string to copy. */
-.tm-chat-output,
-.tm-chat-live,
-.tm-chat-file,
-.tm-chat-request pre,
-.tm-message-markdown code,
-.tm-message-markdown pre,
-.tm-message-markdown__code,
-.tm-message-markdown__copy,
 .tm-disclosure__body > pre,
 .tm-pointed__well,
 .tm-diffline__num { background-color: var(--well); }
 
 /* Somebody's words, repeated. */
-.tm-message-markdown blockquote,
-.tm-chat-from,
 .tm-thread__reply { box-shadow: inset 2px 0 0 var(--edge-raised); }
 
 /* Takes words, or a choice. */
-.segmented,
-.tm-chat-stack:has(> .tm-chat-tray:not(:empty)),
-.tm-chats__rename,
-.tm-chats__name { background-color: var(--field); }
-.tm-chat-field[data-dragging] { background-color: var(--overlay); }
+.segmented { background-color: var(--field); }
 .tm-design-reference-add { border-color: var(--edge); }
 
 /* Is pressed: one step out of its host. A select in a row of settings is one of these; in a form it looks
@@ -66,7 +45,7 @@
 /* A row that is pressed (DESIGN.md §7.3). The ground comes by one step and the ink goes to full, words and signs
    together, and both come and go at once: a fade would leave a trail behind the pointer. Pressed, it goes one step
    further. A chosen one keeps its own ground. The parts say the same for themselves. */
-:is(.tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button) {
+:is(.tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button) {
   transition: none;
   &:not(:disabled, [aria-disabled='true']):is(button, a, label, :has(> button, > a, > label)) {
     @media (hover: hover) {
@@ -79,8 +58,6 @@
 }
 
 /* The one that is chosen among others: two steps from its host, and no object of its own. */
-.tm-chats__item.tm-chats__item > .tm-chats__row:is([aria-current], [aria-pressed='true']),
-.tm-chats__item[data-dragged] > .tm-chats__row,
 .tm-design-reference-row--selected,
 .tm-design-canvas__versions [aria-current='true'],
 .tm-diffline--annotated.tm-diffline--selected .tm-diffline__num { background-color: var(--sel); }
@@ -106,10 +83,7 @@
 .tm-menu,
 .tm-dialog[data-width='find'],
 .tm-tooltip,
-.tm-notifier__item,
-.tm-chat-find,
-.tm-chat-latest,
-.tm-canvas__content > .tm-chats__rail[data-floating] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
+.tm-notifier__item { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
 .tm-side-sheet--floating { background-color: var(--surface); box-shadow: var(--shadow-pop); }
 
 /* A sheet over the dimmed app. */

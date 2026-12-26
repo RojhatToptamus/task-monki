@@ -8,12 +8,13 @@ import type {
 import { isTurnUnderWay } from '../../../shared/chat';
 import { designChatRecords, designTurnMark, type DesignProjectDetail, type DesignTurnMark } from '../../model/designs';
 import { Menu } from '../../parts/Menu';
-import { StoredAttachment } from '../../parts/Attachment';
+import { Attachments, StoredAttachment } from '../../parts/Attachment';
+import { Text } from '../../parts/Text';
 import type { ChatHost } from '../chat/chatHost';
 import { ChatView } from '../chat/ChatView';
+import { Failed, Note } from '../chat/ChatTurnView';
 import { useWriting, type WritingPlace } from '../chat/writing';
 import { designReferenceIds } from './designPlace';
-import { Icon } from '../../parts/Icon';
 
 export interface DesignChatProps {
   project: DesignProjectDetail;
@@ -123,12 +124,12 @@ export function DesignChat(props: DesignChatProps) {
           label: 'Refine this Design', placeholder: 'Describe the next change', choosesWhen: false, onAdd: { label: 'References', onOpen: props.onOpenReferences },
           ...(away ? { away } : {}), ...(props.held ? { held: true } : {}), ...(props.model ? { fileModel: props.model } : {}), ...(project.actions.canStop ? {} : { working: false }),
           ...(chips.length ? { top: (
-            <ul className="task-attachments" aria-label="Selected existing references">
+            <Attachments label="Selected existing references">
               {chips.map(({ id, attachment }) => (
                 <StoredAttachment key={id} attachment={attachment} label="Reference" {...(onPreviewOpenChange ? { onPreviewOpenChange } : {})}
                   {...(onReadAttachment ? { onRead: () => onReadAttachment(attachment.id) } : {})} onRemove={() => place.refer(references.filter((other) => other.kind !== 'DESIGN' || other.id !== id))} />
               ))}
-            </ul>
+            </Attachments>
           ) } : {})
         }} />
     </section>
@@ -145,7 +146,7 @@ function TurnMark({ mark, project, onRestore, onDuplicate }: {
   const { revision } = mark;
   const current = revision?.id === project.revisions.at(-1)?.id;
   return <>
-    <span className={mark.failed ? 'tm-chat-end__failed' : 'tm-chat-end__quiet'} role={mark.failed ? 'alert' : undefined}>{mark.failed ? <Icon name="failed" /> : null}<span>{mark.words}</span></span>
+    {mark.failed ? <Failed live>{mark.words}</Failed> : <Text tone="quiet">{mark.words}</Text>}
     {revision ? (
       <Menu label={`Version ${revision.ordinal} options`} tooltip="Version options" items={[
         ...(project.actions.canRestore ? [{
@@ -171,9 +172,9 @@ function EmptyDesign({ project }: { project: DesignProjectDetail }) {
   const { origin } = project;
   const broken = !isWorkRepository(project.repository) && origin && project.revisions.length === 0 && project.design.status === 'NEEDS_ATTENTION';
   return <>
-    {origin ? <p className="tm-chat-note">Copied from {origin.designTitle ?? 'an earlier Design'}{origin.revisionOrdinal ? `, version ${origin.revisionOrdinal}` : ''}</p> : null}
-    <p className="tm-chat-note">{broken ? 'This copy could not start. Delete it and duplicate the earlier version again.'
-      : origin ? 'Describe the next change to this version.' : 'Describe what you want to see.'}</p>
+    {origin ? <Note>Copied from {origin.designTitle ?? 'an earlier Design'}{origin.revisionOrdinal ? `, version ${origin.revisionOrdinal}` : ''}</Note> : null}
+    <Note>{broken ? 'This copy could not start. Delete it and duplicate the earlier version again.'
+      : origin ? 'Describe the next change to this version.' : 'Describe what you want to see.'}</Note>
   </>;
 }
 

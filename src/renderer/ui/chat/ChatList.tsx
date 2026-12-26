@@ -1,17 +1,20 @@
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { chatGroups, heldGroups, mayRename, needsWords, NEEDS_YOU, PINNED, rowWord, type ChatGroup, type ChatOrder, type ChatRow } from '../../model/chat/chatList';
 import type { ListView } from '../../model/workspaceLayout';
 import { IconButton } from '../../parts/IconButton';
 import { Button } from '../../parts/Button';
 import { ContextMenu, Menu, type MenuItem } from '../../parts/Menu';
-import { DisclosureChevron } from '../../parts/Disclosure';
 import { Icon } from '../../parts/Icon';
+import { List } from '../../parts/List';
 import { Presence } from '../../parts/presence';
 import { Notice } from '../../parts/Notice';
+import { Row } from '../../parts/Row';
 import { SearchField } from '../../parts/SearchField';
-import { RowsSkeleton, Skeleton } from '../../parts/Skeleton';
+import { SideGroup, SideList } from '../../parts/SideList';
+import { Bone, Skeleton } from '../../parts/Skeleton';
+import { State } from '../../parts/State';
+import { Text } from '../../parts/Text';
 import { IS_MAC } from '../../parts/shortcut';
-import { Tooltip } from '../../parts/Tooltip';
 import { NameField } from './NameField';
 import { useFound } from './useChatList';
 import type { ListHost, ListSteps, ListWords } from './useListSteps';
@@ -170,63 +173,54 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
 
   const first = groups.find((group) => group.label !== NEEDS_YOU && group.label !== PINNED);
   const tab = shown.some((row) => row.id === stop) ? stop : shown.find((row) => row.id === open)?.id ?? shown[0]?.id;
+  const on = {
+    onKeyDown, onPointerEnter: () => setPointer(true), onPointerLeave: () => setPointer(false),
+    onFocus: (event: FocusEvent) => {
+      const row = (event.target as HTMLElement).dataset.row;
+      if (row) setStop(row);
+      setKeys((event.target as HTMLElement).matches(':focus-visible'));
+    },
+    onBlur: () => setKeys(false)
+  };
+  const atPointer = <Presence>{menu ? <ContextMenu label={`Steps for ${menu.rows.length === 1 ? menu.rows[0]!.title : `${menu.rows.length} ${words.many}`}`} position={menu} items={steps.items(menu.rows, at.onRenaming)} onClose={() => setMenu(undefined)} /> : null}</Presence>;
+  if (at.archive) return <><Archived root={root} on={on} rows={archived} open={open} host={host} words={words} events={events} onBack={() => at.onArchive(false)} />{atPointer}</>;
   return (
-    <nav ref={root} className="tm-chats__list" aria-label={title(words.many)} onKeyDown={onKeyDown}
-      onPointerEnter={() => setPointer(true)} onPointerLeave={() => setPointer(false)}
-      onFocus={(event) => {
-        const row = (event.target as HTMLElement).dataset.row;
-        if (row) setStop(row);
-        setKeys((event.target as HTMLElement).matches(':focus-visible'));
-      }} onBlur={() => setKeys(false)}>
-      {at.archive ? (
-        <Archived rows={archived} open={open} host={host} words={words} events={events} onBack={() => at.onArchive(false)} />
-      ) : <>
-        <div className="tm-chats__rows" ref={drag.scroller} aria-busy={steps.rows || error ? undefined : true}>
-          {error ? <Notice action={<Button onPress={() => void host.refresh()}>Try again</Button>}>{error}</Notice> : null}
-          {note ? <p className="tm-chats__line">{note}</p> : null}
-          {steps.rows || error ? null : <Skeleton><RowsSkeleton row="tm-chats__row" rows={6} /></Skeleton>}
-          {steps.rows && !live.length && !error ? <Empty size="sm">No {words.many} yet</Empty> : null}
-          {groups.map((group) => {
-            const folded = view.folded.includes(group.label);
-            const rows = group.label === PINNED ? drag.order(group.rows) : group.rows;
-            return (
-              <section key={group.label} aria-label={group.label}>
-                <div className="tm-chats__group">
-                  <h3><button type="button" aria-expanded={!folded} onClick={() => onView({ folded: folded ? view.folded.filter((label) => label !== group.label) : [...view.folded, group.label] })}>
-                    <span>{group.label}</span><DisclosureChevron />
-                  </button></h3>
-                  {group === first ? (
-                    <Menu className="tm-chats__order" label={`Group ${words.many}`} tooltip="Group" icon="view" selection="single" side="bottom" onOpenChange={setRowMenu}
-                      items={ORDERS.map(({ order, label }) => ({ id: order, label, pressed: view.order === order, onSelect: () => onView({ order }) }))} />
-                  ) : null}
-                </div>
-                {folded ? null : (
-                  <ul>{rows.map((row) => (
-                    <Row key={row.id} row={row} open={row.id === open} sideChatId={row.id === open ? sideChatId : undefined} asks={group.label === NEEDS_YOU} stop={row.id === tab}
-                      chosen={at.chosen.has(row.id)} renaming={row.id === at.renaming} dragged={row.id === drag.id} pinned={group.label === PINNED} events={events} />
-                  ))}</ul>
-                )}
-              </section>
-            );
-          })}
-        </div>
-        {chosen.length > 1 ? (
-          <div className="tm-chats__foot">
-            <span role="status">{chosen.length} chosen</span>
-            <Menu label={`Steps for ${chosen.length} ${words.many}`} tooltip="More" side="top" align="end" onOpenChange={setRowMenu} items={steps.items(chosen, at.onRenaming)} />
-            <IconButton icon="close" label="Choose none" onPress={() => at.onChosen(new Set())} />
-          </div>
-        ) : archived.length ? (
-          <button type="button" className="tm-chats__archive" onClick={() => at.onArchive(true)}>Archived<Icon name="chevron-right" size={13} /></button>
-        ) : null}
-      </>}
-      <Presence>{menu ? <ContextMenu label={`Steps for ${menu.rows.length === 1 ? menu.rows[0]!.title : `${menu.rows.length} ${words.many}`}`} position={menu} items={steps.items(menu.rows, at.onRenaming)} onClose={() => setMenu(undefined)} /> : null}</Presence>
-    </nav>
+    <SideList ref={root} label={title(words.many)} on={on} scroller={drag.scroller} busy={!steps.rows && !error}
+      foot={chosen.length > 1 ? (
+        <List><Row name={<Text live>{chosen.length} chosen</Text>} steps={<>
+          <Menu label={`Steps for ${chosen.length} ${words.many}`} tooltip="More" side="top" align="end" onOpenChange={setRowMenu} items={steps.items(chosen, at.onRenaming)} />
+          <IconButton icon="close" label="Choose none" onPress={() => at.onChosen(new Set())} />
+        </>} /></List>
+      ) : archived.length ? <List><Row name="Archived" onPress={() => at.onArchive(true)} /></List> : null}>
+      {error ? <Notice action={<Button onPress={() => void host.refresh()}>Try again</Button>}>{error}</Notice> : null}
+      {note ? <List><Row whole name={<Text role="note">{note}</Text>} /></List> : null}
+      {steps.rows || error ? null : <Skeleton><List>{[0, 1, 2, 3, 4, 5].map((index) => <Row key={index} name={<Bone size={index % 2 ? 'short' : 'medium'} />} />)}</List></Skeleton>}
+      {steps.rows && !live.length && !error ? <Empty size="sm">No {words.many} yet</Empty> : null}
+      {groups.map((group) => {
+        const folded = view.folded.includes(group.label);
+        const rows = group.label === PINNED ? drag.order(group.rows) : group.rows;
+        return (
+          <SideGroup key={group.label} name={group.label} open={!folded} onOpen={() => onView({ folded: folded ? view.folded.filter((label) => label !== group.label) : [...view.folded, group.label] })}
+            steps={group === first ? (
+              <Menu label={`Group ${words.many}`} tooltip="Group" icon="view" selection="single" side="bottom" onOpenChange={setRowMenu}
+                items={ORDERS.map(({ order, label }) => ({ id: order, label, pressed: view.order === order, onSelect: () => onView({ order }) }))} />
+            ) : null}>
+            <List>{rows.map((row) => (
+              <Place key={row.id} row={row} open={row.id === open} sideChatId={row.id === open ? sideChatId : undefined} asks={group.label === NEEDS_YOU} stop={row.id === tab}
+                chosen={at.chosen.has(row.id)} renaming={row.id === at.renaming} dragged={row.id === drag.id} pinned={group.label === PINNED} events={events} />
+            ))}</List>
+          </SideGroup>
+        );
+      })}
+      {atPointer}
+    </SideList>
   );
 }
 
 /** Those put away, with a search in their names and words. Opening one shows it; writing in it brings it back. */
-function Archived({ rows, open, host, words, events, onBack }: {
+function Archived({ root, on, rows, open, host, words, events, onBack }: {
+  root: RefObject<HTMLElement | null>;
+  on: ComponentProps<typeof SideList>['on'];
   rows: readonly ChatRow[];
   open: string | undefined;
   host: ListHost;
@@ -238,19 +232,18 @@ function Archived({ rows, open, host, words, events, onBack }: {
   const found = useFound(query.trim(), async (wanted) => (wanted ? host.search(wanted) : []));
   // Until the first answer the rows stand as they are, so typing never empties the list for a moment.
   const shown = useMemo(() => (query.trim() && found?.query ? rows.filter((row) => found.found.includes(row.id)) : rows), [found, query, rows]);
-  return <>
-    <div className="tm-chats__back">
-      <button type="button" autoFocus onClick={onBack}><Icon name="chevron-left" size={13} />Archived</button>
-    </div>
-    <SearchField label={`Search archived ${words.many}`} value={query} onChange={setQuery} />
-    <div className="tm-chats__rows">
+  return (
+    <SideList ref={root} label={title(words.many)} on={on} foot={null} head={<>
+      <List><Row lead={<Icon name="chevron-left" size={13} />} name="Archived" press={{ autoFocus: true }} onPress={onBack} /></List>
+      <SearchField label={`Search archived ${words.many}`} value={query} onChange={setQuery} />
+    </>}>
       {shown.length ? (
-        <ul>{shown.map((row, index) => (
-          <Row key={row.id} row={row} open={row.id === open} sideChatId={undefined} asks={false} stop={index === 0} chosen={false} renaming={false} dragged={false} pinned={false} events={events} />
-        ))}</ul>
+        <List>{shown.map((row, index) => (
+          <Place key={row.id} row={row} open={row.id === open} sideChatId={undefined} asks={false} stop={index === 0} chosen={false} renaming={false} dragged={false} pinned={false} events={events} />
+        ))}</List>
       ) : <Empty size="sm">{query.trim() ? 'Nothing found' : 'Nothing is archived'}</Empty>}
-    </div>
-  </>;
+    </SideList>
+  );
 }
 
 interface RowEvents {
@@ -265,7 +258,7 @@ interface RowEvents {
 }
 
 /** One row. Its menu is made only when the pointer or the focus comes to it, so a list of thousands stays light. */
-const Row = memo(function Row({ row, open, sideChatId, asks, stop, chosen, renaming, dragged, pinned, events }: {
+const Place = memo(function Place({ row, open, sideChatId, asks, stop, chosen, renaming, dragged, pinned, events }: {
   row: ChatRow;
   open: boolean;
   sideChatId: string | undefined;
@@ -291,33 +284,23 @@ const Row = memo(function Row({ row, open, sideChatId, asks, stop, chosen, renam
     const name = event.currentTarget.querySelector<HTMLElement>(pieces('list-name'));
     setLong(Boolean(name && name.scrollWidth > name.clientWidth));
   };
-  return (
-    <li>
-      <div className="tm-chats__item" data-dragged={dragged || undefined} data-menu={(items.length > 0 && (near || menu)) || undefined} onPointerEnter={come} onPointerLeave={() => setNear(false)}
-        onFocus={come} onBlur={() => setNear(false)} onContextMenu={(event) => events.context(row.id, event)}>
-        {renaming ? <NameField className="tm-chats__rename" name={row.title} onDone={(next) => events.named(row.id, next)} /> : (
-          <button type="button" className="tm-chats__row" {...piece('list-row')} data-row={row.id} data-two={needs ? '' : undefined} tabIndex={stop ? 0 : -1} aria-current={open ? 'page' : undefined} aria-pressed={chosen || undefined}
-            onClick={(event) => events.press(row.id, event)} onDoubleClick={() => events.rename(row.id)} onPointerDown={pinned ? (event) => events.drag(row.id, event) : undefined}>
-            {/* The tooltip lies on the name and does not wrap it: a press on an element that is replaced is no click. */}
-            <span className="tm-chats__title" {...piece('list-name')} data-new={(word?.tone === 'new') || undefined}>{row.title}{long ? <Tooltip label={row.title} side="right"><span className="tm-chats__whole" /></Tooltip> : null}</span>
-            {word ? <span className="tm-chats__word" data-tone={word.tone}>{word.text}</span> : null}
-            {needs ? <span className="tm-chats__needs" data-quiet={row.state !== 'NEEDS_PERSON' || undefined}>{needs}</span> : null}
-          </button>
-        )}
-        {items.length && !renaming ? (
-          <Menu className="tm-chats__more" label={`Steps for ${row.title}`} side="bottom" align="start" items={items}
-            onOpenChange={(shown) => { setMenu(shown); events.menu(shown); }} />
-        ) : null}
-      </div>
-      {sides.map((side) => (
-        <button key={side.chatId} type="button" className="tm-chats__row tm-chats__row--side" {...piece('list-row')} tabIndex={-1} aria-current={side.chatId === sideChatId ? 'true' : undefined} onClick={() => events.side(row.id, side.chatId)}>
-          <span className="tm-chats__title" {...piece('list-name')}>{side.title}</span>
-          {side.state === 'QUIET' ? side.unread ? <span className="tm-chats__word" data-tone="new">New</span> : null
-            : <span className="tm-chats__word" data-tone={side.state === 'NEEDS_PERSON' ? 'waiting' : undefined}>{side.state === 'NEEDS_PERSON' ? 'Asks' : side.state === 'WAITING' ? 'Waiting' : 'Working'}</span>}
-        </button>
-      ))}
-    </li>
-  );
+  return <>
+    <Row name={word?.tone === 'new' ? <Text>{row.title}</Text> : row.title} tip={long ? row.title : undefined} chosen={chosen} lifted={dragged} current={open}
+      note={needs ? <Text role="note" lines={1} {...(row.state === 'NEEDS_PERSON' ? { tone: 'waiting' } : {})}>{needs}</Text> : null}
+      end={word && !items.length ? <State {...(word.tone === 'blocked' ? { tone: 'failed' } : word.tone === 'waiting' || word.tone === 'new' ? { tone: word.tone === 'new' ? 'soft' : 'waiting' } : {})}>{word.text}</State> : null}
+      steps={items.length ? (
+        <Menu label={`Steps for ${row.title}`} side="bottom" align="start" items={items} onOpenChange={(shown) => { setMenu(shown); events.menu(shown); }} />
+      ) : null}
+      field={renaming ? <NameField name={row.title} onDone={(next) => events.named(row.id, next)} /> : null}
+      and={{ ...piece('list-row'), 'data-row': row.id }} press={{ tabIndex: stop ? 0 : -1, 'aria-current': open ? 'page' : undefined, onDoubleClick: () => events.rename(row.id), ...(pinned ? { onPointerDown: (event) => events.drag(row.id, event) } : {}) }}
+      on={{ onPointerEnter: come, onPointerLeave: () => setNear(false), onFocus: come, onBlur: () => setNear(false), onContextMenu: (event) => events.context(row.id, event) }}
+      onPress={(_press, event) => events.press(row.id, event)} />
+    {sides.map((side) => (
+      <Row key={side.chatId} inner name={side.title} current={side.chatId === sideChatId} and={piece('list-row')} press={{ tabIndex: -1 }} onPress={() => events.side(row.id, side.chatId)}
+        end={side.state === 'QUIET' ? side.unread ? <State tone="soft">New</State> : null
+          : <State {...(side.state === 'NEEDS_PERSON' ? { tone: 'waiting' } : {})}>{side.state === 'NEEDS_PERSON' ? 'Asks' : side.state === 'WAITING' ? 'Waiting' : 'Working'}</State>} />
+    ))}
+  </>;
 });
 
 /** The groups that stand on the screen: held as they are while the person is on the list, new with each of their own steps (`moved`). */
