@@ -518,7 +518,7 @@ A raised object: what a person acts on, or sets something in. Its steps stand un
 
 ### Group
 
-Reference beside the work, sunken into the page: a quiet name, a step at the end of its line, and the content.
+Reference beside the work, on a quiet ground without an edge: a name, a step at the end of its line, and the content.
 
 | Property | Value | |
 | --- | --- | --- |

@@ -22,7 +22,7 @@ Every value here is a token; the cited section owns the details.
 | Heights | 32 decision controls, 28 toolbar controls and icon buttons, 24 controls inside a row, 20 badges and avatars, 28 dense rows, 36 rows and file heads, 40 a toolbar under a head, 48 heads and two-line rows (`--h-*`, §3) |
 | Radii | 4 marks and keys, 6 rows and badges, 8 controls and anything shorter than 40px, 10 menus, 12 cards, sheets and tables, 14 modals (`--r-*`, §9) |
 | Spacing | 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48 (§9) |
-| Colour | roles, never values (§7): planes `--ground`, `--panel`, `--surface`, `--well`, `--card`, `--control`, `--overlay`; over any plane `--field`, `--hover`, `--sel`; heights `--shadow-card`, `--shadow-control`, `--shadow-pop`, `--shadow-modal`; ink `--text`, `--text-soft`, `--muted`, `--faint`; lines `--hair`, `--field-edge`, `--edge-raised`, `--edge`; `--accent` for action, focus and running work; `--waiting`, `--blocked`, `--verified`, `--idle`, each with `-ink` and `-bg` |
+| Colour | roles, never values (§7): planes `--ground`, `--panel`, `--surface`, `--reference`, `--well`, `--card`, `--control`, `--overlay`; over any plane `--field`, `--hover`, `--sel`; heights `--shadow-card`, `--shadow-control`, `--shadow-pop`, `--shadow-modal`; ink `--text`, `--text-soft`, `--muted`, `--faint`; lines `--hair`, `--field-edge`, `--edge-raised`, `--edge`; `--accent` for action, focus and running work; `--waiting`, `--blocked`, `--verified`, `--idle`, each with `-ink` and `-bg` |
 | Buttons | primary (one per surface), secondary, ghost, danger; 32 tall, or 28 with `button--sm`; icon buttons 28, or 24 inside a row (§10) |
 | Icons | `Icon` by name at 13, 16 or 18, 12 only inside a 16px mark; an agent has its name and no icon (§8) |
 | Motion | 120ms feedback, 180ms menus, 220ms modals, 280ms drawers, 200ms something moving; ease out; nothing animates when a tab opens; keyboard actions are instant (§12) |
@@ -513,9 +513,10 @@ shadow token that holds its edge, its light and its shadow.
 | Token | Role | Its shadow token |
 |---|---|---|
 | `--ground` | the window: titlebar and icon rail | |
-| `--panel` | a side list inside a sheet, a recess for records, folded code | |
+| `--panel` | a side list inside a sheet, folded code; on pages without parts a recess for records | |
 | `--well` | code and read-only payloads | |
 | `--surface` | the content sheet and side panels; in dark mode a dialog too | a dialog: `--shadow-modal` |
+| `--reference` | facts beside the work (`Group`), half way between the sheet and an object, on a page and in a dialog; no edge, no shadow | |
 | `--card` | an object on the sheet: a board card, a framed list, the Now panel, a message field; in light mode a dialog | `--shadow-card`; a dialog: `--shadow-modal` |
 | `--control` | what a person presses: a secondary button, a select in a settings row, the chosen segment | `--shadow-control` |
 | `--overlay` | what floats: a menu, a search, a tooltip, a toast, a control over a scrolling page | `--shadow-pop` |
@@ -992,7 +993,7 @@ component with logic, such as a menu of models, does the same.
   one. The size of words is a role that the page names (`Text`).
 - **Three questions decide the ground of a thing.** The first yes counts. Does the person act on it,
   or set something in it? It is raised: `Card`, `Composer`. Is it reference beside the work, or a
-  list of places? It is sunken: `Group`, `SideList`. Did a program make it? It is output: `Code`,
+  list of places? It is quiet: a `Group` on `--reference`, a `SideList` on `--panel`. Did a program make it? It is output: `Code`,
   `Diff`, `Frame`. With three times no it stands on the page: `Section`, `Text`, `Quote`, `Field`.
 - **No box in a box.** A `Card` and a `Group` hold no other box. A form with fields stands on its
   page or its dialog, because each field has a ground already. A list of settings is one `Card` with
