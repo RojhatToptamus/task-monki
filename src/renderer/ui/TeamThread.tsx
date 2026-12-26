@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react';
-import { Avatar } from './Avatar';
-import { StateWord } from './StatusBadge';
+import { Avatar } from '../parts/Avatar';
+import { StateWord } from '../parts/State';
 
 /** A state word's ink: the step the reader owes, under way, failed, done, or a quiet fact. */
 export type ThreadTone = 'action' | 'info' | 'error' | 'success' | 'quiet';

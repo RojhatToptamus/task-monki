@@ -6,8 +6,9 @@ import type { PushYourself } from '../model/pushYourself';
 import { ActionButtonTitle } from './ActionButtonTitle';
 import { CommandWell } from './CommandWell';
 import { PullRequestRefresh } from './PullRequestRecord';
-import { ActionError, type ActionState } from './useAction';
-import { SectionHead } from './Heads';
+import { ActionError } from '../parts/Notice';
+import { type ActionState } from '../parts/useAction';
+import { SectionHead } from '../parts/Section';
 
 /**
  * PR Status before a pull request exists: its state when there is one to tell,

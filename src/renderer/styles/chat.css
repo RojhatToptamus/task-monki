@@ -235,7 +235,7 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chats__resize::before { left: 3px; }
 .tm-chats__list { display: flex; flex-direction: column; width: var(--w-list); height: 100%; padding: 0 8px 8px 0; }
 .tm-chats__rail[data-floating] .tm-chats__list { width: 100%; padding: 8px; }
-/* Rows go under an edge softly, as in every list: the fade is the menus' (controls.css). */
+/* Rows go under an edge softly, as in every list: the fade is the menus' (Menu.css). */
 .tm-chats__rows { flex: 1; min-height: 0; overflow-y: auto; scroll-padding-block: 20px; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, black var(--tm-menu-above), black calc(100% - var(--tm-menu-below)), transparent); animation: tm-menu-above linear both, tm-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
 .tm-chats__rows ul { margin: 0 0 12px; padding: 0; list-style: none; }
 .tm-chats__rows li { content-visibility: auto; contain-intrinsic-size: auto var(--h-control); }

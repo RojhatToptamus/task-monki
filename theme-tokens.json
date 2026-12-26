@@ -21,6 +21,7 @@
   "planes": [
     "--ground",
     "--panel",
+    "--reference",
     "--surface",
     "--well",
     "--field",
@@ -38,6 +39,7 @@
       "well": 0.7,
       "panel": 1.1,
       "surface": 2.9,
+      "reference": 4.8,
       "card": 6.7,
       "cardHover": 8.3,
       "overlay": 9.6
@@ -47,6 +49,7 @@
       "panel": 95,
       "well": 95,
       "surface": 97.6,
+      "reference": 98.8,
       "cardHover": 98.6,
       "card": 100,
       "overlay": 100
@@ -80,6 +83,7 @@
     "--waiting-ink on --waiting-bg over --overlay": 5.7,
     "--waiting-ink on --waiting-bg over --field over --panel": 4.83,
     "--waiting-ink on --waiting-bg over --field over --surface": 5.07,
+    "--waiting-ink on --waiting-bg over --field over --reference": 5.19,
     "--waiting-ink on --waiting-bg over --field over --card": 5.33,
     "--waiting-ink on --waiting-bg over --field over --overlay": 5.33,
     "--blocked-ink on --blocked-bg over --surface": 5.33,
@@ -87,6 +91,7 @@
     "--blocked-ink on --blocked-bg over --overlay": 5.33,
     "--blocked-ink on --blocked-bg over --field over --panel": 4.75,
     "--blocked-ink on --blocked-bg over --field over --surface": 4.99,
+    "--blocked-ink on --blocked-bg over --field over --reference": 5.09,
     "--blocked-ink on --blocked-bg over --field over --card": 5.02,
     "--blocked-ink on --blocked-bg over --field over --overlay": 4.68,
     "--verified-ink on --verified-bg over --surface": 5.29,
@@ -94,6 +99,7 @@
     "--verified-ink on --verified-bg over --overlay": 5.55,
     "--verified-ink on --verified-bg over --field over --panel": 4.73,
     "--verified-ink on --verified-bg over --field over --surface": 4.96,
+    "--verified-ink on --verified-bg over --field over --reference": 5.09,
     "--verified-ink on --verified-bg over --field over --card": 5.2,
     "--verified-ink on --verified-bg over --field over --overlay": 4.97,
     "--accent-ink on --accent-soft over --surface": 5.29,
@@ -101,6 +107,7 @@
     "--accent-ink on --accent-soft over --overlay": 5.53,
     "--accent-ink on --accent-soft over --field over --panel": 4.69,
     "--accent-ink on --accent-soft over --field over --surface": 4.96,
+    "--accent-ink on --accent-soft over --field over --reference": 5.06,
     "--accent-ink on --accent-soft over --field over --card": 5.17,
     "--accent-ink on --accent-soft over --field over --overlay": 5.17,
     "--syn-keyword": 4.95,
@@ -126,6 +133,7 @@
         "tokens": {
           "--ground": "#F1F1F2",
           "--panel": "#F1F1F2",
+          "--reference": "#FBFBFC",
           "--surface": "#F8F8F9",
           "--well": "#F1F1F2",
           "--card": "#FFFFFF",
@@ -222,6 +230,7 @@
         "tokens": {
           "--ground": "#070709",
           "--panel": "#0B0B0D",
+          "--reference": "#151517",
           "--surface": "#101013",
           "--well": "#0A0A0C",
           "--card": "#19191B",
@@ -320,6 +329,7 @@
         "tokens": {
           "--ground": "#F3F0ED",
           "--panel": "#F3F0ED",
+          "--reference": "#FEFBF8",
           "--surface": "#FBF8F5",
           "--well": "#F3F0ED",
           "--card": "#FFFFFE",
@@ -416,6 +426,7 @@
         "tokens": {
           "--ground": "#0D0A09",
           "--panel": "#110E0C",
+          "--reference": "#1A1615",
           "--surface": "#151211",
           "--well": "#0F0C0B",
           "--card": "#1D1A19",
@@ -514,6 +525,7 @@
         "tokens": {
           "--ground": "#EEF1F7",
           "--panel": "#EEF1F7",
+          "--reference": "#FAFCFF",
           "--surface": "#F5F8FE",
           "--well": "#EEF1F7",
           "--card": "#FFFFFF",
@@ -610,6 +622,7 @@
         "tokens": {
           "--ground": "#0A0C11",
           "--panel": "#0D0F14",
+          "--reference": "#16181D",
           "--surface": "#121419",
           "--well": "#0C0E13",
           "--card": "#191C21",
@@ -708,6 +721,7 @@
         "tokens": {
           "--ground": "#EDF1FB",
           "--panel": "#EDF1FB",
+          "--reference": "#FAFCFF",
           "--surface": "#F5F8FF",
           "--well": "#EDF1FB",
           "--card": "#FFFFFF",
@@ -804,6 +818,7 @@
         "tokens": {
           "--ground": "#0B101D",
           "--panel": "#0E1320",
+          "--reference": "#151A28",
           "--surface": "#111724",
           "--well": "#0D121F",
           "--card": "#191E2C",

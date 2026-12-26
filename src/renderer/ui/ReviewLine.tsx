@@ -1,9 +1,10 @@
 import { memo } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { diffLineCode, type DiffLine } from '../model/diffEvidence';
 import type { TokenLine } from '../model/syntaxHighlight';
-import { SyntaxCode } from './SyntaxCode';
+import { SyntaxCode } from '../parts/Code';
 import { useOptionalReviewActions } from './useReviewModel';
+import { piece } from '../parts/piece';
 
 /**
  * One row of a file's diff: the line number (the old side's on a removed line),
@@ -46,6 +47,7 @@ export const ReviewLine = memo(function ReviewLine({ path, fileId, blockId, line
       {/* The number is the comment control: press or drag across numbers to comment on a range. */}
       <span
         className="tm-diffline__num"
+        {...piece('review-line-number')}
         onPointerDown={commentable && actions ? (event) => actions.beginSelect(fileId, blockId, index, event) : undefined}
         onPointerEnter={actions ? () => actions.extendSelect(fileId, blockId, index) : undefined}
       >
@@ -53,6 +55,7 @@ export const ReviewLine = memo(function ReviewLine({ path, fileId, blockId, line
           <button
             type="button"
             className="tm-review-line__comment"
+            {...piece('review-line-comment')}
             aria-label={`Comment on ${removed ? 'removed ' : ''}line ${number}`}
             // A pointer comments through the gutter press; this handles the keyboard.
             onClick={(event) => { if (event.detail === 0) actions.commentOnLine(fileId, blockId, index); }}

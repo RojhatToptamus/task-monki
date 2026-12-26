@@ -1,5 +1,5 @@
 import type { DiffFile } from '../model/diffEvidence';
-import { Icon, type IconName } from './Icon';
+import { Icon, type IconName } from '../parts/Icon';
 import { reviewFileKind, type ReviewFileKind } from '../model/reviewOrder';
 
 const KIND_ICONS: Record<ReviewFileKind, IconName> = {

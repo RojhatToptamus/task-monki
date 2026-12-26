@@ -1,0 +1,5 @@
+.p-frame { display: flex; flex: 1; min-width: 0; min-height: 0; padding: 16px; overflow: auto; background-color: var(--panel); scrollbar-gutter: stable both-edges; }
+/* The page in it paints to its edges, so its edge is a border over a clip. */
+.p-frame__page { position: relative; width: min(1280px, 100%); min-width: 280px; display: flex; min-height: 100%; overflow: hidden; border: 1px solid transparent; border-radius: var(--r-md); background-color: var(--card); box-shadow: var(--shadow-card); }
+.p-frame__page[data-device='tablet'] { width: min(768px, 100%); }
+.p-frame__page[data-device='phone'] { width: min(390px, 100%); }

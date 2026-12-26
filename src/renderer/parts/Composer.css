@@ -1,0 +1,55 @@
+/* One field and one focus boundary for every composer: an object on a page, a field in a form. */
+.tm-composer {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--r-md);
+}
+
+.tm-composer:has(textarea:focus) {
+  box-shadow: inset 0 0 0 1px var(--field-edge-focus);
+}
+
+.app-shell[data-input-modality='keyboard'] .tm-composer:has(textarea:focus) {
+  box-shadow:
+    inset 0 0 0 1px var(--field-edge-focus),
+    0 0 0 3px var(--focus-ring);
+}
+
+.tm-composer textarea,
+.tm-composer textarea:focus,
+.tm-composer textarea:focus-visible {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: 0;
+}
+
+/* The toolbar sits inside the same fill, divided by a hair: configuration left, keyboard hint and the primary action right. */
+.tm-composer__toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 42px; padding: 6px 4px; border-top: 1px solid var(--hair); }
+/* The hint takes only the room the chips and actions leave, so it is the first
+   thing to truncate; it sits against the actions it describes. */
+.tm-composer__hint { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-meta); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.tm-composer__toolbar > button { flex-shrink: 0; }
+.tm-composer__input { display: block; width: 100%; min-height: 88px; max-height: min(200px, 24vh); padding: 12px 12px 4px; resize: none; field-sizing: content; color: var(--text); font: var(--t-body)/var(--lh-body) var(--font-ui); }
+.tm-composer__toolbar > .tm-composer__hint + * { margin-left: 4px; }
+
+.tm-composer.tm-composer--paused { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.tm-composer.tm-composer--paused textarea { min-height: calc(var(--h-toolbar) + 12px); height: calc(var(--h-toolbar) + 12px); max-height: calc(var(--h-toolbar) + 12px); padding: 10px 12px; overflow: hidden; resize: none; color: var(--text-disabled); }
+/* As a size container the toolbar would report no width to its track, and Stop would stand outside the field. */
+.tm-composer--paused .tm-composer__toolbar { container-type: normal; border-top: 0; padding: 6px; }
+.tm-composer--paused > :not(textarea):not(.tm-composer__toolbar):not(label) { grid-column: 1 / -1; }
+
+/* The one button of a message field: an arrow that sends, a square that stops. Only an arrow that can
+   send is filled, and not while the agent asks for a decision, whose Yes is filled then. */
+.tm-send { display: grid; flex: none; place-items: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background-color: var(--press); color: var(--muted); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.tm-send > * { grid-area: 1 / 1; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.tm-send__stop { width: 10px; height: 10px; background: currentColor; clip-path: inset(0 round 2.5px); }
+.tm-send[data-stops='false'] > .tm-send__stop,
+.tm-send[data-stops='true'] > svg { opacity: 0; transform: scale(0.7); }
+.tm-send[aria-disabled='true'] { color: var(--muted); }
+.tm-send[data-stops='true'] { color: var(--text); }
+.tm-send[data-stops='true']:hover { background-color: var(--edge-raised); }
+.tm-send[data-stops='false']:not([aria-disabled]) { background-color: var(--primary); color: var(--on-primary); }
+.tm-send[data-stops='false']:not([aria-disabled]):hover { background-color: var(--primary-hover); }
+.tm-chat__dock:has(.tm-chat-request) .tm-send[data-stops='false']:not([aria-disabled]) { background-color: var(--edge-raised); color: var(--text); }

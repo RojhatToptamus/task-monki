@@ -7,10 +7,12 @@ import { abbreviateHomePath, type RepositorySetupState } from '../model/reposito
 import { toolFact, type SettingFact } from '../model/toolFacts';
 import { GitInstall } from './GitInstall';
 import { SettingsRow, SettingsSubsection } from './SettingsPane';
-import { Bone } from './Skeleton';
+import { Bone } from '../parts/Skeleton';
 import { AgentRows, agentRowId, useOpenRow, type ThisComputerAgents } from './AgentsSettings';
-import { ActionButton, ActionError, useAction } from './useAction';
-import { StateWord, StatusGlyph } from './StatusBadge';
+import { ActionButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
+import { StateWord, StatusGlyph } from '../parts/State';
 
 interface FirstLaunchSetupProps {
   state: RepositorySetupState;

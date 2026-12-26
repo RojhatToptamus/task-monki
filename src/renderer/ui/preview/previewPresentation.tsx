@@ -12,8 +12,8 @@ import type { Tone } from '../../model/viewTypes';
 import { FactLine } from '../FactLine';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useNotify } from '../NotifyContext';
-import { failureMessage } from '../ErrorDetail';
-import { StateWord } from '../StatusBadge';
+import { failureMessage } from '../../model/failureMessage';
+import { StateWord } from '../../parts/State';
 
 /** What failed, in the person's words: a runner's refusal of a step by that step, else the error's own. */
 export const message = (error: unknown) =>

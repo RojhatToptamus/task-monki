@@ -12,15 +12,18 @@ import type { Tone } from '../model/viewTypes';
 import { displayApprovalCommand, isWithinWorktree } from '../model/approvalCommand';
 import { inboxInteractionDecisions } from '../model/inboxDecisions';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
-import { Icon } from './Icon';
-import { ActionMenu } from './ActionMenu';
-import { useClampOverflow } from './useClampOverflow';
+import { Icon } from '../parts/Icon';
+import { Menu } from '../parts/Menu';
+import { useClampOverflow } from '../parts/useClampOverflow';
 import { ReportedQuote } from './ReportedQuote';
-import { MessageMarkdown } from './MessageMarkdown';
-import { BusyButton, ActionButton, ActionError, useAction, type ActionState } from './useAction';
+import { Prose } from '../parts/Prose';
+import { BusyButton, ActionButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction, type ActionState } from '../parts/useAction';
 import { displayPlatformText } from '../../shared/remoteWork';
 import { abbreviateHomePath } from '../model/repositories';
-import { SectionHead } from './Heads';
+import { SectionHead } from '../parts/Section';
+import { piece } from '../parts/piece';
 
 /**
  * The Overview's one raised element: what the task needs now. Every owner —
@@ -31,7 +34,7 @@ import { SectionHead } from './Heads';
  */
 export function DecisionSlot({ children }: { children: ReactNode }) {
   return (
-    <section className="tm-slot" aria-label="Current step">
+    <section className="tm-slot" {...piece('now')} aria-label="Current step">
       {children}
     </section>
   );
@@ -102,7 +105,7 @@ export function SlotContent({
       {/* The title and what it turns on read as one group; the rest of the panel stands apart from it. */}
       <div className="tm-slot__head">
         {/* Focusable by the page, for a step that moves the reader here with nothing to press. */}
-        <h3 className="tm-slot__headline" tabIndex={-1}>{headline}</h3>
+        <h3 className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{headline}</h3>
         {facts.length > 0 ? <SlotFacts facts={facts} live={liveFacts} /> : null}
         {detail ? <p className="tm-slot__detail">{detail}</p> : null}
         {meta ? <p className="tm-slot__meta">{meta}</p> : null}
@@ -158,7 +161,7 @@ export function SlotActions({
   const errors = [...actions.map(({ action }) => action), ...overflow].flatMap((action) => action.state?.error ?? []);
   return (
     <div className="tm-slot__footer">
-      <div className="tm-slot__actions">
+      <div className="tm-slot__actions" {...piece('steps')}>
         {actions.map(({ action, primary: isPrimary }) => (
           <BusyButton
             key={action.label}
@@ -172,7 +175,7 @@ export function SlotActions({
           />
         ))}
         {overflow.length > 0 ? (
-          <ActionMenu
+          <Menu
             label="More actions"
             tooltip="More actions"
             side="bottom"
@@ -236,7 +239,7 @@ export function InteractionDecision({
     <DecisionSlot>
       <div className="tm-slot__head">
         {/* Focusable by the page, as every owner's title is, for a step that moves the reader here. */}
-        <h3 className="tm-slot__headline" tabIndex={-1}>{interactionHeadline(interaction, agentName)}</h3>
+        <h3 className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{interactionHeadline(interaction, agentName)}</h3>
         {subject ? (
           <code id={subjectId} className="tm-slot__subject">
             {subject}
@@ -258,7 +261,7 @@ export function InteractionDecision({
         )}
       </div>
       {responding ? null : (
-        <div className="tm-slot__actions">
+        <div className="tm-slot__actions" {...piece('steps')}>
           {inline.deny ? (
             <ActionButton action={answer} step="deny" className="outline-button" label={inline.deny.label}
               disabled={Boolean(answer.running)} aria-describedby={subject ? subjectId : undefined}
@@ -384,7 +387,7 @@ export function OverviewRequest({
         <figure className={`tm-oresult__report tm-orequest__quote${expanded ? ' tm-orequest__quote--expanded' : ''}`}>
           <figcaption>{snapshot?.author ?? source?.providerName}</figcaption>
           {/* Written for the platform, which renders it: markdown here too, its HTML read as the words it shows. */}
-          <blockquote ref={quote} id={source && !prompt ? bodyId : undefined}><MessageMarkdown text={displayPlatformText(quoted)} /></blockquote>
+          <blockquote ref={quote} id={source && !prompt ? bodyId : undefined}><Prose text={displayPlatformText(quoted)} /></blockquote>
         </figure>
       ) : null}
       {prompt ? (

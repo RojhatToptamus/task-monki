@@ -5,6 +5,7 @@ import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
 import { makeInteractionRequest, makeQuestionRequest } from '../../../testSupport/rendererRecords';
 import type { HostFacts } from '../../api/hostClient';
 import { questionInField, RequestCard } from './RequestCard';
+import { piece } from '../../parts/piece';
 
 type Respond = React.ComponentProps<typeof RequestCard>['onRespond'];
 
@@ -153,7 +154,7 @@ describe('a question with choices', () => {
   it('takes the number only in the chat that the person is in', async () => {
     const respond = { main: vi.fn(async () => undefined), side: vi.fn(async () => undefined) };
     const chat = (name: 'main' | 'side') => (
-      <div className="tm-chat"><RequestCard requests={[currency]} sessions={sessions} onRespond={respond[name]} /><textarea aria-label={name} /></div>
+      <div {...piece('chat')}><RequestCard requests={[currency]} sessions={sessions} onRespond={respond[name]} /><textarea aria-label={name} /></div>
     );
     renderWithHost(testHost({}))(<>{chat('main')}{chat('side')}</>);
     screen.getByRole('textbox', { name: 'side' }).focus();

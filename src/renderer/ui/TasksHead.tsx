@@ -1,9 +1,10 @@
 import type { Board } from '../../shared/contracts';
 import type { TasksView } from '../model/taskView';
-import { PageHead } from './Heads';
-import { Icon } from './Icon';
-import { Tabs } from './Tabs';
-import { Tooltip } from './Tooltip';
+import { PageHead } from '../parts/Page';
+import { Icon } from '../parts/Icon';
+import { Mark } from '../parts/Mark';
+import { Tabs } from '../parts/Tabs';
+import { Tooltip } from '../parts/Tooltip';
 
 /** The Tasks page's built-in views, in tab order. Saved views follow them. */
 const TASKS_VIEWS: Array<{ view: TasksView; label: string }> = [
@@ -52,7 +53,7 @@ export function TasksHead({
           else onShowTasksView(TASKS_VIEWS.find((item) => tasksTabId(item.view) === id)!.view);
         }} options={[
           ...TASKS_VIEWS.map((item) => ({ value: tasksTabId(item.view), label: item.label })),
-          ...boards.map((saved) => ({ value: tasksTabId('board', saved), label: saved.name, marker: <span className="tm-board-color" data-board-color={saved.color.toLowerCase()} aria-hidden="true" /> }))
+          ...boards.map((saved) => ({ value: tasksTabId('board', saved), label: saved.name, marker: <Mark color={saved.color} /> }))
         ].map((option) => ({ ...option, id: option.value, panelId: 'tasks-view-panel' }))} />
         {onNewBoard ? (
           <Tooltip label="New view">

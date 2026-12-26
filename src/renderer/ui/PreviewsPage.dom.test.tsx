@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { PreviewsPage, type PreviewsPageState } from './PreviewsPage';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
+import { piece } from '../parts/piece';
 
 const api = { listApplicationPreviews: vi.fn(), openApplicationPreview: vi.fn() };
 const open = vi.fn();
@@ -105,7 +106,7 @@ it('restores the exact row after returning to a delayed inventory without steali
     const [detail, setDetail] = useState(false);
     const scrollPosition = useRef(0);
     const root = useRef<HTMLDivElement>(null);
-    return <div className="app-shell" ref={root} tabIndex={-1}>
+    return <div {...piece('app')} ref={root} tabIndex={-1}>
       {detail ? <button onClick={() => { setDetail(false); root.current?.focus(); }}>Back</button>
         : <PreviewsPage state={state} onStateChange={setState} scrollPosition={scrollPosition}
           onOpen={() => setDetail(true)} />}

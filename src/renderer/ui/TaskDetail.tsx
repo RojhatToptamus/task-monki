@@ -16,7 +16,7 @@ import {
   type RefObject
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import {
   EMPTY_REVIEW_DRAFT,
   formatRemoteWorkNumber,
@@ -87,17 +87,19 @@ import { TaskStart } from './chat/TaskStart';
 import { useChatStep } from './chat/useChatStep';
 import { PointedContext } from './TaskRequests';
 import { withPointedElement } from '../../shared/pointedInstruction';
-import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
+import { BusyButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction, type ActionState } from '../parts/useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
 import { type AskSubject, type ChatMessage } from '../../shared/chat';
 import { taskGoal } from '../../shared/promptTemplates';
-import { DockedSidePanel, FloatingSidePanel, useTaskSidePanelLayout } from './TaskSidePanel';
-import { Presence } from './presence';
+import { DockedPane, FloatingPane, useTaskSidePanelLayout } from '../parts/Pane';
+import { Presence } from '../parts/presence';
 import { OverviewSkeleton } from './TaskPageSkeleton';
 import { TaskMasthead, TaskNav, TaskRepository, type DetailTab } from './TaskHead';
-import { Bone, Skeleton } from './Skeleton';
+import { Bone, Skeleton } from '../parts/Skeleton';
 import { InteractionAuditPanel } from './InteractionAuditPanel';
 import { ProviderActivityPanel } from './ProviderActivityPanel';
 import { ProviderOverviewPanel } from './ProviderOverviewPanel';
@@ -211,8 +213,8 @@ import { archiveHeld } from '../model/teamDriving';
 import { runsPreview } from '../model/applicationPreviewPanel';
 import { previewButtons } from '../model/teamPreview';
 import { requestAction, requestDelivery, requestOnItsWay, requestsOwed, requestToTake, teamRequestNote } from '../model/teamRequests';
-import type { ActionMenuItem } from './ActionMenu';
-import { ConfirmDialog } from './Dialog';
+import type { MenuItem } from '../parts/Menu';
+import { ConfirmDialog } from '../parts/Dialog';
 import { RequestSlot, RunnerDriveBar, RunnerPlace } from './RunnerTaskParts';
 import { RequestComposer, TaskRequests } from './TaskRequests';
 import type { TeamTaskState } from './team/useTeamTask';
@@ -222,12 +224,13 @@ import { useHost } from './hostContext';
 import type { EarlierTurns } from './useHostTask';
 import type { DeliveryRequesters } from '../../shared/deliveryAttribution';
 import type { DeliveryAuthorship } from '../../shared/taskCommits';
-import { failureMessage } from './ErrorDetail';
-import { Notice } from './Notice';
-import { SectionHead } from './Heads';
-import { Empty } from './Empty';
-import { Fact, Facts } from './Fact';
-import { Tooltip } from './Tooltip';
+import { failureMessage } from '../model/failureMessage';
+import { Notice } from '../parts/Notice';
+import { SectionHead } from '../parts/Section';
+import { Empty } from '../parts/Empty';
+import { Fact, Facts } from '../parts/Facts';
+import { Tooltip } from '../parts/Tooltip';
+import { piece, pieces, unseen } from '../parts/piece';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -544,7 +547,7 @@ export function TaskDetail(props: TaskDetailProps) {
     if (team?.requests && !team.requests.list.driving) return;
     const active = document.activeElement;
     // The page's own title takes the focus while nothing else holds it; that is no choice of the person's.
-    if (active && active !== document.body && !active.matches('.tm-detail__title, .tm-titlebar__title')) {
+    if (active && active !== document.body && active !== props.headingRef?.current) {
       leadFocusPending.current = false;
       return;
     }
@@ -552,8 +555,8 @@ export function TaskDetail(props: TaskDetailProps) {
     // lead step, or its title when it has none.
     const root = detailRootRef.current;
     // Its first step in page order: a decision's panel puts declining first, so no approval is a keystroke away.
-    const lead = tab === 'agent' ? root?.querySelector<HTMLElement>('.tm-chat-field textarea')
-      : root?.querySelector<HTMLElement>('.tm-slot :is(.primary-button, .outline-button):not(:disabled)') ?? root?.querySelector<HTMLElement>('.tm-slot__headline');
+    const lead = tab === 'agent' ? root?.querySelector<HTMLElement>(`${pieces('chat-field')} textarea`)
+      : root?.querySelector<HTMLElement>(`${pieces('now')} ${pieces('steps')} button:not(:disabled, [aria-haspopup])`) ?? root?.querySelector<HTMLElement>(pieces('now-title'));
     if (!lead) return;
     lead.focus({ preventScroll: true });
     leadFocusPending.current = false;
@@ -568,7 +571,7 @@ export function TaskDetail(props: TaskDetailProps) {
     decidedRequest.current = undefined;
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    detailRootRef.current?.querySelector<HTMLElement>('.tm-slot__headline')?.focus({ preventScroll: true });
+    detailRootRef.current?.querySelector<HTMLElement>(pieces('now-title'))?.focus({ preventScroll: true });
   });
   const bodyRef = useRef<HTMLDivElement>(null);
   const [wholeHistory, setWholeHistory] = useState(false);
@@ -738,7 +741,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // Go to request ends at the request, on its first answer: a permission's Yes stands last.
   useEffect(() => {
     if (!agentAttentionRequest) return;
-    detailRootRef.current?.querySelector<HTMLElement>('.tm-chat-request :is(button, input, textarea):not(:disabled)')?.focus({ preventScroll: true });
+    detailRootRef.current?.querySelector<HTMLElement>(`${pieces('request')} :is(button, input, textarea):not(:disabled)`)?.focus({ preventScroll: true });
   }, [agentAttentionRequest]);
 
   // A reading tab's head scrolls with the page; once its title has left the
@@ -819,7 +822,7 @@ export function TaskDetail(props: TaskDetailProps) {
    * implementation otherwise prepares the default one), Change base… to prepare it again from
    * another (`worktreeBaseChangeBlocker`).
    */
-  const baseSteps = (): ActionMenuItem[] => {
+  const baseSteps = (): MenuItem[] => {
     if (!task || !props.onPrepareWorktree) return [];
     // A pull request's task starts from its head, whatever the base.
     const unprepared = startPreparesWorktree(task, worktree) && task.remoteSource?.kind !== 'PULL_REQUEST';
@@ -833,7 +836,7 @@ export function TaskDetail(props: TaskDetailProps) {
     }];
   };
   /** A shared task's steps in its menu: Archive, or Reopen once archived; Delete and Keep for an admin. */
-  const teamSteps = (projection?: Task['projection']): ActionMenuItem[] => {
+  const teamSteps = (projection?: Task['projection']): MenuItem[] => {
     if (!team) return [];
     const archived = team.entry.workflowPhase === 'ARCHIVED';
     const held = (reason: string | undefined) => (reason ? { disabled: true, disabledReason: reason } : {});
@@ -2259,11 +2262,11 @@ export function TaskDetail(props: TaskDetailProps) {
       subjectNames={askSubjectNames}
       // On Review an answer joins the request being written; elsewhere it goes to the main chat's field.
       answerStep={(answer) => (tab === 'review' && hasActionableReviewSource ? (
-        <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => {
+        <button type="button" {...piece('text-line')} className="tm-chat-line tm-chat-end__add" onClick={() => {
           props.onReviewDraftChange({ ...props.reviewDraft, note: appendToDraft(props.reviewDraft.note, answer) });
           setRequestSheetPending(true);
         }}>Add to request</button>
-      ) : drives ? <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to my message</button> : null)}
+      ) : drives ? <button type="button" {...piece('text-line')} className="tm-chat-line tm-chat-end__add" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to my message</button> : null)}
     />
   ) : null;
   // One assistant panel at a time: Ask, or the Preview agent on Preview
@@ -2428,7 +2431,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
             {/* The record: how the task runs, its preview, and what happened. */}
             <div className="tm-overview__side tm-flow">
-              <h2 className="tm-visually-hidden">Details and history</h2>
+              <h2 {...unseen}>Details and history</h2>
               {prRecord ? (
                 <PullRequestRecord
                   view={prRecord}
@@ -2800,11 +2803,11 @@ export function TaskDetail(props: TaskDetailProps) {
       ) : null}</Presence>
 
       {/* Docking or floating as the window changes moves the panel at once; closing it, it leaves. */}
-      <Presence key={String(sidePanelLayout.docked)}>{sidePanel && !sidePanelLayout.docked ? <FloatingSidePanel>{sidePanel.element}</FloatingSidePanel> : null}</Presence>
+      <Presence key={String(sidePanelLayout.docked)}>{sidePanel && !sidePanelLayout.docked ? <FloatingPane>{sidePanel.element}</FloatingPane> : null}</Presence>
       <ReadOnOpen taskId={task.id} due={readsOnOpen} lastRead={pullRequest?.observedAt} onRead={() => readPullRequest(true)} />
     </main>,
     <Presence key={String(sidePanelLayout.docked)}>{sidePanel && sidePanelLayout.docked ? (
-      <DockedSidePanel width={sidePanelLayout.width} maxWidth={sidePanelLayout.maxWidth} onWidthChange={sidePanelLayout.setWidth} label={sidePanel.label}>{sidePanel.element}</DockedSidePanel>
+      <DockedPane width={sidePanelLayout.width} maxWidth={sidePanelLayout.maxWidth} onWidthChange={sidePanelLayout.setWidth} label={sidePanel.label}>{sidePanel.element}</DockedPane>
     ) : null}</Presence>
   );
 }
@@ -2812,7 +2815,7 @@ export function TaskDetail(props: TaskDetailProps) {
 export function TaskWorkPanels({ children }: { children: ReactNode }) {
   return (
     <section className="tm-workpanels tm-flow" aria-labelledby="task-work-panels-title">
-      <h2 id="task-work-panels-title" className="tm-visually-hidden">
+      <h2 id="task-work-panels-title" {...unseen}>
         Current work
       </h2>
       {children}
@@ -2885,7 +2888,7 @@ export function NextActionPanel({
       {/* As a section the label already names it; the title would restate the Now panel. */}
       {placement === 'slot' ? (
         <div className="tm-slot__head">
-          <h3 className="tm-slot__headline" tabIndex={-1}>{title}</h3>
+          <h3 className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{title}</h3>
           {factList}
         </div>
       ) : placement === 'task' ? (

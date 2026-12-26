@@ -3,12 +3,12 @@ import type { DesignDetailSnapshot } from '../../shared/contracts';
 import { ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
 import type { PreviewAgentChat, PreviewProposalActions } from './preview/PreviewAgentProps';
 import { useHost } from './hostContext';
-import { failureMessage } from './ErrorDetail';
-import { Select } from './Select';
-import { Notice } from './Notice';
-import { SectionHead } from './Heads';
-import { Disclosure } from './Disclosure';
-import { Fact, Facts } from './Fact';
+import { failureMessage } from '../model/failureMessage';
+import { Select } from '../parts/Select';
+import { Notice } from '../parts/Notice';
+import { SectionHead } from '../parts/Section';
+import { Disclosure } from '../parts/Disclosure';
+import { Fact, Facts } from '../parts/Facts';
 
 /**
  * Repository selection belongs to creation; application setup belongs to Preview. The Design's

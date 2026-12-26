@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { HostRequestError } from '../api/hostTransports';
-import { ActionError, useAction } from './useAction';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
 import { useCommitIdentity } from './useCommitIdentity';
 
 const refused = new HostRequestError('Git has no name and email for your commits.', 'COMMIT_IDENTITY_REQUIRED');

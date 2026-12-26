@@ -5,9 +5,9 @@ import { attachmentBatchCall, readRemoteAttachment, type HubHostClient } from '.
 import { mergeDesignConversationPage, mergeDesignDetailHistory } from '../../model/designs';
 import { designForRights, type RunnerDesignRights } from '../../model/runnerDesigns';
 import { createUpdateRefreshScheduler } from '../../model/updateRefreshScheduler';
-import type { NotificationTone } from '../AppOverlays';
+import type { NotificationTone } from '../../parts/Toast';
 import type { DesignsWorkspaceProps } from '../DesignsWorkspace';
-import { failureMessage } from '../ErrorDetail';
+import { failureMessage } from '../../model/failureMessage';
 
 /** Why a member without the team's repository read sees no runner's Design: it carries the repository's code. */
 const NOT_READ = 'Reading this Design needs repository read in its team.';

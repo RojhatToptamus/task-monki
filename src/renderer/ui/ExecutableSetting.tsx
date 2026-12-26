@@ -3,10 +3,11 @@ import type { ExternalToolId, ExternalToolProbeResult, TestExternalToolRequest }
 import { buildExecutableTestRequest, selectExecutableDisplayStatus } from '../model/executableSettings';
 import type { SettingFact } from '../model/toolFacts';
 import { SettingsRow } from './SettingsPane';
-import { Bone } from './Skeleton';
-import { ActionButton, useAction } from './useAction';
-import { failureMessage } from './ErrorDetail';
-import { Select } from './Select';
+import { Bone } from '../parts/Skeleton';
+import { ActionButton } from '../parts/Button';
+import { useAction } from '../parts/useAction';
+import { failureMessage } from '../model/failureMessage';
+import { Select } from '../parts/Select';
 
 /**
  * An executable's row (DESIGN.md 10, settings row): its name and what was found under it, and at the

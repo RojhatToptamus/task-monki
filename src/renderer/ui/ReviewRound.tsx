@@ -11,7 +11,8 @@ import { findingLevel } from '../model/findings';
 import { REVIEW_OUTCOME_LABELS, requestItemLocation, requestItemText } from '../model/reviewRounds';
 import { MessageTime } from './Message';
 import { BAND } from './reviewPlace';
-import { ActionError, useAction } from './useAction';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
 
 /** A request sent from the Review tab, as it reads in the chat: item by item, then the note. */

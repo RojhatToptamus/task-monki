@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { pieces } from '../../parts/piece';
 
 /** Within this distance of the end, new words keep the view at the end. */
 const AT_END = 24;
@@ -28,7 +29,7 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
   const mark = useCallback(() => {
     const view = scroller.current;
     const block = view && [...(content.current?.children ?? [])].find((child): child is HTMLElement =>
-      child instanceof HTMLElement && child.classList.contains('tm-chat__block') && child.offsetTop + child.offsetHeight > view.scrollTop);
+      child instanceof HTMLElement && child.matches(pieces('chat-block')) && child.offsetTop + child.offsetHeight > view.scrollTop);
     reading.current = view && block ? { block, top: block.offsetTop - view.scrollTop } : undefined;
   }, []);
 

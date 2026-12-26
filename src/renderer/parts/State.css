@@ -1,0 +1,82 @@
+/* Badge: a short state word on a 12–14% tint of its tone (DESIGN.md A.6).
+   One size everywhere — 20 tall, 6 radius, no border and no dot; the tint and
+   the ink are the whole signal. */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--h-mark);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-xs);
+  color: var(--muted);
+  font-size: var(--t-meta);
+  font-weight: var(--w-medium);
+  line-height: var(--lh-meta);
+  white-space: nowrap;
+}
+
+.tm-status-glyph {
+  color: var(--muted);
+}
+
+/* Inside a pill the glyph inherits the pill ink (6). */
+.status-pill .tm-status-glyph {
+  color: inherit;
+}
+
+.tm-status-glyph--working {
+  color: var(--accent);
+}
+
+.tm-status-glyph--waiting {
+  color: var(--waiting);
+}
+
+.tm-status-glyph--blocked {
+  color: var(--blocked);
+}
+
+.tm-status-glyph--verified {
+  color: var(--verified);
+}
+
+.status-pill__label {
+  color: inherit;
+}
+
+.status-pill--neutral {
+  color: var(--muted);
+}
+
+.status-pill--success {
+  color: var(--verified-ink);
+}
+
+.status-pill--action {
+  color: var(--waiting-ink);
+}
+
+.status-pill--error {
+  color: var(--blocked-ink);
+}
+
+.status-pill--info {
+  color: var(--accent-ink);
+}
+
+/* A state as a word in its tone, at the end of a row or a head. */
+.tm-state { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: var(--lh-ui); white-space: nowrap; }
+.tm-state > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tm-state:is([data-tone='action'], [data-tone='waiting']) { color: var(--waiting-ink); }
+.tm-state:is([data-tone='error'], [data-tone='blocked']) { color: var(--blocked-ink); }
+.tm-state[data-tone='success'] { color: var(--verified-ink); }
+.tm-state[data-tone='info'] { color: var(--accent-ink); }
+
+.p-state { --p-state-tone: var(--field); display: inline-flex; flex: 0 1 auto; justify-self: start; align-items: center; gap: 6px; min-width: 0; min-height: var(--h-mark); padding: 0 var(--p-state-inset); border-radius: var(--r-xs); background-color: color-mix(in srgb, var(--p-state-tone) var(--p-state-ground, 0%), transparent); color: var(--muted); font-size: var(--t-body); font-weight: var(--p-state-weight); line-height: var(--lh-body); white-space: nowrap; }
+.p-state__word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.p-state[data-tone='soft'] { color: var(--text-soft); }
+.p-state[data-tone='waiting'] { --p-state-tone: var(--waiting-bg); color: var(--waiting-ink); }
+.p-state[data-tone='failed'] { --p-state-tone: var(--blocked-bg); color: var(--blocked-ink); }
+.p-state[data-tone='done'] { --p-state-tone: var(--verified-bg); color: var(--verified-ink); }
+.p-state[data-tone='info'] { --p-state-tone: var(--accent-soft); color: var(--accent-ink); }

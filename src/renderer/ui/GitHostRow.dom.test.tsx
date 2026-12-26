@@ -6,6 +6,7 @@ import type { RemoteProvider } from '../../shared/remoteWork';
 import type { GitHostLinksBridge } from '../api/platform/platform';
 import { GitHostLinksProvider } from './gitHostLinks';
 import { RepositorySettings } from './RepositorySettings';
+import { pieces } from '../parts/piece';
 
 /** The links in main as the page reaches them through the desktop's bridge: `provider`'s is `first`, then what `push` says. */
 function links(provider: RemoteProvider, first: GitHostLinkStatus) {
@@ -40,7 +41,7 @@ function renderRepositories(bridge: GitHostLinksBridge) {
 /** A host's row: its glyph and name, its state and step, and under it the line its step needs. */
 const card = (name: string) => screen.getByRole('group', { name });
 const line = (name: string) => within(card(name)).getByRole('status').textContent;
-const state = (name: string) => card(name).querySelector('.tm-state')?.textContent;
+const state = (name: string) => card(name).querySelector(pieces('state'))?.textContent;
 
 describe('this computer\'s repositories in Settings › Repositories', () => {
   it('lists the folders added by hand, whose each is, and opens to its folder and tasks', () => {

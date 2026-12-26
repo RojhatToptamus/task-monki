@@ -10,10 +10,10 @@ import {
   type EngineNotReady,
   type EngineStep
 } from '../model/localEngine';
-import { ErrorDetail } from './ErrorDetail';
-import { Pending, usePending } from './pending';
-import { BusyButton } from './useAction';
-import { Notice } from './Notice';
+import { ErrorDetail } from '../parts/Notice';
+import { Pending, usePending } from '../parts/pending';
+import { BusyButton } from '../parts/Button';
+import { Notice } from '../parts/Notice';
 
 const READY: HostStatus = { state: 'ready' };
 const noChanges = () => () => undefined;

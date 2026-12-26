@@ -1,20 +1,21 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { PointedElement } from '../../shared/collab/previewMessages';
 import type { RequestVerdict } from '../../shared/collab/domain';
 import type { TeamRequest, TeamRequestList } from '../api/hubClient';
 import { runTime } from '../model/applicationPreviewRuns';
 import { pointedSummary } from '../model/teamPreview';
 import { requestAction, requestStatus, type RequestDelivery } from '../model/teamRequests';
-import { AttachmentComposerShell } from './AttachmentComposerShell';
-import { CopyIconButton } from './CopyIconButton';
-import { DisclosureChevron } from './DisclosureChevron';
+import { Composer } from '../parts/Composer';
+import { CopyIconButton } from '../parts/IconButton';
+import { DisclosureChevron } from '../parts/Disclosure';
 import { ThreadRow, ThreadText } from './TeamThread';
-import { SendControl } from './SendControl';
-import { Tooltip } from './Tooltip';
+import { SendControl } from '../parts/Composer';
+import { Tooltip } from '../parts/Tooltip';
 import { personName } from '../model/formatting';
-import { Notice } from './Notice';
-import { Empty } from './Empty';
+import { Notice } from '../parts/Notice';
+import { Empty } from '../parts/Empty';
+import { piece, pieces, unseen } from '../parts/piece';
 
 const REQUEST_CHARACTERS = 4_000;
 const NOTE_CHARACTERS = 1_000;
@@ -62,7 +63,7 @@ export function TaskRequests(props: TaskRequestsProps) {
   useLayoutEffect(() => {
     if (placed.current || !list.requests.length) return;
     placed.current = true;
-    listRef.current?.querySelector('.tm-thread__actions')?.closest('.tm-thread')?.scrollIntoView?.({ block: 'nearest' });
+    listRef.current?.querySelector(pieces('steps'))?.closest('li')?.scrollIntoView?.({ block: 'nearest' });
   }, [list.requests.length]);
   return (
     <section className="tm-requests" aria-label="Requests">
@@ -178,7 +179,7 @@ export function RequestDecision(props: {
   const viewDiff = props.onViewDiff && !noting
     ? <button key="diff" type="button" className="ghost-button button--sm" onClick={props.onViewDiff}>View diff</button> : null;
   const field = noting ? <>
-    <label className="tm-visually-hidden" htmlFor={fieldId}>{deciding ? `Reply to ${author}` : 'What is still wrong'}</label>
+    <label {...unseen} htmlFor={fieldId}>{deciding ? `Reply to ${author}` : 'What is still wrong'}</label>
     <textarea id={fieldId} className="interaction-question__input" rows={2} value={note} maxLength={NOTE_CHARACTERS}
       placeholder={deciding ? `Reply to ${author} (optional)` : 'What is still wrong (optional)'} autoFocus readOnly={pending}
       onChange={(event) => setNote(event.target.value)}
@@ -191,12 +192,12 @@ export function RequestDecision(props: {
   return place === 'row' ? (
     <div className="tm-thread__note interaction-question">
       {field}
-      <div className="tm-thread__actions">{viewDiff}{steps}</div>
+      <div className="tm-thread__actions" {...piece('steps')}>{viewDiff}{steps}</div>
     </div>
   ) : (
     <div className="tm-slot__footer interaction-question">
       {field}
-      <div className="tm-slot__actions">{steps}</div>
+      <div className="tm-slot__actions" {...piece('steps')}>{steps}</div>
       {reason && !noting ? <p id={reasonId} className="tm-slot__reason">{reason}</p> : null}
     </div>
   );
@@ -275,9 +276,9 @@ export function RequestComposer(props: RequestComposerProps) {
   const pointed = props.pointed ? <PointedContext pointed={props.pointed} onDismiss={props.onDismissPointed} /> : null;
   const body = <form className="tm-agent-session__composer" aria-busy={props.sending}
     onSubmit={(event) => { event.preventDefault(); if (props.draft.trim() && !props.sending) props.onSend(); }}>
-    <AttachmentComposerShell toolbarAction={
+    <Composer toolbarAction={
       <SendControl state={props.sending ? 'sending' : 'send'} label="Send request" disabled={!props.sending && !props.draft.trim()} />}>
-      <label className="tm-visually-hidden" htmlFor={fieldId}>Request</label>
+      <label {...unseen} htmlFor={fieldId}>Request</label>
       <textarea id={fieldId} className="tm-composer__input" rows={3} value={props.draft} maxLength={REQUEST_CHARACTERS}
         autoFocus={props.focusOnShow} onFocus={props.onFocused}
         readOnly={props.sending} placeholder={`Ask ${props.driver ?? 'the driver'} for a change`}
@@ -287,7 +288,7 @@ export function RequestComposer(props: RequestComposerProps) {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
         }} />
       {pointed}
-    </AttachmentComposerShell>
+    </Composer>
   </form>;
   return (
     <div className="tm-agent-session__dock">

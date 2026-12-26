@@ -1,7 +1,7 @@
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { PreviewAddress } from '../../model/applicationPreviewRuns';
-import { CopyIconButton } from '../CopyIconButton';
-import { Tooltip } from '../Tooltip';
+import { CopyIconButton } from '../../parts/IconButton';
+import { Tooltip } from '../../parts/Tooltip';
 import { useNotify } from '../NotifyContext';
 import type { RendererOperations } from '../../../shared/host/operations';
 

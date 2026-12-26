@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import type { HubAccount } from '../../api/platform/platform';
 import { groupedCode } from '../../model/formatting';
-import { CopyIconButton } from '../CopyIconButton';
+import { CopyIconButton } from '../../parts/IconButton';
 import { SettingsRow } from '../SettingsPane';
-import { ActionButton, useAction } from '../useAction';
+import { ActionButton } from '../../parts/Button';
+import { useAction } from '../../parts/useAction';
 import { useHubAccount } from './useHubAccount';
 
 /**

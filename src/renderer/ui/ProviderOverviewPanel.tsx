@@ -18,12 +18,12 @@ import {
 } from '../model/providerNativeSession';
 import { RawProviderMessage } from './RawProviderMessage';
 import { humanizeEnum } from './display';
-import { useAction } from './useAction';
-import { Select } from './Select';
-import { Notice } from './Notice';
-import { SectionHead } from './Heads';
-import { Empty } from './Empty';
-import { Disclosure } from './Disclosure';
+import { useAction } from '../parts/useAction';
+import { Select } from '../parts/Select';
+import { Notice } from '../parts/Notice';
+import { SectionHead } from '../parts/Section';
+import { Empty } from '../parts/Empty';
+import { Disclosure } from '../parts/Disclosure';
 
 interface ProviderOverviewPanelProps {
   task: Task;

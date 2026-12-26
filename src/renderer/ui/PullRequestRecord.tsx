@@ -1,16 +1,18 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { remoteProviderName, remoteWorkLabel, remoteWorkNoun, type PullRequestCheckLog } from '../../shared/contracts';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
 import type { PullRequestRecordCheckRow, PullRequestRecordView, RecordTone } from '../model/pullRequestRecord';
-import { DisclosureChevron } from './DisclosureChevron';
+import { DisclosureChevron } from '../parts/Disclosure';
 import { PullRequestStateIcon } from './PullRequestIcon';
-import { StatusGlyph } from './StatusBadge';
-import { Fact, Facts } from './Fact';
+import { StatusGlyph } from '../parts/State';
+import { Fact, Facts } from '../parts/Facts';
 import { OverviewSection } from './TaskOverview';
-import { Tooltip } from './Tooltip';
-import { CodeSkeleton, Skeleton } from './Skeleton';
-import { ActionError, useAction, type ActionState } from './useAction';
+import { Tooltip } from '../parts/Tooltip';
+import { CodeSkeleton, Skeleton } from '../parts/Skeleton';
+import { ActionError } from '../parts/Notice';
+import { useAction, type ActionState } from '../parts/useAction';
+import { unseen } from '../parts/piece';
 
 /**
  * When the pull request was last read, and the control that reads it again.
@@ -171,7 +173,7 @@ function Identity({ view, link = false }: { view: PullRequestRecordView; link?: 
       <PullRequestStateIcon state={view.state} />
       <span className="tm-prrecord__number">{view.label}</span>
       {view.title ? <span className="tm-prrecord__title">{view.title}</span> : null}
-      <span className="tm-visually-hidden">, {view.state}{link ? `, opens on ${remoteProviderName(view.provider)}` : null}</span>
+      <span {...unseen}>, {view.state}{link ? `, opens on ${remoteProviderName(view.provider)}` : null}</span>
     </>
   );
 }

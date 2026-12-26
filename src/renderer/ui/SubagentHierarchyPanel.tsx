@@ -9,11 +9,11 @@ import type {
 import { buildRunActivityProjection } from '../model/runActivity';
 import { RawProviderMessage } from './RawProviderMessage';
 import { humanizeEnum } from './display';
-import { Notice } from './Notice';
-import { SectionHead } from './Heads';
-import { Empty } from './Empty';
-import { Chip, StateWord } from './StatusBadge';
-import { Disclosure } from './Disclosure';
+import { Notice } from '../parts/Notice';
+import { SectionHead } from '../parts/Section';
+import { Empty } from '../parts/Empty';
+import { Chip, StateWord } from '../parts/State';
+import { Disclosure } from '../parts/Disclosure';
 
 interface SubagentHierarchyPanelProps {
   sessions: AgentSessionRecord[];

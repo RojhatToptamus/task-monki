@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, AgentItemRecord, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
@@ -7,8 +7,8 @@ import { ableSettings, agentName, agentsThat, chosenSettings, withModel, type Mo
 import { chatThread, contextShare, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
 import { pluralize } from '../../model/formatting';
 import { chatsNamedByTools } from '../../model/runActivity';
-import { MarkdownFiles } from '../MessageMarkdown';
-import { Tooltip } from '../Tooltip';
+import { MarkdownFiles } from '../../parts/Prose';
+import { Tooltip } from '../../parts/Tooltip';
 import { useLiveOutput } from '../liveOutputContext';
 import type { EarlierTurns } from '../useHostTask';
 import type { ChatHost, GoingBack } from './chatHost';
@@ -24,6 +24,7 @@ import { useLatest } from './useLatest';
 import { useChatStep } from './useChatStep';
 import { useThreadScroll } from './useThreadScroll';
 import { useLeaving, type OutgoingMessage, type Revising } from './writing';
+import { piece } from '../../parts/piece';
 
 function isFindKey(event: globalThis.KeyboardEvent): boolean {
   return (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';
@@ -413,7 +414,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   return (
     <ChatContext.Provider value={context}>
       <MarkdownFiles.Provider value={host.openFile}>
-        <div className="tm-chat" onKeyDown={onKeyDown} data-kind={chat.kind.toLowerCase()}>
+        <div className="tm-chat" {...piece('chat')} onKeyDown={onKeyDown} data-kind={chat.kind.toLowerCase()}>
           {finding ? <ChatFind thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
           <div ref={scroller} className="tm-chat__scroll" tabIndex={0} role="region" aria-label={props.label} data-at-end={atEnd}>
             <div ref={content} className="tm-chat__thread">
@@ -425,7 +426,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
               ) : null}
               {thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom ? props.empty : null}
               {thread.blocks.map((block, index) => (
-                <div key={block.key} className="tm-chat__block" data-aside={from >= 0 && index >= from ? true : undefined} inert={from >= 0 && index >= from ? true : undefined}>
+                <div key={block.key} className="tm-chat__block" {...piece('chat-block')} data-aside={from >= 0 && index >= from ? true : undefined} inert={from >= 0 && index >= from ? true : undefined}>
                   {block.kind === 'turn' ? <ChatTurnView turn={block.turn} last={block.key === lastTurnKey} />
                     : block.kind === 'message' ? <PersonMessage message={block.message} starting={block.starting} />
                       : <AsideNote count={block.count} version={block.version} />}
@@ -436,7 +437,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
           <div className="tm-chat__dock">
             <div className="tm-chat__column">
               {stuck && writing ? (
-                <div className="tm-chat-note"><span>{agent} does not stop.</span>
+                <div className="tm-chat-note" {...piece('text-line')}><span>{agent} does not stop.</span>
                   <button type="button" className="link-button" onClick={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>{stuck.others ? `End it and ${pluralize(stuck.others, 'other chat')}` : 'End it'}</button></div>
               ) : null}
               {main && chat.conflicts ? <ConflictNotices conflicts={chat.conflicts} onOpen={host.openChat} /> : null}
@@ -452,7 +453,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                     field.current?.focus();
                   }} />
               ) : null}
-              <div className="tm-chat-stack">
+              <div className="tm-chat-stack" {...piece('sheet-foot')}>
                 <div className="tm-chat-tray">{back && going?.messageId === back.id ? <GoingBackStrip going={going.preview} restore={revising!.restore} onRestore={(restore) => place.revise({ ...revising!, restore })} />
                   : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} onEdit={edit} chosen={settings.runtimeId} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
                 {slow && onWay.length ? <KeptMessages kept={onWay} words="Sending" /> : null}

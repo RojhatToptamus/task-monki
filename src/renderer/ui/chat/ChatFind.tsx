@@ -1,14 +1,15 @@
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import { textMatches } from '../../model/chat/textMatches';
-import { Tooltip } from '../Tooltip';
+import { Tooltip } from '../../parts/Tooltip';
 import type { EarlierTurns } from '../useHostTask';
+import { pieces } from '../../parts/piece';
 
 /** Text is read again this long after the thread changed under the search. */
 const REREAD_MS = 150;
 const ALL = 'tm-chat-find';
 const NOW = 'tm-chat-find-now';
-const LINES = 'p, li, pre, td, th, dt, dd, h2, h3, h4, blockquote, .tm-chat-me__text, .tm-chat-line, .tm-chat-note';
+const LINES = `p, li, pre, td, th, dt, dd, h2, h3, h4, blockquote, ${pieces('text-line')}`;
 
 /**
  * Finds words in the whole chat: earlier messages are read while the search is open. Each place is
@@ -101,7 +102,7 @@ export function ChatFind({ thread, scroller, earlier, onClose }: {
 function rangesOf(root: HTMLElement, query: string): Range[] {
   const lines = new Map<Element, Text[]>();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (node) => (
-    node.parentElement?.closest('.tm-visually-hidden, [hidden], button.tm-iconbtn') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    node.parentElement?.closest(`${pieces('unseen')}, [hidden]`) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
   ));
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     const line = node.parentElement!.closest(LINES) ?? root;

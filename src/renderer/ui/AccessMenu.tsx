@@ -1,5 +1,5 @@
 import type { AgentExecutionPolicyPreset } from '../../shared/contracts';
-import { ActionMenu } from './ActionMenu';
+import { Menu } from '../parts/Menu';
 
 /**
  * What the agent may touch, as one chip in a composer toolbar: the runtime's
@@ -17,7 +17,7 @@ export function AccessMenu({ presets, selected, networkOn, disabled = false, onP
   const networkFixed = selected?.networkAccess === 'DISABLED' || selected?.networkAccess === 'REQUIRED';
   const summary = `${selected?.label ?? 'Own access'}${networkOn ? ', network on' : ''}`;
   return (
-    <ActionMenu
+    <Menu
       look="chip"
       label={`Access: ${summary}`}
       side="top"

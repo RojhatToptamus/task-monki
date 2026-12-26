@@ -1,8 +1,10 @@
 import { useState, type RefObject } from 'react';
 import type { GitIdentity } from '../../shared/taskCommits';
 import type { RendererOperations } from '../../shared/host/operations';
-import { Dialog } from './Dialog';
-import { ActionButton, refusalCode, useAction } from './useAction';
+import { Dialog } from '../parts/Dialog';
+import { ActionButton } from '../parts/Button';
+import { refusalCode } from './failure';
+import { useAction } from '../parts/useAction';
 
 /**
  * Asks who the person's commits name, once, where Git names no one: `run` does a step that may

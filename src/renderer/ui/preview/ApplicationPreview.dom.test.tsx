@@ -33,6 +33,7 @@ import { makeChatMessage, makeChatRecords, makeQuestionRequest, makeRunRecord, m
 import type { PreviewRecipeGenerationSnapshot, RunRecord, WorktreeRecord } from '../../../shared/contracts';
 import type { ChatRecords } from '../../model/chat/chatThread';
 import type { ChatHost } from '../chat/chatHost';
+import { rankOf } from '../../test/rank';
 
 const api = {
   getApplicationPreview: vi.fn(),
@@ -761,7 +762,7 @@ it('carries a missing worktree inside the panel with Restore as the only primary
   expect(block.textContent).toContain('f390644');
   expect(block.textContent).toContain('Git hooks');
   expect(screen.getAllByText('Checkout missing')).toHaveLength(2);
-  const primaries = screen.getAllByRole('button').filter((button) => button.className.includes('primary-button'));
+  const primaries = screen.getAllByRole('button').filter((button) => rankOf(button) === 'lead');
   expect(primaries.map((button) => button.textContent)).toEqual(['Restore worktree']);
   expect(screen.getByRole('tab', { name: 'Activity' })).toBeTruthy();
   expect(screen.queryByRole('tab', { name: 'Configuration' })).toBeNull();
@@ -845,8 +846,8 @@ it('offers the retained run as the primary when the file is gone and shows its c
   api.startRetainedApplicationPreview.mockResolvedValue(undefined);
   render(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={agentChat()} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
   const block = await screen.findByRole('region', { name: 'preview.yaml is missing' });
-  expect(screen.getByRole('button', { name: 'Start from last run' }).className).toContain('primary-button');
-  expect(screen.getByRole('button', { name: 'Draft with Preview agent' }).className).not.toContain('primary-button');
+  expect(rankOf(screen.getByRole('button', { name: 'Start from last run' }))).toBe('lead');
+  expect(rankOf(screen.getByRole('button', { name: 'Draft with Preview agent' }))).not.toBe('lead');
   fireEvent.click(block.querySelector('button')!);
   expect((await screen.findByLabelText('Configuration used for this run')).textContent).toContain('read-only');
   fireEvent.click(screen.getByRole('button', { name: 'Start from last run' }));
@@ -932,7 +933,8 @@ it('without a task page, opens the agent as a floating sheet and returns focus t
   toggle.focus();
   fireEvent.click(toggle);
   const panel = await screen.findByRole('complementary', { name: 'Preview agent' });
-  expect(panel.closest('.tm-side-sheet--floating')).toBeTruthy();
+  // Over the page, it closes on Escape and is not resized.
+  expect(screen.queryByRole('separator', { name: /Resize/u })).toBeNull();
   fireEvent.keyDown(window, { key: 'Escape' });
   await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Preview agent' })).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(toggle));

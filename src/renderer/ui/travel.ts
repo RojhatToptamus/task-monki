@@ -1,4 +1,4 @@
-import { cubicBezier, parseCubicBezier, parseDuration, prefersReducedMotion } from './expandMotion';
+import { cubicBezier, parseCubicBezier, parseDuration, prefersReducedMotion } from '../parts/expandMotion';
 
 /**
  * The one travel that moves code (DESIGN.md §12): the scroller eases to its

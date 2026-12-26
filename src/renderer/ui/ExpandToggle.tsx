@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
-import { Icon } from './Icon';
-import { shortcut } from './shortcut';
-import { Tooltip } from './Tooltip';
+import { Icon } from '../parts/Icon';
+import { shortcut } from '../parts/shortcut';
+import { Tooltip } from '../parts/Tooltip';
 
 /** The expand shortcut as the platform writes it: the same chord enters and leaves. */
 export const EXPAND_SHORTCUT = shortcut('F', { shift: true });

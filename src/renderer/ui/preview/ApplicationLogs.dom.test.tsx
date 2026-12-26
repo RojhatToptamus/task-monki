@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PreviewStatus } from 'previewhost';
 import { ApplicationLogs } from './ApplicationLogs';
 import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
+import { pieces } from '../../parts/piece';
 
 const api = {
   inspectApplicationPreviewConfiguration: vi.fn(),
@@ -59,7 +60,8 @@ it('searches split panes as one list in reading order, including the status mark
   expect(apiPane.contains(current())).toBe(true);
   fireEvent.keyDown(search, { key: 'Enter' });
   expect(webPane.contains(current())).toBe(true);
-  expect(current()!.closest('.tm-preview-log-marker')).not.toBeNull();
+  // The match is in a marker of the run, which is no message of the program.
+  expect(current()!.closest(pieces('log-message'))).toBeNull();
   fireEvent.keyDown(search, { key: 'Enter' });
   expect(screen.getByText('3 of 3')).toBeTruthy();
   expect(current()!.textContent).toBe('Ready');

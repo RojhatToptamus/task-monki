@@ -8,9 +8,9 @@ import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
-import { AppFrame } from './AppFrame';
+import { Window } from '../parts/Window';
 import { RAIL, RailItem } from './AppNavigation';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { DesignsPage } from './DesignsPage';
 import { BoardEditorModal } from './AppOverlays';
 import { LocalWorkspaceLoader } from './local/LocalWorkspaceLoader';
@@ -19,15 +19,15 @@ import type { LocalNavigation, LocalParts, LocalPosition } from './local/LocalWo
 import { MainColumn, type ListsWait } from './MainColumn';
 import { NewTaskPanel, type NewTaskTextDraft } from './NewTaskPanel';
 import { TaskPageSkeleton } from './TaskPageSkeleton';
-import { PageHead } from './Heads';
-import { Skeleton } from './Skeleton';
+import { PageHead } from '../parts/Page';
+import { Skeleton } from '../parts/Skeleton';
 import { useNotify } from './NotifyContext';
 import type { SettingsSection } from './SettingsView';
 import { GitHostLinksProvider } from './gitHostLinks';
 import type { DetailTab } from './TaskDetail';
 import type { TaskTarget } from './TaskLists';
 import { TaskPage } from './TaskPage';
-import { Tooltip } from './Tooltip';
+import { Tooltip } from '../parts/Tooltip';
 import { taskNavigationReturnTarget } from './taskNavigationFocus';
 import { offersTeam, useHubAccount } from './team/useHubAccount';
 import { creatableTeams, useTeamRepositories } from './team/useTeamRepositories';
@@ -39,8 +39,10 @@ import { thisComputerAgents } from './SettingsView';
 import { OpenConnectionsContext, type OpenConnections } from './useConnections';
 import { WritingDesk, WritingDeskProvider } from './chat/writing';
 import type { TaskPageEffect, TaskRef } from './useTaskActions';
-import { Presence } from './presence';
-import { failureNotice } from './ErrorDetail';
+import { Presence } from '../parts/presence';
+import { failureNotice, refusalCode } from './failure';
+import { refusalStep } from '../model/teamDriving';
+import { FailureStep } from '../parts/Notice';
 
 /** The task open in the frame, by its host and its id; a link names only its id until the lists place it. */
 interface ShownTask {
@@ -168,6 +170,9 @@ export function App({ platform }: { platform: Platform }) {
   const teamScope = useMemo(() => (session ? {
     session, openPreview: hub.openPreview, onSignedOut: hub.onSignedOut, reconnectGitHub: () => void hub.openHubPage('github-link')
   } : undefined), [hub, session]);
+  // A failure that needs the person's GitHub account offers to link it again, wherever it shows.
+  const failureStep = useCallback((error: Error) => (teamScope && refusalStep(refusalCode(error) ?? '') === 'RECONNECT_GITHUB'
+    ? <button type="button" className="ghost-button button--sm" onClick={teamScope.reconnectGitHub}>Reconnect GitHub</button> : undefined), [teamScope]);
   // Runner creations live beside the New task draft: a creation with no answer is still the same
   // creation when New task opens again with the same text.
   const [runnerCreation] = useState(() => runnerTaskCreation(unanswered));
@@ -296,14 +301,14 @@ export function App({ platform }: { platform: Platform }) {
   };
   const frame = (local?: LocalParts) => <AppView shared={shared} local={local} />;
   return (
-    <WritingDeskProvider value={desk}><HubSessionContext.Provider value={teamScope}>
+    <WritingDeskProvider value={desk}><HubSessionContext.Provider value={teamScope}><FailureStep.Provider value={failureStep}>
       {platform.local ? (
         <LocalWorkspaceLoader local={platform.local} {...(shell ? { shell } : {})} {...(platform.designCanvas ? { canvas: platform.designCanvas } : {})}
           native={platform.native} navigation={navigation}>
           {frame}
         </LocalWorkspaceLoader>
       ) : frame()}
-    </HubSessionContext.Provider></WritingDeskProvider>
+    </FailureStep.Provider></HubSessionContext.Provider></WritingDeskProvider>
   );
 }
 
@@ -700,7 +705,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     // A connection that is not connected links to Settings › Agents from the pickers and New task.
     <OpenConnectionsContext.Provider value={openConnections}>
     <GitHostLinksProvider {...(platform.local?.gitHosts ? { bridge: platform.local.gitHosts } : {})} openSettings={openRepositories}>
-    <AppFrame
+    <Window
       rootRef={refs.appRootRef}
       inputModality={inputModality}
       {...(platform.window ? { windowChrome: platform.window.windowChromePlatform } : {})}
@@ -731,7 +736,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       overlays={overlays}
     >
       {page}
-    </AppFrame>
+    </Window>
     </GitHostLinksProvider>
     </OpenConnectionsContext.Provider>
   );

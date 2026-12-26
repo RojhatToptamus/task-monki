@@ -2,9 +2,9 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import type { RunRecord } from '../../../shared/contracts';
 import { diffLineCode, parseGitDiffEvidenceForScope, type DiffFile, type DiffLine } from '../../model/diffEvidence';
 import type { TokenLine } from '../../model/syntaxHighlight';
-import { failureMessage } from '../ErrorDetail';
-import { SyntaxCode } from '../SyntaxCode';
-import { useDiffSyntax } from '../useSyntaxLines';
+import { failureMessage } from '../../model/failureMessage';
+import { SyntaxCode } from '../../parts/Code';
+import { useDiffSyntax } from '../../parts/useSyntaxLines';
 import { OpenLine, useChatContext } from './chatContext';
 
 /** What one turn changed, file by file, as Git has it: the first file open. */

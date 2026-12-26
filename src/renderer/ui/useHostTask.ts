@@ -7,7 +7,7 @@ import { HostRequestError, isHostReconnected } from '../api/hostTransports';
 import { earlierPage, mergeTaskPages, summaryRunIds, withNewestPage } from '../model/taskPages';
 import { createUpdateRefreshScheduler, taskDataRefreshPlan, type UpdateRefreshScheduler } from '../model/updateRefreshScheduler';
 import { liveAfterRead, NO_LIVE_OUTPUT, withLiveOutput, type LiveOutput } from '../model/liveOutput';
-import { failureMessage } from './ErrorDetail';
+import { failureMessage } from '../model/failureMessage';
 import { forget, keep, kept } from './kept';
 
 /** A change is read at once; a turn's streamed activity once a second, on every host. */

@@ -2,15 +2,16 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSPrope
 import { createPortal } from 'react-dom';
 import { chatGroups, mayRename, type ChatRow } from '../../model/chat/chatList';
 import { LIST_WIDTH, persistListView, savedListView, type ListPlace, type ListView } from '../../model/workspaceLayout';
-import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
-import { Icon } from '../Icon';
-import { PanelResizeHandle } from '../PanelResizeHandle';
-import { Presence, usePresenceProps } from '../presence';
-import { keysName, keysPressed, type Keys } from '../shortcut';
-import { Tooltip } from '../Tooltip';
+import { Menu, type MenuItem } from '../../parts/Menu';
+import { Icon } from '../../parts/Icon';
+import { PanelResizeHandle } from '../../parts/resizeHandle';
+import { Presence, usePresenceProps } from '../../parts/presence';
+import { keysName, keysPressed, type Keys } from '../../parts/shortcut';
+import { Tooltip } from '../../parts/Tooltip';
 import { ChatList } from './ChatList';
 import { NameField } from './NameField';
 import { useListSteps, type ListHost, type ListWords } from './useListSteps';
+import { pieces } from '../../parts/piece';
 
 /** Below this width the list floats over the page. */
 const LIST_FLOATS = 1_000;
@@ -34,7 +35,7 @@ export interface ListFrame {
   /** The list, beside the page or over it. */
   list: ReactNode;
   /** The window's bar over the page: the list's own tools, what is open with its steps, and `end`. */
-  bar(shown: { name: string; repository?: string; more?: readonly ActionMenuItem[]; end?: ReactNode }): ReactNode;
+  bar(shown: { name: string; repository?: string; more?: readonly MenuItem[]; end?: ReactNode }): ReactNode;
   /** A menu, a dialog or the list itself lies over the page, which a part of the window's own cannot. */
   covers: boolean;
 }
@@ -122,7 +123,7 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
         <Presence>{shown ? <FloatingList width={view.width} opener={toggle} onClose={() => setFloating(false)}>{list}</FloatingList> : null}</Presence>
       ) : (
         <div className="tm-chats__rail" data-closed={!shown || undefined} data-resizing={resizing || undefined} inert={shown ? undefined : true} style={{ '--w-list': `${view.width}px` } as CSSProperties}
-          onPointerDownCapture={(event) => { if ((event.target as HTMLElement).closest('.tm-chats__resize')) setResizing(true); }} onLostPointerCapture={() => setResizing(false)}>
+          onPointerDownCapture={(event) => { if ((event.target as HTMLElement).closest('[role="separator"]')) setResizing(true); }} onLostPointerCapture={() => setResizing(false)}>
           {list}
           <PanelResizeHandle className="tm-chats__resize" label={`Resize the list of ${words.many}`} value={view.width} min={LIST_WIDTH.least} max={LIST_WIDTH.most} defaultValue={LIST_WIDTH.usual} onChange={(width) => change({ width })} />
         </div>
@@ -148,7 +149,7 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
               <NameField className="tm-chats__name" name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} />
             ) : <h1 className="tm-titlebar__title" title={name} onDoubleClick={mayRename(openRow) ? renameTitle : undefined}>{openRow?.title ?? name}</h1>}
             {within ? <span className="tm-chats__repo">{within}</span> : null}
-            {own.length ? <ActionMenu label="More" tooltip="More" trigger={<Icon name="more" />} side="bottom" align="start" items={own} onOpenChange={setMenu} /> : null}
+            {own.length ? <Menu label="More" tooltip="More" trigger={<Icon name="more" />} side="bottom" align="start" items={own} onOpenChange={setMenu} /> : null}
             <span className="tm-chat-tools__space" />
             {end}
           </div>, slots.bar) : null}
@@ -165,7 +166,7 @@ function FloatingList({ width, opener, onClose, children }: { width: number; ope
   useEffect(() => {
     const press = (event: PointerEvent) => {
       const at = event.target as Element;
-      if (!box.current?.contains(at) && !opener.current?.contains(at) && !at.closest('.tm-menu, .tm-modal')) close();
+      if (!box.current?.contains(at) && !opener.current?.contains(at) && !at.closest(pieces('menu', 'modal'))) close();
     };
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;

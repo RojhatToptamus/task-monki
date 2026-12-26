@@ -4,8 +4,8 @@ import type { Repository } from '../../../shared/contracts';
 import type { DesignListItem } from '../../../shared/design';
 import type { HostClient } from '../../api/hostClient';
 import { formatDesignUpdatedAt } from '../../model/designs';
-import { ChoiceList, type Choice, type ChoiceListHandle } from '../ChoiceList';
-import { DialogFrame } from '../Dialog';
+import { ChoiceList, type Choice, type ChoiceListHandle } from '../../parts/choiceList';
+import { DialogFrame } from '../../parts/Dialog';
 import { useFound } from './useChatList';
 
 const SHOWN = 30;

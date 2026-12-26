@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { ExistingWorktree, ImportPreview } from '../../shared/contracts';
 import { abbreviateHomePath } from '../model/repositories';
 import { formatStatusValue } from './display';
-import { Bone } from './Skeleton';
-import { ChoiceList, type ChoiceListHandle } from './ChoiceList';
-import { Notice } from './Notice';
-import { Segmented } from './Segmented';
+import { Bone } from '../parts/Skeleton';
+import { ChoiceList, type ChoiceListHandle } from '../parts/choiceList';
+import { Notice } from '../parts/Notice';
+import { Segmented } from '../parts/Segmented';
 
 export function branchTaskTitle(branch?: string): string {
   return (branch?.split('/').at(-1) ?? '').replace(/[-_]+/g, ' ');

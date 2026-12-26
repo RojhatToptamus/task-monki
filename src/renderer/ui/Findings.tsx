@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Tone } from '../model/viewTypes';
-import { Disclosure } from './Disclosure';
-import { StateWord } from './StatusBadge';
+import { Disclosure } from '../parts/Disclosure';
+import { StateWord } from '../parts/State';
 
 export interface FindingRowProps {
   tone: Tone;

@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, type RefObject } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { AgentExecutionSettings, Repository } from '../../../shared/contracts';
 import { taskGoal } from '../../../shared/promptTemplates';
 import type { HostClient } from '../../api/hostClient';
 import { chatRow, keepRows, type ChatRow } from '../../model/chat/chatList';
 import { taskDetailRecords } from '../../model/taskDetailRecords';
-import { failureMessage } from '../ErrorDetail';
+import { failureMessage } from '../../model/failureMessage';
 import { HostContext } from '../hostContext';
 import { LiveOutputContext } from '../liveOutputContext';
-import { Presence } from '../presence';
-import { DockedSidePanel, FloatingSidePanel, useTaskSidePanelLayout } from '../TaskSidePanel';
-import { shortcut } from '../shortcut';
-import { Tooltip } from '../Tooltip';
-import { useAction } from '../useAction';
+import { Presence } from '../../parts/presence';
+import { DockedPane, FloatingPane, useTaskSidePanelLayout } from '../../parts/Pane';
+import { shortcut } from '../../parts/shortcut';
+import { Tooltip } from '../../parts/Tooltip';
+import { useAction } from '../../parts/useAction';
 import { useHostTask } from '../useHostTask';
 import { ChatSkeleton } from '../ChatSkeleton';
-import { Skeleton } from '../Skeleton';
+import { Skeleton } from '../../parts/Skeleton';
 import { useTaskActions, type TaskPageEffect } from '../useTaskActions';
 import { quotedAnswer } from '../../model/sideQuestions';
 import type { ChatAgents } from './chatHost';
@@ -28,7 +28,8 @@ import { useChatStep } from './useChatStep';
 import { useChatList } from './useChatList';
 import { useListFrame, useWindowWidth, type BarSlots, type ListFrame } from './listFrame';
 import type { ListWords } from './useListSteps';
-import { Notice } from '../Notice';
+import { Notice } from '../../parts/Notice';
+import { piece } from '../../parts/piece';
 
 /** Below this width a side chat takes the list's place. */
 const LIST_AND_SIDE = 1_360;
@@ -163,7 +164,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
   }, []);
   const side = place.sideChatId && chat && detail ? (
     <SideChat bare detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
-      answerStep={(answer) => <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => chat.place(taskId).append(quotedAnswer(answer))}>Add to my message</button>} />
+      answerStep={(answer) => <button type="button" {...piece('text-line')} className="tm-chat-line tm-chat-end__add" onClick={() => chat.place(taskId).append(quotedAnswer(answer))}>Add to my message</button>} />
   ) : null;
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>
@@ -202,10 +203,10 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
             }), 'start') }} />} />
       ) : read.error ? <Notice place="page">{read.error}</Notice> : <Skeleton><ChatSkeleton placeholder="Write a message" /></Skeleton>}
       {modal}
-      <Presence key={String(layout.docked)}>{side && !layout.docked ? <FloatingSidePanel>{side}</FloatingSidePanel> : null}</Presence>
+      <Presence key={String(layout.docked)}>{side && !layout.docked ? <FloatingPane>{side}</FloatingPane> : null}</Presence>
     </main>
     <Presence key={String(layout.docked)}>{side && layout.docked ? (
-      <DockedSidePanel width={layout.width} maxWidth={layout.maxWidth} onWidthChange={layout.setWidth} label="Side chat">{side}</DockedSidePanel>
+      <DockedPane width={layout.width} maxWidth={layout.maxWidth} onWidthChange={layout.setWidth} label="Side chat">{side}</DockedPane>
     ) : null}</Presence>
   </LiveOutputContext.Provider>;
 }

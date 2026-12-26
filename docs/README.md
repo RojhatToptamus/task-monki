@@ -90,6 +90,10 @@ behavior and architecture, not private roadmap sequencing.
 1. Root `DESIGN.md`
    - Current interface principles, CSS-token rules, component guidance, status
      semantics, accessibility expectations, and UI review checklist.
+2. `docs/design/PARTS.md`
+   - Each part of the interface, its properties and their values, written from the code.
+3. `docs/design/THEMES.md`
+   - How the themes are made from their seeds, and the floors that they hold.
 
 Window behavior is implemented in `src/electron/main.ts`,
 `src/electron/windowChrome.ts`, and `src/renderer/styles/app-shell.css` (ordered

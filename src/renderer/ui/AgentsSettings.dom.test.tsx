@@ -14,6 +14,8 @@ import type { ProgramDownload, ProgramDownloadStates } from '../../shared/progra
 import { RUNNER_CLAUDE, RUNNER_CODEX } from '../test/runnerIdentity';
 import { AgentsSettings } from './AgentsSettings';
 import { pick } from '../../testSupport/pick';
+import { pieces } from '../parts/piece';
+import { rankOf } from '../test/rank';
 
 const THIS_COMPUTER = { kind: 'THIS_COMPUTER' } as const;
 
@@ -122,7 +124,7 @@ async function cardShown(agent: string) {
 
 /** The state an agent's row says at its right. */
 function rowState(agent: string) {
-  return screen.getByRole('group', { name: agent }).querySelector('[aria-expanded] .tm-state')?.textContent;
+  return screen.getByRole('group', { name: agent }).querySelector(`[aria-expanded] ${pieces('state')}`)?.textContent;
 }
 
 /** The ways an open row offers, and whether each is chosen. */
@@ -142,8 +144,8 @@ describe('Settings › Agents', () => {
     expect(rowState('Codex')).toBe('Not connected');
     expect(ways(card('Codex'))).toEqual([['ChatGPT plan', true], ['API key', false], ['Codex on this computer', false]]);
     // Not connected, the chosen plan's one step, with the code sign-in its runtime declares beside it as a quiet one.
-    expect(card('Codex').getByRole('button', { name: 'Sign in' }).className).toBe('primary-button');
-    expect(card('Codex').getByRole('button', { name: 'Use a code instead' }).className).toBe('ghost-button button--sm');
+    expect(rankOf(card('Codex').getByRole('button', { name: 'Sign in' }))).toBe('lead');
+    expect(rankOf(card('Codex').getByRole('button', { name: 'Use a code instead' }))).toBe('quiet');
     expect(card('Codex').getByRole('switch', { name: 'Codex' }).getAttribute('aria-checked')).toBe('true');
     expect(ways(card('Claude')).map(([name]) => name)).toEqual(['Claude plan', 'API key', 'Claude on this computer']);
     expect(card('Claude').getByRole('button', { name: 'Sign in' })).toBeTruthy();

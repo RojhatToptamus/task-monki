@@ -7,98 +7,6 @@
   color: var(--text);
 }
 
-/* Badge: a short state word on a 12–14% tint of its tone (DESIGN.md A.6).
-   One size everywhere — 20 tall, 6 radius, no border and no dot; the tint and
-   the ink are the whole signal. */
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--h-mark);
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-xs);
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-meta);
-  white-space: nowrap;
-}
-
-/* A person beside their name: their initials on the avatar fallback plane
-   (DESIGN.md A.6), as tall as a badge. The name beside it is what is read aloud. */
-.tm-avatar {
-  display: inline-grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: var(--h-mark);
-  height: var(--h-mark);
-  border-radius: var(--r-pill);
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  line-height: 1;
-  user-select: none;
-}
-
-/* An icon (DESIGN.md 8.3). It is drawn on a grid of its own, so its line is given in px and turned
-   into units of that grid. The rail's icons stand alone, and a screen that is not sharp needs more ink. */
-svg.tm-icon {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: calc(var(--icon-line) * var(--icon-grid));
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  --air: 15%;
-}
-
-/* A sign has air inside its box (--air, a share of its width). At the start or the end of a line it moves
-   by that, so its drawing stands on the line and nothing beside it moves. */
-svg:is(.tm-disclosure__chevron, .tm-menu__more) { --air: 33%; }
-:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-card__fact, .tm-card__pr, .tm-prrecord__identity, .tm-prrecord__check, .tm-prstep__checktoggle, .tm-prstep__comment, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label, .tm-application-secrets__empty) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
-/* A small sign takes the place of a full one, so the words after either start on one line. */
-:is(.tm-disclosure > summary, .tm-review__index-file) > svg.tm-icon[width='13']:first-child { margin-inline-end: 3px; }
-:is(.tm-row, .tm-settings__steps, .tm-menu__row) > svg.tm-icon:last-child { translate: var(--air); }
-
-svg.tm-icon [data-solid] {
-  fill: currentColor;
-  stroke: none;
-}
-
-.tm-rail {
-  --icon-line: 1;
-}
-
-@media (max-resolution: 1.2dppx) {
-  :root,
-  .tm-rail {
-    --icon-line: 1.1;
-  }
-}
-
-/* An agent's mark (DESIGN.md 8.3): its owner's file for the surface's mode, never recoloured, in an
-   icon's box. */
-.tm-provider-mark {
-  display: inline-block;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  /* Centred on both axes in its box, whatever the file's canvas. */
-  background: var(--provider-mark-light) 50% 50% / var(--provider-mark-scale) auto no-repeat;
-  vertical-align: middle;
-}
-
-:root[data-mode='dark'] .tm-provider-mark {
-  background-image: var(--provider-mark-dark);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-mode='light']):not([data-mode='dark']) .tm-provider-mark {
-    background-image: var(--provider-mark-dark);
-  }
-}
-
 /* An agent's name led by its mark, 8px apart (DESIGN.md 8.3): the name sets the
    baseline its row aligns to, and the mark centres on the name's line. */
 .tm-agent-name {
@@ -110,19 +18,6 @@ svg.tm-icon [data-solid] {
 
 .tm-agent-name > :first-child {
   align-self: center;
-}
-
-.tm-status-glyph {
-  color: var(--muted);
-}
-
-/* Inside a pill the glyph inherits the pill ink (6). */
-.status-pill .tm-status-glyph {
-  color: inherit;
-}
-
-.tm-status-glyph--working {
-  color: var(--accent);
 }
 
 /* Live text, such as a conversation's working line: at most one per surface.
@@ -143,101 +38,6 @@ svg.tm-icon [data-solid] {
     background: none;
     -webkit-text-fill-color: currentcolor;
   }
-}
-
-.tm-status-glyph--waiting {
-  color: var(--waiting);
-}
-
-.tm-status-glyph--blocked {
-  color: var(--blocked);
-}
-
-.tm-status-glyph--verified {
-  color: var(--verified);
-}
-
-.status-pill__label {
-  color: inherit;
-}
-
-.status-pill--neutral {
-  color: var(--muted);
-}
-
-.status-pill--success {
-  color: var(--verified-ink);
-}
-
-.status-pill--action {
-  color: var(--waiting-ink);
-}
-
-.status-pill--error {
-  color: var(--blocked-ink);
-}
-
-.status-pill--info {
-  color: var(--accent-ink);
-}
-
-.tm-panel-resize {
-  position: relative;
-  z-index: var(--layer-handle);
-  width: 9px;
-  min-width: 9px;
-  margin: 0 -4px;
-  height: 100%;
-  cursor: col-resize;
-  touch-action: none;
-  outline: 0;
-}
-
-/* The boundary's own hairline is the handle; hover and focus brighten that
-   line rather than painting a band over the panels. */
-.tm-panel-resize::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 4px;
-  width: 2px;
-  background: transparent;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.tm-panel-resize span {
-  position: absolute;
-  top: 0;
-  left: 4px;
-  width: 1px;
-  height: 100%;
-  background: var(--hair);
-}
-
-.app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus span {
-  background: var(--accent);
-}
-
-.tm-panel-resize--horizontal {
-  width: 100%;
-  min-width: 0;
-  height: 9px;
-  margin: -4px 0;
-  cursor: row-resize;
-}
-
-.tm-panel-resize--horizontal span,
-.tm-panel-resize--horizontal::before {
-  top: 4px;
-  bottom: auto;
-  left: 0;
-  width: 100%;
-  height: 1px;
-}
-
-.tm-panel-resize--horizontal::before {
-  height: 2px;
 }
 
 /* ----------------------------------------------------------------------- */
@@ -325,51 +125,10 @@ svg.tm-icon [data-solid] {
 }
 .interaction-question textarea.interaction-question__input:disabled { background: var(--field-disabled); color: var(--text-disabled); }
 
-/* One field and one focus boundary for every composer: an object on a page, a field in a form. */
-.tm-composer {
-  position: relative;
-  min-width: 0;
-  border-radius: var(--r-md);
-}
-
-.tm-composer:has(textarea:focus) {
-  box-shadow: inset 0 0 0 1px var(--field-edge-focus);
-}
-
-.app-shell[data-input-modality='keyboard'] .tm-composer:has(textarea:focus) {
-  box-shadow:
-    inset 0 0 0 1px var(--field-edge-focus),
-    0 0 0 3px var(--focus-ring);
-}
-
-.tm-composer textarea,
-.tm-composer textarea:focus,
-.tm-composer textarea:focus-visible {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  outline: 0;
-}
-
-/* The toolbar sits inside the same fill, divided by a hair: configuration left, keyboard hint and the primary action right. */
-.tm-composer__toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 42px; padding: 6px 4px; border-top: 1px solid var(--hair); }
-/* The hint takes only the room the chips and actions leave, so it is the first
-   thing to truncate; it sits against the actions it describes. */
-.tm-composer__hint { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-meta); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-.tm-composer__toolbar > button { flex-shrink: 0; }
-.tm-composer__input { display: block; width: 100%; min-height: 88px; max-height: min(200px, 24vh); padding: 12px 12px 4px; resize: none; field-sizing: content; color: var(--text); font: var(--t-body)/var(--lh-body) var(--font-ui); }
-.tm-composer__toolbar > .tm-composer__hint + * { margin-left: 4px; }
 /* A control inside a composer toolbar (the model, access, a mode) reads as part
    of the composer: no fill or rim of its own until it is hovered or open. A
    row of the same chips outside a composer is a .tm-chip-row. */
 .tm-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-
-.tm-composer.tm-composer--paused { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.tm-composer.tm-composer--paused textarea { min-height: calc(var(--h-toolbar) + 12px); height: calc(var(--h-toolbar) + 12px); max-height: calc(var(--h-toolbar) + 12px); padding: 10px 12px; overflow: hidden; resize: none; color: var(--text-disabled); }
-/* As a size container the toolbar would report no width to its track, and Stop would stand outside the field. */
-.tm-composer--paused .tm-composer__toolbar { container-type: normal; border-top: 0; padding: 6px; }
-.tm-composer--paused > :not(textarea):not(.tm-composer__toolbar):not(label) { grid-column: 1 / -1; }
 
 /* Surfaces enter and leave (DESIGN.md §12) through one mechanism, `presence.tsx`.
    A surface enters by transition from its starting style, so reopening it
@@ -410,70 +169,23 @@ svg.tm-icon [data-solid] {
   .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation { transition: opacity var(--motion-fast) var(--ease-out) !important; }
 }
 
-/* Tooltip: the one surface on the overlay plane besides toasts (DESIGN.md
-   A.3). It scales in from the trigger after the delay and appears instantly
-   while the pointer moves between neighbours. */
-.tm-tooltip { z-index: var(--layer-tooltip); display: inline-flex; align-items: center; gap: 8px; max-width: 280px; padding: 5px 8px; border-radius: var(--r-xs); color: var(--text); font-size: var(--t-help); font-weight: var(--w-medium); line-height: 1.35; transform-origin: var(--radix-tooltip-content-transform-origin); user-select: none; }
-.tm-tooltip[data-state='delayed-open'] { animation: tm-tooltip-in var(--motion-fast) var(--ease-out); }
-@keyframes tm-tooltip-in { from { opacity: 0; transform: scale(0.97); } }
+/* A page that scrolls keeps room for its scrollbar inside the gutter, so what it holds ends on the
+   line of the heads and bars that do not scroll. */
+:is(.tm-board, .tm-grid, .tm-inbox, .tm-setup, .tm-settings__inner, .tm-previews__list, .tm-application-preview__main,
+  .tm-review__scroller, .tm-detail--overview, .tm-detail--debug, .tm-detail__body:not(.tm-detail__body--pane)) { --tm-gutter-end: calc(var(--tm-gutter) - var(--scrollbar)); scrollbar-gutter: stable; }
 
-/* Table: one container for every comparable list (DESIGN.md A.5) — the object
-   edge drawn over the rows, 12px corners, no fill, hair dividers, a 36px
-   header in muted ink and 48px rows that fill on hover. */
-.tm-table { border-radius: var(--r-md); }
-.tm-table table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: auto; font-size: var(--t-body); }
-.tm-table th { height: var(--h-row); padding: 0 12px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); text-align: left; white-space: nowrap; }
-.tm-table th:first-child,
-.tm-table td:first-child { padding-left: 16px; }
-.tm-table th:last-child,
-.tm-table td:last-child { padding-right: 10px; }
-.tm-table td { height: var(--h-row-tall); padding: 0 12px; border-top: 1px solid var(--hair); color: var(--text-soft); vertical-align: middle; transition: background-color var(--motion-fast) var(--ease-out); }
-.tm-table tbody tr:hover td { background: var(--hover); }
-/* A row the reader cannot act on does not light up (DESIGN.md 10). */
-.tm-table tbody tr.tm-table__row--static:hover td { background-color: transparent; }
-.tm-table tbody tr:last-child td:first-child { border-bottom-left-radius: var(--r-md); }
-.tm-table tbody tr:last-child td:last-child { border-bottom-right-radius: var(--r-md); }
-.tm-table__primary { color: var(--text); font-weight: var(--w-medium); white-space: nowrap; }
-.tm-table__quiet { color: var(--muted); font-size: var(--t-help); }
-/* A quiet note beside a row's name: its own fact, in the name's cell. */
-.tm-table__primary .tm-table__aside { margin-left: 8px; font-weight: var(--w-regular); }
-.tm-table .tm-table__actions { width: 1%; text-align: right; }
-.tm-table__menu:not(:focus-visible, [aria-expanded='true']) { opacity: 0; }
-.tm-table tbody tr:hover .tm-table__menu { opacity: 1; }
-/* Where there is room, the Status column is as wide as its widest condition chip, so a chip arriving
-   does not move the columns; at the narrowest window every column keeps only what it shows. */
-.tm-table:has(.tm-table__status) { container-type: inline-size; }
-@container (min-width: 440px) { .tm-table__status { display: inline-block; min-width: 16ch; } }
-
-/* A skeleton's bone (DESIGN.md §6.6): the height of the text it stands in, centred in that text's
-   line (inline, so stacked lines keep the text's rhythm). One neutral step off any surface, one slow
-   breath while it waits; reduced motion ends the breath at full ink (foundation.css). It holds its
-   place from the first frame and shows only once the read has lasted --motion-wait, as does
-   anything else that only stands in for content (.tm-wait). */
-/* A panel, card or bubble whose size waits for its content: its first lines stand where they will be,
-   and its fill and edge come with the content (DESIGN.md §6.6). */
-.tm-unframed.tm-unframed.tm-unframed { border-color: transparent; background: none; box-shadow: none; }
-/* What a read may bring holds the size of what it does bring, in one cell, unseen: the part around
-   it never grows or shrinks when the answer comes. */
-.tm-samesize { display: grid; }
-.tm-samesize > * { grid-area: 1 / 1; min-width: 0; }
-.tm-samesize > .tm-samesize__holds { visibility: hidden; }
-.tm-rowbones { display: flex; align-items: center; min-height: var(--h-row-tall); padding-block: 4px; }
-/* A column's part that is still read (data-reading) may end anywhere, so what stands under it in the
-   column comes with it. */
-.tm-flow > :is([data-reading], :has([data-reading])) ~ * { visibility: hidden; }
-/* On the diff's own line box, under a file's head. */
-.tm-codeskeleton { display: grid; padding: 8px 12px; font-size: var(--t-help); line-height: var(--lh-body); }
-.tm-codeskeleton > :first-child { margin-bottom: 16px; }
-.tm-bonelines { grid-column: 1 / -1; display: grid; flex: 1 1 auto; min-width: 0; }
-.tm-wait { animation: tm-wait 0.01ms var(--motion-wait) backwards; }
-.tm-bone { display: inline-block; vertical-align: top; flex: 0 0 auto; width: 100%; max-width: 100%; height: 1em; margin-block: calc((1lh - 1em) / 2); border-radius: var(--r-xs); background: var(--press); animation: tm-wait 0.01ms var(--motion-wait) backwards, tm-bone-pulse var(--motion-pulse) var(--ease-breathe) infinite; }
-.tm-bone[data-size='short'] { width: var(--w-bone-short); }
-.tm-bone[data-size='medium'] { width: var(--w-bone-medium); }
-.tm-bone[data-size='long'] { width: var(--w-bone-long); }
-
-/* A control's labels in one cell, one shown: the control keeps its width (DESIGN.md §6.3). */
-.tm-stacked-label { display: inline-grid; justify-items: start; }
-.tm-stacked-label--centred { justify-items: center; }
-.tm-stacked-label > span { grid-area: 1 / 1; }
-.tm-stacked-label > span[aria-hidden='true'] { visibility: hidden; }
+/* The lines of §9.2 for what the pages still draw: a part keeps them itself, so each name here goes with its page. */
+/* What has no ground at rest stands on a line by its words or its sign, and its hover ground hangs over
+   it by --hang. A head or a bar ends on its line with one of these or with a button that has a ground. */
+.ghost-button { --hang: 12px; }
+:is(.tm-chip, .tm-iconbtn) { --hang: 8px; }
+.tm-iconbtn--sm:has(> svg[width='16']) { --hang: 6px; }
+:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-prstatus__refreshline, .tm-notice, .tm-detail__nav, .tm-slot__line, .tm-prstep__check, .tm-card__titlerow, .tm-previews__actions, .tm-preview-statusrow__actions, .tm-review__bar, .tm-review-file__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item, .newtask-modal__head-actions, .field__header-actions, .tm-settings__steps) > :is(.ghost-button, .tm-chip, .tm-iconbtn):last-child { margin-inline-end: calc(-1 * var(--hang)); }
+:is(.tm-review-thread__reply-tools, .tm-review-answer__actions, .tm-review-guide__step, .tm-preview-env__add, .tm-repository-setup__add) > :is(.ghost-button, .tm-chip, .tm-iconbtn):first-child,
+:is(.tm-preview-more, .tm-side-conversation__title) { margin-inline-start: calc(-1 * var(--hang)); }
+/* A sign has air inside its box (--air, a share of its width). At the start or the end of a line it moves
+   by that, so its drawing stands on the line and nothing beside it moves. */
+:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-card__fact, .tm-card__pr, .tm-prrecord__identity, .tm-prrecord__check, .tm-prstep__checktoggle, .tm-prstep__comment, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label, .tm-application-secrets__empty) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
+/* A small sign takes the place of a full one, so the words after either start on one line. */
+:is(.tm-disclosure > summary, .tm-review__index-file) > svg.tm-icon[width='13']:first-child { margin-inline-end: 3px; }
+:is(.tm-row, .tm-settings__steps, .tm-menu__row) > svg.tm-icon:last-child { translate: var(--air); }

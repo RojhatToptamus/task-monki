@@ -1,25 +1,26 @@
 import { memo, useId, useRef, useState, type RefObject } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { ChatMessage } from '../../../shared/chat';
 import type { ReviewRequestRecord, RunRecord } from '../../../shared/contracts';
 import { failureWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
 import { isActiveRunStatus, messageStatus, planMarker, reasoningLabel, type SessionStep } from '../../model/agentSession';
 import { pluralize } from '../../model/formatting';
-import { CopyButton, MessageMarkdown } from '../MessageMarkdown';
-import { ActionContextMenu } from '../ActionMenu';
+import { CopyButton, Prose } from '../../parts/Prose';
+import { ContextMenu } from '../../parts/Menu';
 import { PlanCard } from '../Plan';
-import { Presence } from '../presence';
+import { Presence } from '../../parts/presence';
 import { ReviewAnswers, ReviewRequestItems } from '../ReviewRound';
-import { StoredAttachmentChip } from '../AttachmentChip';
-import { Tooltip } from '../Tooltip';
+import { StoredAttachment } from '../../parts/Attachment';
+import { Tooltip } from '../../parts/Tooltip';
 import { UserInputSummary } from '../UserInputSummary';
 import { TurnDiff } from './TurnDiff';
 import { useBilledTo } from '../billingReader';
 import { branchItem } from './branchStep';
 import { useChatStep } from './useChatStep';
 import { useClock } from './useClock';
-import { WorkingMark } from './WorkingMark';
+import { Mark } from '../../parts/Mark';
 import { OpenLine, useChatContext } from './chatContext';
+import { piece, unseen } from '../../parts/piece';
 
 export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: ChatTurn; last: boolean }) {
   const context = useChatContext();
@@ -46,7 +47,7 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
           : turn.opener ? <p className="tm-chat-note">{turn.opener.label}</p> : null}
       {billed ? <p className="tm-chat-billed">{billed}</p> : null}
       {run.handover ? <HandoverNote run={run} agent={agent} /> : null}
-      <h3 className="tm-visually-hidden">{agent}</h3>
+      <h3 {...unseen}>{agent}</h3>
       {turn.parts.map((part) => <Part key={part.key} part={part} run={run} {...(turn.message?.reviewRequest ? { request: turn.message.reviewRequest } : {})} />)}
       <TurnEnd turn={turn} agent={agent} last={last} />
       <Presence>{menu ? <AnswerMenu turn={turn} at={menu} act={act} onClose={() => setMenu(undefined)} /> : null}</Presence>
@@ -59,7 +60,7 @@ function AnswerMenu({ turn, at, act, onClose }: { turn: ChatTurn; at: { x: numbe
   const { onBranch } = useChatContext();
   const [selected] = useState(() => window.getSelection()?.toString().trim() ?? '');
   const copy = (text: string) => act(navigator.clipboard.writeText(text), 'Nothing was copied.');
-  return <ActionContextMenu label="Steps for this answer" position={at} onClose={onClose} items={[
+  return <ContextMenu label="Steps for this answer" position={at} onClose={onClose} items={[
     ...(selected ? [{ id: 'selection', label: 'Copy', onSelect: () => copy(selected) }] : []),
     { id: 'copy', label: 'Copy the answer', onSelect: () => copy(turn.answer!) },
     ...(onBranch ? [{ ...branchItem(onBranch, turn.run.id, act), separated: true }] : [])
@@ -69,8 +70,8 @@ function AnswerMenu({ turn, at, act, onClose }: { turn: ChatTurn; at: { x: numbe
 function Words({ text, from }: { text: string; from?: string }) {
   return (
     <div className="tm-chat-me">
-      <h3 className={from ? 'tm-chat-me__from' : 'tm-visually-hidden'}>{from ?? 'You'}</h3>
-      <div className="tm-chat-me__text">{text}</div>
+      <h3 {...(from ? { className: 'tm-chat-me__from' } : unseen)}>{from ?? 'You'}</h3>
+      <div className="tm-chat-me__text" {...piece('text-line')}>{text}</div>
     </div>
   );
 }
@@ -89,20 +90,20 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
       <div className="tm-chat-from">
         <h3 className="tm-chat-from__name">{host.openChat
           ? <button type="button" className="link-button" onClick={() => host.openChat!(message.sender!.chatId)}>{message.sender.title}</button> : message.sender.title}</h3>
-        <MessageMarkdown text={message.text} />
+        <Prose text={message.text} />
       </div>
     );
   }
   return (
     <div className="tm-chat-me" data-message={message.id}>
-      <h3 className={from ? 'tm-chat-me__from' : 'tm-visually-hidden'}>{from ?? 'You'}</h3>
+      <h3 {...(from ? { className: 'tm-chat-me__from' } : unseen)}>{from ?? 'You'}</h3>
       {files.length ? (
         <ul className="task-attachments" aria-label="Files">
-          {files.map((file) => <StoredAttachmentChip key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
+          {files.map((file) => <StoredAttachment key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
         </ul>
       ) : null}
       {message.reviewRequest ? <ReviewRequestItems request={message.reviewRequest} /> : null}
-      {words ? <div className="tm-chat-me__text">{words}</div> : null}
+      {words ? <div className="tm-chat-me__text" {...piece('text-line')}>{words}</div> : null}
       <div className="tm-chat-me__under">
         {status ? <span className={message.state === 'NOT_SENT' ? 'tm-chat-me__failed' : undefined} role={unsent ? 'alert' : undefined}>
           {status}{message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}
@@ -128,7 +129,7 @@ function Part({ part, run, request }: { part: ChatPart; run: RunRecord; request?
     case 'message': return part.author === 'You'
       ? <JoinedMessage part={part} />
       : <div className="tm-chat-said">
-        {part.text ? <MessageMarkdown text={part.text} /> : null}
+        {part.text ? <Prose text={part.text} /> : null}
         {part.answers && request ? <ReviewAnswers request={request} answers={part.answers} /> : null}
       </div>;
     case 'steps': return <Steps part={part} />;
@@ -142,8 +143,8 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
   const act = useChatStep();
   return (
     <div className="tm-chat-me">
-      <h3 className={part.from ? 'tm-chat-me__from' : 'tm-visually-hidden'}>{part.from ?? 'You'}</h3>
-      <div className="tm-chat-me__text">{part.text}</div>
+      <h3 {...(part.from ? { className: 'tm-chat-me__from' } : unseen)}>{part.from ?? 'You'}</h3>
+      <div className="tm-chat-me__text" {...piece('text-line')}>{part.text}</div>
       <div className="tm-chat-me__under">
         {part.status ? <span role="status">{part.status}</span> : <span className="tm-chat-me__acts"><CopyButton text={part.text} label="Copy" /></span>}
         {part.resendId && host.writing ? (
@@ -160,7 +161,7 @@ function Steps({ part }: { part: Extract<ChatPart, { kind: 'steps' }> }) {
   const [only, ...others] = part.steps;
   // One step that has no more to show than its line opens nothing.
   if (only?.kind === 'tool' && !others.length && !shownOutput(only) && [only.row.label, only.row.detail].filter(Boolean).join(' ') === part.words) {
-    return <div className="tm-chat-steps"><div className="tm-chat-line"><span className="tm-chat-line__words">{part.words}</span></div></div>;
+    return <div className="tm-chat-steps"><div className="tm-chat-line" {...piece('text-line')}><span className="tm-chat-line__words">{part.words}</span></div></div>;
   }
   return (
     <div className="tm-chat-steps">
@@ -184,9 +185,9 @@ function StepLine({ step }: { step: SessionStep }) {
     ? <span className="tm-chat-line__words">{reasoningLabel(step.seconds, step.active)}</span>
     : <span className="tm-chat-line__words">{step.row.label}{step.row.detail ? <> <span className={step.row.detailKind === 'command' || step.row.detailKind === 'path' ? 'tm-mono' : undefined}>{step.row.detail.split('\n')[0]}</span></> : null}</span>;
   const output = step.kind === 'tool' ? shownOutput(step) : '';
-  const inner = step.kind === 'reasoning' ? <div className="tm-chat-said tm-chat-said--quiet"><MessageMarkdown text={step.text} /></div>
+  const inner = step.kind === 'reasoning' ? <div className="tm-chat-said tm-chat-said--quiet"><Prose text={step.text} /></div>
     : output ? <pre className="tm-chat-output" tabIndex={0} role="group" aria-label="Output">{output}</pre> : undefined;
-  if (!inner) return <div className="tm-chat-line">{words}</div>;
+  if (!inner) return <div className="tm-chat-line" {...piece('text-line')}>{words}</div>;
   return (
     <div>
       <OpenLine open={open} onToggle={() => setOpen(!open)} controls={id}>{words}</OpenLine>
@@ -207,7 +208,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
   const goesOn = handover.fromRuntimeId ? `${agent} goes on from here, after ${agentName(handover.fromRuntimeId)}` : `${agent} started a new session here`;
   const got = whole ? 'It got all that was said' : `It got ${handover.messages} of your ${pluralize(handover.messagesTotal, 'message')}${handover.answersTotal ? ` and ${handover.answers} of ${pluralize(handover.answersTotal, 'answer')}` : ''}`;
   return (
-    <div className="tm-chat-note">
+    <div className="tm-chat-note" {...piece('text-line')}>
       <span>{goesOn}. {got}.</span>
       {host.readArtifact ? <button type="button" className="link-button" aria-expanded={open} aria-controls={id} onClick={() => {
         setOpen(!open);
@@ -278,7 +279,7 @@ function WorkingLine({ working, open, controls, onToggle }: { working: ChatWorki
   const clock = useClock(working.since);
   return (
     <OpenLine className="tm-chat-line--live" open={open} onToggle={onToggle} controls={controls}>
-      <WorkingMark state={working.state} words={words as RefObject<HTMLElement | null>} />
+      <Mark work={working.state} words={words as RefObject<HTMLElement | null>} />
       <span ref={words} className="tm-chat-line__words" aria-live="polite">{working.words}</span>
       <time aria-hidden="true">{clock}</time>
     </OpenLine>
@@ -296,7 +297,7 @@ export function AsideNote({ count, version }: { count: number; version: string }
   const act = useChatStep();
   const versions = host.writing?.versions;
   return (
-    <div className="tm-chat-note">
+    <div className="tm-chat-note" {...piece('text-line')}>
       <span>{pluralize(count, 'message')} in an older version</span>
       {versions ? <button type="button" className="link-button" onClick={() => act(versions.returnTo(version))}><Icon name="again" size={13} />Return to it</button> : null}
     </div>

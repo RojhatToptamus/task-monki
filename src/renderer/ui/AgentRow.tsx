@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { RUNNER_CONNECTION_WORDS, type ConnectionSignInMethod, type ConnectionSummary } from '../../shared/connections';
 import {
   actionLabel,
@@ -14,16 +14,18 @@ import {
 import { isAgentId } from '../../shared/agent';
 import type { ProgramDownload } from '../../shared/programs';
 import { groupedCode } from '../model/formatting';
-import { ActionMenu } from './ActionMenu';
-import { ConfirmDialog } from './Dialog';
-import { CopyIconButton } from './CopyIconButton';
+import { Menu } from '../parts/Menu';
+import { ConfirmDialog } from '../parts/Dialog';
+import { CopyIconButton } from '../parts/IconButton';
 import { FactLine } from './FactLine';
 import { KeyForm } from './KeyForm';
-import { ProviderMark } from './ProviderMark';
-import { BusyButton, useAction } from './useAction';
+import { Mark } from '../parts/Mark';
+import { BusyButton } from '../parts/Button';
+import { useAction } from '../parts/useAction';
 import { useNextStepFocus } from './useNextStepFocus';
-import { Presence } from './presence';
-import { Segmented } from './Segmented';
+import { Presence } from '../parts/presence';
+import { Segmented } from '../parts/Segmented';
+import { unseen } from '../parts/piece';
 
 /**
  * One agent's row in Settings › Agents, the same on This computer and on each
@@ -99,7 +101,7 @@ export function ConfirmStep({ confirm, onClose }: { confirm: Confirmation | unde
 
 /** An agent's name led by its mark (DESIGN.md 8.3), the label of its row. */
 export function AgentName({ agent }: { agent: DeclaredAgent }) {
-  return <span className="tm-agent-name">{isAgentId(agent.id) ? <ProviderMark agentId={agent.id} /> : null}{agent.displayName}</span>;
+  return <span className="tm-agent-name">{isAgentId(agent.id) ? <Mark agent={agent.id} /> : null}{agent.displayName}</span>;
 }
 
 /**
@@ -232,7 +234,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
       {lineText.length ? <FactLine facts={lineText} /> : null}
       {view.command ? <> <code>{view.command}</code></> : null}
       {view.percent === undefined ? null : (
-        <span className="tm-visually-hidden" role="progressbar" aria-label={`${agent.displayName} download progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
+        <span {...unseen} role="progressbar" aria-label={`${agent.displayName} download progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
       )}
     </p>
   );
@@ -274,7 +276,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
         ) : null}
         {primary ? button(primary, true) : null}
         {forgets ? (
-          <ActionMenu label={`More for ${name}`} tooltip="More" side="bottom"
+          <Menu label={`More for ${name}`} tooltip="More" side="bottom"
             trigger={<Icon name="more" />}
             items={[{ label: 'Forget…', danger: true, onSelect: () => onConfirm({
               title: `Forget ${name}?`, body: forgets.body, confirmLabel: `Forget ${name}`,

@@ -698,7 +698,7 @@ describe('Pull request feedback', () => {
         reviewers: [{ name: 'alice', state: 'CHANGES_REQUESTED' }, { name: 'ci-review', state: 'CHANGES_REQUESTED', bot: true }] } };
       configured.onReplyToPullRequest = vi.fn(async () => ({ posted: 0, resolved: 0, requested: ['alice'], failed: [] }));
     });
-    const record = (await screen.findByText('Pull request', { selector: 'h3' })).closest('section')!;
+    const record = (await screen.findByRole('heading', { name: 'Pull request', level: 3 })).closest('section')!;
     expect(within(record).queryByRole('button', { name: 'Ask ci-review to review again' })).toBeNull();
     fireEvent.click(within(record).getByRole('button', { name: 'Ask alice to review again' }));
     await waitFor(() => expect(props.onReplyToPullRequest).toHaveBeenCalledWith('task-1', [], ['alice']));

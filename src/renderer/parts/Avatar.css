@@ -1,0 +1,15 @@
+/* A person beside their name: their initials on the avatar fallback plane
+   (DESIGN.md A.6), as tall as a badge. The name beside it is what is read aloud. */
+.tm-avatar {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: var(--h-mark);
+  height: var(--h-mark);
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: var(--t-meta);
+  font-weight: var(--w-medium);
+  line-height: 1;
+  user-select: none;
+}

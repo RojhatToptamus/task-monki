@@ -5,7 +5,9 @@ import type { TeamMember } from '../../api/hubClient';
 import type { HubAccount } from '../../api/platform/platform';
 import { accessOf, orderedTeams, ROLE_LABELS, teamLabel, type TeamSection } from '../../model/teamAdmin';
 import { SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from '../SettingsPane';
-import { ActionButton, ActionError, useAction } from '../useAction';
+import { ActionButton } from '../../parts/Button';
+import { ActionError } from '../../parts/Notice';
+import { useAction } from '../../parts/useAction';
 import { TeamDevices } from './TeamDevices';
 import { GitHubAccountRow, TeamGitHub, type OpenHubPage } from './TeamGitHub';
 import { TeamPeople } from './TeamPeople';
@@ -18,7 +20,8 @@ import type { HubSession } from './useHubSession';
 import { useTeamAdmin, type TeamAdmin } from './useTeamAdmin';
 import { useManagedTeamRepositories, useTeamSetup } from './useTeamSetup';
 import { setupOpen } from '../../model/teamSetup';
-import { Notice } from '../Notice';
+import { Notice } from '../../parts/Notice';
+import { unseen } from '../../parts/piece';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
@@ -164,7 +167,7 @@ function TeamsTable({ member, session }: { member: TeamMember; session: HubSessi
               <th scope="col">Team</th>
               <th scope="col">Role</th>
               <th scope="col">Access</th>
-              <th scope="col"><span className="tm-visually-hidden">Actions</span></th>
+              <th scope="col"><span {...unseen}>Actions</span></th>
             </tr>
           </thead>
           <tbody>

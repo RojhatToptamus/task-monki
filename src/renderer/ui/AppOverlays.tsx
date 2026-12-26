@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
+import { Mark } from '../parts/Mark';
 import {
   BOARD_COLORS,
   type Board,
@@ -19,32 +20,17 @@ import {
 import type { RepositoryOption } from '../model/repositories';
 import { pluralize } from '../model/formatting';
 import { RepositoryPicker } from './RepositoryPicker';
-import { StatusGlyph } from './StatusBadge';
-import { ConfirmDialog, Dialog, DialogCheck } from './Dialog';
-import { usePresence } from './presence';
-import { usePending } from './pending';
-import { StackedLabel } from './StackedLabel';
-import { ActionButton, useAction } from './useAction';
-import { Select } from './Select';
-import { Disclosure } from './Disclosure';
-import { Fact, Facts } from './Fact';
-
-export type NotificationTone = 'info' | 'success' | 'error';
-
-/** The one step a toast offers on the outcome it reports, such as Undo on "Task archived.". */
-export interface NotificationAction {
-  label: string;
-  onSelect(): void;
-}
-
-export interface AppNotification {
-  id: string;
-  tone: NotificationTone;
-  message: string;
-  action?: NotificationAction;
-  /** Replaced or expired: it stays on screen until its exit ends. */
-  leaving?: boolean;
-}
+import { StatusGlyph } from '../parts/State';
+import { ConfirmDialog, Dialog, DialogCheck } from '../parts/Dialog';
+import { usePresence } from '../parts/presence';
+import { usePending } from '../parts/pending';
+import { StackedLabel } from '../parts/stackedLabel';
+import { ActionButton } from '../parts/Button';
+import { useAction } from '../parts/useAction';
+import { Select } from '../parts/Select';
+import { Disclosure } from '../parts/Disclosure';
+import { Fact, Facts } from '../parts/Facts';
+import { pieces, unseen, piece } from '../parts/piece';
 
 /** The phases a view can hold, as the board names them: its Review lane is a review and an open pull request's. */
 const BOARD_PHASE_OPTIONS: ReadonlyArray<{ phases: WorkflowPhase[]; label: string }> = [
@@ -147,7 +133,7 @@ export function BoardEditorModal({
             >
               <input
                 type="radio"
-                className="tm-visually-hidden"
+                {...unseen}
                 name="saved-view-color"
                 value={option}
                 checked={color === option}
@@ -155,11 +141,7 @@ export function BoardEditorModal({
                 aria-label={`${BOARD_COLOR_LABELS[option]} saved-view color`}
                 onChange={() => setColor(option)}
               />
-              <span
-                className="tm-board-color"
-                data-board-color={option.toLowerCase()}
-                aria-hidden="true"
-              />
+              <Mark color={option} />
             </label>
           ))}
         </div>
@@ -212,85 +194,7 @@ function ViewFilter({ name, all, chosen, clear = 'Use all', disabled, onClear, c
   );
 }
 
-/** What sits at a sheet's foot, which a toast is lifted above: a composer, the Review foot. */
-const SHEET_FEET = '.tm-composer, .tm-chat-stack, .tm-review__foot';
-/** The toast's place at rest above the window's bottom edge. */
-const TOAST_INSET = 24;
-const TOAST_GAP = 8;
 
-/**
- * The one toast, at the window's bottom center, lifted above a control at the foot beneath it so it
- * never covers one (DESIGN.md 6.5). A new toast replaces the one shown, which leaves as it enters.
- */
-export function GlobalNotifier({ notifications, onAction, onHold }: {
-  notifications: AppNotification[];
-  onAction(id: string): void;
-  /** Whether the pointer or the focus is on the toast, which then stands until it is let go. */
-  onHold(id: string, held: boolean): void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const shown = notifications.filter((notification) => !notification.leaving).at(-1);
-  // Measured once as each toast enters: where it would stand, and the top of any foot under it.
-  useLayoutEffect(() => {
-    const notifier = ref.current;
-    const toast = notifier?.lastElementChild;
-    if (!notifier || !shown || !toast) return;
-    const width = toast.getBoundingClientRect().width;
-    const left = (window.innerWidth - width) / 2;
-    const tops = [...document.querySelectorAll(SHEET_FEET)].map((foot) => foot.getBoundingClientRect())
-      .filter((rect) => rect.height > 0 && rect.right > left && rect.left < left + width && rect.bottom > window.innerHeight - TOAST_INSET - TOAST_GAP)
-      .map((rect) => rect.top);
-    const bottom = tops.length ? Math.max(TOAST_INSET, window.innerHeight - Math.min(...tops) + TOAST_GAP) : TOAST_INSET;
-    notifier.style.setProperty('--tm-notifier-bottom', `${bottom}px`);
-  }, [shown?.id]);
-  return (
-    <div ref={ref} className="tm-notifier" aria-live="polite" aria-atomic="false">
-      {notifications.map((notification) => (
-        <Toast key={notification.id} notification={notification} onAction={onAction} onHold={onHold} />
-      ))}
-    </div>
-  );
-}
-
-function Toast({ notification, onAction, onHold }: {
-  notification: AppNotification;
-  onAction(id: string): void;
-  onHold(id: string, held: boolean): void;
-}) {
-  const presence = usePresence(!notification.leaving);
-  const held = useRef({ pointer: false, focus: false });
-  const hold = (part: 'pointer' | 'focus', value: boolean) => {
-    held.current = { ...held.current, [part]: value };
-    onHold(notification.id, held.current.pointer || held.current.focus);
-  };
-  if (!presence.mounted) return null;
-  return (
-    <div
-      className={`tm-notifier__item tm-notifier__item--${notification.tone}`}
-      {...presence.props}
-      onPointerEnter={() => hold('pointer', true)}
-      onPointerLeave={() => hold('pointer', false)}
-      onFocus={() => hold('focus', true)}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) hold('focus', false); }}
-    >
-      <StatusGlyph
-        kind={
-          notification.tone === 'success'
-            ? 'verified'
-            : notification.tone === 'error'
-              ? 'blocked'
-              : 'idle'
-        }
-      />
-      <strong>{notification.message}</strong>
-      {notification.action ? (
-        <button type="button" className="ghost-button button--sm" onClick={() => onAction(notification.id)}>
-          {notification.action.label}
-        </button>
-      ) : null}
-    </div>
-  );
-}
 
 export function DesignExternalLinkModal({
   destinationHost,

@@ -7,10 +7,10 @@ import {
   type RefObject
 } from 'react';
 import type { RendererOperations } from '../../../shared/host/operations';
-import { Dialog, type DialogProps } from '../Dialog';
+import { Dialog, type DialogProps } from '../../parts/Dialog';
 import { message } from './previewPresentation';
-import { Select } from '../Select';
-import { Notice } from '../Notice';
+import { Select } from '../../parts/Select';
+import { Notice } from '../../parts/Notice';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 

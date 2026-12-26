@@ -1,5 +1,5 @@
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
-import { ActionMenu } from './ActionMenu';
+import { Menu } from '../parts/Menu';
 
 /**
  * The saved working instructions for this work, as a composer chip. With no
@@ -20,7 +20,7 @@ export function AgentProfileSelect({
   const selected = profiles.find((profile) => profile.id === value);
   const summary = selected?.name ?? (value ? 'Unavailable profile' : 'No profile');
   return (
-    <ActionMenu
+    <Menu
       look="chip"
       label={`Agent profile: ${summary}`}
       selection="single"

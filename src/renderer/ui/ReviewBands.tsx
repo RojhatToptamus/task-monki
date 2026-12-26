@@ -1,17 +1,18 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { ReviewComment } from '../../shared/contracts';
 import type { DiffFile } from '../model/diffEvidence';
 import { formatFindingLocation } from '../model/findings';
 import { discussionSummary, formatDiscussionLocation, type DiscussionView } from '../model/pullRequestFeedback';
 import type { BandAnswer } from '../model/reviewRounds';
 import { sideLines, type ReviewFindingView } from '../model/reviewWorkspace';
-import { Avatar } from './Avatar';
+import { Avatar } from '../parts/Avatar';
 import { CommentText, ReviewDiscussionThread } from './ReviewDiscussionThread';
 import { ReviewFindingThread } from './ReviewFindingThread';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
-import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
+import { SUBMIT_SHORTCUT, Tooltip } from '../parts/Tooltip';
 import { useReviewActions, useReviewBands, type CommentDraft } from './useReviewModel';
+import { piece, unseen } from '../parts/piece';
 
 /** Where a band sits: under the last line it is about, at its file's top, or above the files. */
 type BandPlace = 'line' | 'file' | 'general';
@@ -154,7 +155,7 @@ function ReviewCommentBand({ comment, about, answer }: { comment: ReviewComment;
         <span className="tm-review-thread__author">You</span>
         <span className="tm-review-thread__struck" title={comment.text}>{commentLine(comment)}</span>
         <span>Deleted</span>
-        <button type="button" className="ghost-button button--sm tm-review-thread__undo" onClick={() => actions.restoreComment(comment.id)}>
+        <button type="button" className="ghost-button button--sm tm-review-thread__undo" {...piece('undo')} onClick={() => actions.restoreComment(comment.id)}>
           Restore
         </button>
       </div>
@@ -216,10 +217,10 @@ function CommentComposer({ draft, about }: { draft: CommentDraft; about?: string
   }
   const id = useId();
   return (
-    <form className="tm-review-comment-composer" tabIndex={-1} onSubmit={(event) => { event.preventDefault(); actions.saveComment(); }}>
+    <form className="tm-review-comment-composer" {...piece('comment-composer')} tabIndex={-1} onSubmit={(event) => { event.preventDefault(); actions.saveComment(); }}>
       <div className="tm-review-thread__comment">
         <OwnHead about={about} />
-        <label className="tm-visually-hidden" htmlFor={id}>Comment</label>
+        <label {...unseen} htmlFor={id}>Comment</label>
         <textarea
           id={id}
           className="tm-review-thread__reply-input"

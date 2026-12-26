@@ -20,6 +20,7 @@ import type { LocalEngine, Platform } from '../api/platform/platform';
 import { HostRequestError } from '../api/hostTransports';
 import { App } from './App';
 import { AppProviders } from './AppProviders';
+import { pieces } from '../parts/piece';
 
 beforeEach(() => {
   HTMLElement.prototype.scrollTo = vi.fn();
@@ -184,9 +185,9 @@ it('shows a notice the task page raises in the toast region', async () => {
   fireEvent.click((await menuOf(`Task options for ${task.title}`)).getByRole('menuitem', { name: 'Archive' }));
   await waitFor(() => expect(transitionTask).toHaveBeenCalledWith({ taskId: task.id, toPhase: 'ARCHIVED' }));
   const notice = await screen.findByText('Task archived.');
-  expect(notice.closest('.tm-notifier')).not.toBeNull();
+  expect(notice.closest('[aria-live="polite"]')).not.toBeNull();
   // Archive takes no confirm: its toast's Undo reopens the task in the phase it left.
-  fireEvent.click(within(notice.closest('.tm-notifier__item') as HTMLElement).getByRole('button', { name: 'Undo' }));
+  fireEvent.click(within(notice.closest(pieces('toast')) as HTMLElement).getByRole('button', { name: 'Undo' }));
   await waitFor(() => expect(reopenTask).toHaveBeenCalledWith({ taskId: task.id }));
 });
 
@@ -228,7 +229,7 @@ function renderCommits(platform: Platform, shows: () => unknown) {
 it('shows the page the rail asks for in the first commit, with no pass of the page it left', async () => {
   const designs = vi.fn(async () => []);
   const { since } = renderCommits(localTestPlatform(localHost({ listDesigns: designs, getDesignDraft: async () => null })),
-    () => ({ designs: Boolean(document.querySelector('.tm-designs-main')), board: Boolean(document.querySelector('.tm-board')) }));
+    () => ({ designs: Boolean(document.querySelector('[aria-label="Designs workspace"]')), board: [...document.querySelectorAll('h2')].some((title) => title.textContent === 'In Progress') }));
   await screen.findByRole('button', { name: `Open ${task.title}` });
   await waitFor(() => expect(designs).toHaveBeenCalledOnce());
 
@@ -262,7 +263,7 @@ it('opens Designs asked for while This computer\'s engine is stopped the one way
     for (const listener of heard) listener();
   });
   await waitFor(() => expect(designs).toHaveBeenCalledTimes(2));
-  expect(document.querySelector('.tm-designs-main')).not.toBeNull();
+  expect(screen.queryByRole('main', { name: 'Designs workspace' })).not.toBeNull();
 });
 
 it('keeps a task New task created on This computer open on its page, though its board is read in the same pass', async () => {

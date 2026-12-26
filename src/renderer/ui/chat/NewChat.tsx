@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import { isWorkRepository, type AgentExecutionSettings, type Repository } from '../../../shared/contracts';
 import type { HostClient } from '../../api/hostClient';
 import { ableSettings, agentsThat, chosenSettings } from '../../model/chat/chatAgents';
-import { ActionMenu } from '../ActionMenu';
+import { Menu } from '../../parts/Menu';
 import { ChatSkeleton } from '../ChatSkeleton';
-import { Skeleton } from '../Skeleton';
+import { Skeleton } from '../../parts/Skeleton';
 import type { ChatAgents, ChatHost } from './chatHost';
 import { ChatField } from './ChatField';
 import { chatPlaceKey, chatReferences } from './chatHostBinding';
@@ -72,7 +72,7 @@ export function NewChat({ client, repositories, agents: everyAgent, agentsReadin
           <ChatField host={host} chatId={NEW} place={place} {...(starts ? { away: 'The chat starts' } : {})} about={JSON.stringify([repository.id, settings])} label="New chat" placeholder={PLACEHOLDER} settings={settings} onSettings={setChoice}
             working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus
             before={available.length > 1 ? (
-              <ActionMenu look="chip" icon="folder" selection="single" align="start" label={`Repository: ${repository.name}`} trigger={repository.name}
+              <Menu look="chip" icon="folder" selection="single" align="start" label={`Repository: ${repository.name}`} trigger={repository.name}
                 items={available.map((candidate) => ({ id: candidate.id, label: candidate.name, pressed: candidate.id === repository.id, onSelect: () => {
                   setChosen(candidate.id);
                   keep(LAST_REPOSITORY, candidate.id);

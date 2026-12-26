@@ -1,13 +1,13 @@
 import { useId, useMemo } from 'react';
 import { pluralize } from '../model/formatting';
 import { stageProgress } from '../model/reviewWalkthrough';
-import { DiffStat } from './DiffStat';
+import { DiffStat } from '../parts/Diff';
 import { GeneralBands } from './ReviewBands';
 import { GuideFileUnit, GuideStageSection, type GuideScope } from './ReviewGuideStage';
 import { GuideAttentionList, GuideByline, GuideInlines } from './ReviewGuideParts';
-import { Bone, CodeSkeleton, Skeleton } from './Skeleton';
+import { Bone, CodeSkeleton, Skeleton } from '../parts/Skeleton';
 import type { ReviewModel } from './useReviewModel';
-import { BusyButton } from './useAction';
+import { BusyButton } from '../parts/Button';
 
 /**
  * The Guide: the walkthrough the review wrote, intent by intent, over the code

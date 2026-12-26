@@ -3,14 +3,14 @@ import type { DiffFile } from '../model/diffEvidence';
 import { pluralize } from '../model/formatting';
 import { stageProgress, type GuideFile, type GuideRun, type GuideStage } from '../model/reviewWalkthrough';
 import type { OrderedReviewFile } from '../model/reviewOrder';
-import { ActionMenu, type ActionMenuItem } from './ActionMenu';
+import { Menu, type MenuItem } from '../parts/Menu';
 import { GeneralBands } from './ReviewBands';
 import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { ReviewFileUnit, fileUnitProps, type ReviewFileSegment } from './ReviewFileUnit';
 import { GuideAttentionList, GuideByline, GuideExplanation, GuideInlines, GuideRunLabel } from './ReviewGuideParts';
-import { Tooltip } from './Tooltip';
+import { Tooltip } from '../parts/Tooltip';
 import type { ReviewModel } from './useReviewModel';
-import { DisclosureChevron } from './DisclosureChevron';
+import { DisclosureChevron } from '../parts/Disclosure';
 
 /** A stage lists this many files at most; the rest are one row, "N more files", which never grows the column. */
 const LISTED_FILES = 10;
@@ -80,7 +80,7 @@ export function GuideStageSection({ scope, stage, count }: { scope: GuideScope; 
 /** The counter, "3/8": the menu of stages, each with its files viewed, the overview first. */
 function StageMenu({ model, stage, count }: { model: ReviewModel; stage: GuideStage; count: number }) {
   const { actions } = model;
-  const items: ActionMenuItem[] = [
+  const items: MenuItem[] = [
     { id: 'overview', lead: '', label: 'Overview', onSelect: () => actions.showStage('overview') },
     ...model.guide.model!.stages.map((candidate) => {
       const progress = stageProgress(candidate, model.viewedIds);
@@ -96,7 +96,7 @@ function StageMenu({ model, stage, count }: { model: ReviewModel; stage: GuideSt
     })
   ];
   return (
-    <ActionMenu
+    <Menu
       look="chip"
       label={`Intent ${stage.section + 1} of ${count}`}
       side="bottom"
@@ -113,12 +113,12 @@ function FilesMenu({ model, stage }: { model: ReviewModel; stage: GuideStage }) 
   const { actions, activeFileId } = model;
   const position = stage.files.findIndex((file) => file.file.id === activeFileId);
   const label = position < 0 ? pluralize(stage.files.length, 'file') : `File ${position + 1} of ${stage.files.length}`;
-  const items: ActionMenuItem[] = stage.files.map(({ file }) => {
+  const items: MenuItem[] = stage.files.map(({ file }) => {
     const { folder, name } = pathParts(file);
     return { id: file.id, label: name, ...(folder ? { description: folder } : {}), current: file.id === activeFileId, onSelect: () => actions.showFile(file.id, { open: true }) };
   });
   return (
-    <ActionMenu
+    <Menu
       look="chip"
       label={label}
       side="bottom"

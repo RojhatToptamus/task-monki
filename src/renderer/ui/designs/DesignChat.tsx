@@ -7,13 +7,13 @@ import type {
 } from '../../../shared/contracts';
 import { isTurnUnderWay } from '../../../shared/chat';
 import { designChatRecords, designTurnMark, type DesignProjectDetail, type DesignTurnMark } from '../../model/designs';
-import { ActionMenu } from '../ActionMenu';
-import { StoredAttachmentChip } from '../AttachmentChip';
+import { Menu } from '../../parts/Menu';
+import { StoredAttachment } from '../../parts/Attachment';
 import type { ChatHost } from '../chat/chatHost';
 import { ChatView } from '../chat/ChatView';
 import { useWriting, type WritingPlace } from '../chat/writing';
 import { designReferenceIds } from './designPlace';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 
 export interface DesignChatProps {
   project: DesignProjectDetail;
@@ -125,7 +125,7 @@ export function DesignChat(props: DesignChatProps) {
           ...(chips.length ? { top: (
             <ul className="task-attachments" aria-label="Selected existing references">
               {chips.map(({ id, attachment }) => (
-                <StoredAttachmentChip key={id} attachment={attachment} label="Reference" {...(onPreviewOpenChange ? { onPreviewOpenChange } : {})}
+                <StoredAttachment key={id} attachment={attachment} label="Reference" {...(onPreviewOpenChange ? { onPreviewOpenChange } : {})}
                   {...(onReadAttachment ? { onRead: () => onReadAttachment(attachment.id) } : {})} onRemove={() => place.refer(references.filter((other) => other.kind !== 'DESIGN' || other.id !== id))} />
               ))}
             </ul>
@@ -147,7 +147,7 @@ function TurnMark({ mark, project, onRestore, onDuplicate }: {
   return <>
     <span className={mark.failed ? 'tm-chat-end__failed' : 'tm-chat-end__quiet'} role={mark.failed ? 'alert' : undefined}>{mark.failed ? <Icon name="failed" /> : null}<span>{mark.words}</span></span>
     {revision ? (
-      <ActionMenu label={`Version ${revision.ordinal} options`} tooltip="Version options" trigger={<Icon name="more" />} items={[
+      <Menu label={`Version ${revision.ordinal} options`} tooltip="Version options" trigger={<Icon name="more" />} items={[
         ...(project.actions.canRestore ? [{
           label: 'Restore this version', disabled: current, ...(current ? { disabledReason: 'Already the current version.' } : {}),
           // What the host refuses is said by the page's own notice.

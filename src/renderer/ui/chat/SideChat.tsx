@@ -1,23 +1,24 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { AskSubject } from '../../../shared/chat';
 import type { ChatRecords } from '../../model/chat/chatThread';
 import { chatTitleFrom, isTurnUnderWay } from '../../../shared/chat';
 import { askSubjectLabel, type AskSubjectNames } from '../../model/sideQuestions';
-import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
-import { useDialogFocusBoundary } from '../dialogFocus';
+import { Menu, type MenuItem } from '../../parts/Menu';
+import { useDialogFocusBoundary } from '../../parts/dialogFocus';
 import { ExpandToggle, isExpandShortcut } from '../ExpandToggle';
-import { useSideSheetExpansion } from '../TaskSidePanel';
-import { Tooltip } from '../Tooltip';
+import { useSideSheetExpansion } from '../../parts/Pane';
+import { Tooltip } from '../../parts/Tooltip';
 import type { ChatHost } from './chatHost';
 import { ChatView, type ChatViewHandle } from './ChatView';
 import { useChatStep } from './useChatStep';
-import { PanelHead } from '../Heads';
+import { PanelHead } from '../../parts/Pane';
+import { piece } from '../../parts/piece';
 
 /** A task's side chats, the newest first, with a new one and the end of the one that shows. */
 export function sideChatItems({ detail, host, chatId, onChat, act }: {
   detail: ChatRecords; host: ChatHost; chatId?: string; onChat(chatId?: string): void; act: ReturnType<typeof useChatStep>;
-}): ActionMenuItem[] {
+}): MenuItem[] {
   const sides = sideChats(detail);
   const shown = sides.find((side) => side.id === chatId);
   const working = (id: string) => detail.runs.some((run) => run.chatId === id && isTurnUnderWay(run.status));
@@ -88,9 +89,9 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, bare = fa
     if (!sheet.expanded) returnFocusRef?.current?.focus({ preventScroll: true });
   };
   return (
-    <aside ref={root} className="tm-side-conversation" aria-label={title ?? 'Side chat'} tabIndex={-1} onKeyDown={onKeyDown}>
+    <aside ref={root} className="tm-side-conversation" {...piece('side-chat')} aria-label={title ?? 'Side chat'} tabIndex={-1} onKeyDown={onKeyDown}>
       {bare ? null : <PanelHead title={onChat && others.length ? (
-        <ActionMenu look="chip" className="tm-side-conversation__title" align="start" selection="single" label="Side chats" trigger={name}
+        <Menu look="chip" className="tm-side-conversation__title" align="start" selection="single" label="Side chats" trigger={name}
           items={sideChatItems({ detail, host, chatId, onChat, act })} />
       ) : name}>
         {sheet.available ? <ExpandToggle expanded={sheet.expanded} onToggle={(animate) => sheet.setExpanded(!sheet.expanded, animate)} subject="side chat" /> : null}

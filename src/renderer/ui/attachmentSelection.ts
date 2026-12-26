@@ -16,7 +16,7 @@ import {
   createAttachmentClientToken,
   prepareImageAttachment
 } from '../model/taskAttachmentDraft';
-import { failureMessage } from './ErrorDetail';
+import { failureMessage } from '../model/failureMessage';
 
 /** Where a composer's files are staged. */
 export interface AttachmentStaging {

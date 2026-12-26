@@ -1,18 +1,21 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import { remoteProviderName, type RemoteWorkComment } from '../../shared/contracts';
 import { commentParts, discussionAuthor, discussionCommentText, discussionSummary, reviewVerdictWords, type DiscussionView, type ReplyDraft } from '../model/pullRequestFeedback';
 import { discussionStateWord } from '../model/reviewRounds';
 import { formatShortAge } from '../model/timeAgo';
-import { Avatar } from './Avatar';
-import { DisclosureChevron } from './DisclosureChevron';
-import { MessageMarkdown } from './MessageMarkdown';
+import { Avatar } from '../parts/Avatar';
+import { DisclosureChevron } from '../parts/Disclosure';
+import { Prose } from '../parts/Prose';
 import { AnswerState, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
-import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
-import { useClampOverflow } from './useClampOverflow';
-import { ActionButton, ActionError, useAction } from './useAction';
+import { SUBMIT_SHORTCUT, Tooltip } from '../parts/Tooltip';
+import { useClampOverflow } from '../parts/useClampOverflow';
+import { ActionButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
-import { Notice } from './Notice';
+import { Notice } from '../parts/Notice';
+import { piece, unseen } from '../parts/piece';
 
 /** Replies shown before the rest fold behind a count. */
 const REPLIES_SHOWN = 3;
@@ -299,10 +302,11 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning, held }:
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}
     >
       <Avatar name={reply.viewer} className="tm-review-thread__avatar" />
-      <label className="tm-visually-hidden" htmlFor={inputId}>Reply to {author}</label>
+      <label {...unseen} htmlFor={inputId}>Reply to {author}</label>
       <textarea
         id={inputId}
         className="tm-review-thread__reply-input"
+        {...piece('reply-field')}
         rows={1}
         value={text}
         readOnly={busy}
@@ -385,7 +389,7 @@ export function CommentText({ text, replaced, children }: {
     <div className="tm-review-thread__body">
       <div ref={textRef} id={textId} className={`tm-review-thread__text${expanded ? '' : ' tm-review-thread__text--clamped'}`}>
         {commentParts(text).map((part, index) => part.kind === 'text'
-          ? <MessageMarkdown key={index} text={part.text} />
+          ? <Prose key={index} text={part.text} />
           : <SuggestedChange key={index} lines={part.lines} replaced={replaced?.(part.above, part.below)} />)}
       </div>
       {overflowing || expanded ? (
@@ -410,13 +414,13 @@ function SuggestedChange({ lines, replaced }: { lines: readonly string[]; replac
         {replaced?.map((line, index) => (
           <div key={`removed:${index}`} className="tm-suggestion__line tm-suggestion__line--removed">
             <span aria-hidden="true">−</span>
-            <code><span className="tm-visually-hidden">Removed: </span>{line || ' '}</code>
+            <code><span {...unseen}>Removed: </span>{line || ' '}</code>
           </div>
         ))}
         {lines.map((line, index) => (
           <div key={`added:${index}`} className="tm-suggestion__line tm-suggestion__line--added">
             <span aria-hidden="true">+</span>
-            <code><span className="tm-visually-hidden">Added: </span>{line || ' '}</code>
+            <code><span {...unseen}>Added: </span>{line || ' '}</code>
           </div>
         ))}
       </div>

@@ -1,15 +1,17 @@
 import { useId, useRef, useState } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { ReviewFindingDismissReason } from '../../shared/contracts';
 import { findingLevel } from '../model/findings';
 import { isBlockingFinding } from '../../shared/contracts';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
-import { ActionMenu, type ActionMenuItem } from './ActionMenu';
+import { Menu, type MenuItem } from '../parts/Menu';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
-import { Tooltip } from './Tooltip';
-import { ActionError, useAction } from './useAction';
+import { Tooltip } from '../parts/Tooltip';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
-import { Segmented } from './Segmented';
+import { Segmented } from '../parts/Segmented';
+import { unseen } from '../parts/piece';
 
 /** Why a finding is dismissed: the reviewer is wrong, the code is so on purpose, or it waits. */
 const DISMISS_REASON_LABELS: Record<ReviewFindingDismissReason, string> = {
@@ -113,7 +115,7 @@ export function ReviewFindingThread({
   }
 
   const blocking = isBlockingFinding(finding);
-  const dismissItems: ActionMenuItem[] = [
+  const dismissItems: MenuItem[] = [
     ...(Object.keys(DISMISS_REASON_LABELS) as ReviewFindingDismissReason[]).map((value) => ({
       id: value, label: DISMISS_REASON_LABELS[value], onSelect: () => { if (onDismiss) run('dismiss', () => onDismiss(finding.id, value)); }
     })),
@@ -152,7 +154,7 @@ export function ReviewFindingThread({
               </Tooltip>
             ) : null}
             {onDismiss ? (
-              <ActionMenu
+              <Menu
                 look="icon-sm"
                 label="Dismiss this finding"
                 tooltip="Dismiss"
@@ -173,7 +175,7 @@ export function ReviewFindingThread({
         <form className="tm-review-thread__dismiss" onSubmit={(event) => { event.preventDefault(); run('dismiss', () => onDismiss(finding.id, reason, note.trim() || undefined)); }}>
           <Segmented label="Why dismiss it" size="sm" value={reason} onChange={setReason}
             options={(Object.keys(DISMISS_REASON_LABELS) as ReviewFindingDismissReason[]).map((value) => ({ value, label: DISMISS_REASON_LABELS[value] }))} />
-          <label className="tm-visually-hidden" htmlFor={noteId}>A note for the next review (optional)</label>
+          <label {...unseen} htmlFor={noteId}>A note for the next review (optional)</label>
           <input
             id={noteId}
             autoFocus

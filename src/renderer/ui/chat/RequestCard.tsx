@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type {
   AgentCommandApprovalRequest, AgentFileChangeApprovalRequest, AgentInteractionDecision, AgentJsonValue, AgentMcpElicitationRequest,
   AgentPermissionApprovalRequest, AgentSessionRecord, AgentUserInputRequest, InteractionRequestRecord
@@ -10,15 +10,17 @@ import { serves } from '../../api/hostClient';
 import { availableProviderCommandOptions, requestedEdits } from '../../model/agentPermissions';
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../../model/approvalCommand';
 import { abbreviateHomePath } from '../../model/repositories';
-import { ActionMenu } from '../ActionMenu';
+import { Menu } from '../../parts/Menu';
 import { useHost } from '../hostContext';
-import { ActionButton, useAction, type Action } from '../useAction';
-import { IS_MAC, shortcut } from '../shortcut';
-import { WorkingMark } from './WorkingMark';
-import { Select } from '../Select';
-import { Notice } from '../Notice';
-import { Disclosure } from '../Disclosure';
-import { Fact, Facts } from '../Fact';
+import { ActionButton } from '../../parts/Button';
+import { useAction, type Action } from '../../parts/useAction';
+import { IS_MAC, shortcut } from '../../parts/shortcut';
+import { Mark } from '../../parts/Mark';
+import { Select } from '../../parts/Select';
+import { Notice } from '../../parts/Notice';
+import { Disclosure } from '../../parts/Disclosure';
+import { Fact, Facts } from '../../parts/Facts';
+import { piece, pieces, unseen } from '../../parts/piece';
 
 const QUICK_KEYS = 9;
 
@@ -66,8 +68,8 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
   const parts = { request, worktreePath, answer, respond, enabled: waits && held === undefined };
   const warnings = request.type === 'USER_INPUT' ? [] : request.policyWarnings;
   return (
-    <section ref={card} className="tm-chat-request" aria-labelledby={title} data-kind={request.type === 'USER_INPUT' ? 'question' : 'permission'} id="action-required">
-      <h2 id={title}><WorkingMark state="waiting" />{requestTitle(request, worktreePath)}</h2>
+    <section ref={card} className="tm-chat-request" {...piece('request')} aria-labelledby={title} data-kind={request.type === 'USER_INPUT' ? 'question' : 'permission'} id="action-required">
+      <h2 id={title}><Mark work="waiting" />{requestTitle(request, worktreePath)}</h2>
       {request.type === 'COMMAND_APPROVAL' ? <Command {...parts} warnings={warnings} />
         : request.type === 'FILE_CHANGE_APPROVAL' ? <FileChange {...parts} warnings={warnings} />
           : request.type === 'PERMISSION_APPROVAL' ? <Access {...parts} warnings={warnings} />
@@ -155,7 +157,7 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
   return (
     <div className="tm-chat-request__acts">
       {others.length ? (
-        <ActionMenu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
+        <Menu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
           items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
       ) : null}
       <span className="tm-chat-tools__space" />
@@ -384,7 +386,7 @@ function Questions({ request: record, answer, enabled, respond, card, agentDecid
       const index = Number(event.key) - 1;
       if (!(IS_MAC ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey || !quick[index] || index >= QUICK_KEYS) return;
       // The card of the chat the person is in, where two chats stand side by side.
-      const chat = card.current?.closest('.tm-chat');
+      const chat = card.current?.closest(pieces('chat'));
       if (chat && document.activeElement !== document.body && !chat.contains(document.activeElement)) return;
       event.preventDefault();
       choose(quick[index]!.label);
@@ -438,7 +440,7 @@ function QuestionField({ question, titled, value, disabled, onChange }: {
   );
   return (
     <fieldset className="tm-chat-question">
-      <legend className={titled ? undefined : 'tm-visually-hidden'}>{question.question}</legend>
+      <legend {...(titled ? {} : unseen)}>{question.question}</legend>
       {question.options?.map((option) => (
         <label key={option.label} className="tm-chat-choice">
           <input type={kind} name={question.id} disabled={disabled} checked={value.selected.includes(option.label)}

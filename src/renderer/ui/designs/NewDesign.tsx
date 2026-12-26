@@ -11,7 +11,7 @@ import { defaultRunner } from '../../model/runnerTask';
 import { runnerAwayWords, runnerPresenceWord } from '../../model/team';
 import { emptyRepositoriesNote, teamRepositoryRows } from '../../model/teamRepositories';
 import { creationRequiresUnchangedRetry } from '../../model/taskAttachmentComposer';
-import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
+import { Menu, type MenuItem } from '../../parts/Menu';
 import { AgentProfileSelect } from '../AgentProfileSelect';
 import { ChatField, type FieldMessage } from '../chat/ChatField';
 import type { ChatHost } from '../chat/chatHost';
@@ -20,10 +20,12 @@ import { useTeamRepositories } from '../team/useTeamRepositories';
 import { DESIGN_BROWSER, downloadWords, type ProgramDownload } from '../../../shared/programs';
 import type { DownloadsStore } from '../../api/downloads';
 import { FactLine } from '../FactLine';
-import { ActionButton, useAction } from '../useAction';
+import { ActionButton } from '../../parts/Button';
+import { useAction } from '../../parts/useAction';
 import { useDownloads } from '../useDownloads';
-import { failureMessage } from '../ErrorDetail';
-import { FieldError } from '../Notice';
+import { failureMessage } from '../../model/failureMessage';
+import { FieldError } from '../../parts/Field';
+import { unseen } from '../../parts/piece';
 
 /** A new Design on a runner, as its hub takes one: in one of its team's repositories, from a brief. */
 export interface RunnerDesignCreation {
@@ -228,11 +230,11 @@ export function NewDesign({ head, local, runners, starts }: {
     void inspectRepository('');
   };
   const placeChip = (local ? 1 : 0) + places.length > 1 ? (
-    <ActionMenu look="chip" selection="single" side="top" align="start" disabled={submitting}
+    <Menu look="chip" selection="single" side="top" align="start" disabled={submitting}
       label={`Place: ${runner?.name ?? 'This computer'}`} trigger={runner?.name ?? 'This computer'}
       items={[
         ...(local ? [{ id: LOCAL, label: 'This computer', pressed: !runner, onSelect: () => choosePlace(LOCAL) }] : []),
-        ...places.map((candidate): ActionMenuItem => ({
+        ...places.map((candidate): MenuItem => ({
           id: candidate.hostId, label: candidate.name, pressed: candidate.hostId === runner?.hostId,
           ...(candidate.state === 'ONLINE' ? {} : { meta: runnerPresenceWord(candidate) }),
           onSelect: () => choosePlace(candidate.hostId)
@@ -241,7 +243,7 @@ export function NewDesign({ head, local, runners, starts }: {
   ) : null;
 
   // What it starts from: Blank, then This computer's repositories; a runner's Design is in one of its team's.
-  const repositoryItems: ActionMenuItem[] = runner
+  const repositoryItems: MenuItem[] = runner
     ? teamRows.map((row) => ({ id: row.repository.id, label: row.repository.name, pressed: row === teamRow,
       ...(runners && runners.teams.size > 1 ? { meta: runners.teams.get(row.organizationId) ?? '' } : {}),
       onSelect: () => setRepositoryId(row.repository.id) }))
@@ -250,7 +252,7 @@ export function NewDesign({ head, local, runners, starts }: {
         pressed: option.id === repositoryId, onSelect: () => void inspectRepository(option.id) }))];
   const repositoryName = runner ? teamRow?.repository.name : localOptions.find((option) => option.id === repositoryId)?.name ?? 'Blank';
   const repositoryChip = repositoryItems.length > 1 || (runner && teamRow) ? (
-    <ActionMenu look="chip" selection="single" side="top" align="start" disabled={submitting}
+    <Menu look="chip" selection="single" side="top" align="start" disabled={submitting}
       label={`Repository: ${repositoryName ?? ''}`} trigger={repositoryName}
       items={repositoryItems} />
   ) : null;
@@ -295,7 +297,7 @@ function BrowserDownload({ download, store }: { download: ProgramDownload; store
       <p className={action.error || download.error ? 'tm-settings__line tm-settings__line--blocked' : 'tm-settings__line'} role="status">
         <FactLine facts={action.error ? [action.error.message] : running || download.error ? [words] : ['Design draws and checks in its own browser', words]} />
         {running ? (
-          <span className="tm-visually-hidden" role="progressbar" aria-label="Browser download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={download.percent} />
+          <span {...unseen} role="progressbar" aria-label="Browser download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={download.percent} />
         ) : null}
       </p>
       {running

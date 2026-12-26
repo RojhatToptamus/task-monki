@@ -1,8 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import type { GuideAttention, GuideInline, GuideRun, GuideSpan } from '../model/reviewWalkthrough';
 import { severityLabel } from './ReviewFindingThread';
-import { Tooltip } from './Tooltip';
-import { useClampOverflow } from './useClampOverflow';
+import { Tooltip } from '../parts/Tooltip';
+import { useClampOverflow } from '../parts/useClampOverflow';
 import type { ReviewActions } from './useReviewModel';
 
 /** The walkthrough's words with their code spans. */

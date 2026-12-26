@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { ChatConflict, ChatMessage, ChatWaitCause } from '../../../shared/chat';
 import { otherAgentsModel, takesWork, type ModelChoice } from '../../model/chat/chatAgents';
 import { causeWords } from '../../model/chat/chatThread';
 import { pluralize } from '../../model/formatting';
-import { Tooltip } from '../Tooltip';
+import { Tooltip } from '../../parts/Tooltip';
 import type { ChatHost, GoingBack } from './chatHost';
 import { useChatStep } from './useChatStep';
+import { unseen } from '../../parts/piece';
 
 /**
  * What waits, on one ground with the field: each message under its cause, and beside the cause the
@@ -88,7 +89,7 @@ export function GoingBackStrip({ going, restore, onRestore }: { going: GoingBack
       <p>{going.messages === 1 ? 'This message and its answer go to an older version' : `${going.messages} messages and their answers go to an older version`}</p>
       {goes.length ? <>
         <fieldset>
-          <legend className="tm-visually-hidden">Files</legend>
+          <legend {...unseen}>Files</legend>
           <label><input type="radio" name="going-back" checked={!restore} onChange={() => onRestore(false)} />Keep the files</label>
           <label><input type="radio" name="going-back" checked={restore} onChange={() => onRestore(true)} />Files go back too</label>
           {restore ? <button type="button" className="link-button" aria-expanded={listed} onClick={() => setListed(!listed)}>{pluralize(goes.length, 'file')}</button> : null}

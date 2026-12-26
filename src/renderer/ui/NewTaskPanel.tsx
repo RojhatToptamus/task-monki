@@ -12,10 +12,10 @@ import {
   type FormEvent,
   type RefObject
 } from 'react';
-import { Icon } from './Icon';
-import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
-import { StackedLabel } from './StackedLabel';
-import { usePending } from './pending';
+import { Icon } from '../parts/Icon';
+import { SUBMIT_SHORTCUT, Tooltip } from '../parts/Tooltip';
+import { StackedLabel } from '../parts/stackedLabel';
+import { usePending } from '../parts/pending';
 import type {
   AgentExecutionSettings,
   AgentModel,
@@ -62,14 +62,14 @@ import { useOpenConnections } from './useConnections';
 import {
   defaultPlace, placeKey, repositoryRows, rowPlaces, THIS_COMPUTER_PLACE, type RepositoryRow
 } from '../model/repositoryRows';
-import { DialogFrame } from './Dialog';
-import { changeWithMotion, type ExpandMotion } from './expandMotion';
+import { DialogFrame } from '../parts/Dialog';
+import { changeWithMotion, type ExpandMotion } from '../parts/expandMotion';
 import { ExpandToggle, isExpandShortcut } from './ExpandToggle';
 import { readNewTaskExpanded, readTaskPlace, writeNewTaskExpanded, writeTaskPlace } from '../model/newTaskLayout';
 import { ModelMenu, type ModelReading } from './ModelMenu';
-import { failureMessage } from './ErrorDetail';
-import { AttachmentComposerShell } from './AttachmentComposerShell';
-import { Bone } from './Skeleton';
+import { failureMessage } from '../model/failureMessage';
+import { Composer } from '../parts/Composer';
+import { Bone } from '../parts/Skeleton';
 import { useTaskAttachments } from './useTaskAttachments';
 import { ImportWorkFields, branchTaskTitle } from './ImportWorkFields';
 import { RemoteWorkFields } from './RemoteWorkFields';
@@ -88,12 +88,15 @@ import { creatableTeams, useTeamRepositories } from './team/useTeamRepositories'
 import { useRunnerHub } from './team/useRunnerHub';
 import { useRunnerCatalog } from './team/useRunnerCatalog';
 import { readRunnerConnectionsAgain, useRunnerConnections } from './team/hubRunnerConnections';
-import { ActionError, BusyButton, useAction } from './useAction';
+import { ActionError } from '../parts/Notice';
+import { BusyButton } from '../parts/Button';
+import { useAction } from '../parts/useAction';
 import { runnerPicker, type RunnerPicker } from '../model/runnerConnections';
 import { firstTurnChoice } from '../model/teamDriving';
-import { Segmented } from './Segmented';
+import { Segmented } from '../parts/Segmented';
 import { useHubAccount } from './team/useHubAccount';
-import { FieldError, Notice } from './Notice';
+import { FieldError } from '../parts/Field';
+import { Notice } from '../parts/Notice';
 
 /** Where a new task starts: a description, an issue, a pull request, or a local checkout. */
 type TaskSource = 'new' | 'issue' | 'pull' | 'checkout';
@@ -1335,7 +1338,7 @@ export function NewTaskPanel({
               </span>
               {source === 'new' && (onRunner || onRefinePrompt) ? <span className="field__header-actions">{refineActions}</span> : null}
             </span>
-            <AttachmentComposerShell
+            <Composer
               // A runner takes no files yet; files attached on This computer still show, to be removed.
               attachments={onRunner && attachments.items.length === 0 ? undefined : attachments}
               canAdd={!onRunner}
@@ -1368,7 +1371,7 @@ export function NewTaskPanel({
                 placeholder={source === 'issue' ? 'Anything the issue leaves out' : TASK_DESCRIPTION_PLACEHOLDER}
                 disabled={locked || isRefining}
               />
-            </AttachmentComposerShell>
+            </Composer>
             {runnerModelsNote}
             <FieldError>{attachmentOverflowError}</FieldError>
             <FieldError>{selectedModelRejectsImages && !onRunner ? attachmentModelError : null}</FieldError>

@@ -17,10 +17,11 @@ import { codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import { mainChat } from '../../shared/chat';
 import type { ConversationRecords } from '../../shared/contracts';
 import type { DesignProjectDetail } from '../model/designs';
-import { ActionMenu } from './ActionMenu';
+import { Menu } from '../parts/Menu';
 import { DesignsWorkspace, type DesignsWorkspaceProps } from './DesignsWorkspace';
 import { localTestPlatform, mockOperations, renderApp, renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import { makeChatMessage, makeInteractionRequest, makeQuestionRequest, makeRunRecord } from '../../testSupport/rendererRecords';
+import { pieces } from '../parts/piece';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -513,7 +514,7 @@ describe('mounted Design workspace', () => {
         })}
       />
     );
-    const composer = view.container.querySelector<HTMLElement>('.tm-chat-field');
+    const composer = view.container.querySelector<HTMLElement>(pieces('chat-field'));
     if (!composer) throw new Error('The Design composer was not rendered.');
     const file = attachmentFile('dropped.txt', 'text/plain', 'Dropped direction');
 
@@ -840,7 +841,7 @@ describe('mounted Design workspace', () => {
     const pasted = attachmentFile('pasted.png', 'image/png', 'pasted image');
     const dropped = attachmentFile('dropped.txt', 'text/plain', 'dropped copy');
     const textbox = screen.getByRole('textbox', { name: 'Refine this Design' });
-    const composer = view.container.querySelector<HTMLElement>('.tm-chat-field');
+    const composer = view.container.querySelector<HTMLElement>(pieces('chat-field'));
     if (!composer) throw new Error('The Design conversation attachment shell was not rendered.');
 
     fireEvent.paste(textbox, {
@@ -1580,17 +1581,17 @@ describe('mounted Design workspace', () => {
     expect(screen.getByText('v1').getAttribute('aria-current')).toBe('true');
     expect(screen.getByRole('button', { name: 'Desktop' }).getAttribute('aria-pressed'))
       .toBe('true');
-    expect(view.container.querySelector('.tm-design-canvas__viewport')?.getAttribute('data-device'))
+    expect(view.container.querySelector('[data-device]')?.getAttribute('data-device'))
       .toBe('desktop');
     fireEvent.click(screen.getByRole('button', { name: 'Tablet' }));
     expect(screen.getByRole('button', { name: 'Tablet' }).getAttribute('aria-pressed'))
       .toBe('true');
-    expect(view.container.querySelector('.tm-design-canvas__viewport')?.getAttribute('data-device'))
+    expect(view.container.querySelector('[data-device]')?.getAttribute('data-device'))
       .toBe('tablet');
     fireEvent.click(screen.getByRole('button', { name: 'Phone' }));
     expect(screen.getByRole('button', { name: 'Phone' }).getAttribute('aria-pressed'))
       .toBe('true');
-    expect(view.container.querySelector('.tm-design-canvas__viewport')?.getAttribute('data-device'))
+    expect(view.container.querySelector('[data-device]')?.getAttribute('data-device'))
       .toBe('phone');
     fireEvent.click(screen.getByRole('button', { name: 'Reload preview' }));
     expect(onRefreshCanvas).toHaveBeenCalledWith({
@@ -1634,7 +1635,7 @@ describe('mounted Design workspace', () => {
     const onCoverCanvas = vi.fn();
     view.rerender(<DesignsWorkspace {...props} onPictureCanvas={onPictureCanvas} onCoverCanvas={onCoverCanvas} canvasOccluded />);
     await waitFor(() => expect(onCoverCanvas).toHaveBeenCalledWith({ designId: 'design-1', covered: true }));
-    expect(document.querySelector('.tm-design-canvas__still')?.getAttribute('src')).toBe('data:image/jpeg;base64,cGljdHVyZQ==');
+    expect(document.querySelector(pieces('still'))?.getAttribute('src')).toBe('data:image/jpeg;base64,cGljdHVyZQ==');
     expect(onHideCanvas).not.toHaveBeenCalled();
     view.rerender(<DesignsWorkspace {...props} onPictureCanvas={onPictureCanvas} onCoverCanvas={onCoverCanvas} />);
     expect(onCoverCanvas).toHaveBeenLastCalledWith({ designId: 'design-1', covered: false });
@@ -1937,7 +1938,7 @@ describe('mounted Design workspace', () => {
 
 /** The window's bar as the page around the workspace draws it: what is open, its own steps, and its end. */
 const bar: DesignsWorkspaceProps['bar'] = ({ name, more, end }) => (
-  <header><h1>{name}</h1>{more?.length ? <ActionMenu label="More" trigger="More" items={[...more]} /> : null}{end}</header>
+  <header><h1>{name}</h1>{more?.length ? <Menu label="More" trigger="More" items={[...more]} /> : null}{end}</header>
 );
 
 const NO_CHAT: ConversationRecords = { runs: [], items: [], chats: [], messages: [], interactions: [], sessions: [], plans: [] };
@@ -2214,7 +2215,7 @@ function referencesButton(): HTMLElement {
 
 function designReferenceInput(container: ParentNode): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>(
-    '.tm-chat[data-new] input[type="file"]'
+    `${pieces('chat-field')} input[type="file"]`
   );
   if (!input) throw new Error('The initial Design reference input was not rendered.');
   return input;
@@ -2222,7 +2223,7 @@ function designReferenceInput(container: ParentNode): HTMLInputElement {
 
 function conversationReferenceInput(container: ParentNode): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>(
-    '.tm-chat-field input[type="file"]'
+    `${pieces('chat-field')} input[type="file"]`
   );
   if (!input) throw new Error('The Design conversation file input was not rendered.');
   return input;

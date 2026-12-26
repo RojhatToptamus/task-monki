@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PreviewButtons } from '../../model/teamPreview';
 import type { AttemptSummary } from 'previewhost';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { PreviewConfigurationFile } from '../../../shared/applicationPreview';
 import type { TaskPreviewState } from '../../../shared/collab/domain';
 import type { WorktreeRecord } from '../../../shared/contracts';
@@ -20,34 +20,35 @@ import { latestRunMeta, previewAddress, previewRunRows, primaryService, type Pre
 import { isTurnUnderWay } from '../../../shared/chat';
 import { DRAFT_REQUEST, investigationRequest, proposalSummary } from '../../model/previewAgentRequests';
 import { previewConfigurationChanges, type PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
-import { Tabs } from '../Tabs';
-import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
+import { Tabs } from '../../parts/Tabs';
+import { Menu, type MenuItem } from '../../parts/Menu';
 import { DecisionBlock } from '../DecisionBlock';
-import { Chip } from '../StatusBadge';
+import { Chip } from '../../parts/State';
 import { ApplicationActivity } from './ApplicationActivity';
 import { ApplicationConfiguration, type ConfigurationView, type PreviewEditorDraft } from './ApplicationConfiguration';
 import { ApplicationLogs } from './ApplicationLogs';
 import { SideChat } from '../chat/SideChat';
-import { FloatingSidePanel } from '../TaskSidePanel';
-import { Presence } from '../presence';
+import { FloatingPane } from '../../parts/Pane';
+import { Presence } from '../../parts/presence';
 import { OverviewSection } from '../TaskOverview';
 import type { PreviewAgentChat, PreviewAgentHost, PreviewProposalActions } from './PreviewAgentProps';
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
 import { PreviewDiagnosisBlock, PreviewProjectFacts, PreviewRequirementsBlock, PreviewRunApprovalBlock, PreviewWorktreeBlock } from './PreviewDecisionBlocks';
 import { openPreviewAddress, PreviewAddressActions } from './PreviewAddress';
-import { ConfirmDialog } from '../Dialog';
-import { useAction } from '../useAction';
+import { ConfirmDialog } from '../../parts/Dialog';
+import { useAction } from '../../parts/useAction';
 import { expected, message } from './previewPresentation';
 import { useNotify } from '../NotifyContext';
 import { usePreviewData } from './previewData';
 import { useHost } from '../hostContext';
 import { useKept } from '../kept';
-import { Bone, Skeleton } from '../Skeleton';
+import { Bone, Skeleton } from '../../parts/Skeleton';
 import { serves } from '../../api/hostClient';
-import { Notice } from '../Notice';
-import { Empty } from '../Empty';
-import { Fact, Facts } from '../Fact';
-import { Tooltip } from '../Tooltip';
+import { Notice } from '../../parts/Notice';
+import { Empty } from '../../parts/Empty';
+import { Fact, Facts } from '../../parts/Facts';
+import { Tooltip } from '../../parts/Tooltip';
+import { pieces } from '../../parts/piece';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
 
@@ -304,7 +305,7 @@ export function ApplicationPreviewPanel({
     </button>
   ) : null;
   // A menu says a disabled item's reason inline, in the item (DESIGN.md §10).
-  const heldItems = (items: ActionMenuItem[]) => (held ? items.map((item) => (item.disabled ? { ...item, disabledReason: held } : item)) : items);
+  const heldItems = (items: MenuItem[]) => (held ? items.map((item) => (item.disabled ? { ...item, disabledReason: held } : item)) : items);
   const busy = running || Boolean(held);
   const [actionError, setActionError] = useState<{ message: string; state: string }>();
   const [dismissed, setDismissed] = useState<string>();
@@ -589,7 +590,7 @@ export function ApplicationPreviewPanel({
   };
   // Only actions with no other route: the tabs, the YAML toggle and the status row cover the rest.
   const writeVisible = row.primary?.action === 'write' || row.secondary.some((item) => item.action === 'write');
-  const menu: ActionMenuItem[] = !available
+  const menu: MenuItem[] = !available
     ? [
         ...(status?.data ? [{ label: 'Delete data…', danger: true, disabled: busy || !!serving || !!status.candidate, onSelect: () => setConfirmData(true) }] : [])
       ]
@@ -699,7 +700,7 @@ export function ApplicationPreviewPanel({
   ) : null;
   const agentPanel = !agentConversation ? null
     : agentHost ? (agentHost.slot ? createPortal(agentConversation, agentHost.slot) : null)
-    : <FloatingSidePanel>{agentConversation}</FloatingSidePanel>;
+    : <FloatingPane>{agentConversation}</FloatingPane>;
   const latestMeta = latestRunMeta(status);
   const notApproved = stoppedLatest ? (
     <DecisionBlock kind="Not approved" meta={latestMeta} tone="error" summary="The runner could not approve this run, so it stopped it."
@@ -805,7 +806,7 @@ export function ApplicationPreviewPanel({
           event.defaultPrevented ||
           !reviewId ||
           busy ||
-          (event.target as HTMLElement).closest('input, textarea, .tm-menu, .tm-side-conversation')
+          (event.target as HTMLElement).closest(`input, textarea, ${pieces('menu', 'side-chat')}`)
         )
           return;
         event.preventDefault();
@@ -862,7 +863,7 @@ export function ApplicationPreviewPanel({
                   Preview agent
                 </button>
               ) : null}
-              {menu.length ? <ActionMenu label="More preview actions" tooltip="More actions" trigger={<Icon name="more" />} items={heldItems(menu)} /> : null}
+              {menu.length ? <Menu label="More preview actions" tooltip="More actions" trigger={<Icon name="more" />} items={heldItems(menu)} /> : null}
             </div> : readerWindow ? <div className="tm-preview-statusrow__actions">
               {/* Someone who does not run the preview opens it, and points at it, as its driver does. */}
               {held ? <span id={heldId} className="tm-preview-statusrow__held">{held}</span>

@@ -6,11 +6,12 @@ import {
 } from '../../shared/agentProfiles';
 import { AGENT_PROFILE_STARTERS } from '../model/agentProfileStarters';
 import { SettingsPane, SettingsRow } from './SettingsPane';
-import { ActionButton, useAction } from './useAction';
-import { Select } from './Select';
-import { Notice } from './Notice';
-import { Empty } from './Empty';
-import { Tooltip } from './Tooltip';
+import { ActionButton } from '../parts/Button';
+import { useAction } from '../parts/useAction';
+import { Select } from '../parts/Select';
+import { Notice } from '../parts/Notice';
+import { Empty } from '../parts/Empty';
+import { Tooltip } from '../parts/Tooltip';
 
 export interface AgentProfilesSettingsActions {
   onSaveAgentProfile(input: SaveAgentProfileRequest): Promise<void>;

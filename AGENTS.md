@@ -159,6 +159,9 @@ npm run check:codex-protocol
   - The platform object: what differs between the desktop, the
     browser and development. The only code that reads the desktop's window
     bridges; UI and models import only its types. It has no `kind`.
+- `src/renderer/parts`
+  - What a page is made of: a closed set (`docs/design/PARTS.md`), and the only
+  place that draws. Imports nothing from `src/renderer/ui`.
 - `src/renderer/ui`
   - Presentation components and user interactions. Avoid putting workflow
     truth here. `App` is the only root on every platform; offer a feature by
@@ -214,7 +217,9 @@ than building a local variant. Values are tokens (`themes.css`,
 `src/renderer/styles/foundation.css`); a literal is a defect, and
 `npm run check:themes` rejects literal sizes, weights, radii and layers, the
 pointer and not-allowed cursors, generic monospace, middle-dot separators, and
-icon sizes outside the set. Theme tokens change only through
+icon sizes outside the set, and any new place outside `src/renderer/parts` that draws for itself
+(`DESIGN.md` §10). After a change to a part, run `npm run write:parts` and add its state to the
+reference page (`src/dev/parts.tsx`). Theme tokens change only through
 `tools/build-themes.mjs` (`docs/design/THEMES.md`).
 
 Before a material UI change, inspect the running workflow and its closest shared

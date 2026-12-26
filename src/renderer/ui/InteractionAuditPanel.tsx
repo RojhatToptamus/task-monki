@@ -5,9 +5,9 @@ import type {
 } from '../../shared/contracts';
 import { RawProviderMessage } from './RawProviderMessage';
 import { StructuredData, humanizeEnum } from './display';
-import { SectionHead } from './Heads';
-import { StateWord } from './StatusBadge';
-import { Disclosure } from './Disclosure';
+import { SectionHead } from '../parts/Section';
+import { StateWord } from '../parts/State';
+import { Disclosure } from '../parts/Disclosure';
 
 export function InteractionAuditPanel({
   interactions,

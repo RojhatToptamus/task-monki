@@ -11,7 +11,7 @@ import { CLOSED_PREVIEW, nextPreviewState, type TeamPreviewState } from '../../m
 import type { RequestDelivery } from '../../model/teamRequests';
 import { createUpdateRefreshScheduler } from '../../model/updateRefreshScheduler';
 import type { HubSessionScope } from './useHubSession';
-import { usePending } from '../pending';
+import { usePending } from '../../parts/pending';
 
 /** A change at the hub is read at once, as the desktop reads its own board. */
 const REFRESH_DELAY_MS = 50;

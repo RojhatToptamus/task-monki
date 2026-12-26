@@ -1,6 +1,7 @@
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { TaskLifecycleStep } from '../model/taskLifecycle';
-import { StatusGlyph, statusGlyphFor } from './StatusBadge';
+import { StatusGlyph, statusGlyphFor } from '../parts/State';
+import { unseen } from '../parts/piece';
 
 /**
  * The task's path through the board's lanes, always in the same four words.
@@ -25,7 +26,7 @@ export function TaskLifecycleTrack({ steps }: { steps: TaskLifecycleStep[] }) {
             {glyph ? <StatusGlyph kind={glyph} /> : null}
             <span className="tm-lifecycle__label">{step.label}</span>
             {step.status && step.status.label !== step.label ? (
-              <span className="tm-visually-hidden">, {step.status.label}</span>
+              <span {...unseen}>, {step.status.label}</span>
             ) : null}
           </li>
         );

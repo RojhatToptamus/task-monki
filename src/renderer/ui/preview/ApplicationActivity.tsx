@@ -2,7 +2,8 @@ import type { AttemptSummary, PreviewStatus, ServiceStatus } from 'previewhost';
 import { previewAddress, previewRunRows, type PreviewAddress } from '../../model/applicationPreviewRuns';
 import { PreviewAddressActions } from './PreviewAddress';
 import { clock, GroupLabel, Row, serviceTypeLabel, ServiceState } from './previewPresentation';
-import { Empty } from '../Empty';
+import { Empty } from '../../parts/Empty';
+import { unseen } from '../../parts/piece';
 
 const hasLogs = (service: Pick<ServiceStatus, 'type'>) => ['command', 'worker', 'job', 'compose'].includes(service.type);
 
@@ -57,7 +58,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
                   <th scope="col">Type</th>
                   <th scope="col">Status</th>
                   {addresses ? <th scope="col">Address</th> : null}
-                  <th scope="col"><span className="tm-visually-hidden">Actions</span></th>
+                  <th scope="col"><span {...unseen}>Actions</span></th>
                 </tr>
               </thead>
               <tbody>

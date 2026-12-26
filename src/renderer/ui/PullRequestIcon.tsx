@@ -1,4 +1,4 @@
-import { Icon, type IconName } from './Icon';
+import { Icon, type IconName } from '../parts/Icon';
 
 const PULL_REQUEST_ICONS = {
   draft: 'pull-request-draft',

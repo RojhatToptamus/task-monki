@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { GlobalNotifier, type AppNotification, type NotificationAction, type NotificationTone } from './AppOverlays';
+import { Toasts, type AppNotification, type NotificationAction, type NotificationTone } from '../parts/Toast';
 import { NotifyProvider } from './NotifyContext';
-import { TooltipProvider } from './Tooltip';
+import { TooltipProvider } from '../parts/Tooltip';
 
 /** How long a toast stands, counted only while it is neither hovered nor focused. */
 const TOAST_STANDS = 4200;
@@ -77,7 +77,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <TooltipProvider>
       <NotifyProvider value={notify}>
         {children}
-        <GlobalNotifier notifications={notifications} onAction={act} onHold={hold} />
+        <Toasts notifications={notifications} onAction={act} onHold={hold} />
       </NotifyProvider>
     </TooltipProvider>
   );

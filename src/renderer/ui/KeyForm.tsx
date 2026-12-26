@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import type { ActionState } from './useAction';
-import { BusyButton } from './useAction';
+import type { ActionState } from '../parts/useAction';
+import { BusyButton } from '../parts/Button';
 
 /**
  * A secret's field and its one step, in a settings row: an agent's API key, a Git host's access

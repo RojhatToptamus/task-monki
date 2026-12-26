@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { OpenTargetRef } from '../../../shared/contracts';
 import { repositoryName } from '../../model/repositories';
-import { ActionMenu } from '../ActionMenu';
+import { Menu } from '../../parts/Menu';
 import { useOpenTargetMenuItems } from '../OpenTargetMenu';
 import { useHost } from '../hostContext';
-import { FieldError } from '../Notice';
+import { FieldError } from '../../parts/Field';
 
 /** Open a run's source folder on the desktop, or pick the app from the shared open-target menu. */
 export function SourceFolderActions({ source, target }: { source: string; target: OpenTargetRef }) {
@@ -37,7 +37,7 @@ export function SourceFolderActions({ source, target }: { source: string; target
         aria-label={`Open folder ${name}`} aria-busy={opening} onClick={() => void openFolder()}>
         Open folder
       </button>
-      <ActionMenu
+      <Menu
         label={`Folder actions for ${name}`}
         tooltip="Folder actions"
         side="bottom"

@@ -2,7 +2,7 @@ import { setupOpen } from '../../model/teamSetup';
 import type { HubSession } from './useHubSession';
 import { useTeamAdmin } from './useTeamAdmin';
 import { useManagedTeamRepositories, useTeamSetup } from './useTeamSetup';
-import { Empty } from '../Empty';
+import { Empty } from '../../parts/Empty';
 
 /**
  * The board with no task in any lane: one fact (DESIGN.md 5, empty surfaces). New task is the

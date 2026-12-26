@@ -1,5 +1,7 @@
 import { SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
-import { ActionButton, ActionError, useAction } from './useAction';
+import { ActionButton } from '../parts/Button';
+import { ActionError } from '../parts/Notice';
+import { useAction } from '../parts/useAction';
 import { ExecutableSetting } from './ExecutableSetting';
 import { GitInstall } from './GitInstall';
 import { TeamRepositorySections } from './team/TeamRepositories';
@@ -17,7 +19,7 @@ import {
   type CSSProperties,
   type ReactNode
 } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { HostClient } from '../api/hostClient';
 import type { Appearance, ConnectionKeys } from '../api/platform/platform';
 import { connectionsStore } from '../api/connections';
@@ -63,13 +65,13 @@ import {
 } from './theme';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 import { keptModelNames } from './modelNames';
-import { Picker } from './Picker';
-import { Switch } from './Switch';
-import { Notice } from './Notice';
-import { Segmented } from './Segmented';
+import { Picker } from '../parts/picker';
+import { Switch } from '../parts/Switch';
+import { Notice } from '../parts/Notice';
+import { Segmented } from '../parts/Segmented';
 import { ThemePreview } from './ThemePreview';
-import { PageHead } from './Heads';
-import { Chip } from './StatusBadge';
+import { PageHead } from '../parts/Page';
+import { Chip } from '../parts/State';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 

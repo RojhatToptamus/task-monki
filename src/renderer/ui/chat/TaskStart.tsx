@@ -1,8 +1,11 @@
 import type { AttachmentContent, TaskAttachmentRecord } from '../../../shared/attachments';
 import type { Task, WorktreeSetup } from '../../../shared/contracts';
-import { StoredAttachmentChip } from '../AttachmentChip';
-import { ActionError, BusyButton, useAction, type ActionState } from '../useAction';
-import { Notice } from '../Notice';
+import { StoredAttachment } from '../../parts/Attachment';
+import { ActionError } from '../../parts/Notice';
+import { BusyButton } from '../../parts/Button';
+import { useAction, type ActionState } from '../../parts/useAction';
+import { Notice } from '../../parts/Notice';
+import { unseen } from '../../parts/piece';
 
 export interface TaskStartAction {
   label: string;
@@ -30,11 +33,11 @@ export function TaskStart({ task, attachments, setup, connect, action, onReadAtt
   const files = attachments.filter((file) => task.initialAttachmentIds?.includes(file.id));
   return (
     <div className="tm-chat-start">
-      <h3 className="tm-visually-hidden">What this task asks for</h3>
+      <h3 {...unseen}>What this task asks for</h3>
       <div className="tm-chat-start__words">{task.prompt.trim() || task.title}</div>
       {files.length ? (
         <ul className="task-attachments" aria-label="Files">
-          {files.map((file) => <StoredAttachmentChip key={file.id} attachment={file} {...(onReadAttachment ? { onRead: () => onReadAttachment(file.id) } : {})} />)}
+          {files.map((file) => <StoredAttachment key={file.id} attachment={file} {...(onReadAttachment ? { onRead: () => onReadAttachment(file.id) } : {})} />)}
         </ul>
       ) : null}
       {setup?.setup.status === 'FAILED' ? <FailedSetup {...setup} /> : null}

@@ -6,7 +6,7 @@ import { makeModel, makeRuntimeState } from '../../../testSupport/agentCatalog';
 import { chatAgents, ChatPageHost, testChatHost, type TestChatHost } from '../../../testSupport/chatTestKit';
 import { makeAgentItemRecord, makeChatMessage, makeChatRecords, makeRunRecord, makeTaskRecord } from '../../../testSupport/rendererRecords';
 import type { ChatRecords } from '../../model/chat/chatThread';
-import { DockedSidePanel, FloatingSidePanel } from '../TaskSidePanel';
+import { DockedPane, FloatingPane } from '../../parts/Pane';
 import { SideChat } from './SideChat';
 
 const task = makeTaskRecord();
@@ -21,12 +21,12 @@ function Page({ detail = makeChatRecords(), host = testChatHost(), chatId = 'sid
     <ChatPageHost host={host}>{(kept) => {
       const panel = <SideChat detail={detail} host={kept} chatId={chatId} docked={!floating} onClose={onClose} {...(onChat ? { onChat } : {})} {...(answerStep ? { answerStep } : {})} />;
       return (
-        <div className="tm-canvas__content">
-          <main className="tm-detail">
+        <div>
+          <main>
             <button type="button">Page action</button>
-            {open && floating ? <FloatingSidePanel>{panel}</FloatingSidePanel> : null}
+            {open && floating ? <FloatingPane>{panel}</FloatingPane> : null}
           </main>
-          {open && !floating ? <DockedSidePanel width={380} maxWidth={560} onWidthChange={() => undefined} label="Side chat">{panel}</DockedSidePanel> : null}
+          {open && !floating ? <DockedPane width={380} maxWidth={560} onWidthChange={() => undefined} label="Side chat">{panel}</DockedPane> : null}
         </div>
       );
     }}</ChatPageHost>
@@ -44,7 +44,7 @@ describe('a side chat over the page', () => {
     expand.focus();
     fireEvent.click(expand);
     // The sheet, which lays the page out, carries the state; a sheet over the page is not resized.
-    expect(panel.closest('.tm-side-sheet')?.hasAttribute('data-expanded')).toBe(true);
+    expect(panel.closest('[data-expanded]')).not.toBeNull();
     expect(screen.queryByRole('separator', { name: 'Resize Side chat' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Collapse side chat' }));
 

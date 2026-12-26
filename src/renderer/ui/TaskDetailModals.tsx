@@ -5,12 +5,13 @@ import {
   type WorktreeRecord
 } from '../../shared/contracts';
 import type { FinishRequirement } from '../model/taskFinish';
-import { ConfirmDialog, Dialog, DialogCheck } from './Dialog';
-import { ActionButton, useAction } from './useAction';
-import { failureMessage } from './ErrorDetail';
-import { Select } from './Select';
-import { Notice } from './Notice';
-import { Fact, Facts } from './Fact';
+import { ConfirmDialog, Dialog, DialogCheck } from '../parts/Dialog';
+import { ActionButton } from '../parts/Button';
+import { useAction } from '../parts/useAction';
+import { failureMessage } from '../model/failureMessage';
+import { Select } from '../parts/Select';
+import { Notice } from '../parts/Notice';
+import { Fact, Facts } from '../parts/Facts';
 
 export function ExistingWorkModal({
   mode, worktree, onListCheckouts, onSubmit, onCancel, fallbackReturnFocusRef

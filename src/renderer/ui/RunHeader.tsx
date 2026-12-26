@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActionButtonTitle } from './ActionButtonTitle';
 import type { Tone } from '../model/viewTypes';
-import { StatusGlyph, statusGlyphFor } from './StatusBadge';
+import { StatusGlyph, statusGlyphFor } from '../parts/State';
 
 /**
  * Shared header for long-running agent operations: one semantic status mark,

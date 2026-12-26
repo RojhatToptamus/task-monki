@@ -296,11 +296,7 @@
 }
 
 .tm-tab .tm-board-color {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 auto;
   margin-right: 6px;
-  border-radius: var(--r-pill);
 }
 
 .tm-main__panel {

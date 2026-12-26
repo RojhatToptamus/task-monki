@@ -134,12 +134,14 @@ const rgba = (rgb, a) =>
  * rests on the sheet, and what floats.
  *   - a side list and a recess (--panel) stand below the sheet, in light mode at the window's own tone:
  *     a third grey between the two reads as dirt
+ *   - reference beside the work (--reference) stands half way between the sheet and an object, with no edge and no
+ *     shadow, so it shows on the sheet and on a dialog, and nobody takes it for an object
  *   - an object (--card) stands above the sheet; in light mode it is white
  *   - code and output (--well) stand below the sheet in both modes, in light mode at that same tone
  */
 export const LADDER = {
-  dark: { ground: 0, well: 0.7, panel: 1.1, surface: 2.9, card: 6.7, cardHover: 8.3, overlay: 9.6 },
-  light: { ground: 95, panel: 95, well: 95, surface: 97.6, cardHover: 98.6, card: 100, overlay: 100 }
+  dark: { ground: 0, well: 0.7, panel: 1.1, surface: 2.9, reference: 4.8, card: 6.7, cardHover: 8.3, overlay: 9.6 },
+  light: { ground: 95, panel: 95, well: 95, surface: 97.6, reference: 98.8, cardHover: 98.6, card: 100, overlay: 100 }
 };
 
 /* What lies over its host as the theme's ink at an alpha: light in dark mode, shade in light mode. So a
@@ -279,6 +281,7 @@ function solveEdgeAlpha(ink, hosts, target, roundUp = false) {
 export const PLANE_TOKENS = [
   '--ground',
   '--panel',
+  '--reference',
   '--surface',
   '--well',
   '--field',
@@ -360,6 +363,7 @@ export function deriveVariant(seeds, mode) {
   const ground = plane(step.ground);
   const panel = plane(step.panel);
   const surface = plane(step.surface);
+  const reference = plane(step.reference);
   const well = plane(step.well);
   const card = plane(step.card);
   const cardHover = plane(step.cardHover);
@@ -367,13 +371,13 @@ export function deriveVariant(seeds, mode) {
 
   /* Solved on the emitted (rounded) colours, so the check measures what ships. */
   const emitted = (rgb) => hexToRgb(rgbToHex(rgb));
-  const hosts = [panel, surface, card, overlay].map(emitted);
+  const hosts = [panel, surface, reference, card, overlay].map(emitted);
   const laid = (key) => hosts.map((host) => over([...seedInk, alpha[key]], host));
   const [field, fieldHover, fieldFocus, fieldDisabled, sel] = ['field', 'fieldHover', 'fieldFocus', 'fieldDisabled', 'sel'].map(laid);
   /* What a person presses: light over its host in dark mode, a white object in light mode. */
   const controls = dark ? [...laid('control'), ...laid('controlHover')] : [];
 
-  const solid = [ground, panel, surface, well, card, cardHover, overlay].map(emitted);
+  const solid = [ground, panel, surface, reference, well, card, cardHover, overlay].map(emitted);
   const planes = [...solid, ...field, ...fieldHover, ...fieldFocus, ...fieldDisabled, ...sel];
 
   /* ---- ink ---- */
@@ -516,6 +520,7 @@ export function deriveVariant(seeds, mode) {
     /* surfaces */
     '--ground': rgbToHex(ground),
     '--panel': rgbToHex(panel),
+    '--reference': rgbToHex(reference),
     '--surface': rgbToHex(surface),
     '--well': rgbToHex(well),
     '--card': rgbToHex(card),
@@ -627,7 +632,7 @@ export function measureVariant(tokens) {
   const isDark = lstar(resolve('--surface')) < 50;
   const edgeTarget = EDGE_TARGETS[isDark ? 'dark' : 'light'];
   /* A control plane that is light over its host counts once per host. */
-  const HOSTS = ['--panel', '--surface', '--card', '--overlay'];
+  const HOSTS = ['--panel', '--surface', '--reference', '--card', '--overlay'];
   const laid = (token) => {
     const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/u.exec(tokens[token]);
     return match ? HOSTS.map((host) => [`${token} over ${host}`, over(match.slice(1).map(Number), resolve(host))]) : [[token, resolve(token)]];
@@ -739,10 +744,11 @@ export function measureVariant(tokens) {
   /* The ladder itself: no plane is darker than the one below it, and window, sheet and object are at least two
    * steps of L* apart. --field is no rung: it is laid over its host, so it is checked for separation. */
   const L = (t, host = '--surface') => lstar(new Map(laid(t)).get(`${t} over ${host}`) ?? resolve(t));
-  const ladder = ['--ground', '--panel', '--surface', '--card', '--overlay'];
+  const ladder = ['--ground', '--panel', '--surface', '--reference', '--card', '--overlay'];
   const monotonic = ladder.every(
     (t, i) => i === 0 || L(t) >= L(ladder[i - 1])
-  ) && L('--surface') - L('--ground') >= 2 && L('--card') - L('--surface') >= 2;
+  ) && L('--surface') - L('--ground') >= 2 && L('--card') - L('--surface') >= 2
+    && L('--reference') - L('--surface') >= 1 && L('--card') - L('--reference') >= 1;
   const separated =
     Math.abs(L('--field') - L('--surface')) >= 2.5 && Math.abs(L('--field', '--card') - L('--card')) >= 2.5;
   const steps = {

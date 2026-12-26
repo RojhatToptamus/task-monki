@@ -49,8 +49,8 @@ import {
 } from '../model/reviewWorkspace';
 import type { ReviewBriefContent } from './ReviewBrief';
 import type { ReviewFinishAction, ReviewRequestAction } from './ReviewRequest';
-import type { ActionState } from './useAction';
-import { changeWithMotion, type ExpandMotion } from './expandMotion';
+import type { ActionState } from '../parts/useAction';
+import { changeWithMotion, type ExpandMotion } from '../parts/expandMotion';
 import { useNotify } from './NotifyContext';
 import { BAND, landing, linesOf, quoted, readPlace } from './reviewPlace';
 import { keepInView, stopTravel, travel } from './travel';
@@ -59,6 +59,7 @@ import { noWholeFile, useReviewContext } from './useReviewContext';
 import { useReviewScope } from './useReviewScope';
 import { useScrollSpy } from './useScrollSpy';
 import type { WalkthroughView } from './useWalkthrough';
+import { pieces } from '../parts/piece';
 
 /**
  * The Review tab's state and data, held once for the bar, the navigator, the
@@ -826,12 +827,12 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     // above the composer, read before it goes: its line's "+", the band before it at a file's top, or the file's menu.
     const closeComposer = () => {
       const open = now().commentDraft;
-      const form = scrollerRef.current?.querySelector('.tm-review-comment-composer');
+      const form = scrollerRef.current?.querySelector(pieces('comment-composer'));
       const before = form?.previousElementSibling;
       setPendingFocus(open?.editingId ? { to: 'comment', id: open.editingId } : {
         to: 'control',
-        element: form?.closest('.tm-review-line-group')?.querySelector('.tm-review-line__comment')
-          ?? (before?.matches(BAND) ? before : form?.closest('[data-file-id]')?.querySelector('.tm-review-file__menu__trigger'))
+        element: form?.closest(pieces('review-line'))?.querySelector(pieces('review-line-comment'))
+          ?? (before?.matches(BAND) ? before : form?.closest('[data-file-id]')?.querySelector(`${pieces('review-file-head')} [aria-haspopup="menu"]`))
       });
       endComposer();
     };
@@ -986,7 +987,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
       replyToDiscussion: (discussionId, body, resolve) => now().props.onReplyToDiscussion?.(discussionId, body, resolve) ?? Promise.resolve(undefined),
       resolveDiscussion: (discussionId, resolved) => now().props.onResolveDiscussion?.(discussionId, resolved) ?? Promise.resolve(),
       focusReply: (discussionId) => {
-        const field = scrollerRef.current?.querySelector<HTMLTextAreaElement>(`[data-discussion-id=${quoted(discussionId)}] .tm-review-thread__reply-input`);
+        const field = scrollerRef.current?.querySelector<HTMLTextAreaElement>(`[data-discussion-id=${quoted(discussionId)}] ${pieces('reply-field')}`);
         field?.focus();
         return Boolean(field);
       },
@@ -1058,7 +1059,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
         const open = now().commentDraft;
         if (!open) return;
         // The caret goes back where the person left it, as R does in a reply.
-        const field = scrollerRef.current?.querySelector<HTMLTextAreaElement>('.tm-review-comment-composer textarea');
+        const field = scrollerRef.current?.querySelector<HTMLTextAreaElement>(`${pieces('comment-composer')} textarea`);
         if (field) { field.focus(); return; }
         openIfCollapsed(open.fileId ? entryOf(open.fileId) : entryOfPath(open.path));
         setPendingFocus({ to: 'composer' });
@@ -1115,7 +1116,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
       leaveComposer: () => {
         const text = commentText.current;
         if (!text.trim() || text === commentStart.current) { closeComposer(); return; }
-        scrollerRef.current?.querySelector<HTMLElement>('.tm-review-comment-composer')?.focus({ preventScroll: true });
+        scrollerRef.current?.querySelector<HTMLElement>(pieces('comment-composer'))?.focus({ preventScroll: true });
       },
       askAboutLines: () => {
         const { commentDraft: open, props: current } = now();
@@ -1240,7 +1241,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     const scroller = scrollerRef.current;
     if (!scroller) return;
     if (pendingFocus.to === 'composer') {
-      const form = scroller.querySelector<HTMLElement>('.tm-review-comment-composer');
+      const form = scroller.querySelector<HTMLElement>(pieces('comment-composer'));
       const field = form?.querySelector('textarea');
       if (!form || !field) return;
       field.focus({ preventScroll: true });
@@ -1248,8 +1249,8 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
       keepInView(scroller, form);
       return;
     }
-    const target = pendingFocus.to === 'control' ? pendingFocus.element
-      : scroller.querySelector(`[data-comment-id=${quoted(pendingFocus.id)}]${pendingFocus.restore ? ' .tm-review-thread__undo' : ''}`);
+    const band = pendingFocus.to === 'comment' ? scroller.querySelector(`[data-comment-id=${quoted(pendingFocus.id)}]`) : undefined;
+    const target = pendingFocus.to === 'control' ? pendingFocus.element : pendingFocus.restore ? band?.querySelector(pieces('undo')) : band;
     (target instanceof HTMLElement && target.isConnected ? target : scroller).focus({ preventScroll: true });
   }, [pendingFocus, scrollerRef]);
 

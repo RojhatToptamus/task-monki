@@ -1,6 +1,7 @@
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
-import { Tooltip } from './Tooltip';
-import { Icon } from './Icon';
+import { Tooltip } from '../parts/Tooltip';
+import { Icon } from '../parts/Icon';
+import { unseen } from '../parts/piece';
 
 export interface SoftwareUpdateNoticeProps {
   state: SoftwareUpdateState;
@@ -44,7 +45,7 @@ export function RailDownload({ label, progressLabel, percent }: { label: string;
       <div className="tm-rail__item tm-rail__update" data-tone="downloading" tabIndex={0} aria-label={label}>
         <Icon name="update" size={18} />
         <span className="tm-rail__dot" aria-hidden="true" />
-        <span className="tm-visually-hidden" role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} />
+        <span {...unseen} role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} />
       </div>
     </Tooltip>
   );

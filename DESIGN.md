@@ -22,7 +22,7 @@ Every value here is a token; the cited section owns the details.
 | Heights | 32 decision controls, 28 toolbar controls and icon buttons, 24 controls inside a row, 20 badges and avatars, 28 dense rows, 36 rows and file heads, 40 a toolbar under a head, 48 heads and two-line rows (`--h-*`, §3) |
 | Radii | 4 marks and keys, 6 rows and badges, 8 controls and anything shorter than 40px, 10 menus, 12 cards, sheets and tables, 14 modals (`--r-*`, §9) |
 | Spacing | 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48 (§9) |
-| Colour | roles, never values (§7): planes `--ground`, `--panel`, `--surface`, `--well`, `--card`, `--control`, `--overlay`; over any plane `--field`, `--hover`, `--sel`; heights `--shadow-card`, `--shadow-control`, `--shadow-pop`, `--shadow-modal`; ink `--text`, `--text-soft`, `--muted`, `--faint`; lines `--hair`, `--field-edge`, `--edge-raised`, `--edge`; `--accent` for action, focus and running work; `--waiting`, `--blocked`, `--verified`, `--idle`, each with `-ink` and `-bg` |
+| Colour | roles, never values (§7): planes `--ground`, `--panel`, `--surface`, `--reference`, `--well`, `--card`, `--control`, `--overlay`; over any plane `--field`, `--hover`, `--sel`; heights `--shadow-card`, `--shadow-control`, `--shadow-pop`, `--shadow-modal`; ink `--text`, `--text-soft`, `--muted`, `--faint`; lines `--hair`, `--field-edge`, `--edge-raised`, `--edge`; `--accent` for action, focus and running work; `--waiting`, `--blocked`, `--verified`, `--idle`, each with `-ink` and `-bg` |
 | Buttons | primary (one per surface), secondary, ghost, danger; 32 tall, or 28 with `button--sm`; icon buttons 28, or 24 inside a row (§10) |
 | Icons | `Icon` by name at 13, 16 or 18, 12 only inside a 16px mark; an agent has its name and no icon (§8) |
 | Motion | 120ms feedback, 180ms menus, 220ms modals, 280ms drawers, 200ms something moving; ease out; nothing animates when a tab opens; keyboard actions are instant (§12) |
@@ -394,7 +394,7 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
   text cursor and resize handles their resize cursor. `check:themes` refuses
   `cursor: pointer`.
 - **Menus are one component.** Every menu, including a right-click menu, is
-  `ActionMenu` (or `ActionContextMenu` at the pointer), with submenus for a
+  `Menu` (or `ContextMenu` at the pointer), with submenus for a
   choice inside a choice ("Open with"). Menu rows are words; no app icons.
 - **One primary action per surface.**
 
@@ -513,9 +513,10 @@ shadow token that holds its edge, its light and its shadow.
 | Token | Role | Its shadow token |
 |---|---|---|
 | `--ground` | the window: titlebar and icon rail | |
-| `--panel` | a side list inside a sheet, a recess for records, folded code | |
+| `--panel` | a side list inside a sheet, folded code; on pages without parts a recess for records | |
 | `--well` | code and read-only payloads | |
 | `--surface` | the content sheet and side panels; in dark mode a dialog too | a dialog: `--shadow-modal` |
+| `--reference` | facts beside the work (`Group`), half way between the sheet and an object, on a page and in a dialog; no edge, no shadow | |
 | `--card` | an object on the sheet: a board card, a framed list, the Now panel, a message field; in light mode a dialog | `--shadow-card`; a dialog: `--shadow-modal` |
 | `--control` | what a person presses: a secondary button, a select in a settings row, the chosen segment | `--shadow-control` |
 | `--overlay` | what floats: a menu, a search, a tooltip, a toast, a control over a scrolling page | `--shadow-pop` |
@@ -834,7 +835,7 @@ the agent's name follows it: "<model> in <agent>". The accessible name always ha
 both.
 
 **Agents' marks, the one exception.** The list of agents (Settings › Agents and the
-first setup) leads each name with that agent's own mark (`ProviderMark`), because
+first setup) leads each name with that agent's own mark (`Mark`), because
 there a person looks for the company that makes it. Every agent has one, or the app
 does not compile. They are the owners' files, unmodified: never recoloured, cropped
 or redrawn, and in one ink where the owner publishes one
@@ -972,25 +973,50 @@ but it opens at these values and never below the minimum.
 - **A thing has one inset, the same at both ends:** 16 in a panel, 12 in a control, a
   card and a file, 10 in a row of a list or a menu.
 - **Words after a sign start on one line.** A 13px sign takes the place of a 16px one.
-- **Words of two sizes in one group share a baseline.** Signs and controls beside them
-  are centered.
+- **Words of two sizes in one group share a baseline.** The box of a small word has the font
+  of the larger ones, and only the words in it are small (`.p-small`). Signs and controls
+  beside them are centered.
 - **The title bar belongs to the window:** its last control ends at the sheet's edge.
 
 ---
 
 ## 10. Components
 
-Use the shared component for equivalent content and interaction. When it fails
-the need, improve it for everyone and remove the variant; never build a local
-copy.
+A page is made of parts. They live in `src/renderer/parts`, and only they draw. A page puts them
+together and passes data and actions: it has no element, class, style or stylesheet of its own. A
+component with logic, such as a menu of models, does the same.
 
-**Shared components.**
+- **The set is closed.** `docs/design/PARTS.md` lists each part, its properties and their values,
+  written from the code (`npm run write:parts`). `npm run dev:renderer` shows each part with all its
+  states, in both modes and the four themes, at `/src/dev/parts.html`.
+- **The place decides.** A container says how high its rows and controls are, and whether a plain
+  step has a ground (`place.css`). A part has no option for its size, so no page can choose a wrong
+  one. The size of words is a role that the page names (`Text`).
+- **Three questions decide the ground of a thing.** The first yes counts. Does the person act on it,
+  or set something in it? It is raised: `Card`, `Composer`. Is it reference beside the work, or a
+  list of places? It is quiet: a `Group` on `--reference`, a `SideList` on `--panel`. Did a program make it? It is output: `Code`,
+  `Diff`, `Frame`. With three times no it stands on the page: `Section`, `Text`, `Quote`, `Field`.
+- **No box in a box.** A `Card` and a `Group` hold no other box. A form with fields stands on its
+  page or its dialog, because each field has a ground already. A list of settings is one `Card` with
+  rows, each with a name and at its end a state, a switch or a small control. Output can stand in a box.
+- **The steps of a card stand under its text.** Its place gives the side: at the left on a page, with
+  the main one first, and at the right in a chat and in a dialog, with the main one last. Why a step
+  waits stands beside the steps, once.
+- **Something new needs two places** that the parts do not answer. The part, its line in
+  `src/renderer/parts/set.json`, its example on the reference page and its use come in one change.
+- **Find an element by its role, its name or a reference.** Where none tells it apart, mark it with
+  `piece` and find it by that, in the code and in a test, never by its class.
+
+`npm run check:themes` holds these rules. Pages written before the parts still draw for themselves:
+`tools/design-baseline.json` counts those places, and the count only goes down. A page that is
+converted loses its old classes and styles in the same change. Until then its shared classes and
+components are these. Use the shared one for equivalent content, and never build a local copy.
 
 - Buttons: `primary-button`, `outline-button`, `ghost-button`, `danger-button`,
   `link-button` and `tm-iconbtn`, on the lower height with `button--sm` and
   `tm-iconbtn--sm`; one that opens a panel beside the page (`tm-iconbtn--panel`) has no
   ground while the panel is open. Icon-only controls wrap in `Tooltip`. `SendControl` sends and stops.
-- Menus of steps: `ActionMenu` (`ActionContextMenu` at the pointer). Choices: `Select`,
+- Menus of steps: `Menu` (`ContextMenu` at the pointer). Choices: `Select`,
   or a `Picker` where the control is not a field, both on `ChoiceList`; `Segmented`
   for a few. The parts of a page: `Tabs`.
 - Heads: `PageHead`, `PanelHead` and, for the name of a group, `SectionHead`. Search: `SearchField`. On or off:
@@ -1000,11 +1026,11 @@ copy.
   surface's own (New task, Find).
 - Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`; a row that opens, `SettingsDisclosureRow`.
 - Facts to read, a name and its value: `Fact` in `Facts`.
-- Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedSidePanel` or
-  `FloatingSidePanel`. A Design uses the same parts (`ChatField`, `RequestCard`,
+- Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedPane` or
+  `FloatingPane`. A Design uses the same parts (`ChatField`, `RequestCard`,
   the turns).
 - A chat's field: `ChatField` with `ModelMenu`, the access menu and `SuggestMenu`.
-  Forms: `AttachmentComposerShell`, with the chips (`ModelMenu`, `AccessMenu`,
+  Forms: `Composer`, with the chips (`ModelMenu`, `AccessMenu`,
   `AgentProfileSelect`).
 - Activity: `StatusGlyph` "working" is still; live text takes `.tm-shimmer`.
   Never a spinner. A first load: `Skeleton` around the surface's own layout,
@@ -1015,7 +1041,7 @@ copy.
 - Entering and leaving: `Presence` around a surface its parent shows, or
   `usePresence` where the surface owns its open state.
 - Notices: `Notice`, and `ActionError` for a step that failed. Under a field: `FieldError`.
-- Agents: their name. `ProviderMark` only in the list of agents (8.3).
+- Agents: their name. `Mark` only in the list of agents (8.3).
 - Expand: `ExpandToggle`, at the end of a surface's head and before Close
   (named Expand and Collapse, or what it shows when the
   head's disclosure already owns those words), ⇧⌘F. Escape collapses before it
@@ -1037,16 +1063,14 @@ copy.
 
 A list of cards is almost always a list of rows wearing costumes.
 
-**One drawing of each control.** `controls.css` draws every button, field, select,
-search, menu, switch and check. A page places one, and never gives it a height, a
-padding, a fill, a corner or a type size. If a place needs something else, the shared
-control learns it, for everyone. `npm run check:themes` refuses a native select, a search
-field, a menu, a list of choices or a button class of a page's own, and a page's style
-that draws a shared control.
+**One drawing of each part.** A part has its stylesheet beside its component, and it names only
+the classes that this component sets. A page places a control, and never gives it a height, a
+padding, a fill, a corner or a type size. If a place needs something else, the part learns it, for
+everyone. `npm run check:themes` refuses a native select, a search field, a menu, a list of choices
+or a button class of a page's own, and a page's style that draws a shared control.
 
-**One drawing of each part.** `parts.css` draws the shared parts of a page in the same
-way, each for one component. `surfaces.css` says what each thing stands on: its ground,
-its edge and its shadow, by its kind. No other stylesheet names a plane, an edge or a
+**What a page's own things stand on.** `surfaces.css` says it for the classes that are left: the
+ground, the edge and the shadow, by their kind. Beside it only the parts name a plane, an edge or a
 shadow (`npm run check:themes`), so a theme changes one place.
 
 **Buttons: four looks on two heights, no fifth.** Primary (`--primary` fill, `--on-primary`
@@ -1125,7 +1149,7 @@ beside the cause the one step that ends the wait.
 
 **Composers in forms** (New task, a new Design) are one more field and take the
 field fill like the inputs beside them. One toolbar anatomy
-(`AttachmentComposerShell`): Add files, a plus as an icon button with a tooltip, then
+(`Composer`): Add files, a plus as an icon button with a tooltip, then
 the chips — model (`ModelMenu`), access (`AccessMenu`, which holds
 network access too), profile (`AgentProfileSelect`, shown only when profiles
 exist) — then the reason sending is blocked when it is, then the actions. The same
@@ -1454,7 +1478,7 @@ while it leaves. Durations and curves are tokens.
 | Expanding or collapsing a surface (a side panel, New task) | its old box, its children held at their size | `--motion-slow` 280ms | `--ease-drawer` |
 | A Review file shown full screen, and back | its place in the list | `--motion-move` 200ms | `--ease-in-out` |
 
-**The working mark.** One mark shows that an agent works (`WorkingMark`): a small
+**The working mark.** One mark shows that an agent works (`Mark`): a small
 pile of tiles with one free place. Thinking, reading and running are one movement
 at three tempos, and writing has a movement of its own. When the person is needed,
 or the work is done, the mark stands still. The words beside it name the state and
@@ -1468,7 +1492,7 @@ The end of a turn takes the place of the working line, and nothing above it move
 Nothing animates because a tab or page was opened: a surface that is already
 there when its tab mounts (a request bar, a disclosure mounted open, the task
 head, the title row in the top bar) appears still. A hand-built chevron does
-not flip when its menu opens; the open fill says so, as on every `ActionMenu`.
+not flip when its menu opens; the open fill says so, as on every `Menu`.
 
 A size change is a FLIP transform (`expandMotion.ts`): the surface takes its new
 layout at once, its box is drawn from the old box to the new one, and its
@@ -1823,7 +1847,7 @@ toast, wherever the person is.
 **Agents.** Settings › Agents follows Repositories. Its head keeps Recheck
 ("Checking…"), which reads the runtimes again and checks every connection.
 - **One row per agent** in one settings list (`SettingsDisclosureRow`): its
-  `ProviderMark`, its name, its state in a few words, one row open at a time.
+  `Mark`, its name, its state in a few words, one row open at a time.
   The open row holds the ways the adapter declares as a segmented control, the
   chosen way's line and its step; the switch and Options sit at its foot.
 - **Models** keeps the five role defaults, each on its agent's active source.
@@ -2244,7 +2268,7 @@ base to that code, so a worktree that moved since keeps one set of line numbers.
   chapter, at `--t-chapter` on `--lh-chapter` and centred on the line of the
   first file's head, with Ask about this intent beside it while the pointer or
   the keys are on the column; a 20px meta row: the counter "2/3", which opens
-  the menu of stages (an `ActionMenu` 280 wide: Overview, then each intent with
+  the menu of stages (a `Menu` 280 wide: Overview, then each intent with
   its number, a title wrapping to two lines and its files viewed, the current
   one on `--sel`); the explanation at `--t-body` on `--lh-prose`
   with its terms; at most two attention lines; then the intent's files as the

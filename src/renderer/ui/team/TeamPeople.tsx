@@ -1,20 +1,22 @@
 import { useId, useState, } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import { MONTHLY_LIMIT_MAX_USD, type InvitationRequest, type TeamInvitationEntry, type TeamMemberEntry, type TeamRole, type TeamView } from '../../../shared/teamAdmin';
 import type { HubClient } from '../../api/hubClient';
 import { personName } from '../../model/formatting';
 import {
   accessOf, invitationExpired, managerWatches, memberControls, rightsOf, ROLE_LABELS, TEAM_ACCESS, wheelRecipients, type TeamAccess
 } from '../../model/teamAdmin';
-import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
-import { Avatar } from '../Avatar';
-import { ConfirmDialog, Dialog } from '../Dialog';
-import { Presence, } from '../presence';
+import { Menu, type MenuItem } from '../../parts/Menu';
+import { Avatar } from '../../parts/Avatar';
+import { ConfirmDialog, Dialog } from '../../parts/Dialog';
+import { Presence, } from '../../parts/presence';
 import { SettingsSubsection } from '../SettingsPane';
-import { ActionButton, useAction } from '../useAction';
-import { Select } from '../Select';
-import { Notice } from '../Notice';
-import { Segmented } from '../Segmented';
+import { ActionButton } from '../../parts/Button';
+import { useAction } from '../../parts/useAction';
+import { Select } from '../../parts/Select';
+import { Notice } from '../../parts/Notice';
+import { Segmented } from '../../parts/Segmented';
+import { unseen } from '../../parts/piece';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const INVITED_ROLES = ['member', 'admin'] as const;
@@ -40,12 +42,12 @@ export function TeamPeople({ team, personId, change }: {
     setError(undefined);
     void change(work).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That did not work.'));
   };
-  const memberItems = (member: TeamMemberEntry): ActionMenuItem[] => {
+  const memberItems = (member: TeamMemberEntry): MenuItem[] => {
     const controls = memberControls(team, member, personId);
     const access = accessOf(member);
     return [
       // One choice of three: the hub keeps the two rights, set together here.
-      ...(controls.rights ? TEAM_ACCESS.map((word): ActionMenuItem => ({
+      ...(controls.rights ? TEAM_ACCESS.map((word): MenuItem => ({
         label: word, pressed: word === access,
         onSelect: () => { if (word !== access) act((client) => client.changeMember(organizationId, member.memberId, rightsOf(word))); }
       })) : []),
@@ -59,7 +61,7 @@ export function TeamPeople({ team, personId, change }: {
       ...(controls.remove ? [{ label: 'Remove from team…', danger: true, onSelect: () => { setHandTo(''); setRemoving(member); } }] : [])
     ];
   };
-  const invitationItems = (invitation: TeamInvitationEntry): ActionMenuItem[] => [
+  const invitationItems = (invitation: TeamInvitationEntry): MenuItem[] => [
     { label: 'Send again', onSelect: () => act((client) => client.resendInvitation(organizationId, invitation.email)) },
     { label: 'Withdraw invitation', danger: true, onSelect: () => act((client) => client.withdrawInvitation(organizationId, invitation.email)) }
   ];
@@ -88,7 +90,7 @@ export function TeamPeople({ team, personId, change }: {
               <th scope="col">Person</th>
               <th scope="col">Role</th>
               <th scope="col">Access</th>
-              {manages ? <th scope="col"><span className="tm-visually-hidden">Actions</span></th> : null}
+              {manages ? <th scope="col"><span {...unseen}>Actions</span></th> : null}
             </tr>
           </thead>
           <tbody>
@@ -110,7 +112,7 @@ export function TeamPeople({ team, personId, change }: {
                   {manages ? (
                     <td className="tm-table__actions">
                       {items.length ? (
-                        <ActionMenu className="tm-table__menu" label={`Actions for ${personName(member.name)}`} tooltip="More actions" side="bottom"
+                        <Menu className="tm-table__menu" label={`Actions for ${personName(member.name)}`} tooltip="More actions" side="bottom"
                           selection="single" choices="Access" trigger={<Icon name="more" />} items={items}
                           {...(member.personId !== personId ? { note: 'Less access applies at once.' } : {})} />
                       ) : null}
@@ -137,7 +139,7 @@ export function TeamPeople({ team, personId, change }: {
                   <td><span className="tm-team-word">{accessOf(invitation)}</span></td>
                   {manages ? (
                     <td className="tm-table__actions">
-                      <ActionMenu className="tm-table__menu" label={`Actions for ${invitation.email}`} tooltip="More actions" side="bottom"
+                      <Menu className="tm-table__menu" label={`Actions for ${invitation.email}`} tooltip="More actions" side="bottom"
                         trigger={<Icon name="more" />} items={invitationItems(invitation)} />
                     </td>
                   ) : null}

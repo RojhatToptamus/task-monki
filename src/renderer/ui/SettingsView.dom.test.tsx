@@ -206,7 +206,7 @@ describe('Model settings', () => {
 
     expect(screen.getByRole('button', { name: 'Preview agent: saved-model' }).getAttribute('aria-invalid')).toBeNull();
     // Every role runs on Codex: one notice, in Task Monki's words, the runtime's own in no line of the page.
-    const notice = screen.getByRole('button', { name: 'Go to Agents' }).closest('.tm-notice') as HTMLElement;
+    const notice = screen.getByRole('button', { name: 'Go to Agents' }).closest('[role="status"], [role="alert"]') as HTMLElement;
     expect(notice.textContent).toBe(`${runtimeFact({ ...readyCodexRuntime, preflight: { ...readyCodexRuntime.preflight,
       readiness: createRuntimeReadiness('AUTHENTICATION_REQUIRED', authenticationDetail) } }).text}Go to Agents`);
     expect(screen.queryByText(authenticationDetail)).toBeNull();
@@ -368,8 +368,8 @@ describe('Settings › Agents and Models', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
     const off = await screen.findAllByText('OpenCode is off');
     // Each role that follows Implementation's agent holds too.
-    expect(off.map((line) => line.closest('.tm-row')?.querySelector('.tm-row__name')?.textContent)).toEqual(['Implementation', 'Prompt refinement', 'Preview agent']);
-    expect(off[0]!.className).toBe('tm-model-row__note');
+    expect(off.map((line) => line.parentElement!.querySelector('button')!.getAttribute('aria-label')!.split(':')[0])).toEqual(['Implementation', 'Prompt refinement', 'Preview agent']);
+    expect(off[0]!.getAttribute('role')).toBe('status');
     expect(screen.queryByText(/Defaults for implementation/u)).toBeNull();
   });
 });

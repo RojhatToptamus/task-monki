@@ -8,17 +8,17 @@ import type {
 } from '../../shared/contracts';
 import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
-import { Bone, Skeleton } from './Skeleton';
+import { Bone, Skeleton } from '../parts/Skeleton';
 import { TasksHead, tasksTabId } from './TasksHead';
 import { InboxSkeleton, inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
 import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
 import type { TeamSettingsProps } from './team/TeamSettings';
 import type { RunnerIdentities } from '../api/runnerConnections';
 import { FirstLaunchSetup } from './FirstLaunchSetup';
-import { PageHead } from './Heads';
+import { PageHead } from '../parts/Page';
 import { EmptyBoard } from './team/EmptyBoard';
 import { isTasksView, type NavView, type TasksView } from '../model/taskView';
-import { Notice } from './Notice';
+import { Notice } from '../parts/Notice';
 
 /**
  * This computer's part of the lists page: its setup until a repository is ready, its repositories,

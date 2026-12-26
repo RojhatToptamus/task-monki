@@ -12,8 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { compareRatchets } from './design-baseline.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const uiDirectory = resolve(here, '../src/renderer/ui');
-const modelDirectory = resolve(here, '../src/renderer/model');
+const rendererDirectory = resolve(here, '../src/renderer');
+const uiDirectory = resolve(rendererDirectory, 'ui');
+const partsDirectory = resolve(rendererDirectory, 'parts');
+const modelDirectory = resolve(rendererDirectory, 'model');
 
 // A string literal, template or JSX text that carries the pattern.
 const inCopy = (inner) => new RegExp(`[\`'">][^\`'"<\\n]*${inner}`, 'gu');
@@ -31,24 +33,24 @@ const rules = [
   { pattern: /\bsize=\{(?!(?:12|13|16|18)\})\d+\}/g, message: 'icon size outside 13, 16, 18 (12 inside a 16px mark)' },
   { pattern: /\b(?:strokeWidth|absoluteStrokeWidth)=/g, message: 'icon stroke set on the component; the line is --icon-line' }
 ];
-// Each shared control and part has one component that draws it (DESIGN.md §10). Anywhere else its element is a copy.
+// Each part has one component that draws it (DESIGN.md §10), in src/renderer/parts. Outside them its element is a copy.
 const owners = [
-  { pattern: /<select\b/g, owner: undefined, message: 'a native select; use Select' },
-  { pattern: /type="search"/g, owner: 'SearchField.tsx', message: 'a search field of its own; use SearchField' },
-  { pattern: /role="(?:listbox|option)"/g, owner: 'ChoiceList.tsx', message: 'a list of choices of its own; use Select or Picker' },
-  { pattern: /role="(?:menu|menuitem\w*)"/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
-  { pattern: /@radix-ui\/react-dropdown-menu/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
-  { pattern: /@radix-ui\/react-popover/g, owner: ['Picker.tsx', 'ChoiceList.tsx'], message: 'a panel of its own; use Picker' },
-  { pattern: /(?<!\[)aria-modal/g, owner: 'Dialog.tsx', message: 'a dialog of its own; use Dialog, ConfirmDialog or DialogFrame' },
-  { pattern: /className=[^>]*\btm-(?:notice|field-error)\b/g, owner: 'Notice.tsx', message: 'a notice of its own; use Notice, FieldError or ActionError' },
-  { pattern: /role="(?:tab|tablist)"/g, owner: 'Tabs.tsx', message: 'tabs of its own; use Tabs' },
-  { pattern: /className=[^>]*\bsegmented\b/g, owner: 'Segmented.tsx', message: 'a segmented control of its own; use Segmented' },
-  { pattern: /className=[^>]*\btm-(?:page|panel|section)head\b/g, owner: 'Heads.tsx', message: 'a head of its own; use PageHead, PanelHead or SectionHead' },
-  { pattern: /className=[^>]*\btm-empty\b/g, owner: 'Empty.tsx', message: 'an empty state of its own; use Empty' },
-  { pattern: /className=[^>]*\b(?:tm-state|status-pill)\b/g, owner: 'StatusBadge.tsx', message: 'a state of its own; use StateWord or Chip' },
-  { pattern: /<(?:details|summary)\b/g, owner: 'Disclosure.tsx', message: 'a disclosure of its own; use Disclosure' },
-  { pattern: /<h1\b(?![^>]*tm-titlebar__title)/g, owner: 'Heads.tsx', message: 'a page title of its own; use PageHead' },
-  { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
+  { pattern: /<select\b/g, message: 'a native select; use Select' },
+  { pattern: /type="search"/g, message: 'a search field of its own; use SearchField' },
+  { pattern: /role="(?:listbox|option)"/g, message: 'a list of choices of its own; use Select or Picker' },
+  { pattern: /role="(?:menu|menuitem\w*)"/g, message: 'a menu of its own; use Menu' },
+  { pattern: /@radix-ui\/react-(?:dropdown-menu|popover|tooltip)/g, message: 'a layer of its own; use Menu, Picker or Tooltip' },
+  { pattern: /(?<!\[)aria-modal/g, message: 'a dialog of its own; use Dialog, ConfirmDialog or DialogFrame' },
+  { pattern: /className=[^>]*\btm-(?:notice|field-error)\b/g, message: 'a notice of its own; use Notice, FieldError or ActionError' },
+  { pattern: /role="(?:tab|tablist)"/g, message: 'tabs of its own; use Tabs' },
+  { pattern: /className=[^>]*\bsegmented\b/g, message: 'a segmented control of its own; use Segmented' },
+  { pattern: /className=[^>]*\btm-(?:page|panel|section)head\b/g, message: 'a head of its own; use PageHead, PanelHead or SectionHead' },
+  { pattern: /className=[^>]*\btm-empty\b/g, message: 'an empty state of its own; use Empty' },
+  { pattern: /className=[^>]*\b(?:tm-state|status-pill)\b/g, message: 'a state of its own; use StateWord or Chip' },
+  { pattern: /<(?:details|summary)\b/g, message: 'a disclosure of its own; use Disclosure' },
+  { pattern: /<h1\b(?![^>]*tm-titlebar__title)/g, message: 'a page title of its own; use PageHead' },
+  { pattern: /role="switch"/g, message: 'a switch of its own; use Switch' },
+  { pattern: /className=[^>]*\bp-/g, message: 'a class of a part; use the part' }
 ];
 const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'tm-iconbtn--panel', 'segmented__btn']);
 const BUTTON_CLASS = /(?<![\w-])[a-z][\w-]*?(?:btn|button)(?:--[\w-]+)?(?![\w-])/g;
@@ -60,9 +62,10 @@ const ratchets = {
 const blankComments = (source) => source
   .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
   .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, (match, lead) => lead + match.slice(lead.length).replace(/[^\n]/g, ' '));
-const sourceFiles = (directory, extension) => readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
-  entry.isDirectory() ? sourceFiles(resolve(directory, entry.name), extension)
-    : entry.name.endsWith(extension) && !entry.name.includes('.test.') ? [resolve(directory, entry.name)] : []);
+const everyFile = (directory, extension) => readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
+  entry.isDirectory() ? everyFile(resolve(directory, entry.name), extension)
+    : entry.name.endsWith(extension) ? [resolve(directory, entry.name)] : []);
+const sourceFiles = (directory, extension) => everyFile(directory, extension).filter((file) => !file.includes('.test.'));
 
 const failures = [];
 const ratchetHits = Object.fromEntries(Object.keys(ratchets).map((name) => [name, []]));
@@ -73,17 +76,16 @@ for (const file of sourceFiles(modelDirectory, '.ts')) {
     failures.push(`model/${file.slice(modelDirectory.length + 1)}:${lineOf(match.index)} ${separatorRule.message}: ${match[0].trim().slice(0, 60)}`);
   }
 }
-for (const file of sourceFiles(uiDirectory, '.tsx')) {
+for (const file of [...sourceFiles(uiDirectory, '.tsx'), ...sourceFiles(partsDirectory, '.tsx')]) {
   const source = blankComments(readFileSync(file, 'utf8'));
-  const name = file.slice(uiDirectory.length + 1);
+  const name = file.slice(rendererDirectory.length + 1);
   const lineOf = (index) => source.slice(0, index).split('\n').length;
   // One component draws the set; a drawing anywhere else is an icon that does not belong to it.
-  if (name !== 'Icon.tsx' && source.includes('<svg')) failures.push(`${name}:${lineOf(source.indexOf('<svg'))} a drawing of its own; use Icon (DESIGN.md §8.3)`);
-  for (const { pattern, owner, message } of owners) {
-    if ([owner].flat().includes(name)) continue;
+  if (name !== 'parts/Icon.tsx' && source.includes('<svg')) failures.push(`${name}:${lineOf(source.indexOf('<svg'))} a drawing of its own; use Icon (DESIGN.md §8.3)`);
+  for (const { pattern, message } of name.startsWith('parts/') ? [] : owners) {
     for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message} (DESIGN.md §10)`);
   }
-  for (const [, words] of source.matchAll(/class(?:Name)?=(?:\{?["'`])([^"'`]*)/gi)) {
+  if (!name.startsWith('parts/')) for (const [, words] of source.matchAll(/class(?:Name)?=(?:\{?["'`])([^"'`]*)/gi)) {
     for (const [found] of words.matchAll(BUTTON_CLASS)) {
       if (!BUTTONS.has(found)) failures.push(`${name} ${found} is no shared button; use one of ${[...BUTTONS].join(', ')} (DESIGN.md §10)`);
     }
@@ -94,6 +96,15 @@ for (const file of sourceFiles(uiDirectory, '.tsx')) {
   for (const [rule, { pattern }] of Object.entries(ratchets)) {
     for (const match of source.matchAll(pattern)) ratchetHits[rule].push(`${name}:${lineOf(match.index)}`);
   }
+}
+
+// Code and tests find an element by role, name, reference or piece, never by class: a class says how it looks.
+const BY_CLASS = /\b(?:querySelector(?:All)?|closest|matches)(?:<[^>()]*>)?\(\s*(?:'[^'\n]*'|"[^"\n]*"|`[^`]*`)/g;
+for (const extension of ['.ts', '.tsx']) for (const file of everyFile(rendererDirectory, extension)) {
+  const source = blankComments(readFileSync(file, 'utf8'));
+  const fail = (index) => failures.push(`${file.slice(rendererDirectory.length + 1)}:${source.slice(0, index).split('\n').length} found by class; use a role, a name, a reference or a piece (DESIGN.md §10)`);
+  for (const match of source.matchAll(BY_CLASS)) if (/[\s,>(~+'"`\w\])]\.[a-z]/i.test(match[0].slice(match[0].indexOf('(') + 1).replace(/\[[^\]]*\]/g, '').replace(/\$\{[^}]*\}/g, ''))) fail(match.index);
+  for (const match of source.matchAll(/\bgetElementsByClassName\b|\bclassList\.contains\b/g)) fail(match.index);
 }
 
 const compared = compareRatchets('renderer', ratchetHits, Object.fromEntries(Object.entries(ratchets).map(([name, rule]) => [name, rule.message])));

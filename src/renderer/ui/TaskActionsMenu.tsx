@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import type { OpenTargetRef } from '../../shared/contracts';
-import { ActionMenu, type ActionMenuItem } from './ActionMenu';
+import { Menu, type MenuItem } from '../parts/Menu';
 import { useNotify } from './NotifyContext';
 import { useOpenTargetMenuItems } from './OpenTargetMenu';
 
@@ -15,7 +15,7 @@ interface TaskActionsMenuProps {
   onReopen?(taskId: string): void;
   onRequestDelete?(taskId: string): void;
   /** The task's own steps before Archive and Delete: Change base…, and a runner task's, by the person's rights. */
-  steps?: readonly ActionMenuItem[];
+  steps?: readonly MenuItem[];
   /** On the task page: opens the raw run, event and provider records. */
   onOpenDebug?(): void;
   className?: string;
@@ -39,7 +39,7 @@ export function TaskActionsMenu({
   const [open, setOpen] = useState(false);
   const notify = useNotify();
   const openTargetItems = useOpenTargetMenuItems(openTarget, open, (message) => notify(message, 'error'));
-  const items: ActionMenuItem[] = [
+  const items: MenuItem[] = [
     ...openTargetItems,
     ...[
       ...(onOpenDebug ? [{ id: 'debug', label: 'Debug', onSelect: onOpenDebug }] : []),
@@ -51,7 +51,7 @@ export function TaskActionsMenu({
   ];
   if (!items.length) return null;
   return (
-    <ActionMenu
+    <Menu
       {...(className ? { className } : {})}
       label={`Task options for ${title}`}
       tooltip="Task options"

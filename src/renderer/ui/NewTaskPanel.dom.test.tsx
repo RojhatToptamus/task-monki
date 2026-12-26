@@ -23,6 +23,7 @@ import { NewTaskPanel } from './NewTaskPanel';
 import { OpenConnectionsContext } from './useConnections';
 import type { ConnectionSummary } from '../../shared/connections';
 import type { ConnectionModel } from '../../shared/connectionCatalog';
+import { pieces } from '../parts/piece';
 
 type RefinePromptInput = Parameters<
   NonNullable<React.ComponentProps<typeof NewTaskPanel>['onRefinePrompt']>
@@ -50,7 +51,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     renderPanel({});
     // Drawn on the page's body, a menu sits below the window's layer and never shows.
     fireEvent.click(screen.getByRole('button', { name: /^Model: / }));
-    expect((await screen.findByRole('listbox', { name: 'Model' })).closest('.tm-modal')).not.toBeNull();
+    expect((await screen.findByRole('listbox', { name: 'Model' })).closest(pieces('modal'))).not.toBeNull();
   });
 
   // Catches a model change that resets the chosen effort to the new model's default.
@@ -513,7 +514,7 @@ describe('mounted New task on This computer\'s connections', () => {
     expect(screen.getByText('Connect an AI account to start.')).toBeTruthy();
     // The form says it once: the model chip is not marked as an error too.
     const chip = screen.getByRole('button', { name: /^Model: / });
-    expect(chip.className).not.toContain('trigger--error');
+    expect(chip.getAttribute('aria-invalid')).toBeNull();
   });
 
   it('starts on Codex\'s active source, a connected plan, while the person\'s own login is signed out, naming no connection', async () => {

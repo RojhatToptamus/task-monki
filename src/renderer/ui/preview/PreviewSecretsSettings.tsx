@@ -1,19 +1,20 @@
 import { useHost } from '../hostContext';
 import { useEffect, useRef, useState } from 'react';
-import { Icon } from '../Icon';
+import { Icon } from '../../parts/Icon';
 import type { RendererOperations } from '../../../shared/host/operations';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
-import { ConfirmDialog } from '../Dialog';
+import { ConfirmDialog } from '../../parts/Dialog';
 import { message } from './previewPresentation';
 import { SettingsPane, SettingsSkeleton } from '../SettingsPane';
 import { useKept } from '../kept';
-import { ActionMenu } from '../ActionMenu';
-import { Presence } from '../presence';
-import { ActionError, useAction } from '../useAction';
-import { SearchField } from '../SearchField';
-import { Notice } from '../Notice';
-import { Empty } from '../Empty';
-import { Disclosure } from '../Disclosure';
+import { Menu } from '../../parts/Menu';
+import { Presence } from '../../parts/presence';
+import { ActionError } from '../../parts/Notice';
+import { useAction } from '../../parts/useAction';
+import { SearchField } from '../../parts/SearchField';
+import { Notice } from '../../parts/Notice';
+import { Empty } from '../../parts/Empty';
+import { Disclosure } from '../../parts/Disclosure';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 type SecretPage = Awaited<ReturnType<RendererOperations['listPreviewSecrets']>>;
@@ -95,7 +96,7 @@ export function PreviewSecretsSettings() {
             >
               New secret
             </button>
-            <ActionMenu
+            <Menu
               label="Secrets options"
               tooltip="More actions"
               trigger={<Icon name="more" />}
@@ -206,7 +207,7 @@ export function PreviewSecretsSettings() {
                   >
                     Edit
                   </button>
-                  <ActionMenu
+                  <Menu
                     label={`Actions for ${id}`}
                     tooltip="More actions"
                     trigger={<Icon name="more" />}
