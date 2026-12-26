@@ -72,6 +72,8 @@ export function getMainWindowChromeOptions(
   if (platform === 'darwin') {
     return {
       titleBarStyle: 'hiddenInset',
+      // The page then knows where the buttons end, in its own pixels.
+      titleBarOverlay: true,
       trafficLightPosition: getMacTrafficLightPosition(zoomFactor)
     };
   }

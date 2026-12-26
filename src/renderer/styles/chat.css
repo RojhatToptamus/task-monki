@@ -21,6 +21,8 @@
 .tm-chat[data-kind='preview'] .tm-chat__thread { padding-top: 20px; }
 .tm-chat[data-new] { justify-content: center; padding-bottom: 15.6vh; }
 .tm-chat[data-new] .tm-chat__scroll { display: none; }
+/* It begins a piece of work, and the page has nothing else: the field shows that there is room to describe it. */
+.tm-chat[data-new] .tm-chat-field > textarea { min-height: calc(3 * var(--lh-read) + 16px); }
 /* The words being written keep the field; the menu stands over it. */
 /* Wide enough for the whole name of a command or a file. */
 .tm-chat-suggest.tm-menu { position: absolute; bottom: calc(100% + 6px); left: 0; width: min(400px, 100%); }
@@ -279,9 +281,11 @@
 .tm-chats__repo { flex: none; max-width: 160px; overflow: hidden; color: var(--muted); font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
 .tm-chats { display: flex; flex-direction: column; }
 /* The window's bar over a page with a list: the list's own tools end where the list does, and the name begins where the sheet does. The bar stays as it is when the list closes. */
-.tm-titlebar__slot:has(> .tm-chats__bar) { position: absolute; top: 0; right: var(--titlebar-end); bottom: 0; left: var(--tm-rail-w); pointer-events: none; }
-.tm-chats__bar { display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; padding-left: calc(var(--w-list) - 64px); }
-.tm-chats__bar > * { pointer-events: auto; }
-.tm-chats__bar > .tm-titlebar__title, .tm-chats__bar > .tm-chats__name { margin-left: 12px; }
+/* What the list is worked with stands at one place, whether the list is open or not. */
+.tm-titlebar__slot:has(> .tm-chats__bar) { flex: 1; align-items: center; gap: 2px; margin-left: 4px; }
+.tm-titlebar__slot:has(> .tm-chats__bar) + .tm-titlebar__spacer { display: none; }
+/* What is open: after the tools, or over the page where the list stands beside it. */
+.tm-chats__bar { display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; margin-left: 14px; }
+.tm-chats__bar[data-beside] { position: absolute; top: 0; right: var(--titlebar-end); bottom: 0; left: calc(var(--tm-rail-w) + var(--w-list)); margin-left: 16px; }
 .tm-chats__bar > .tm-chats__repo { padding-left: 4px; font-size: var(--t-label); }
 .tm-chats__name { width: min(320px, 40vw); height: var(--h-compact); padding: 0 6px; border: 0; border-radius: var(--r-xs); color: var(--text); font: inherit; font-size: var(--t-label); }

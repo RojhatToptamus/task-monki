@@ -20,8 +20,6 @@ export function Window(props: {
   railInert: boolean;
   back: { disabled: boolean; onClick(): void };
   forward: { disabled: boolean; onClick(): void };
-  /** Before Back: where a page with a list puts what closes and opens it. */
-  titlebarLead?: Ref<HTMLDivElement>;
   /** Where a page puts its title row (TaskDetail, a page with a list). */
   titlebarSlot?: Ref<HTMLDivElement>;
   newTask?: ReactNode;
@@ -39,7 +37,6 @@ export function Window(props: {
               inert={props.chromeInert ? true : undefined} aria-hidden={props.chromeInert ? true : undefined}>
               {props.windowChrome === 'macos' ? <div className="tm-titlebar__traffic-spacer" aria-hidden="true" /> : null}
               <div className="tm-titlebar__nav">
-                {props.titlebarLead ? <div ref={props.titlebarLead} className="tm-titlebar__lead" /> : null}
                 <IconButton icon="back" label="Back" disabled={props.back.disabled} onPress={props.back.onClick} />
                 <IconButton icon="forward" label="Forward" disabled={props.forward.disabled} onPress={props.forward.onClick} />
               </div>

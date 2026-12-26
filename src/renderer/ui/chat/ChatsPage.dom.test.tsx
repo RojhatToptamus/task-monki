@@ -47,12 +47,11 @@ function show(ops: OperationStubs, initial: ChatsPlace = {}) {
   function Page() {
     const [place, setPlace] = useState(initial);
     const [bar, setBar] = useState<HTMLElement | null>(null);
-    const [lead, setLead] = useState<HTMLElement | null>(null);
     places.push(place);
     return <NotifyProvider value={(message, _tone, action) => { notices.push({ message, ...(action ? { undo: action.onSelect } : {}) }); }}>
-      <header><div ref={setLead} /><div ref={setBar} /></header>
+      <header ref={setBar} />
       <ChatsPage client={host} repositories={repositories} agents={chatAgents()} agentsReading={false} defaultSettings={{ runtimeId: 'codex', model: 'gpt-5.5' }} place={place} onPlace={setPlace}
-        slots={{ lead, bar }} fallbackFocus={{ current: null }} {...calls} />
+        slot={bar} fallbackFocus={{ current: null }} {...calls} />
     </NotifyProvider>;
   }
   render(<WritingDeskProvider value={desk}><Page /></WritingDeskProvider>);

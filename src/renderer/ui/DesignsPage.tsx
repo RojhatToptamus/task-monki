@@ -9,7 +9,7 @@ import { runnerPresence, strandedExit } from '../model/team';
 import { teamLabel } from '../model/teamAdmin';
 import { Button } from '../parts/Button';
 import { ConfirmDialog } from '../parts/Dialog';
-import { useListFrame, type BarSlots } from './chat/listFrame';
+import { useListFrame } from './chat/listFrame';
 import type { ListWords } from './chat/useListSteps';
 import { DesignExternalLinkModal } from './AppOverlays';
 import type { DesignFrameSource } from './DesignFrame';
@@ -60,7 +60,7 @@ type LinkRequest = { designId: string; host: string; url: string };
  * acted on through that runner's client at the hub, by the person's rights, its preview in a
  * sandboxed frame on its preview origin.
  */
-export function DesignsPage({ thisComputer, local, session, frames, openLink, covered, slots, fallbackFocusRef }: {
+export function DesignsPage({ thisComputer, local, session, frames, openLink, covered, slot, fallbackFocusRef }: {
   /** The page has This computer, whose Designs (`local`) come once its workspace is ready. */
   thisComputer: boolean;
   local?: LocalDesigns;
@@ -68,7 +68,7 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
   frames?: DesignFrames;
   openLink(url: string): void;
   covered: boolean;
-  slots: BarSlots;
+  slot?: HTMLElement | null | undefined;
   fallbackFocusRef: RefObject<HTMLElement | null>;
 }) {
   const [runnerDesignId, setRunnerDesignId] = useState<string | undefined>(() => frames?.designId);
@@ -159,7 +159,7 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
   };
   const notHere = () => Promise.reject(new Error('Its computer does not take this step from here.'));
   const list = useListFrame({
-    place: 'designs', rows, ...(local?.list.error ? { error: local.list.error } : {}), words: WORDS, open: creating ? undefined : shownId, slots,
+    place: 'designs', rows, ...(local?.list.error ? { error: local.list.error } : {}), words: WORDS, open: creating ? undefined : shownId, slot,
     host: {
       open: (designId) => { if (designId) select(designId); else setCreating(true); },
       ...(offersNew ? { begin: () => setCreating(true) } : {}),

@@ -42,8 +42,8 @@ function ProviderMark({ agentId }: { agentId: AgentId }) {
 }
 
 /** From one state's pose into the next one's score. */
-const LEAD_MS = 520;
-const LIGHT_MS = 1_150;
+const LEAD_MS = 330;
+const LIGHT_MS = 740;
 const LIGHT_WIDTH = 84;
 
 /**

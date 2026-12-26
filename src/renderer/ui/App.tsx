@@ -366,7 +366,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const notify = useNotify();
   const inputModality = useInputModality();
   const [taskTitlebarSlot, setTaskTitlebarSlot] = useState<HTMLDivElement | null>(null);
-  const [titlebarLead, setTitlebarLead] = useState<HTMLDivElement | null>(null);
   const taskDetailHeadingRef = useRef<HTMLHeadingElement>(null);
   const newTaskReturnFocusRef = useRef<HTMLElement | null>(null);
   const appModalOpenRef = useRef(false);
@@ -659,14 +658,14 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       {...(session ? { session } : {})}
       {...(platform.designFrames ? { frames: platform.designFrames } : {})}
       openLink={(url) => platform.native.openExternal?.(url)}
-      slots={{ lead: titlebarLead, bar: taskTitlebarSlot }}
+      slot={taskTitlebarSlot}
       covered={Boolean(shared.boardEditor) || shared.taskModalOpen || shared.newTaskOpen || Boolean(local?.modalOpen)}
       fallbackFocusRef={refs.appRootRef}
     />
   ) : isLocalView(view) && local && engine ? (
     ownPage(view === 'chats' ? 'Chats' : view === 'designs' ? 'Designs' : 'Previews', engine.content)
   ) : (view === 'previews' || view === 'chats') && local ? (
-    local.page(view, { lead: titlebarLead, bar: taskTitlebarSlot })
+    local.page(view, taskTitlebarSlot)
   ) : (
     <MainColumn
       view={isLocalView(view) ? 'board' : view}
@@ -714,7 +713,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       back={{ disabled: !shown, onClick: goBack }}
       forward={{ disabled: Boolean(shown) || !shared.lastTask, onClick: goForward }}
       {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}
-      {...(listPage ? { titlebarLead: setTitlebarLead } : {})}
       newTask={listPage ? undefined : (
         // The top bar has no filled button where the page has its own main step (DESIGN.md §4).
         <Button ref={refs.newTaskButtonRef} look={newTaskLeads ? 'main' : 'plain'} icon="plus" held={newTaskWait} disabled={newTaskClosed && !newTaskWait} onPress={openNewTask}>New task</Button>

@@ -1142,7 +1142,7 @@ order too. A question with choices takes one press; Cmd+1 to Cmd+9 press them fr
 anywhere in the chat, and the field below takes any other answer. A form of
 several questions says how many are answered beside its button.
 
-**The message field.** One line at rest, an object on the sheet (`--card`,
+**The message field.** One line at rest, or three where it begins the work and stands alone on the page, an object on the sheet (`--card`,
 `--shadow-card`), with no line inside. It takes text in every state. Its button is an arrow, or a square while
 the agent works and nothing is written; it has no words and is never the filled
 button of the page. Enter sends, and Shift+Enter makes a line. While an agent
@@ -1397,10 +1397,13 @@ it. A tab's weight never changes and a tab never carries a count.
   title in its tooltip), then the task's ⋯, then Go to request and any step as
   28px plain buttons.
 - **A page with a list** (Chats, Designs) has no head on its sheet: the top bar is its
-  head. The list's button stands before Back. Find and New end where the list ends.
-  The name begins where the sheet begins, then the repository and ⋯, and the page's own
-  steps stand at the end. The bar stays as it is when the list closes. New task gives
-  way to the page's own New.
+  head. The list's button, New and Find stand in one run after Forward, and no sign
+  moves when the list closes. The name begins where the page begins: beside the open
+  list, or after the tools. Then come the repository and ⋯, and the page's own steps
+  stand at the end. Where nothing is open, the bar has no name. New task gives way to
+  the page's own New.
+- **Back stands at one place on every page**, on the line where the page's words begin,
+  or after the window's own buttons where they reach further.
 - Every boundary between two panels is a resize handle: an 8px hit area on the
   boundary's `--hair` seam that draws a 2px `--edge` line on hover and focus, with a
   keyboard-reachable equivalent. A handle on the edge of a
@@ -1490,7 +1493,8 @@ movement keeps them. Durations and curves are tokens.
 | Expanding or collapsing a surface (a side panel, New task) | its old box, its children held at their size | `--motion-slow` 280ms | `--ease-drawer` |
 | A Review file shown full screen, and back | its place in the list | `--motion-move` 200ms | `--ease-in-out` |
 
-**The working mark.** One mark shows that an agent works (`Mark`): a small
+**The working mark.** A tile takes about half a second for its way, and less while a
+command runs. One mark shows that an agent works (`Mark`): a small
 pile of tiles with one free place. Thinking, reading and running are one movement
 at three tempos, and writing has a movement of its own. When the person is needed,
 or the work is done, the mark stands still. The words beside it name the state and

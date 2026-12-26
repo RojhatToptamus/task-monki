@@ -56,7 +56,6 @@ import { keepModelNames } from '../modelNames';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
 import { ChatJump } from '../chat/ChatJump';
 import { ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
-import type { BarSlots } from '../chat/listFrame';
 import { useChatNotices } from '../chat/useChatNotices';
 import { previewProposalActions, usePreviewProposal } from '../usePreviewProposal';
 import { PreviewsPage, type PreviewsPageState } from '../PreviewsPage';
@@ -151,7 +150,7 @@ export interface LocalParts {
   rail: { showDesigns(): void };
   railNotice: ReactNode;
   /** The page of one of its own views but Designs, which the app's own page shows. */
-  page(view: Exclude<LocalView, 'designs'>, slots?: BarSlots): ReactNode;
+  page(view: Exclude<LocalView, 'designs'>, slot?: HTMLElement | null): ReactNode;
   /** Finds a chat, and begins a new one. */
   chats: { find(): void; begin(): void };
   /** Its Designs, once its workspace has loaded, which the Designs page lists beside runners'. */
@@ -855,9 +854,9 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <ProgramDownloadNotices store={downloadsStore(host)} runtimes={runtimeCatalog?.runtimes ?? []} />
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
-    page: (view, slots = {}) => (view === 'chats' ? (
+    page: (view, slot) => (view === 'chats' ? (
       <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
-          onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={() => setFindingChat(true)} slots={slots} fallbackFocus={nav.root}
+          onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={() => setFindingChat(true)} slot={slot} fallbackFocus={nav.root}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
             else if (effect.kind === 'closed') setChatsPlace({});
