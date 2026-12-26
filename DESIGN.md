@@ -935,7 +935,7 @@ These are settled. Use the value, don't re-derive it.
 | Single-line field | 32 tall, 12 horizontal pad, value text 13/400 on `--lh-body` (field-style triggers and chips too) |
 | Textarea / composer in a form | 88 min body plus the 42 toolbar, 10–12 pad, text on `--lh-body` |
 | Message field of a chat | one line at rest, grows with its text to 320 (40% of a low window) |
-| Menu | 240 wide, 288 for choices and commands, under a field as wide as the field, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
+| Menu | 240 wide, 288 for choices, 400 for commands and files, under a field as wide as the field, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
 | Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--card` with the `--edge` ring and `--shadow-pop` |
 | Modal | 440 confirm · 560 form · 640 creation (880 and the modal's full height when New task is expanded; remembered) · 720 payload |

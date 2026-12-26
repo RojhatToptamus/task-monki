@@ -88,7 +88,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
     }] : [])
   ];
   const viewItems: ActionMenuItem[] = [
-    { id: 'importance', label: 'By importance', description: 'Findings first, then code with its tests', pressed: model.order === 'importance', onSelect: () => actions.setOrder('importance') },
+    { id: 'importance', label: 'By importance', description: 'Findings, then code with its tests', pressed: model.order === 'importance', onSelect: () => actions.setOrder('importance') },
     { id: 'path', label: 'By path', pressed: model.order === 'path', onSelect: () => actions.setOrder('path') },
     { id: 'expand', label: 'Expand all files', separated: true, onSelect: () => actions.setAllCollapsed(false) },
     { id: 'collapse', label: 'Collapse all files', onSelect: () => actions.setAllCollapsed(true) }

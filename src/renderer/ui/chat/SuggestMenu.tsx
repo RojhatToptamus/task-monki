@@ -67,7 +67,7 @@ export const SuggestMenu = forwardRef<SuggestMenuHandle, {
   }));
   if (!items.length) return null;
   return (
-    <div className="tm-menu tm-chat-suggest" data-width="wide">
+    <div className="tm-menu tm-chat-suggest">
       {/* Other letters begin at the first row again. */}
       <ChoiceList key={found.word} ref={list} id={id} driven label={word.kind === '/' ? 'Commands' : 'Files and chats'} onActive={onActive}
         groups={[...new Set(items.map((item) => item.group))].map((group) => ({ key: group, ...(group ? { label: group } : {}), choices: items.filter((item) => item.group === group) }))}

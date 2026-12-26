@@ -21,7 +21,8 @@
 .tm-chat[data-new] { justify-content: center; padding-bottom: 15.6vh; }
 .tm-chat[data-new] .tm-chat__scroll { display: none; }
 /* The words being written keep the field; the menu stands over it. */
-.tm-chat-suggest { position: absolute; bottom: calc(100% + 6px); left: 0; max-width: 100%; }
+/* Wide enough for the whole name of a command or a file. */
+.tm-chat-suggest.tm-menu { position: absolute; bottom: calc(100% + 6px); left: 0; width: min(400px, 100%); }
 .tm-chat[data-new] .tm-chat-suggest { max-height: min(420px, 36vh); }
 
 /* What the person wrote */
