@@ -510,6 +510,8 @@ export function deriveVariant(seeds, mode) {
   const edgeA = solveEdgeAlpha(seedInk, [ground, panel, surface], target.edge);
   const focusRingA = solveEdgeAlpha(emitted(accent), planes, FOCUS_RING_FLOOR, true);
 
+  const knob = dark ? primary : onPrimary;
+
   const tokens = {
     /* surfaces */
     '--ground': rgbToHex(ground),
@@ -542,8 +544,10 @@ export function deriveVariant(seeds, mode) {
     '--control-edge': rgbToHex(
       solveInk({ C: inkOk.C * 0.6, h: inkOk.h }, [...field, card, surface], 3, mode, dark ? 45 : 58)
     ),
-    /* A switch knob on the accent track: the light end of the ink ramp in both modes. */
-    '--control-knob-on': rgbToHex(dark ? primary : onPrimary),
+    /* A switch: its knob is the light end of the ink ramp in both modes. The track of one that is on is the accent,
+     * deeper only where the knob would be lost on it. */
+    '--control-knob': rgbToHex(knob),
+    '--control-on': rgbToHex(solveInk(accentSeed, [knob], 3, 'light', lstar(accent))),
 
     /* ink */
     '--text': rgbToHex(text),
@@ -681,7 +685,13 @@ export function measureVariant(tokens) {
     check('--verified-ink', 4.5),
     fieldEdgeFocus,
     checkEdge('--focus-ring', PLANE_TOKENS, FOCUS_RING_FLOOR),
-    ...[1, 2, 3, 4, 5, 6].map((n) => check(`--id-${n}`, 3))
+    ...[1, 2, 3, 4, 5, 6].map((n) => check(`--id-${n}`, 3)),
+    ...['--control-edge', '--control-on'].flatMap((track) =>
+      ['--control-knob', '--surface', '--card', '--overlay'].map((beside) => {
+        const ratio = contrast(resolve(track), resolve(beside));
+        return { token: `${track} beside ${beside}`, floor: 3, ratio, plane: beside, pass: ratio >= 3 };
+      })
+    )
   ];
 
   /* Status ink must also clear its own tint, composited over the planes a pill

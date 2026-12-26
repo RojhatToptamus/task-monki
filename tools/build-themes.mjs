@@ -49,7 +49,7 @@ export const SEEDS = {
 /* Emission order, with the section comments that make a diff readable. */
 export const SECTIONS = [
   ['surfaces — the elevation ladder', ['--ground', '--panel', '--surface', '--well', '--card', '--card-hover', '--overlay']],
-  ['controls', ['--field', '--field-hover', '--field-focus', '--field-disabled', '--control', '--control-hover', '--focus-ring', '--field-focus-ring', '--control-edge', '--control-knob-on']],
+  ['controls', ['--field', '--field-hover', '--field-focus', '--field-disabled', '--control', '--control-hover', '--focus-ring', '--field-focus-ring', '--control-edge', '--control-knob', '--control-on']],
   ['row and control states', ['--hover', '--sel', '--press']],
   ['lines — interior divider, control edge, focused control edge, object edge, structural seam', ['--hair', '--field-edge', '--field-edge-focus', '--edge-raised', '--edge']],
   ['ink', ['--text', '--text-soft', '--muted', '--faint', '--placeholder', '--text-disabled']],

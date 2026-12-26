@@ -202,14 +202,14 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 /* The point of a right click, that its menu opens from. */
 .tm-menu-anchor { position: fixed; width: 0; height: 0; pointer-events: none; }
 
-/* A switch. The knob is something that moves on screen (DESIGN.md 12). */
+/* A switch: a grey track that takes the accent, and one knob that moves (DESIGN.md 12). */
 .tm-switch { position: relative; flex: none; width: 38px; height: var(--h-toolbar); margin: 0 -4px; padding: 0; border-radius: var(--r-sm); background: none; }
-.tm-switch::before { position: absolute; inset: 5px 4px; border-radius: var(--r-pill); background: var(--field); box-shadow: inset 0 0 0 1px var(--control-edge); content: ''; transition: background-color var(--motion-move) var(--ease-in-out); }
-.tm-switch::after { position: absolute; top: 7px; left: 6px; width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--overlay); box-shadow: var(--shadow-control); content: ''; transition: transform var(--motion-move) var(--ease-in-out), background-color var(--motion-move) var(--ease-in-out); }
-.tm-switch[aria-checked='true']::before { background: var(--accent); box-shadow: none; }
-.tm-switch[aria-checked='true']::after { background: var(--control-knob-on); transform: translateX(12px); }
-.tm-switch:disabled::before { background: var(--field-disabled); box-shadow: inset 0 0 0 1px var(--control-edge); }
-.tm-switch:disabled::after { background: var(--overlay); }
+.tm-switch::before { position: absolute; inset: 5px 4px; border-radius: var(--r-pill); background: var(--control-edge); content: ''; transition: background-color var(--motion-move) var(--ease-in-out); }
+.tm-switch::after { position: absolute; top: 7px; left: 6px; width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--control-knob); box-shadow: var(--shadow-control); content: ''; transition: transform var(--motion-move) var(--ease-in-out); }
+.tm-switch[aria-checked='true']::before { background: var(--control-on); }
+.tm-switch[aria-checked='true']::after { transform: translateX(12px); }
+.tm-switch:disabled::before { background: var(--press); }
+.tm-switch:disabled::after { background: var(--text-disabled); box-shadow: none; }
 
 /* The native check and choice of one, in the app's own shape. An input hidden behind a row's own mark is left alone. */
 input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden) { appearance: none; position: relative; flex: none; width: 16px; height: 16px; margin: 0; border-radius: var(--r-2xs); background-color: var(--control); box-shadow: inset 0 0 0 1px var(--control-edge); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }

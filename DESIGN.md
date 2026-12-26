@@ -1710,11 +1710,11 @@ correct answer far more often than a border is).
 | Checkbox, unchecked | `--control` | — | `--control-edge` inset 1px |
 | Checkbox, checked | `--accent` | `--on-primary` | — |
 | Radio, 14 square | none | — | `--control-edge` inset 1.25px; chosen, `--text` inset 4px |
-| Toggle track, off | `--field` | `--control-edge` inset 1px | — |
-| Toggle track, on | `--accent` | — (the fill is unmistakable) | — |
-| Toggle track, disabled | `--field-disabled` | `--control-edge` inset 1px | — |
-| Toggle knob, off / disabled | `--overlay` | — | `--shadow-control` |
-| Toggle knob, on | `--control-knob-on` | — | `--shadow-control` |
+| Toggle track, off | `--control-edge` | — | — |
+| Toggle track, on | `--control-on`, the accent where the knob is clear on it | — | — |
+| Toggle track, disabled | `--press` | — | — |
+| Toggle knob, off and on | `--control-knob` | — | `--shadow-control` |
+| Toggle knob, disabled | `--text-disabled` | — | — |
 | Slider track / fill / knob | `--field` / `--accent` / `--card` | — | — |
 | Search field | `--field` | `--text`, icon `--faint` | as input |
 | Filter chip, rest / active | `--field` / `--sel` | `--muted` / `--text` | — |
