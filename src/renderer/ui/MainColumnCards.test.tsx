@@ -186,7 +186,7 @@ describe('TaskBoard while its tasks are read', () => {
   it('stands a skeleton only in a lane with no cards', () => {
     const html = renderToStaticMarkup(
       <TaskBoard items={boardTasks({ local: [makeTaskRecord({ workflowPhase: 'REVIEW' })] })} taskTitles={new Map()}
-        showRepository={false} reading onSelect={() => {}} />
+        reading onSelect={() => {}} />
     );
     expect(html.match(/<article class="tm-card tm-unframed" aria-hidden="true">/g)).toHaveLength(3);
   });

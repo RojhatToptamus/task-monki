@@ -52,6 +52,9 @@ export interface LocalListActions {
 
 const NO_REPOSITORIES: readonly Repository[] = [];
 
+/** A card names its repository only where the list holds more than one. */
+const spansRepositories = (items: readonly ListedTask[]) => tasksSpanMultipleRepositories(items.flatMap((item) => (item.location === 'LOCAL' ? [item.task] : [])));
+
 function repositoryIdentity(item: ListedTask, repositoriesById: ReadonlyMap<string, Repository>, showRepository: boolean) {
   return item.location === 'LOCAL'
     ? selectTaskCardRepositoryIdentity(item.task.repositoryId, repositoriesById, showRepository)
@@ -62,7 +65,6 @@ function repositoryIdentity(item: ListedTask, repositoriesById: ReadonlyMap<stri
 export function TaskBoard({
   items,
   taskTitles,
-  showRepository,
   whole = true,
   reading = false,
   empty,
@@ -71,7 +73,6 @@ export function TaskBoard({
 }: {
   items: readonly ListedTask[];
   taskTitles: ReadonlyMap<string, string>;
-  showRepository: boolean;
   /** Its tasks are not read yet: each lane holds card bones (DESIGN.md §6.6). */
   reading?: boolean;
   /** It holds every task it lists: off while This computer's are missing, when its lanes count nothing. */
@@ -86,6 +87,7 @@ export function TaskBoard({
   const repositoriesById = new Map((local?.repositories ?? NO_REPOSITORIES).map((repository) => [repository.id, repository]));
   const cardsByColumn = BOARD_COLUMNS.map((column) => listColumn(items, column));
   const mixed = listMixesLocations(items);
+  const showRepository = spansRepositories(items);
 
   const moveFocus = (event: ReactKeyboardEvent<HTMLButtonElement>, columnIndex: number, taskIndex: number) => {
     const target = resolveBoardNavigationTarget(
@@ -182,7 +184,7 @@ export function TaskCardGrid({
   onSelect(target: TaskTarget, trigger?: HTMLElement): void;
 }) {
   const shown = listView(items, view);
-  const showRepo = tasksSpanMultipleRepositories(shown.flatMap((item) => (item.location === 'LOCAL' ? [item.task] : [])));
+  const showRepo = spansRepositories(shown);
   const repositoriesById = new Map((local?.repositories ?? NO_REPOSITORIES).map((repository) => [repository.id, repository]));
   const mixed = listMixesLocations(shown);
   return (

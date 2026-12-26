@@ -6,7 +6,6 @@ import type {
   InteractionRequestRecord,
   Repository
 } from '../../shared/contracts';
-import { shouldShowTaskRepository } from '../model/boards';
 import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
 import { Tabs } from './Tabs';
@@ -132,7 +131,7 @@ export function MainColumn({
   // The view's own lists; while they are read, the same lists stand as their skeleton (DESIGN.md §6.6).
   const lists = <>
     {view === 'board' ? (
-      <TaskBoard items={items} taskTitles={taskTitles} showRepository={shouldShowTaskRepository(board)} whole={whole} reading={reading}
+      <TaskBoard items={items} taskTitles={taskTitles} whole={whole} reading={reading}
         // A saved view with no task filters them out; only the whole board is a team's first run.
         {...(!board && onSetUpTeam ? { empty: <EmptyBoard {...(team?.session ? { session: team.session } : {})} onSetUp={onSetUpTeam} /> } : {})}
         {...(cards ? { local: cards } : {})} onSelect={onSelect} />
