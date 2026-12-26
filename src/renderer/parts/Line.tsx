@@ -34,5 +34,5 @@ export function Line({ ref, tools, fills, wraps, end, list, live, label, onSubmi
 
 /** Facts in a line of words, each apart from the next and heard as words of its own. The last one is `owed` where the person has to do it. */
 export function FactLine({ facts, owed }: { facts: readonly ReactNode[]; owed?: boolean }) {
-  return <span className="p-facts">{facts.map((fact, index) => <span key={index} data-owed={(owed && index === facts.length - 1) || undefined}>{fact}</span>)}</span>;
+  return <span className="p-facts" data-words="">{facts.map((fact, index) => <span key={index} data-owed={(owed && index === facts.length - 1) || undefined}>{fact}</span>)}</span>;
 }

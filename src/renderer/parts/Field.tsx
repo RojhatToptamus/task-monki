@@ -16,7 +16,7 @@ export function Field({ label, end, help, error, group, children }: { label: str
       {group ? <span id={`${id}-name`} className="p-field__name">{label}</span> : <label id={`${id}-name`} className="p-field__name" htmlFor={id}>{label}</label>}
       {end ? <div className="p-field__end p-quiet">{end}</div> : null}
       <FieldTie.Provider value={group ? {} : { control: id, name: `${id}-name`, ...(error || help ? { help: `${id}-help`, invalid: Boolean(error) } : {}) }}>{children}</FieldTie.Provider>
-      {error ? <FieldError id={`${id}-help`}>{error}</FieldError> : help ? <small id={`${id}-help`} className="p-field__help">{help}</small> : null}
+      {error ? <FieldError id={`${id}-help`}>{error}</FieldError> : help ? <small id={`${id}-help`} className="p-field__help" data-words="">{help}</small> : null}
     </div>
   );
 }

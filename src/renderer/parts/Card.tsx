@@ -51,7 +51,7 @@ export function Card({ ref, id: named, title, titleRef, urgent, waits, live, pla
       {place || state ? <div className="p-card__top">{place ? <span className="p-card__place">{place}</span> : null}{state}</div> : null}
       {title || note ? <header className="p-card__head">
         {title ? <div className="p-card__line p-quiet"><Heading ref={titleRef} id={id} className="p-card__title" tabIndex={titleRef ? -1 : undefined}>{waits ? <><Mark work="waiting" /><span>{title}</span></> : title}</Heading>{menu}</div> : null}
-        {note ? <div className="p-card__note">{note}</div> : null}
+        {note ? <div className="p-card__note" data-words="">{note}</div> : null}
       </header> : null}
       {children}
       {steps ? <div className="p-card__steps"><Steps>{steps}</Steps></div> : null}

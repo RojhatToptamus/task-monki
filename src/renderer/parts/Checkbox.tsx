@@ -10,7 +10,7 @@ export function Checkbox({ label, note, among, checked, disabled, onChange }: { 
   return (
     <label className="p-check" data-disabled={disabled || undefined}>
       <input type={among ? 'radio' : 'checkbox'} name={among} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-      <span>{label}{note ? <small>{note}</small> : null}</span>
+      <span>{label}{note ? <small data-words="">{note}</small> : null}</span>
     </label>
   );
 }

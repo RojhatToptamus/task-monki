@@ -28,7 +28,10 @@
 .p-diff__band { padding: 12px 12px 12px var(--p-diff-code); background-color: var(--card); }
 
 /* Lines added and removed, as large as the words beside them say (--p-stat). */
-.p-diffstat { display: inline-flex; flex: none; gap: 6px; color: var(--muted); font: var(--w-regular) var(--p-stat, var(--t-help))/var(--lh-ui) var(--font-ui); font-variant-numeric: tabular-nums; }
+/* Small numbers in the line of the words beside them, so they share its base line. */
+.p-diffstat { display: inline-block; flex: none; color: var(--muted); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p-diffstat > span { font-size: var(--p-stat, var(--t-help)); }
+.p-diffstat > span + span { margin-left: 6px; }
 .p-diffstat__added { color: var(--verified-ink); }
 .p-diffstat__removed { color: var(--blocked-ink); }
 
