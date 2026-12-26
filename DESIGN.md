@@ -495,7 +495,7 @@ shadow token that holds its edge, its light and its shadow.
 | `--well` | code and read-only payloads | |
 | `--surface` | the content sheet and side panels; in dark mode a dialog too | a dialog: `--shadow-modal` |
 | `--card` | an object on the sheet: a board card, a framed list, the Now panel, a message field; in light mode a dialog | `--shadow-card`; a dialog: `--shadow-modal` |
-| `--control` | what a person presses: a secondary button, a select, the chosen segment | `--shadow-control` |
+| `--control` | what a person presses: a secondary button, a select in a settings row, the chosen segment | `--shadow-control` |
 | `--overlay` | what floats: a menu, a popover, a tooltip, a toast | `--shadow-pop` |
 
 **What lies over its host** is not a plane but the theme's ink at an alpha, so it works
@@ -509,9 +509,11 @@ use one of these to cover other content.
   on the sheet with a `--hair` between them. A side list, code, rows and the sheet itself
   take no light and no shadow. The frame of a preview has the shadow and no light: it shows
   another page, and on a plane that large a person sees the light as a gradient.
-- **What a person presses is raised, what a person writes in is flat.** A button and a
-  select are `--control` with `--shadow-control`; a text field is `--field` without an
-  edge. A message field on a page is an object, because it stands on the sheet by itself.
+- **What a person presses is raised, what a person fills in is flat.** A button is
+  `--control` with `--shadow-control`; a text field is `--field` without an edge. A select
+  takes the look of what stands beside it: in a form it is a field like the others, in a
+  settings row it is a control. A message field on a page is an object, because it stands
+  on the sheet by itself.
 - **No object in an object.** Inside a card, parts are divided by space or a `--hair`.
 - `--bubble`, a person's words in a chat, is `--field` in light mode and `--card` in dark
   mode, without a shadow.
@@ -1153,8 +1155,10 @@ control (`.segmented`); a list column's status filter (Designs) adds
 - What cannot be chosen says why in place of its note. The destructive step is last.
 - Escape clears the search, then closes. The focus returns to the control at once.
 
-**Selects.** A select is a field that shows its value. Beside a label in a row it is as wide as
-its widest option, so a choice moves nothing. In a form it fills the field.
+**Selects.** In a form a select is a field that shows its value: it fills the width and has the
+fill, the hover and the focus of the text fields beside it. In a settings row it is a control
+(§7.2) and as wide as its widest option, so a choice moves nothing. The row decides the look,
+never the screen.
 
 **Search.** The search of a page is a quiet field without a rim; its placeholder
 names what it searches. Focus is one step lighter with the caret. Escape clears it
@@ -1609,7 +1613,8 @@ correct answer far more often than a border is).
 | Segmented track | `--field`, `--r-sm` | — | — |
 | Segmented item, inactive | — | `--muted` | — |
 | Segmented item, active | `--control`, `--r-xs` | `--text` (weight unchanged) | `--shadow-control` |
-| Select trigger | `--control`, hover and open `--control-hover` | `--text`, chevron `--muted` | `--shadow-control` |
+| Select in a form | as an input, open as focus | `--text`, chevron `--muted` | as an input |
+| Select in a settings row | `--control`, hover and open `--control-hover` | `--text`, chevron `--muted` | `--shadow-control` |
 | Checkbox / radio, unchecked | `--control` | — | `--control-edge` inset 1px |
 | Checkbox / radio, checked | `--accent` | `--on-primary` | — |
 | Toggle track, off | `--field` | `--control-edge` inset 1px | — |
