@@ -1,4 +1,8 @@
-import type { ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
+import { SHORT_LIST } from './choiceList';
+import { Empty } from './Empty';
+import { FieldTie } from './Field';
+import { SearchField } from './SearchField';
 
 /** Marks a thing, or a part of a form that is sent as a whole. A note under its words explains it. */
 export function Checkbox({ label, note, checked, disabled, onChange }: { label: ReactNode; note?: ReactNode; checked: boolean; disabled?: boolean | undefined; onChange(checked: boolean): void }) {
@@ -8,4 +12,30 @@ export function Checkbox({ label, note, checked, disabled, onChange }: { label: 
       <span>{label}{note ? <small>{note}</small> : null}</span>
     </label>
   );
+}
+
+/** Any number of a few, all in view: beside each other, or with a note under each other. A long list gets a search that `finds` names. */
+export function Checkboxes<T extends string>({ label, options, chosen, finds, disabled, onChange }: {
+  /** Its name, where no `Field` gives it. */
+  label?: string;
+  options: readonly { value: T; label: string; note?: string }[];
+  chosen: readonly T[];
+  finds?: string;
+  disabled?: boolean | undefined;
+  onChange(chosen: T[]): void;
+}) {
+  const field = useContext(FieldTie);
+  const [query, setQuery] = useState('');
+  const words = query.trim().toLocaleLowerCase();
+  const found = words ? options.filter((option) => `${option.label} ${option.note ?? ''}`.toLocaleLowerCase().includes(words)) : options;
+  return <>
+    {finds && options.length > SHORT_LIST ? <SearchField label={finds} value={query} disabled={disabled ?? false} onChange={setQuery} /> : null}
+    <div className="p-checks" role="group" aria-label={label} aria-labelledby={label ? undefined : field.name} data-notes={options.some((option) => option.note) || undefined}>
+      {found.map((option) => (
+        <Checkbox key={option.value} label={option.label} note={option.note} checked={chosen.includes(option.value)} disabled={disabled}
+          onChange={(checked) => onChange(checked ? [...chosen, option.value] : chosen.filter((value) => value !== option.value))} />
+      ))}
+      {found.length ? null : <Empty size="sm">Nothing found</Empty>}
+    </div>
+  </>;
 }

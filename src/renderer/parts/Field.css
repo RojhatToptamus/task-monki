@@ -2,7 +2,9 @@
 small.tm-field-error[role] { color: var(--blocked-ink); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 
 .p-field { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
+/* The one that takes a long text grows where there is room. */
+.p-field:has(textarea) { flex: var(--p-lines-grow, 0) 0 auto; grid-template-rows: auto minmax(0, 1fr); }
 .p-field__name { justify-self: start; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-meta); }
 /* A step at the end of the name stands on its line and takes no height from it. */
-.p-field__end { position: absolute; top: calc((var(--lh-meta) - var(--h-toolbar)) / 2); right: 0; }
+.p-field__end { position: absolute; top: calc((var(--lh-meta) - var(--h-toolbar)) / 2); right: 0; display: flex; align-items: center; height: var(--h-toolbar); }
 .p-field__help { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }

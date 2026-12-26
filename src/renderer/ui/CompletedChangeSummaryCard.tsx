@@ -9,13 +9,11 @@ import {
   filesChangedSince,
   runChangedNothing,
   selectCompletedRunChangeSnapshot,
-  type CompletedChangeFile,
   type CompletedChangeSummary
 } from '../model/completedChangeSummary';
 import { Button } from '../parts/Button';
 import { DiffStat } from '../parts/Diff';
-import { List } from '../parts/List';
-import { Row } from '../parts/Row';
+import { ChangedFiles } from './ChangedFiles';
 import { Bone, Skeleton } from '../parts/Skeleton';
 import { Stack } from '../parts/Stack';
 import { Text } from '../parts/Text';
@@ -190,20 +188,6 @@ function CaptureStatusMessage({
 
   return (
     <Empty>{message}</Empty>
-  );
-}
-
-/** Each file by what happened to it, its path with the name in the stronger ink, and its counts. */
-function ChangedFiles({ files }: { files: readonly CompletedChangeFile[] }) {
-  return (
-    <List>
-      {files.map((file) => {
-        const name = file.path.lastIndexOf('/') + 1;
-        return <Row key={file.path} code lead={<Text role="note" title={file.status}>{file.status[0]!.toUpperCase()}</Text>}
-          name={<Text title={file.path}><Text tone="quiet">{file.path.slice(0, name)}</Text>{file.path.slice(name)}</Text>}
-          end={<DiffStat additions={file.additions} deletions={file.deletions} />} />;
-      })}
-    </List>
   );
 }
 

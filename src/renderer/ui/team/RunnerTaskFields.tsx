@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
-import { repositoryDisplayPath, type RepositoryOption } from '../../model/repositories';
+import { repositoryDisplayPath } from '../../model/repositories';
 import { oneTeamRows, placeKey, rowNotes, type RepositoryRow, type TaskPlace } from '../../model/repositoryRows';
 import { runnerAwayWords } from '../../model/team';
-import { RepositorySelect } from '../RepositoryPicker';
 import { Field } from '../../parts/Field';
 import { Select } from '../../parts/Select';
 
@@ -10,8 +9,6 @@ import { Select } from '../../parts/Select';
 export const TASK_DESCRIPTION_PLACEHOLDER = 'What the agent should do';
 
 export interface TaskRepositoryFieldProps {
-  /** Prefixes the fields' ids, so two forms never share one. */
-  idPrefix: string;
   /** The repositories the person may create a task in: This computer's and their teams'. */
   rows: readonly RepositoryRow[];
   /** Each of the person's teams by id. */
@@ -29,25 +26,23 @@ export interface TaskRepositoryFieldProps {
  * the rows are not all one team's, or Local only; and Read only where GitHub lets the
  * person not push. Under the list, the team that will see the task, when it runs on a runner.
  */
-export function TaskRepositoryField({ idPrefix, rows, teams, rowKey, onRowChange, sharedWith, disabled }: TaskRepositoryFieldProps) {
-  const options: RepositoryOption[] = rows.map((row) => {
-    const folder = row.local?.repository.path;
-    return folder
-      ? { id: row.key, name: row.name, path: folder, displayPath: repositoryDisplayPath(folder), taskCount: 0, status: 'AVAILABLE', detail: 'path' }
-      : { id: row.key, name: row.name, path: `${row.owner}/${row.name}`, displayPath: row.owner ?? '', taskCount: 0, status: 'AVAILABLE', detail: 'name' };
-  });
+export function TaskRepositoryField({ rows, teams, rowKey, onRowChange, sharedWith, disabled }: TaskRepositoryFieldProps) {
   const oneTeam = oneTeamRows(rows);
-  const notes = (key: string) => {
-    const row = rows.find((candidate) => candidate.key === key);
-    return row ? rowNotes(row, { ...(teams ? { teams } : {}), oneTeam }) : [];
-  };
-  return <fieldset className="field tm-newtask-repository">
-    <legend>Repository</legend>
-    {/* While the lists load the field is empty and says nothing: the form's reason says why it waits. */}
-    <RepositorySelect options={options} selectedId={rowKey ?? ''} disabled={disabled} label="Repository"
-      emptyLabel="" optionNotes={notes} describedBy={sharedWith ? `${idPrefix}-team` : undefined} onChange={onRowChange} />
-    {sharedWith ? <small id={`${idPrefix}-team`}>Shared with {sharedWith}</small> : null}
-  </fieldset>;
+  // While the lists load the field is empty and says nothing: the form's reason says why it waits.
+  return (
+    <Field label="Repository" {...(sharedWith ? { help: <>Shared with {sharedWith}</> } : {})}>
+      <Select label="Repository" value={rowKey ?? ''} fills showsNote finds disabled={disabled || rows.length === 0} onChange={onRowChange}
+        placeholder={rows.length ? 'Select a repository' : ''}
+        options={rows.map((row) => {
+          const folder = row.local?.repository.path;
+          const notes = rowNotes(row, { ...(teams ? { teams } : {}), oneTeam });
+          return {
+            value: row.key, label: row.name, note: notes.length ? notes.join(', ') : folder ? repositoryDisplayPath(folder) : row.owner ?? '',
+            finds: folder ?? `${row.owner}/${row.name}`
+          };
+        })} />
+    </Field>
+  );
 }
 
 /**
@@ -55,8 +50,7 @@ export function TaskRepositoryField({ idPrefix, rows, teams, rowKey, onRowChange
  * where it stands. Shown only where there is a choice; one place, or none, is said by the form's
  * reason when it cannot take the task. A place no longer offered stays chosen, and holds Create.
  */
-export function TaskPlaceField({ idPrefix, places, placeKey: chosen, held, onPlaceChange, disabled }: {
-  idPrefix: string;
+export function TaskPlaceField({ places, placeKey: chosen, held, onPlaceChange, disabled }: {
   places: readonly TaskPlace[];
   placeKey: string | undefined;
   /** It stands whatever the choice, because the form opened before the choice was known. */

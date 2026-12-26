@@ -41,7 +41,6 @@
 /* A control inside a composer toolbar (the model, access, a mode) reads as part
    of the composer: no fill or rim of its own until it is hovered or open. A
    row of the same chips outside a composer is a .tm-chip-row. */
-.tm-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 
 /* Surfaces enter and leave (DESIGN.md §12) through one mechanism, `presence.tsx`.
    A surface enters by transition from its starting style, so reopening it
@@ -89,12 +88,12 @@
 /* What has no ground at rest stands on a line by its words or its sign, and its hover ground hangs over
    it by --hang. A head or a bar ends on its line with one of these or with a button that has a ground. */
 .tm-chip { --hang: 8px; }
-:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-notice, .tm-detail__nav, .tm-review__bar, .tm-review-file__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item, .newtask-modal__head-actions, .field__header-actions) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
-:is(.tm-review-thread__reply-tools, .tm-review-answer__actions, .tm-review-guide__step, .tm-repository-setup__add) > .tm-chip:first-child,
+:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-notice, .tm-detail__nav, .tm-review__bar, .tm-review-file__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
+:is(.tm-review-thread__reply-tools, .tm-review-answer__actions, .tm-review-guide__step) > .tm-chip:first-child,
 .tm-side-conversation__title { margin-inline-start: calc(-1 * var(--hang)); }
 /* A sign has air inside its box (--air, a share of its width). At the start or the end of a line it moves
    by that, so its drawing stands on the line and nothing beside it moves. */
-:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
+:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-review-brief__toggle, .tm-review-file__toggle) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
 /* A small sign takes the place of a full one, so the words after either start on one line. */
 :is(.tm-disclosure > summary, .tm-review__index-file) > svg.tm-icon[width='13']:first-child { margin-inline-end: 3px; }
 :is(.tm-menu__row, .tm-chats__archive) > svg.tm-icon:last-child { translate: var(--air); }

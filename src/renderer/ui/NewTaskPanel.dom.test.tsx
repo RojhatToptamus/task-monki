@@ -98,7 +98,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
       targetModelProvider: undefined
     });
     expect(
-      screen.getByRole('group', { name: 'Refined description proposal' })
+      screen.getByRole('region', { name: 'Refined description' })
     ).toBeTruthy();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), {
@@ -106,7 +106,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     });
 
     expect(
-      screen.queryByRole('group', { name: 'Refined description proposal' })
+      screen.queryByRole('region', { name: 'Refined description' })
     ).toBeNull();
     expect(waits(screen.getByRole('button', { name: 'Refine' })))
       .toBe(false);
@@ -136,13 +136,13 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     await waitFor(() => expect(onRefinePrompt).toHaveBeenCalledOnce());
     const requestId = onRefinePrompt.mock.calls[0]![0].requestId;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(onCancelPromptRefinement).toHaveBeenCalledWith(requestId);
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => settleRefinement());
     expect(screen.queryByText('Prompt refinement was canceled.')).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Refined description proposal' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Refined description' })).toBeNull();
     expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('add a sync badge');
     await act(async () => finishCancellation());
     await waitFor(() => {
@@ -176,7 +176,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
 
     expect(await screen.findByText(warning)).toBeTruthy();
     expect(
-      screen.queryByRole('group', { name: 'Refined description proposal' })
+      screen.queryByRole('region', { name: 'Refined description' })
     ).toBeNull();
   });
 });
@@ -217,10 +217,13 @@ describe('mounted existing-work import', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     fireEvent.click(screen.getByRole('radio', { name: 'New work' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
-    await screen.findByRole('button', { name: 'Open existing task' });
+    const open = await screen.findByRole('button', { name: 'Open task' });
+    // It stays in the list, which says why nothing else is asked.
+    expect(screen.getByRole('option', { name: 'feature at /tmp/current', selected: true }).textContent).toContain('Has task');
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
     await act(async () => resolveOld([{ worktreePath: '/tmp/old', branchName: 'wrong' }]));
     expect(screen.queryByRole('option', { name: 'wrong at /tmp/old' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Open existing task' }));
+    fireEvent.click(open);
     await waitFor(() => expect(onOpenExistingTask).toHaveBeenCalledWith('archived-task'));
     expect(onImport).not.toHaveBeenCalled();
   });
@@ -233,11 +236,11 @@ describe('mounted existing-work import', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     await screen.findByRole('option', { name: 'feat/add-search at /tmp/one' });
     const list = screen.getByRole('combobox', { name: 'Filter by branch or folder' });
-    // Selecting a tracked checkout replaces the list, so arrows must only move the highlight.
+    // Arrows only move the highlight: nothing is chosen before Enter.
     fireEvent.keyDown(list, { key: 'ArrowDown' });
     const second = screen.getByRole('option', { name: 'fix/slow-list at /tmp/two', selected: false });
     expect(list.getAttribute('aria-activedescendant')).toBe(second.id);
-    expect(screen.queryByText('This checkout already has a task')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open task' })).toBeNull();
   });
 
   it('keeps the selected checkout visible, clears the filter before closing, and preserves both text drafts', async () => {
@@ -282,7 +285,6 @@ describe('mounted existing-work import', () => {
     await screen.findByText('0 commits and 1 uncommitted file');
     await act(async () => resolveOld({ ...emptyPreview, commitCount: 9 }));
     expect(screen.queryByText('9 commits and 0 uncommitted files')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show changes' }));
     expect(screen.getByText('file.txt')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'A commit' }));
     expect(waits(screen.getByRole('button', { name: 'Import' }))).toBe(true);
@@ -384,14 +386,8 @@ describe('mounted remote work sources', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Issue', checked: false }));
     fireEvent.change(await screen.findByRole('combobox', { name: 'Search or paste a link' }), { target: { value: link } });
 
-    // Picking another goes back to the search, with the focus in it.
-    const pickAnother = await screen.findByRole('button', { name: 'Pick another issue' });
-    pickAnother.focus();
-    fireEvent.click(pickAnother);
-    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Search or paste a link' }));
-    fireEvent.click(screen.getByRole('option', { name: '#12 Crash on save' }));
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Open existing task' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open task' }));
+    expect(screen.getByRole('option', { name: '#12 Crash on save', selected: true }).textContent).toContain('Has task');
     await waitFor(() => expect(onOpenExistingTask).toHaveBeenCalledWith('task-9'));
     expect(onCreate).not.toHaveBeenCalled();
   });
@@ -450,7 +446,7 @@ describe('mounted New task places', () => {
       expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('Needs a description');
     }
     fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Add a sync badge.\nIt shows the last sync.' } });
-    expect(screen.getByText('to start')).toBeTruthy();
+    expect(screen.getByText(/to start$/u)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Start work in project' }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
     // It is named by its first words, and its first turn begins at once.

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import type { GitHostRepositoryId, GitHubRepositoryName } from '../../../shared/gitHostRepository';
 import {
   REPOSITORY_SECRET_LIMITS,
@@ -12,12 +12,21 @@ import {
 import { clockOrDay } from '../../model/formatting';
 import type { HubClient } from '../../api/hubClient';
 import { TextField } from '../../parts/TextField';
+import { Code } from '../../parts/Code';
+import { Fact, Facts } from '../../parts/Facts';
 import { Field } from '../../parts/Field';
+import { Group } from '../../parts/Group';
 import { IconButton } from '../../parts/IconButton';
 import { Button } from '../../parts/Button';
-import { DialogFoot, DialogFrame } from '../../parts/Dialog';
+import { Dialog } from '../../parts/Dialog';
+import { Line } from '../../parts/Line';
+import { List } from '../../parts/List';
 import { ActionError } from '../../parts/Notice';
-import { useAction, type Action, type ActionState } from '../../parts/useAction';
+import { Row } from '../../parts/Row';
+import { Bone, Skeleton } from '../../parts/Skeleton';
+import { Stack } from '../../parts/Stack';
+import { Text } from '../../parts/Text';
+import { useAction, type ActionState } from '../../parts/useAction';
 import { useRepositorySetup } from './useRepositorySetup';
 import { Notice } from '../../parts/Notice';
 import { Empty } from '../../parts/Empty';
@@ -42,156 +51,99 @@ export function RepositorySetupSheet({ client, organizationId, repository, canEd
   // Saving the setup holds the sheet; a secret applies on its own.
   const saving = useAction();
   const busy = Boolean(saving.running);
+  // What the person changed, over what is saved.
+  const [draft, setDraft] = useState<Draft>();
+  const form = draft ?? (setup ? { script: setup.script, rows: setup.environment.map((variable, key) => ({ ...variable, key })) } : { script: '', rows: [] });
+  const change = (next: Partial<Draft>) => {
+    setDraft({ ...form, ...next });
+    // An edit puts away why the last save did not go.
+    saving.clear();
+  };
+  const submit = () => {
+    if (!setup) return;
+    void saving.run(async () => {
+      // A row left empty is no variable.
+      const next: RepositorySetup = {
+        script: form.script,
+        environment: form.rows.filter((row) => row.name.trim() || row.value).map((row) => ({ name: row.name.trim(), value: row.value }))
+      };
+      const problem = repositorySetupProblem(next);
+      if (problem) throw new Error(problem);
+      await save(next);
+      onClose();
+    });
+  };
   return (
-    <DialogFrame title={`Setup for ${repository.name}`} width="wide" busy={busy} onClose={onClose} returnFocus={returnFocus}>
-      <div className="tm-dialog__head"><h2>Setup for {repository.name}</h2></div>
-      {!setup ? (
-        <>
-          <div className="tm-dialog__body">
-            {error ? <Notice>{error}</Notice> : <p className="tm-repository-setup__quiet tm-shimmer">Reading setup…</p>}
-          </div>
-          <DialogFoot>
-            <Button onPress={onClose}>Close</Button>
-            {error ? <Button look="main" onPress={reload}>Try again</Button> : null}
-          </DialogFoot>
-        </>
-      ) : canEdit ? (
-        <SetupForm setup={setup} saving={saving} onSave={save} onClose={onClose}
-          secrets={<SecretsEditor secrets={setup.secrets} busy={busy} onSet={setSecret} onRemove={removeSecret} />} />
-      ) : (
-        <SetupRead setup={setup} secrets={setup.secrets} onClose={onClose} />
-      )}
-    </DialogFrame>
+    <Dialog title={`Setup for ${repository.name}`} step={saving} close={setup && canEdit ? 'Cancel' : 'Close'} onClose={onClose} returnFocus={returnFocus}
+      {...(canEdit ? { onSubmit: submit } : {})}
+      action={!setup ? error ? <Button look="main" onPress={reload}>Try again</Button> : null
+        : canEdit ? <Button look="main" state={saving.state()} busy="Saving…" submits>Save</Button> : null}>
+      {!setup ? error ? <Notice>{error}</Notice> : <Skeleton><Text block><Bone size="medium" /></Text><Text block><Bone size="long" /></Text></Skeleton>
+        : canEdit ? <SetupForm draft={form} busy={busy} onChange={change}>
+          <SecretsEditor secrets={setup.secrets} busy={busy} onSet={setSecret} onRemove={removeSecret} />
+        </SetupForm> : <SetupRead setup={setup} secrets={setup.secrets} />}
+    </Dialog>
   );
 }
 
 /** Where and when the script runs: on the team's runners only, never on a person's own computer. */
 const SCRIPT_RUNS = 'Runs with /bin/sh -e on the team\'s runners, in each new worktree, before the first turn.';
 
-/** A variable as the form holds it: its row's key keeps focus in the field being edited. */
-interface Row extends RepositorySetupVariable {
+/** A variable as the form holds it: its row's key keeps focus in the field being edited, and one just added starts with it. */
+interface VariableRow extends RepositorySetupVariable {
   key: number;
+  added?: boolean;
 }
 
-function SetupForm({ setup, saving, onSave, onClose, secrets }: {
-  setup: RepositorySetup;
-  saving: Action;
-  onSave(setup: RepositorySetup): Promise<void>;
-  onClose(): void;
-  /** The secrets' own section, which applies as each is set, apart from Save. */
-  secrets: ReactNode;
-}) {
-  const variablesId = useId();
-  const variablesHelpId = useId();
-  const nextKey = useRef(setup.environment.length);
-  const [script, setScript] = useState(setup.script);
-  const [rows, setRows] = useState<Row[]>(() => setup.environment.map((variable, key) => ({ ...variable, key })));
-  const busy = Boolean(saving.running);
-  // An edit puts away why the last save did not go.
-  const change = (key: number, field: keyof RepositorySetupVariable, value: string) => {
-    setRows((current) => current.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
-    saving.clear();
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void saving.run(async () => {
-      // A row left empty is no variable.
-      const next: RepositorySetup = {
-        script,
-        environment: rows.filter((row) => row.name.trim() || row.value).map((row) => ({ name: row.name.trim(), value: row.value }))
-      };
-      const problem = repositorySetupProblem(next);
-      if (problem) throw new Error(problem);
-      await onSave(next);
-      onClose();
-    });
-  };
-  return (
-    <form className="tm-repository-setup" onSubmit={submit}>
-      <div className="tm-dialog__body">
-        <Field label="Script" help={SCRIPT_RUNS}>
-          <TextField code lines={8} value={script} disabled={busy} placeholder="npm ci" autoComplete="off" maxLength={REPOSITORY_SETUP_LIMITS.scriptBytes}
-            onChange={(next) => { setScript(next); saving.clear(); }} />
-        </Field>
-        <div className="field">
-          <span id={variablesId}>Variables</span>
-          <div className="tm-repository-setup__variables" role="table" aria-labelledby={variablesId} aria-describedby={variablesHelpId}>
-            {rows.map((row) => {
-              const name = row.name.trim() || 'New variable';
-              return (
-                <div className="tm-repository-setup__variable" role="row" key={row.key}>
-                  <span role="cell">
-                    <TextField code label={`${name} name`} value={row.name} disabled={busy} placeholder="NAME" autoComplete="off"
-                      starts={row.key >= setup.environment.length && !row.name} onChange={(next) => change(row.key, 'name', next)} />
-                  </span>
-                  <span role="cell">
-                    <TextField code label={`${name} value`} value={row.value} disabled={busy} placeholder="value" autoComplete="off" onChange={(next) => change(row.key, 'value', next)} />
-                  </span>
-                  <span role="cell" className="tm-repository-setup__remove">
-                    <IconButton icon="close" label={`Remove ${name}`} disabled={busy} onPress={() => { setRows((current) => current.filter((candidate) => candidate.key !== row.key)); saving.clear(); }} />
-                  </span>
-                </div>
-              );
-            })}
-            <div className="tm-repository-setup__add">
-              <Button icon="plus" disabled={busy || rows.length >= REPOSITORY_SETUP_LIMITS.variables} onPress={() => setRows((current) => [...current, { key: nextKey.current++, name: '', value: '' }])}>Add variable</Button>
-            </div>
-          </div>
-          <small id={variablesHelpId}>Setup, the agent and previews on the team's runners get these. Every member can read them.</small>
-        </div>
-        {secrets}
-        <ActionError error={saving.error} />
-      </div>
-      <DialogFoot>
-        <Button disabled={busy} onPress={onClose}>Cancel</Button>
-        <Button look="main" state={saving.state()} busy="Saving…" submits>Save</Button>
-      </DialogFoot>
-    </form>
-  );
+interface Draft {
+  script: string;
+  rows: VariableRow[];
 }
 
-function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secrets: RepositorySecretName[]; onClose(): void }) {
-  const variablesId = useId();
-  const secretsId = useId();
-  const saved = setup.script.trim() || setup.environment.length > 0 || secrets.length > 0;
-  return (
-    <>
-      <div className="tm-dialog__body">
-        {!saved ? <Empty size="sm">No setup saved</Empty> : <>
-          <section className="tm-repository-setup__section">
-            <h4>Script</h4>
-            {setup.script.trim()
-              ? <>
-                <pre className="tm-repository-setup__well">{setup.script}</pre>
-                <p className="tm-repository-setup__quiet">{SCRIPT_RUNS}</p>
-              </>
-              : <Empty size="sm">No script</Empty>}
-          </section>
-          <section className="tm-repository-setup__section">
-            <h4 id={variablesId}>Variables</h4>
-            {setup.environment.length
-              ? <dl className="tm-repository-setup__facts" aria-labelledby={variablesId}>
-                {setup.environment.map((variable) => (
-                  <div key={variable.name}><dt>{variable.name}</dt><dd>{variable.value}</dd></div>
-                ))}
-              </dl>
-              : <Empty size="sm">No variables</Empty>}
-          </section>
-          <section className="tm-repository-setup__section">
-            <h4 id={secretsId}>Secrets</h4>
-            {secrets.length
-              ? <dl className="tm-repository-setup__facts" aria-labelledby={secretsId}>
-                {secrets.map((secret) => (
-                  <div key={secret.name}><dt>{secret.name}</dt><dd className="tm-repository-setup__when">{setWords(secret.updatedAt)}</dd></div>
-                ))}
-              </dl>
-              : <Empty size="sm">No secrets</Empty>}
-          </section>
-        </>}
-      </div>
-      <DialogFoot><Button onPress={onClose}>Close</Button></DialogFoot>
-    </>
-  );
+/** `children`: the secrets' own section, which applies as each is set, apart from Save. */
+function SetupForm({ draft: { script, rows }, busy, onChange, children }: { draft: Draft; busy: boolean; onChange(next: Partial<Draft>): void; children: React.ReactNode }) {
+  const nextKey = useRef<number>(REPOSITORY_SETUP_LIMITS.variables);
+  const change = (key: number, field: keyof RepositorySetupVariable, value: string) => onChange({ rows: rows.map((row) => (row.key === key ? { ...row, [field]: value } : row)) });
+  return <>
+    <Field label="Script" help={SCRIPT_RUNS}>
+      <TextField code lines={8} value={script} disabled={busy} placeholder="npm ci" autoComplete="off" maxLength={REPOSITORY_SETUP_LIMITS.scriptBytes} onChange={(next) => onChange({ script: next })} />
+    </Field>
+    <Field group label="Variables" help="Setup, the agent and previews on the team's runners get these. Every member can read them."
+      end={<Button icon="plus" disabled={busy || rows.length >= REPOSITORY_SETUP_LIMITS.variables} onPress={() => onChange({ rows: [...rows, { key: nextKey.current++, name: '', value: '', added: true }] })}>Add variable</Button>}>
+      {rows.length ? (
+        <Stack gap="lines" list label="Variables">
+          {rows.map((row) => {
+            const name = row.name.trim() || 'New variable';
+            return (
+              <Line fills key={row.key}>
+                <TextField code label={`${name} name`} value={row.name} disabled={busy} placeholder="NAME" autoComplete="off" starts={row.added} onChange={(next) => change(row.key, 'name', next)} />
+                <TextField code label={`${name} value`} value={row.value} disabled={busy} placeholder="value" autoComplete="off" onChange={(next) => change(row.key, 'value', next)} />
+                <IconButton icon="close" label={`Remove ${name}`} disabled={busy} onPress={() => onChange({ rows: rows.filter((candidate) => candidate.key !== row.key) })} />
+              </Line>
+            );
+          })}
+        </Stack>
+      ) : null}
+    </Field>
+    {children}
+  </>;
+}
+
+function SetupRead({ setup, secrets }: { setup: RepositorySetup; secrets: RepositorySecretName[] }) {
+  if (!setup.script.trim() && !setup.environment.length && !secrets.length) return <Empty>No setup saved</Empty>;
+  return <>
+    <Group title="Script">
+      {setup.script.trim() ? <><Code label="Script">{setup.script}</Code><Text role="note" block>{SCRIPT_RUNS}</Text></> : <Empty size="sm">No script</Empty>}
+    </Group>
+    <Group title="Variables">
+      {setup.environment.length ? <Facts wraps>{setup.environment.map((variable) => <Fact key={variable.name} label={<Text role="code">{variable.name}</Text>}><Text role="code">{variable.value}</Text></Fact>)}</Facts>
+        : <Empty size="sm">No variables</Empty>}
+    </Group>
+    <Group title="Secrets">
+      {secrets.length ? <Facts>{secrets.map((secret) => <Fact key={secret.name} label={<Text role="code">{secret.name}</Text>}>{setWords(secret.updatedAt)}</Fact>)}</Facts>
+        : <Empty size="sm">No secrets</Empty>}
+    </Group>
+  </>;
 }
 
 /** When a secret was set, as one fact: "Set at 2:31 PM", "Set on Nov 23". */
@@ -212,8 +164,6 @@ function SecretsEditor({ secrets, busy, onSet, onRemove }: {
   onSet(secret: { name: string; value: string }): Promise<void>;
   onRemove(name: string): Promise<void>;
 }) {
-  const labelId = useId();
-  const helpId = useId();
   /** The secret being added (`name` absent) or replaced. */
   const [entry, setEntry] = useState<{ name?: string }>();
   const [removing, setRemoving] = useState<string>();
@@ -222,65 +172,52 @@ function SecretsEditor({ secrets, busy, onSet, onRemove }: {
   const [problem, setProblem] = useState<string>();
   const pending = Boolean(step.running);
   const held = busy || pending;
-  const act = (work: () => Promise<void>, kind: 'remove' | 'save') => step.run(async () => {
-    await work();
+  const set = (secret: { name: string; value: string }) => step.run(async () => {
+    await onSet(secret);
     setEntry(undefined);
     setRemoving(undefined);
-  }, kind);
+  }, 'save');
   const open = (next: { name?: string } | undefined) => {
     setEntry(next);
     setRemoving(undefined);
     setProblem(undefined);
     step.clear();
   };
+  const adding = Boolean(entry && entry.name === undefined);
   return (
-    <div className="field">
-      <span id={labelId}>Secrets</span>
-      <div className="tm-repository-setup__variables" role="group" aria-labelledby={labelId} aria-describedby={helpId}>
-        {secrets.length ? (
-          <ul className="tm-repository-setup__facts tm-repository-setup__secrets">
-            {secrets.map((secret) => (
-              <li key={secret.name}>
-                <div className="tm-repository-setup__secret">
-                  <span className="tm-repository-setup__secret-name">{secret.name}</span>
-                  <span className="tm-repository-setup__when">{setWords(secret.updatedAt)}</span>
-                  <span className="tm-repository-setup__secret-actions">
-                    {removing === secret.name ? (
-                      <>
-                        <Button disabled={pending} onPress={() => setRemoving(undefined)}>Cancel</Button>
-                        <Button look="danger" state={step.state('remove')} busy="Removing…" disabled={held} onPress={() => void step.run(async () => {
-                            await onRemove(secret.name);
-                            setRemoving(undefined);
-                          }, 'remove')}>Remove secret</Button>
-                      </>
-                    ) : (
-                      <>
-                        <Button label={`Replace ${secret.name}`} opens={entry?.name === secret.name} disabled={held} onPress={() => open({ name: secret.name })}>Replace</Button>
-                        <IconButton icon="close" label={`Remove ${secret.name}`} disabled={held} onPress={() => { open(undefined); setRemoving(secret.name); }} />
-                      </>
-                    )}
-                  </span>
-                </div>
-                {entry?.name === secret.name ? (
-                  <SecretEntry name={secret.name} held={pending} state={step.state('save')} onCancel={() => open(undefined)}
-                    onSave={(value) => act(() => onSet({ name: secret.name, value }), 'save')} onProblem={setProblem} />
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {entry && entry.name === undefined ? (
-          <SecretEntry held={pending} state={step.state('save')} onCancel={() => open(undefined)}
-            onSave={(value, name) => act(() => onSet({ name: name!, value }), 'save')} onProblem={setProblem} />
-        ) : (
-          <div className="tm-repository-setup__add">
-            <Button icon="plus" disabled={held || secrets.length >= REPOSITORY_SECRET_LIMITS.secrets} onPress={() => open({})}>Add secret</Button>
-          </div>
-        )}
-        {problem ? <Notice>{problem}</Notice> : <ActionError error={step.error} />}
-      </div>
-      <small id={helpId}>Setup and preview runs on the team's runners get these. Nobody can read a value back.</small>
-    </div>
+    <Field group label="Secrets" help="Setup and preview runs on the team's runners get these. Nobody can read a value back."
+      end={<Button icon="plus" disabled={held || adding || secrets.length >= REPOSITORY_SECRET_LIMITS.secrets} onPress={() => open({})}>Add secret</Button>}>
+      {secrets.length || adding ? (
+        <Group label="Secrets">
+          {secrets.length ? (
+            <List label="Secrets">
+              {secrets.map((secret) => (
+                <Row key={secret.name} code name={secret.name} note={setWords(secret.updatedAt)} steps={removing === secret.name ? <>
+                  <Button disabled={pending} onPress={() => setRemoving(undefined)}>Cancel</Button>
+                  <Button look="danger" state={step.state('remove')} busy="Removing…" disabled={held} onPress={() => void step.run(async () => {
+                    await onRemove(secret.name);
+                    setRemoving(undefined);
+                  }, 'remove')}>Remove secret</Button>
+                </> : <>
+                  <Button label={`Replace ${secret.name}`} opens={entry?.name === secret.name} disabled={held} onPress={() => open({ name: secret.name })}>Replace</Button>
+                  <IconButton icon="close" label={`Remove ${secret.name}`} disabled={held} onPress={() => { open(undefined); setRemoving(secret.name); }} />
+                </>}>
+                  {entry?.name === secret.name ? (
+                    <SecretEntry name={secret.name} held={pending} state={step.state('save')} onCancel={() => open(undefined)}
+                      onSave={(value) => set({ name: secret.name, value })} onProblem={setProblem} />
+                  ) : null}
+                </Row>
+              ))}
+            </List>
+          ) : null}
+          {adding ? (
+            <SecretEntry held={pending} state={step.state('save')} onCancel={() => open(undefined)}
+              onSave={(value, name) => set({ name: name!, value })} onProblem={setProblem} />
+          ) : null}
+        </Group>
+      ) : null}
+      {problem ? <Notice>{problem}</Notice> : <ActionError error={step.error} />}
+    </Field>
   );
 }
 
@@ -321,21 +258,19 @@ function SecretEntry({ name, held, state, onSave, onCancel, onProblem }: {
     }
   };
   return (
-    <div className="tm-repository-setup__entry">
-      <div className="tm-repository-setup__variable">
+    <Stack gap="items">
+      <Line fills>
         {name === undefined ? (
           <TextField code label="New secret name" value={typed} disabled={held} placeholder="NAME" autoComplete="off" starts maxLength={REPOSITORY_SECRET_LIMITS.nameLength}
             onKeyDown={keys} onChange={(next) => { setTyped(next); onProblem(undefined); }} />
         ) : null}
-        <span className={name === undefined ? undefined : 'tm-repository-setup__entry-value'}>
-          <TextField code type="password" label={`${shown} value`} value={value} disabled={held} placeholder="value" autoComplete="new-password" starts={name !== undefined}
-            onKeyDown={keys} onChange={(next) => { setValue(next); onProblem(undefined); }} />
-        </span>
-      </div>
-      <div className="tm-repository-setup__entry-actions">
+        <TextField code type="password" label={`${shown} value`} value={value} disabled={held} placeholder="value" autoComplete="new-password" starts={name !== undefined}
+          onKeyDown={keys} onChange={(next) => { setValue(next); onProblem(undefined); }} />
+      </Line>
+      <Line end={<>
         <Button disabled={held} onPress={onCancel}>Cancel</Button>
         <Button state={state} busy="Saving…" disabled={held} onPress={save}>Save secret</Button>
-      </div>
-    </div>
+      </>} />
+    </Stack>
   );
 }

@@ -16,3 +16,6 @@ input[type='radio']:not(.tm-visually-hidden):checked:disabled { box-shadow: inse
 .p-check > span { min-width: 0; overflow-wrap: anywhere; }
 .p-check small { display: block; color: var(--muted); font-size: var(--t-help); }
 .p-check[data-disabled] { color: var(--text-disabled); }
+
+.p-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px 16px; min-width: 0; }
+.p-checks[data-notes] { grid-template-columns: minmax(0, 1fr); max-height: 240px; overflow-y: auto; }

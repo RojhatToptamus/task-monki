@@ -1,11 +1,13 @@
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Checkbox } from '../parts/Checkbox';
+import { useRef, useState, type RefObject } from 'react';
+import { Checkbox, Checkboxes } from '../parts/Checkbox';
 import { TextField } from '../parts/TextField';
 import { Field } from '../parts/Field';
-import { Link } from '../parts/Link';
-import { Button } from '../parts/Button';
+import { Group } from '../parts/Group';
 import { Icon } from '../parts/Icon';
-import { Mark } from '../parts/Mark';
+import { FactLine } from '../parts/Line';
+import { Swatches } from '../parts/Swatches';
+import { Text } from '../parts/Text';
+import { Button } from '../parts/Button';
 import {
   BOARD_COLORS,
   type Board,
@@ -24,14 +26,12 @@ import {
 } from '../../shared/contracts';
 import type { RepositoryOption } from '../model/repositories';
 import { pluralize } from '../model/formatting';
-import { RepositoryPicker } from './RepositoryPicker';
 import { ConfirmDialog, Dialog } from '../parts/Dialog';
 import { usePending } from '../parts/pending';
 import { useAction } from '../parts/useAction';
 import { Select } from '../parts/Select';
 import { Disclosure } from '../parts/Disclosure';
 import { Fact, Facts } from '../parts/Facts';
-import { unseen } from '../parts/piece';
 
 /** The phases a view can hold, as the board names them: its Review lane is a review and an open pull request's. */
 const BOARD_PHASE_OPTIONS: ReadonlyArray<{ phases: WorkflowPhase[]; label: string }> = [
@@ -92,16 +92,13 @@ export function BoardEditorModal({
   // where there is none of This computer's to name (the browser), the filter is not offered.
   const runnersOnly = locations.length === 1 && locations[0] === 'RUNNER';
   const offersRepositories = !runnersOnly && repositories.length > 0;
-  const toggleLocation = (location: TaskLocationValue) => setLocations((current) =>
-    current.includes(location) ? current.filter((candidate) => candidate !== location) : [...current, location]);
   const action = useAction<'save' | 'delete'>();
   const busy = Boolean(action.running);
 
-  const chosen = (phases: WorkflowPhase[]) => phases.some((phase) => workflowPhases.includes(phase));
-  const toggleWorkflowPhases = (phases: WorkflowPhase[]) => {
-    const others = workflowPhases.filter((phase) => !phases.includes(phase));
-    setWorkflowPhases(chosen(phases) ? others : [...others, ...phases]);
-  };
+  const phases = BOARD_PHASE_OPTIONS.filter((option) => option.phases.some((phase) => workflowPhases.includes(phase))).map((option) => option.label);
+  // One that was chosen keeps what the view held of it.
+  const choosePhases = (labels: string[]) => setWorkflowPhases(BOARD_PHASE_OPTIONS.filter((option) => labels.includes(option.label))
+    .flatMap((option) => (phases.includes(option.label) ? option.phases.filter((phase) => workflowPhases.includes(phase)) : option.phases)));
   const submit = () => {
     void action.run(async () => {
       if (!name.trim()) throw new Error('Enter a name for this saved view.');
@@ -115,77 +112,31 @@ export function BoardEditorModal({
       action={<Button look="main" state={action.state('save')} busy="Saving…" submits disabled={busy}>Save view</Button>}>
       <Field label="Name"><TextField value={name} maxLength={80} disabled={busy} onChange={setName} /></Field>
 
-      <fieldset className="tm-board-editor__color">
-        <legend>Marker</legend>
-        <div className="tm-board-editor__swatches">
-          {BOARD_COLORS.map((option) => (
-            <label
-              className="tm-board-editor__swatch"
-              key={option}
-              title={BOARD_COLOR_LABELS[option]}
-            >
-              <input
-                type="radio"
-                {...unseen}
-                name="saved-view-color"
-                value={option}
-                checked={color === option}
-                disabled={busy}
-                aria-label={`${BOARD_COLOR_LABELS[option]} saved-view color`}
-                onChange={() => setColor(option)}
-              />
-              <Mark color={option} />
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
+      <Field label="Marker">
+        <Swatches value={color} disabled={busy} onChange={setColor} options={BOARD_COLORS.map((option) => ({ value: option, label: BOARD_COLOR_LABELS[option] }))} />
+      </Field>
       {showLocations ? (
-        <ViewFilter name="Locations" all="Both locations" chosen={locations.length} clear="Use both" disabled={busy} onClear={() => setLocations([])}>
-          <div className="tm-board-editor__options">
-            {LOCATION_OPTIONS.map((option) => (
-              <div key={option.value} className="tm-board-editor__option">
-                <Checkbox label={option.label} checked={locations.includes(option.value)} disabled={busy} onChange={() => toggleLocation(option.value)} />
-              </div>
-            ))}
-          </div>
-        </ViewFilter>
+        <Field label="Locations" end={<Narrowed all="Both locations" chosen={locations.length} clear="Use both" disabled={busy} onClear={() => setLocations([])} />}>
+          <Checkboxes options={LOCATION_OPTIONS} chosen={locations} disabled={busy} onChange={setLocations} />
+        </Field>
       ) : null}
       {offersRepositories ? (
-        <ViewFilter name="Repositories" all="All repositories" chosen={repositoryIds.length} disabled={busy} onClear={() => setRepositoryIds([])}>
-          <RepositoryPicker options={repositories} selectedIds={repositoryIds} disabled={busy} label="Saved-view repositories" onChange={setRepositoryIds} />
-        </ViewFilter>
+        <Field label="Repositories" end={<Narrowed all="All repositories" chosen={repositoryIds.length} disabled={busy} onClear={() => setRepositoryIds([])} />}>
+          <Checkboxes chosen={repositoryIds} finds="Search repositories" disabled={busy} onChange={setRepositoryIds}
+            options={repositories.map((option) => ({ value: option.id, label: option.name, note: option.status === 'AVAILABLE' ? option.displayPath : option.status === 'MISSING' ? 'Missing' : 'Invalid' }))} />
+        </Field>
       ) : null}
-      <ViewFilter name="Phases" all="All phases" chosen={BOARD_PHASE_OPTIONS.filter((option) => chosen(option.phases)).length} disabled={busy} onClear={() => setWorkflowPhases([])}>
-        <div className="tm-board-editor__options tm-board-editor__options--phases">
-          {BOARD_PHASE_OPTIONS.map((option) => (
-            <div key={option.label} className="tm-board-editor__option">
-              <Checkbox label={option.label} checked={chosen(option.phases)} disabled={busy} onChange={() => toggleWorkflowPhases(option.phases)} />
-            </div>
-          ))}
-        </div>
-      </ViewFilter>
+      <Field label="Phases" end={<Narrowed all="All phases" chosen={phases.length} disabled={busy} onClear={() => setWorkflowPhases([])} />}>
+        <Checkboxes options={BOARD_PHASE_OPTIONS.map((option) => ({ value: option.label, label: option.label }))} chosen={phases} disabled={busy} onChange={choosePhases} />
+      </Field>
     </Dialog>
   );
 }
 
 /** What a saved view is narrowed to: everything until something is chosen. */
-function ViewFilter({ name, all, chosen, clear = 'Use all', disabled, onClear, children }: {
-  name: string; all: string; chosen: number; clear?: string; disabled: boolean; onClear(): void; children: ReactNode;
-}) {
-  return (
-    <fieldset className="tm-board-editor__filter">
-      <legend>{name}</legend>
-      <div className="tm-board-editor__filter-head">
-        <small>{chosen === 0 ? all : `${chosen} selected`}</small>
-        {chosen > 0 ? <Link disabled={disabled} onPress={onClear}>{clear}</Link> : null}
-      </div>
-      {children}
-    </fieldset>
-  );
+function Narrowed({ all, chosen, clear = 'Use all', disabled, onClear }: { all: string; chosen: number; clear?: string; disabled: boolean; onClear(): void }) {
+  return chosen === 0 ? <Text role="note">{all}</Text> : <Button disabled={disabled} onPress={onClear}>{clear}</Button>;
 }
-
-
 
 export function DesignExternalLinkModal({
   destinationHost,
@@ -250,7 +201,7 @@ export function PrepareWorktreeModal({
 
   return (
     <Dialog title="Prepare worktree" busy={busy} onClose={onCancel} onSubmit={() => { if (!busy && selectedBase) onConfirm(); }}
-      detail={<WorktreeDialogContext taskTitle={taskTitle} repositoryName={inspection.repositoryName} />} {...(error ? { step: { error: new Error(error) } } : {})}
+      detail={<FactLine facts={[taskTitle, <><Icon name="worktree" size={13} /> {inspection.repositoryName}</>]} />} {...(error ? { step: { error: new Error(error) } } : {})}
       fallbackReturnFocusRef={fallbackReturnFocusRef} returnFocus={returnFocus}
       action={<Button look="main" state={{ busy, pending }} busy="Preparing…" submits disabled={!selectedBase}>Prepare worktree</Button>}>
       <Field label="Base branch">
@@ -258,26 +209,13 @@ export function PrepareWorktreeModal({
           options={inspection.bases.map((base) => ({ value: base.refName ?? '', label: base.displayName, ...(base.current ? { note: 'Checked out' } : {}) }))} />
       </Field>
 
-      <p>The agent works in its own copy of this branch. Uncommitted changes are not copied.</p>
+      <Text block tone="soft">The agent works in its own copy of this branch. Uncommitted changes are not copied.</Text>
 
       <Disclosure label="Git details">
-        <Facts wraps><Fact label="Commit"><code>{selectedBase?.sha ?? 'Unavailable'}</code></Fact></Facts>
+        <Group label="Git details"><Facts wraps><Fact label="Commit"><Text role="code">{selectedBase?.sha ?? 'Unavailable'}</Text></Fact></Facts></Group>
       </Disclosure>
-      <p className="tm-dialog__note">Git hooks in this repository can run.</p>
+      <Text role="note" block>Git hooks in this repository can run.</Text>
     </Dialog>
-  );
-}
-
-/** Which task and repository a worktree dialog acts on: the title, then the repository marked by its icon, as in the task's header. */
-function WorktreeDialogContext({ taskTitle, repositoryName }: { taskTitle: string; repositoryName: string }) {
-  return (
-    <span className="tm-prepare-worktree__context">
-      <span>{taskTitle}</span>
-      <span className="tm-prepare-worktree__repo">
-        <Icon name="worktree" size={13} />
-        {repositoryName}
-      </span>
-    </span>
   );
 }
 
@@ -308,22 +246,19 @@ export function RecoverWorktreeModal({
 
   return (
     <Dialog title={title} busy={busy} onClose={onCancel} onSubmit={() => { if (!busy) onConfirm(); }}
-      detail={<WorktreeDialogContext taskTitle={taskTitle} repositoryName={inspection.repositoryName} />} {...(error ? { step: { error: new Error(error) } } : {})}
+      detail={<FactLine facts={[taskTitle, <><Icon name="worktree" size={13} /> {inspection.repositoryName}</>]} />} {...(error ? { step: { error: new Error(error) } } : {})}
       fallbackReturnFocusRef={fallbackReturnFocusRef} returnFocus={returnFocus} initialFocusRef={confirmRef}
       action={<Button ref={confirmRef} look="main" state={{ busy, pending }} busy={busyTitle} submits>{title}</Button>}>
-      <Facts><Fact label="Commit"><code title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>{(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}</code></Fact></Facts>
-
-      <p>
-        {retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}
-      </p>
+      <Text block tone="soft">{retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}</Text>
+      <Group label="Worktree"><Facts><Fact label="Commit"><Text role="code" title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>{(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}</Text></Fact></Facts></Group>
 
       <Disclosure label="Git details">
-        <Facts wraps>
-          <Fact label="Branch"><code>{inspection.worktree.branchName}</code></Fact>
-          <Fact label="Original base"><code>{inspection.worktree.baseRef ?? 'Detached HEAD'} @ {inspection.worktree.baseSha}</code></Fact>
-        </Facts>
+        <Group label="Git details"><Facts wraps>
+          <Fact label="Branch"><Text role="code">{inspection.worktree.branchName}</Text></Fact>
+          <Fact label="Original base"><Text role="code">{`${inspection.worktree.baseRef ?? 'Detached HEAD'} @ ${inspection.worktree.baseSha}`}</Text></Fact>
+        </Facts></Group>
       </Disclosure>
-      <p className="tm-dialog__note">Git hooks in this repository can run.</p>
+      <Text role="note" block>Git hooks in this repository can run.</Text>
     </Dialog>
   );
 }

@@ -28,9 +28,7 @@
 .tm-review-gap,
 .tm-review-thread--earlier,
 .tm-review-thread--folded,
-.interaction-answer,
-.field__proposal,
-.import-work__existing { background-color: var(--panel); }
+.interaction-answer { background-color: var(--panel); }
 .task-attachment-drop { border-color: var(--edge); background-color: var(--surface); }
 .tm-side-conversation { box-shadow: inset 1px 0 0 var(--edge); }
 
@@ -39,9 +37,7 @@
 .tm-drivebar,
 .tm-chat-request,
 .tm-chat-field,
-.tm-composer,
-.tm-table,
-.tm-repository-setup__facts { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
+.tm-composer { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
 /* It shows another page, and on a plane that large the light would show as a gradient. */
 .tm-design-canvas__viewport { background-color: var(--card); box-shadow: var(--shadow-card); }
 
@@ -67,9 +63,7 @@
 .tm-review-guide__fact-text code,
 .tm-review-guide__map-lead code,
 .tm-suggestion__lines,
-.import-work__preview,
 .tm-pointed__well,
-.tm-repository-setup__well,
 .tm-diffline__num { background-color: var(--well); }
 
 /* Somebody's words, repeated. */
@@ -81,13 +75,11 @@
 .tm-thread__reply { box-shadow: inset 2px 0 0 var(--edge-raised); }
 
 /* Takes words, or a choice. */
-.field--prompt .tm-composer { background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); }
+.p-field > .tm-composer { background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); }
 .segmented,
 .tm-chat-stack:has(> .tm-chat-tray:not(:empty)),
 .tm-chats__rename,
-.tm-chats__name,
-.tm-repository-picker__list,
-.tm-board-editor__option { background-color: var(--field); }
+.tm-chats__name { background-color: var(--field); }
 .tm-chat-field[data-dragging] { background-color: var(--overlay); }
 .tm-design-reference-add { border-color: var(--edge); }
 
@@ -99,7 +91,7 @@
 /* A row that is pressed (DESIGN.md §7.3). The ground comes by one step and the ink goes to full, words and signs
    together, and both come and go at once: a fade would leave a trail behind the pointer. Pressed, it goes one step
    further. A chosen one keeps its own ground. The parts say the same for themselves. */
-:is(.tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head, .tm-repository-picker__option, .tm-board-editor__swatch, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button, .tm-review__index-file, .tm-review__index-fold, .tm-review__feedback, .tm-review__request-summary, .tm-review-file__toggle, .tm-review-checkpoint, .tm-review-gap__all, .tm-review-thread__fold, .tm-review-sheet__item, .tm-review-guide__fact, .tm-review-guide__map-row, .tm-review-guide__more-files) {
+:is(.tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button, .tm-review__index-file, .tm-review__index-fold, .tm-review__feedback, .tm-review__request-summary, .tm-review-file__toggle, .tm-review-checkpoint, .tm-review-gap__all, .tm-review-thread__fold, .tm-review-sheet__item, .tm-review-guide__fact, .tm-review-guide__map-row, .tm-review-guide__more-files) {
   transition: none;
   &:not(:disabled, [aria-disabled='true']):is(button, a, label, :has(> button, > a, > label)) {
     @media (hover: hover) {

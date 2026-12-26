@@ -12,9 +12,12 @@
 @media (hover: hover) { :where(:is(button, a).p-row__press:hover > svg) { color: var(--text); } }
 .p-row__press > svg:first-child { translate: calc(-1 * var(--air)); }
 .p-row__press > svg[width='13']:first-child { margin-inline-end: 3px; }
+/* A letter in place of a sign takes its room and stands on the line of the name. */
+.p-row__press > :first-child:not(svg, .p-row__words) { --p-note-box: var(--t-body); --lh-note: var(--lh-body); flex: none; min-width: 16px; }
 /* The whole line is the press. */
 :is(button, a).p-row__press::after { position: absolute; inset: 0; border-radius: inherit; content: ''; }
-.p-row__steps { position: relative; z-index: var(--layer-sticky); display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; padding-block: 4px; pointer-events: none; }
+/* In a dense row they take no more room than its words. */
+.p-row__steps { position: relative; z-index: var(--layer-sticky); display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; padding-block: clamp(0px, calc((var(--p-row) - var(--h-toolbar)) / 2), 4px); pointer-events: none; }
 .p-row__steps :is(button, a, input, label, select) { pointer-events: auto; }
 /* In a narrow place a control gives way, and the name stays whole. */
 .p-row__steps > input { flex: none; width: min(240px, 34cqw); }

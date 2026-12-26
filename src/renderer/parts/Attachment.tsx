@@ -167,7 +167,7 @@ function AttachmentPreview({ name, picture, read, disabled, onOpenChange }: Prev
         if (event.detail && selection?.toString() && event.currentTarget.contains(selection.anchorNode)) return;
         void open();
       }}>{name}</button></Tooltip>}
-    <Presence>{preview ? <Dialog title={name} width="large" close={null} onClose={close} onOpenChange={onOpenChange}><div className="task-attachment-preview">
+    <Presence>{preview ? <Dialog title={name} width="file" close={null} onClose={close} onOpenChange={onOpenChange}><div className="task-attachment-preview">
       {preview.loading ? <Skeleton><Bone size="long" /><Bone size="medium" /></Skeleton> : null}
       <Notice>{preview.error}</Notice>
       {preview.image ? <img className="task-attachment-preview__image" src={preview.image} alt={name} /> : null}

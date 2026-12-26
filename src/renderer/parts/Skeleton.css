@@ -15,7 +15,6 @@
 .tm-rowbones { display: flex; align-items: center; min-height: var(--h-row-tall); padding-block: var(--p-row-air); }
 /* A column's part that is still read (data-reading) may end anywhere, so what stands under it in the
    column comes with it. */
-.tm-flow > :is([data-reading], :has([data-reading])) ~ * { visibility: hidden; }
 /* On the diff's own line box, under a file's head. */
 .tm-codeskeleton { display: grid; padding: 8px 12px; font-size: var(--t-help); line-height: var(--lh-body); }
 .tm-codeskeleton > :first-child { margin-bottom: 16px; }
