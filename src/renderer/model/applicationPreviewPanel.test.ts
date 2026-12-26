@@ -71,7 +71,7 @@ it('gives every state exactly one primary and names it from what exists', () => 
     chip: { label: 'Update failed' }, primary: { action: 'open' }
   });
   expect(row({}, { restoredRun: true, status: { name: 'app', busy: false, latest: attempt('stopped') } })).toMatchObject({ chip: { label: 'Stopped' }, primary: { label: 'Start preview' } });
-  expect(row({ snapshot: undefined }).primary).toMatchObject({ disabled: true });
+  expect(row({ snapshot: undefined })).toEqual({ secondary: [] });
   expect(row({ unavailable: true })).toMatchObject({ chip: { label: 'Unavailable' } });
   expect(row({ unavailable: true }).primary).toBeUndefined();
 });

@@ -1,14 +1,27 @@
-export type FocusedWorkspace = 'designs';
+import type { ChatOrder } from './chat/chatList';
+
+/** The pages with a list beside their chat. */
+export type ListPlace = 'chats' | 'designs';
 export type FocusedPanel =
   | 'task-side-panel'
-  | 'design-history'
   | 'design-conversation'
   | 'preview-agent';
+const PANELS: readonly string[] = ['task-side-panel', 'design-conversation', 'preview-agent'] satisfies FocusedPanel[];
 export type SavedDesignLayout = 'chat' | 'split' | 'canvas';
+
+/** How the person keeps a list: what its rest is grouped by, the groups that are folded, its width, and whether it is closed. */
+export interface ListView {
+  order: ChatOrder;
+  folded: readonly string[];
+  width: number;
+  closed: boolean;
+}
+
+export const LIST_WIDTH = { least: 200, usual: 248, most: 420 } as const;
 
 interface WorkspaceLayoutPreferences {
   version: 1;
-  historyCollapsed: Partial<Record<FocusedWorkspace, boolean>>;
+  lists: Partial<Record<ListPlace, ListView>>;
   panelWidths: Partial<Record<FocusedPanel, number>>;
   designLayout?: SavedDesignLayout;
   /** Whether the docked Preview agent panel is open. */
@@ -21,71 +34,47 @@ interface LayoutStorage {
 }
 
 const LAYOUT_PREFERENCES_KEY = 'task-monki.workspace-layout.v1';
-export const FOCUSED_WORKSPACE_COMPACT_VIEWPORT_WIDTH = 928;
 
 function browserStorage(): LayoutStorage | undefined {
   return typeof window === 'undefined' ? undefined : window.localStorage;
 }
 
+function readList(value: unknown): ListView {
+  const { order, folded, width, closed } = (value ?? {}) as Partial<ListView>;
+  return {
+    order: order === 'REPOSITORY' ? 'REPOSITORY' : 'TIME',
+    folded: Array.isArray(folded) ? folded.filter((label) => typeof label === 'string') : [],
+    width: typeof width === 'number' && Number.isFinite(width) ? Math.min(LIST_WIDTH.most, Math.max(LIST_WIDTH.least, width)) : LIST_WIDTH.usual,
+    closed: closed === true
+  };
+}
+
 function readPreferences(storage: LayoutStorage | undefined): WorkspaceLayoutPreferences {
-  if (!storage) return { version: 1, historyCollapsed: {}, panelWidths: {} };
+  let parsed: Partial<WorkspaceLayoutPreferences> = {};
   try {
-    const parsed = JSON.parse(storage.getItem(LAYOUT_PREFERENCES_KEY) ?? '') as Partial<WorkspaceLayoutPreferences>;
-    if (parsed.version !== 1 || !parsed.historyCollapsed) {
-      return { version: 1, historyCollapsed: {}, panelWidths: {} };
-    }
-    return {
-      version: 1,
-      historyCollapsed: {
-        ...(typeof parsed.historyCollapsed.designs === 'boolean'
-          ? { designs: parsed.historyCollapsed.designs }
-          : {})
-      },
-      panelWidths: Object.fromEntries(
-        Object.entries(parsed.panelWidths ?? {}).filter(
-          (entry): entry is [FocusedPanel, number] =>
-            ['task-side-panel', 'design-history', 'design-conversation', 'preview-agent']
-              .includes(entry[0]) &&
-            typeof entry[1] === 'number' &&
-            Number.isFinite(entry[1])
-        )
-      ),
-      ...(['chat', 'split', 'canvas'].includes(parsed.designLayout ?? '')
-        ? { designLayout: parsed.designLayout as SavedDesignLayout }
-        : {}),
-      ...(typeof parsed.previewAgentOpen === 'boolean' ? { previewAgentOpen: parsed.previewAgentOpen } : {})
-    };
+    const stored = JSON.parse(storage?.getItem(LAYOUT_PREFERENCES_KEY) ?? '') as Partial<WorkspaceLayoutPreferences>;
+    if (stored.version === 1) parsed = stored;
   } catch {
-    return { version: 1, historyCollapsed: {}, panelWidths: {} };
+    // Nothing was kept, or it cannot be read: the page stands as it does for a new person.
   }
+  return {
+    version: 1,
+    lists: { chats: readList(parsed.lists?.chats), designs: readList(parsed.lists?.designs) },
+    panelWidths: Object.fromEntries(Object.entries(parsed.panelWidths ?? {})
+      .filter(([panel, width]) => PANELS.includes(panel) && typeof width === 'number' && Number.isFinite(width))),
+    ...(['chat', 'split', 'canvas'].includes(parsed.designLayout ?? '') ? { designLayout: parsed.designLayout as SavedDesignLayout } : {}),
+    ...(typeof parsed.previewAgentOpen === 'boolean' ? { previewAgentOpen: parsed.previewAgentOpen } : {})
+  };
 }
 
-export function focusedWorkspaceHistoryCollapsed(
-  workspace: FocusedWorkspace,
-  storage: LayoutStorage | undefined = browserStorage()
-): boolean {
-  return readPreferences(storage).historyCollapsed[workspace] ?? false;
+export function savedListView(place: ListPlace, storage: LayoutStorage | undefined = browserStorage()): ListView {
+  return readPreferences(storage).lists[place]!;
 }
 
-export function focusedWorkspaceUsesCompactHistory(viewportWidth: number): boolean {
-  return Number.isFinite(viewportWidth) &&
-    viewportWidth < FOCUSED_WORKSPACE_COMPACT_VIEWPORT_WIDTH;
-}
-
-export function persistFocusedWorkspaceHistoryCollapsed(
-  workspace: FocusedWorkspace,
-  collapsed: boolean,
-  storage: LayoutStorage | undefined = browserStorage()
-): void {
+export function persistListView(place: ListPlace, view: ListView, storage: LayoutStorage | undefined = browserStorage()): void {
   if (!storage) return;
   const current = readPreferences(storage);
-  storage.setItem(LAYOUT_PREFERENCES_KEY, JSON.stringify({
-    ...current,
-    historyCollapsed: {
-      ...current.historyCollapsed,
-      [workspace]: collapsed
-    }
-  } satisfies WorkspaceLayoutPreferences));
+  storage.setItem(LAYOUT_PREFERENCES_KEY, JSON.stringify({ ...current, lists: { ...current.lists, [place]: view } } satisfies WorkspaceLayoutPreferences));
 }
 
 export function focusedPanelWidth(

@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { makeAgentItemRecord, makeRunRecord } from '../../testSupport/rendererRecords';
+import { makeRunRecord } from '../../testSupport/rendererRecords';
 import {
   TASK_STORE_SCHEMA_VERSION,
   type AgentRuntimeCatalog,
-  type DesignListItem
+  type ConversationRecords,
+  type DesignListItem,
+  type DesignTurnOutcome,
+  type RunRecord
 } from '../../shared/contracts';
 import { codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import {
-  designActivityRows,
   designCanvasClientEvent,
   designCanvasPresentation,
   designProjectStatus,
-  designTurnView,
+  designTurnMark,
   designWorkspaceLayout,
-  designWorkspaceIsCompact,
   designModelUnavailableReason,
   eligibleDesignRuntimeCatalog,
   designRuntimeUnavailableReason,
@@ -22,23 +23,12 @@ import {
   mergeDesignDetailHistory,
   supportedDesignModels,
   sortedDesignProjects,
-  visibleDesignProjects,
   type DesignProjectDetail
 } from './designs';
 
-describe('Design workspace view model', () => {
-  it('keeps conversation prose out of supporting tool activity', () => {
-    const run = makeRunRecord({ status: 'COMPLETED', finalMessage: 'Built the reading list.' });
-    const project = designProject({ currentRun: run, items: [
-      makeAgentItemRecord({ id: 'response', type: 'AGENT_MESSAGE', payload: { text: run.finalMessage } }),
-      makeAgentItemRecord({ id: 'tool', type: 'COMMAND_EXECUTION', status: 'COMPLETED', payload: { command: 'npm test', durationMs: 2000 } })
-    ] });
-    const rows = designActivityRows(project);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: 'command', detail: 'npm test' });
-    expect(project.items[0].payload).toEqual({ text: 'Built the reading list.' });
-  });
+const NO_CHAT: ConversationRecords = { runs: [], items: [], chats: [], messages: [], interactions: [], sessions: [], plans: [] };
 
+describe('Design workspace view model', () => {
   it('takes only well-formed canvas events, and never a load failure\'s own reason', () => {
     const link = { type: 'external-link-requested', designId: 'design-1', pendingId: 'pending-1', destinationHost: 'example.com' };
     expect(designCanvasClientEvent(link)).toEqual({
@@ -64,21 +54,6 @@ describe('Design workspace view model', () => {
 
     expect(sortedDesignProjects(input).map(({ id }) => id)).toEqual(['newer', 'older']);
     expect(input.map(({ id }) => id)).toEqual(['older', 'newer']);
-  });
-
-  it('filters Design history without changing its authoritative summaries', () => {
-    const input = [
-      designListItem({ id: 'active', title: 'Launch page', status: 'READY' }),
-      designListItem({ id: 'archived', title: 'Old launch', status: 'ARCHIVED' })
-    ];
-
-    expect(visibleDesignProjects(input, 'launch', 'active').map(({ id }) => id)).toEqual([
-      'active'
-    ]);
-    expect(visibleDesignProjects(input, '', 'archived').map(({ id }) => id)).toEqual([
-      'archived'
-    ]);
-    expect(input).toHaveLength(2);
   });
 
   it('keeps a last ready canvas visible while an update runs', () => {
@@ -179,44 +154,21 @@ describe('Design workspace view model', () => {
     ).toBe('STARTING');
   });
 
-  it('derives transcript state from the durable turn and run projection', () => {
-    const entry = {
-      turn: {
-        id: 'turn-1',
-        designId: 'design-1',
-        clientMessageId: 'message-1',
-        order: 1,
-        messageSource: 'TASK_PROMPT' as const,
-        referenceIds: [],
-        checkpoint: { boundary: 'RUN_LINKED' as const },
-        createdAt: '2026-08-20T10:00:00.000Z'
-      },
-      userMessage: 'Build a portfolio.',
-      runStatus: 'RUNNING' as const
+  it('says what a turn came to only where its chat does not', () => {
+    const revision = { id: 'revision-1', designId: 'design-1', ordinal: 3 } as DesignProjectDetail['revisions'][number];
+    const mark = (outcome: DesignTurnOutcome | undefined, status: RunRecord['status'], entry: Partial<DesignProjectDetail['conversation'][number]> = {}) => {
+      const first = conversationEntry(1);
+      return designTurnMark(designProject({
+        conversation: [{ ...first, ...entry, turn: { ...first.turn, runId: 'run-1', ...(outcome ? { outcome } : {}), failureReason: 'The page did not load.' } }],
+        chat: { ...NO_CHAT, runs: [makeRunRecord({ id: 'run-1', status })] }
+      }), 'run-1');
     };
-
-    expect(designTurnView(entry)).toMatchObject({
-      status: 'RUNNING',
-      statusLabel: 'Working'
-    });
-    for (const runStatus of ['INTERRUPTING', 'INTERRUPTED'] as const) {
-      expect(designTurnView({ ...entry, runStatus }))
-        .toMatchObject({ status: 'RUNNING', statusLabel: 'Stopping' });
-    }
-    expect(
-      designTurnView({
-        ...entry,
-        runStatus: 'COMPLETED',
-        turn: { ...entry.turn, outcome: 'NO_CHANGE' }
-      })
-    ).toMatchObject({ status: 'NO_CHANGE', statusLabel: 'No visual change' });
-    expect(
-      designTurnView({
-        ...entry,
-        runStatus: 'INTERRUPTED',
-        turn: { ...entry.turn, outcome: 'CANCELED' }
-      })
-    ).toMatchObject({ status: 'CANCELED', statusLabel: 'Stopped' });
+    expect(mark('READY', 'COMPLETED', { readyRevision: revision })).toEqual({ words: 'Version 3', revision });
+    expect(mark(undefined, 'COMPLETED')?.words).toBe('Preparing the preview');
+    expect(mark('NO_CHANGE', 'COMPLETED')?.words).toBe('No visual change');
+    expect(mark('NEEDS_ATTENTION', 'COMPLETED')).toEqual({ words: 'No new version', failed: true, detail: 'The page did not load.' });
+    // The agent's own end stands in the chat already: stopped, failed, or still at work.
+    for (const [outcome, status] of [['CANCELED', 'INTERRUPTED'], ['FAILED', 'FAILED'], [undefined, 'RUNNING']] as const) expect(mark(outcome, status)).toBeUndefined();
   });
 
   it('keeps unsupported runtimes and models visible while qualifying Design defaults', () => {
@@ -375,6 +327,7 @@ describe('Design workspace view model', () => {
     });
     const paged = mergeDesignConversationPage(newest, {
       entries: [conversationEntry(1), conversationEntry(2)],
+      chat: { ...NO_CHAT, runs: [makeRunRecord({ id: 'run-1' })] },
       previousCursor: undefined
     });
     expect(paged.conversation.map((entry) => entry.turn.order)).toEqual([1, 2, 3, 4]);
@@ -385,6 +338,7 @@ describe('Design workspace view model', () => {
       designProject({ conversation: [conversationEntry(4), conversationEntry(5)] })
     );
     expect(refreshed.conversation.map((entry) => entry.turn.order)).toEqual([1, 2, 3, 4, 5]);
+    expect(refreshed.chat.runs.map((run) => run.id)).toEqual(['run-1']);
     expect(refreshed.previousConversationCursor).toBeUndefined();
   });
 
@@ -402,19 +356,9 @@ describe('Design workspace view model', () => {
   });
 
   it('offers split only when the remaining main workspace can render it truthfully', () => {
-    expect(designWorkspaceLayout(1_052, false)).toMatchObject({
-      splitAvailable: false,
-      availableModes: ['chat', 'canvas']
-    });
-    expect(designWorkspaceLayout(1_053, false)).toMatchObject({
-      splitAvailable: true,
-      availableModes: ['chat', 'split', 'canvas']
-    });
-    expect(designWorkspaceLayout(780, true).splitAvailable).toBe(true);
-    expect(designWorkspaceLayout(1_100, false, 320).mainWidth).toBe(775);
-    expect(designWorkspaceIsCompact(1_052)).toBe(true);
-    expect(designWorkspaceIsCompact(1_053)).toBe(false);
-    expect(designWorkspaceIsCompact(Number.NaN)).toBe(false);
+    expect(designWorkspaceLayout(779)).toMatchObject({ splitAvailable: false, availableModes: ['chat', 'canvas'] });
+    expect(designWorkspaceLayout(780)).toMatchObject({ splitAvailable: true, availableModes: ['chat', 'split', 'canvas'] });
+    expect(designWorkspaceLayout(Number.NaN).mainWidth).toBe(0);
   });
 });
 
@@ -425,6 +369,8 @@ function designListItem(overrides: Partial<DesignListItem> = {}): DesignListItem
     runtimeId: 'codex',
     status: 'READY',
     updatedAt: '2026-08-20T10:00:00.000Z',
+    unread: false,
+    answered: true,
     ...overrides
   };
 }
@@ -443,9 +389,7 @@ function designProject(
     revisions: [],
     readyContext: [],
     conversation: [],
-    interactions: [],
-    sessions: [],
-    items: [],
+    chat: NO_CHAT,
     task: { id: 'design-1', kind: 'DESIGN' } as DesignProjectDetail['task'],
     repository: {
       id: 'repository-1',

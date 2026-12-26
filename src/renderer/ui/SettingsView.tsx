@@ -1,4 +1,4 @@
-import { SettingsPane, SettingsRow, SettingsSubsection } from './SettingsPane';
+import { SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { ExecutableSetting } from './ExecutableSetting';
 import { GitInstall } from './GitInstall';
@@ -62,8 +62,13 @@ import {
   type ThemePreset
 } from './theme';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
+import { keptModelNames } from './modelNames';
 import { Picker } from './Picker';
 import { Switch } from './Switch';
+import { Notice } from './Notice';
+import { Segmented } from './Segmented';
+import { PageHead } from './Heads';
+import { Chip } from './StatusBadge';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 
@@ -160,7 +165,7 @@ export function SettingsView(props: SettingsViewProps) {
   return (
     <div className="tm-settings">
       <nav className="tm-settings__nav" aria-label="Settings">
-        <h1 className="tm-settings__title">Settings</h1>
+        <PageHead title="Settings" />
         {items.map((item) => (
           <button
             key={item.id}
@@ -311,6 +316,7 @@ function ModelSettings({
   onDiscoverAgentRuntimeModels,
   models,
   runtimes,
+  agentRuntimesLoading,
   openAgents
 }: LocalSettingsProps & { openAgents(): void }) {
   const disabledRuntimeIds = useMemo(() => new Set(appSettings.disabledRuntimeIds), [appSettings.disabledRuntimeIds]);
@@ -318,11 +324,11 @@ function ModelSettings({
   const enabledRuntimeIds = new Set(enabledRuntimes.map((runtime) => runtime.preflight.runtime.id));
   const enabledModels = models.filter((model) => enabledRuntimeIds.has(model.runtimeId));
   const selected = selectSettingsModels(enabledModels, runtimes, appSettings);
-  const { connections, catalogs, active = NO_ACTIVE_SOURCES } = useConnections(connectionsStore(host));
+  const { connections, catalogs, active = NO_ACTIVE_SOURCES, error: connectionsError } = useConnections(connectionsStore(host));
   const connectionModels = connections ? withConnectionModels(enabledModels, catalogs) : enabledModels;
   // Each picker groups by agent, on its active source, which Settings › Agents chooses.
   const picker = {
-    runtimes: enabledRuntimes,
+    runtimes: enabledRuntimes, names: keptModelNames(),
     models: connectionModels,
     ...(connections ? { connections, activeConnections: active, ...(catalogs ? { connectionCatalogs: catalogs } : {}) } : {}),
     ...(onDiscoverAgentRuntimeModels ? { discover: onDiscoverAgentRuntimeModels } : {})
@@ -352,7 +358,8 @@ function ModelSettings({
     fallback?: string;
     /** Under the picker: the agent is off, or the chosen model is no longer offered. */
     note?: string;
-    reset?: { label: string; onReset(): void };
+    /** Its own choice of having no model. */
+    onNone?(): void;
     operation?: AgentExecutionOperation;
     /** `effort`: the one shown, where the model offers it. */
     onSelect(model: AgentModel | undefined, runtimeId: string, effort: string | undefined): void;
@@ -363,7 +370,6 @@ function ModelSettings({
     return (
       <SettingsRow label={input.label}>
         <div className="tm-model-row">
-          {input.reset ? <button type="button" className="ghost-button button--sm" onClick={input.reset.onReset}>{input.reset.label}</button> : null}
           <div className="tm-model-row__picker">
             <ModelMenu
               label={input.label}
@@ -371,7 +377,7 @@ function ModelSettings({
               side="bottom"
               agents={picker}
               value={{ runtimeId: input.runtimeId, ...(input.model ? { model: input.model.model, modelProvider: input.model.modelProvider } : {}), reasoningEffort: input.effort }}
-              {...(fallback ? { none: fallback } : {})}
+              {...(fallback ? { none: fallback } : {})} {...(input.onNone ? { onNone: input.onNone } : {})}
               {...(input.operation ? { limits: {
                 agent: (runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!),
                 model: (model: AgentModel, runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!, { model })
@@ -391,13 +397,14 @@ function ModelSettings({
   const previewGone = Boolean((appSettings.previewRecipeGenerationModel || appSettings.previewRecipeGenerationModelProvider)
     && !selected.selectedPreviewRecipeGenerationModel
     && (!previewRuntime || (previewRuntime.preflight.readiness.canStart && previewRuntime.preflight.readiness.checks.modelCatalog !== 'UNKNOWN')));
+  // The agents say what each role shows, and whether a notice stands above them.
+  if (agentRuntimesLoading || (!connections && !connectionsError)) return coveredPane('models', <SettingsSkeleton />);
   return (
     <SettingsPane id="models" title="Models">
       {cannotRun.length ? (
-        <div className="tm-error tm-error--action" role="status">
+        <Notice action={<button type="button" className="ghost-button button--sm" onClick={openAgents}>Go to Agents</button>}>
           <span className="tm-fact-line">{cannotRun.map((reason) => <span key={reason}>{reason}</span>)}</span>
-          <button type="button" className="ghost-button button--sm" onClick={openAgents}>Go to Agents</button>
-        </div>
+        </Notice>
       ) : null}
       <div className="tm-settings__list">
         {row({
@@ -443,12 +450,9 @@ function ModelSettings({
           runtimeId: selected.reviewRuntimeId,
           model: selected.selectedReviewModel,
           effort: selected.selectedReviewEffort,
-          ...(selected.selectedReviewModel ? {
-            reset: {
-              label: 'Use each task\'s model',
-              onReset: () => void onSetAppSettings({ reviewRuntimeId: null, reviewModel: null, reviewModelProvider: null, reviewReasoningEffort: null })
-            }
-          } : { fallback: 'Each task\'s model', note: '' }),
+          fallback: 'Each task\'s model',
+          onNone: () => void onSetAppSettings({ reviewRuntimeId: null, reviewModel: null, reviewModelProvider: null, reviewReasoningEffort: null }),
+          ...(selected.selectedReviewModel ? {} : { note: '' }),
           operation: 'REVIEW',
           onSelect: (model, runtimeId, effort) => void onSetAppSettings({
             reviewRuntimeId: runtimeId,
@@ -730,19 +734,8 @@ function AppearanceSettings({
             />
           </SettingsRow>
           <SettingsRow label="Mode" description={theme === 'device' ? `Follows the system, now ${resolvedPreviewMode}` : undefined}>
-            <div className="segmented" role="group" aria-label="Theme mode">
-              {(['light', 'dark', 'device'] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className="segmented__btn"
-                  aria-pressed={theme === option}
-                  onClick={() => void onChange({ theme: option })}
-                >
-                  {option === 'device' ? 'Device' : option === 'light' ? 'Light' : 'Dark'}
-                </button>
-              ))}
-            </div>
+            <Segmented label="Theme mode" value={theme} onChange={(option) => void onChange({ theme: option })}
+              options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'device', label: 'Device' }]} />
           </SettingsRow>
           <ThemePreview preset={themePresetDefinition(activeThemePreset).label} mode={resolvedPreviewMode} />
         </div>
@@ -767,7 +760,7 @@ function ThemePresetPicker({
   useEffect(() => () => onPreview(null), [onPreview]);
   const dot = (preset: ThemePreset) => <span className="tm-theme-dot" style={{ '--theme-option-accent': themeTokens(preset, mode)['--accent'] } as CSSProperties} />;
   return (
-    <Picker label="Theme" open={open} align="end" onHighlight={preview}
+    <Picker label="Theme" open={open} width="field" onHighlight={preview}
       onOpenChange={(next) => { setOpen(next); if (!next) onPreview(null); }}
       groups={[{ key: 'themes', choices: THEME_PRESETS.map((preset) => ({ value: preset.id, label: preset.label, lead: dot(preset.id), chosen: preset.id === value })) }]}
       onChoose={(preset) => { void Promise.resolve(onChange(preset as ThemePreset)).finally(() => onPreview(null)); }}
@@ -798,11 +791,11 @@ function ThemePreview({ preset, mode }: { preset: string; mode: 'light' | 'dark'
             <div className="tm-theme-preview__tabs"><span className="tm-theme-preview__tab--active">All</span><span>Running</span><span>In review</span></div>
             <div className="tm-theme-preview__cards">
               <div className="tm-theme-preview__card">
-                <span className="tm-theme-preview__card-top"><span>acme-api</span><span className="status-pill status-pill--action">Needs approval</span></span>
+                <span className="tm-theme-preview__card-top"><span>acme-api</span><Chip tone="action" label="Needs approval" /></span>
                 <strong>Rate-limit the public API</strong>
               </div>
               <div className="tm-theme-preview__card">
-                <span className="tm-theme-preview__card-top"><span>cedar-notes</span><span className="status-pill status-pill--info">Running</span></span>
+                <span className="tm-theme-preview__card-top"><span>cedar-notes</span><Chip tone="info" label="Running" /></span>
                 <strong>Add Focus Mode for long notes</strong>
               </div>
             </div>

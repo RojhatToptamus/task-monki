@@ -60,6 +60,7 @@ export function hubStores(client: HubClient, cache?: PreferencesCache): HubStore
   };
   return {
     views: {
+      known: () => (kept ?? cached)?.views,
       list: async () => (await latest()).views,
       async create(input) {
         const answer = await client.createView(input);

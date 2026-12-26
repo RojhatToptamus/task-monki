@@ -129,6 +129,58 @@ describe('a chat with an ACP agent', () => {
     expect((await s.detail()).chatMessages.find((message) => message.id === behind.id)).toMatchObject({ state: 'WAITING', held: true });
   }, TIMEOUT);
 
+  it('names the person where they end its program, also in the chats that the same program ran', async () => {
+    const s = await chatHost();
+    const { repositoryId } = (await s.detail()).task;
+    const other = await s.service.createTask({ title: 'Another chat', prompt: 'Talk.', repositoryId, runtimeId: 'deterministic-acp', agentSettings: SETTINGS });
+    const here = await s.turn('[agent-test:cancel] Work until I stop you.');
+    const elsewhere = await sendTurn(s.service, { taskId: other.id, text: '[agent-test:cancel] And you too.' });
+    await vi.waitFor(async () => expect(await s.service.countChatsEndingWith({ taskId: s.task.id })).toBe(1), { timeout: 30_000, interval: 25 });
+    await s.service.stopChat({ taskId: s.task.id, force: true });
+    const failure = async (taskId: string, id: string) => turnFailure((await s.service.getTaskDetail(taskId)).runs.find((run) => run.id === id)!)?.cause;
+    await vi.waitFor(async () => expect([await failure(s.task.id, here.id), await failure(other.id, elsewhere.id)]).toEqual(['STOPPED', 'ENDED_ELSEWHERE']), { timeout: 30_000, interval: 25 });
+    expect(await s.service.countChatsEndingWith({ taskId: s.task.id })).toBe(0);
+  }, TIMEOUT);
+
+  // Such a chat can read in the person's own folder, and nothing compares it afterwards.
+  it('loads nothing of a repository\'s Claude settings where it only reads, and points once to the instructions that this leaves out', async () => {
+    const s = await chatHost({ readOnlyTurnPolicy: { ...CLAUDE_AGENT_ACP_PROFILE.readOnlyTurnPolicy as Extract<AcpRuntimeProfile['readOnlyTurnPolicy'], { kind: 'SESSION_MODE' }>, modeId: 'read-only' } });
+    const chat = randomUUID();
+    for (const text of ['[agent-test:answer] What is here?', '[agent-test:answer] And why?']) await s.ended((await s.ask(chat, text)).id);
+    await s.ended((await s.turn('[agent-test:answer] Work on it.')).id);
+    expect((await s.received('session/new')).map((entry) => entry.meta)).toEqual([{ claudeCode: { options: { settingSources: ['user'] } } }, undefined]);
+    const blocks = (await s.prompts()).map((prompt) => prompt!.filter((block) => block.includes('did not load')).length);
+    expect(blocks).toEqual([1, 0, 0]);
+  }, TIMEOUT);
+
+  it('ends a chat that only reads where its agent leaves the read-only mode, and no turn on a task', async () => {
+    const s = await chatHost();
+    const run = await s.ask(randomUUID(), '[agent-test:leave-read-only] What is here?');
+    await vi.waitFor(async () => expect((await s.detail()).runs.find((candidate) => candidate.id === run.id)).toMatchObject({
+      status: 'FAILED', terminalReason: 'Deterministic ACP test runtime left its read-only mode, so Task Monki ended the turn.'
+    }), { timeout: 30_000, interval: 25 });
+    const work = await s.turn('[agent-test:leave-read-only] Work on it.');
+    await vi.waitFor(async () => expect((await s.log()).filter((entry) => entry.event === 'turn')).toHaveLength(2), { timeout: 30_000, interval: 25 });
+    expect((await s.detail()).runs.find((candidate) => candidate.id === work.id)?.status).toBe('RUNNING');
+    await s.service.stopChat({ taskId: s.task.id });
+  }, TIMEOUT);
+
+  it('reads nothing in a folder where the agent\'s own sandbox lets it write', async () => {
+    const environment = await deterministicAcpEnvironment();
+    const { service, close } = await openHost(environment, { readOnlyTurnPolicy: {
+      kind: 'DEDICATED_PROCESS', policyId: 'test/read-only-process@v1', detail: 'Reads in a process of its own.', platform: process.platform,
+      launchArgv: [environment.providerScriptPath], startupFailurePattern: /never/u
+    } });
+    cleanups.push(close);
+    const repositoryId = (await service.addRepository(environment.repository)).id;
+    const id = randomUUID();
+    // The repository of this test is in the folder for temporary files, which such a sandbox leaves open.
+    const { taskId } = await service.startTalk({ repositoryId, id, text: '[agent-test:answer] What is here?', settings: { runtimeId: 'deterministic-acp', model: 'deterministic' } });
+    const message = await settledMessage(service, taskId, id);
+    expect(message.state).toBe('NOT_SENT');
+    expect(message.detail).toContain('could change files in');
+  }, TIMEOUT);
+
   it('ends a turn that ran when the app closed, and goes on in it after the start', async () => {
     const s = await chatHost();
     const run = await s.turn('[agent-test:cancel] Wait.');

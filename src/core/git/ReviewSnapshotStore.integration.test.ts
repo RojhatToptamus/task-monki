@@ -197,6 +197,47 @@ describe('ReviewSnapshotStore', () => {
     expect(await git(repo, ['diff', '--cached', '--name-status'])).toBe(staged);
   });
 
+  it('leaves alone what no version holds, on the way back and on the way forward again', async () => {
+    const { repo, store } = await repository();
+    const read = (file: string) => fs.readFile(path.join(repo, file), 'utf8');
+    await write(repo, '.env', 'KEY=first\n');
+    await write(repo, 'cache', 'a file that later is a folder\n');
+    await write(repo, 'src/list.ts', 'one\n');
+    const before = await store.capture(repo);
+    // A turn hides both from Git, and the person goes on with their own.
+    await write(repo, '.gitignore', 'build/\n.env\ncache/\n');
+    await fs.rm(path.join(repo, 'cache'));
+    await write(repo, 'cache/deep/result.bin', 'an hour of work\n');
+    await write(repo, 'src/list.ts', 'two\n');
+    await write(repo, '.env', 'KEY=mine\n');
+    const after = await store.capture(repo);
+
+    const plan = await store.restorePlan(repo, after, before);
+    expect({ written: plan.written.sort(), removed: plan.removed, kept: plan.kept.sort() }).toEqual({ written: ['.gitignore', 'src/list.ts'], removed: [], kept: ['.env', 'cache'] });
+    await store.restore(repo, after, before);
+    expect([await read('.env'), await read('cache/deep/result.bin'), await read('src/list.ts')]).toEqual(['KEY=mine\n', 'an hour of work\n', 'one\n']);
+
+    // Now Git sees both. The version to return to ignored them, so it does not say that they were not there.
+    const back = await store.capture(repo);
+    expect((await store.restorePlan(repo, back, after)).kept.sort()).toEqual(['.env', 'cache/deep/result.bin']);
+    await store.restore(repo, back, after);
+    expect([await read('.env'), await read('cache/deep/result.bin'), await read('src/list.ts')]).toEqual(['KEY=mine\n', 'an hour of work\n', 'two\n']);
+  });
+
+  it('puts a file in the place of a folder, and a name back in its letters, where only files that leave stood there', async () => {
+    const { repo, store } = await repository();
+    await write(repo, 'notes', 'one file\n');
+    await write(repo, 'Readme.md', 'read me\n');
+    const before = await store.capture(repo);
+    await fs.rm(path.join(repo, 'notes'));
+    await write(repo, 'notes/a.md', 'split\n');
+    await fs.rename(path.join(repo, 'Readme.md'), path.join(repo, 'README.md'));
+    const after = await store.capture(repo);
+    await store.restore(repo, after, before);
+    expect(await fs.readFile(path.join(repo, 'notes'), 'utf8')).toBe('one file\n');
+    expect((await fs.readdir(repo)).filter((name) => /readme/iu.test(name))).toEqual(['Readme.md']);
+  });
+
   it('names the files that two states of the same base change against each other, and changes neither', async () => {
     const { repo, store } = await repository();
     await write(repo, 'notes.md', 'one\ntwo\nthree\n');

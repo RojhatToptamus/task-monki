@@ -40,6 +40,8 @@ export interface TeamTaskState {
   viewerName?: string;
   /** The hub's connection dropped: what shows is as last read. */
   reconnecting: boolean;
+  /** The person reads the task's repository, so its page holds every tab. */
+  readsCode: boolean;
   /** The person holds the wheel and may drive, so the runner takes their steps. */
   driving: boolean;
   /** Whether a waiting message is this person's, to change or take back. */
@@ -383,6 +385,7 @@ export function useTeamTask(scope: HubSessionScope | undefined, taskId: string |
     removed: Boolean(open.removed),
     ...(member ? { personId: member.user.id, viewerName: member.user.name || member.user.email } : {}),
     reconnecting: !session.connected,
+    readsCode: Boolean(membership?.repositoryRead),
     driving: Boolean(driving?.driving),
     mayChange: (message) => Boolean(member) && messageSender(message)?.personId === member!.user.id,
     ...(driving?.canTakeWheel ? {

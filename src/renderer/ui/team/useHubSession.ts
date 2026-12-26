@@ -1,3 +1,5 @@
+import type { KeptWords } from '../chat/chatHostBinding';
+import { WritingDesk } from '../chat/writing';
 import { createContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { HostFacts, NativeActions } from '../../api/hostClient';
 import type { TeamPreviewOpening } from '../../api/platform/platform';
@@ -27,7 +29,9 @@ export interface HubSessionListener {
  */
 export interface TeamDrafts {
   request: Map<string, string>;
-  waiting: { agent: Map<string, string>; review: Map<string, TaskReviewDraft> };
+  waiting: { agent: Map<string, KeptWords>; review: Map<string, TaskReviewDraft> };
+  /** What the person writes in the chats of runners' tasks. */
+  desk: WritingDesk;
   /**
    * A request the hub has not confirmed, by task: sent again with the same words and what was
    * pointed at, it goes under its id, so the hub keeps it once.
@@ -99,7 +103,7 @@ export interface HubSessionScope {
 export const HubSessionContext = createContext<HubSessionScope | undefined>(undefined);
 
 function newDrafts(): TeamDrafts {
-  return { request: new Map(), waiting: { agent: new Map(), review: new Map() }, sentRequest: new Map() };
+  return { request: new Map(), waiting: { agent: new Map(), review: new Map() }, desk: new WritingDesk(), sentRequest: new Map() };
 }
 
 /** What the directory says of a runner: from its tasks' entries, and from the runners the person may create on. */

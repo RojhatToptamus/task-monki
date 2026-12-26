@@ -1,4 +1,3 @@
-import { Pending } from './pending';
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { agentOptionValues, MAX_CONCURRENT_AGENTS, type AgentOption } from '../../shared/agent';
 import { systemConnectionId, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
@@ -18,16 +17,18 @@ import {
 import { runtimeReadinessView } from '../model/runtimeReadiness';
 import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
 import { CopyIconButton } from './CopyIconButton';
-import { DisclosureChevron } from './DisclosureChevron';
 import { ExecutableSetting } from './ExecutableSetting';
 import { FactLine } from './FactLine';
-import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSubsection } from './SettingsPane';
+import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { TeamConnectionsSection, type TeamConnections } from './TeamConnections';
 import { useConnections } from './useConnections';
 import { failureMessage } from './ErrorDetail';
 import { Select } from './Select';
 import { Switch } from './Switch';
+import { Notice } from './Notice';
+import { StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {
@@ -129,9 +130,7 @@ export function AgentRows({ local, rows }: { local: ThisComputerAgents; rows: Op
     };
   }, [keys]);
   const body = local.cover ?? (!connections || (runtimes.length === 0 && local.runtimesLoading)
-    // A quick read shows nothing; a slow one says so after the pending delay (DESIGN.md 6.5).
-    ? readError ? <p className="tm-settings__empty" role="alert">{readError}</p>
-      : <Pending><p className="tm-settings__empty" role="status">Checking agents…</p></Pending>
+    ? readError ? <Notice>{readError}</Notice> : <SettingsSkeleton />
     : (
       <div className="tm-settings__list">
         {runtimes.map((runtime) => (
@@ -142,7 +141,7 @@ export function AgentRows({ local, rows }: { local: ThisComputerAgents; rows: Op
     ));
   return <>
     {body}
-    {error ? <p className="tm-error" role="alert">{error}</p> : null}
+    <Notice>{error}</Notice>
     <ConfirmStep confirm={confirm} onClose={() => setConfirm(undefined)} />
   </>;
 }
@@ -270,7 +269,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
       <div className="tm-settings__foot">
         {on ? <AgentOptions runtime={runtime} agent={agent} executable={executable} open={Boolean(executable && blocked)} local={local} /> : <span />}
         <div className="tm-settings__steps">
-          {held ? <span id={heldId} className="tm-settings__state">{held}</span> : null}
+          {held ? <StateWord id={heldId}>{held}</StateWord> : null}
           <Switch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
             onChange={(enabled) => void turn(enabled)} />
         </div>
@@ -296,11 +295,7 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
   const set = (option: AgentOption, value: string) => local.onSetAppSettings({ runtimeOptions: { [agent.id]: { [option.id]: value } } });
   const heldId = useId();
   return (
-    <details className="tm-agent-options" open={open || undefined}>
-      <summary>
-        <span className="tm-disclosure__label"><DisclosureChevron /><span>Options</span></span>
-        {executable ? <span>Custom executable</span> : null}
-      </summary>
+    <Disclosure open={open} label="Options" end={executable ? 'Custom executable' : null}>
       <div className="tm-settings__list">
         <ExecutableSetting title="Executable" label={`${agent.displayName} executable`} value={executable}
           onSetPath={(path) => void local.onSetAppSettings({ runtimeExecutablePaths: { [agent.id]: path } })} />
@@ -323,6 +318,6 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
         })}
       </div>
       {restart ? <p className="tm-settings__line tm-settings__line--waiting" role="status">{restart.message}</p> : null}
-    </details>
+    </Disclosure>
   );
 }

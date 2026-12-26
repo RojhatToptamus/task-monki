@@ -4,7 +4,7 @@ import type { AgentSessionRecord, InteractionRequestRecord } from '../../../shar
 import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
 import { makeInteractionRequest, makeQuestionRequest } from '../../../testSupport/rendererRecords';
 import type { HostFacts } from '../../api/hostClient';
-import { RequestCard } from './RequestCard';
+import { questionInField, RequestCard } from './RequestCard';
 
 type Respond = React.ComponentProps<typeof RequestCard>['onRespond'];
 
@@ -54,6 +54,16 @@ describe('leave to run a command', () => {
     fireEvent.change(reason(), { target: { value: ' Use pnpm here. ' } });
     await act(async () => { fireEvent.submit(reason().form!); });
     expect(onRespond).toHaveBeenCalledExactlyOnceWith(request, { interactionType: 'COMMAND_APPROVAL', action: 'DECLINE' }, 'Use pnpm here.');
+  });
+
+  it('takes no reason with Enter while no answer can be sent', async () => {
+    const onRespond = vi.fn<Respond>(async () => undefined);
+    const card = (unavailable?: string) => <RequestCard requests={[request]} sessions={sessions} onRespond={onRespond} {...(unavailable ? { unavailable } : {})} />;
+    const view = renderWithHost(testHost({}))(card());
+    await click('No, because…');
+    view.rerender(card('studio-mac is offline'));
+    await act(async () => { fireEvent.submit(screen.getByRole<HTMLInputElement>('textbox', { name: 'Reason' }).form!); });
+    expect(onRespond).not.toHaveBeenCalled();
   });
 
   it('is about the file and its lines where the agent asks to edit one', () => {
@@ -245,4 +255,13 @@ it('says why no answer can be given now in place of taking one that would be los
   await act(async () => { fireEvent.keyDown(document.body, { key: '1', ctrlKey: true }); });
   expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Euro/u }).disabled).toBe(true);
   expect(onRespond).not.toHaveBeenCalled();
+});
+
+it('answers with the field only the question that the card shows', () => {
+  const question = makeQuestionRequest([{ question: 'Which?' }]);
+  const older = makeInteractionRequest({ id: 'older', requestedAt: new Date(Date.parse(question.requestedAt) - 1_000).toISOString() });
+  expect(questionInField([question])?.request.id).toBe(question.id);
+  // The card shows the permission, wherever it stands in the list, also while its answer is on its way.
+  expect(questionInField([question, older])).toBeUndefined();
+  expect(questionInField([question, { ...older, status: 'RESPONDING' }])).toBeUndefined();
 });

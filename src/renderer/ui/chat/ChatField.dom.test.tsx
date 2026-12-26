@@ -9,13 +9,13 @@ import type { ChatHost, ChatWriting } from './chatHost';
 
 type Props = Partial<React.ComponentProps<typeof ChatField>>;
 
-function renderField(props: Props & { draft?: string } = {}, host: Partial<ChatHost> = {}) {
+function renderField(props: Props & { draft?: string; draftFiles?: AttachmentDraftSnapshot } = {}, host: Partial<ChatHost> = {}) {
   const onSend = vi.fn(async (_message: FieldMessage) => undefined);
   const onStop = vi.fn();
-  const { draft, ...rest } = props;
+  const { draft, draftFiles, ...rest } = props;
   render(
-    <ChatPageHost host={testChatHost(host)} {...(draft ? { drafts: { 'task-1': draft } } : {})}>{(kept) => (
-      <ChatField host={kept} chatId="task-1" label="Message" placeholder="Write a message" settings={{ runtimeId: 'codex', model: 'gpt-5.5' }} onSettings={() => undefined}
+    <ChatPageHost host={testChatHost(host)}>{(kept) => (
+      <ChatField host={kept} chatId="task-1" place={kept.place('task-1').follow({ ...(draft ? { text: draft } : {}), ...(draftFiles ? { files: draftFiles } : {}) })} label="Message" placeholder="Write a message" settings={{ runtimeId: 'codex', model: 'gpt-5.5' }} onSettings={() => undefined}
         working={false} choosesWhen={false} agent="Codex" withAccess={false} onSend={onSend} onStop={onStop} {...rest} />
     )}</ChatPageHost>
   );
@@ -36,7 +36,7 @@ describe('sending by keyboard', () => {
     const { onSend } = renderField({ working: true, choosesWhen: true });
     write('Keep the spaces.');
     await press('Enter', keys);
-    expect(sent(onSend)).toEqual([{ text: 'Keep the spaces.', references: [], ...how }]);
+    expect(sent(onSend)).toEqual([{ id: expect.any(String), text: 'Keep the spaces.', references: [], ...how }]);
     expect(field().value).toBe('');
   });
 
@@ -189,7 +189,7 @@ describe('the files of a message', () => {
 
   it('hold a message whose picture the chosen model does not take', async () => {
     const { onSend } = renderField({ draftFiles: kept(['shot.png'], 'image') }, withFiles(staging()));
-    expect(await screen.findByRole('button', { name: 'shot.png' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Preview shot.png' })).toBeTruthy();
     await press('Enter');
     expect(onSend).not.toHaveBeenCalled();
     expect((await screen.findByRole('alert')).textContent).toMatch(/image/iu);
@@ -198,7 +198,7 @@ describe('the files of a message', () => {
   it('may be pictures where the agent runs on its own default model, which the chat does not name', async () => {
     const seeing = { ...makeModel('codex', 'gpt-5.5', { isDefault: true }), inputModalities: ['text', 'image'] };
     const { onSend } = renderField({ settings: { runtimeId: 'codex' }, draftFiles: kept(['shot.png'], 'image') }, { ...withFiles(staging()), agents: { ...chatAgents(), models: [seeing] } });
-    expect(await screen.findByRole('button', { name: 'shot.png' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Preview shot.png' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     await press('Enter');
     expect(sent(onSend)).toMatchObject([{ attachmentDraftId: 'draft-1' }]);
@@ -222,14 +222,14 @@ describe('the menus of / and @', () => {
   it('finds a command by its first letters, puts it into the field with Enter, and sends nothing yet', async () => {
     const { onSend } = renderField({}, { suggest });
     write('/view');
-    expect(await options()).toEqual([['/review', 'true'], ['/previewShow it', 'false']]);
+    expect(await options()).toEqual([['Review/review', 'true'], ['Show it/preview', 'false']]);
     write('/pre');
-    await waitFor(async () => expect(await options()).toEqual([['/previewShow it', 'true']]));
+    await waitFor(async () => expect(await options()).toEqual([['Show it/preview', 'true']]));
     write('/re');
     // Those that begin with the letters stand first.
-    await waitFor(() => expect(active()).toBe('/review'));
+    await waitFor(() => expect(active()).toBe('Review/review'));
     await press('ArrowDown');
-    expect(active()).toBe('/previewShow it');
+    expect(active()).toBe('Show it/preview');
     await press('ArrowDown');
     await press('Enter');
     expect(field().value).toBe('/review ');
@@ -253,14 +253,27 @@ describe('the menus of / and @', () => {
     expect(second!.references).toEqual(first!.references);
   });
 
+  it('names a command whose description is written for the agent by its own name, without its package', async () => {
+    renderField({}, { suggest: { ...suggest, commands: async () => [
+      { name: 'release-notes', description: 'Collect every commit since the last tag, and write the notes from them.' }, { name: 'draw:draw-code-connect' }, { name: 'app-69fb9378663481919a68e8a2109644e5:find-people' }
+    ] } });
+    write('/');
+    expect(await options()).toEqual([['Release notes/release-notes', 'true'], ['Code connect/draw:draw-code-connect', 'false'], ['Find people/find-people', 'false']]);
+  });
+
   it('runs the app\'s own command without sending it to the agent', async () => {
     const onOwnCommand = vi.fn();
     const { onSend } = renderField({ onOwnCommand }, { suggest });
     write('/cl');
     await options();
+    // The words that stand after it stay for the next message.
+    write('/cl and round per line');
+    field().setSelectionRange(3, 3);
+    fireEvent.select(field());
+    await options();
     await press('Enter');
     expect(onOwnCommand).toHaveBeenCalledExactlyOnceWith('clear');
-    expect(field().value).toBe('');
+    expect(field().value).toBe('and round per line');
     expect(onSend).not.toHaveBeenCalled();
   });
 
@@ -272,7 +285,7 @@ describe('the menus of / and @', () => {
     const { onSend } = renderField({ onOwnCommand }, { suggest: { ...suggest, commands } });
     write('/c');
     await act(async () => answers.at(-1)!());
-    expect(await options()).toEqual([['/clear', 'true'], ['/compact', 'false']]);
+    expect(await options()).toEqual([['Clear/clear', 'true'], ['Compact/compact', 'false']]);
     write('/compact');
     await press('Enter');
     expect(field().value).toBe('/compact');
@@ -296,6 +309,17 @@ describe('the menus of / and @', () => {
     write('See @Tax parser ');
     await press('Enter');
     expect(sent(onSend)).toMatchObject([{ references: [{ kind: 'CHAT', chatId: 'task-2', title: 'Tax parser' }] }]);
+  });
+
+  it('searches once when the person stops for a moment, not at every letter', async () => {
+    const files = vi.fn(suggest.files);
+    renderField({}, { suggest: { ...suggest, files } });
+    for (const text of ['@p', '@pa', '@par']) {
+      write(text);
+      fireEvent.select(field());
+    }
+    await options();
+    expect(files.mock.calls).toEqual([['par']]);
   });
 
   it('closes on Escape and leaves the words, and stays closed for a slash inside a sentence', async () => {

@@ -3,12 +3,17 @@ import { Icon } from './Icon';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { applicationPreviewStatus } from '../model/applicationPreviewStatus';
 import { visiblePreviewInstances, type PreviewInstanceFilter } from '../model/previewInstances';
-import { AccessibleTab } from './AccessibleTabs';
+import { Tabs } from './Tabs';
 import { Chip } from './StatusBadge';
 import { Tooltip } from './Tooltip';
 import { message } from './preview/previewPresentation';
 import { useHost } from './hostContext';
+import { useKept } from './kept';
 import { SearchField } from './SearchField';
+import { RowsSkeleton, Skeleton } from './Skeleton';
+import { Notice } from './Notice';
+import { PageHead } from './Heads';
+import { Empty } from './Empty';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -26,8 +31,9 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   scrollPosition: RefObject<number>;
   onOpen(instance: ApplicationPreviewInstance, trigger: HTMLElement): void;
 }) {
-  const { ops } = useHost();
-  const [instances, setInstances] = useState<ApplicationPreviewInstance[]>();
+  const host = useHost();
+  const { ops } = host;
+  const [instances, setInstances] = useKept<ApplicationPreviewInstance[]>(host, 'previews');
   const [readError, setReadError] = useState<string>();
   const [reading, setReading] = useState(false);
   const [openingId, setOpeningId] = useState<string>();
@@ -105,37 +111,24 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   const visible = visiblePreviewInstances(instances ?? [], state.query, state.filter);
   return (
     <main className="tm-main tm-previews">
-      <header className="tm-main__head">
-        <div className="tm-main__head-copy">
-          <h1 className="tm-main__title">Previews</h1>
-        </div>
+      <PageHead title="Previews" actions={(
         <Tooltip label="Refresh">
-          <button type="button" className="tm-iconbtn" aria-label="Refresh previews"
-            disabled={reading} onClick={() => refresh.current()}>
-            <Icon name="again" />
-          </button>
+          <button type="button" className="tm-iconbtn" aria-label="Refresh previews" disabled={reading} onClick={() => refresh.current()}><Icon name="again" /></button>
         </Tooltip>
-      </header>
+      )} />
       <div className="tm-previews__toolbar">
-        <div className="tm-tabs" role="tablist" aria-label="Filter previews">
-          {filters.map(([value, label]) => <AccessibleTab key={value} id={`previews-${value}`}
-            panelId="previews-list" label={label} selected={state.filter === value}
-            onSelect={() => onStateChange({ ...state, filter: value })} />)}
-        </div>
+        <Tabs label="Filter previews" value={state.filter} onChange={(filter) => onStateChange({ ...state, filter })}
+          options={filters.map(([value, label]) => ({ value, label, id: `previews-${value}`, panelId: 'previews-list' }))} />
         <SearchField ref={search} label="Search previews" value={state.query} onChange={(query) => onStateChange({ ...state, query })} />
       </div>
-      {readError ? <div className="tm-previews__error" role="alert">
-        <span>{readError}{instances?.length ? ' This was the last known state.' : ''}</span>
-        <button type="button" className="outline-button" disabled={reading} onClick={() => refresh.current()}>Retry</button>
-      </div> : null}
-      <div ref={scroll} className="tm-previews__list" id="previews-list" role="tabpanel"
+      {readError ? <Notice place="page" action={<button type="button" className="ghost-button button--sm" disabled={reading} onClick={() => refresh.current()}>Retry</button>}>
+        {readError}{instances?.length ? ' This was the last known state.' : ''}
+      </Notice> : null}
+      <div ref={scroll} className="tm-previews__list" id="previews-list" role="tabpanel" aria-busy={!loaded && !readError ? true : undefined}
         aria-labelledby={`previews-${state.filter}`}
         onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
-        {!loaded && !readError ? <p className="tm-previews__empty" role="status">Loading previews…</p>
-          : !instances?.length && !readError ? <p className="tm-previews__empty">No previews</p> : !visible.length && loaded ? <div className="tm-previews__empty">
-            <p>No previews match</p>
-            <button type="button" className="outline-button" onClick={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</button>
-          </div> : visible.length ? <div className="tm-table tm-previews__table"><table>
+        {!loaded && !readError ? <Skeleton><RowsSkeleton lines={2} /></Skeleton>
+          : !instances?.length && !readError ? <Empty>No previews</Empty> : !visible.length && loaded ? <Empty action={<button type="button" className="outline-button button--sm" onClick={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</button>}>No previews match</Empty> : visible.length ? <div className="tm-table tm-previews__table"><table>
             <thead><tr><th scope="col">Project</th><th scope="col" className="tm-previews__status-col">Status</th><th scope="col" className="tm-table__actions"><span className="tm-visually-hidden">Actions</span></th></tr></thead>
             <tbody>{visible.map((instance) => {
               const status = applicationPreviewStatus(instance.status, instance.approvalPending);
@@ -157,7 +150,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
                     <button type="button" className="tm-iconbtn" aria-label={`View ${owner}: ${context}`}
                       onClick={(event) => openOwner(instance, event.currentTarget)}><Icon name="chevron-right" /></button>
                   </Tooltip>
-                </div>{actionError?.worktreeId === instance.worktreeId ? <p className="form-error" role="alert">{actionError.message}</p> : null}</td>
+                </div><Notice>{actionError?.worktreeId === instance.worktreeId ? actionError.message : null}</Notice></td>
               </tr>;
             })}</tbody>
           </table></div> : null}

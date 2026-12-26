@@ -317,7 +317,7 @@ describe('TaskManagerService Preview agent', () => {
       allowedActions: ['ANSWER'], policyWarnings: [], requestRawMessage: await scenario.runtimeStore.appendProtocolMessage(server.id, 'INBOUND', '{"id":1}')
     }, 'design-preview-question');
     detail = await scenario.service.getDesign(designId);
-    expect(detail.interactions).toEqual([]);
+    expect(detail.chat.interactions).toEqual([]);
     expect(detail.previewAgent?.interactions.map((item) => item.id)).toEqual([question.id]);
     await scenario.taskRuntime.transitionInteractionRequest(question.id, 'PENDING', {
       status: 'STALE', respondedAt: new Date().toISOString(),

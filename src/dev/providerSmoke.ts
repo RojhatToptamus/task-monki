@@ -804,7 +804,7 @@ async function qualifySelectedReadOnlyProfiles(input: {
     }
     const support = projectAgentExecutionSupport(
       runtime.preflight.capabilities,
-      'SIDE_QUESTION'
+      'READING_CHAT'
     );
     if (!support.supported) {
       results.push(record('UNSUPPORTED', support.reason));

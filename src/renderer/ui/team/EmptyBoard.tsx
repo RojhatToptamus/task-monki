@@ -2,6 +2,7 @@ import { setupOpen } from '../../model/teamSetup';
 import type { HubSession } from './useHubSession';
 import { useTeamAdmin } from './useTeamAdmin';
 import { useManagedTeamRepositories, useTeamSetup } from './useTeamSetup';
+import { Empty } from '../Empty';
 
 /**
  * The board with no task in any lane: one fact (DESIGN.md 5, empty surfaces). New task is the
@@ -19,13 +20,10 @@ export function EmptyBoard({ session, onSetUp }: {
   const setup = useTeamSetup(session, team, repositories.lists?.[0]);
   if (team && setupOpen(setup)) {
     return (
-      <div className="tm-board__empty">
-        <p>{team.organizationName} is not set up</p>
-        <button type="button" className="outline-button button--sm" onClick={() => onSetUp(team.organizationId)}>Set up</button>
-      </div>
+      <Empty action={<button type="button" className="outline-button button--sm" onClick={() => onSetUp(team.organizationId)}>Set up</button>}>{team.organizationName} is not set up</Empty>
     );
   }
   // Until the team is read, an owner's board says nothing rather than a line it may take back.
   if (managed && !admin) return null;
-  return <div className="tm-board__empty"><p>No tasks</p></div>;
+  return <Empty>No tasks</Empty>;
 }

@@ -4,8 +4,10 @@ import type {
   InteractionRequestRecord
 } from '../../shared/contracts';
 import { RawProviderMessage } from './RawProviderMessage';
-import { DisclosureChevron } from './DisclosureChevron';
 import { StructuredData, humanizeEnum } from './display';
+import { SectionHead } from './Heads';
+import { StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 export function InteractionAuditPanel({
   interactions,
@@ -25,34 +27,16 @@ export function InteractionAuditPanel({
 
   return (
     <section className="card interaction-audit">
-      <div className="card__header">
-        <div>
-          <h3>Interaction audit</h3>
-          <p className="provider-subtitle">Past provider requests.</p>
-        </div>
-        <span className="count-pill">{historical.length}</span>
-      </div>
+      <SectionHead title="Interaction audit"><span>{historical.length}</span></SectionHead>
       <div className="interaction-audit__list">
         {historical.map((interaction) => (
-          <details key={interaction.id}>
-            <summary>
-              <span className="tm-disclosure__label">
-                <DisclosureChevron />
-                <span className="interaction-audit__summary-copy">
-                  <strong>{humanizeEnum(interaction.type)}</strong>
-                  <small className="provider-meta">
-                    <span>{new Date(interaction.requestedAt).toLocaleString()}</span>
-                    <span>
-                      request{' '}
-                      <span className="provider-meta__id">{String(interaction.providerRequestId)}</span>
-                    </span>
-                  </small>
-                </span>
-              </span>
-              <span className="provider-status">
-                {humanizeEnum(interaction.status)}
-              </span>
-            </summary>
+          <Disclosure key={interaction.id} label={<span className="interaction-audit__summary-copy">
+              <strong>{humanizeEnum(interaction.type)}</strong>
+              <small className="provider-meta">
+                <span>{new Date(interaction.requestedAt).toLocaleString()}</span>
+                <span>request <span className="provider-meta__id">{String(interaction.providerRequestId)}</span></span>
+              </small>
+            </span>} end={<StateWord>{humanizeEnum(interaction.status)}</StateWord>}>
             <div className="interaction-audit__body">
               <dl className="provider-item-kv">
                 <dt>Run / turn</dt>
@@ -85,7 +69,7 @@ export function InteractionAuditPanel({
                 <RawProviderMessage taskId={interaction.taskId} reference={interaction.responseRawMessage} />
               ) : null}
             </div>
-          </details>
+          </Disclosure>
         ))}
       </div>
     </section>

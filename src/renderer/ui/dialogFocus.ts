@@ -87,7 +87,7 @@ export function focusInitialDialogTarget(
   }
   const focusable = dialogFocusableElements(dialog);
   const target =
-    preferredTarget && focusable.includes(preferredTarget)
+    preferredTarget && (preferredTarget === dialog || focusable.includes(preferredTarget))
       ? preferredTarget
       : (focusable[0] ?? dialog);
   target.focus({ preventScroll: true });

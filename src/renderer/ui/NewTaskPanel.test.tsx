@@ -11,7 +11,6 @@ import {
   creationRequiresUnchangedRetry,
   getOrCreateTaskCreationToken,
   imageAttachmentModelError,
-  reserveClipboardAttachmentRead,
   shouldPreventDefaultAttachmentPaste
 } from '../model/taskAttachmentComposer';
 import { AttachmentChip } from './AttachmentChip';
@@ -103,14 +102,6 @@ describe('NewTaskPanel', () => {
       'rejected-3',
       'rejected-4'
     ]);
-  });
-
-  it('reserves native clipboard reads synchronously and publishes no late previews', () => {
-    const pending = { current: false };
-
-    expect(reserveClipboardAttachmentRead(pending, false)).toBe(true);
-    expect(pending.current).toBe(true);
-    expect(reserveClipboardAttachmentRead(pending, false)).toBe(false);
   });
 
   it('announces attachment validation errors with the file', () => {

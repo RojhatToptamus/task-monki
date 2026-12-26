@@ -25,6 +25,7 @@ export function testHost(ops: OperationStubs, overrides: Partial<Pick<HostClient
   // Most pages read these; a host that misses nothing and has no chats is the usual one.
   ops.listProgramDownloads ??= async () => ({});
   ops.listChats ??= async () => [];
+  ops.listDesigns ??= async () => [];
   const listeners = new Set<(event: AppUpdateEvent) => void>();
   return {
     facts: overrides.facts ?? LOCAL_FACTS,
@@ -50,10 +51,15 @@ export function mockOperations(): RendererOperations {
   ) as unknown as RendererOperations;
 }
 
-/** `render` with the page's host provided: what a test file uses in place of Testing Library's. */
+/**
+ * `render` with the page's host provided: what a test file uses in place of Testing Library's. Each
+ * render is a page of its own, with nothing kept of what another read (`kept.ts`).
+ */
 export function renderWithHost(host: HostClient): (ui: ReactElement, options?: Omit<RenderOptions, 'wrapper'>) => ReturnType<typeof render> {
-  const wrapper = ({ children }: { children: ReactNode }) => <HostContext.Provider value={host}>{children}</HostContext.Provider>;
-  return (ui, options) => render(ui, { ...options, wrapper });
+  return (ui, options) => {
+    const page = { ...host };
+    return render(ui, { ...options, wrapper: ({ children }: { children: ReactNode }) => <HostContext.Provider value={page}>{children}</HostContext.Provider> });
+  };
 }
 
 /** Static markup of `ui` as it renders on a task's or a workspace's page: under its host, This computer's by default. */

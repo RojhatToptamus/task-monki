@@ -206,9 +206,11 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
   }
   const activity = buildRunActivityProjection({ run,
     items: runItems.filter((item) => item.type !== 'AGENT_MESSAGE' && item.type !== 'REASONING_SUMMARY'), groupContext: false, cwd }).rows.flatMap((row) => buildOverviewRunActivityRows([row]));
-  // A step the person declined did not fail.
+  // A step the person declined neither ran nor failed: what its agent says of an outcome is left out.
   const declined = new Set(runItems.filter((item) => item.status === 'DECLINED').map((item) => item.id));
-  for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) Object.assign(row, { label: 'Declined', status: 'completed', tone: 'neutral' });
+  for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) {
+    Object.assign(row, { label: 'Declined', status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
+  }
   if (!live) {
     // A terminal run cannot leave a step looking active; the provider record is unchanged.
     for (const row of activity) for (const leaf of [row, ...(row.children ?? [])]) {

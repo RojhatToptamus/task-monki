@@ -16,7 +16,7 @@ export interface SelectOption<T extends string = string> {
  * The one select (DESIGN.md 10): a field that shows its value and opens the list of choices. Beside a
  * label in a row it is as wide as its widest option, so a choice moves nothing. In a form it fills the field.
  */
-export function Select<T extends string>({ label, value, options, onChange, placeholder = 'Choose', disabled, fills, showsNote, name, id, describedBy, invalid, title, size, buttonRef }: {
+export function Select<T extends string>({ label, value, options, onChange, placeholder = 'Choose', disabled, fills, showsNote, finds, name, id, describedBy, invalid, size, buttonRef }: {
   label: string;
   value: T | '';
   options: readonly SelectOption<T>[];
@@ -27,12 +27,13 @@ export function Select<T extends string>({ label, value, options, onChange, plac
   fills?: true;
   /** The closed control says the option's note too, such as where a folder is. */
   showsNote?: true;
+  /** Its options can be any number, such as the branches of a repository, so a long list gets a search. */
+  finds?: true;
   /** The name a form reads its value by. */
   name?: string;
   id?: string;
   describedBy?: string;
   invalid?: boolean;
-  title?: string;
   /** The height of a row of tools. */
   size?: 'sm';
   buttonRef?: Ref<HTMLButtonElement>;
@@ -45,11 +46,11 @@ export function Select<T extends string>({ label, value, options, onChange, plac
     choices: options.map((option) => ({ ...option, chosen: option.value === value }))
   }];
   return <>
-    <Picker label={label} open={open} onOpenChange={setOpen} groups={groups} width="field" search={{ placeholder: 'Find' }} empty="Nothing to choose"
+    <Picker label={label} open={open} onOpenChange={setOpen} groups={groups} width="field" {...(finds ? { search: { placeholder: 'Find' } } : {})} empty="Nothing to choose"
       onChoose={(next) => { if (next !== value) onChange?.(next as T); }}
       trigger={
         <button ref={buttonRef} type="button" role="combobox" id={id} className="tm-select" data-size={size} data-fills={fills} data-empty={now ? undefined : true} aria-label={label}
-          aria-expanded={open} aria-describedby={describedBy} aria-invalid={invalid || undefined} disabled={disabled} title={title}>
+          aria-expanded={open} aria-describedby={describedBy} aria-invalid={invalid || undefined} disabled={disabled}>
           <span className="tm-select__value" data-widest={fills ? undefined : widest}><span>{now?.label ?? placeholder}</span></span>
           {showsNote && now?.note ? <span className="tm-menu__note tm-select__note">{now.note}</span> : null}
           <Icon name="chevron-down" size={13} />

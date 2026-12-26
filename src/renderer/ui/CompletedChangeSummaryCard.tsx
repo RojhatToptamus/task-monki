@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import type {
   ArtifactDescriptor,
   GitSnapshotRecord,
@@ -13,9 +13,12 @@ import {
   type CompletedChangeSummary
 } from '../model/completedChangeSummary';
 import { DiffStat } from './DiffStat';
-import { DisclosureChevron } from './DisclosureChevron';
+import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import { useDiffArtifact } from './useDiffArtifact';
 import { plural, pluralize } from '../model/formatting';
+import { SectionHead } from './Heads';
+import { Empty } from './Empty';
+import { Disclosure } from './Disclosure';
 
 interface CompletedChangeSummaryPanelProps {
   run?: RunRecord;
@@ -61,12 +64,16 @@ export function CompletedChangeSummaryPanel({
     [run, gitSnapshots]
   );
   const diff = useDiffArtifact(snapshot?.diffArtifactId, artifacts);
-  const loaded = !diff.missing && !diff.loading && !diff.error;
+  // While a newer capture of the same run is read, what the last one held stays.
+  const last = useRef<{ runId: string | undefined; inspection: typeof diff.inspection }>(undefined);
+  if (snapshot && !diff.missing && !diff.loading && !diff.error) last.current = { runId: run?.id, inspection: diff.inspection };
+  const inspection = diff.loading && last.current && last.current.runId === run?.id ? last.current.inspection : diff.loading ? undefined : diff.inspection;
+  const loaded = !diff.missing && !diff.error && inspection !== undefined;
   const summary = useMemo(
-    () => (loaded ? buildCompletedChangeSummary(diff.inspection.files) : undefined),
-    [loaded, diff.inspection.files]
+    () => (loaded ? buildCompletedChangeSummary(inspection.files) : undefined),
+    [loaded, inspection]
   );
-  const completeness = loaded ? diff.inspection.completeness : undefined;
+  const completeness = loaded ? inspection.completeness : undefined;
 
   if (!run || run.status !== 'COMPLETED') {
     return null;
@@ -133,32 +140,31 @@ export function CompletedChangeSummaryCard({
   historical?: boolean;
   onViewDiff?(): void;
 }) {
+  if (captureStatus === 'LOADING') return <ChangesSkeleton />;
   if (compact) {
     if (captureStatus === 'NOT_CAPTURED') return null;
     // A finished run that changed nothing is worth saying, not an empty list.
-    if (captureStatus === 'TURN_UNCHANGED') return <p className="tm-changes__none">{TURN_UNCHANGED_WORDS}</p>;
-    if (captureStatus === 'NO_CHANGES') return <p className="tm-changes__none">No file changes</p>;
+    if (captureStatus === 'TURN_UNCHANGED') return <Empty>{TURN_UNCHANGED_WORDS}</Empty>;
+    if (captureStatus === 'NO_CHANGES') return <Empty>No file changes</Empty>;
     if (!summary) return <CaptureStatusMessage status={captureStatus} incomplete={incomplete} away={away} />;
     const note = [
       historical ? 'Changed since' : undefined,
       incomplete ? 'Incomplete' : undefined
     ].filter(Boolean).join(', ');
     return <section className="tm-changes" aria-label="Changed files">
-      <header className="tm-changes__head">
-        <span className="tm-changes__title">{pluralize(summary.fileCount, 'file')} changed</span>
+      <SectionHead title={`${pluralize(summary.fileCount, 'file')} changed`}>
         {/* One file's row already carries its counts. */}
         {summary.fileCount > 1 ? <DiffStat additions={summary.additions} deletions={summary.deletions} /> : null}
         {note ? <span className="tm-changes__note" title={historical
           ? snapshot ? `As of ${formatCaptureTime(snapshot.capturedAt)}` : undefined
           : undefined}>{note}</span> : null}
-        {onViewDiff ? <button type="button" className="ghost-button button--sm tm-osection__link" onClick={onViewDiff}>View diff</button> : null}
-      </header>
+        {onViewDiff ? <button type="button" className="ghost-button button--sm" onClick={onViewDiff}>View diff</button> : null}
+      </SectionHead>
       <div className="tm-changes__files">
         {summary.previewFiles.map((file) => <ChangeFileRow key={file.path} file={file} />)}
-        {summary.hiddenFileCount > 0 ? <details className="tm-changes__more">
-          <summary>Show {summary.hiddenFileCount} more {plural(summary.hiddenFileCount, 'file')}<DisclosureChevron /></summary>
+        {summary.hiddenFileCount > 0 ? <Disclosure label={`Show ${summary.hiddenFileCount} more ${plural(summary.hiddenFileCount, 'file')}`}>
           {summary.hiddenFiles.map((file) => <ChangeFileRow key={file.path} file={file} />)}
-        </details> : null}
+        </Disclosure> : null}
       </div>
     </section>;
   }
@@ -204,17 +210,13 @@ export function CompletedChangeSummaryCard({
             <ChangeFileRow key={file.path} file={file} />
           ))}
           {summary.hiddenFileCount > 0 ? (
-            <details className="tm-change-summary__more">
-              <summary>
-                Show {summary.hiddenFileCount} more {plural(summary.hiddenFileCount, 'file')}
-                <DisclosureChevron className="tm-change-summary__chevron" />
-              </summary>
+            <Disclosure label={`Show ${summary.hiddenFileCount} more ${plural(summary.hiddenFileCount, 'file')}`}>
               <div>
                 {summary.hiddenFiles.map((file) => (
                   <ChangeFileRow key={file.path} file={file} />
                 ))}
               </div>
-            </details>
+            </Disclosure>
           ) : null}
         </div>
       ) : (
@@ -222,6 +224,14 @@ export function CompletedChangeSummaryCard({
       )}
     </section>
   );
+}
+
+/** The changed files while they are read, which their column's next parts wait for. */
+function ChangesSkeleton() {
+  return <div className="tm-changes" aria-busy="true" data-reading=""><Skeleton>
+    <div className="tm-changes__head" aria-hidden="true"><Bone size="short" /></div>
+    <RowsSkeleton row="tm-change-summary__file" rows={1} />
+  </Skeleton></div>;
 }
 
 function CaptureStatusMessage({
@@ -240,8 +250,6 @@ function CaptureStatusMessage({
     message = away;
   } else if (incomplete) {
     message = 'The changes could not be read.';
-  } else if (status === 'LOADING') {
-    message = 'Loading changes…';
   } else if (status === 'CAPTURE_PENDING') {
     message = 'Reading the changes…';
   } else if (status === 'NOT_CAPTURED') {
@@ -256,9 +264,7 @@ function CaptureStatusMessage({
   }
 
   return (
-    <p className="tm-change-summary__empty" role="status" aria-live="polite">
-      {message}
-    </p>
+    <Empty>{message}</Empty>
   );
 }
 

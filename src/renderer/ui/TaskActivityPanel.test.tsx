@@ -41,7 +41,7 @@ describe('Activity Timeline timestamp formatting', () => {
     };
     const ledger = renderToStaticMarkup(<TaskActivityPanel variant="debug" view={view} />);
     expect(ledger).toContain('<details');
-    expect(ledger).toContain('<span>1 failed check blocks PR readiness.</span>');
+    expect(ledger).toContain('1 failed check blocks PR readiness.');
     expect(ledger).toContain('CI / lint-and-test');
     expect(ledger).not.toContain('<summary>Details</summary>');
 
@@ -153,7 +153,7 @@ describe('Activity Timeline timestamp formatting', () => {
     expect(html).toContain('<h3>Task activity</h3>');
     expect(html).toContain('CI / lint-and-test');
     expect(html).toContain('Blocks PR readiness');
-    expect(html).toContain('<span>Full event audit</span>');
+    expect(html).toContain('Full event audit');
     expect(html).toContain('>2 events</span>');
     expect(html).toContain('Task created');
     expect(html).toContain('Checks synced');

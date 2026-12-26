@@ -10,7 +10,7 @@ describe('toolFact', () => {
       .toEqual({ text: 'Not found', blocked: true, title: 'git was not found.' });
     expect(toolFact(probe({ status: 'error', error: 'Command failed: git --version' })))
       .toMatchObject({ text: 'Could not run', blocked: true });
-    expect(toolFact(undefined)).toEqual({ text: 'Not checked', blocked: false });
+    expect(toolFact(undefined)).toBeUndefined();
   });
 });
 

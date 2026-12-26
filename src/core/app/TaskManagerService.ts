@@ -262,6 +262,7 @@ import type {
   ChatRequest,
   ChatWaitCause,
   ChatCommand,
+  ArrangeChatsRequest,
   ChatListEntry,
   EditChatMessageRequest,
   GoBackInChatRequest,
@@ -704,13 +705,26 @@ export class TaskManagerService {
       readArtifact: (artifactId) => this.readArtifact({ artifactId }),
       withTask: (taskId, label, action) => this.withQueuedTaskAction(taskId, label, () => this.withRuntimeOperation(action)),
       awaitProgram: (runtimeId, connectionId) => this.connections.awaitProgram(runtimeId, connectionId),
-      assertAgent: async (runtimeId, kind) => {
+      assertAgent: async (runtimeId, reads) => {
         await this.assertAgentRuntimeAvailable();
         this.assertRuntimeEnabled(runtimeId);
         const adapter = this.runtimeRegistry.require(runtimeId);
         await this.assertRuntimeAllowedInCurrentSurface(adapter);
-        const support = kind === 'PREVIEW' ? projectAgentExecutionSupport(await adapter.capabilities(), 'PREVIEW_AGENT') : undefined;
+        const support = reads && projectAgentExecutionSupport(await adapter.capabilities(), reads);
         if (support && !support.supported) throw new UserFacingError(`${support.reason} Choose another agent.`);
+      },
+      agentInstead: async (runtimeId, reads) => {
+        const can = async (id: string) => this.runtimeRegistry.has(id) && roleReadiness(this.appSettings, this.runtimeRegistry.require(id).descriptor).ready &&
+          projectAgentExecutionSupport(await this.runtimeRegistry.require(id).capabilities(), reads).supported;
+        if (!this.runtimeRegistry.has(runtimeId) || await can(runtimeId)) return undefined;
+        const { defaultRuntimeId, defaultModel, defaultModelProvider, defaultReasoningEffort } = this.appSettings;
+        if (await can(defaultRuntimeId)) {
+          return { runtimeId: defaultRuntimeId, model: defaultModel ?? undefined, modelProvider: defaultModelProvider ?? undefined, reasoningEffort: defaultReasoningEffort ?? undefined };
+        }
+        for (const { descriptor } of this.runtimeRegistry.list()) {
+          if (await can(descriptor.id) && await this.connections.sourceFor(descriptor.id)) return { runtimeId: descriptor.id };
+        }
+        return undefined;
       },
       reopen: (task) => this.reopenForMessage(task),
       prepareWorktree: (task) => this.prepareChatWorktree(task),
@@ -2394,8 +2408,8 @@ export class TaskManagerService {
     });
   }
 
-  listDesigns(): Promise<DesignListItem[]> {
-    return this.store.listDesigns();
+  listDesigns(input: { query?: string } = {}): Promise<DesignListItem[]> {
+    return this.store.listDesigns(input.query);
   }
 
   async getDesign(designId: string): Promise<DesignDetailSnapshot> {
@@ -2912,6 +2926,14 @@ export class TaskManagerService {
         this.emitDesignUpdate(input.designId, { reason: 'archived' });
         return this.getDesign(input.designId);
       });
+    });
+  }
+
+  reopenDesign(input: ArchiveDesignRequest): Promise<DesignDetailSnapshot> {
+    return this.withTaskAction(input.designId, 'Design archive', async () => {
+      await this.store.reopenDesign(input.designId);
+      this.emitDesignUpdate(input.designId, { reason: 'reopened' });
+      return this.getDesign(input.designId);
     });
   }
 
@@ -3557,6 +3579,10 @@ export class TaskManagerService {
     });
   }
 
+  countChatsEndingWith(input: ChatRequest): Promise<number> {
+    return this.chats.endsWith(input);
+  }
+
   readChatWaits(input: ChatRequest): Promise<Record<string, ChatWaitCause>> {
     return this.chats.waitCauses(input.taskId, input.chatId);
   }
@@ -3586,14 +3612,18 @@ export class TaskManagerService {
     return typeof diff === 'string' ? { diff } : {};
   }
 
-  /** What `/` offers: the app's own command, and those of the agent the chat is with. */
+  /** What `/` offers: the app's own commands, and those of the agent the chat is with. */
   async listChatCommands(input: ChatRequest): Promise<ChatCommand[]> {
     const chatId = input.chatId ?? input.taskId;
     const [task, chat] = await Promise.all([this.requireTask(input.taskId), this.store.getChat(input.taskId, chatId)]);
     const sessionId = chat?.sessionId ?? task.currentAgentSessionId;
     const session = sessionId ? (await this.store.getTaskDetail(task.id)).agentSessions.find((candidate) => candidate.id === sessionId) : undefined;
     const theirs = session ? await this.agents.listCommands(session).catch(() => []) : [];
-    return [{ name: 'clear', description: 'The next message starts without the earlier words', own: true }, ...theirs.filter((command) => command.name !== 'clear')];
+    const own: ChatCommand[] = [
+      ...(chatId === input.taskId ? [{ name: 'side', description: 'Side chat', own: true as const }, { name: 'back', description: 'Change an earlier message', own: true as const }] : []),
+      { name: 'clear', description: 'Start the next message fresh', own: true }
+    ];
+    return [...own, ...theirs.filter((command) => !own.some((known) => known.name === command.name))];
   }
 
   /** Files of the chat's folder by a part of their path, the closest first. */
@@ -3604,8 +3634,16 @@ export class TaskManagerService {
     return searchRepositoryFiles(folder, String(input.query ?? ''));
   }
 
-  listChats(input: { query?: string; limit?: number }): Promise<ChatListEntry[]> {
+  listChats(input: { query?: string }): Promise<ChatListEntry[]> {
     return this.chatLinks.list(input);
+  }
+
+  async arrangeChats(input: ArrangeChatsRequest): Promise<void> {
+    return this.withControlAction(async () => {
+      await this.store.arrangeChats(input);
+      const at = new Date().toISOString();
+      for (const taskId of input.taskIds) this.events.emit({ type: 'chat.updated', taskId, payload: { chatId: taskId }, at });
+    });
   }
 
   async renameTask(input: { taskId: string; title: string }): Promise<void> {
@@ -5680,7 +5718,7 @@ export class TaskManagerService {
         if (blockedReason) throw new UserFacingError(blockedReason);
 
         if (input.removeWorktree && snapshot.worktrees.some(
-          (worktree) => worktree.taskId === task.id && worktree.ownership === 'EXTERNAL'
+          (worktree) => worktree.taskId === task.id && worktree.ownership === 'EXTERNAL' && worktree.status !== 'REMOVED'
         )) {
           throw new UserFacingError('An external checkout cannot be removed. Delete only the Task Monki task.');
         }
@@ -5703,7 +5741,7 @@ export class TaskManagerService {
         let removedWorktree = false;
         if (input.removeWorktree) {
           const worktrees = snapshot.worktrees.filter(
-            (worktree) => worktree.taskId === task.id
+            (worktree) => worktree.taskId === task.id && worktree.ownership === 'MANAGED'
           );
           for (const worktree of worktrees) {
             const repository = await this.requireAvailableRepository(

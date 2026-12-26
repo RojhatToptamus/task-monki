@@ -7,6 +7,7 @@ import { GitHostRow } from './GitHostRow';
 import { useGitHostLinks } from './gitHostLinks';
 import { ActionMenu, type ActionMenuItem } from './ActionMenu';
 import { SettingsDisclosureRow, SettingsPane, SettingsSubsection } from './SettingsPane';
+import { Empty } from './Empty';
 
 export interface RepositorySettingsActions {
   addingRepository: boolean;
@@ -91,7 +92,7 @@ function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
   taskCounts: ReadonlyMap<string, number>;
 }) {
   const [open, setOpen] = useState<string>();
-  if (rows.length === 0) return <p className="tm-settings__empty">No repositories</p>;
+  if (rows.length === 0) return <Empty>No repositories</Empty>;
   return (
     <div className="tm-settings__list">
       {rows.map((row) => {

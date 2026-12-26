@@ -40,6 +40,8 @@ interface LogEntry {
   model?: string;
   effort?: string;
   openCodeConfig?: string | null;
+  readsProject?: boolean;
+  pid?: number;
 }
 
 /**
@@ -195,7 +197,11 @@ describe('OpenCode through its ACP server', () => {
       expect.objectContaining(turn), expect.objectContaining(turn), expect.objectContaining({ ...turn, mode: 'task-monki-read-only' })
     ]);
     // Each process got the rules that make OpenCode ask.
-    expect(log.filter((entry) => entry.event === 'started').map((entry) => JSON.parse(entry.openCodeConfig ?? 'null') as unknown)).toEqual([OPENCODE_CONFIG, OPENCODE_CONFIG]);
+    const started = log.filter((entry) => entry.event === 'started');
+    expect(started.map((entry) => JSON.parse(entry.openCodeConfig ?? 'null') as unknown)).toEqual([OPENCODE_CONFIG, OPENCODE_CONFIG, OPENCODE_CONFIG]);
+    // The review ran where nothing of the repository's own configuration is loaded, as its plugins are code.
+    const readsProject = (pid: number | undefined) => started.find((entry) => entry.pid === pid)?.readsProject;
+    expect(log.filter((entry) => entry.event === 'turn').map((entry) => readsProject(entry.pid))).toEqual([true, true, false]);
   }, 90_000);
 
   it('stops a turn that waits for the person, and offers no choice that OpenCode would remember', async () => {
@@ -234,6 +240,9 @@ describe('OpenCode through its ACP server', () => {
     });
     await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW', prompt, settings, attachments: [] });
     expect(await pendingInteraction(service, task.id, run.id)).toMatchObject({ type: 'USER_INPUT' });
-    expect((await host.log()).filter((entry) => entry.event === 'turn')).toEqual([expect.objectContaining({ mode: 'plan' })]);
+    const log = await host.log();
+    const turn = log.find((entry) => entry.event === 'turn');
+    expect(turn).toMatchObject({ mode: 'plan' });
+    expect(log.find((entry) => entry.event === 'started' && entry.pid === turn!.pid)).toMatchObject({ readsProject: false });
   }, 90_000);
 });

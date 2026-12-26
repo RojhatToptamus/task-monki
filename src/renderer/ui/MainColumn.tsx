@@ -6,21 +6,21 @@ import type {
   InteractionRequestRecord,
   Repository
 } from '../../shared/contracts';
-import { shouldShowTaskRepository } from '../model/boards';
 import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
-import { AccessibleTab } from './AccessibleTabs';
+import { Tabs } from './Tabs';
 import { Icon } from './Icon';
-import { Skeleton } from './Skeleton';
+import { Bone, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
-import { inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
+import { InboxSkeleton, inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
 import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
 import type { TeamSettingsProps } from './team/TeamSettings';
 import type { RunnerIdentities } from '../api/runnerConnections';
 import { FirstLaunchSetup } from './FirstLaunchSetup';
-import { HeadStatus, PageHead } from './PageHead';
+import { PageHead } from './Heads';
 import { EmptyBoard } from './team/EmptyBoard';
 import { isTasksView, type NavView, type TasksView } from '../model/taskView';
+import { Notice } from './Notice';
 
 /**
  * This computer's part of the lists page: its setup until a repository is ready, its repositories,
@@ -131,7 +131,7 @@ export function MainColumn({
   // The view's own lists; while they are read, the same lists stand as their skeleton (DESIGN.md §6.6).
   const lists = <>
     {view === 'board' ? (
-      <TaskBoard items={items} taskTitles={taskTitles} showRepository={shouldShowTaskRepository(board)} whole={whole} reading={reading}
+      <TaskBoard items={items} taskTitles={taskTitles} whole={whole} reading={reading}
         // A saved view with no task filters them out; only the whole board is a team's first run.
         {...(!board && onSetUpTeam ? { empty: <EmptyBoard {...(team?.session ? { session: team.session } : {})} onSetUp={onSetUpTeam} /> } : {})}
         {...(cards ? { local: cards } : {})} onSelect={onSelect} />
@@ -157,11 +157,11 @@ export function MainColumn({
           {...(onEditBoard ? { onEditBoard } : {})}
         />
       ) : view === 'inbox' ? (
-        <PageHead title="Inbox" subtitle={waitContent || reading ? undefined : inboxSubtitle(items, personId)} status={waitStatus} />
+        <PageHead title="Inbox" subtitle={waitContent ? undefined : reading ? <Bone size="short" /> : inboxSubtitle(items, personId)} status={waitStatus} />
       ) : null}
 
       {wait && 'notice' in wait && view !== 'settings' ? wait.notice : null}
-      {error ? <div className="tm-error tm-error--page">{error}</div> : null}
+      <Notice place="page">{error}</Notice>
 
       {showRepositorySetup && local && setupState ? <FirstLaunchSetup state={setupState} {...local.setup} agents={thisComputerAgents({ ...local.settings, host: local.host })} /> : null}
       {setupStands && waitContent ? waitContent : null}
@@ -171,7 +171,7 @@ export function MainColumn({
         </div>
       ) : null}
       {!setupStands && view === 'inbox' && waitContent ? waitContent : null}
-      {!setupStands && reading && view === 'inbox' ? <div aria-busy="true"><Skeleton>{null}</Skeleton></div> : null}
+      {!setupStands && reading && view === 'inbox' ? <InboxSkeleton /> : null}
       {!setupStands && !waitContent && !reading && view === 'inbox' ? (
         <TaskInbox
           items={items}
@@ -224,44 +224,21 @@ function TasksHead({
 }) {
   return (
     <>
-      <div className="tm-main__head">
-        <div className="tm-main__head-copy">
-          <h1 className="tm-main__title">Tasks</h1>
-        </div>
-        {status ? <HeadStatus status={status} /> : null}
-        {board && onEditBoard ? (
-          <button type="button" className="ghost-button button--sm tm-main__head-action" onClick={() => onEditBoard(board)}>
-            Edit view
-          </button>
-        ) : null}
-      </div>
+      <PageHead title="Tasks" status={status} actions={board && onEditBoard ? (
+        <button type="button" className="ghost-button button--sm" onClick={() => onEditBoard(board)}>Edit view</button>
+      ) : null} />
       <div className="tm-main__tabbar">
-        <div className="tm-tabs" role="tablist" aria-label="Task views">
-          {TASKS_VIEWS.map((item) => (
-            <AccessibleTab
-              key={item.view}
-              id={tasksTabId(item.view)}
-              panelId="tasks-view-panel"
-              label={item.label}
-              selected={!board && view === item.view}
-              onSelect={() => onShowTasksView(item.view)}
-            />
-          ))}
-          {boards.map((saved) => (
-            <AccessibleTab
-              key={saved.id}
-              id={tasksTabId('board', saved)}
-              panelId="tasks-view-panel"
-              label={saved.name}
-              marker={<span className="tm-board-color" data-board-color={saved.color.toLowerCase()} aria-hidden="true" />}
-              selected={board?.id === saved.id}
-              onSelect={() => onShowBoard?.(saved.id)}
-            />
-          ))}
-        </div>
+        <Tabs label="Task views" value={board ? tasksTabId('board', board) : tasksTabId(view)} onChange={(id) => {
+          const saved = boards.find((candidate) => tasksTabId('board', candidate) === id);
+          if (saved) onShowBoard?.(saved.id);
+          else onShowTasksView(TASKS_VIEWS.find((item) => tasksTabId(item.view) === id)!.view);
+        }} options={[
+          ...TASKS_VIEWS.map((item) => ({ value: tasksTabId(item.view), label: item.label })),
+          ...boards.map((saved) => ({ value: tasksTabId('board', saved), label: saved.name, marker: <span className="tm-board-color" data-board-color={saved.color.toLowerCase()} aria-hidden="true" /> }))
+        ].map((option) => ({ ...option, id: option.value, panelId: 'tasks-view-panel' }))} />
         {onNewBoard ? (
           <Tooltip label="New view">
-            <button type="button" className="tm-iconbtn tm-main__tab-add" aria-label="New view" onClick={onNewBoard}>
+            <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-main__tab-add" aria-label="New view" onClick={onNewBoard}>
               <Icon name="plus" size={13} />
             </button>
           </Tooltip>

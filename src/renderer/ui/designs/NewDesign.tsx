@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CustomAgentProfile } from '../../../shared/agentProfiles';
 import type { ClipboardAttachmentImage, AttachmentDraftSnapshot, DiscardTaskAttachmentDraftRequest, StageTaskAttachmentBatchRequest } from '../../../shared/attachments';
 import { isWorkRepository, type AgentExecutionSettings, type AgentModel, type AgentRuntimeState, type CreateDesignRequest, type DesignRepositoryInspection, type Repository } from '../../../shared/contracts';
@@ -12,18 +12,18 @@ import { runnerAwayWords, runnerPresenceWord } from '../../model/team';
 import { emptyRepositoriesNote, teamRepositoryRows } from '../../model/teamRepositories';
 import { creationRequiresUnchangedRetry } from '../../model/taskAttachmentComposer';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
-import { ModelMenu } from '../ModelMenu';
 import { AgentProfileSelect } from '../AgentProfileSelect';
-import { AttachmentComposerShell } from '../AttachmentComposerShell';
+import { ChatField, type FieldMessage } from '../chat/ChatField';
+import type { ChatHost } from '../chat/chatHost';
+import { useWritingDesk } from '../chat/writing';
 import { useTeamRepositories } from '../team/useTeamRepositories';
-import { SendControl } from '../SendControl';
-import { useTaskAttachments } from '../useTaskAttachments';
 import { DESIGN_BROWSER, downloadWords, type ProgramDownload } from '../../../shared/programs';
 import type { DownloadsStore } from '../../api/downloads';
 import { FactLine } from '../FactLine';
 import { ActionButton, useAction } from '../useAction';
 import { useDownloads } from '../useDownloads';
 import { failureMessage } from '../ErrorDetail';
+import { FieldError } from '../Notice';
 
 /** A new Design on a runner, as its hub takes one: in one of its team's repositories, from a brief. */
 export interface RunnerDesignCreation {
@@ -41,7 +41,8 @@ export interface RunnerDesignPlaces {
   client: HubClient;
   teams: ReadonlyMap<string, string>;
   runners: readonly TeamRunner[];
-  onCreate(input: RunnerDesignCreation): Promise<void>;
+  /** `shows`: whether the page still shows the new Design as it is ready. */
+  onCreate(input: RunnerDesignCreation, shows: () => boolean): Promise<void>;
 }
 
 /** This computer's New Design: its repositories, agents and files. */
@@ -56,7 +57,7 @@ export interface LocalDesignPlace {
   onStageAttachmentBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
   onDiscardAttachmentDraft(input: DiscardTaskAttachmentDraftRequest): Promise<void>;
   onReadClipboardImage?(): Promise<ClipboardAttachmentImage | undefined>;
-  onCreate(input: CreateDesignInput): Promise<void>;
+  onCreate(input: CreateDesignInput, shows: () => boolean): Promise<void>;
 }
 
 /** What This computer's New Design sends. */
@@ -64,32 +65,42 @@ export type CreateDesignInput = Pick<CreateDesignRequest,
   'source' | 'brief' | 'agentProfileId' | 'creationToken' | 'runtimeId' | 'model' | 'modelProvider' | 'reasoningEffort' | 'attachmentDraftId'>;
 
 const LOCAL = 'local';
+/** The Design that has no id yet, and what is written for it. */
+const NEW = 'new';
+const DRAFT = 'task-monki.new-design.draft';
 
 /**
- * New Design: one composer, wherever the Design is made. Where it lives (This computer or a
+ * New Design: the field of a new chat, wherever the Design is made. Where it lives (This computer or a
  * runner, shown only where there is a choice) and what it starts from (Blank or a repository) are
  * chips in its toolbar, as the model is; a runner chooses its own agent and model and takes no files.
  */
-export function NewDesign({ head, local, runners }: {
+export function NewDesign({ head, local, runners, starts }: {
   /** The workspace's head: the history toggle, the title and Close, held while it sends. */
   head(busy: boolean): ReactNode;
   local?: LocalDesignPlace;
   runners?: RunnerDesignPlaces;
+  /** The person asked for it, so the field has the focus; for an empty list it only stands there. */
+  starts: boolean;
 }) {
   const places = useMemo(() => (runners?.runners ?? []).filter((runner) => runners?.teams.has(runner.organizationId)), [runners]);
   const [place, setPlace] = useState<string>(() => (local ? LOCAL : defaultRunner(places) ?? LOCAL));
   const runner = place === LOCAL ? undefined : places.find((candidate) => candidate.hostId === place);
-  const [brief, setBrief] = useState('');
   const [repositoryId, setRepositoryId] = useState('');
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
-  const submittingRef = useRef(false);
+  const written = useWritingDesk().place(DRAFT);
+  /** The person still looks at the new Design: a late one takes nobody out of another. */
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
+  const shows = () => here.current;
 
   // A runner's repositories: its team's, from the hub.
   const teamLists = useTeamRepositories(runners?.client, runners ? [...runners.teams.keys()] : []);
   const teamRows = teamRepositoryRows(teamLists.lists ?? []).filter((row) => row.organizationId === runner?.organizationId);
   const teamRow = teamRows.find((row) => row.repository.id === repositoryId) ?? teamRows[0];
-  const [designId] = useState(() => crypto.randomUUID());
 
   // This computer's repositories, read for their current branch once chosen.
   const localOptions = useMemo(() => buildRepositoryOptions({
@@ -124,7 +135,6 @@ export function NewDesign({ head, local, runners }: {
   const selectableModels = supportedDesignModels(runtimes, models);
   const runtimeIds = new Set(runtimes.map((runtime) => runtime.preflight.runtime.id));
   const [agentProfileId, setAgentProfileId] = useState<string>();
-  const [creationToken] = useState(() => crypto.randomUUID());
   const [chosen, setChosen] = useState<{ runtimeId: string; modelId: string; reasoningEffort?: string }>();
   const preferredRuntimeId = selectableModels.some((model) => model.runtimeId === defaults?.runtimeId) ? defaults?.runtimeId : undefined;
   const runtimeId = chosen && runtimeIds.has(chosen.runtimeId) ? chosen.runtimeId
@@ -138,17 +148,27 @@ export function NewDesign({ head, local, runners }: {
     : model && designReasoningDefault(model)) ?? '';
   const runtime = runtimes.find((candidate) => candidate.preflight.runtime.id === runtimeId);
   const runtimeReason = runtime ? designRuntimeUnavailableReason(runtime, models) : undefined;
-  const [creationOutcomeUnknown, setCreationOutcomeUnknown] = useState(false);
-  const locked = submitting || creationOutcomeUnknown;
-  const attachments = useTaskAttachments({
-    enabled: Boolean(runtime && runtime.preflight.capabilities.attachmentDelivery.maturity !== 'unsupported'),
-    blocked: locked,
-    model,
-    onStageBatch: (input) => local ? local.onStageAttachmentBatch(input) : Promise.reject(new Error('Files go to This computer\'s Designs.')),
-    onDiscard: (draftId) => local ? local.onDiscardAttachmentDraft({ draftId }) : Promise.resolve(),
-    ...(local?.onReadClipboardImage ? { onReadClipboardImage: local.onReadClipboardImage } : {})
-  });
   const takesFiles = !runner && Boolean(runtime && runtime.preflight.capabilities.attachmentDelivery.maturity !== 'unsupported');
+  const { onDiscoverAgentRuntimeModels: discover } = local ?? {};
+  const latest = useRef(local);
+  latest.current = local;
+  const agents = useMemo(() => (local && !runner ? { models, runtimes, ...(discover ? { discover } : {}) } : undefined), [Boolean(local), Boolean(runner), models, runtimes, discover]);
+  const host = useMemo<ChatHost>(() => ({
+    taskId: NEW, place: () => written,
+    ...(agents ? { agents } : {}),
+    update: async () => undefined,
+    removeChat: async () => undefined,
+    writing: {
+      send: async () => undefined, edit: async () => undefined, hold: async () => undefined, resend: async () => undefined, resume: async () => undefined,
+      stop: async () => undefined, startNow: async () => undefined, allow: async () => undefined, answer: async () => undefined,
+      ...(takesFiles ? { files: {
+        onStageBatch: (input) => latest.current!.onStageAttachmentBatch(input),
+        onDiscard: (draftId) => latest.current!.onDiscardAttachmentDraft({ draftId }),
+        readClipboardImage: async () => latest.current?.onReadClipboardImage?.(),
+        readDraft: () => Promise.reject(new Error('A new Design has no kept files.'))
+      } } : {})
+    }
+  }), [agents, written, takesFiles]);
 
   // Design's own browser, which This computer downloads once.
   const downloads = useDownloads();
@@ -158,62 +178,43 @@ export function NewDesign({ head, local, runners }: {
   const none = teamLists.lists && teamRows.length === 0
     ? emptyRepositoriesNote((teamLists.lists ?? []).filter((list) => list.organizationId === runner?.organizationId), () => false).words
     : teamLists.error;
-  const reason = runner
+  const reason = submitting ? 'The Design starts' : runner
     ? runnerAwayWords({ ...runner, lastSeenAt: runner.lastSeenAt ?? null }) ?? (teamLists.lists ? none : undefined)
     : runtimeReason ?? (!runtimeId || !model ? 'No agent supports Designs' : undefined)
       ?? (browser ? 'Design needs its browser first' : undefined)
       ?? (inspecting ? 'Reading the repository…' : undefined)
-      ?? (attachments.isReadingClipboardImage ? 'Reading clipboard image…' : undefined);
-  const ready = Boolean(brief.trim()) && !submitting && !reason && (runner
-    ? Boolean(teamRow)
-    : Boolean(model) && (!repositoryId || Boolean(base)) && !attachments.busy && !attachments.hasErrors && !attachments.modelError);
+      ?? (repositoryId && !base ? 'The repository has no branch to start from' : undefined);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!ready || submittingRef.current) return;
-    submittingRef.current = true;
+  const send = async (message: FieldMessage) => {
     setSubmitting(true);
     setError(undefined);
     try {
       if (runner && teamRow && runners) {
-        await runners.onCreate({ hostId: runner.hostId, repositoryId: teamRow.repository.id, repositoryName: gitHubFullName(teamRow.repository),
-          brief: brief.trim(), designId });
+        await runners.onCreate({ hostId: runner.hostId, repositoryId: teamRow.repository.id, repositoryName: gitHubFullName(teamRow.repository), brief: message.text.trim(), designId: message.id }, shows);
       } else if (local && model) {
-        await createLocal(local, model);
+        await createLocal(local, model, message);
       }
-    } catch (caught) {
-      setError(failureMessage(caught, 'Could not create the Design.'));
     } finally {
-      submittingRef.current = false;
       setSubmitting(false);
     }
   };
-  const createLocal = async (target: LocalDesignPlace, chosenModel: AgentModel) => {
-    let unchangedRetry = false;
+  const createLocal = async (target: LocalDesignPlace, chosenModel: AgentModel, message: FieldMessage) => {
+    const input: Omit<CreateDesignInput, 'creationToken'> = {
+      brief: message.text.trim(),
+      ...(repositoryId && base ? { source: { kind: 'EXISTING_REPOSITORY' as const, repositoryId, baseRef: base.refName, expectedBaseSha: base.sha } } : {}),
+      ...(agentProfileId ? { agentProfileId } : {}),
+      runtimeId,
+      model: chosenModel.model,
+      ...(chosenModel.modelProvider ? { modelProvider: chosenModel.modelProvider } : {}),
+      reasoningEffort: reasoningEffort || undefined,
+      ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {})
+    };
     try {
-      const attachmentDraftId = await attachments.prepareForCreate();
-      try {
-        await target.onCreate({
-          brief: brief.trim(),
-          ...(repositoryId && base ? { source: { kind: 'EXISTING_REPOSITORY' as const, repositoryId, baseRef: base.refName, expectedBaseSha: base.sha } } : {}),
-          ...(agentProfileId ? { agentProfileId } : {}),
-          creationToken,
-          runtimeId,
-          model: chosenModel.model,
-          ...(chosenModel.modelProvider ? { modelProvider: chosenModel.modelProvider } : {}),
-          reasoningEffort: reasoningEffort || undefined,
-          ...(attachmentDraftId ? { attachmentDraftId } : {})
-        });
-      } catch (caught) {
-        unchangedRetry = creationRequiresUnchangedRetry(caught);
-        await attachments.markCreateFailed(unchangedRetry);
-        if (unchangedRetry) setCreationOutcomeUnknown(true);
-        throw caught;
-      }
-      await attachments.finishAdoption();
+      // The same words with the same choices again are the same creation, so a lost answer makes no second Design.
+      await target.onCreate({ ...input, creationToken: message.id }, shows);
     } catch (caught) {
       const detail = failureMessage(caught, 'Could not create the Design.');
-      throw new Error(unchangedRetry ? `The Design may have been created. Retrying sends the same one. ${detail}` : detail);
+      throw new Error(creationRequiresUnchangedRetry(caught) ? `The Design may have been created. Sending it again as it is gets the same one. ${detail}` : detail);
     }
   };
 
@@ -224,8 +225,8 @@ export function NewDesign({ head, local, runners }: {
     void inspectRepository('');
   };
   const placeChip = (local ? 1 : 0) + places.length > 1 ? (
-    <ActionMenu look="chip" selection="single" side="top" align="start" disabled={locked}
-      label={`Place: ${runner?.name ?? 'This computer'}`} trigger={runner?.name ?? 'This computer'} {...(runner ? { icon: 'runner' as const } : {})}
+    <ActionMenu look="chip" selection="single" side="top" align="start" disabled={submitting}
+      label={`Place: ${runner?.name ?? 'This computer'}`} trigger={runner?.name ?? 'This computer'}
       items={[
         ...(local ? [{ id: LOCAL, label: 'This computer', pressed: !runner, onSelect: () => choosePlace(LOCAL) }] : []),
         ...places.map((candidate): ActionMenuItem => ({
@@ -246,68 +247,37 @@ export function NewDesign({ head, local, runners }: {
         pressed: option.id === repositoryId, onSelect: () => void inspectRepository(option.id) }))];
   const repositoryName = runner ? teamRow?.repository.name : localOptions.find((option) => option.id === repositoryId)?.name ?? 'Blank';
   const repositoryChip = repositoryItems.length > 1 || (runner && teamRow) ? (
-    <ActionMenu look="chip" icon="folder" selection="single" side="top" align="start" disabled={locked}
+    <ActionMenu look="chip" selection="single" side="top" align="start" disabled={submitting}
       label={`Repository: ${repositoryName ?? ''}`} trigger={repositoryName}
       items={repositoryItems} />
   ) : null;
 
-  const action = creationOutcomeUnknown ? 'Retry creation' : 'Create Design';
   return (
-    <div className="tm-design-create">
+    <div className="tm-chat" data-new="">
       {head(submitting)}
-      <form className="tm-design-create__body" onSubmit={(event) => void submit(event)}>
-        <AttachmentComposerShell
-          {...(takesFiles ? { attachments } : {})}
-          className="tm-design-create__composer"
-          attachmentLabel="Design references"
-          removeDisabled={locked}
-          toolbarStart={<>
-            {placeChip}
-            {repositoryChip}
-            {local && !runner ? <>
-              <ModelMenu
-                agents={{ models, runtimes, ...(local.onDiscoverAgentRuntimeModels ? { discover: local.onDiscoverAgentRuntimeModels } : {}) }}
-                value={{ runtimeId, ...(model ? { model: model.model, modelProvider: model.modelProvider } : {}), reasoningEffort }}
-                disabled={locked}
-                // The composer's reason says why no agent can make a Design.
-                limits={{ agent: (candidate) => designRuntimeUnavailableReason(candidate, models), model: (candidate, owner) => designModelUnavailableReason(owner, candidate) }}
-                defaultEffort={designReasoningDefault}
-                // None kept: the new model's default (`reasoningEffort` above).
-                onChange={(choice, next, effort) => setChosen({ runtimeId: choice.runtimeId, modelId: next?.id ?? '', ...(effort ? { reasoningEffort: effort } : {}) })}
-                onEffort={(next) => setChosen({ runtimeId, modelId: model?.id ?? '', reasoningEffort: next })}
-              />
-              <AgentProfileSelect profiles={local.agentProfiles} value={agentProfileId} disabled={locked} onChange={setAgentProfileId} />
-            </> : null}
-          </>}
-          hint={reason}
-          toolbarAction={
-            <SendControl state={submitting ? 'sending' : 'send'} label={action} disabled={!ready && !submitting} />
-          }
-        >
-          <label className="tm-visually-hidden" htmlFor="new-design-brief">Brief</label>
-          <textarea
-            id="new-design-brief"
-            className="tm-composer__input"
-            value={brief}
-            rows={2}
-            placeholder="Describe what to design"
-            readOnly={locked}
-            onChange={(event) => setBrief(event.target.value)}
-            onPaste={takesFiles ? attachments.paste : undefined}
-            onKeyDown={(event) => {
-              if (!event.nativeEvent.isComposing && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
+      <div className="tm-chat__dock">
+        <div className="tm-chat__column">
+          <ChatField host={host} chatId={NEW} place={written} about={JSON.stringify([place, repositoryId, teamRow?.repository.id, base?.sha, agentProfileId, runtimeId, model?.id, reasoningEffort])} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})}
+            settings={{ runtimeId, ...(model ? { model: model.model, modelProvider: model.modelProvider } : {}), reasoningEffort } as AgentExecutionSettings & { runtimeId: string }}
+            // The field's own reason says why no agent can make a Design.
+            limits={{ agent: (candidate) => designRuntimeUnavailableReason(candidate, models), model: (candidate, owner) => designModelUnavailableReason(owner, candidate) }}
+            onSettings={(next) => {
+              const now = selectModel(models, next.model, next.runtimeId, next.modelProvider);
+              // Another model begins with the effort that Designs take when none is chosen.
+              const effort = now && now.id !== model?.id ? designReasoningDefault(now) : next.reasoningEffort;
+              setChosen({ runtimeId: next.runtimeId ?? runtimeId, modelId: now?.id ?? '', ...(effort ? { reasoningEffort: effort } : {}) });
             }}
-          />
-        </AttachmentComposerShell>
-        {attachments.overflowError || attachments.modelError ? (
-          <p className="tm-design-create__error" role="alert">{attachments.overflowError ?? attachments.modelError}</p>
-        ) : null}
-        {error ? <p className="tm-design-create__error" role="alert">{error}</p> : null}
-        {browser && downloads ? <BrowserDownload download={browser} store={downloads.store} /> : null}
-      </form>
+            working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus={starts}
+            before={<>
+              {placeChip}
+              {repositoryChip}
+              {local && !runner ? <AgentProfileSelect profiles={local.agentProfiles} value={agentProfileId} disabled={submitting} onChange={setAgentProfileId} /> : null}
+            </>}
+            onSend={send} onStop={() => undefined} />
+          <FieldError>{error}</FieldError>
+          {browser && downloads ? <BrowserDownload download={browser} store={downloads.store} /> : null}
+        </div>
+      </div>
     </div>
   );
 }
@@ -318,7 +288,7 @@ function BrowserDownload({ download, store }: { download: ProgramDownload; store
   const running = download.percent !== undefined;
   const words = downloadWords('Design\'s browser', download);
   return (
-    <div className="tm-settings__open-line tm-design-create__browser">
+    <div className="tm-settings__open-line">
       <p className={action.error || download.error ? 'tm-settings__line tm-settings__line--blocked' : 'tm-settings__line'} role="status">
         <FactLine facts={action.error ? [action.error.message] : running || download.error ? [words] : ['Design draws and checks in its own browser', words]} />
         {running ? (

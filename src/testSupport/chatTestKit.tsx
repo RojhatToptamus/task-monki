@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { vi, type Mock } from 'vitest';
 import type { ChatHost, ChatVersions, ChatWriting } from '../renderer/ui/chat/chatHost';
 import { useStableChatHost } from '../renderer/ui/chat/chatHostBinding';
+import { WritingDesk } from '../renderer/ui/chat/writing';
 import { CLAUDE_ID, claudeState, codexState, makeModel } from './agentCatalog';
 
 type Mocked<T> = { [K in keyof T]-?: NonNullable<T[K]> extends (...args: infer A) => infer R ? Mock<(...args: A) => R> : NonNullable<T[K]> };
@@ -22,11 +23,11 @@ export const chatAgents = (): NonNullable<ChatHost['agents']> => ({
 
 /** The chats of `task-1` for the person who writes there. */
 export function testChatHost(overrides: Partial<ChatHost> = {}): TestChatHost {
+  const desk = new WritingDesk();
   return {
     taskId: 'task-1',
     agents: chatAgents(),
-    draft: () => ({ text: '' }),
-    onDraft: vi.fn(),
+    place: (chatId) => desk.place(chatId),
     update: vi.fn(async () => undefined),
     removeChat: vi.fn(async () => undefined),
     writing: {
@@ -41,11 +42,7 @@ export function testChatHost(overrides: Partial<ChatHost> = {}): TestChatHost {
   } as TestChatHost;
 }
 
-/** Keeps the words of each chat's field as a task's page does, and gives its chats one host that stays the same. */
-export function ChatPageHost({ host, drafts = {}, children }: { host: ChatHost; drafts?: Record<string, string>; children(host: ChatHost): ReactNode }) {
-  const [texts, setTexts] = useState(drafts);
-  const kept = useStableChatHost({
-    ...host, draft: (chatId) => ({ text: texts[chatId] ?? '' }), onDraft: (chatId, text) => setTexts((current) => ({ ...current, [chatId]: text }))
-  });
-  return <>{children(kept!)}</>;
+/** Gives the chats of a page one host that stays the same, as a task's page does. */
+export function ChatPageHost({ host, children }: { host: ChatHost; children(host: ChatHost): ReactNode }) {
+  return <>{children(useStableChatHost(host)!)}</>;
 }

@@ -3,18 +3,21 @@ import { parseViewFilter, type PersonPreferences } from '../../../shared/personP
 import type { PreferencesCache } from './platform';
 
 const PREFERENCES_KEY = 'task-monki.preferences';
+/** This computer's own, apart from a signed-in person's, which goes with them. */
+export const LOCAL_PREFERENCES_KEY = 'task-monki.preferences.this-computer';
 
 /**
- * A signed-in person's last saved views and appearance, in the browser's or the desktop page's own
- * storage: the next page's first frame shows them, and a page whose hub does not answer keeps them.
+ * The last saved views and appearance, a signed-in person's or under `LOCAL_PREFERENCES_KEY` This
+ * computer's, in the browser's or the desktop page's own storage: the next page's first frame shows
+ * them, and a page whose hub does not answer keeps them.
  * A private window, a blocked site or a full quota keeps none, and a value another version wrote
  * that this one cannot read is none: the page waits for the hub, as index.html starts.
  */
-export function storedPreferencesCache(win: Pick<Window, 'localStorage'>): PreferencesCache {
+export function storedPreferencesCache(win: Pick<Window, 'localStorage'>, key = PREFERENCES_KEY): PreferencesCache {
   return {
     read() {
       try {
-        const text = win.localStorage.getItem(PREFERENCES_KEY);
+        const text = win.localStorage.getItem(key);
         return text ? parseKept(JSON.parse(text)) : undefined;
       } catch {
         return undefined;
@@ -22,14 +25,14 @@ export function storedPreferencesCache(win: Pick<Window, 'localStorage'>): Prefe
     },
     write(preferences) {
       try {
-        win.localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
+        win.localStorage.setItem(key, JSON.stringify(preferences));
       } catch {
         // The next page waits for the hub.
       }
     },
     clear() {
       try {
-        win.localStorage.removeItem(PREFERENCES_KEY);
+        win.localStorage.removeItem(key);
       } catch {
         // Nothing was kept.
       }

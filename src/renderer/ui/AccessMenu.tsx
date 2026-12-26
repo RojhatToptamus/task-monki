@@ -22,6 +22,8 @@ export function AccessMenu({ presets, selected, networkOn, disabled = false, onP
       label={`Access: ${summary}`}
       side="top"
       align="start"
+      selection="single"
+      choices="Access"
       disabled={disabled || presets.length === 0}
       trigger={summary}
       items={[
@@ -34,7 +36,7 @@ export function AccessMenu({ presets, selected, networkOn, disabled = false, onP
         ...(networkFixed ? [] : [{
           id: 'network',
           label: 'Network access',
-          pressed: networkOn,
+          on: networkOn,
           separated: true,
           onSelect: () => onNetworkChange(!networkOn)
         }])

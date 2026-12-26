@@ -10,11 +10,14 @@ import {
 import type { DesignProjectDetail } from '../model/designs';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { AttachmentChip } from './AttachmentChip';
-import { DisclosureChevron } from './DisclosureChevron';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { Tooltip } from './Tooltip';
 import { useTaskAttachments } from './useTaskAttachments';
 import { ActionButton, ActionError, useAction } from './useAction';
+import { FieldError } from './Notice';
+import { PanelHead, SectionHead } from './Heads';
+import { Empty } from './Empty';
+import { Disclosure } from './Disclosure';
 
 export function DesignFilesDrawer({
   project,
@@ -117,15 +120,11 @@ export function DesignFilesDrawer({
       onDragLeave={attachments.dragLeave}
       onDrop={attachments.drop}
     >
-      <header className="tm-design-files__head">
-        <div>
-          <h2 id="design-files-title">Files and references</h2>
-          <p>Selected files go with your next message.</p>
-        </div>
+      <PanelHead id="design-files-title" title="Files and references">
         <Tooltip label="Close files and references"><button type="button" className="tm-iconbtn" aria-label="Close files and references" onClick={onClose}>
           <Icon name="close" />
         </button></Tooltip>
-      </header>
+      </PanelHead>
 
       <div className="tm-design-files__body">
         <section className="tm-design-files__upload" aria-label="Add references">
@@ -172,38 +171,26 @@ export function DesignFilesDrawer({
               ))}
             </ul>
           ) : null}
-          {attachments.overflowError || attachments.modelError ? (
-            <p className="tm-design-files__error" role="alert">
-              {attachments.overflowError ?? attachments.modelError}
-            </p>
-          ) : null}
+          <FieldError>{attachments.overflowError ?? attachments.modelError}</FieldError>
           {attachments.activeItems.length > 0 ? (
             <ActionButton action={add} className="primary-button tm-design-reference-add__submit" label="Add references" busyLabel="Adding…"
               disabled={attachments.busy || attachments.hasErrors || Boolean(attachments.modelError)} onRun={addReferences} />
           ) : null}
-          <ActionError error={add.error} className="tm-design-files__error" />
+          <ActionError error={add.error} />
         </section>
 
         <section className="tm-design-files__section" aria-labelledby="design-active-references-title">
-          <div className="tm-design-files__section-title">
-            <h3 id="design-active-references-title">In this task</h3>
+          <SectionHead id="design-active-references-title" title="In this task">
             {activeReferences.length > 0 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectionChange(
-                    selectedReferenceIds.length > 0
-                      ? []
-                      : activeReferences.map((reference) => reference.id)
-                  )
-                }
-              >
+              <button type="button" className="ghost-button button--sm"
+                onClick={() => onSelectionChange(selectedReferenceIds.length > 0 ? [] : activeReferences.map((reference) => reference.id))}>
                 {selectedReferenceIds.length > 0 ? 'Select none' : 'Select all'}
               </button>
             ) : null}
-          </div>
+          </SectionHead>
+          {activeReferences.length > 0 ? <p className="tm-design-files__note">Selected files go with your next message.</p> : null}
           {activeReferences.length === 0 ? (
-            <p className="tm-design-files__empty">No references in this Design.</p>
+            <Empty size="sm">No references in this Design.</Empty>
           ) : (
             <ul className="tm-design-reference-list">
               {activeReferences.map((reference) => (
@@ -230,8 +217,7 @@ export function DesignFilesDrawer({
             </ul>
           )}
           {inactiveReferences.length > 0 ? (
-            <details className="tm-design-reference-history">
-              <summary><DisclosureChevron /><span>{inactiveReferences.length} removed</span></summary>
+            <Disclosure label={`${inactiveReferences.length} removed`}>
               <ul className="tm-design-reference-list">
                 {inactiveReferences.map((reference) => {
                   const attachment = attachmentForReference(project, reference.attachmentId);
@@ -250,20 +236,13 @@ export function DesignFilesDrawer({
                   );
                 })}
               </ul>
-            </details>
+            </Disclosure>
           ) : null}
         </section>
 
-        <details className="tm-design-project-files-section">
-          <summary>
-            <span className="tm-design-project-files-section__label">
-              <DisclosureChevron />
-              Project files
-            </span>
-            <span>{project.projectFiles.length}</span>
-          </summary>
+        <Disclosure label="Project files" end={project.projectFiles.length}>
           {project.projectFiles.length === 0 ? (
-            <p className="tm-design-files__empty">No project files found.</p>
+            <Empty size="sm">No project files found.</Empty>
           ) : (
             <ul className="tm-design-project-files">
               {project.projectFiles.map((file) => (
@@ -277,8 +256,8 @@ export function DesignFilesDrawer({
           {project.projectFilesTruncated ? (
             <p className="tm-design-files__note">Only the first 500 files are shown.</p>
           ) : null}
-        </details>
-        <ActionError error={referenceStep.error} className="tm-design-files__error" />
+        </Disclosure>
+        <ActionError error={referenceStep.error} />
       </div>
     </aside>
   );

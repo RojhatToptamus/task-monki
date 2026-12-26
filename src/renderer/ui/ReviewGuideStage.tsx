@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
-import { Icon } from './Icon';
 import type { DiffFile } from '../model/diffEvidence';
 import { pluralize } from '../model/formatting';
 import { stageProgress, type GuideFile, type GuideRun, type GuideStage } from '../model/reviewWalkthrough';
@@ -11,6 +10,7 @@ import { ReviewFileUnit, fileUnitProps, type ReviewFileSegment } from './ReviewF
 import { GuideAttentionList, GuideByline, GuideExplanation, GuideInlines, GuideRunLabel } from './ReviewGuideParts';
 import { Tooltip } from './Tooltip';
 import type { ReviewModel } from './useReviewModel';
+import { DisclosureChevron } from './DisclosureChevron';
 
 /** A stage lists this many files at most; the rest are one row, "N more files", which never grows the column. */
 const LISTED_FILES = 10;
@@ -225,7 +225,7 @@ function GuideStageFiles({ scope, stage }: { scope: GuideScope; stage: GuideStag
               model.actions.toggleStageFiles(stage.section);
             }}
           >
-            <Icon name="chevron-right" size={13} />
+            <DisclosureChevron />
             <span>{pluralize(stage.folded.length, 'more file')}</span>
           </button>
           {open ? (

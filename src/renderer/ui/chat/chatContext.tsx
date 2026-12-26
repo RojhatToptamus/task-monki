@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, type ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { DisclosureChevron } from '../DisclosureChevron';
 import type { ChatMessage } from '../../../shared/chat';
 import type { TaskAttachmentRecord } from '../../../shared/contracts';
 import type { ChatHost } from './chatHost';
@@ -24,6 +24,8 @@ export interface ChatViewContext {
   onChooseAgent?(): void;
   /** What a side chat offers on its answers. */
   answerStep?(answer: string): ReactNode;
+  /** What a turn came to, where it is more than its answer and its files. */
+  turnMark?(runId: string): { row: ReactNode; detail?: string } | undefined;
 }
 
 export const ChatContext = createContext<ChatViewContext | undefined>(undefined);
@@ -48,7 +50,7 @@ export function OpenLine({ className = '', open, onToggle, controls, children, l
         if (keep) requestAnimationFrame(keep);
       }}>
       {children}
-      <Icon name="chevron-right" className="tm-chat-line__chevron" size={13} />
+      <DisclosureChevron />
     </button>
   );
 }

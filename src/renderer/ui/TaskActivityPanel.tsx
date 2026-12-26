@@ -2,13 +2,15 @@ import { createContext, useContext } from 'react';
 import type { DomainEvent } from '../../shared/contracts';
 import type {
   TaskActivityEvidence,
-  TaskActivityEvidenceRow,
   TaskActivityItem,
   TaskActivityViewModel
 } from '../model/taskActivity';
 import { summarizeEvent } from '../model/eventSummary';
-import { DisclosureChevron } from './DisclosureChevron';
 import { OverviewSection } from './TaskOverview';
+import { SectionHead } from './Heads';
+import { Empty } from './Empty';
+import { Disclosure } from './Disclosure';
+import { Fact, Facts } from './Fact';
 
 type PersonNamer = (person: NonNullable<TaskActivityItem['person']>) => string;
 
@@ -74,7 +76,7 @@ function OverviewTaskActivity({
       className="tm-taskactivity-panel tm-taskactivity-panel--overview"
       aside={
         onToggleWhole ? (
-          <button type="button" className="ghost-button button--sm tm-osection__link" aria-expanded={whole} onClick={onToggleWhole}>
+          <button type="button" className="ghost-button button--sm" aria-expanded={whole} onClick={onToggleWhole}>
             {whole ? 'Show less' : 'Full history'}
           </button>
         ) : undefined
@@ -126,16 +128,11 @@ function DebugTaskActivity({
       className="card card--activity tm-taskactivity-panel tm-taskactivity-panel--debug"
       aria-label="Task activity"
     >
-      <div className="card__header">
-        <div>
-          <h3>Task activity</h3>
-        </div>
-        <span className="count-pill">{view.totalCount} key events</span>
-      </div>
+      <SectionHead title="Task activity"><span>{view.totalCount} key events</span></SectionHead>
       {view.items.length ? (
         <TaskActivityList items={view.items} />
       ) : (
-        <p className="muted">No key activity yet.</p>
+        <Empty size="sm">No key activity yet</Empty>
       )}
       {rawEvents.length > view.totalCount ? <RawEventAudit events={rawEvents} /> : null}
     </section>
@@ -175,33 +172,13 @@ function TimelineEvidence({ evidence }: { evidence: TaskActivityEvidence }) {
   }
 
   return (
-    <details className="tm-taskactivity__details">
-      <summary>
-        <DisclosureChevron />
-        <span>{evidence.summary}</span>
-      </summary>
-      <div className="tm-taskactivity__evidence-rows">
+    <Disclosure label={evidence.summary}>
+      <Facts wraps>
         {evidence.rows.map((row, index) => (
-          <EvidenceRow key={`${row.label}:${index}`} row={row} />
+          <Fact key={`${row.label}:${index}`} label={row.href ? <a href={row.href} target="_blank" rel="noreferrer">{row.label}</a> : row.label}>{row.value}</Fact>
         ))}
-      </div>
-    </details>
-  );
-}
-
-function EvidenceRow({ row }: { row: TaskActivityEvidenceRow }) {
-  const label = row.href ? (
-    <a href={row.href} target="_blank" rel="noreferrer">
-      {row.label}
-    </a>
-  ) : (
-    <span>{row.label}</span>
-  );
-  return (
-    <div className="tm-taskactivity__evidence-row">
-      {label}
-      {row.value ? <strong>{row.value}</strong> : null}
-    </div>
+      </Facts>
+    </Disclosure>
   );
 }
 
@@ -210,12 +187,7 @@ function RawEventAudit({ events }: { events: DomainEvent[] }) {
     .map((event, index) => ({ event, index }))
     .sort((a, b) => compareTimeAscending(a.event.receivedAt, b.event.receivedAt) || a.index - b.index);
   return (
-    <details className="tm-eventaudit">
-      <summary>
-        <DisclosureChevron />
-        <span>Full event audit</span>
-        <span className="tm-eventaudit__count">{events.length} events</span>
-      </summary>
+    <Disclosure label="Full event audit" end={`${events.length} events`}>
       <div className="tm-eventaudit__list">
         {sortedEvents.map(({ event }) => {
           const summary = summarizeEvent(event);
@@ -233,7 +205,7 @@ function RawEventAudit({ events }: { events: DomainEvent[] }) {
           );
         })}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 

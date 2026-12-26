@@ -31,17 +31,26 @@ const rules = [
   { pattern: /\bsize=\{(?!(?:12|13|16|18)\})\d+\}/g, message: 'icon size outside 13, 16, 18 (12 inside a 16px mark)' },
   { pattern: /\b(?:strokeWidth|absoluteStrokeWidth)=/g, message: 'icon stroke set on the component; the line is --icon-line' }
 ];
-// Each shared control has one component that draws it (DESIGN.md §10). Anywhere else its element is a copy.
+// Each shared control and part has one component that draws it (DESIGN.md §10). Anywhere else its element is a copy.
 const owners = [
   { pattern: /<select\b/g, owner: undefined, message: 'a native select; use Select' },
   { pattern: /type="search"/g, owner: 'SearchField.tsx', message: 'a search field of its own; use SearchField' },
   { pattern: /role="(?:listbox|option)"/g, owner: 'ChoiceList.tsx', message: 'a list of choices of its own; use Select or Picker' },
   { pattern: /role="(?:menu|menuitem\w*)"/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
   { pattern: /@radix-ui\/react-dropdown-menu/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
-  { pattern: /@radix-ui\/react-popover/g, owner: 'Picker.tsx', message: 'a panel of its own; use Picker' },
+  { pattern: /@radix-ui\/react-popover/g, owner: ['Picker.tsx', 'ChoiceList.tsx'], message: 'a panel of its own; use Picker' },
+  { pattern: /(?<!\[)aria-modal/g, owner: 'Dialog.tsx', message: 'a dialog of its own; use Dialog, ConfirmDialog or DialogFrame' },
+  { pattern: /className=[^>]*\btm-(?:notice|field-error)\b/g, owner: 'Notice.tsx', message: 'a notice of its own; use Notice, FieldError or ActionError' },
+  { pattern: /role="(?:tab|tablist)"/g, owner: 'Tabs.tsx', message: 'tabs of its own; use Tabs' },
+  { pattern: /className=[^>]*\bsegmented\b/g, owner: 'Segmented.tsx', message: 'a segmented control of its own; use Segmented' },
+  { pattern: /className=[^>]*\btm-(?:page|panel|section)head\b/g, owner: 'Heads.tsx', message: 'a head of its own; use PageHead, PanelHead or SectionHead' },
+  { pattern: /className=[^>]*\btm-empty\b/g, owner: 'Empty.tsx', message: 'an empty state of its own; use Empty' },
+  { pattern: /className=[^>]*\b(?:tm-state|status-pill)\b/g, owner: 'StatusBadge.tsx', message: 'a state of its own; use StateWord or Chip' },
+  { pattern: /<(?:details|summary)\b/g, owner: 'Disclosure.tsx', message: 'a disclosure of its own; use Disclosure' },
+  { pattern: /<h1\b(?![^>]*tm-titlebar__title)/g, owner: 'Heads.tsx', message: 'a page title of its own; use PageHead' },
   { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
 ];
-const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'segmented__btn']);
+const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'tm-iconbtn--panel', 'segmented__btn']);
 const BUTTON_CLASS = /(?<![\w-])[a-z][\w-]*?(?:btn|button)(?:--[\w-]+)?(?![\w-])/g;
 const ratchets = {
   'native-title-on-button': { pattern: /<button\b[^>]*\btitle=/g, message: 'native title on a button; name it with Tooltip and state a disabled reason beside the actions (DESIGN.md §4, §10)' }
@@ -71,7 +80,7 @@ for (const file of sourceFiles(uiDirectory, '.tsx')) {
   // One component draws the set; a drawing anywhere else is an icon that does not belong to it.
   if (name !== 'Icon.tsx' && source.includes('<svg')) failures.push(`${name}:${lineOf(source.indexOf('<svg'))} a drawing of its own; use Icon (DESIGN.md §8.3)`);
   for (const { pattern, owner, message } of owners) {
-    if (name === owner) continue;
+    if ([owner].flat().includes(name)) continue;
     for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message} (DESIGN.md §10)`);
   }
   for (const [, words] of source.matchAll(/class(?:Name)?=(?:\{?["'`])([^"'`]*)/gi)) {

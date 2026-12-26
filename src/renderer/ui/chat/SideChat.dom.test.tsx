@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { mainChat, type Chat } from '../../../shared/chat';
-import { ChatPageHost, testChatHost, type TestChatHost } from '../../../testSupport/chatTestKit';
+import { acpCapabilities, ANTIGRAVITY_ACP_PROFILE } from '../../../core/agent/acp/AcpRuntimeProfiles';
+import { makeModel, makeRuntimeState } from '../../../testSupport/agentCatalog';
+import { chatAgents, ChatPageHost, testChatHost, type TestChatHost } from '../../../testSupport/chatTestKit';
 import { makeAgentItemRecord, makeChatMessage, makeChatRecords, makeRunRecord, makeTaskRecord } from '../../../testSupport/rendererRecords';
 import type { ChatRecords } from '../../model/chat/chatThread';
 import { DockedSidePanel, FloatingSidePanel } from '../TaskSidePanel';
@@ -101,6 +103,33 @@ describe('the side chats of a task', () => {
     expect(host.writing.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       chatId: 'side-1', side: 'SIDE', text: 'Why a map?', settings: expect.objectContaining({ runtimeId: 'codex' })
     }));
+  });
+
+  it('begins with an agent that can answer, where the task\'s own agent only works on tasks', async () => {
+    const agents = chatAgents();
+    const tasksOnly = makeRuntimeState(ANTIGRAVITY_ACP_PROFILE.descriptor, acpCapabilities(ANTIGRAVITY_ACP_PROFILE));
+    const host = testChatHost({ agents: { ...agents, runtimes: [...agents.runtimes, tasksOnly], models: [...agents.models, makeModel(tasksOnly.preflight.runtime.id, 'gemini', { displayName: 'Gemini' })] } });
+    const own = makeTaskRecord({ runtimeId: tasksOnly.preflight.runtime.id, agentSettings: { runtimeId: tasksOnly.preflight.runtime.id, model: 'gemini' } });
+    render(<Page host={host} detail={makeChatRecords({ task: own, chats: [mainChat(own)] })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Model: GPT-5.5 in Codex' }));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['GPT-5.5', 'Opus']);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    fireEvent.change(field(), { target: { value: 'Why a map?' } });
+    await act(async () => fireEvent.keyDown(field(), { key: 'Enter' }));
+    expect(host.writing.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ settings: expect.objectContaining({ runtimeId: 'codex', model: 'gpt-5.5' }) }));
+  });
+
+  it('takes no files where its host has no place for them: long words that are pasted stay words', () => {
+    const files = { onStageBatch: vi.fn(), onDiscard: vi.fn(), readDraft: vi.fn() };
+    const paste = (host: TestChatHost) => {
+      const view = render(<Page host={host} />);
+      const taken = !fireEvent.paste(field(), { clipboardData: { getData: () => 'word '.repeat(1_000), files: [], items: [], types: [] } });
+      view.unmount();
+      return taken;
+    };
+    const { writing } = testChatHost();
+    expect(paste(testChatHost({ writing: { ...writing, files } }))).toBe(false);
+    expect(paste(testChatHost({ writing: { ...writing, files: { ...files, inSideChats: true } } }))).toBe(true);
   });
 
   it('goes between them from the head, and after deleting one shows the next', async () => {

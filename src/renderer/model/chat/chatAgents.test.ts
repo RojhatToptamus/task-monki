@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentExecutionSettings, AgentRuntimeState } from '../../../shared/contracts';
-import { CLAUDE_ID, claudeState, codexState, makeModel } from '../../../testSupport/agentCatalog';
-import { accessChoices, chosenSettings, modelGroups, modelLabel, modelWords, withModel, type AgentCatalog } from './chatAgents';
+import { CLAUDE_ID, claudeState, codexState, makeModel, makeRuntimeState } from '../../../testSupport/agentCatalog';
+import { ANTIGRAVITY_ACP_PROFILE, acpCapabilities } from '../../../core/agent/acp/AcpRuntimeProfiles';
+import { ableSettings, accessChoices, agentsThat, chosenSettings, modelGroups, modelLabel, modelWords, withModel, type AgentCatalog } from './chatAgents';
 
 const catalog: AgentCatalog = {
   runtimes: [codexState(), claudeState()],
@@ -44,6 +45,21 @@ describe('the models a message can go to', () => {
     expect(labels(modelGroups(catalog, limits))).toEqual([['Codex', ['GPT-5.5'], undefined], ['Claude', [], 'Claude has no tools there.']]);
   });
 
+  it('are only those of agents that can answer, where a chat changes no files', () => {
+    const tasksOnly = makeRuntimeState(ANTIGRAVITY_ACP_PROFILE.descriptor, acpCapabilities(ANTIGRAVITY_ACP_PROFILE));
+    const every: AgentCatalog = { ...catalog, runtimes: [tasksOnly, ...catalog.runtimes], models: [makeModel(tasksOnly.preflight.runtime.id, 'gemini', { isDefault: true }), ...catalog.models] };
+    const able = agentsThat(every, 'READING_CHAT');
+    expect(labels(modelGroups(every)).map(([name]) => name)).toEqual(['Antigravity', 'Codex', 'Claude']);
+    expect(labels(modelGroups(able)).map(([name]) => name)).toEqual(['Codex', 'Claude']);
+    const own = { runtimeId: tasksOnly.preflight.runtime.id, model: 'gemini' };
+    const usual = { runtimeId: CLAUDE_ID, model: 'opus' };
+    // The chat's own agent where it can, then the one of new work, then the first that takes work.
+    expect(ableSettings(every, able, usual)).toBe(usual);
+    expect(ableSettings(every, { ...able, usual }, own)).toBe(usual);
+    expect(ableSettings(every, able, own)).toEqual({ runtimeId: 'codex', model: 'gpt-5.5' });
+    expect(ableSettings(every, { ...able, usual, runtimes: [codexState(), claudeState('Sign in to Claude first.')] }, own)).toEqual({ runtimeId: 'codex', model: 'gpt-5.5' });
+  });
+
   it('come from the connection the person uses, and wait for its sign-in, not for another one\'s', () => {
     const place = { kind: 'THIS_COMPUTER' } as const;
     const connections = [
@@ -68,7 +84,9 @@ it('names the agent beside a model only where two agents offer one of that name,
   expect(modelWords(catalog, { runtimeId: 'codex' }).shown).toBe('GPT-5.5');
   expect(modelWords(catalog, { runtimeId: CLAUDE_ID }).shown).toBe('Claude, its default');
   // A model that its agent no longer lists keeps its name.
-  expect(modelWords(catalog, { runtimeId: 'codex', model: 'gpt-gone' }).shown).toBe('gpt-gone');
+  // One that no catalog holds has the name that its agent gave it before, or its id in words, never the id itself.
+  expect(modelWords(catalog, { runtimeId: 'codex', model: 'openai/gpt-gone' }).shown).toBe('GPT Gone');
+  expect(modelWords({ ...catalog, names: { 'codex/haiku': 'Haiku 5.5' } }, { runtimeId: 'codex', model: 'haiku' }).shown).toBe('Haiku 5.5');
 });
 
 describe('what the next turn runs with', () => {

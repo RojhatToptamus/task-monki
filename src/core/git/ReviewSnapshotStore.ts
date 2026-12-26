@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { ReviewChangesResult } from '../../shared/contracts';
 import { changeIndexText, parseReviewedDiff, type ReviewedDiffFile } from '../review/ReviewedDiff';
 import { GIT_HOOKS_OFF_ENV, git, gitResult, isGitObjectId } from './gitCli';
-import { planUntrackedFiles } from './ReadOnlySnapshotService';
+import { mapConcurrent, planUntrackedFiles } from './ReadOnlySnapshotService';
 import { boundedTreeDiff } from './treeDiff';
 
 const GIT_TIMEOUT_MS = 120_000;
@@ -147,7 +147,31 @@ export class ReviewSnapshotStore {
     return boundedTreeDiff(worktreePath, from, to, store.env);
   }
 
-  /** Puts the files of a kept tree back into the worktree, only those that differ from `from`. */
+  /**
+   * What it takes to put the files of `to` in the place of those of `from`, which is the worktree as it is now.
+   * `kept`: files that stay as they are. A tree leaves out what Git ignores and what is above the size limit, so
+   * - where `to` has a file, something can stand on disk that `from` does not hold: no version could bring it back;
+   * - where `from` has a file that `to` ignores, `to` does not say that it was not there.
+   */
+  async restorePlan(worktreePath: string, from: string, to: string): Promise<RestorePlan> {
+    if (from === to) return { written: [], removed: [], kept: [] };
+    requireObjectIds(from, to);
+    const store = await this.storeFor(worktreePath);
+    const fields = (await git(worktreePath, ['diff-tree', '-r', '--no-renames', '--name-status', '-z', from, to], { timeout: GIT_TIMEOUT_MS, env: store.env })).split('\0');
+    const root = (await git(worktreePath, ['rev-parse', '--show-toplevel'])).trim();
+    const plan: RestorePlan = { written: [], removed: [], kept: [] };
+    const added: string[] = [];
+    for (let at = 0; at + 1 < fields.length; at += 2) (fields[at] === 'D' ? plan.removed : fields[at] === 'A' ? added : plan.written).push(fields[at + 1]!);
+    const ignored = await this.ignoredIn(root, store, to, plan.removed);
+    plan.kept = plan.removed.filter((file) => ignored.has(file));
+    plan.removed = plan.removed.filter((file) => !ignored.has(file));
+    const leaves = await leavingFiles(root, plan.removed);
+    const free = await mapConcurrent(added, (file) => isFree(root, file, leaves));
+    added.forEach((file, index) => (free[index] ? plan.written : plan.kept).push(file));
+    return plan;
+  }
+
+  /** Puts the files of a kept tree back into the worktree, only those that differ from `from`, by `restorePlan`. */
   async restore(worktreePath: string, from: string, to: string): Promise<void> {
     if (from === to) return;
     requireObjectIds(from, to);
@@ -156,10 +180,7 @@ export class ReviewSnapshotStore {
       const index = path.join(store.dir, `index-${randomUUID()}`);
       const env = { ...store.env, GIT_INDEX_FILE: index, ...GIT_HOOKS_OFF_ENV };
       try {
-        const fields = (await git(worktreePath, ['diff-tree', '-r', '--no-renames', '--name-status', '-z', from, to], { timeout: GIT_TIMEOUT_MS, env })).split('\0');
-        const written: string[] = [];
-        const removed: string[] = [];
-        for (let at = 0; at + 1 < fields.length; at += 2) (fields[at] === 'D' ? removed : written).push(fields[at + 1]!);
+        const { written, removed } = await this.restorePlan(worktreePath, from, to);
         await git(worktreePath, ['read-tree', to], { timeout: GIT_TIMEOUT_MS, env });
         const root = (await git(worktreePath, ['rev-parse', '--show-toplevel'])).trim();
         for (const file of removed) await fs.rm(path.join(root, file), { force: true });
@@ -256,12 +277,75 @@ export class ReviewSnapshotStore {
     }
   }
 
+  /** Those of `files` that the ignore rules of a tree leave out of it. */
+  private async ignoredIn(root: string, store: SnapshotRepository, tree: string, files: readonly string[]): Promise<ReadonlySet<string>> {
+    if (!files.length) return new Set();
+    const names = (await git(root, ['ls-tree', '-r', '--name-only', '-z', tree], { timeout: GIT_TIMEOUT_MS, env: store.env })).split('\0');
+    const rules = names.filter((name) => name === '.gitignore' || name.endsWith('/.gitignore'));
+    if (!rules.length) return new Set();
+    // The rules of that time alone, in a folder of their own: those on disk are the ones of now.
+    const folder = path.join(store.dir, `rules-${randomUUID()}`);
+    const index = `${folder}.index`;
+    const env = { ...store.env, GIT_INDEX_FILE: index, ...GIT_HOOKS_OFF_ENV };
+    try {
+      await fs.mkdir(folder);
+      await git(root, ['read-tree', tree], { timeout: GIT_TIMEOUT_MS, env });
+      await git(root, ['checkout-index', `--prefix=${folder}/`, '-z', '--stdin'], { timeout: GIT_TIMEOUT_MS, env, stdin: rules.join('\0') });
+      const output = await git(folder, ['check-ignore', '--no-index', '-z', '--stdin'], {
+        timeout: GIT_TIMEOUT_MS, env: { ...env, GIT_DIR: store.dir, GIT_WORK_TREE: folder }, stdin: files.join('\0')
+      }).catch((error: { code?: unknown }) => {
+        // Git ends with 1 where it ignores none of them.
+        if (error.code === 1) return '';
+        throw error;
+      });
+      return new Set(output.split('\0').filter(Boolean));
+    } finally {
+      await fs.rm(folder, { recursive: true, force: true });
+      await fs.rm(index, { force: true });
+    }
+  }
+
   private serialize<T>(key: string, task: () => Promise<T>): Promise<T> {
     const previous = this.queues.get(key) ?? Promise.resolve();
     const next = previous.then(task, task);
     this.queues.set(key, next.catch(() => undefined));
     return next;
   }
+}
+
+export interface RestorePlan { written: string[]; removed: string[]; kept: string[] }
+
+/** The files that go before others are written: by path, and by what they are on a disk that takes `a` and `A` for one name. */
+interface LeavingFiles { paths: ReadonlySet<string>; ids: ReadonlySet<string> }
+
+const lstat = (file: string) => fs.lstat(file).catch(() => undefined);
+const diskId = ({ dev, ino }: { dev: number; ino: number }) => `${dev}:${ino}`;
+
+async function leavingFiles(root: string, removed: readonly string[]): Promise<LeavingFiles> {
+  const found = await mapConcurrent(removed, (file) => lstat(path.join(root, file)));
+  return { paths: new Set(removed), ids: new Set(found.flatMap((stat) => (stat ? [diskId(stat)] : []))) };
+}
+
+/** Whether a file can be written without taking the place of something that no version holds. */
+async function isFree(root: string, file: string, leaves: LeavingFiles): Promise<boolean> {
+  const parts = file.split('/');
+  for (let depth = 1; depth <= parts.length; depth += 1) {
+    const relative = parts.slice(0, depth).join('/');
+    const stat = await lstat(path.join(root, relative));
+    if (!stat) return true;
+    if (!stat.isDirectory()) return leaves.ids.has(diskId(stat));
+    if (depth === parts.length) return isEmptied(root, relative, leaves);
+  }
+  return true;
+}
+
+/** Whether nothing but files that leave stands in a folder. Git would replace the whole folder with the file. */
+async function isEmptied(root: string, folder: string, leaves: LeavingFiles): Promise<boolean> {
+  for (const entry of await fs.readdir(path.join(root, folder), { withFileTypes: true })) {
+    const relative = `${folder}/${entry.name}`;
+    if (entry.isDirectory() ? !await isEmptied(root, relative, leaves) : !leaves.paths.has(relative)) return false;
+  }
+  return true;
 }
 
 /** One changed file between two trees. */

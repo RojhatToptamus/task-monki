@@ -4,7 +4,7 @@ import type { TeamHubPage } from '../../../shared/teamHub';
 import type { TeamMember } from '../../api/hubClient';
 import type { HubAccount } from '../../api/platform/platform';
 import { accessOf, orderedTeams, ROLE_LABELS, teamLabel, type TeamSection } from '../../model/teamAdmin';
-import { SettingsPane, SettingsRow, SettingsSubsection } from '../SettingsPane';
+import { SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from '../SettingsPane';
 import { ActionButton, ActionError, useAction } from '../useAction';
 import { TeamDevices } from './TeamDevices';
 import { GitHubAccountRow, TeamGitHub, type OpenHubPage } from './TeamGitHub';
@@ -18,6 +18,7 @@ import type { HubSession } from './useHubSession';
 import { useTeamAdmin, type TeamAdmin } from './useTeamAdmin';
 import { useManagedTeamRepositories, useTeamSetup } from './useTeamSetup';
 import { setupOpen } from '../../model/teamSetup';
+import { Notice } from '../Notice';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
@@ -65,7 +66,7 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
         <div className="tm-settings__list">
           <TeamSignIn hub={hub} step="primary" onError={setError} />
         </div>
-        {shown ? <p className="tm-error" role="alert">{shown}</p> : null}
+        <Notice>{shown}</Notice>
       </SettingsPane>
     );
   }
@@ -75,18 +76,21 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
   const member = session?.member;
   const membership = member?.memberships.find((candidate) => candidate.organizationId === organizationId);
   const github = team ? teamGitHostOf(team, 'GITHUB') : undefined;
+  // What is left to set up stands first, and turns on the team's repositories: one read, one frame.
+  const listed = team?.role === 'member' || !github?.connection || Boolean(repositories.lists ?? repositories.error);
   const name = membership ? teamLabel(membership) : team?.organizationName ?? '';
   // Keyed by its team, so what one team's section holds never shows on another's.
   return (
     <SettingsPane key={section} ref={pane} id={`team-${organizationId}`} title={name}>
-      {admin && member && session && team ? <>
+      {!admin || (team && !listed && !admin.error) ? <SettingsSkeleton /> : null}
+      {admin && member && session && team && listed ? <>
         {setup && setupOpen(setup) ? <TeamSetup rows={setup} team={team} paneRef={pane} openHubPage={openHubPage} {...(openAgents ? { openAgents } : {})} /> : null}
         <TeamPeople team={team} personId={member.user.id} change={admin.change} />
         <TeamRunners team={team} session={session} change={admin.change} />
         {github ? <TeamGitHub team={team} github={github} repositories={repositories} openHubPage={openHubPage} change={admin.change} /> : null}
         {team.role !== 'member' ? <TeamUsage team={team} session={session} /> : null}
       </> : null}
-      {admin?.error ? <p className="tm-error" role="alert">{admin.error}</p> : null}
+      <Notice>{admin?.error}</Notice>
     </SettingsPane>
   );
 }
@@ -119,10 +123,10 @@ function AccountPane({ paneRef, hub, hubUrl, session, admin, openHubPage }: {
             }} />
         ) : null}
       </div>
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
       <ActionError error={signOut.error} />
       {member && session && (member.memberships.length || member.invitations.length) ? <TeamsTable member={member} session={session} /> : null}
-      {admin?.error ? <p className="tm-error" role="alert">{admin.error}</p> : null}
+      <Notice>{admin?.error}</Notice>
       {admin?.devices.length ? <TeamDevices devices={admin.devices} change={admin.change} /> : null}
     </SettingsPane>
   );
@@ -239,7 +243,7 @@ function NameRow({ session, saved, onError }: {
         event.preventDefault();
         void save();
       }}>
-        <input className="tm-settings__input tm-team-settings__name" aria-label="Name" value={name}
+        <input className="tm-input tm-team-settings__name" aria-label="Name" value={name}
           maxLength={PROFILE_NAME_CHARACTERS} disabled={Boolean(saving.running)} autoComplete="name" onChange={(event) => setName(event.target.value)} onBlur={() => void save()} />
       </form>
     </SettingsRow>

@@ -1,4 +1,5 @@
 import { AGENT_NAMES, isAgentId } from '../../../shared/agent';
+import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import type { AgentExecutionPolicyPreset, AgentExecutionSettings, AgentModel, AgentRuntimeState } from '../../../shared/contracts';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../../shared/connections';
@@ -14,6 +15,25 @@ export interface AgentCatalog {
   connections?: readonly ConnectionSummary[];
   connectionCatalogs?: readonly ConnectionCatalog[];
   activeConnections?: ActiveConnections;
+  /** Names of models that no catalog holds now, by `agent/id`. */
+  names?: Readonly<Record<string, string>>;
+  /** The agent and model that new work starts with. */
+  usual?: AgentExecutionSettings & { runtimeId: string };
+}
+
+/** The agents of a chat that changes no files, as a side chat or the Preview's: one that cannot answer there is not a choice. */
+export function agentsThat(catalog: AgentCatalog, work: 'READING_CHAT' | 'PREVIEW_AGENT'): AgentCatalog {
+  const runtimes = catalog.runtimes.filter((runtime) => projectAgentExecutionSupport(runtime.preflight.capabilities, work).supported);
+  if (runtimes.length === catalog.runtimes.length) return catalog;
+  const ids = new Set(runtimes.map((runtime) => runtime.preflight.runtime.id));
+  return { ...catalog, runtimes, models: catalog.models.filter((model) => ids.has(model.runtimeId)) };
+}
+
+/** What a chat starts with where the agent of `settings` is none of its agents: what new work starts with, or else the first agent that takes work. */
+export function ableSettings(every: AgentCatalog, able: AgentCatalog, settings: AgentExecutionSettings & { runtimeId: string }): AgentExecutionSettings & { runtimeId: string } {
+  const has = (catalog: AgentCatalog) => catalog.runtimes.some((runtime) => runtime.preflight.runtime.id === settings.runtimeId);
+  if (!has(every) || has(able)) return settings;
+  return able.usual && takesWork(able, able.usual.runtimeId) ? able.usual : otherAgentsModel(able, settings.runtimeId) ?? settings;
 }
 
 export interface ModelChoice {
@@ -90,11 +110,32 @@ export function modelGroups(catalog: AgentCatalog, limits: ModelLimits = {}): Mo
   });
 }
 
+/** Whether an agent can take work now. */
+export function takesWork(catalog: AgentCatalog, runtimeId: string): boolean {
+  return modelGroups(catalog).some((group) => group.runtimeId === runtimeId && !group.note);
+}
+
+/** Another agent that can take the work now, with its own first choice of model. */
+export function otherAgentsModel(catalog: AgentCatalog, runtimeId: string): ModelChoice | undefined {
+  const model = modelGroups(catalog).find((group) => group.runtimeId !== runtimeId && !group.note && group.models.length)?.models
+    .reduce((first, candidate) => (candidate.isDefault && !first.isDefault ? candidate : first));
+  return model && { runtimeId: model.runtimeId, model: model.model, ...(model.modelProvider ? { modelProvider: model.modelProvider } : {}) };
+}
+
 /** An agent that serves the models of several providers can write "Provider / Model". */
 export function modelLabel(model: AgentModel): { by?: string; label: string } {
   const whole = model.displayName || model.model;
   const at = model.modelProvider ? whole.indexOf(' / ') : -1;
   return at > 0 ? { by: whole.slice(0, at), label: whole.slice(at + 3) } : { label: whole };
+}
+
+/** The name of a model that no catalog holds now: the one its agent gave it before, or its id in words. */
+export function modelNameOf(catalog: Pick<AgentCatalog, 'names'>, choice: { runtimeId?: string; model: string }): string {
+  const kept = catalog.names?.[`${choice.runtimeId}/${choice.model}`];
+  if (kept) return kept;
+  return choice.model.slice(choice.model.lastIndexOf('/') + 1).split(/[-_\s]+/u).filter(Boolean)
+    // Letters without a vowel are an abbreviation.
+    .map((part) => (/^[^\daeiouy]+$/iu.test(part) ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1))).join(' ') || choice.model;
 }
 
 function providerName(id: string): string {
@@ -113,7 +154,7 @@ export function findModel(catalog: Pick<AgentCatalog, 'models'>, choice: Pick<Ag
 export function modelWords(catalog: AgentCatalog, choice: Pick<AgentExecutionSettings, 'runtimeId' | 'model' | 'modelProvider'>): { shown: string; spoken: string } {
   const agent = agentName(catalog, choice.runtimeId ?? '');
   const known = findModel(catalog, choice) ?? (choice.model ? undefined : catalog.models.find((model) => model.runtimeId === choice.runtimeId && model.isDefault));
-  const { by, label } = known ? modelLabel(known) : { by: undefined, label: choice.model ?? `${agent}, its default` };
+  const { by, label } = known ? modelLabel(known) : { by: undefined, label: choice.model ? modelNameOf(catalog, { runtimeId: choice.runtimeId, model: choice.model }) : `${agent}, its default` };
   const twins = catalog.models.filter((model) => modelLabel(model).label === label);
   const whole = by && twins.some((model) => model.runtimeId === known!.runtimeId && modelLabel(model).by !== by) ? `${label} from ${by}` : label;
   const named = catalog.runtimes.some((runtime) => runtime.preflight.runtime.id === choice.runtimeId) || isAgentId(choice.runtimeId);

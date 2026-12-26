@@ -12,11 +12,12 @@ import {
 } from '../../../shared/repositorySetup';
 import { clockOrDay } from '../../model/formatting';
 import type { HubClient } from '../../api/hubClient';
-import { useDialogFocusBoundary } from '../dialogFocus';
-import { usePresenceProps } from '../presence';
+import { DialogFoot, DialogFrame } from '../Dialog';
 import { Tooltip } from '../Tooltip';
 import { BusyButton, ActionButton, ActionError, useAction, type Action, type ActionState } from '../useAction';
 import { useRepositorySetup } from './useRepositorySetup';
+import { Notice } from '../Notice';
+import { Empty } from '../Empty';
 
 /**
  * A team's repository's setup, opened from its row in Settings › Repositories: owners and
@@ -35,37 +36,29 @@ export function RepositorySetupSheet({ client, organizationId, repository, canEd
   returnFocus?: HTMLElement | null;
 }) {
   const { setup, error, reload, save, setSecret, removeSecret } = useRepositorySetup(client, organizationId, repository.id);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const titleId = useId();
   // Saving the setup holds the sheet; a secret applies on its own.
   const saving = useAction();
   const busy = Boolean(saving.running);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({ dialogRef, busy, onClose, ...(returnFocus ? { returnFocus } : {}) });
-  const title = `Setup for ${repository.name}`;
   return (
-    <div ref={dialogRef} {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onClose} />
-      <div className="tm-modal__panel tm-repository-setup">
-        <h3 id={titleId} className="tm-repository-setup__head">{title}</h3>
-        {!setup ? (
-          <>
-            <div className="tm-repository-setup__body">
-              {error ? <p className="tm-error" role="alert">{error}</p> : <p className="tm-repository-setup__quiet tm-shimmer">Reading setup…</p>}
-            </div>
-            <div className="tm-modal__actions tm-repository-setup__actions">
-              {error ? <button type="button" className="outline-button" onClick={reload}>Try again</button> : null}
-              <button type="button" className={error ? 'primary-button' : 'outline-button'} onClick={onClose}>Close</button>
-            </div>
-          </>
-        ) : canEdit ? (
-          <SetupForm setup={setup} saving={saving} onSave={save} onClose={onClose}
-            secrets={<SecretsEditor secrets={setup.secrets} busy={busy} onSet={setSecret} onRemove={removeSecret} />} />
-        ) : (
-          <SetupRead setup={setup} secrets={setup.secrets} onClose={onClose} />
-        )}
-      </div>
-    </div>
+    <DialogFrame title={`Setup for ${repository.name}`} width="wide" busy={busy} onClose={onClose} returnFocus={returnFocus}>
+      <div className="tm-dialog__head"><h2>Setup for {repository.name}</h2></div>
+      {!setup ? (
+        <>
+          <div className="tm-dialog__body">
+            {error ? <Notice>{error}</Notice> : <p className="tm-repository-setup__quiet tm-shimmer">Reading setup…</p>}
+          </div>
+          <DialogFoot>
+            <button type="button" className="outline-button" onClick={onClose}>Close</button>
+            {error ? <button type="button" className="primary-button" onClick={reload}>Try again</button> : null}
+          </DialogFoot>
+        </>
+      ) : canEdit ? (
+        <SetupForm setup={setup} saving={saving} onSave={save} onClose={onClose}
+          secrets={<SecretsEditor secrets={setup.secrets} busy={busy} onSet={setSecret} onRemove={removeSecret} />} />
+      ) : (
+        <SetupRead setup={setup} secrets={setup.secrets} onClose={onClose} />
+      )}
+    </DialogFrame>
   );
 }
 
@@ -113,8 +106,8 @@ function SetupForm({ setup, saving, onSave, onClose, secrets }: {
     });
   };
   return (
-    <form className="tm-repository-setup__form" onSubmit={submit}>
-      <div className="tm-repository-setup__body">
+    <form className="tm-repository-setup" onSubmit={submit}>
+      <div className="tm-dialog__body">
         <label className="field" htmlFor={scriptId}>
           <span>Script</span>
           <textarea id={scriptId} className="tm-repository-setup__script" rows={6} value={script} disabled={busy} placeholder="npm ci"
@@ -160,10 +153,10 @@ function SetupForm({ setup, saving, onSave, onClose, secrets }: {
         {secrets}
         <ActionError error={saving.error} />
       </div>
-      <div className="tm-modal__actions tm-repository-setup__actions">
+      <DialogFoot>
         <button type="button" className="outline-button" disabled={busy} onClick={onClose}>Cancel</button>
         <ActionButton action={saving} type="submit" className="primary-button" label="Save" busyLabel="Saving…" />
-      </div>
+      </DialogFoot>
     </form>
   );
 }
@@ -174,8 +167,8 @@ function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secret
   const saved = setup.script.trim() || setup.environment.length > 0 || secrets.length > 0;
   return (
     <>
-      <div className="tm-repository-setup__body">
-        {!saved ? <p className="tm-repository-setup__quiet">No setup saved.</p> : <>
+      <div className="tm-dialog__body">
+        {!saved ? <Empty size="sm">No setup saved</Empty> : <>
           <section className="tm-repository-setup__section">
             <h4>Script</h4>
             {setup.script.trim()
@@ -183,7 +176,7 @@ function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secret
                 <pre className="tm-repository-setup__well">{setup.script}</pre>
                 <p className="tm-repository-setup__quiet">{SCRIPT_RUNS}</p>
               </>
-              : <p className="tm-repository-setup__quiet">No script.</p>}
+              : <Empty size="sm">No script</Empty>}
           </section>
           <section className="tm-repository-setup__section">
             <h4 id={variablesId}>Variables</h4>
@@ -193,7 +186,7 @@ function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secret
                   <div key={variable.name}><dt>{variable.name}</dt><dd>{variable.value}</dd></div>
                 ))}
               </dl>
-              : <p className="tm-repository-setup__quiet">No variables.</p>}
+              : <Empty size="sm">No variables</Empty>}
           </section>
           <section className="tm-repository-setup__section">
             <h4 id={secretsId}>Secrets</h4>
@@ -203,13 +196,11 @@ function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secret
                   <div key={secret.name}><dt>{secret.name}</dt><dd className="tm-repository-setup__when">{setWords(secret.updatedAt)}</dd></div>
                 ))}
               </dl>
-              : <p className="tm-repository-setup__quiet">No secrets.</p>}
+              : <Empty size="sm">No secrets</Empty>}
           </section>
         </>}
       </div>
-      <div className="tm-modal__actions tm-repository-setup__actions">
-        <button type="button" className="primary-button" onClick={onClose}>Close</button>
-      </div>
+      <DialogFoot><button type="button" className="outline-button" onClick={onClose}>Close</button></DialogFoot>
     </>
   );
 }
@@ -305,7 +296,7 @@ function SecretsEditor({ secrets, busy, onSet, onRemove }: {
             </button>
           </div>
         )}
-        {problem ? <p className="tm-error" role="alert">{problem}</p> : <ActionError error={step.error} />}
+        {problem ? <Notice>{problem}</Notice> : <ActionError error={step.error} />}
       </div>
       <small id={helpId}>Setup and preview runs on the team's runners get these. Nobody can read a value back.</small>
     </div>

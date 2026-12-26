@@ -58,8 +58,8 @@ Reviews and prompt refinement use one shared read-only turn path. Side chats, th
 Preview's chat and chats without a task are chat turns with read-only settings
 (`docs/workflows/CHAT.md`). The Preview's chat has app-owned tools; see
 `docs/architecture/PREVIEW_RECIPE_GENERATION.md`. It needs a read-only mode inside
-the task session. Settings refuses a runtime whose read-only work runs only in a
-separate process (Grok Build) as the default of the Preview agent. OpenCode asks for
+the task session. Settings refuses a runtime whose read-only process takes no app-owned
+tools (Grok Build) as the default of the Preview agent. OpenCode asks for
 consent before reading outside the worktree. Claude reads through its own tools
 without a permission request, so only the agent instructions keep it inside the
 worktree; that is not filesystem confinement.
@@ -210,8 +210,22 @@ only when their live initialization and session checks succeed.
   OpenCode ends the turn without waiting for them, so the worktree would change
   after the turn's end. The rules also deny the tools that manage OpenCode
   itself: other sessions, worktrees, and schedules.
-- OpenCode read-only work runs in an agent that Task Monki adds,
-  `task-monki-read-only`, which can only read inside the worktree. The Preview
+- OpenCode read-only work runs in a process of its own, which loads nothing of the
+  repository's OpenCode configuration (`OPENCODE_CONFIG_PROJECT_DISABLE`). A plugin in
+  `.opencode` is code that OpenCode runs as it opens a session, and no permission rule
+  holds it. A review of another person's branch must not run it. A provider that only
+  the repository's configuration names is not there either. Work on a task loads that
+  configuration. OpenCode 2.6.7 was tested both ways with a repository that has a plugin
+  (`AcpOpenCodeLaunch.real.test.ts`).
+- Claude Agent ACP sessions that only read load the person's own Claude settings alone
+  (`settingSources`). A repository's hooks and the MCP servers of its `.mcp.json` are
+  commands that otherwise run as the session opens, without a question. The project's
+  skills and slash commands are not there either. Work on a task loads them all.
+- The same two switches leave out the repository's instructions for agents. The first
+  message of such a session therefore tells the agent to read `AGENTS.md` or `CLAUDE.md`
+  in the top folder (`unloadedInstructionsNote`).
+- In that process, read-only work runs in an agent that Task Monki adds,
+  `task-monki-read-only`, which can only read inside the worktree, and no `.env` file. The Preview
   conversation runs in OpenCode's own `plan` agent, which can also ask the person
   a question, ask before it reads another folder, and use the Task Monki tools.
 - ACP agent processes own filesystem and network access, and permission events

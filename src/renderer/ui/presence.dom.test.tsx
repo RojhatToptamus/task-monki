@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from './AppProviders';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from './Dialog';
 import { useNotify } from './NotifyContext';
 import { Presence } from './presence';
 
@@ -14,6 +14,8 @@ function Page() {
       onCancel={() => setOpen(false)} onConfirm={() => setOpen(false)} /> : null}</Presence>
   </>;
 }
+
+const layer = () => screen.getByRole('dialog', { name: 'Delete task?' }).closest<HTMLElement>('[data-presence]')!;
 
 /** The end of a surface's exit, as the browser reports it. */
 function exitEnds(element: Element) {
@@ -35,7 +37,7 @@ describe('a surface that leaves', () => {
     const trigger = screen.getByRole('button', { name: 'Delete' });
     trigger.focus();
     fireEvent.click(trigger);
-    const dialog = screen.getByRole('dialog', { name: 'Delete task?' });
+    const dialog = layer();
     expect(dialog.dataset.state).toBe('open');
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -53,10 +55,10 @@ describe('a surface that leaves', () => {
     vi.useFakeTimers();
     render(<Page />);
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    const dialog = screen.getByRole('dialog', { name: 'Delete task?' });
+    const dialog = layer();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete', hidden: true }));
-    expect(screen.getByRole('dialog', { name: 'Delete task?' })).toBe(dialog);
+    expect(layer()).toBe(dialog);
     expect(dialog.dataset.state).toBe('open');
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));

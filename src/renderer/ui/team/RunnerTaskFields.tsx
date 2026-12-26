@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { repositoryDisplayPath, type RepositoryOption } from '../../model/repositories';
 import { oneTeamRows, placeKey, rowNotes, type RepositoryRow, type TaskPlace } from '../../model/repositoryRows';
 import { runnerAwayWords } from '../../model/team';
@@ -17,7 +18,7 @@ export interface TaskRepositoryFieldProps {
   rowKey: string | undefined;
   onRowChange(rowKey: string): void;
   /** The team that will see the task, where it runs on one of the team's runners. */
-  sharedWith?: string;
+  sharedWith?: ReactNode;
   disabled: boolean;
 }
 
@@ -53,14 +54,16 @@ export function TaskRepositoryField({ idPrefix, rows, teams, rowKey, onRowChange
  * where it stands. Shown only where there is a choice; one place, or none, is said by the form's
  * reason when it cannot take the task. A place no longer offered stays chosen, and holds Create.
  */
-export function TaskPlaceField({ idPrefix, places, placeKey: chosen, onPlaceChange, disabled }: {
+export function TaskPlaceField({ idPrefix, places, placeKey: chosen, held, onPlaceChange, disabled }: {
   idPrefix: string;
   places: readonly TaskPlace[];
   placeKey: string | undefined;
+  /** It stands whatever the choice, because the form opened before the choice was known. */
+  held: boolean;
   onPlaceChange(placeKey: string): void;
   disabled: boolean;
 }) {
-  if (places.length < 2) return null;
+  if (places.length < 2 && !held) return null;
   return <div className="field">
     <label className="field__label" htmlFor={`${idPrefix}-place`}>Runs on</label>
     <Select id={`${idPrefix}-place`} label="Runs on" fills value={chosen ?? ''} disabled={disabled} onChange={onPlaceChange} placeholder="Choose a runner"

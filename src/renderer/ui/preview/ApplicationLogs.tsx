@@ -33,6 +33,9 @@ import { PanelResizeHandle } from '../PanelResizeHandle';
 import { Tooltip } from '../Tooltip';
 import { message } from './previewPresentation';
 import { SearchField } from '../SearchField';
+import { Notice } from '../Notice';
+import { Empty } from '../Empty';
+import { StateWord } from '../StatusBadge';
 
 const TERMINAL_MARKERS = new Set([
   'failed',
@@ -88,7 +91,7 @@ export function ApplicationLogs(props: {
     props.status?.latest?.id;
   const attempt = attempts.find((item) => item.id === id);
   if (!id || !attempt)
-    return <p className="tm-application-preview__empty">No runs</p>;
+    return <Empty>No runs</Empty>;
   return <RunLogs key={id} {...props} attempt={attempt} attempts={attempts} runLabel={runLabel} />;
 }
 
@@ -498,14 +501,14 @@ function RunLogs({
     ...(!full && sources.length > 1
       ? [{
           label: 'Side by side',
-          pressed: side,
+          on: side,
           disabled: !sideBySideAvailable,
           disabledReason: SIDE_BY_SIDE_REASON,
           onSelect: toggleSideBySide
         }]
       : []),
     ...(!full && query
-      ? [{ label: 'Matches only', pressed: matchesOnly, onSelect: () => setMatchesOnly((value) => !value) }]
+      ? [{ label: 'Matches only', on: matchesOnly, onSelect: () => setMatchesOnly((value) => !value) }]
       : []),
     ...(!full ? [{ label: 'Copy visible logs', onSelect: copyVisible }] : []),
     ...(singleFailed && onTaskAgent
@@ -682,22 +685,7 @@ function RunLogs({
         </div>
       </div>
       {error ? (
-        <p role="alert" className="form-error tm-preview-logs__error">
-          {error.message}
-          {error.retry ? (
-            <>
-              {' '}
-              <button
-                type="button"
-                className="ghost-button button--sm"
-                disabled={!active}
-                onClick={() => setRetry((value) => value + 1)}
-              >
-                Reconnect logs
-              </button>
-            </>
-          ) : null}
-        </p>
+        <Notice action={error.retry ? <button type="button" className="ghost-button button--sm" disabled={!active} onClick={() => setRetry((value) => value + 1)}>Reconnect logs</button> : null}>{error.message}</Notice>
       ) : null}
       <div
         ref={surface}
@@ -728,9 +716,7 @@ function RunLogs({
                 {side ? (
                   <header className="tm-preview-log-pane__head">
                     <span className="tm-preview-log-pane__name">{displayName(source)}</span>
-                    <span className="tm-preview-log-pane__state" data-state={sourceState(source)}>
-                      {stateWord(source)}
-                    </span>
+                    <StateWord tone={sourceState(source) === 'failed' ? 'error' : undefined}>{stateWord(source)}</StateWord>
                     <Tooltip label={paused.includes(source) ? 'Resume logs' : 'Pause logs'}><button
                       type="button"
                       className="tm-iconbtn"

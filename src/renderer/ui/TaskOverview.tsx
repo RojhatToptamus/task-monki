@@ -20,6 +20,7 @@ import { MessageMarkdown } from './MessageMarkdown';
 import { BusyButton, ActionButton, ActionError, useAction, type ActionState } from './useAction';
 import { displayPlatformText } from '../../shared/remoteWork';
 import { abbreviateHomePath } from '../model/repositories';
+import { SectionHead } from './Heads';
 
 /**
  * The Overview's one raised element: what the task needs now. Every owner —
@@ -317,7 +318,7 @@ export function OverviewSection({
   className = '',
   children
 }: {
-  title: string;
+  title: ReactNode;
   aside?: ReactNode;
   inset?: boolean;
   className?: string;
@@ -325,24 +326,9 @@ export function OverviewSection({
 }) {
   return (
     <section className={`tm-osection${inset ? ' tm-osection--inset' : ''} ${className}`.trim()}>
-      <div className="tm-osection__head">
-        <h3 className="tm-osection__title">
-          {title}
-        </h3>
-        {aside ? <div className="tm-osection__aside">{aside}</div> : null}
-      </div>
+      <SectionHead title={title}>{aside}</SectionHead>
       {children}
     </section>
-  );
-}
-
-/** One fact of a record, in its `tm-props` list: the name, then the value. */
-export function PropRow({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="tm-props__row">
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
   );
 }
 

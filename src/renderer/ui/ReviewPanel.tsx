@@ -9,10 +9,13 @@ import type { ReviewActivityViewModel } from '../model/reviewActivity';
 import { FINDING_LEVELS } from '../model/findings';
 import { formatTaskActivityTimestamp } from './TaskActivityPanel';
 import { RunHeader } from './RunHeader';
-import { DisclosureChevron } from './DisclosureChevron';
 import { reviewedCode, reviewedCodeText, type ReviewedCode } from '../model/reviewedCode';
 import type { Tone } from '../model/viewTypes';
 import { ReportedQuote } from './ReportedQuote';
+import { Notice } from './Notice';
+import { SectionHead } from './Heads';
+import { StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 export type ReviewActionPauseReason =
   | 'review-starting'
@@ -95,7 +98,7 @@ export function ReviewPanel({
   return (
     <section className={`tm-reviewcard tm-reviewcard--${ui.tone}`}>
       {reviewIsRunning ? (
-        <div className="tm-reviewcard__head tm-reviewcard__head--run">
+        <div className="tm-reviewcard__run">
           <RunHeader
             running={!away}
             tone="info"
@@ -109,20 +112,14 @@ export function ReviewPanel({
           />
         </div>
       ) : (
-        <div className="tm-reviewcard__head">
-          <div>
-            <h3 className="tm-panel__title tm-panel__title--flush">
-              Agent review
-            </h3>
-          </div>
-          <span className="tm-reviewcard__spacer" />
+        <SectionHead title="Agent review">
           {showVerdict ? (
-            <span className={`tm-reviewcard__status tm-reviewcard__status--${ui.tone}`}>{ui.label}</span>
+            <StateWord tone={ui.tone}>{ui.label}</StateWord>
           ) : null}
           {onOpenReview && findings.length > 0 ? (
-            <button type="button" className="ghost-button button--sm tm-osection__link" onClick={onOpenReview}>Open review</button>
+            <button type="button" className="ghost-button button--sm" onClick={onOpenReview}>Open review</button>
           ) : null}
-        </div>
+        </SectionHead>
       )}
 
       <div className="tm-reviewcard__body">
@@ -190,17 +187,7 @@ function RawReviewOutput({
   onLoad(): void;
 }) {
   return (
-    <details className="tm-raw tm-reviewcard__raw">
-      <summary>
-        <span className="tm-disclosure__label">
-          <DisclosureChevron />
-          {textExcerpt
-            ? loadedReviewOutput === undefined
-              ? 'Raw review output excerpt'
-              : 'Raw review output'
-            : 'Raw review output'}
-        </span>
-      </summary>
+    <Disclosure label={textExcerpt && loadedReviewOutput === undefined ? 'Raw review output excerpt' : 'Raw review output'}>
       <pre>{loadedReviewOutput ?? fallbackOutput}</pre>
       {textExcerpt ? (
         <div>
@@ -213,18 +200,18 @@ function RawReviewOutput({
             <button
               type="button"
               className="outline-button"
-              disabled={loading}
-              onClick={onLoad}
+              aria-busy={loading || undefined}
+              onClick={loading ? undefined : onLoad}
             >
-              {loading ? 'Loading…' : 'Show all of it'}
+              Show all of it
             </button>
           ) : textExcerpt.availableContent.kind === 'NOT_AVAILABLE' ? (
             <p>The rest was not kept.</p>
           ) : null}
-          {error ? <div className="tm-error">{error}</div> : null}
+          <Notice>{error}</Notice>
         </div>
       ) : null}
-    </details>
+    </Disclosure>
   );
 }
 

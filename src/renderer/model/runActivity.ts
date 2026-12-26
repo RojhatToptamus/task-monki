@@ -398,7 +398,8 @@ function commandFallbackActivityRow(
   const commandLabel = visibleCommand ? compactCommandLabel(visibleCommand) : undefined;
   const commandMetric = commandActivityMetric(payload, status);
 
-  if (looksLikeVerificationCommand(lower)) {
+  // Reading a file of tests or of the build is reading.
+  if (!looksLikeReadCommand(lower) && looksLikeVerificationCommand(lower)) {
     return rowFromItem(item, {
       category: 'verify',
       label: 'Verify',

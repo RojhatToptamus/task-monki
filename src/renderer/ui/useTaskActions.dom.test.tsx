@@ -39,9 +39,9 @@ function actions(connectionId?: string, onEffect: () => void | Promise<void> = v
   } as unknown as ReturnType<typeof taskDetailRecords>;
   const drafts = { values: {}, errors: {}, save: vi.fn(), flush: vi.fn() } as unknown as LocalWorkspace['agentDrafts'];
   const workspace: LocalWorkspace = {
-    host, settings: DEFAULT_TASK_MANAGER_APP_SETTINGS,
+    host, settings: DEFAULT_TASK_MANAGER_APP_SETTINGS, usualAgent: { runtimeId: 'codex' },
     catalog: { runtimes: [signedOut], models: [], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW },
-    discoverModels: vi.fn(), refreshCatalog: vi.fn(), agentDrafts: drafts, reviewDrafts: drafts as never, titleOf: () => undefined,
+    discoverModels: vi.fn(), refreshCatalog: vi.fn(), agentDrafts: drafts, reviewDrafts: drafts as never, listed: () => undefined,
     connections: [plan, ownLogin], connectionCatalogs: catalogs
   };
   const wrapper = ({ children }: { children: ReactNode }) => <LocalWorkspaceContext.Provider value={workspace}>{children}</LocalWorkspaceContext.Provider>;

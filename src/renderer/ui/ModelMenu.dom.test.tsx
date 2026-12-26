@@ -55,15 +55,33 @@ it('closes on Escape alone, not with what stands around it', async () => {
   expect([onChange.mock.calls, outer.mock.calls]).toEqual([[], []]);
 });
 
-it('changes the effort of the model in use with the arrow keys', async () => {
+it('changes the effort of the model in use in the row under the models, with the keys alone', async () => {
   const { onEffort } = show();
   await act(async () => { fireEvent.click(trigger()); });
-  const efforts = within(screen.getByRole('radiogroup', { name: 'Effort' }));
-  const high = efforts.getByRole('radio', { name: 'High', checked: true });
-  high.focus();
-  fireEvent.keyDown(high, { key: 'ArrowLeft' });
+  const key = (name: string) => act(async () => { fireEvent.keyDown(document.activeElement!, { key: name }); });
+  // The row says the effort of now, and stands after the last model.
+  expect(screen.getByRole('option', { name: 'Effort: High' })).toBeTruthy();
+  await key('End');
+  await key('ArrowRight');
+  const efforts = within(screen.getByRole('listbox', { name: 'Effort' }));
+  expect(efforts.getByRole('option', { name: 'High' }).getAttribute('aria-selected')).toBe('true');
+  // Back to the models without a change, and in again.
+  await key('ArrowLeft');
+  expect(screen.queryByRole('listbox', { name: 'Effort' })).toBeNull();
+  await key('ArrowRight');
+  await key('ArrowUp');
+  await key('Enter');
   expect(onEffort).toHaveBeenCalledExactlyOnceWith('low');
-  expect(document.activeElement).toBe(efforts.getByRole('radio', { name: 'Low', checked: true }));
+  expect(trigger().getAttribute('aria-expanded')).toBe('false');
+});
+
+it('opens on the chosen model and marks it, also while its agent has not named its models', async () => {
+  const { runtimes, models } = chatAgents();
+  render(<ModelMenu agents={{ runtimes, models: models.filter((model) => model.runtimeId === 'codex'), names: { [`${CLAUDE_ID}/haiku`]: 'Haiku 5.5' } }} value={{ runtimeId: CLAUDE_ID, model: 'haiku' }} onChange={() => undefined} />);
+  expect(screen.getByRole('button').textContent).toBe('Haiku 5.5');
+  await act(async () => { fireEvent.click(screen.getByRole('button')); });
+  const chosen = screen.getByRole('option', { name: 'Haiku 5.5 in Claude' });
+  expect([chosen.getAttribute('aria-selected'), chosen.getAttribute('data-active')]).toEqual(['true', 'true']);
 });
 
 it('reads the models of the chosen agent as it opens, where that agent names them only when asked', async () => {
@@ -97,7 +115,8 @@ it('shows each agent\'s first models in its own order, with the chosen one and t
   const many = Array.from({ length: 14 }, (_, index) => makeModel('codex', `model-${index}`));
   show({ ...chatAgents(), models: many });
   await act(async () => { fireEvent.click(trigger()); });
-  expect(options()).toEqual(['model-0 in Codex', 'model-1 in Codex', 'model-2 in Codex', 'More models', 'Its own default']);
+  // The one in use is there too, though its agent does not name it any more.
+  expect(options()).toEqual(['GPT 5.5 in Codex', 'model-0 in Codex', 'model-1 in Codex', 'model-2 in Codex', 'More models', 'Its own default']);
   await act(async () => { fireEvent.change(screen.getByRole('combobox', { name: 'Find a model' }), { target: { value: 'model-9' } }); });
   await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'model-9 in Codex' })); });
   await act(async () => { fireEvent.click(trigger()); });
@@ -121,6 +140,12 @@ it('keeps an effort that the person chose for a model that offers it, and leaves
   expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'plain' }), undefined);
 });
 
+it('leaves out the agent in the name of its default alone, which stands under the agent', async () => {
+  show({ ...chatAgents(), models: [makeModel('codex', 'gpt-5.5'), makeModel(CLAUDE_ID, 'default', { displayName: 'Claude default' }), makeModel(CLAUDE_ID, 'opus', { displayName: 'Claude Opus' })] });
+  await act(async () => { fireEvent.click(trigger()); });
+  expect(within(screen.getByRole('group', { name: 'Claude' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Default', 'Claude Opus']);
+});
+
 it('names why a model cannot do the work, and does not take it', async () => {
   const { onChange } = show(chatAgents(), { limits: { model: (model) => (model.model === 'opus' ? 'Reads no images' : undefined) } });
   await act(async () => { fireEvent.click(trigger()); });
@@ -139,4 +164,10 @@ it('gathers the agents that need an account in one last row, which connects them
   expect(screen.queryByRole('group', { name: 'Claude' })).toBeNull();
   await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Connect Claude' })); });
   expect(connect).toHaveBeenCalledExactlyOnceWith(CLAUDE_ID);
+});
+
+it('keeps the name and the effort of a choice whose agent has not named its models since the start', () => {
+  const agents = chatAgents();
+  show({ ...agents, models: agents.models.filter((model) => model.runtimeId !== 'codex'), names: { 'codex/gpt-5.5': 'GPT-5.5' } });
+  expect(trigger().getAttribute('aria-label')).toBe('Model: GPT-5.5 in Codex, effort High');
 });

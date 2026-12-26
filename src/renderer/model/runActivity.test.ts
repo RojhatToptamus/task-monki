@@ -65,6 +65,13 @@ describe('run activity projection', () => {
     });
   });
 
+  it('counts reading a file of tests once, as reading and not as a check', () => {
+    const projection = buildRunActivityProjection({ run: runFixture(), items: [commandItem({ id: 'read', payload: {
+      command: 'cat test/session.test.ts', commandActions: [{ type: 'read', path: 'test/session.test.ts' }]
+    } })] });
+    expect(projection.rows.map((row) => row.category)).toEqual(['read']);
+  });
+
   it('groups consecutive searches and directory listings separately', () => {
     const run = runFixture();
     const projection = buildRunActivityProjection({

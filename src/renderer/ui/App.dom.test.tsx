@@ -107,6 +107,37 @@ it('names the task as its board lists it while its page reads the rest', async (
   expect(within(loading).getByRole('heading', { name: task.title })).toBeTruthy();
 });
 
+// A page that lays itself out only once its read answers grows and jumps under the person.
+it('lays the board out while it is read, whatever the agents and tools take, and shows a task opened again at once', async () => {
+  let answer: (snapshot: BoardSnapshot) => void = () => undefined;
+  const getBoardSnapshot = vi.fn(() => new Promise<BoardSnapshot>((resolve) => { answer = resolve; }));
+  const never = () => new Promise(() => undefined);
+  let agents: (catalog: unknown) => void = () => undefined;
+  const getAgentRuntimeCatalog = () => new Promise((resolve) => { agents = resolve; });
+  const getTaskDetail = vi.fn(async () => page);
+  const host = localHost({ getBoardSnapshot, getTaskDetail, getAgentRuntimeCatalog, getExternalToolStatus: never });
+  const platform = localTestPlatform(host);
+  renderApp({ ...platform, preferences: { ...platform.preferences!, known: () => ({ theme: 'dark', themePreset: 'graphite' }) } });
+  const lanes = (await screen.findAllByRole('heading', { level: 2 })).map((lane) => lane.textContent);
+  expect(lanes).toContain('In progress');
+  await waitFor(() => expect(getBoardSnapshot).toHaveBeenCalled());
+  await act(async () => answer(board));
+  expect(screen.getAllByRole('heading', { level: 2 }).map((lane) => lane.textContent)).toEqual(lanes);
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  // The task is read and written in meanwhile. Only the step that starts its agent waits, and nothing
+  // is said of an agent that was not asked yet.
+  const step = within(await screen.findByRole('region', { name: 'Current step' }));
+  const start = step.getByRole('button', { name: 'Start work' }) as HTMLButtonElement;
+  expect(start.disabled).toBe(true);
+  expect(start.getAttribute('aria-describedby')).toBeNull();
+  await act(async () => agents({ runtimes: [], models: [], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }));
+  await waitFor(() => expect(start.disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  getTaskDetail.mockImplementation(never as never);
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  expect(screen.getByRole('region', { name: 'Current step' })).toBeTruthy();
+});
+
 it('says once why archiving failed: in a toast, since the menu it was chosen in has closed', async () => {
   const transitionTask = vi.fn(async () => { throw new Error('Stop the running turn before archiving.'); });
   renderApp(localTestPlatform(localHost({ transitionTask })));
@@ -244,6 +275,7 @@ it('keeps a task New task created on This computer open on its page, though its 
     preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'), capabilities: codexCapabilities() },
     models: [model], refreshedAt: TEST_NOW
   };
+  let agents: (catalog: unknown) => void = () => undefined;
   let tasks: unknown[] = [];
   const createTask = vi.fn(async () => {
     tasks = [created];
@@ -251,7 +283,8 @@ it('keeps a task New task created on This computer open on its page, though its 
   });
   const settings = { ...DEFAULT_TASK_MANAGER_APP_SETTINGS, firstLaunchSetupCompleted: true, selectedRepositoryId: repository.id, defaultRuntimeId: 'codex', defaultModel: 'test-model' };
   const host = localHost({
-    getAgentRuntimeCatalog: async () => ({ runtimes: [runtime], models: [model], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }),
+    // The agents answer once the task is written: only creating it waits for them.
+    getAgentRuntimeCatalog: () => new Promise((resolve) => { agents = resolve; }),
     getAppSettings: async () => settings,
     updateAppSettings: async (patch: object) => ({ ...settings, ...patch }),
     getBoardSnapshot: async () => ({ ...board, tasks }),
@@ -266,8 +299,12 @@ it('keeps a task New task created on This computer open on its page, though its 
   fireEvent.change(await screen.findByRole('textbox', { name: /title/iu }), { target: { value: created.title } });
   fireEvent.change(screen.getByRole('textbox', { name: /description|prompt/iu }), { target: { value: 'Tidy them.' } });
   const create = await screen.findByRole('button', { name: 'Create task in billing' });
+  expect((create as HTMLButtonElement).disabled).toBe(true);
+  expect(document.getElementById(create.getAttribute('aria-describedby')!)?.textContent).toBe('Loading models…');
+  await act(async () => agents({ runtimes: [runtime], models: [model], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }));
   await waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(create);
+  await waitFor(() => expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'Tidy them.', agentSettings: expect.objectContaining({ model: 'test-model' }) })));
   await waitFor(() => expect(host.ops.getTaskDetail).toHaveBeenCalled());
 
   // The page stays: its title, and Back to the lists.

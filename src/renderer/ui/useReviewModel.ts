@@ -1274,13 +1274,13 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   const brief: ReviewBriefContent | undefined = props.brief && (props.brief.asked || props.brief.report || props.brief.reviewer || props.brief.round) && !props.historical && !history
     ? { ...props.brief, ...(props.brief.round ? { round: { ...props.brief.round, onShowItem: actions.showRequestItem } } : {}) }
     : undefined;
-  const unavailable = diff.away ?? (loading ? 'Loading changes…'
+  const unavailable = diff.away ?? (loading ? undefined
     : diff.error ? 'The changes could not be read.'
       : diff.missing ? (props.historical ? 'No changes were kept from then.' : 'No changes yet')
         : diff.inspection.completeness === 'UNINTERPRETABLE' ? 'The changes could not be read.'
           : undefined);
   // An incomplete capture never reads as empty: missing paths are unknown, not absent.
-  const emptyScope = !unavailable && files.length === 0
+  const emptyScope = !loading && !unavailable && files.length === 0
     ? diff.inspection.completeness === 'INCOMPLETE' && !history ? 'The changes could not be read fully.' : scoped.empty
     : undefined;
 
@@ -1295,7 +1295,9 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     activeStage,
     anchors: reading.anchors,
     incomplete: diff.inspection.completeness === 'INCOMPLETE' && !diff.loading,
-    /** Why there is no code to show: loading, unreadable, or an empty scope. */
+    /** The changes shown are read for the first time. */
+    reading: loading && !diff.away,
+    /** Why there is no code to show: unreadable, or an empty scope. */
     emptyText: unavailable ?? emptyScope,
     brief,
     briefFolded,

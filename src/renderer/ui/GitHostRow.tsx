@@ -5,9 +5,10 @@ import { gitHostRowView, type GitHostLine, type GitHostLinkAction } from '../mod
 import { ActionMenu } from './ActionMenu';
 import type { GitHostLinks } from './gitHostLinks';
 import { KeyForm } from './KeyForm';
-import { SettingsItem, SettingsState } from './SettingsPane';
+import { SettingsItem } from './SettingsPane';
 import { ActionButton, useAction } from './useAction';
 import { useNextStepFocus } from './useNextStepFocus';
+import { StateWord } from './StatusBadge';
 
 /**
  * A Git host's row in Settings › Repositories' Hosts: its name, its state at the right and its one
@@ -37,7 +38,7 @@ export function GitHostRow({ provider, links }: { provider: RemoteProvider; link
     <SettingsItem ref={rowRef} name={host} label={host}
       aside={view ? (
         <div className="tm-settings__steps">
-          <SettingsState text={view.state} tone={view.tone} />
+          <StateWord tone={view.tone}>{view.state}</StateWord>
           {view.disconnects ? (
             <ActionButton action={steps} step="DISCONNECT" className="outline-button" label="Disconnect" busyLabel="Disconnecting…"
               disabled={Boolean(pending)} onRun={() => { setAsked(false); return links.disconnect(provider); }} />

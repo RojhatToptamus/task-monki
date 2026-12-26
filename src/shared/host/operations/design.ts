@@ -1,4 +1,4 @@
-import { command, none, object, query } from './spec';
+import { command, object, query } from './spec';
 import type { RemoteCreateDesignInput, RemoteDeleteDesignDraftInput, RemoteDesignConversationInput, RemoteDesignDraftAttachmentInput, RemoteDesignInput, RemoteDesignReferenceInput, RemoteDesignReferencesInput, RemoteDesignRevisionInput, RemoteDesignTargetInput, RemoteDesignTurnInput, RemoteDesignTurnRefInput, RemoteRenameDesignInput, RemoteRestartDesignInput, RemoteSaveDesignDraftInput, RemoteStartDesignInput } from './remoteInputs';
 import { designDraftSavedResult, designResult, designViewResult, type DesignResult } from './remoteInputs';
 import type { AttachmentContent } from '../../attachments';
@@ -17,7 +17,8 @@ export interface DesignRequest { designId: string }
  * Designs, inspects a folder of its own or opens a Design in its browser stays its owner's.
  */
 export const DESIGN_OPERATIONS = {
-  listDesigns: query<void, DesignListItem[]>({ parse: none }),
+  /** Every Design of this host; with a query, those whose name or words hold it. */
+  listDesigns: query<{ query?: string }, DesignListItem[]>({ parse: object('the request') }),
   /**
    * Through a hub, without the runner's addresses or its own folders, and within
    * `DESIGN_VIEW_MAX_BYTES`, its older entries read through `listDesignConversation`.
@@ -26,7 +27,7 @@ export const DESIGN_OPERATIONS = {
     parse: object('the request'),
     remote: { access: 'readCode', result: designViewResult }
   }),
-  listDesignConversation: query<import('../../design').ListDesignConversationRequest, import('../../design').DesignConversationPage, RemoteDesignConversationInput>({
+  listDesignConversation: query<import('../../design').ListDesignConversationRequest, import('../../contracts').DesignConversationPage, RemoteDesignConversationInput>({
     parse: object('the request'),
     remote: { access: 'readCode' }
   }),
@@ -107,6 +108,11 @@ export const DESIGN_OPERATIONS = {
     remote: { access: 'drive', delivery: 'held' }
   }),
   archiveDesign: command<import('../../design').ArchiveDesignRequest, DesignDetailSnapshot, RemoteDesignInput>({
+    parse: object('the request'),
+    remote: { access: 'drive', delivery: 'live' }
+  }),
+  /** Undoes the archive. */
+  reopenDesign: command<import('../../design').ArchiveDesignRequest, DesignDetailSnapshot, RemoteDesignInput>({
     parse: object('the request'),
     remote: { access: 'drive', delivery: 'live' }
   }),

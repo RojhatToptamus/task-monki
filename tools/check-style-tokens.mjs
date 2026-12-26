@@ -46,13 +46,21 @@ const blockRules = [
 
 // The shared controls are drawn in controls.css alone (DESIGN.md §10). A page places one; its height, padding, fill,
 // corner and type are the control's.
-const CONTROL = /\.(?:(?:primary|outline|danger|ghost|link)-button|button--sm|tm-(?:iconbtn(?:--sm)?|chip|send|select|search|input|menu|switch|choices))(?![\w-])/;
+const CONTROL = /\.(?:(?:primary|outline|danger|ghost|link)-button|button--sm|tm-(?:iconbtn(?:--sm)?|chip|send|select|search|input|menu|switch|choices)|segmented(?:__btn)?)(?![\w-])/;
 const DRAWS = /(?:^|;)\s*((?:min-|max-)?height|padding(?:-\w+)*|background(?:-\w+)*|color|border(?:-\w+)*|box-shadow|font(?:-\w+)*|gap|line-height)\s*:/;
-const drawsControl = (selector, body) => selector.split(/,(?![^(]*\))/).some((part) => {
+// So are the shared parts of a page, in parts.css, and what each stands on, in surfaces.css.
+const PART = /\.tm-(?:dialog(?:__\w+)?|modal(?:__scrim)?|notice(?:__\w+)?|field-error|tabs?|(?:page|panel|section)head(?:__\w+)?|state|empty|disclosure(?:__\w+)?|row(?:__\w+)?|factlist(?:__\w+)?)(?![\w-])/;
+const OWNERS = [[CONTROL, ['controls.css', 'foundation.css', 'surfaces.css'], 'control'], [PART, ['parts.css', 'surfaces.css'], 'part']];
+const drawn = (name, selector, body) => (DRAWS.test(body) ? OWNERS.find(([shared, files]) => !files.includes(name) && draws(shared, selector))?.[2] : undefined);
+const draws = (shared, selector) => selector.split(/,(?![^(]*\))/).some((part) => {
   // Only the element that the rule draws counts, not the one it stands in.
   const subject = part.replace(/::[\w-]+/g, '').trim().split(/[\s>+~]+(?![^(]*\))/).pop() ?? '';
-  return CONTROL.test(subject.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, ''));
-}) && DRAWS.test(body);
+  return shared.test(subject.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, ''));
+});
+
+// What a thing stands on has one owner for the pages, and the shared controls own theirs.
+const SURFACE = /(?:^|;)\s*(?:background|border|box-shadow)[\w-]*\s*:[^;]*var\(--(?:ground|surface|panel|card|card-hover|overlay|well|field|sel|edge|edge-raised|scrim|shadow-\w+)\)/;
+const STANDS = ['surfaces.css', 'controls.css', 'foundation.css'];
 
 // Ratchets: counted, compared with the baseline, never allowed to grow.
 const ratchets = {
@@ -75,7 +83,9 @@ for (const filename of readdirSync(stylesDirectory).filter((name) => name.endsWi
   }
   for (const block of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const [selector, body] = [block[1], block[2]];
-    if (!['controls.css', 'foundation.css'].includes(filename) && drawsControl(selector, body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} draws a shared control; place it only (DESIGN.md §10): ${selector.trim().split('\n').pop()}`);
+    const copy = drawn(filename, selector, body);
+    if (copy) failures.push(`${filename}:${lineOf(block.index + selector.length)} draws a shared ${copy}; place it only (DESIGN.md §10): ${selector.trim().split('\n').pop()}`);
+    if (!STANDS.includes(filename) && SURFACE.test(body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} sets a ground, an edge or a shadow; say its kind in surfaces.css (DESIGN.md §7): ${selector.trim().split('\n').pop()}`);
     for (const { test, message } of blockRules) {
       if (test(selector, body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} ${message}: ${selector.trim().split('\n').pop()}`);
     }

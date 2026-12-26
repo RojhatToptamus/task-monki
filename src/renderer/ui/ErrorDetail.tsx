@@ -1,14 +1,13 @@
-import { DisclosureChevron } from './DisclosureChevron';
 import { errorDetail } from '../api/hostTransports';
 import { UNWRITTEN_ERROR_MESSAGE } from '../../shared/host/errors';
+import { Disclosure } from './Disclosure';
 
 /** The engine's own words behind a failure, for the person who wants them. */
 export function ErrorDetail({ text }: { text: string }) {
   return (
-    <details className="tm-raw">
-      <summary className="tm-disclosure__label"><DisclosureChevron />Details</summary>
+    <Disclosure label="Details">
       <pre>{text}</pre>
-    </details>
+    </Disclosure>
   );
 }
 

@@ -1,5 +1,5 @@
 import { ATTACHMENT_PATH_OMITTED } from '../../../shared/attachments';
-import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
+import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import { clientToolDoneLabel } from '../../../shared/clientTools';
 import type { AgentUsageSnapshotRecord, InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
 import type { ConnectionBilling } from '../../../shared/connections';
@@ -78,6 +78,8 @@ export interface ChatThreadOptions {
   hostCauses?: Readonly<Record<string, ChatWaitCause>>;
   /** Another person's turns, read as one row each. */
   summaryRunIds?: readonly string[];
+  /** What the page knows that holds the next message up. */
+  blocker?: ChatBlocker;
 }
 
 export function chatOf(detail: Pick<TaskDetailSnapshot, 'chats' | 'task'>, chatId: string): Chat | undefined {
@@ -121,7 +123,7 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
     messages, ...(chat.pause ? { pause: chat.pause } : {}),
     ...(active ? { turn: active.run, asks: requests.length > 0 } : {}),
     takesNextStep: options.takesNextStep,
-    ...(chat.kind === 'MAIN' && reviewed ? { blocker: { kind: 'REVIEW' as const } } : {})
+    ...(options.blocker ? { blocker: options.blocker } : chat.kind === 'MAIN' && reviewed ? { blocker: { kind: 'REVIEW' as const } } : {})
   });
   for (const [id, cause] of Object.entries(options.hostCauses ?? {})) {
     if (causes.get(id)?.kind === 'STARTING' && cause.kind === 'CAPACITY') causes.set(id, cause);
@@ -212,7 +214,9 @@ function activeStep(turn: SessionTurn): { step?: SessionStep; working: Omit<Chat
   if (run.status === 'INTERRUPTING') return { working: { state: 'thinking', words: 'Stopping' } };
   const last = turn.entries.at(-1);
   if (last?.kind === 'message' && last.author === 'Agent') return { working: { state: 'writing', words: 'Writing' } };
-  const step = last?.kind === 'steps' ? last.steps.at(-1) : undefined;
+  // The person's words that arrive meanwhile end no step.
+  const latest = [...turn.entries].reverse().find((entry) => entry.kind !== 'message' || entry.author === 'Agent');
+  const step = latest?.kind === 'steps' ? latest.steps.at(-1) : undefined;
   if (step?.kind !== 'tool' || step.row.status !== 'active') return { working: { state: 'thinking', words: 'Thinking' } };
   const { row } = step;
   const object = objectOf(row.detail, row.detailKind);
@@ -303,10 +307,11 @@ export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => 
     case 'AFTER_ANSWER': return { words: 'After your answer', needsPerson: false };
     case 'NEEDS_YES': return { words: 'An agent of another chat wrote this', needsPerson: true };
     case 'REVIEW': return { words: 'After the review', needsPerson: false };
+    case 'DESIGN': return { words: cause.waitsFor === 'SETUP' ? 'When the application is set up' : 'When the preview is ready', needsPerson: cause.waitsFor === 'SETUP' };
     case 'CAPACITY': return { words: `${pluralize(cause.working, 'agent')} ${cause.working === 1 ? 'works' : 'work'} now`, needsPerson: false };
     case 'PAUSED': switch (cause.pause?.cause) {
       case 'SIGNED_OUT': return { words: `${stopped} is signed out`, needsPerson: true };
-      case 'LIMIT': return { words: cause.pause.until ? `${stopped}’s limit ends at ${options.time(cause.pause.until)}` : `${stopped} reached its limit`, needsPerson: true };
+      case 'LIMIT': return { words: cause.pause.until ? `${stopped}’s limit ends at ${options.time(cause.pause.until)}` : `${stopped} reached its limit`, needsPerson: false };
       case 'APP_CLOSED': return { words: 'Task Monki was closed', needsPerson: false };
       case 'FAILED': return { words: 'Held after the failure', needsPerson: false };
       default: return { words: 'Paused', needsPerson: false };
@@ -322,6 +327,7 @@ export function failureWords(failure: TurnFailure, agent: string, options: { tim
     case 'SIGNED_OUT': return { words: `${agent} is signed out`, step: 'SIGN_IN' };
     case 'MODEL_NOT_FOUND': return { words: 'This model does not exist any more', step: 'MODEL' };
     case 'NO_NETWORK': return { words: 'No connection to the internet', step: 'CONTINUE', detail: failure.detail };
+    case 'ENDED_ELSEWHERE': return { words: `${agent} was ended in another chat`, step: 'CONTINUE' };
     case 'AGENT_CLOSED': return { words: `${agent} stopped unexpectedly`, step: 'CONTINUE', detail: failure.detail };
     case 'NO_REPLY': return { words: `${agent} ended without an answer`, step: 'CONTINUE' };
     case 'NO_ANSWER': return { words: `${agent} does not answer. Stop the turn to go on.`, detail: failure.detail };

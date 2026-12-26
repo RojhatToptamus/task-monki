@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
 import { Avatar } from './Avatar';
+import { StateWord } from './StatusBadge';
 
 /** A state word's ink: the step the reader owes, under way, failed, done, or a quiet fact. */
 export type ThreadTone = 'action' | 'info' | 'error' | 'success' | 'quiet';
@@ -29,7 +30,7 @@ export function ThreadRow({ who, mark, time, state, menu, muted = false, busy = 
       <div className="tm-thread__head">
         <span className="tm-thread__who">{who}</span>
         <span className="tm-thread__time">{time}</span>
-        {state ? <span className="tm-thread__state" data-tone={state.tone}>{state.text}</span> : null}
+        {state ? <StateWord tone={state.tone === 'quiet' ? undefined : state.tone}>{state.text}</StateWord> : null}
         {menu ? <span className="tm-thread__menu">{menu}</span> : null}
       </div>
       <div className="tm-thread__body">{children}</div>

@@ -66,6 +66,7 @@ import type { DesignCanvasHostEvent, DesignCanvasRuntime } from './DesignCanvasH
 import { DesignCanvasHost } from './DesignCanvasHost';
 import type {
   ApproveDesignCanvasExternalRequest,
+  CoverDesignCanvasRequest,
   HideDesignCanvasRequest,
   RefreshDesignCanvasRequest,
   ShowDesignCanvasRequest
@@ -200,7 +201,9 @@ function createWindow(): void {
     minHeight: 720,
     title: 'Task Monki',
     backgroundColor: '#101217',
-    ...(HIDDEN_WINDOW ? { show: false, focusable: false } : {}),
+    // Shown once the page has drawn itself, in the person's own theme.
+    show: false,
+    ...(HIDDEN_WINDOW ? { focusable: false } : {}),
     ...getMainWindowChromeOptions(process.platform),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -219,6 +222,13 @@ function createWindow(): void {
     }
   });
   mainWindow = window;
+  if (!HIDDEN_WINDOW) {
+    const show = () => { if (!window.isDestroyed() && !window.isVisible()) window.show(); };
+    window.once('ready-to-show', show);
+    // A page that cannot load still has its window.
+    window.webContents.once('did-fail-load', show);
+    window.webContents.once('render-process-gone', show);
+  }
   rendererTrustPolicy = trustPolicy;
 
   hardenRendererWindow(window, trustPolicy);
@@ -444,6 +454,10 @@ function installIpcHandlers(): void {
       requireDesignCanvasHost().hide(input);
     }
   );
+  handleTrustedIpc('design:canvas:picture', async (_, designId: string) => requireDesignCanvasHost().picture(designId));
+  handleTrustedIpc('design:canvas:cover', async (_, input: CoverDesignCanvasRequest) => {
+    if (!shutdownPromise) requireDesignCanvasHost().cover(input);
+  });
   handleTrustedIpc(
     'design:canvas:refresh',
     async (_, input: RefreshDesignCanvasRequest) =>

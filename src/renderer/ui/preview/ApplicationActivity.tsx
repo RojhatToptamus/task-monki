@@ -1,7 +1,8 @@
 import type { AttemptSummary, PreviewStatus, ServiceStatus } from 'previewhost';
 import { previewAddress, previewRunRows, type PreviewAddress } from '../../model/applicationPreviewRuns';
 import { PreviewAddressActions } from './PreviewAddress';
-import { clock, GroupLabel, Row, serviceTypeLabel, StateWord } from './previewPresentation';
+import { clock, GroupLabel, Row, serviceTypeLabel, ServiceState } from './previewPresentation';
+import { Empty } from '../Empty';
 
 const hasLogs = (service: Pick<ServiceStatus, 'type'>) => ['command', 'worker', 'job', 'compose'].includes(service.type);
 
@@ -23,7 +24,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
   onConfigureLogs?(services: string[]): void;
 }) {
   const attempt = status?.candidate ?? status?.latest ?? status?.active;
-  if (!attempt) return <p className="tm-application-preview__empty">No runs</p>;
+  if (!attempt) return <Empty>No runs</Empty>;
   const entries = Object.entries(attempt.services ?? {});
   const services = entries.filter(([, service]) => service.type !== 'job');
   const external = entries.filter(([, service]) => service.type === 'attach' || service.type.startsWith('external-')).map(([id]) => id);
@@ -66,7 +67,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
                     <tr key={id}>
                       <th scope="row"><span className="tm-application-preview__service-name" title={id}>{id}</span></th>
                       <td>{serviceTypeLabel(service.type)}</td>
-                      <td><StateWord service={service} /></td>
+                      <td><ServiceState service={service} /></td>
                       {addresses ? (
                         <td className="tm-application-preview__endpoint">
                           {address ? (
@@ -94,7 +95,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
           <GroupLabel>Setup steps</GroupLabel>
           <div className="tm-preview-rows">
             {jobs.map(([id, service]) => (
-              <Row key={id} name={id} detail={<StateWord service={service} />} end={logsFor(id, service)} />
+              <Row key={id} name={id} detail={<ServiceState service={service} />} end={logsFor(id, service)} />
             ))}
           </div>
         </section>

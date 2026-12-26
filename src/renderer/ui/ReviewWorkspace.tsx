@@ -18,6 +18,8 @@ import { Tooltip } from './Tooltip';
 import { BusyButton, ActionError } from './useAction';
 import { useReviewKeys } from './useReviewKeys';
 import { ReviewActionsProvider, ReviewBandsProvider, useReviewModel, type ReviewWorkspaceProps } from './useReviewModel';
+import { Notice } from './Notice';
+import { Segmented } from './Segmented';
 
 export type { ReviewWorkspaceProps } from './useReviewModel';
 
@@ -88,7 +90,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
     }] : [])
   ];
   const viewItems: ActionMenuItem[] = [
-    { id: 'importance', label: 'By importance', description: 'Findings first, then code with its tests', pressed: model.order === 'importance', onSelect: () => actions.setOrder('importance') },
+    { id: 'importance', label: 'By importance', description: 'Findings, then code with its tests', pressed: model.order === 'importance', onSelect: () => actions.setOrder('importance') },
     { id: 'path', label: 'By path', pressed: model.order === 'path', onSelect: () => actions.setOrder('path') },
     { id: 'expand', label: 'Expand all files', separated: true, onSelect: () => actions.setAllCollapsed(false) },
     { id: 'collapse', label: 'Collapse all files', onSelect: () => actions.setAllCollapsed(true) }
@@ -113,15 +115,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
         <section className="tm-review" aria-label="Review" data-review-mode={mode} data-file-full-screen={model.focusedFile ? '' : undefined} onKeyDown={onKeyDown}>
           <div className="tm-review__bar">
             {props.historical ? null : (
-              <div className="segmented tm-review__modes" role="group" aria-label="Read as">
-                {MODES.map(({ mode: value, label }) => (
-                  <Tooltip key={value} label={label} shortcut="G">
-                    <button type="button" className="segmented__btn" aria-pressed={mode === value} aria-keyshortcuts="G" onClick={() => actions.setMode(value)}>
-                      {label}
-                    </button>
-                  </Tooltip>
-                ))}
-              </div>
+              <Segmented label="Read as" size="sm" shortcut="G" value={mode} onChange={(next) => actions.setMode(next)} options={MODES.map(({ mode: value, label }) => ({ value, label }))} />
             )}
             {props.historical ? (
               <>
@@ -224,10 +218,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
           </div>
 
           {/* Running or stopping the review says why it failed under the bar, wherever its control sat. */}
-          <ActionError error={run?.state.error ?? props.reviewing?.stop.error} className="tm-review__error" />
+          <ActionError error={run?.state.error ?? props.reviewing?.stop.error} place="edge" />
           {/* The Guide reads the capture too until a walkthrough brings its own code. */}
           {model.incomplete && (diffMode || !model.guide.model) ? (
-            <p className="tm-review__notice" role="status">Some changes could not be read. Other files may have changed too.</p>
+            <Notice tone="waiting" place="edge">Some changes could not be read. Other files may have changed too.</Notice>
           ) : null}
           <div className="tm-review__work">
             {diffMode ? <ReviewNavigator model={model} rail={rail} onRailChange={setRail} filterRef={filterRef} /> : null}

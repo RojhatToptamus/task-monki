@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { Icon } from '../Icon';
 import { RUNNER_CONNECTION_WORDS } from '../../../shared/connections';
 import { takesOwnAccounts } from '../../../shared/host/hubLink';
@@ -9,13 +9,14 @@ import { clockOrDay, personName } from '../../model/formatting';
 import { refusalFailure, runnerFailureWords } from '../../model/runnerConnections';
 import { runnerStateWords } from '../../model/team';
 import { ActionMenu } from '../ActionMenu';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { ConfirmDialog, Dialog } from '../Dialog';
 import { CopyIconButton } from '../CopyIconButton';
-import { useDialogFocusBoundary } from '../dialogFocus';
-import { Presence, usePresenceProps } from '../presence';
+import { Presence, } from '../presence';
 import { SettingsSubsection } from '../SettingsPane';
 import { ActionError, useAction } from '../useAction';
 import type { HubSession } from './useHubSession';
+import { Notice } from '../Notice';
+import { Empty } from '../Empty';
 
 /**
  * One team's runners, with the registration tokens not yet used among them for owners and
@@ -65,7 +66,7 @@ export function TeamRunners({ team, session, change }: {
         </button>
       ) : undefined}
     >
-      {team.runners.length === 0 && tokens.length === 0 ? <p className="tm-settings__empty">No runners</p> : (
+      {team.runners.length === 0 && tokens.length === 0 ? <Empty>No runners</Empty> : (
         <div className="tm-table tm-team-table">
           <table>
             <colgroup>
@@ -91,7 +92,7 @@ export function TeamRunners({ team, session, change }: {
                 const allowed = answer && answer.was === kept ? answer.allowed : kept;
                 const members = manages && runner.state === 'ONLINE' && takesOwnAccounts(facts) && allowed !== undefined ? [{
                   label: RUNNER_CONNECTION_WORDS.membersOwnAccounts,
-                  pressed: allowed,
+                  on: allowed,
                   onSelect: () => void allowMembers(runner.hostId, !allowed, kept === true, facts?.personalKeys)
                 }] : [];
                 return (
@@ -135,7 +136,7 @@ export function TeamRunners({ team, session, change }: {
           </table>
         </div>
       )}
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
+      <Notice>{error}</Notice>
       <ActionError error={steps.error} />
       <Presence>{registration ? <RegistrationDialog registration={registration} returnFocus={registerButton} onClose={() => setRegistration(undefined)} /> : null}</Presence>
       <Presence>{revoking ? (
@@ -160,27 +161,14 @@ function RegistrationDialog({ registration, returnFocus, onClose }: {
   returnFocus: RefObject<HTMLButtonElement | null>;
   onClose(): void;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const doneRef = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({ dialogRef, initialFocusRef: doneRef, fallbackReturnFocusRef: returnFocus, busy: false, onClose });
   const until = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(registration.expiresAt));
   return (
-    <div ref={dialogRef} {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-      <div className="tm-modal__scrim" onClick={onClose} />
-      <div className="tm-modal__panel tm-team-registration">
-        <h3 id={titleId}>Register a runner</h3>
-        <p>The token registers one runner until {until} and is shown only now.</p>
-        <div className="tm-team-registration__well">
-          <span>Token</span>
-          <code>{registration.token}</code>
-          <CopyIconButton value={registration.token} label="Copy token" size={13} className="tm-iconbtn tm-team-registration__copy" />
-        </div>
-        <div className="tm-modal__actions">
-          <button ref={doneRef} type="button" className="primary-button" onClick={onClose}>Done</button>
-        </div>
+    <Dialog title="Register a runner" detail={`The token registers one runner until ${until} and is shown only now.`} close="Done" onClose={onClose} fallbackReturnFocusRef={returnFocus}>
+      <div className="tm-team-registration__well">
+        <span>Token</span>
+        <code>{registration.token}</code>
+        <CopyIconButton value={registration.token} label="Copy token" size={13} className="tm-iconbtn tm-team-registration__copy" />
       </div>
-    </div>
+    </Dialog>
   );
 }

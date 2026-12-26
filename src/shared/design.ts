@@ -7,7 +7,8 @@ export type DesignTurnMessageSource = 'TASK_PROMPT' | 'INLINE_MESSAGE';
 export const DESIGN_LIMITS = {
   queuedTurns: 20,
   transcriptPageSize: 50,
-  recentTelemetryItems: 100,
+  /** What the agent did in the shown turns, the newest first, as far as a page can carry it. */
+  activityBytes: 512 * 1024,
   readyContextEntries: 8,
   draftBytes: 1024 * 1024
 } as const;
@@ -250,11 +251,6 @@ export interface ListDesignConversationRequest {
   limit?: number;
 }
 
-export interface DesignConversationPage {
-  entries: DesignConversationEntry[];
-  previousCursor?: string;
-}
-
 export interface DesignDraftRecord {
   designId: string;
   recordRevision: number;
@@ -368,12 +364,15 @@ export interface DesignOrigin {
   revisionOrdinal?: number;
 }
 
-export interface DesignListItem {
+export interface DesignListItem extends Pick<import('./chat').ChatListEntry, 'needs' | 'command' | 'failed' | 'unread' | 'answered' | 'pinned' | 'worktree'> {
   id: string;
   title: string;
   runtimeId: string;
+  /** The person's repository that it is drawn for; absent for one of its own. */
+  repositoryId?: string;
   status: DesignStatus;
   latestRevision?: DesignRevision;
+  /** The last change that a person would notice. */
   updatedAt: string;
 }
 
@@ -381,8 +380,6 @@ export interface DesignConversationEntry {
   turn: DesignTurn;
   userMessage: string;
   assistantMessage?: string;
-  userInputInteractions?: import('./agent').InteractionRequestRecord[];
-  runStatus?: import('./agent').AgentRunStatus;
   readyRevision?: DesignRevision;
 }
 

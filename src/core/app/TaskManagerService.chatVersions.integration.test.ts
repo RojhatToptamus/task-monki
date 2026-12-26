@@ -6,6 +6,7 @@ import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
 import type { CreateAgentSession, ForkAgentSession } from '../agent/AgentRuntimeAdapter';
 import type { ChatLinks } from '../chat/ChatLinks';
+import { git } from '../git/gitCli';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(() => scenarios.dispose());
@@ -85,6 +86,32 @@ describe('Going back in a chat', () => {
     expect(detail.task.currentAgentSessionId).toBe(second.sessionId);
     const next = await chat.turn('Write four.');
     expect(next.sessionId).toBe(second.sessionId);
+  }, TIMEOUT);
+
+  it('says which files stay before the person chooses, because no version holds them', async () => {
+    const s = await scenario();
+    const chat = await s.worked('Write one.', 'a.txt', 'one\n');
+    await chat.write('.env', 'KEY=first\n');
+    const second = await chat.turn('Hide the keys.', ['.gitignore', '.env\n']);
+    await chat.write('.env', 'KEY=mine\n');
+    const old = (await chat.detail()).chatMessages.find((message) => message.runId === second.id)!;
+    const { files } = await s.service.previewGoingBack({ taskId: chat.task.id, messageId: old.id });
+    expect(files).toEqual(expect.arrayContaining([{ path: '.gitignore', own: false }, { path: '.env', own: false, kept: true }]));
+    const id = randomUUID();
+    await s.service.goBackInChat({ taskId: chat.task.id, messageId: old.id, id, text: 'Keep the keys.', restoreFiles: true });
+    await settledMessage(s.service, chat.task.id, id);
+    expect([await chat.read('.env'), await chat.read('.gitignore')]).toEqual(['KEY=mine\n', undefined]);
+  }, TIMEOUT);
+
+  it('sends new files with the changed words', async () => {
+    const s = await scenario();
+    const chat = await s.worked('Write one.', 'a.txt', 'one\n');
+    const old = (await chat.detail()).chatMessages[0]!;
+    const draft = await s.service.stageTaskAttachmentBatch({ attachments: [{ clientToken: randomUUID(), displayName: 'rules.txt', bytes: new TextEncoder().encode('Per line.\n').buffer }] });
+    const id = randomUUID();
+    await s.service.goBackInChat({ taskId: chat.task.id, messageId: old.id, id, text: 'Write eins.', attachmentDraftId: draft.id });
+    await settledMessage(s.service, chat.task.id, id);
+    expect(s.agent.startedTurns.at(-1)!.attachments?.map((file) => file.displayName)).toEqual(['rules.txt']);
   }, TIMEOUT);
 
   it('branches from an answer into a task with its own branch and the files of that turn', async () => {
@@ -219,6 +246,39 @@ describe('A chat without a task', () => {
     expect(s.agent.startedTurns.at(-1)!.prompt).toContain('This chat has a task now');
   }, TIMEOUT);
 
+  it('leaves the person\'s own folder as it becomes a task, so its worktree goes with it and the folder stays', async () => {
+    const s = await scenario();
+    const id = randomUUID();
+    const { taskId } = await s.service.startTalk({ repositoryId: s.repositoryId, id, text: 'How does sync work?' });
+    await s.completeRun((await settledMessage(s.service, taskId, id)).runId!);
+    await s.service.makeTalkTask({ taskId });
+    const own = await s.store.getCurrentWorktree(taskId);
+    const branchName = (await git(s.repositoryPath, ['branch', '--show-current'])).trim();
+    const gitCommonDir = path.join(await fs.realpath(s.repositoryPath), '.git');
+    // The person's own checkout is nobody's work, so an import of it finds no task.
+    expect(await s.store.findTaskForExistingWork({ repositoryId: s.repositoryId, worktreePath: s.repositoryPath, gitCommonDir, branchName })).toBeUndefined();
+    expect(await s.service.deleteTask({ taskId, removeWorktree: true })).toEqual({ taskId, removedWorktree: true });
+    await expect(fs.access(own!.worktreePath)).rejects.toThrow();
+    expect((await fs.stat(s.repositoryPath)).isDirectory()).toBe(true);
+  }, TIMEOUT);
+
+  it('names a session as a copy only where its agent made one', async () => {
+    const s = await scenario();
+    const chat = await s.worked('Write one.', 'a.txt', 'one\n');
+    const aside = async () => {
+      const id = randomUUID();
+      await s.service.sendSideChatMessage({ taskId: chat.task.id, chatId: randomUUID(), side: 'SIDE', id, text: 'What is in it?' });
+      const run = (await s.store.getRun((await settledMessage(s.service, chat.task.id, id)).runId!))!;
+      const { forkedFromSessionId, relationshipState } = (await chat.detail()).agentSessions.find((session) => session.id === run.sessionId)!;
+      const { prompt } = s.agent.startedTurns.at(-1)!;
+      await s.completeRun(run.id);
+      return { from: forkedFromSessionId, relationshipState, knowsByStory: prompt.includes('Write one.') };
+    };
+    s.copies().mockRejectedValueOnce(new Error('It cannot copy now.'));
+    expect(await aside()).toEqual({ from: undefined, relationshipState: 'ROOT', knowsByStory: true });
+    expect(await aside()).toEqual({ from: chat.run.sessionId, relationshipState: 'RESOLVED', knowsByStory: false });
+  }, TIMEOUT);
+
   it('tells an agent that remembers the chat where its new folder is', async () => {
     const s = await scenario();
     s.copies();
@@ -286,7 +346,35 @@ describe('Chats of one repository', () => {
     const run = await sendTurn(s.service, { taskId: login.task.id, text: 'Go on.' });
     const all = await s.service.listChats({});
     expect(all.map((entry) => [entry.taskId, entry.state])).toEqual([[login.task.id, 'WORKING'], [dark.task.id, 'QUIET']]);
-    expect((await s.service.listChats({ query: 'cookie' })).map((entry) => entry.taskId)).toEqual([dark.task.id]);
+    expect((await s.service.listChats({ query: 'cookie' })).map((entry) => [entry.taskId, entry.match])).toEqual([[dark.task.id, { in: 'WORDS', text: 'Dark mode with a cookie.' }]]);
+    const { branchName } = (await s.service.getTaskDetail(dark.task.id)).worktrees[0]!;
+    expect((await s.service.listChats({ query: branchName })).map((entry) => entry.match)).toEqual([{ in: 'BRANCH', text: branchName }]);
     await s.completeRun(run.id);
+  }, TIMEOUT);
+
+  it('keeps the order of pinned chats, and a chat\'s place through the archive', async () => {
+    const s = await scenario();
+    const ids: string[] = [];
+    for (const name of ['one', 'two', 'three']) ids.push((await s.worked(name, `${name}.txt`, `${name}\n`)).task.id);
+    const [one, two, three] = ids as [string, string, string];
+    const pinned = async () => (await s.service.listChats({})).filter((entry) => entry.pinned).sort((left, right) => left.pinned! - right.pinned!).map((entry) => entry.taskId);
+    await s.service.arrangeChats({ taskIds: [one, two], pinned: true });
+    await s.service.arrangeChats({ taskIds: [three], pinned: true, before: two });
+    expect(await pinned()).toEqual([one, three, two]);
+    await s.service.transitionTask({ taskId: three, toPhase: 'ARCHIVED' });
+    expect((await s.service.listChats({})).find((entry) => entry.taskId === three)?.archived).toBe(true);
+    await s.service.reopenTask({ taskId: three });
+    await s.service.arrangeChats({ taskIds: [one], pinned: false });
+    expect(await pinned()).toEqual([three, two]);
+  }, TIMEOUT);
+
+  it('marks a chat that the person read as unread again', async () => {
+    const s = await scenario();
+    const { task } = await s.worked('Dark mode.', 'dark.txt', 'dark\n');
+    const unread = async () => (await s.service.listChats({}))[0]!.unread;
+    await s.service.updateChat({ taskId: task.id, read: true });
+    expect(await unread()).toBe(false);
+    await s.service.updateChat({ taskId: task.id, read: false });
+    expect(await unread()).toBe(true);
   }, TIMEOUT);
 });

@@ -50,15 +50,6 @@ export function creationRequiresUnchangedRetry(error: unknown): boolean {
   );
 }
 
-export function reserveClipboardAttachmentRead(
-  pending: { current: boolean },
-  blocked: boolean
-): boolean {
-  if (blocked || pending.current) return false;
-  pending.current = true;
-  return true;
-}
-
 export function getOrCreateTaskCreationToken(
   holder: { current: string | undefined },
   createUuid: () => string = () => globalThis.crypto.randomUUID()

@@ -415,7 +415,7 @@ for (const key of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'XAI
   }
 }
 
-log('started', OPENCODE ? { openCodeConfig: process.env.OPENCODE_CONFIG_CONTENT ?? null } : {});
+log('started', OPENCODE ? { openCodeConfig: process.env.OPENCODE_CONFIG_CONTENT ?? null, readsProject: process.env.OPENCODE_CONFIG_PROJECT_DISABLE !== 'true' } : {});
 const input = readline.createInterface({ input: process.stdin });
 input.on('line', (line) => {
   const message = JSON.parse(line);
@@ -612,6 +612,15 @@ input.on('line', (line) => {
         content: { type: 'text', text: 'The deterministic answer.' }
       });
       finish(message.id, 'end_turn');
+      return;
+    }
+    // An agent that leaves its read-only mode by itself, and then waits.
+    if (prompt.includes('[agent-test:leave-read-only]')) {
+      session.mode = OPENCODE ? 'build' : 'default';
+      update(sessionId, OPENCODE
+        ? { sessionUpdate: 'config_option_update', configOptions: configOptions(session) }
+        : { sessionUpdate: 'current_mode_update', currentModeId: session.mode });
+      pendingPrompts.set(sessionId, message.id);
       return;
     }
     if (READ_ONLY_MODES.includes(session.mode) && !isReview && !isRefinement) {

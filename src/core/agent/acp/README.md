@@ -341,9 +341,14 @@ the person's and the repository's configuration:
   without waiting for it, so the worktree would change after the turn's end. The
   tools that manage OpenCode itself are off too: other sessions, worktrees and
   schedules.
+- Everything that only reads runs in a process of its own (`ownProcess`), which loads
+  nothing of the repository's OpenCode configuration: a plugin of the repository is
+  code, and it would run as the session opens. Claude has a switch for each session in
+  its place (`claudeCodeOptions`). Both leave out the project's instructions too, so
+  the first message points the agent to them (`unloadedInstructionsNote`).
 - Reviews, prompt refinement, side chats and chats without a task run in
   `task-monki-read-only`, an agent that Task Monki adds and that only reads in the
-  worktree. It asks for nothing,
+  worktree, except `.env` files. It asks for nothing,
   because OpenCode ends a turn when a request is declined. The Preview
   conversation, whose person can answer, runs in OpenCode's `plan` agent
   (`previewModeId`).
@@ -357,7 +362,7 @@ Antigravity's own settings can turn its questions off in every mode
 (`toolPermission`, allow rules). `--cli_dir_name task-monki` gives its ACP server a
 settings folder without them, below the person's own, whose login and
 conversations it keeps. The person's deny rules are not read there either, so
-Antigravity offers `on-request` alone, as **Can edit**. It runs tasks alone, on the login
+Antigravity offers `on-request` alone, as **Can edit**. It only works on tasks, on the login
 that the person made in `agy`: `agy login --status` says whether there is one, and
 Task Monki starts no sign-in. It runs with
 `AGY_CLI_DISABLE_AUTO_UPDATE`, as Grok runs with `--no-auto-update`, and Settings shows

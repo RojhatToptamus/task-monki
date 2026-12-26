@@ -1,6 +1,6 @@
 import { validateAgentProfile, type CustomAgentProfile } from '../../shared/agentProfiles';
 import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_TOTAL_BYTES } from '../../shared/attachments';
-import { isTurnUnderWay, mainChat, type Chat, type ChatMessage } from '../../shared/chat';
+import { askedFor, isTurnUnderWay, mainChat, type ArrangeChatsRequest, type Chat, type ChatMessage } from '../../shared/chat';
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { constants as fsConstants } from 'node:fs';
@@ -28,7 +28,7 @@ import type {
   DuplicateDesignRequest,
   DesignConversationEntry,
   DesignDetailSnapshot,
-  PreviewAgentConversationRecords,
+  ConversationRecords,
   DesignConversationPage,
   DesignListItem,
   DesignReference,
@@ -921,13 +921,16 @@ export class SqliteTaskStore {
     });
   }
 
-  async listDesigns(): Promise<DesignListItem[]> {
+  async listDesigns(query = ''): Promise<DesignListItem[]> {
     await this.init();
     await this.refreshAgentRuntimeProjection();
     const state = this.state;
+    const words = query.trim().toLocaleLowerCase();
+    const designs = state.tasks.filter((task) => task.kind === 'DESIGN');
+    const found = words ? await Promise.all(designs.map((task) => designHolds(state, task, words))) : undefined;
     return clone(
-      state.tasks
-        .filter((task) => task.kind === 'DESIGN')
+      designs
+        .filter((_task, index) => !found || found[index])
         .map((task) => projectDesignListItem(state, task))
         .sort(
           (left, right) =>
@@ -971,28 +974,6 @@ export class SqliteTaskStore {
     );
     const turns = conversation.map((entry) => entry.turn);
     const previewAgent = projectDesignPreviewConversation(state, designId);
-    const previewRunIds = new Set(previewAgent.runs.map((run) => run.id));
-    const interactions = state.interactionRequests
-      .filter(
-        (interaction) =>
-          interaction.taskId === designId &&
-          !previewRunIds.has(interaction.runId) &&
-          (interaction.status === 'PENDING' || interaction.status === 'RESPONDING')
-      )
-      .sort((left, right) => left.requestedAt.localeCompare(right.requestedAt))
-      .slice(-20);
-    const sessionIds = new Set([
-      ...interactions.map((interaction) => interaction.sessionId),
-      ...(task.currentAgentSessionId ? [task.currentAgentSessionId] : [])
-    ]);
-    const sessions = state.agentSessions
-      .filter((session) => sessionIds.has(session.id))
-      .slice(-20);
-    const runIds = new Set(turns.flatMap((turn) => (turn.runId ? [turn.runId] : [])));
-    const items = state.agentItems
-      .filter((item) => item.taskId === designId && runIds.has(item.runId))
-      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-      .slice(-DESIGN_LIMITS.recentTelemetryItems);
     const currentPreview = selectCurrentDesignPreview(state, designId, revisions.at(-1));
     const sourceTask = task.sourceDesignId
       ? state.tasks.find((candidate) => candidate.id === task.sourceDesignId)
@@ -1020,9 +1001,7 @@ export class SqliteTaskStore {
       readyContext: await projectDesignReadyContext(state, task, revisions),
       conversation,
       previousConversationCursor: conversationPage.previousCursor,
-      interactions,
-      sessions,
-      items,
+      chat: projectDesignChat(state, task, conversation),
       currentIteration: state.iterations.find(
         (iteration) => iteration.id === task.currentIterationId
       ),
@@ -1030,9 +1009,6 @@ export class SqliteTaskStore {
         (worktree) => worktree.id === task.currentWorktreeId
       ),
       currentRun: state.runs.find((run) => run.id === task.currentRunId),
-      currentSession: state.agentSessions.find(
-        (session) => session.id === task.currentAgentSessionId
-      ),
       origin:
         task.sourceDesignId && task.sourceDesignRevisionId
           ? {
@@ -2650,31 +2626,60 @@ export class SqliteTaskStore {
         currentIterationId: undefined, currentWorktreeId: undefined, currentAgentSessionId: undefined, currentRunId: undefined,
         projection: createInitialProjection(new Date().toISOString())
       };
+    }, {
+      // The person's own folder was never the task's: it is not removed with it, and an import of it finds no task here.
+      worktrees: (worktree) => (worktree.ownership === 'EXTERNAL' ? { ...worktree, status: 'REMOVED', updatedAt: new Date().toISOString() } : worktree)
     });
   }
 
-  private async changeTask(taskId: string, change: (task: Task) => Partial<Task>): Promise<void> {
+  /** `worktrees`: what becomes of the task's worktree records in the same write. */
+  private async changeTask(taskId: string, change: (task: Task) => Partial<Task>, also: { worktrees?(worktree: WorktreeRecord): WorktreeRecord } = {}): Promise<void> {
     return this.serializeMutation(async () => {
       await this.init();
       const task = this.state.tasks.find((record) => record.id === taskId);
       if (!task) throw new Error('Task not found.');
       const updated = { ...task, ...change(task), updatedAt: new Date().toISOString() };
-      this.state = { ...this.state, tasks: this.state.tasks.map((record) => record.id === taskId ? updated : record) };
+      this.state = {
+        ...this.state, tasks: this.state.tasks.map((record) => record.id === taskId ? updated : record),
+        ...(also.worktrees ? { worktrees: this.state.worktrees.map((worktree) => (worktree.taskId === taskId ? also.worktrees!(worktree) : worktree)) } : {})
+      };
       await this.persistSnapshot();
     });
   }
 
-  /** What the list of chats is made of, copied only as far as it needs. */
-  async readChatFacts(): Promise<{
-    tasks: Task[]; repositories: Repository[]; worktrees: WorktreeRecord[]; chats: Chat[]; messages: ChatMessage[]; runs: RunRecord[]; asking: Array<{ runId: string; type: string }>;
-  }> {
+  /** What the list of chats is made of: the store's own records, to read and not to change. */
+  async readChatFacts(): Promise<ChatFacts> {
     await this.init();
     await this.refreshAgentRuntimeProjectionInternal();
     const { state } = this;
-    return clone({
+    return {
       tasks: state.tasks.filter((task) => task.kind !== 'DESIGN'), repositories: state.repositories, worktrees: state.worktrees, chats: state.chats,
       messages: state.chatMessages, runs: state.runs.filter((run) => run.chatId),
-      asking: state.interactionRequests.filter((request) => request.status === 'PENDING').map((request) => ({ runId: request.runId, type: request.type }))
+      asking: state.interactionRequests.filter((request) => request.status === 'PENDING')
+    };
+  }
+
+  /** Pins chats and Designs before another one, or last, or takes them off. The others keep their order. */
+  async arrangeChats(input: ArrangeChatsRequest): Promise<void> {
+    return this.serializeMutation(async () => {
+      await this.init();
+      const ids = [...new Set(input.taskIds)];
+      const moved = ids.map((id) => this.state.tasks.find((task) => task.id === id));
+      if (moved.some((task) => !task)) throw new UserFacingError('This chat is gone.');
+      const main = new Map(this.state.chats.filter((chat) => chat.kind === 'MAIN').map((chat) => [chat.id, chat]));
+      const kept = [...main.values()].filter((chat) => chat.pinned !== undefined && !ids.includes(chat.id))
+        .sort((left, right) => left.pinned! - right.pinned!).map((chat) => chat.id);
+      const at = input.before ? kept.indexOf(input.before) : -1;
+      if (input.pinned) kept.splice(at < 0 ? kept.length : at, 0, ...ids);
+      const places = new Map(kept.map((id, index) => [id, index + 1]));
+      for (const task of moved) if (!main.has(task!.id)) main.set(task!.id, mainChat(task!));
+      const arranged = [...main.values()].map((chat): Chat => {
+        const { pinned, ...rest } = chat;
+        const place = places.get(chat.id);
+        return pinned === place ? chat : place === undefined ? rest : { ...rest, pinned: place };
+      });
+      this.state = { ...this.state, chats: [...arranged, ...this.state.chats.filter((chat) => chat.kind !== 'MAIN')] };
+      await this.persistSnapshot();
     });
   }
 
@@ -2783,6 +2788,14 @@ export class SqliteTaskStore {
       };
       await this.persistSnapshot();
       return clone(updated);
+    });
+  }
+
+  /** Undoes the archive of a Design. */
+  async reopenDesign(designId: string): Promise<void> {
+    return this.changeTask(designId, (task) => {
+      if (task.kind !== 'DESIGN' || task.workflowPhase !== 'ARCHIVED') throw new UserFacingError('The Design is not archived.');
+      return { workflowPhase: 'READY', phaseVersion: task.phaseVersion + 1 };
     });
   }
 
@@ -6965,7 +6978,7 @@ function validatePersistedDesignRelationships(state: StoreState): void {
  * A Design's Preview conversation, kept apart from its Design turns like a task's Preview tab.
  * Only its most recent turns are projected, matching the Design detail's bounded history.
  */
-function projectDesignPreviewConversation(state: StoreState, designId: string): PreviewAgentConversationRecords {
+function projectDesignPreviewConversation(state: StoreState, designId: string): ConversationRecords {
   const runs = state.runs
     .filter((run) => run.taskId === designId && run.mode === 'PREVIEW')
     .sort((left, right) => left.startedAt.localeCompare(right.startedAt))
@@ -7235,6 +7248,17 @@ function eventBelongsToDeletedTask(
   return false;
 }
 
+export interface ChatFacts {
+  tasks: readonly Task[];
+  repositories: readonly Repository[];
+  worktrees: readonly WorktreeRecord[];
+  chats: readonly Chat[];
+  messages: readonly ChatMessage[];
+  runs: readonly RunRecord[];
+  /** Requests that wait for an answer. */
+  asking: readonly InteractionRequestRecord[];
+}
+
 function clone<T>(value: T): T {
   if (value === undefined) {
     return value;
@@ -7308,7 +7332,7 @@ function projectDesignListItem(state: StoreState, task: Task): DesignListItem {
           ? 'READY'
           : 'STARTING';
   const updatedAt = [
-    task.updatedAt,
+    task.createdAt,
     latestTurn?.settledAt,
     latestTurn?.createdAt,
     latestRevision?.createdAt,
@@ -7318,13 +7342,27 @@ function projectDesignListItem(state: StoreState, task: Task): DesignListItem {
     .filter((value): value is string => Boolean(value))
     .sort()
     .at(-1)!;
+  const chat = state.chats.find((candidate) => candidate.id === task.id);
+  const worksIn = isWorkRepository(state.repositories.find((repository) => repository.id === task.repositoryId));
+  const worktree = state.worktrees.find((candidate) => candidate.id === task.currentWorktreeId);
+  const ended = latestTurn?.settledAt;
+  const unread = Boolean(ended && (!chat?.readAt || ended > chat.readAt));
+  const failed = latestTurn?.outcome === 'FAILED' || latestTurn?.outcome === 'NEEDS_ATTENTION';
+  const asks = needsInput ? state.interactionRequests.find((request) => request.taskId === task.id && request.status === 'PENDING') : undefined;
   return {
     id: task.id,
     title: task.title,
     runtimeId: task.runtimeId,
+    ...(worksIn ? { repositoryId: task.repositoryId } : {}),
+    ...(worksIn && worktree?.status === 'PRESENT' ? { worktree: true } : {}),
     status,
     latestRevision,
-    updatedAt
+    updatedAt,
+    unread,
+    answered: Boolean(ended),
+    ...(asks ? askedFor(asks) : failed && unread ? { needs: 'FAILED' } : {}),
+    ...(failed ? { failed: true } : {}),
+    ...(chat?.pinned ? { pinned: chat.pinned } : {})
   };
 }
 
@@ -7355,10 +7393,24 @@ async function projectDesignConversationPage(
   );
   return {
     entries,
+    chat: projectDesignChat(state, task, entries),
     ...(allTurns.length > turns.length && turns[0]
       ? { previousCursor: encodeDesignConversationCursor(turns[0].order) }
       : {})
   };
+}
+
+/** Whether a Design's name, repository, or a word in its chat holds what the person looks for. */
+async function designHolds(state: StoreState, task: Task, words: string): Promise<boolean> {
+  const holds = (text: string | undefined) => Boolean(text?.toLocaleLowerCase().includes(words));
+  const repository = state.repositories.find((candidate) => candidate.id === task.repositoryId);
+  if (holds(task.title) || holds(task.prompt) || (isWorkRepository(repository) && holds(repository?.name))) return true;
+  for (const turn of state.designTurns.filter((candidate) => candidate.designId === task.id)) {
+    if (holds(state.runs.find((run) => run.id === turn.runId)?.finalMessage)) return true;
+    const message = state.artifacts.find((artifact) => artifact.id === turn.messageArtifactId);
+    if (message && holds(await readPrivateArtifactFile(message.path, message.byteCount))) return true;
+  }
+  return false;
 }
 
 async function projectDesignConversationEntry(
@@ -7381,9 +7433,6 @@ async function projectDesignConversationEntry(
           ? await readPrivateArtifactFile(artifact.path, artifact.byteCount)
           : '',
     assistantMessage: run?.finalMessage,
-    userInputInteractions: state.interactionRequests.filter((interaction) =>
-      interaction.runId === run?.id && interaction.type === 'USER_INPUT'),
-    runStatus: run?.status,
     readyRevision:
       turn.outcome === 'READY'
         ? state.designRevisions.find(
@@ -7393,6 +7442,40 @@ async function projectDesignConversationEntry(
               revision.turnId === turn.id
           )
         : undefined
+  };
+}
+
+/** A Design's turns as the chat they are: each opened by the person's message, with what its agent did and asked. */
+function projectDesignChat(state: StoreState, task: Task, entries: readonly DesignConversationEntry[]): ConversationRecords {
+  const wanted = new Set(entries.flatMap(({ turn }) => (turn.runId ? [turn.runId] : [])));
+  const runs = state.runs.filter((run) => wanted.has(run.id)).map((run) => ({ ...run, chatId: task.id }));
+  const runIds = new Set(runs.map((run) => run.id));
+  const sessionIds = new Set(runs.map((run) => run.sessionId));
+  const files = new Map(state.designReferences.filter((reference) => reference.designId === task.id).map((reference) => [reference.id, reference.attachmentId]));
+  const messages = entries.flatMap(({ turn, userMessage }): ChatMessage[] => {
+    const started = turn.runId !== undefined && runIds.has(turn.runId);
+    if (turn.outcome === 'CANCELED' && !started) return [];
+    return [{
+      id: turn.id, chatId: task.id, taskId: task.id, order: turn.order, text: userMessage, delivery: 'AFTER_TURN',
+      state: started ? 'READ' : turn.outcome === undefined ? 'WAITING' : 'NOT_SENT',
+      attachmentIds: turn.referenceIds.flatMap((id) => files.get(id) ?? []),
+      ...(turn.runId ? { runId: turn.runId } : {}), ...(!started && turn.failureReason ? { detail: turn.failureReason } : {}),
+      createdAt: turn.createdAt, updatedAt: turn.settledAt ?? turn.createdAt
+    }];
+  });
+  const items: AgentItemRecord[] = [];
+  let room: number = DESIGN_LIMITS.activityBytes;
+  for (const item of state.agentItems.filter((candidate) => runIds.has(candidate.runId)).sort((left, right) => right.createdAt.localeCompare(left.createdAt))) {
+    room -= JSON.stringify(item).length;
+    if (room < 0) break;
+    items.push(item);
+  }
+  return {
+    runs, messages, items: items.reverse(),
+    chats: [state.chats.find((chat) => chat.id === task.id) ?? mainChat(task)],
+    interactions: state.interactionRequests.filter((request) => runIds.has(request.runId)),
+    sessions: state.agentSessions.filter((session) => sessionIds.has(session.id)),
+    plans: state.agentPlanRevisions.filter((plan) => runIds.has(plan.runId))
   };
 }
 

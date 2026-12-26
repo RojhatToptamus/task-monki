@@ -15,7 +15,7 @@ import { isAgentId } from '../../shared/agent';
 import type { ProgramDownload } from '../../shared/programs';
 import { groupedCode } from '../model/formatting';
 import { ActionMenu } from './ActionMenu';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from './Dialog';
 import { CopyIconButton } from './CopyIconButton';
 import { FactLine } from './FactLine';
 import { KeyForm } from './KeyForm';
@@ -23,6 +23,7 @@ import { ProviderMark } from './ProviderMark';
 import { BusyButton, useAction } from './useAction';
 import { useNextStepFocus } from './useNextStepFocus';
 import { Presence } from './presence';
+import { Segmented } from './Segmented';
 
 /**
  * One agent's row in Settings › Agents, the same on This computer and on each
@@ -116,17 +117,8 @@ export function SourceWays({ agent, options, chosenId, held, onChoose }: {
 }) {
   if (options.length < 2) return null;
   return (
-    <div className="segmented" role="group" aria-label={`How ${agent.displayName} connects`}>
-      {options.map((connection) => {
-        const disabled = held?.connectionId === connection.id;
-        return (
-          <button key={connection.id} type="button" className="segmented__btn" aria-pressed={connection.id === chosenId} disabled={disabled}
-            {...(disabled ? { 'aria-describedby': held.reasonId } : {})} onClick={() => onChoose(connection)}>
-            {sourceName(connection, agent)}
-          </button>
-        );
-      })}
-    </div>
+    <Segmented label={`How ${agent.displayName} connects`} value={chosenId} onChange={(id) => onChoose(options.find((connection) => connection.id === id)!)}
+      options={options.map((connection) => ({ value: connection.id, label: sourceName(connection, agent), ...(held?.connectionId === connection.id ? { disabled: true, describedBy: held.reasonId } : {}) }))} />
   );
 }
 
@@ -274,7 +266,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
         {page ? <a className="outline-button" href={page} target="_blank" rel="noopener noreferrer" data-next-step="">Open page</a> : null}
         {step?.kind === 'PASTE_CODE' ? (
           <form className="tm-key-form" onSubmit={submitCode}>
-            <input className="tm-settings__input tm-key-form__code" aria-label="Code from the sign-in page" value={code} disabled={busy}
+            <input className="tm-input tm-key-form__code" aria-label="Code from the sign-in page" value={code} disabled={busy}
               aria-invalid={Boolean(step.rejected)} aria-describedby={lineId}
               autoComplete="off" spellCheck={false} data-next-step="" onChange={(event) => setCode(event.target.value)} />
             <BusyButton type="submit" className="primary-button" state={action.state('SUBMIT_CODE')} label="Sign in" busyLabel="Signing in…" disabled={busy || !code.trim()} />

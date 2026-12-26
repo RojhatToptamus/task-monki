@@ -1,5 +1,9 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import * as Popover from '@radix-ui/react-popover';
 import { Icon } from './Icon';
+import { useLayerContainer } from './layerContainer';
+import { RowsSkeleton, Skeleton } from './Skeleton';
+import { Empty } from './Empty';
 
 /** One thing to choose: its words, and at most one quiet note at the right edge. */
 export interface Choice {
@@ -35,6 +39,18 @@ export interface ChoiceGroup {
   apart?: true;
 }
 
+/** A setting that belongs to what is chosen, as one row at the foot: what it is now, and its own choices beside it. */
+export interface ChoiceStep {
+  label: string;
+  now?: string;
+  choices: readonly Choice[];
+  onChoose(value: string): void;
+}
+
+const STEP = 'step:';
+/** The way from the row to its choices may cross another row for this long. */
+const CROSSING_MS = 220;
+
 /** A longer list gets a search on top. In a shorter one, typing goes to the row. */
 export const SHORT_LIST = 12;
 const TYPING_MS = 700;
@@ -57,7 +73,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   onChoose(value: string): void;
   /** Names the search. The list finds by itself, or its owner does, who then holds the words. */
   search?: { placeholder: string; query?: string; onQuery?(query: string): void };
-  /** What stands in place of the rows: that they are being read, or that there are none. */
+  /** What stands in place of the rows once they are read: that there are none, or why. */
   empty?: ReactNode;
   /** The field that keeps the focus, and gives its keys through the handle. */
   driven?: true;
@@ -65,8 +81,10 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   onActive?(id: string | undefined, value: string | undefined): void;
   disabled?: boolean;
   id?: string;
+  /** The rows are being read. */
   busy?: boolean;
-}>(function ChoiceList({ label, groups, onChoose, search, empty, driven, onActive, disabled, id: givenId, busy }, ref) {
+  step?: ChoiceStep;
+}>(function ChoiceList({ label, groups, onChoose, search, empty, driven, onActive, disabled, id: givenId, busy, step }, ref) {
   const ownId = useId();
   const id = givenId ?? ownId;
   const list = useRef<HTMLDivElement>(null);
@@ -75,6 +93,8 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   const [ownQuery, setOwnQuery] = useState('');
   const [active, setActive] = useState<string>();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const [stepping, setStepping] = useState(false);
+  const crossing = useRef<{ timer: number; to: string }>(undefined);
   const found = search?.query === undefined;
   const query = search?.query ?? ownQuery;
   const total = groups.reduce((count, group) => count + group.choices.length + (group.more?.choices.length ?? 0), 0);
@@ -94,6 +114,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
     ...group.choices.filter((choice) => !choice.blocked).map((choice) => ({ key: choice.value, words: choice.label, choose: () => onChoose(choice.value) })),
     ...(group.folded ? [{ key: foldKey(group.key), words: group.folded.label, choose: () => unfold(group.key, group.folded!.choices) }] : [])
   ]);
+  if (step) rows.push({ key: STEP, words: step.label, choose: () => setStepping(true) });
   const chosen = shown.flatMap((group) => group.choices).find((choice) => choice.chosen)?.value;
   const at = rows.find((row) => row.key === active)?.key ?? (query ? rows[0]?.key : rows.find((row) => row.key === chosen)?.key ?? rows[0]?.key);
   const optionId = (key: string) => `${id}-${key.replace(/[^\w-]/gu, '_')}`;
@@ -104,6 +125,28 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
     setActive(choices.find((choice) => !choice.blocked)?.value);
   }
   const move = (to: number) => setActive(rows[(to + rows.length) % rows.length]?.key);
+  const focus = () => (field.current ?? list.current)?.focus({ preventScroll: true });
+  const stay = () => {
+    window.clearTimeout(crossing.current?.timer);
+    crossing.current = undefined;
+  };
+  useEffect(() => () => window.clearTimeout(crossing.current?.timer), []);
+  const leaveStep = () => {
+    stay();
+    setStepping(false);
+    focus();
+  };
+  /** The pointer is on a row. Another row than the step's closes the step's choices, unless the pointer only crosses it. */
+  const point = (key: string) => {
+    if (stepping && key !== STEP) {
+      if (crossing.current) crossing.current.to = key;
+      else crossing.current = { to: key, timer: window.setTimeout(() => { const to = crossing.current!.to; leaveStep(); setActive(to); }, CROSSING_MS) };
+      return;
+    }
+    if (key !== at) setActive(key);
+    if (key !== STEP) stay();
+    else if (!stepping && !crossing.current) crossing.current = { to: key, timer: window.setTimeout(() => { crossing.current = undefined; setStepping(true); }, CROSSING_MS / 2) };
+  };
   const ask = (words: string) => {
     if (found) setOwnQuery(words);
     else search?.onQuery?.(words);
@@ -123,6 +166,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
     const index = rows.findIndex((row) => row.key === at);
     if (event.key === 'ArrowDown') move(index + 1);
     else if (event.key === 'ArrowUp') move(index < 0 ? -1 : index - 1);
+    else if (event.key === 'ArrowRight' && at === STEP) setStepping(true);
     else if (event.key === 'Enter' || (event.key === ' ' && !searches && !driven && Date.now() - typed.current.at > TYPING_MS)) rows[index]?.choose();
     else if (searches || driven) return false;
     else if (event.key === 'Home') move(0);
@@ -134,7 +178,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   };
   useImperativeHandle(ref, () => ({
     key,
-    focus: () => (field.current ?? list.current)?.focus({ preventScroll: true }),
+    focus,
     clear: () => {
       if (!query || !searches) return false;
       ask('');
@@ -142,17 +186,21 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
     }
   }));
   useEffect(() => { onActive?.(activeId, at); }, [activeId, at, onActive]);
+  const opened = useRef(false);
   useLayoutEffect(() => {
     const row = list.current?.querySelector<HTMLElement>('[data-active="true"]');
-    // The first row brings the name of its group into view with it.
-    (row && row === list.current?.querySelector('[role="option"]') ? list.current?.firstElementChild : row)?.scrollIntoView({ block: 'nearest' });
+    const first = row !== null && row !== undefined && row === list.current?.querySelector('[role="option"]');
+    // The first row brings the name of its group into view with it. A list opens with what is chosen in its middle.
+    if (first) list.current!.scrollTop = 0;
+    else row?.scrollIntoView({ block: opened.current ? 'nearest' : 'center' });
+    if (row) opened.current = true;
   }, [activeId]);
 
   const option = (key: string, choice: Pick<Choice, 'label'> & Partial<Choice>, choose: () => void, quiet?: true) => {
     const words = <>{choice.before ? <span className="tm-menu__before">{choice.before}</span> : null}{choice.label}</>;
     return (
     <div key={key} id={optionId(key)} role="option" className="tm-menu__row" aria-selected={choice.chosen ?? (driven ? key === at : false)} aria-disabled={choice.blocked ? true : undefined}
-      aria-label={choice.spoken} aria-describedby={choice.spoken && (choice.blocked ?? choice.note) ? `${optionId(key)}-note` : undefined} data-active={key === at} data-quiet={quiet ?? choice.quiet} onPointerMove={() => { if (!choice.blocked && !disabled && key !== at) setActive(key); }}
+      aria-label={choice.spoken} aria-describedby={choice.spoken && (choice.blocked ?? choice.note) ? `${optionId(key)}-note` : undefined} data-active={key === at} data-quiet={quiet ?? choice.quiet} onPointerMove={() => { if (!choice.blocked && !disabled && (key !== at || stepping)) point(key); }}
       onPointerDown={(event) => event.preventDefault()} onClick={() => { if (!choice.blocked && !disabled) choose(); }}>
       {choice.lead ? <span className="tm-menu__lead" aria-hidden="true">{choice.lead}</span> : null}
       {choice.detail ? <span className="tm-menu__copy"><span className="tm-menu__words">{words}</span><small>{choice.detail}</small></span> : <span className="tm-menu__words">{words}</span>}
@@ -171,7 +219,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
           if (!key(event) && event.key === 'Enter') event.preventDefault();
         }} />
     ) : null}
-    <div className="tm-menu__body"><div ref={list} id={id} className="tm-menu__scroll" role="listbox" aria-label={label} aria-busy={busy || undefined} tabIndex={searches || driven ? undefined : -1}
+    <div className="tm-menu__body"><div ref={list} id={id} className="tm-menu__scroll" role="listbox" aria-label={label} aria-busy={busy || undefined} tabIndex={searches || driven ? undefined : -1} aria-owns={step ? optionId(STEP) : undefined}
       aria-activedescendant={searches || driven ? undefined : activeId} onKeyDown={searches || driven ? undefined : key}>
       {shown.map((group, index) => (
         <div key={group.key} role="group" aria-label={group.label} className="tm-menu__group" data-apart={group.apart && index > 0 ? true : undefined}>
@@ -180,7 +228,43 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
           {group.folded ? option(foldKey(group.key), { label: group.folded.label }, () => unfold(group.key, group.folded!.choices), true) : null}
         </div>
       ))}
-      {rows.length === 0 && !shown.length ? <p className="tm-menu__none" role="presentation">{empty ?? 'Nothing found'}</p> : null}
+      {shown.length ? null : busy ? <Skeleton><RowsSkeleton row="tm-menu__row" rows={4} /></Skeleton> : <Empty size="sm">{empty ?? 'Nothing found'}</Empty>}
     </div></div>
+    {step ? <StepRow step={step} id={optionId(STEP)} active={at === STEP} open={stepping} onPoint={() => point(STEP)} onStay={stay} onOpen={() => { stay(); setActive(STEP); setStepping(true); }} onLeave={leaveStep} /> : null}
   </>;
 });
+
+function StepRow({ step, id, active, open, onPoint, onStay, onOpen, onLeave }: {
+  step: ChoiceStep; id: string; active: boolean; open: boolean; onPoint(): void; onStay(): void; onOpen(): void; onLeave(): void;
+}) {
+  const [container, anchor] = useLayerContainer();
+  const choices = useRef<ChoiceListHandle>(null);
+  return (
+    <Popover.Root open={open} onOpenChange={(next) => (next ? onOpen() : onLeave())}>
+      <div className="tm-menu__step">
+        <Popover.Anchor asChild>
+          <div ref={anchor} id={id} role="option" className="tm-menu__row" aria-selected={false} aria-haspopup="listbox" aria-expanded={open} aria-label={step.now ? `${step.label}: ${step.now}` : step.label}
+            data-active={active || open} onPointerMove={() => { if (!open) onPoint(); else onStay(); }} onPointerDown={(event) => event.preventDefault()} onClick={onOpen}>
+            <span className="tm-menu__words">{step.label}</span>
+            {step.now ? <span className="tm-menu__note">{step.now}</span> : null}
+            <Icon name="chevron-right" className="tm-menu__more" size={13} />
+          </div>
+        </Popover.Anchor>
+      </div>
+      <Popover.Portal container={container}>
+        <Popover.Content className="tm-menu tm-menu--sub" aria-label={step.label} side="right" align="end" sideOffset={4} alignOffset={-4} collisionPadding={8} onPointerMove={onStay}
+          onOpenAutoFocus={(event) => { event.preventDefault(); choices.current?.focus(); }} onCloseAutoFocus={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => { event.preventDefault(); onLeave(); }}
+          onKeyDown={(event) => {
+            // The keys of this list are not the keys of the one beside it.
+            event.stopPropagation();
+            if (event.key !== 'ArrowLeft') return;
+            event.preventDefault();
+            onLeave();
+          }}>
+          <ChoiceList ref={choices} label={step.label} groups={[{ key: 'step', choices: step.choices }]} onChoose={(value) => { onLeave(); step.onChoose(value); }} />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}

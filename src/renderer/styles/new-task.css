@@ -1,25 +1,7 @@
-/* ----------------------------------------------------------------------- */
-/* New task: a focused modal over the app                                  */
-/* ----------------------------------------------------------------------- */
-
-.newtask-modal__panel {
-  position: relative;
-  z-index: var(--layer-sticky);
-  display: flex;
-  flex-direction: column;
-  width: min(640px, 100%);
-  max-height: calc(100vh - max(48px, 10vh) - 48px);
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-modal);
-  font-size: var(--t-body);
-}
-
-.newtask-modal--closing .newtask-modal__panel {
-  pointer-events: none;
-}
+/* Expanded, a writing size for a long description: it ends where the window lets it, and the description
+   takes every line that the form leaves. On a short window it keeps its own height and the body scrolls. */
+.tm-dialog[data-expanded] :is(.newtask-section, .field--prompt, .field--prompt > .tm-composer, .field.field--prompt textarea) { flex: 1 1 auto; }
+.tm-dialog[data-expanded] .field--prompt > .tm-composer { display: flex; flex-direction: column; }
 
 /* The panel head (DESIGN.md 9.1): 48 tall. */
 .newtask-modal__header {
@@ -41,7 +23,6 @@
   min-width: 0;
 }
 
-
 /* Runner with nothing to fill in: the one fact, where the fields would be (DESIGN.md 10). */
 .newtask-runner__note {
   margin: 0;
@@ -56,29 +37,6 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 2px;
-}
-
-/* Expanded, a writing size for a long description: the reading column's width
-   and the height the modal may take, so its head stays where it was and it ends
-   48px above the window's edge. The description takes every line the form leaves. */
-.newtask-modal__panel--expanded {
-  width: min(880px, 100%);
-  height: calc(100vh - max(48px, 10vh) - 48px);
-}
-
-/* The description grows into the room; on a short window it keeps its own
-   height and the body scrolls, so its toolbar never leaves the field. */
-.newtask-modal__panel--expanded :is(.newtask-section, .field--prompt, .field--prompt > .tm-composer) {
-  flex: 1 1 auto;
-}
-
-.newtask-modal__panel--expanded .field--prompt > .tm-composer {
-  display: flex;
-  flex-direction: column;
-}
-
-.newtask-modal__panel--expanded .field.field--prompt textarea {
-  flex: 1 1 auto;
 }
 
 .newtask-modal__heading strong {
@@ -133,7 +91,6 @@
   scrollbar-gutter: stable;
   border: 0;
   border-radius: var(--r-sm);
-  background: var(--field);
 }
 
 /* A two-line row (DESIGN.md 9.1): 48 tall, the mark 12px from its words. */
@@ -234,14 +191,6 @@
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-/* Refining in progress: the surface says it is busy and the text stays
-   readable, with no veil over it. */
-/* In a form the composer is one more field, filled and focused like the inputs
-   beside it. */
-.field--prompt .tm-composer {
-  background: var(--field);
-}
-
 .field--prompt .tm-composer:has(textarea:focus) {
   background: var(--field-focus);
 }
@@ -283,11 +232,6 @@
   display: none;
 }
 
-.app-shell[data-input-modality='keyboard'] .task-attachment__remove:focus {
-  outline: 0;
-  box-shadow: var(--focus-halo);
-}
-
 .task-attachments {
   display: flex;
   flex-wrap: wrap;
@@ -300,104 +244,60 @@
 
 .tm-composer > .task-attachments { padding: 8px 12px 12px; }
 
+/* One file is one tile: its sign, its name and one fact, or the picture itself. */
 .task-attachment {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
-  width: max-content;
-  max-width: min(280px, 100%);
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 48px;
-  padding: 6px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
+  max-width: min(220px, 100%);
+  height: var(--h-row-tall);
+  padding: 0 12px;
+  border-radius: var(--r);
+  background: var(--press);
+  font-size: var(--t-body);
+  line-height: var(--lh-ui);
 }
 
-/* 6px inside the chip's 8px corner: the nested radius floors at 4px. */
-.task-attachment__preview {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
+.task-attachment:has(> .task-attachment__remove) { padding-right: 34px; }
+.task-attachment > .tm-icon { flex: none; color: var(--muted); }
+.task-attachment__body { display: grid; min-width: 0; }
+
+.task-attachment :is(.task-attachment__name, .task-attachment__meta) {
   overflow: hidden;
-  border: 0;
-  border-radius: var(--r-2xs);
-  background: var(--card);
-  color: var(--muted);
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.task-attachment__preview img {
+.task-attachment__name { color: var(--text); font-weight: var(--w-regular); user-select: text; }
+.task-attachment__meta { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+/* What the file is here, then its size, each its own fact. */
+.task-attachment__label { margin-right: 8px; }
+
+/* A reason is read in full, however long it is. */
+.task-attachment[data-failed] { max-width: min(320px, 100%); height: auto; min-height: var(--h-row-tall); padding-block: 6px; }
+.task-attachment[data-failed] .task-attachment__meta { color: var(--blocked-ink); white-space: normal; }
+
+.task-attachment[data-picture] { flex: none; width: 72px; padding: 0; }
+
+.task-attachment__picture {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-}
-
-.task-attachment__body {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.task-attachment__name {
-  display: block;
-  min-width: 0;
   overflow: hidden;
-  user-select: text;
-  color: var(--text-soft);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.task-attachment__meta {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* What happened to the file, then its size, each its own fact. */
-.task-attachment__label {
-  margin-right: 8px;
-}
-
-.task-attachment--error .task-attachment__meta {
-  color: var(--blocked-ink);
-}
-
-/* An icon button: 28 square with 8px corners, as `tm-iconbtn`. */
-.task-attachment__remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--h-icon);
-  height: var(--h-icon);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
+  border-radius: inherit;
   color: var(--muted);
 }
 
-.task-attachment__remove:not(:disabled):hover {
-  background-color: var(--hover);
-  color: var(--text);
-}
+.task-attachment__picture > * { grid-area: 1 / 1; }
+.task-attachment__picture > :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; }
 
-.task-attachment__remove:disabled {
-  color: var(--text-disabled);
-}
+.task-attachment__remove { position: absolute; top: 2px; right: 2px; }
 
 /* 8px inside the composer's 12px corner, so its own corner is 4px. */
 .task-attachment-drop {
@@ -408,27 +308,12 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px dashed var(--edge);
+  border: 1px dashed;
   border-radius: var(--r-2xs);
-  background: var(--surface);
   color: var(--text-soft);
   font-size: var(--t-help);
   font-weight: var(--w-medium);
   pointer-events: none;
-}
-
-.task-attachment-message {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
-.task-attachment-message--error {
-  color: var(--blocked-ink);
 }
 
 /* The refined text shown as a proposal with Accept / Revert: a recessed group
@@ -437,7 +322,6 @@
   margin-top: 12px;
   border: 0;
   border-radius: var(--r-md);
-  background: var(--panel);
   padding: 12px;
 }
 
@@ -463,7 +347,6 @@
   word-break: break-word;
   font: var(--t-body)/var(--lh-prose) var(--font-ui);
   color: var(--text-soft);
-  text-wrap: pretty;
 }
 
 .field__proposal-actions {
@@ -510,19 +393,8 @@
   font-size: var(--t-help);
 }
 
-/* A key (DESIGN.md A.4): 4px corners, the field fill, the label ink. */
-.newtask-modal__hint kbd {
-  padding: 2px 6px;
-  border-radius: var(--r-2xs);
-  background: var(--field);
-  color: var(--faint);
-  font: inherit;
-  line-height: var(--lh-meta);
-}
-.import-work__comparison { display: flex; }
-.import-work__comparison .segmented__btn { flex: 1; }
 .import-work__commit { font-family: var(--font-mono); }
-.import-work__preview { border-radius: var(--r-sm); background: var(--well); font-size: var(--t-help); }
+.import-work__preview { border-radius: var(--r-sm); font-size: var(--t-help); }
 .import-work__preview-summary { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--text-soft); }
 .import-work__preview-summary > div { flex: 1; min-width: 0; }
 .import-work__preview-summary p { margin: 0 0 2px; overflow-wrap: anywhere; }
@@ -538,7 +410,7 @@
 .import-work__diffstat span:last-child { color: var(--blocked-ink); }
 .import-work__changes p { margin: 0; color: var(--muted); }
 /* Not code, so not a well: a recessed group on the panel plane. */
-.import-work__existing { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-md); background: var(--panel); }
+.import-work__existing { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-md); }
 .import-work__existing-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--t-help); }
 .import-work__existing strong { font-size: var(--t-heading); }
 .import-work__existing code { overflow-wrap: anywhere; font-size: var(--t-meta); color: var(--muted); }
@@ -547,9 +419,6 @@
 /* The label row keeps one height while the list loads and after it names the
    repository; the repository switcher gives back the height its target adds. */
 .remote-work__header { min-height: var(--lh-ui); }
-/* Why the list could not be read, with Retry at its end when retrying can help. */
-.remote-work__problem { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px; }
-.remote-work__problem code { color: inherit; font-size: var(--t-meta); }
 /* The title keeps at least half the row; a long branch name gives way first and
    the author and date stay whole. */
 .remote-work__meta { display: flex; flex: 0 1 auto; gap: 8px; max-width: 50%; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-meta); white-space: nowrap; }
@@ -580,29 +449,6 @@
   color: var(--muted);
   font-size: var(--t-help);
 }
-
-.form-error {
-  margin: 0;
-  color: var(--blocked-ink);
-  font-size: var(--t-help);
-}
-
-.form-warning {
-  margin: 0;
-  color: var(--waiting-ink);
-  font-size: var(--t-help);
-}
-
-.form-warning--action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.form-warning--action p {
-  margin: 0;
-}
 .task-attachment__open {
   padding: 0;
   border: 0;
@@ -612,11 +458,9 @@
 }
 
 .task-attachment__open:hover { text-decoration: underline; }
-.task-attachment-preview { width: min(800px, calc(100vw - 32px)); }
-.task-attachment-preview__header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
-.task-attachment-preview__header h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.task-attachment-preview__header button { flex: 0 0 auto; }
-.task-attachment-preview__content { max-height: 65vh; overflow: auto; }
+/* One size whatever the file, so the dialog stands still while it is read. */
+.task-attachment-preview { display: grid; align-content: safe center; height: 65vh; margin-bottom: 24px; overflow: auto; user-select: text; }
+.task-attachment-preview > :not(img) { align-self: start; }
 .task-attachment-preview__image { display: block; max-width: 100%; max-height: 65vh; margin: auto; object-fit: contain; }
 .task-attachment-preview__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-help); }
 

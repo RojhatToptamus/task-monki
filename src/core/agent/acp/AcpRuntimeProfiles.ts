@@ -14,6 +14,7 @@ import type { AcpToolCallUpdate } from './AcpProtocol';
 import {
   OPENCODE_ASKING_MODE,
   OPENCODE_ENVIRONMENT,
+  OPENCODE_READING_ENVIRONMENT,
   OPENCODE_PREVIEW_MODE,
   OPENCODE_READ_ONLY_MODE
 } from './AcpOpenCodeLaunch';
@@ -81,6 +82,10 @@ export interface AcpRuntimeProfile {
         modeId: string;
         /** The mode of the Preview conversation, whose person can answer, where that is another one. */
         previewModeId?: string;
+        /** The mode alone is not enough: what only reads runs in a process of its own, with this set in it. */
+        ownProcess?: { environment: Readonly<Record<string, string>> };
+        /** What such a session takes besides, in its `_meta.claudeCode.options`. */
+        claudeCodeOptions?: Readonly<Record<string, unknown>>;
         policyId: string;
         detail: string;
       }
@@ -395,9 +400,11 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   readOnlyTurnPolicy: {
     kind: 'SESSION_MODE',
     modeId: 'plan',
-    policyId: 'claude-agent-acp/plan-preview-generation@v1',
+    // A repository's hooks and MCP servers are commands that start with the session: to review somebody else's branch must not run them.
+    claudeCodeOptions: { settingSources: ['user'] },
+    policyId: 'claude-agent-acp/plan-preview-generation@v2',
     detail:
-      'Claude Agent ACP plan mode limits normal edits. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
+      'Claude Agent ACP plan mode limits normal edits. Its session loads nothing of the repository\'s own Claude settings, so no hook and no MCP server of it runs. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
   },
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
   designSkillAdditionalDirectoryRequired: true,
@@ -527,9 +534,10 @@ export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
     kind: 'SESSION_MODE',
     modeId: OPENCODE_READ_ONLY_MODE,
     previewModeId: OPENCODE_PREVIEW_MODE,
-    policyId: 'opencode/read-only-agent@v2',
+    ownProcess: { environment: OPENCODE_READING_ENVIRONMENT },
+    policyId: 'opencode/read-only-agent@v3',
     detail:
-      'OpenCode denies every tool but reads in the worktree to the agent that read-only turns run in. Task Monki also compares repository state after the turn.'
+      'OpenCode denies every tool but reads in the worktree to the agent that read-only turns run in. Their process loads nothing of the repository\'s own OpenCode configuration, so no plugin of it runs. Task Monki also compares repository state after the turn.'
   },
   // Its "Always allow" is not offered (`allowRememberedPermissions`): OpenCode saves it for the whole project,
   // where the person's own OpenCode follows it too.
@@ -607,6 +615,22 @@ export const ACP_RUNTIME_PROFILES = [
   ANTIGRAVITY_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE
 ] as const;
+
+const TASKS_ONLY = 'This agent only works on tasks.';
+
+/** Whether the agent runs what only reads in a process of its own, beside the one for work on tasks. */
+export function readsInOwnProcess({ readOnlyTurnPolicy: policy }: Pick<AcpRuntimeProfile, 'readOnlyTurnPolicy'>): boolean {
+  return policy?.kind === 'DEDICATED_PROCESS' || policy?.ownProcess !== undefined;
+}
+
+/**
+ * What a session that only reads is told before its first words, where it loads nothing of the repository's agent
+ * configuration: the same switch leaves out the project's instructions, which are only text and which it still needs.
+ */
+export function unloadedInstructionsNote({ readOnlyTurnPolicy: policy }: Pick<AcpRuntimeProfile, 'readOnlyTurnPolicy'>): string | undefined {
+  if (policy?.kind !== 'SESSION_MODE' || !(policy.ownProcess || policy.claudeCodeOptions)) return undefined;
+  return 'This session did not load the repository\'s own instructions for agents. If AGENTS.md or CLAUDE.md is in the top folder of the repository, read it before you answer, and follow it. Do not mention this note.';
+}
 
 export function acpCapabilities(
   profile: AcpRuntimeProfile,
@@ -722,7 +746,7 @@ export function acpCapabilities(
         detail: 'ACP cannot attest a restricted app-owned read root for Design skills.'
       },
       ...(profile.tasksOnly
-        ? { [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: `${profile.descriptor.displayName} runs tasks alone.` } }
+        ? { [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: TASKS_ONLY } }
         : {}),
       // Read-only work in a separate process cannot carry the task session's Task Monki tools.
       ...(configuredReadOnlyPolicy?.kind === 'DEDICATED_PROCESS'
@@ -801,7 +825,7 @@ export function acpDesignSupport(input: {
   modelId: string;
 }): AgentCapability {
   if (input.profile.tasksOnly) {
-    return { maturity: 'unsupported', detail: `${input.profile.descriptor.displayName} runs tasks alone.` };
+    return { maturity: 'unsupported', detail: TASKS_ONLY };
   }
   const imageSupport = acpImageInputSupport(input);
   return imageSupport.enabled

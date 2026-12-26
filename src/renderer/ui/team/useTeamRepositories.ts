@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { kept, useKept } from '../kept';
 import type { HubClient } from '../../api/hubClient';
 import type { TeamRepositoryList } from '../../model/teamRepositories';
 
@@ -17,14 +18,22 @@ interface Read {
   error?: string;
 }
 
+const NO_CLIENT = {};
+
+/** The teams whose repositories the person may create a task in. */
+export function creatableTeams(memberships: ReadonlyArray<{ organizationId: string; canDrive: boolean; repositoryRead: boolean }> = []): string[] {
+  return memberships.filter((membership) => membership.canDrive && membership.repositoryRead).map((membership) => membership.organizationId);
+}
+
 /**
- * The repositories of the given teams as the person sees them, read from the hub when the
- * surface opens, when `revision` changes (the team connected or changed its installation) and when
+ * The repositories of the given teams as the person sees them: as they were last read, then read again
+ * from the hub when the surface opens, when `revision` changes (the team connected or changed its installation) and when
  * the surface asks again. Nothing polls.
  */
 export function useTeamRepositories(client: HubClient | undefined, organizationIds: readonly string[], revision = ''): TeamRepositoryLists {
   const key = organizationIds.join('\n');
-  const [read, setRead] = useState<Read>();
+  const slot = `repositories ${key}\n${revision}`;
+  const [read, take] = useKept<Read>(client ?? NO_CLIENT, slot);
   const [asked, setAsked] = useState<{ count: number; fresh: readonly string[] }>({ count: 0, fresh: [] });
   useEffect(() => {
     if (!client || !key) return undefined;
@@ -34,16 +43,17 @@ export function useTeamRepositories(client: HubClient | undefined, organizationI
       organizationId,
       ...(await (asked.fresh.includes(organizationId) ? client.refreshTeamRepositories(organizationId) : client.teamRepositories(organizationId)))
     }))).then(
-      (lists) => { if (current) setRead({ key: readKey, lists }); },
+      (lists) => { if (current) take({ key: readKey, lists }); },
       (caught: unknown) => {
         if (!current) return;
         const error = caught instanceof Error ? caught.message : 'The team\'s repositories could not be read.';
         // What was read before for the same teams stays shown beside why it was not read again.
-        setRead((previous) => ({ key: readKey, ...(previous?.key === readKey && previous.lists ? { lists: previous.lists } : {}), error }));
+        const previous = kept<Read>(client, slot);
+        take({ key: readKey, ...(previous?.key === readKey && previous.lists ? { lists: previous.lists } : {}), error });
       }
     );
     return () => { current = false; };
-  }, [client, key, revision, asked]);
+  }, [client, key, slot, revision, asked, take]);
   const reload = useCallback((fresh: readonly string[] = []) => setAsked((previous) => ({ count: previous.count + 1, fresh })), []);
   const shown = client && key && read?.key === `${key}\n${revision}` ? read : undefined;
   return {
