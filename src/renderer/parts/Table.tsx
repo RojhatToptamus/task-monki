@@ -26,7 +26,7 @@ export function Table({ label, columns, rows }: { label: string; columns: readon
   const name = (row: TableRow, cell: ReactNode) => {
     const words = row.note || row.lead ? (
       <span className="p-table__name">{row.lead}<span className="p-table__words"><span className="p-table__cut" title={typeof cell === 'string' ? cell : undefined}>{cell}</span>
-        {row.note ? <span className="p-table__cut p-table__note" title={typeof row.note === 'string' ? row.note : undefined}>{row.note}</span> : null}</span></span>
+        {row.note ? <span className="p-table__cut p-table__note" data-words="" title={typeof row.note === 'string' ? row.note : undefined}>{row.note}</span> : null}</span></span>
     ) : <span className="p-table__cut" title={typeof cell === 'string' ? cell : undefined}>{cell}</span>;
     return row.onOpen ? <button type="button" aria-label={row.label} {...row.and} onClick={(event) => { event.stopPropagation(); row.onOpen?.(event.currentTarget); }}>{words}</button> : words;
   };
