@@ -1402,7 +1402,7 @@ it. A tab's weight never changes and a tab never carries a count.
 - Cards reflow by column count, never by shrinking below their minimum: 3 → 2 →
   1, and a one-column card is full width.
 - The board is not a card grid: its four phase lanes stay side by side at every
-  supported window width, with a 188px lane floor. When a wide rail leaves less
+  supported window width, with a 180px lane floor. When a wide rail leaves less
   than that floor, the lanes scroll horizontally; phases never stack inside the
   app's minimum window. A card's status keeps its whole word; in a lane too
   narrow for both, the pull request wraps beneath it rather than clipping either.

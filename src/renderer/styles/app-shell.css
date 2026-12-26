@@ -373,9 +373,9 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(188px, 1fr));
+  grid-template-columns: repeat(4, minmax(180px, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: 16px;
   padding: 6px var(--tm-gutter-end) 24px var(--tm-gutter);
   overflow-x: auto;
 }
@@ -413,9 +413,10 @@
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
-  /* Room for a card's shadow and halo, which the lane takes back: a card stands on the page's edge. */
-  margin-inline: -2px;
-  padding: 2px 2px 16px;
+  /* Room for a card's shadow and halo at the left and for the scrollbar at the right, which the lane takes back:
+     its cards stand on both edges of the page. */
+  margin-inline: -2px calc(-1 * var(--scrollbar));
+  padding: 2px 0 16px 2px;
   flex: 1;
   min-height: 0;
   scrollbar-gutter: stable;
