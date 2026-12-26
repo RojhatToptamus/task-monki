@@ -108,11 +108,11 @@ describe('MergePullRequestModal', () => {
     render(<MergePullRequestModal platform="GitHub" noun="pull request" headSha={'a'.repeat(40)} ownBranch loadOptions={loadOptions}
       onSubmit={vi.fn()} onCancel={vi.fn()} fallbackReturnFocusRef={{ current: null }} />);
     const dialog = screen.getByRole('dialog', { name: 'Merge pull request' });
-    expect(dialog.querySelector('form')?.getAttribute('aria-busy')).toBe('true');
+    expect(dialog.getAttribute('aria-busy')).toBe('true');
     expect(within(dialog).getByRole('status').textContent).toBe('Loading');
     expect((within(dialog).getByRole('button', { name: 'Merge' }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => answer({ methods: ['SQUASH'], defaultMethod: 'SQUASH', deletesBranchOnMerge: false, canDeleteBranch: true, head: 'task-monki/x', base: 'main' }));
-    expect(dialog.querySelector('form')?.getAttribute('aria-busy')).toBeNull();
+    expect(dialog.getAttribute('aria-busy')).toBeNull();
     expect(within(dialog).queryByText('Loading')).toBeNull();
     expect((within(dialog).getByRole('button', { name: 'Squash and merge' }) as HTMLButtonElement).disabled).toBe(false);
   });

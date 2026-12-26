@@ -832,7 +832,6 @@
   font-weight: var(--w-regular);
 }
 
-
 .tm-prstatus__fact {
   max-width: 72ch;
   margin: 0;
@@ -1311,119 +1310,6 @@
   margin-top: 7px;
 }
 
-.tm-modal {
-  position: fixed;
-  inset: 0;
-  z-index: var(--layer-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-
-/* Anchored near the top, so switching New work and Import never moves the
-   header under the pointer. */
-.tm-modal--top {
-  align-items: flex-start;
-  padding-top: max(48px, 10vh);
-}
-
-/* A modal is a sheet lifted over a dimmed app (DESIGN.md A.3): the surface
-   plane with the floating edge and the modal shadow, never a brighter fill.
-   It enters and leaves with the modal motion (base-components.css). */
-.tm-modal__scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-}
-
-.tm-modal__panel {
-  position: relative;
-  z-index: var(--layer-sticky);
-  width: min(560px, 100%);
-  border: 0;
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  padding: 24px;
-  box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-modal);
-}
-
-/* A question before something that cannot be undone. */
-.tm-confirm {
-  width: min(440px, calc(100vw - 32px));
-  padding: 24px;
-}
-
-.tm-confirm h2 {
-  margin: 0 0 8px;
-  font-size: var(--t-heading);
-}
-
-/* The agents of Settings › Agents over another page: their rows keep that pane's line length. */
-.tm-modal__panel.tm-agents-dialog {
-  width: min(720px, 100%);
-  max-height: calc(100vh - max(48px, 10vh) - 24px);
-  overflow-y: auto;
-}
-
-.tm-agents-dialog h2 {
-  margin: 0 0 16px;
-  font-size: var(--t-heading);
-}
-
-.tm-modal__panel h3 {
-  margin: 0 0 8px;
-  color: var(--text);
-  font-size: var(--t-heading);
-  font-weight: var(--w-medium);
-}
-
-:where(.tm-modal__panel p) {
-  margin: 0 0 16px;
-  color: var(--text-soft);
-  font-size: var(--t-body);
-  line-height: 1.5;
-}
-
-.tm-modal__requirements {
-  margin: 4px 0 0;
-  padding: 2px 14px;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  list-style: none;
-}
-
-.tm-modal__requirement {
-  padding: 9px 0;
-  border-top: 1px solid var(--hair);
-  color: var(--text);
-  font-size: var(--t-body);
-  line-height: 1.45;
-}
-
-.tm-modal__requirement:first-child {
-  border-top: 0;
-}
-
-.tm-modal__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-/* A modal's error notice sits under the field it answers. */
-.tm-modal__error {
-  margin-top: 8px;
-}
-
-.tm-board-editor {
-  width: min(620px, 100%);
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
 .tm-board-color[data-board-color='neutral'] {
   background: var(--id-1);
 }
@@ -1458,7 +1344,7 @@
 .tm-board-editor__color legend {
   padding: 0;
   color: var(--text);
-  font-size: var(--t-help);
+  font-size: var(--t-label);
   font-weight: var(--w-medium);
 }
 
@@ -1510,7 +1396,7 @@
 .tm-board-editor__filter legend {
   padding: 0;
   color: var(--text);
-  font-size: var(--t-help);
+  font-size: var(--t-label);
   font-weight: var(--w-medium);
 }
 
@@ -1520,12 +1406,6 @@
   justify-content: space-between;
   min-height: 28px;
   color: var(--muted);
-}
-
-.tm-board-editor__filter-head button {
-  color: var(--accent-ink);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
 }
 
 .tm-board-editor__options {
@@ -1571,30 +1451,13 @@
   font-size: var(--t-meta);
   text-transform: capitalize;
 }
-
-.tm-board-editor__error {
-  margin: 16px 0 0;
-}
-
-.tm-board-editor__actions-spacer {
-  flex: 1;
-}
-
-.tm-prepare-worktree { display: flex; flex-direction: column; gap: 16px; max-height: calc(100vh - 48px); overflow-y: auto; }
-.tm-prepare-worktree__header { display: grid; gap: 4px; }
-.tm-prepare-worktree__header h3 { margin: 0; font-size: var(--t-heading); }
 /* The task, then its repository marked by an icon, like the task's header. */
-.tm-prepare-worktree .tm-prepare-worktree__context { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; color: var(--muted); }
+.tm-prepare-worktree__context { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; color: var(--muted); }
 .tm-prepare-worktree__repo { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .tm-prepare-worktree__repo > svg { flex: 0 0 auto; color: var(--faint); }
-.tm-prepare-worktree p { margin: 0; font-size: var(--t-help); }
-.tm-prepare-worktree__base { margin: 0; }
-.tm-prepare-worktree__commit { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; padding-top: 8px; }
+.tm-prepare-worktree__commit { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; }
 .tm-prepare-worktree__commit span { color: var(--muted); font-size: var(--t-help); }
 .tm-prepare-worktree__commit code { min-width: 0; overflow-wrap: anywhere; font-size: var(--t-meta); }
-.tm-prepare-worktree__trust { color: var(--muted); font-size: var(--t-meta); line-height: 1.5; }
-.tm-prepare-worktree__error { margin: 0; }
-.tm-prepare-worktree .tm-modal__actions { margin: 0; padding-top: 16px; border-top: 1px solid var(--hair); gap: 8px; }
 
 @media (max-width: 620px) {
   .tm-board-editor__options,
@@ -1603,38 +1466,12 @@
   }
 }
 
-.tm-modal__field {
-  margin-top: 16px;
-}
-
-.tm-modal__field small {
-  text-align: right;
-}
-
-/* A checkbox row in a dialog: Close the issue, Delete the branch. */
-.tm-modal__check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--h-compact);
-  margin-top: 12px;
-  color: var(--text-soft);
-  font-size: var(--t-body);
-}
-
-.tm-modal__check code {
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--t-help);
-}
-
 /* What the draft opens from and who stands behind it: one row per fact, the labels in one column. */
 .tm-draftpr-modal__context {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 8px 10px;
   align-items: baseline;
-  margin-top: 14px;
   padding: 12px;
   border: 0;
   border-radius: var(--r-sm);
@@ -1661,59 +1498,6 @@
 /* People are named in the interface's face; branches keep the code face. */
 .tm-draftpr-modal__context strong.tm-draftpr-modal__people {
   font-family: var(--font-ui);
-}
-
-.tm-delete-modal .tm-modal__actions {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-delete-modal {
-  width: min(660px, 100%);
-}
-
-.tm-delete-modal__worktree {
-  display: flex;
-  gap: 11px;
-  margin-top: 14px;
-  padding: 13px 14px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  color: var(--text-soft);
-}
-
-.tm-delete-modal__worktree:has(input:not(:disabled)):hover {
-  background: var(--field-hover);
-}
-
-.tm-delete-modal__worktree--disabled strong {
-  color: var(--muted);
-}
-
-.tm-delete-modal__worktree input {
-  margin-top: 2px;
-}
-
-.tm-delete-modal__worktree span {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.tm-delete-modal__worktree strong {
-  color: var(--text);
-  font-size: var(--t-body);
-  font-weight: var(--w-medium);
-}
-
-.tm-delete-modal__worktree small {
-  color: var(--muted);
-  font-size: var(--t-help);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
 }
 
 .tm-raw {
@@ -2249,13 +2033,6 @@
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .tm-modal__scrim {
-    background: var(--ground);
-    backdrop-filter: none;
-  }
-}
-
 /* The Overview names what the review found; the findings themselves live in the Review tab. */
 .tm-reviewcard__findings { display: flex; align-items: baseline; gap: 12px; margin: 4px 0 0; font-size: var(--t-help); }
 .tm-reviewcard__counts { color: var(--text-soft); font-variant-numeric: tabular-nums; }
@@ -2674,27 +2451,17 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   color: var(--muted);
 }
 
-.tm-merge-modal__methods {
-  margin-top: 4px;
-}
+.tm-merge-modal__choices { display: grid; justify-items: start; gap: 12px; }
 
 /* GitHub holds the merge: its reason in place of the choices, and where to see it. */
 .tm-merge-modal__held {
-  margin: 4px 0 0;
+  margin: 0;
   color: var(--waiting-ink);
   line-height: var(--lh-ui);
 }
 
-/* Replies: each discussion's answer, the person's to edit, keep or leave out. */
-.tm-reply-modal {
-  width: min(640px, 100%);
-}
-
 .tm-reply-modal__list {
   display: grid;
-  max-height: min(56vh, 560px);
-  margin-top: 4px;
-  overflow: auto;
 }
 
 .tm-reply {
@@ -2788,5 +2555,4 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
 .tm-reply-modal__reviewers {
   display: grid;
   gap: 2px;
-  margin-top: 12px;
 }

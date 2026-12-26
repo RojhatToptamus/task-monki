@@ -33,7 +33,7 @@ export function TaskMasthead({ title, titleRef, actions, context, after, inert }
 export function TaskRepository({ name, state }: { name: string; state?: string | undefined }) {
   return (
     <span className="tm-detail__repo">
-      <Icon name="folder" size={13} />
+      <Icon name="worktree" size={13} />
       <span>{name}</span>
       {state ? <span className="tm-detail__repostate">{state}</span> : null}
     </span>

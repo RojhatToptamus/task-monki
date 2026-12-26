@@ -50,7 +50,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     renderPanel({});
     // Drawn on the page's body, a menu sits below the window's layer and never shows.
     fireEvent.click(screen.getByRole('button', { name: /^Model: / }));
-    expect((await screen.findByRole('listbox', { name: 'Model' })).closest('.newtask-modal')).not.toBeNull();
+    expect((await screen.findByRole('listbox', { name: 'Model' })).closest('.tm-modal')).not.toBeNull();
   });
 
   // Catches a model change that resets the chosen effort to the new model's default.

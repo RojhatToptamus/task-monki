@@ -63,18 +63,6 @@
 .tm-application-preview__services :is(th, td):nth-child(2) { width: 16%; }
 .tm-application-preview__services :is(th, td):nth-child(3) { width: 22%; }
 .tm-application-preview__services :is(th, td):last-child { width: 64px; text-align: right; }
-.tm-modal__panel.tm-application-preview__dialog { display: flex; flex-direction: column; max-height: calc(100vh - 48px); overflow: hidden; padding: 0; }
-.tm-application-preview__dialog--compact { max-width: 440px; }
-.tm-application-preview__dialog { font-size: var(--t-body); }
-.tm-application-preview__dialog-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 24px 16px; }
-.tm-application-preview__dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 0 24px 16px; }
-.tm-application-preview__dialog-head h3 { margin: 0; font-size: var(--t-heading); }
-.tm-application-preview__dialog form { display: flex; flex-direction: column; min-height: 0; }
-.tm-application-preview__dialog form > .tm-application-preview__dialog-body { display: grid; gap: 16px; }
-.tm-application-preview__dialog .field textarea { min-height: calc(var(--h-control) * 3); }
-.tm-application-preview__dialog .tm-modal__actions { flex: 0 0 auto; margin: 0; padding: 16px 24px 24px; border-top: 1px solid var(--hair); }
-.tm-application-preview__dialog .tm-modal__actions button { flex: 0 0 auto; }
-.tm-application-preview__checkbox { display: inline-flex; gap: 8px; align-items: center; font-size: var(--t-help); }
 .tm-application-secrets__search { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tm-application-secrets__search .field { width: min(100%, 320px); }
 .tm-application-secrets__row { gap: 12px; }

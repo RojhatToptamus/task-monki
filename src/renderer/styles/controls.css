@@ -122,9 +122,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 
 /* Menus: one panel, one inset, one left edge for all words, one highlight. The highlight's corner is
    the panel's corner less the inset. */
-.tm-menu { z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; transform-origin: var(--radix-popper-transform-origin); --presence-from: scale(0.97); }
-/* A panel of its own, with a search that finds more than it holds: one size from the first letter to the last. */
-.tm-menu[data-width='find'] { width: min(520px, 100% - 32px); height: min(420px, 60vh); }
+.tm-menu { z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; transform-origin: var(--radix-popper-transform-origin); --presence-from: scale(0.97); }
 .tm-menu[data-width='wide'] { width: clamp(288px, var(--radix-popper-anchor-width, 288px), 360px); }
 /* Under a field: as wide as it or as its longest choice, its words on the field's words, eight rows at most. */
 .tm-menu[data-width='field'] { width: max-content; min-width: var(--radix-popper-anchor-width, 120px); max-width: max(var(--radix-popper-anchor-width, 0px), 360px); }
@@ -171,7 +169,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .tm-menu__copy > small { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 .tm-menu__copy ~ .tm-menu__note { flex: none; }
 /* What tells two choices apart, such as a folder, stays on one line. */
-:is(.tm-choices, .tm-chat-jump) .tm-menu__copy > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.tm-choices, .tm-dialog) .tm-menu__copy > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tm-menu__label { display: flex; align-items: center; gap: 10px; min-height: var(--h-row-dense); margin: 0; padding: 0 10px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 .tm-menu__group + .tm-menu__group { margin-top: 6px; }

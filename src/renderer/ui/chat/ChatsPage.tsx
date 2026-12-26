@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, type RefObject } from 'react';
 import { Icon } from '../Icon';
 import type { AgentExecutionSettings, Repository } from '../../../shared/contracts';
 import { taskGoal } from '../../../shared/promptTemplates';

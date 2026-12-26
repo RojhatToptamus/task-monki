@@ -120,7 +120,6 @@
   min-height: var(--h-compact);
 }
 
-
 .tm-pointed__toggle {
   display: flex;
   flex: 1;
@@ -496,27 +495,6 @@
   color: var(--waiting-ink);
 }
 
-/* A team's forms (Invite, Monthly limit): DESIGN.md 10, fields 16px apart, at a form's width. */
-.tm-team-form {
-  display: grid;
-  gap: 16px;
-  width: min(560px, calc(100vw - 32px));
-}
-
-.tm-team-form h3,
-.tm-team-form .tm-modal__actions {
-  margin: 0;
-}
-
-.tm-team-form .segmented {
-  align-self: start;
-}
-
-/* A runner's registration token and the command that uses it: payloads the person copies. */
-.tm-team-registration {
-  width: min(560px, calc(100vw - 32px));
-}
-
 /* A payload well with its quiet label, as the Designs export's destination has one. */
 .tm-team-registration__well {
   display: grid;
@@ -549,50 +527,6 @@
   width: var(--h-compact);
   height: var(--h-compact);
   border-radius: var(--r-xs);
-}
-
-/*
- * A repository's setup: a modal whose body scrolls between a fixed head and fixed actions,
- * as Preview's dialogs do, since up to 50 variables may stand in it.
- */
-.tm-modal__panel.tm-repository-setup {
-  display: flex;
-  flex-direction: column;
-  width: min(640px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
-  padding: 0;
-  overflow: hidden;
-}
-
-.tm-repository-setup__head {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 24px 24px 16px;
-  font-size: var(--t-heading);
-  font-weight: var(--w-medium);
-}
-
-.tm-repository-setup__form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.tm-repository-setup__body {
-  display: grid;
-  flex: 1 1 auto;
-  gap: 16px;
-  min-height: 0;
-  padding: 0 24px 16px;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
-.tm-repository-setup__actions.tm-modal__actions {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 16px 24px 24px;
-  border-top: 1px solid var(--hair);
 }
 
 /* The script and the variables are what the shell reads: the face of strings the person copies. */

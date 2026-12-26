@@ -1050,7 +1050,7 @@ describe('mounted Design workspace', () => {
     const preview = await screen.findByRole('dialog', { name: 'copy.txt' });
     expect(await within(preview).findByText('Reference copy')).toBeTruthy();
     await waitFor(() => expect(onCoverCanvas).toHaveBeenLastCalledWith({ designId: 'design-1', covered: true }));
-    fireEvent.keyDown(within(preview).getByRole('button', { name: 'Close preview' }), { key: 'Escape' });
+    fireEvent.keyDown(within(preview).getByRole('button', { name: 'Close' }), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'copy.txt' })).toBeNull());
     expect(screen.getByRole('dialog', { name: 'Files and references' })).toBeTruthy();
     expect(screen.getByLabelText('Quiet portfolio preview')).toBeTruthy();

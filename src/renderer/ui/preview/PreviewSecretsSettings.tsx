@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import type { RendererOperations } from '../../../shared/host/operations';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
-import { PreviewDialog, message } from './previewPresentation';
+import { ConfirmDialog } from '../Dialog';
+import { message } from './previewPresentation';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { SettingsPane, SettingsSkeleton } from '../SettingsPane';
 import { useKept } from '../kept';
 import { ActionMenu } from '../ActionMenu';
 import { Presence } from '../presence';
-import { ActionButton, ActionError, useAction } from '../useAction';
+import { ActionError, useAction } from '../useAction';
 import { SearchField } from '../SearchField';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
@@ -280,36 +281,14 @@ export function PreviewSecretsSettings() {
         onSaved={async () => { setRead({ status: await api.getPreviewSecretsStatus(), page }); setUnlocking(false); setEditing(undefined); setRefresh(value => value + 1); }}
       /> : null}</Presence>
       <Presence>{removing && api ? (
-        <PreviewDialog
-          fallbackReturnFocusRef={primaryAction}
-          size="compact"
-          title="Delete secret?"
-          busy={busy}
-          onClose={closeRemoval}
-          footer={
-            <>
-              <button
-                className="outline-button button--sm"
-                disabled={busy}
-                onClick={closeRemoval}
-              >
-                Cancel
-              </button>
-              <ActionButton action={action} step="delete" className="danger-button" label="Delete secret"
-                onRun={async () => {
-                  await api.removePreviewSecret({ id: removing });
-                  setRemoving(undefined);
-                  setRefresh((value) => value + 1);
-                }} />
-            </>
-          }
-        >
-          <p>
-            Previews that use <code>{removing}</code> need a new value before they
-            start again. Running ones keep it until they stop.
-          </p>
-          <ActionError error={action.error} />
-        </PreviewDialog>
+        <ConfirmDialog title="Delete secret?" confirmLabel="Delete secret" busyLabel="Deleting…" action={action} fallbackReturnFocusRef={primaryAction}
+          body={<>Previews that use <code>{removing}</code> need a new value before they start again. Running ones keep it until they stop.</>}
+          onCancel={closeRemoval}
+          onConfirm={async () => {
+            await api.removePreviewSecret({ id: removing });
+            setRemoving(undefined);
+            setRefresh((value) => value + 1);
+          }} />
       ) : null}</Presence>
     </SettingsPane>
   );

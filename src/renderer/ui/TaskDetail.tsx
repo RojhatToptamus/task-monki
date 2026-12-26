@@ -212,7 +212,7 @@ import { runsPreview } from '../model/applicationPreviewPanel';
 import { previewButtons } from '../model/teamPreview';
 import { requestAction, requestDelivery, requestOnItsWay, requestsOwed, requestToTake, teamRequestNote } from '../model/teamRequests';
 import type { ActionMenuItem } from './ActionMenu';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from './Dialog';
 import { RequestSlot, RunnerDriveBar, RunnerPlace } from './RunnerTaskParts';
 import { RequestComposer, TaskRequests } from './TaskRequests';
 import type { TeamTaskState } from './team/useTeamTask';
@@ -2193,13 +2193,7 @@ export function TaskDetail(props: TaskDetailProps) {
     context: <>
       <TaskLifecycleTrack steps={lifecycle} />
       <div id={repositoryContextId} className="tm-detail__meta">
-        <span className="tm-detail__repo">
-          <Icon name="worktree" size={13} />
-          <span>{props.repository?.name ?? 'Unknown repository'}</span>
-          {repositoryUnavailable ? (
-            <span className="tm-detail__repostate">{humanizeEnum(props.repository!.status)}</span>
-          ) : null}
-        </span>
+        <TaskRepository name={props.repository?.name ?? 'Unknown repository'} state={repositoryUnavailable ? humanizeEnum(props.repository!.status) : undefined} />
         {worktree?.branchName ? (
           <span className="tm-detail__branch" title={worktree.branchName}>
             <Icon name="branch" size={13} label="Branch" />

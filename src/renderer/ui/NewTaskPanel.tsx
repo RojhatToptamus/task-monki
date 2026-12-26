@@ -62,8 +62,7 @@ import { useOpenConnections } from './useConnections';
 import {
   defaultPlace, placeKey, repositoryRows, rowPlaces, THIS_COMPUTER_PLACE, type RepositoryRow
 } from '../model/repositoryRows';
-import { useDialogFocusBoundary } from './dialogFocus';
-import { usePresenceProps } from './presence';
+import { DialogFrame } from './Dialog';
 import { changeWithMotion, type ExpandMotion } from './expandMotion';
 import { ExpandToggle, isExpandShortcut } from './ExpandToggle';
 import { readNewTaskExpanded, readTaskPlace, writeNewTaskExpanded, writeTaskPlace } from '../model/newTaskLayout';
@@ -755,8 +754,6 @@ export function NewTaskPanel({
     writeNewTaskExpanded(next);
   }, PANEL_MOTION);
 
-  // Creating a task is a short, focused form: a modal keeps focus inside it.
-  // Escape gives back the writing size before it closes the modal.
   // The fields come once the repositories are known: opened before that, the dialog gave its first
   // control the focus, and the title takes it as the fields appear, unless the person is already
   // writing in a field.
@@ -764,16 +761,6 @@ export function NewTaskPanel({
     const active = document.activeElement;
     if (fieldsShown && !(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) titleInputRef.current?.focus();
   }, [fieldsShown]);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef: panelRef,
-    initialFocusRef: titleInputRef,
-    fallbackReturnFocusRef,
-    busy: isSubmitting,
-    onClose: expanded ? () => changeExpanded(false, false) : closePanel,
-    returnFocus: returnFocusRef?.current,
-    shouldReturnFocus: () => returnFocusAfterCloseRef.current
-  });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -1216,334 +1203,334 @@ export function NewTaskPanel({
     /> : null}
   </>;
   return (
-    <div {...presence} className={`tm-modal tm-modal--top newtask-modal${isClosing ? ' newtask-modal--closing' : ''}`} role="presentation">
-      <button
-        type="button"
-        className="tm-modal__scrim"
-        aria-label="Close new task"
-        tabIndex={-1}
-        disabled={isSubmitting}
-        onClick={closePanel}
-      />
-      <form
-        id="new-task-panel-content"
-        ref={panelRef}
-        className={`newtask-modal__panel${expanded ? ' newtask-modal__panel--expanded' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        onDragEnter={enterAttachmentDrag}
-        onDragOver={continueAttachmentDrag}
-        onDragLeave={leaveAttachmentDrag}
-        onDrop={dropAttachments}
-        onSubmit={submit}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && remoteKind && remoteQuery) {
-            event.preventDefault();
-            event.stopPropagation();
-            setRemoteQuery('');
-            return;
-          }
-          if (event.key === 'Escape' && importing && checkoutQuery) {
-            event.preventDefault();
-            event.stopPropagation();
-            setCheckoutQuery('');
-            event.currentTarget.querySelector<HTMLInputElement>('input[aria-label="Filter checkouts"]')?.focus();
-            return;
-          }
-          if (expandable && isExpandShortcut(event)) {
-            event.preventDefault();
-            changeExpanded(!expanded, false);
-            return;
-          }
-          if (
-            event.key !== 'Enter' ||
-            (!event.metaKey && !event.ctrlKey) ||
-            event.nativeEvent.isComposing
-          ) {
-            return;
-          }
+    <DialogFrame
+      title={dialogName}
+      {...(headingShown ? { 'aria-label': undefined, 'aria-labelledby': 'new-task-heading' } : {})}
+      id="new-task-panel-content"
+      width={expanded ? 'large' : 'wide'}
+      data-expanded={expanded || undefined}
+      top
+      busy={isSubmitting}
+      panelRef={panelRef}
+      initialFocusRef={titleInputRef}
+      fallbackReturnFocusRef={fallbackReturnFocusRef}
+      returnFocus={returnFocusRef?.current}
+      shouldReturnFocus={() => returnFocusAfterCloseRef.current}
+      inert={isClosing || undefined}
+      onClose={closePanel}
+      // Escape gives back the writing size before it closes the dialog.
+      onEscape={expanded ? () => changeExpanded(false, false) : closePanel}
+      onDragEnter={enterAttachmentDrag}
+      onDragOver={continueAttachmentDrag}
+      onDragLeave={leaveAttachmentDrag}
+      onDrop={dropAttachments}
+      onSubmit={submit}
+      onKeyDown={(event) => {
+        // A dialog over this one has its own keys.
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        if (event.key === 'Escape' && remoteKind && remoteQuery) {
           event.preventDefault();
-          if (!createDisabled) {
-            event.currentTarget.requestSubmit();
-          }
-        }}
-        {...(headingShown ? { 'aria-labelledby': 'new-task-heading' } : { 'aria-label': dialogName })}
-        tabIndex={-1}
-      >
-        <header className="newtask-modal__header">
-          {!headingShown ? <div className="newtask-modal__choices">
-            <div className="segmented" role="group" aria-label="Task source" onKeyDown={moveSegment}>
-              {sources.map((value) => (
-                <button key={value} type="button" className="segmented__btn"
-                  aria-pressed={source === value}
-                  disabled={locked || attachmentsBusy || activeAttachmentItems.length > 0}
-                  title={activeAttachmentItems.length > 0 ? 'Remove the files first.' : undefined}
-                  onClick={() => changeSource(value)}>
-                  {value === 'new' ? 'New work' : value === 'issue' ? 'Issue'
-                    : value === 'pull' ? remoteWorkLabel(remoteProvider, 'PULL_REQUEST') : 'Checkout'}
-                </button>
-              ))}
-            </div>
-          </div> : <div className="newtask-modal__heading">
-            {/* Without This computer: its title says who sees the task. */}
-            <strong id="new-task-heading">{dialogName}</strong>
-          </div>}
-          <div className="newtask-modal__head-actions">
-            {expandable ? <ExpandToggle expanded={expanded} onToggle={(animate) => changeExpanded(!expanded, animate)} /> : null}
-            <Tooltip label="Close" shortcut="Esc">
-              <button type="button" className="tm-iconbtn" aria-label="Close" disabled={isSubmitting} onClick={closePanel}>
-                <Icon name="close" />
+          event.stopPropagation();
+          setRemoteQuery('');
+          return;
+        }
+        if (event.key === 'Escape' && importing && checkoutQuery) {
+          event.preventDefault();
+          event.stopPropagation();
+          setCheckoutQuery('');
+          return;
+        }
+        if (expandable && isExpandShortcut(event)) {
+          event.preventDefault();
+          changeExpanded(!expanded, false);
+          return;
+        }
+        if (
+          event.key !== 'Enter' ||
+          (!event.metaKey && !event.ctrlKey) ||
+          event.nativeEvent.isComposing
+        ) {
+          return;
+        }
+        event.preventDefault();
+        if (!createDisabled) {
+          (event.currentTarget as HTMLFormElement).requestSubmit();
+        }
+      }}
+    >
+      <header className="newtask-modal__header">
+        {!headingShown ? <div className="newtask-modal__choices">
+          <div className="segmented" role="group" aria-label="Task source" onKeyDown={moveSegment}>
+            {sources.map((value) => (
+              <button key={value} type="button" className="segmented__btn"
+                aria-pressed={source === value}
+                disabled={locked || attachmentsBusy || activeAttachmentItems.length > 0}
+                title={activeAttachmentItems.length > 0 ? 'Remove the files first.' : undefined}
+                onClick={() => changeSource(value)}>
+                {value === 'new' ? 'New work' : value === 'issue' ? 'Issue'
+                  : value === 'pull' ? remoteWorkLabel(remoteProvider, 'PULL_REQUEST') : 'Checkout'}
               </button>
-            </Tooltip>
+            ))}
           </div>
-        </header>
-
-        <div className="newtask-modal__body">
-          <section className="newtask-section" aria-label="Task essentials" aria-busy={(fieldsShown && !placeRead) || undefined}>
-            {runnerSignIn ? <p className="newtask-runner__note">
-              {runnerSignIn.state === 'SIGNING_IN' && runnerSignIn.signIn
-                ? `Waiting for approval on ${new URL(runnerSignIn.signIn.verificationUrl).host}` : 'Not signed in'}
-            </p> : emptyNote && !fieldsShown ? <p className="newtask-runner__note">{emptyNote.words}</p> : <>
-              {runnerProblem && hubSession ? <div id="runner-task-problem" className="tm-error tm-error--action" role="alert">
-                <span>{runnerProblem}</span>
-                <button type="button" className="ghost-button button--sm" onClick={retryRunner}>Retry</button>
-              </div> : null}
-              {/* One list, This computer's and the teams' merged; where it runs follows the repository. */}
-              {!(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
-                <TaskRepositoryField idPrefix="new-task" rows={shownRows} {...(runnerHub.teams ? { teams: runnerHub.teams } : {})}
-                  rowKey={rowKey} disabled={locked || !rowsSettled} onRowChange={changeRow}
-                  {...(!onRunner ? {} : { sharedWith: (runnerRow && runnerHub.teams?.get(runnerRow.organizationId)) ?? (teamsSettled ? undefined : <Bone size="short" />) })} />
-                <TaskPlaceField idPrefix="new-task" places={places} placeKey={chosenPlace} held={placeHeld} disabled={locked || places.length === 0} onPlaceChange={changePlace} />
-              </> : null}
-            {remoteFields}
-            {pullTitle}
-            {importing ? (
-              <ImportWorkFields key={selectedRepositoryId} checkouts={checkoutOptions} selected={selectedCheckout} locked={composerLocked}
-                query={checkoutQuery} onQuery={setCheckoutQuery}
-                onSelect={(value) => {
-                  if (value === checkoutPath) return;
-                  setCheckoutPath(value); setPreviewResult(undefined); setError(undefined);
-                }}
-                comparison={comparison} onComparison={(value) => {
-                  if (value === comparison) return;
-                  setComparison(value); setPreviewResult(undefined); setError(undefined);
-                }}
-                commitRef={commitRef} onCommitRef={(value) => {
-                  if (value === commitRef) return;
-                  setCommitRef(value); setPreviewResult(undefined); setError(undefined);
-                }}
-                preview={currentPreview?.data} previewError={currentPreview?.error}
-                title={effectiveImportTitle} onTitle={setImportTitle} repositoryName={row?.name}
-                onRetry={() => { setCheckouts(undefined); setPreviewResult(undefined); setCheckoutRefresh((value) => value + 1); }}
-              />
-            ) : null}
-            {source === 'new' || (source === 'issue' && remoteSelected && !remoteSelected.existingTaskId) ? <>
-            <div className="field">
-              <span className="field__header"><label htmlFor="task-title">Title</label>{source === 'issue' && remoteSelected && effectiveRemoteTitle !== remoteSelected.title ?
-                <button type="button" className="ghost-button button--sm field__step" disabled={locked} onClick={() => setRemoteTitle(undefined)}>Use issue title</button> : null}</span>
-              <input
-                id="task-title"
-                ref={titleInputRef}
-                value={source === 'issue' ? effectiveRemoteTitle : title}
-                placeholder={source === 'issue' ? undefined : 'Named by its first words'}
-                onChange={(event) => source === 'issue' ? setRemoteTitle(event.target.value) : updateTitle(event.target.value)}
-                disabled={locked}
-              />
-            </div>
-
-            <div className={`field field--prompt${source === 'issue' ? ' field--instructions' : ''}`}>
-              <span className="field__header">
-                <span className="field__label">
-                  <label htmlFor="task-description">{source === 'issue' ? 'Instructions' : 'Description'}</label>
-                </span>
-                {source === 'new' && (onRunner || onRefinePrompt) ? <span className="field__header-actions">{refineActions}</span> : null}
-              </span>
-              <AttachmentComposerShell
-                // A runner takes no files yet; files attached on This computer still show, to be removed.
-                attachments={onRunner && attachments.items.length === 0 ? undefined : attachments}
-                canAdd={!onRunner}
-                toolbarStart={runChips}
-                attachmentLabel="Task attachments"
-                toolbarAction={onRunner ? undefined :
-                  <AgentProfileSelect
-                    profiles={agentProfiles}
-                    value={agentProfileId}
-                    disabled={locked}
-                    onChange={(profileId) => {
-                      setAgentProfileId(profileId);
-                      onTextDraftChange?.({ title, prompt, agentProfileId: profileId });
-                    }}
-                  />
-                }
-                className={isRefining ? 'field__prompt-shell--running' : ''}
-                bindDropTarget={false}
-                removeDisabled={locked}
-                hint={
-                  !onRunner && !runtimeSupportsAttachments ? 'This agent takes no files'
-                    : isReadingClipboardImage ? 'Reading clipboard image…' : undefined
-                }
-              >
-                <textarea
-                  id="task-description"
-                  value={source === 'issue' ? issuePrompt : prompt}
-                  onChange={(event) => source === 'issue' ? setIssuePrompt(event.target.value) : updatePrompt(event.target.value)}
-                  onPaste={pasteAttachments}
-                  placeholder={source === 'issue' ? 'Anything the issue leaves out' : TASK_DESCRIPTION_PLACEHOLDER}
-                  disabled={locked || isRefining}
-                />
-              </AttachmentComposerShell>
-              {runnerModelsNote}
-              {attachmentOverflowError ? (
-                <p
-                  className="task-attachment-message task-attachment-message--error"
-                  role="alert"
-                >
-                  {attachmentOverflowError}
-                </p>
-              ) : null}
-              {selectedModelRejectsImages && !onRunner ? (
-                <p
-                  className="task-attachment-message task-attachment-message--error"
-                  role="alert"
-                >
-                  {attachmentModelError}
-                </p>
-              ) : null}
-              {selectedRuntimeRejectsAttachments && !onRunner ? (
-                <p
-                  className="task-attachment-message task-attachment-message--error"
-                  role="alert"
-                >
-                  This agent takes no files. Remove them or choose another agent.
-                </p>
-              ) : null}
-              {source === 'new' ? proposalShown : null}
-            </div>
-            </> : null}
-            </>}
-          </section>
-
-          {/* Work with no description, a checkout or a pull request, keeps the chips in a row of their own. */}
-          {fieldsShown && ((importing && !selectedCheckout?.existingTaskId) || (remoteKind === 'PULL_REQUEST' && remoteSelected && !remoteSelected.existingTaskId))
-            ? onRunner && models.length === 0 ? runnerModelsNote : (
-              <div className="tm-chip-row newtask-run">
-                <span className="newtask-run__label">Agent</span>
-                {runChips}
-              </div>
-            ) : null}
-
-          {error ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {onRunner && runnerUnconfirmed ? (
-            <p className="form-error" role="alert">
-              {runnerClient ? creationUnconfirmed({ retry: true, detail: runnerUnconfirmed })
-                : creationUnconfirmed({ retry: false, where: 'the Tasks page', detail: runnerUnconfirmed })}
-            </p>
-          ) : null}
-          {earlierRunnerCreation ? (
-            <p className="form-warning" role="status">
-              {creationUnconfirmed({ retry: false, where: 'the Tasks page', subject: 'Your last team task' })}
-            </p>
-          ) : null}
-          {source === 'new' && currentRefinementWarning ? (
-            <p className="form-warning">{currentRefinementWarning}</p>
-          ) : null}
-          {/* Creating still works; only starting waits for the runtime, so this is a warning. With no agent at all, the footer says it. */}
-          {!onRunner && fieldsShown && !noConnection && (source === 'new' || source === 'issue') && selectedRuntime && !selectedRuntimeReadiness.canStart ? (
-            <div className="form-warning form-warning--action">
-              <p>
-                {selectedRuntimeReadiness.detail}
-                {selectedRuntimeReadiness.nextAction && !openConnections ? ` ${selectedRuntimeReadiness.nextAction}.` : ''}
-              </p>
-              {openConnections ? <button type="button" className="outline-button button--sm" onClick={() => openConnections(runtimeId)}>{`Connect ${selectedRuntime.preflight.runtime.displayName}`}</button> : null}
-            </div>
-          ) : null}
-          {!onRunner && (source === 'new' || source === 'issue') && selectedRuntime?.preflight.readiness.status === 'DEGRADED' ? (
-            <p className="form-warning">{selectedRuntimeReadiness.detail}</p>
-          ) : null}
-        </div>
-
-        <footer className="newtask-modal__footer">
-          {emptyNote && fieldsShown ? <p className="tm-form-reason" role="status">{emptyNote.words}</p>
-          : onRunner ? runnerRead && !runnerProblem ? listingHeld ? null : runnerReason ? <p id="runner-task-reason" className="tm-form-reason" role="status">
-            {runnerReason}
-          </p> : remoteKind && remoteSelected?.existingTaskId ? null
-            : source === 'pull' && !creationOutcomeUnknown ? <p className="tm-form-reason" role="status">{pullOpens}</p>
-            : !createDisabled && !creationOutcomeUnknown ? (
-              <span className="newtask-modal__hint" aria-hidden="true"><kbd>{SUBMIT_SHORTCUT}</kbd> to create</span>
-            ) : null : null
-          : !fieldsShown ? null
-          : importing ? <p className="tm-form-reason" role="status">
-            {importDisabledReason ?? (selectedCheckout?.existingTaskId ? 'This checkout already has a task.' : 'No agent starts, and no files move.')}
-          </p> : source === 'pull' ? <p className="tm-form-reason" role="status">
-            {remoteSelected?.existingTaskId || remoteFooterQuiet ? '' : remoteDisabledReason ?? pullOpens}
-          </p> : source === 'issue' && (remoteDisabledReason || remoteSelected?.existingTaskId) ? <p className="tm-form-reason" role="status">
-            {remoteSelected?.existingTaskId || remoteFooterQuiet ? '' : remoteDisabledReason}
-          </p> : noConnection ? <p id="new-task-reason" className="tm-form-reason" role="status">Connect an AI account to start.</p>
-          : macReason ? <p id="new-task-reason" className="tm-form-reason" role="status">{macReason}</p>
-          : !createDisabled && !creationOutcomeUnknown ? (
-            <span className="newtask-modal__hint" aria-hidden="true"><kbd>{SUBMIT_SHORTCUT}</kbd> {startsHere ? 'to start' : 'to create'}</span>
-          ) : null}
-          <div className="newtask-modal__footer-actions">
-            <button
-              type="button"
-              className="outline-button"
-              disabled={isSubmitting}
-              onClick={closePanel}
-            >
-              {creationOutcomeUnknown ? 'Close' : 'Cancel'}
+        </div> : <div className="newtask-modal__heading">
+          {/* Without This computer: its title says who sees the task. */}
+          <strong id="new-task-heading">{dialogName}</strong>
+        </div>}
+        <div className="newtask-modal__head-actions">
+          {expandable ? <ExpandToggle expanded={expanded} onToggle={(animate) => changeExpanded(!expanded, animate)} /> : null}
+          <Tooltip label="Close" shortcut="Esc">
+            <button type="button" className="tm-iconbtn" aria-label="Close" disabled={isSubmitting} onClick={closePanel}>
+              <Icon name="close" />
             </button>
-            {goesToSettings ? (
-              <button type="button" className="primary-button" onClick={goToSettings}>Go to Settings</button>
-            ) : emptyNote?.step?.kind === 'RETRY' ? (
-              <button type="button" className="primary-button" onClick={() => teamLists.reload()}>Try again</button>
-            ) : empty ? thisComputer && onAddRepository ? (
-              <button type="button" className="primary-button" disabled={addingRepository} onClick={() => void onAddRepository()}>Choose folder</button>
-            ) : null : onRunner ? runnerClient && !(remoteKind && remoteSelected?.existingTaskId) ? (
-              <button className="primary-button" type="submit" disabled={createDisabled && !isSubmitting} aria-busy={isSubmitting || undefined}
-                aria-keyshortcuts="Meta+Enter Control+Enter"
-                aria-describedby={runnerProblem ? 'runner-task-problem' : listingHeld ? 'remote-work-problem' : runnerReason ? 'runner-task-reason' : undefined}
-                aria-label={creationOutcomeUnknown ? undefined : source === 'pull' ? 'Open pull request'
-                  : runnerRow ? `Create task in ${runnerRow.repository.name}` : 'Create task'}>
-                {submitLabel}
-              </button>
-            ) : null
-            : noConnection && openConnections ? (
-              <button type="button" className="primary-button" onClick={() => openConnections(runtimeId)}>Connect an agent</button>
-            ) : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
-            {startsHere ? (
-              // Not a submit button: the first of a form is what Enter in one of its fields presses.
-              <button type="button" className="outline-button" disabled={createDisabled || isSubmitting}
-                onClick={(event) => {
-                  createsOnlyRef.current = true;
-                  event.currentTarget.form?.requestSubmit();
-                  createsOnlyRef.current = false;
-                }}
-                aria-describedby={macReason || noConnection ? 'new-task-reason' : undefined}
-                aria-label={row ? `Create task in ${row.name}` : 'Create task'}>Create task</button>
-            ) : null}
-            <button
-              className="primary-button"
-              type="submit"
-              disabled={createDisabled && !isSubmitting}
-              aria-busy={isSubmitting || undefined}
-              aria-keyshortcuts="Meta+Enter Control+Enter"
-              aria-describedby={macReason || noConnection ? 'new-task-reason' : undefined}
-              aria-label={
-                creationOutcomeUnknown ? undefined : importing ? 'Import' : startsHere ? row ? `Start work in ${row.name}` : 'Start work' : source === 'pull' ? `Open ${remoteWorkNoun(remoteProvider, 'PULL_REQUEST')}` : row
-                  ? `Create task in ${row.name}`
-                  : 'Create task'
+          </Tooltip>
+        </div>
+      </header>
+
+      <div className="newtask-modal__body">
+        <section className="newtask-section" aria-label="Task essentials" aria-busy={(fieldsShown && !placeRead) || undefined}>
+          {runnerSignIn ? <p className="newtask-runner__note">
+            {runnerSignIn.state === 'SIGNING_IN' && runnerSignIn.signIn
+              ? `Waiting for approval on ${new URL(runnerSignIn.signIn.verificationUrl).host}` : 'Not signed in'}
+          </p> : emptyNote && !fieldsShown ? <p className="newtask-runner__note">{emptyNote.words}</p> : <>
+            {runnerProblem && hubSession ? <div id="runner-task-problem" className="tm-error tm-error--action" role="alert">
+              <span>{runnerProblem}</span>
+              <button type="button" className="ghost-button button--sm" onClick={retryRunner}>Retry</button>
+            </div> : null}
+            {/* One list, This computer's and the teams' merged; where it runs follows the repository. */}
+            {!(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
+              <TaskRepositoryField idPrefix="new-task" rows={shownRows} {...(runnerHub.teams ? { teams: runnerHub.teams } : {})}
+                rowKey={rowKey} disabled={locked || !rowsSettled} onRowChange={changeRow}
+                {...(!onRunner ? {} : { sharedWith: (runnerRow && runnerHub.teams?.get(runnerRow.organizationId)) ?? (teamsSettled ? undefined : <Bone size="short" />) })} />
+              <TaskPlaceField idPrefix="new-task" places={places} placeKey={chosenPlace} held={placeHeld} disabled={locked || places.length === 0} onPlaceChange={changePlace} />
+            </> : null}
+          {remoteFields}
+          {pullTitle}
+          {importing ? (
+            <ImportWorkFields key={selectedRepositoryId} checkouts={checkoutOptions} selected={selectedCheckout} locked={composerLocked}
+              query={checkoutQuery} onQuery={setCheckoutQuery}
+              onSelect={(value) => {
+                if (value === checkoutPath) return;
+                setCheckoutPath(value); setPreviewResult(undefined); setError(undefined);
+              }}
+              comparison={comparison} onComparison={(value) => {
+                if (value === comparison) return;
+                setComparison(value); setPreviewResult(undefined); setError(undefined);
+              }}
+              commitRef={commitRef} onCommitRef={(value) => {
+                if (value === commitRef) return;
+                setCommitRef(value); setPreviewResult(undefined); setError(undefined);
+              }}
+              preview={currentPreview?.data} previewError={currentPreview?.error}
+              title={effectiveImportTitle} onTitle={setImportTitle} repositoryName={row?.name}
+              onRetry={() => { setCheckouts(undefined); setPreviewResult(undefined); setCheckoutRefresh((value) => value + 1); }}
+            />
+          ) : null}
+          {source === 'new' || (source === 'issue' && remoteSelected && !remoteSelected.existingTaskId) ? <>
+          <div className="field">
+            <span className="field__header"><label htmlFor="task-title">Title</label>{source === 'issue' && remoteSelected && effectiveRemoteTitle !== remoteSelected.title ?
+              <button type="button" className="ghost-button button--sm field__step" disabled={locked} onClick={() => setRemoteTitle(undefined)}>Use issue title</button> : null}</span>
+            <input
+              id="task-title"
+              ref={titleInputRef}
+              value={source === 'issue' ? effectiveRemoteTitle : title}
+              placeholder={source === 'issue' ? undefined : 'Named by its first words'}
+              onChange={(event) => source === 'issue' ? setRemoteTitle(event.target.value) : updateTitle(event.target.value)}
+              disabled={locked}
+            />
+          </div>
+
+          <div className={`field field--prompt${source === 'issue' ? ' field--instructions' : ''}`}>
+            <span className="field__header">
+              <span className="field__label">
+                <label htmlFor="task-description">{source === 'issue' ? 'Instructions' : 'Description'}</label>
+              </span>
+              {source === 'new' && (onRunner || onRefinePrompt) ? <span className="field__header-actions">{refineActions}</span> : null}
+            </span>
+            <AttachmentComposerShell
+              // A runner takes no files yet; files attached on This computer still show, to be removed.
+              attachments={onRunner && attachments.items.length === 0 ? undefined : attachments}
+              canAdd={!onRunner}
+              toolbarStart={runChips}
+              attachmentLabel="Task attachments"
+              toolbarAction={onRunner ? undefined :
+                <AgentProfileSelect
+                  profiles={agentProfiles}
+                  value={agentProfileId}
+                  disabled={locked}
+                  onChange={(profileId) => {
+                    setAgentProfileId(profileId);
+                    onTextDraftChange?.({ title, prompt, agentProfileId: profileId });
+                  }}
+                />
+              }
+              className={isRefining ? 'field__prompt-shell--running' : ''}
+              bindDropTarget={false}
+              removeDisabled={locked}
+              hint={
+                !onRunner && !runtimeSupportsAttachments ? 'This agent takes no files'
+                  : isReadingClipboardImage ? 'Reading clipboard image…' : undefined
               }
             >
-              {submitLabel}
-            </button></> : null}
+              <textarea
+                id="task-description"
+                value={source === 'issue' ? issuePrompt : prompt}
+                onChange={(event) => source === 'issue' ? setIssuePrompt(event.target.value) : updatePrompt(event.target.value)}
+                onPaste={pasteAttachments}
+                placeholder={source === 'issue' ? 'Anything the issue leaves out' : TASK_DESCRIPTION_PLACEHOLDER}
+                disabled={locked || isRefining}
+              />
+            </AttachmentComposerShell>
+            {runnerModelsNote}
+            {attachmentOverflowError ? (
+              <p
+                className="task-attachment-message task-attachment-message--error"
+                role="alert"
+              >
+                {attachmentOverflowError}
+              </p>
+            ) : null}
+            {selectedModelRejectsImages && !onRunner ? (
+              <p
+                className="task-attachment-message task-attachment-message--error"
+                role="alert"
+              >
+                {attachmentModelError}
+              </p>
+            ) : null}
+            {selectedRuntimeRejectsAttachments && !onRunner ? (
+              <p
+                className="task-attachment-message task-attachment-message--error"
+                role="alert"
+              >
+                This agent takes no files. Remove them or choose another agent.
+              </p>
+            ) : null}
+            {source === 'new' ? proposalShown : null}
           </div>
-        </footer>
-      </form>
-    </div>
+          </> : null}
+          </>}
+        </section>
+
+        {/* Work with no description, a checkout or a pull request, keeps the chips in a row of their own. */}
+        {fieldsShown && ((importing && !selectedCheckout?.existingTaskId) || (remoteKind === 'PULL_REQUEST' && remoteSelected && !remoteSelected.existingTaskId))
+          ? onRunner && models.length === 0 ? runnerModelsNote : (
+            <div className="tm-chip-row newtask-run">
+              <span className="newtask-run__label">Agent</span>
+              {runChips}
+            </div>
+          ) : null}
+
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {onRunner && runnerUnconfirmed ? (
+          <p className="form-error" role="alert">
+            {runnerClient ? creationUnconfirmed({ retry: true, detail: runnerUnconfirmed })
+              : creationUnconfirmed({ retry: false, where: 'the Tasks page', detail: runnerUnconfirmed })}
+          </p>
+        ) : null}
+        {earlierRunnerCreation ? (
+          <p className="form-warning" role="status">
+            {creationUnconfirmed({ retry: false, where: 'the Tasks page', subject: 'Your last team task' })}
+          </p>
+        ) : null}
+        {source === 'new' && currentRefinementWarning ? (
+          <p className="form-warning">{currentRefinementWarning}</p>
+        ) : null}
+        {/* Creating still works; only starting waits for the runtime, so this is a warning. With no agent at all, the footer says it. */}
+        {!onRunner && fieldsShown && !noConnection && (source === 'new' || source === 'issue') && selectedRuntime && !selectedRuntimeReadiness.canStart ? (
+          <div className="form-warning form-warning--action">
+            <p>
+              {selectedRuntimeReadiness.detail}
+              {selectedRuntimeReadiness.nextAction && !openConnections ? ` ${selectedRuntimeReadiness.nextAction}.` : ''}
+            </p>
+            {openConnections ? <button type="button" className="outline-button button--sm" onClick={() => openConnections(runtimeId)}>{`Connect ${selectedRuntime.preflight.runtime.displayName}`}</button> : null}
+          </div>
+        ) : null}
+        {!onRunner && (source === 'new' || source === 'issue') && selectedRuntime?.preflight.readiness.status === 'DEGRADED' ? (
+          <p className="form-warning">{selectedRuntimeReadiness.detail}</p>
+        ) : null}
+      </div>
+
+      <footer className="newtask-modal__footer">
+        {emptyNote && fieldsShown ? <p className="tm-form-reason" role="status">{emptyNote.words}</p>
+        : onRunner ? runnerRead && !runnerProblem ? listingHeld ? null : runnerReason ? <p id="runner-task-reason" className="tm-form-reason" role="status">
+          {runnerReason}
+        </p> : remoteKind && remoteSelected?.existingTaskId ? null
+          : source === 'pull' && !creationOutcomeUnknown ? <p className="tm-form-reason" role="status">{pullOpens}</p>
+          : !createDisabled && !creationOutcomeUnknown ? (
+            <span className="newtask-modal__hint" aria-hidden="true"><kbd>{SUBMIT_SHORTCUT}</kbd> to create</span>
+          ) : null : null
+        : !fieldsShown ? null
+        : importing ? <p className="tm-form-reason" role="status">
+          {importDisabledReason ?? (selectedCheckout?.existingTaskId ? 'This checkout already has a task.' : 'No agent starts, and no files move.')}
+        </p> : source === 'pull' ? <p className="tm-form-reason" role="status">
+          {remoteSelected?.existingTaskId || remoteFooterQuiet ? '' : remoteDisabledReason ?? pullOpens}
+        </p> : source === 'issue' && (remoteDisabledReason || remoteSelected?.existingTaskId) ? <p className="tm-form-reason" role="status">
+          {remoteSelected?.existingTaskId || remoteFooterQuiet ? '' : remoteDisabledReason}
+        </p> : noConnection ? <p id="new-task-reason" className="tm-form-reason" role="status">Connect an AI account to start.</p>
+        : macReason ? <p id="new-task-reason" className="tm-form-reason" role="status">{macReason}</p>
+        : !createDisabled && !creationOutcomeUnknown ? (
+          <span className="newtask-modal__hint" aria-hidden="true"><kbd>{SUBMIT_SHORTCUT}</kbd> {startsHere ? 'to start' : 'to create'}</span>
+        ) : null}
+        <div className="newtask-modal__footer-actions">
+          <button
+            type="button"
+            className="outline-button"
+            disabled={isSubmitting}
+            onClick={closePanel}
+          >
+            {creationOutcomeUnknown ? 'Close' : 'Cancel'}
+          </button>
+          {goesToSettings ? (
+            <button type="button" className="primary-button" onClick={goToSettings}>Go to Settings</button>
+          ) : emptyNote?.step?.kind === 'RETRY' ? (
+            <button type="button" className="primary-button" onClick={() => teamLists.reload()}>Try again</button>
+          ) : empty ? thisComputer && onAddRepository ? (
+            <button type="button" className="primary-button" disabled={addingRepository} onClick={() => void onAddRepository()}>Choose folder</button>
+          ) : null : onRunner ? runnerClient && !(remoteKind && remoteSelected?.existingTaskId) ? (
+            <button className="primary-button" type="submit" disabled={createDisabled && !isSubmitting} aria-busy={isSubmitting || undefined}
+              aria-keyshortcuts="Meta+Enter Control+Enter"
+              aria-describedby={runnerProblem ? 'runner-task-problem' : listingHeld ? 'remote-work-problem' : runnerReason ? 'runner-task-reason' : undefined}
+              aria-label={creationOutcomeUnknown ? undefined : source === 'pull' ? 'Open pull request'
+                : runnerRow ? `Create task in ${runnerRow.repository.name}` : 'Create task'}>
+              {submitLabel}
+            </button>
+          ) : null
+          : noConnection && openConnections ? (
+            <button type="button" className="primary-button" onClick={() => openConnections(runtimeId)}>Connect an agent</button>
+          ) : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
+          {startsHere ? (
+            // Not a submit button: the first of a form is what Enter in one of its fields presses.
+            <button type="button" className="outline-button" disabled={createDisabled || isSubmitting}
+              onClick={(event) => {
+                createsOnlyRef.current = true;
+                event.currentTarget.form?.requestSubmit();
+                createsOnlyRef.current = false;
+              }}
+              aria-describedby={macReason || noConnection ? 'new-task-reason' : undefined}
+              aria-label={row ? `Create task in ${row.name}` : 'Create task'}>Create task</button>
+          ) : null}
+          <button
+            className="primary-button"
+            type="submit"
+            disabled={createDisabled && !isSubmitting}
+            aria-busy={isSubmitting || undefined}
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+            aria-describedby={macReason || noConnection ? 'new-task-reason' : undefined}
+            aria-label={
+              creationOutcomeUnknown ? undefined : importing ? 'Import' : startsHere ? row ? `Start work in ${row.name}` : 'Start work' : source === 'pull' ? `Open ${remoteWorkNoun(remoteProvider, 'PULL_REQUEST')}` : row
+                ? `Create task in ${row.name}`
+                : 'Create task'
+            }
+          >
+            {submitLabel}
+          </button></> : null}
+        </div>
+      </footer>
+    </DialogFrame>
   );
 }
 

@@ -501,7 +501,6 @@ svg.tm-icon [data-solid] {
    row of the same chips outside a composer is a .tm-chip-row. */
 .tm-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 
-
 .tm-composer.tm-composer--paused { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .tm-composer.tm-composer--paused textarea { min-height: calc(var(--h-toolbar) + 12px); height: calc(var(--h-toolbar) + 12px); max-height: calc(var(--h-toolbar) + 12px); padding: 10px 12px; overflow: hidden; resize: none; color: var(--text-disabled); }
 /* As a size container the toolbar would report no width to its track, and Stop would stand outside the field. */
@@ -532,10 +531,6 @@ svg.tm-icon [data-solid] {
 }
 /* Menus, popovers and pickers grow from their trigger. */
 :is( .tm-review-sheet) { --presence-from: scale(0.96); }
-/* A modal's sheet scales in while the app dims behind it. */
-:is(.tm-modal__panel, .newtask-modal__panel) { transition: transform var(--motion-modal) var(--ease-out); }
-@starting-style { :is(.tm-modal__panel, .newtask-modal__panel) { transform: scale(0.97); } }
-.tm-modal[data-state='closed'] :is(.tm-modal__panel, .newtask-modal__panel) { transform: scale(0.97); transition-duration: var(--motion-fast); }
 /* The floating side panel slides in from its edge. Docked, the page makes room
    at once and only the panel's content fades, on the sheet that stays. */
 .tm-side-sheet--floating { --presence-in: var(--motion-slow); --presence-ease: var(--ease-drawer); --presence-from: translateX(8%); }

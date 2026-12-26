@@ -955,7 +955,7 @@ These are settled. Use the value, don't re-derive it.
 | Menu | 240 wide, 288 for choices, 400 for commands and files, under a field as wide as the field, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
 | Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--card` with the `--edge` ring and `--shadow-pop` |
-| Modal | 440 confirm · 560 form · 640 creation (880 and the modal's full height when New task is expanded; remembered) · 720 payload |
+| Modal | 440 a question · 560 a form · 640 a form with writing or many rows · 880 a file, or New task expanded (remembered) |
 | Side panel | 380 docked, resizable 320–560; floats over the content below a 560px content floor |
 | Settings section list | 212 |
 | Review index | 248 (208 when the task page is 1036 or narrower: the minimum window, or a docked side panel) |
@@ -981,8 +981,9 @@ copy.
   or a `Picker` where the control is not a field, both on `ChoiceList`; `.segmented`
   (`.segmented--fill` in a list column) for a few. Search: `SearchField`. On or off:
   `Switch`, and the native checkbox in a form.
-- Badges: `Chip`. Comparable lists: the `tm-table` container. Modals: `tm-modal` with
-  `useDialogFocusBoundary`.
+- Badges: `Chip`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
+  `ConfirmDialog` for a question; `DialogFrame` where the head and the foot are the
+  surface's own (New task, Find).
 - Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`.
 - Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedSidePanel` or
   `FloatingSidePanel`. A Design uses the same parts (`ChatField`, `RequestCard`,
@@ -1027,6 +1028,11 @@ padding, a fill, a corner or a type size. If a place needs something else, the s
 control learns it, for everyone. `npm run check:themes` refuses a native select, a search
 field, a menu, a list of choices or a button class of a page's own, and a page's style
 that draws a shared control.
+
+**One drawing of each part.** `parts.css` draws the shared parts of a page in the same
+way, each for one component. `surfaces.css` says what each thing stands on: its ground,
+its edge and its shadow, by its kind. A part has none of its own, so a theme changes
+one place.
 
 **Buttons: four looks on two heights, no fifth.** Primary (`--primary` fill, `--on-primary`
 ink; one per surface), secondary (`--card` fill with the `--field-edge` rim),
@@ -1237,7 +1243,10 @@ modals; never open a drawer from a modal. A modal is the surface plane with the
 `--edge` ring and `--shadow-modal` over the scrim, `--r-lg`, and enters with
 the modal motion (§12). Its anatomy is a title, at most one paragraph, the
 content, and the actions; no icon tile beside the title, because the title
-already names the act. A character count appears only near the limit.
+already names the act. The content scrolls between the head and the foot. The
+button that closes it stands first in the foot, and the head has a close button
+only where there is no foot. Why its step did not go stands last in the content,
+and why it waits at the start of the foot. A character count appears only near the limit.
 
 **Destructive actions.** Prefer undo over confirm. Confirm only when the action
 is unrecoverable, and then name the object in the button ("Delete branch", not

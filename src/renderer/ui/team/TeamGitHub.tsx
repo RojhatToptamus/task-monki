@@ -6,7 +6,7 @@ import { clockOrDay } from '../../model/formatting';
 import { gitHubInstallationPageToOpen, repositoryReachView } from '../../model/gitHostLink';
 import { emptyRepositoriesNote, repositoryCount } from '../../model/teamRepositories';
 import { ActionMenu } from '../ActionMenu';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { ConfirmDialog } from '../Dialog';
 import { Presence } from '../presence';
 import { SettingsRow, SettingsSubsection } from '../SettingsPane';
 import { StackedLabel } from '../StackedLabel';

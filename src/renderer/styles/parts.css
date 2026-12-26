@@ -1,0 +1,36 @@
+/* The shared parts of a page (DESIGN.md §10), each with one component. A page places a part and fills
+   it, and no page gives one a height, a padding or a type size. What it stands on is in surfaces.css. */
+
+/* Dialogs. The panel ends inside the window, and its body scrolls between the head and the foot. */
+.tm-modal { position: fixed; inset: 0; z-index: var(--layer-modal); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.tm-modal[data-top] { align-items: flex-start; padding-block: max(48px, 10vh) 48px; }
+.tm-modal__scrim { position: absolute; inset: 0; }
+.tm-dialog { position: relative; display: flex; flex-direction: column; width: min(560px, 100%); max-height: 100%; overflow: hidden; border-radius: var(--r-lg); outline: 0; font-size: var(--t-body); transition: transform var(--motion-modal) var(--ease-out); }
+.tm-dialog[data-width='question'] { width: min(440px, 100%); }
+.tm-dialog[data-width='wide'] { width: min(640px, 100%); }
+.tm-dialog[data-width='large'] { width: min(880px, 100%); }
+.tm-dialog[data-width='find'] { width: min(520px, 100%); height: min(420px, 60vh); color: var(--text-soft); user-select: none; }
+/* As tall as the window lets it. */
+.tm-dialog[data-expanded] { height: 100%; }
+/* The name takes the room, and what tells two of one name apart stands at the edge. */
+.tm-dialog[data-width='find'] .tm-menu__words { flex: 1 1 auto; }
+.tm-dialog[data-width='find'] .tm-menu__note { flex: none; max-width: 45%; }
+@starting-style { .tm-dialog { transform: scale(0.97); } }
+.tm-modal[data-state='closed'] > .tm-dialog { transform: scale(0.97); transition-duration: var(--motion-fast); }
+/* A form inside the panel, where the panel itself is none. */
+.tm-dialog > form { display: contents; }
+.tm-dialog__head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 24px 0; }
+.tm-dialog__head > h2 { min-width: 0; margin: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); overflow-wrap: anywhere; text-wrap: balance; }
+.tm-dialog__body { display: grid; flex: 0 1 auto; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-height: 0; padding: 8px 24px 0; overflow-y: auto; color: var(--text-soft); }
+.tm-dialog__body > :is(p, ul, fieldset) { margin: 0; line-height: var(--lh-body); }
+.tm-dialog__body code { color: var(--text); font-family: var(--font-mono); font-size: var(--t-help); }
+/* What is good to know and changes nothing here. */
+.tm-dialog__note { color: var(--muted); font-size: var(--t-help); }
+.tm-dialog__facts { display: grid; gap: 8px; padding: 0; color: var(--text); list-style: none; }
+.tm-dialog__check { display: flex; align-items: flex-start; gap: 8px; color: var(--text); line-height: var(--lh-body); }
+.tm-dialog .tm-dialog__check > input[type='checkbox'] { margin-block: calc((var(--lh-body) - 16px) / 2); }
+.tm-dialog__check > span { min-width: 0; overflow-wrap: anywhere; }
+.tm-dialog__check small { display: block; color: var(--muted); font-size: var(--t-help); }
+.tm-dialog__check[data-disabled] { color: var(--text-disabled); }
+.tm-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
+.tm-dialog__aside { min-width: 0; margin-right: auto; color: var(--muted); font-size: var(--t-help); }

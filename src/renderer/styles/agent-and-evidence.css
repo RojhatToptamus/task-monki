@@ -1,10 +1,4 @@
-/* Agent session — the heading and conversation share one scroll container. */
-.tm-agent-session { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; background: var(--surface); }
-.tm-agent-session__column { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 760px; margin: 0 auto; padding: 20px 24px 32px; }
 
-/* A turn — what was asked, what the agent did, and how it ended. No turn chrome. */
-.tm-turn { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.tm-turn + .tm-turn { margin-top: 12px; }
 
 .tm-changes__count { font-variant-numeric: tabular-nums; }
 
@@ -27,7 +21,6 @@
 /* At the minimum window the conversation narrows its gutter; the composer
    still ends 16px above the sheet, on the line every input box shares. */
 @media (max-width: 1100px) {
-  .tm-agent-session__column { padding: 20px 16px 24px; }
   .tm-agent-session__footer { padding: 0 16px 16px; }
 }
 

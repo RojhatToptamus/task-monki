@@ -79,8 +79,7 @@
   text-underline-offset: 2px;
 }
 
-.tm-message-markdown,
-.task-attachment-preview__content { user-select: text; }
+.tm-message-markdown { user-select: text; }
 
 /* Opening a disclosure fades its content in; the height changes at once
    (DESIGN.md 12 animates opacity, never layout). Radix skips this when a

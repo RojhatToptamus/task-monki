@@ -35,7 +35,9 @@ import type { PreviewAgentChat, PreviewAgentHost, PreviewProposalActions } from 
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
 import { PreviewDiagnosisBlock, PreviewProjectFacts, PreviewRequirementsBlock, PreviewRunApprovalBlock, PreviewWorktreeBlock } from './PreviewDecisionBlocks';
 import { openPreviewAddress, PreviewAddressActions } from './PreviewAddress';
-import { expected, message, PreviewDialog } from './previewPresentation';
+import { ConfirmDialog } from '../Dialog';
+import { useAction } from '../useAction';
+import { expected, message } from './previewPresentation';
 import { useNotify } from '../NotifyContext';
 import { usePreviewData } from './previewData';
 import { useHost } from '../hostContext';
@@ -310,6 +312,7 @@ export function ApplicationPreviewPanel({
   const [logSelection, setLogSelection] = useState<{ attemptId: string; source?: string; failure?: boolean }>();
   const [secretReferences, setSecretReferences] = useState<string[]>();
   const [confirmData, setConfirmData] = useState(false);
+  const deletion = useAction();
   const [restartChanges, setRestartChanges] = useState<{ id: string; changes?: PreviewConfigurationChange[] }>();
   const loadedProposal = useRef<string | undefined>(undefined);
 
@@ -1012,32 +1015,14 @@ export function ApplicationPreviewPanel({
       </div>
       <Presence>{agentPanel}</Presence>
       <Presence>{confirmData && status?.data ? (
-        <PreviewDialog
-          title="Delete the preview’s data?"
-          busy={busy}
-          onClose={() => setConfirmData(false)}
-          onOpenChange={onModalOpenChange}
-          footer={
-            <>
-              <button className="outline-button button--sm" disabled={busy} onClick={() => setConfirmData(false)}>Cancel</button>
-              <button
-                className="danger-button"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await ops.deleteApplicationPreviewData({ taskId, expected: { attemptId: status.latest?.id ?? null, resources: status.data!.resources } });
-                    setConfirmData(false);
-                  })
-                }
-              >
-                Delete data
-              </button>
-            </>
-          }
-        >
-          <p>Deletes {status.data.resources.map((resource) => resource.name).join(', ')} and everything in it for this task.</p>
-          {error ? <p className="form-error">{error}</p> : null}
-        </PreviewDialog>
+        <ConfirmDialog title="Delete the preview’s data?" confirmLabel="Delete data" busyLabel="Deleting…" action={deletion} onOpenChange={onModalOpenChange}
+          body={`Deletes ${status.data.resources.map((resource) => resource.name).join(', ')} and everything in it for this task.`}
+          onCancel={() => { setConfirmData(false); deletion.clear(); }}
+          onConfirm={async () => {
+            await ops.deleteApplicationPreviewData({ taskId, expected: { attemptId: status.latest?.id ?? null, resources: status.data!.resources } });
+            setConfirmData(false);
+            refresh();
+          }} />
       ) : null}</Presence>
     </section>
   );

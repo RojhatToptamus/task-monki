@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useState, } from 'react';
 import { Icon } from '../Icon';
 import { MONTHLY_LIMIT_MAX_USD, type InvitationRequest, type TeamInvitationEntry, type TeamMemberEntry, type TeamRole, type TeamView } from '../../../shared/teamAdmin';
 import type { HubClient } from '../../api/hubClient';
@@ -8,11 +8,10 @@ import {
 } from '../../model/teamAdmin';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { Avatar } from '../Avatar';
-import { ConfirmDialog } from '../ConfirmDialog';
-import { useDialogFocusBoundary } from '../dialogFocus';
-import { Presence, usePresenceProps } from '../presence';
+import { ConfirmDialog, Dialog } from '../Dialog';
+import { Presence, } from '../presence';
 import { SettingsSubsection } from '../SettingsPane';
-import { ActionButton, ActionError, useAction } from '../useAction';
+import { ActionButton, useAction } from '../useAction';
 import { Select } from '../Select';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -211,40 +210,24 @@ function InviteDialog({ teamName, onClose, onInvite }: {
   onClose(): void;
   onInvite(invitation: InvitationRequest): Promise<void>;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const emailRef = useRef<HTMLInputElement>(null);
-  const titleId = useId();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Exclude<TeamRole, 'owner'>>('member');
   // Driving is granted on purpose: an invitation left as it opens reads the repository only.
   const [access, setAccess] = useState<TeamAccess>('Read');
   const invite = useAction();
   const busy = Boolean(invite.running);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({ dialogRef, initialFocusRef: emailRef, busy, onClose });
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (email.trim()) void invite.run(() => onInvite({ email: email.trim(), role, ...rightsOf(access) }));
-  };
   return (
-    <div ref={dialogRef} {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onClose} />
-      <form className="tm-modal__panel tm-team-form" onSubmit={submit}>
-        <h3 id={titleId}>Invite to {teamName}</h3>
-        <label className="field">
-          <span>Email</span>
-          <input ref={emailRef} type="email" value={email} maxLength={254} disabled={busy} autoComplete="off" spellCheck={false}
-            onChange={(event) => setEmail(event.target.value)} />
-        </label>
-        <Choice<Exclude<TeamRole, 'owner'>> label="Role" values={INVITED_ROLES} chosen={role} name={(value) => ROLE_LABELS[value]} disabled={busy} onChoose={setRole} />
-        <Choice<TeamAccess> label="Access" values={TEAM_ACCESS} chosen={access} name={(value) => value} disabled={busy} onChoose={setAccess} />
-        <ActionError error={invite.error} className="tm-modal__error" />
-        <div className="tm-modal__actions">
-          <button type="button" className="outline-button" disabled={busy} onClick={onClose}>Cancel</button>
-          <ActionButton action={invite} type="submit" className="primary-button" label="Send invitation" busyLabel="Sending…" disabled={!email.trim()} />
-        </div>
-      </form>
-    </div>
+    <Dialog title={`Invite to ${teamName}`} step={invite} onClose={onClose}
+      onSubmit={() => { if (email.trim()) void invite.run(() => onInvite({ email: email.trim(), role, ...rightsOf(access) })); }}
+      action={<ActionButton action={invite} type="submit" className="primary-button" label="Send invitation" busyLabel="Sending…" disabled={!email.trim()} />}>
+      <label className="field">
+        <span>Email</span>
+        <input type="email" value={email} maxLength={254} disabled={busy} autoComplete="off" spellCheck={false}
+          onChange={(event) => setEmail(event.target.value)} />
+      </label>
+      <Choice<Exclude<TeamRole, 'owner'>> label="Role" values={INVITED_ROLES} chosen={role} name={(value) => ROLE_LABELS[value]} disabled={busy} onChoose={setRole} />
+      <Choice<TeamAccess> label="Access" values={TEAM_ACCESS} chosen={access} name={(value) => value} disabled={busy} onChoose={setAccess} />
+    </Dialog>
   );
 }
 
@@ -258,39 +241,21 @@ function LimitDialog({ name, limit, onClose, onSave }: {
   onClose(): void;
   onSave(monthlyLimitUsd: number | null): Promise<void>;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const titleId = useId();
   const helpId = useId();
   const [value, setValue] = useState(limit === null ? '' : String(limit));
   const save = useAction();
-  const busy = Boolean(save.running);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({ dialogRef, initialFocusRef: inputRef, busy, onClose });
   const usd = value.trim() === '' ? null : Number(value);
   const valid = usd === null || (Number.isSafeInteger(usd) && usd >= 1 && usd <= MONTHLY_LIMIT_MAX_USD);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (valid) void save.run(() => onSave(usd));
-  };
   return (
-    <div ref={dialogRef} {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onClose} />
-      <form className="tm-modal__panel tm-team-form" onSubmit={submit}>
-        <h3 id={titleId}>Monthly limit for {name}</h3>
-        <label className="field">
-          <span>US dollars a month</span>
-          <input ref={inputRef} type="number" inputMode="numeric" min={1} max={MONTHLY_LIMIT_MAX_USD} step={1} value={value} placeholder="No limit"
-            disabled={busy} aria-describedby={helpId} aria-invalid={!valid} onChange={(event) => setValue(event.target.value)} />
-          <small id={helpId}>Turns on the team&apos;s AI key stop at this amount until next month. Leave it empty for no limit.</small>
-        </label>
-        <ActionError error={save.error} className="tm-modal__error" />
-        <div className="tm-modal__actions">
-          <button type="button" className="outline-button" disabled={busy} onClick={onClose}>Cancel</button>
-          <ActionButton action={save} type="submit" className="primary-button" label="Save" busyLabel="Saving…" disabled={!valid} />
-        </div>
-      </form>
-    </div>
+    <Dialog title={`Monthly limit for ${name}`} width="question" step={save} onClose={onClose} onSubmit={() => { if (valid) void save.run(() => onSave(usd)); }}
+      action={<ActionButton action={save} type="submit" className="primary-button" label="Save" busyLabel="Saving…" disabled={!valid} />}>
+      <label className="field">
+        <span>US dollars a month</span>
+        <input type="number" inputMode="numeric" min={1} max={MONTHLY_LIMIT_MAX_USD} step={1} value={value} placeholder="No limit"
+          disabled={Boolean(save.running)} aria-describedby={helpId} aria-invalid={!valid} onChange={(event) => setValue(event.target.value)} />
+        <small id={helpId}>Turns on the team&apos;s AI key stop at this amount until next month. Leave it empty for no limit.</small>
+      </label>
+    </Dialog>
   );
 }
 

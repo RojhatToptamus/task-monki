@@ -15,7 +15,7 @@ import { isAgentId } from '../../shared/agent';
 import type { ProgramDownload } from '../../shared/programs';
 import { groupedCode } from '../model/formatting';
 import { ActionMenu } from './ActionMenu';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from './Dialog';
 import { CopyIconButton } from './CopyIconButton';
 import { FactLine } from './FactLine';
 import { KeyForm } from './KeyForm';

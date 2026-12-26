@@ -214,7 +214,6 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-when { margin-right: -2px; }
 /* One primary button at a time: while the agent asks, it is the card's. */
 
-
 /* The mark of work: three tiles whose fourth place is free. Its light runs through the words beside it. */
 .tm-mark { position: relative; display: inline-block; flex: none; width: 18px; height: 18px; color: var(--text); transition: color var(--motion-standard) var(--ease-out); }
 .tm-mark > i { position: absolute; display: block; background: currentColor; will-change: translate, scale, opacity; }
@@ -302,10 +301,3 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chats__bar > .tm-titlebar__title, .tm-chats__bar > .tm-chats__name { margin-left: 12px; }
 .tm-chats__bar > .tm-chats__repo { padding-left: 4px; font-size: var(--t-label); }
 .tm-chats__name { width: min(320px, 40vw); height: var(--h-compact); padding: 0 6px; border: 0; border-radius: var(--r-xs); background: var(--field); color: var(--text); font: inherit; font-size: var(--t-label); }
-.tm-chats__choice { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--text-soft); font-size: var(--t-body); }
-/* Finding a chat, over the page. */
-.tm-chat-jump { position: fixed; inset: 0; z-index: var(--layer-modal); background: var(--scrim); }
-/* The name takes the room, and what tells two of one name apart stands at the edge. */
-.tm-chat-jump .tm-menu__words { flex: 1 1 auto; }
-.tm-chat-jump .tm-menu__note { flex: none; max-width: 45%; }
-.tm-chat-jump > .tm-menu { position: absolute; top: 14%; left: 50%; margin-left: calc(min(520px, 100% - 32px) / -2); }

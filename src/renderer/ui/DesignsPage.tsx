@@ -7,7 +7,7 @@ import { sortedDesignProjects } from '../model/designs';
 import { listedDesigns, runnerDesignRights, type RunnerDesignRights } from '../model/runnerDesigns';
 import { runnerPresence, strandedExit } from '../model/team';
 import { teamLabel } from '../model/teamAdmin';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from './Dialog';
 import { useListFrame, type BarSlots } from './chat/listFrame';
 import type { ListWords } from './chat/useListSteps';
 import { DesignExternalLinkModal } from './AppOverlays';

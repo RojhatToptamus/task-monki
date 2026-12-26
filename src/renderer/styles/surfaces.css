@@ -1,0 +1,11 @@
+/* What a thing stands on (DESIGN.md §7): its ground, its edge and its shadow, by its kind. A part says
+   here which kind it is, and no other stylesheet gives one a ground, an edge or a shadow. */
+
+/* Lies over what is there: a menu, a search. */
+.tm-menu,
+.tm-dialog[data-width='find'] { background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); }
+
+/* A sheet over the dimmed app. */
+.tm-dialog:not([data-width='find']) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-modal); }
+.tm-modal__scrim { background: var(--scrim); }
+@media (prefers-reduced-transparency: reduce) { .tm-modal__scrim { background: var(--ground); } }

@@ -1,26 +1,15 @@
-import {
-  useLayoutEffect,
-  useRef,
-  type FormEventHandler,
-  type ReactNode,
-  type RefObject
-} from 'react';
-import { createPortal } from 'react-dom';
+import type { ReactNode } from 'react';
 import type {
   ConfigurationBindingsInspection,
   PreviewStatus,
   ServiceStatus
 } from 'previewhost';
-import { Icon } from '../Icon';
 import type { OpenTargetRef } from '../../../shared/contracts';
 import { HostRequestError } from '../../api/hostTransports';
 import { serviceOutcome } from '../../model/applicationPreviewRuns';
 import { commandRejection } from '../../model/teamDriving';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { FactLine } from '../FactLine';
-import { Tooltip } from '../Tooltip';
-import { useDialogFocusBoundary } from '../dialogFocus';
-import { usePresenceProps } from '../presence';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useNotify } from '../NotifyContext';
 import { failureMessage } from '../ErrorDetail';
@@ -168,78 +157,6 @@ export function Row({ name, detail, end, children, title, expansion, className }
       <span className="tm-preview-row__end">{end}</span>
       {expansion ? <div className="tm-preview-row__expansion">{expansion}</div> : null}
     </div>
-  );
-}
-
-export function PreviewDialog({
-  title,
-  busy,
-  onClose,
-  onOpenChange,
-  children,
-  footer,
-  onSubmit,
-  size = 'form',
-  fallbackReturnFocusRef,
-  returnFocus
-}: {
-  size?: 'compact' | 'form';
-  returnFocus?: HTMLElement | null;
-  fallbackReturnFocusRef?: RefObject<HTMLElement | null>;
-  title: string;
-  busy: boolean;
-  onClose(): void;
-  onOpenChange?(open: boolean): void;
-  children: ReactNode;
-  footer: ReactNode;
-  onSubmit?: FormEventHandler<HTMLFormElement>;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    onOpenChange?.(true);
-    return () => onOpenChange?.(false);
-  }, [onOpenChange]);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef: ref,
-    busy,
-    onClose,
-    fallbackReturnFocusRef,
-    returnFocus
-  });
-  const contents = (
-    <>
-      <div className="tm-application-preview__dialog-body">{children}</div>
-      <footer className="tm-modal__actions">{footer}</footer>
-    </>
-  );
-  return createPortal(
-    <div {...presence} className="tm-modal">
-      <div className="tm-modal__scrim" onClick={busy ? undefined : onClose} />
-      <div
-        ref={ref}
-        className={`tm-modal__panel tm-application-preview__dialog tm-application-preview__dialog--${size}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-      >
-        <header className="tm-application-preview__dialog-head">
-          <h3>{title}</h3>
-          <Tooltip label="Close"><button
-            type="button"
-            className="tm-iconbtn"
-            disabled={busy}
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <Icon name="close" />
-          </button></Tooltip>
-        </header>
-        {onSubmit ? <form onSubmit={onSubmit}>{contents}</form> : contents}
-      </div>
-    </div>,
-    document.body
   );
 }
 
