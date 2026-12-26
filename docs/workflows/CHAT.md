@@ -166,7 +166,7 @@ as the agent's memory and the files do, not the order in which messages were wri
 The person chooses whether the files go back too, and sees their own changes in the
 list first. A file that Git ignores or that is above the size limit is in no version, so
 nothing could bring it back. It stays as it is, on the way back and on the way forward,
-and the list says so (`ReviewSnapshotStore.restorePlan`). New files can go with the changed words, beside those that the old message
+and the page names it before the person chooses (`ReviewSnapshotStore.restorePlan`). New files can go with the changed words, beside those that the old message
 had. **Return to it** brings back every message that stood in the older
 version, and what was held in it. Nothing is lost on either way. The first message
 that stands in a task's chat is the task's goal.

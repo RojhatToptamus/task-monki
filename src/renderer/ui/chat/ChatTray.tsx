@@ -3,6 +3,7 @@ import { Icon } from '../Icon';
 import type { ChatConflict, ChatMessage, ChatWaitCause } from '../../../shared/chat';
 import { otherAgentsModel, takesWork, type ModelChoice } from '../../model/chat/chatAgents';
 import { causeWords } from '../../model/chat/chatThread';
+import { pluralize } from '../../model/formatting';
 import { Tooltip } from '../Tooltip';
 import type { ChatHost, GoingBack } from './chatHost';
 import { useChatStep } from './useChatStep';
@@ -80,20 +81,21 @@ function stepFor(cause: ChatWaitCause, { host, chatId, chosen, agentName, onSend
 export function GoingBackStrip({ going, restore, onRestore }: { going: GoingBack; restore: boolean; onRestore(restore: boolean): void }) {
   const [listed, setListed] = useState(false);
   const own = going.files.filter((file) => file.own);
-  const kept = going.files.filter((file) => file.kept);
+  const goes = going.files.filter((file) => !file.kept);
+  const kept = going.files.filter((file) => file.kept).map((file) => file.path);
   return (
     <div className="tm-chat-back">
       <p>{going.messages === 1 ? 'This message and its answer go to an older version' : `${going.messages} messages and their answers go to an older version`}</p>
-      {going.files.length > kept.length ? <>
+      {goes.length ? <>
         <fieldset>
           <legend className="tm-visually-hidden">Files</legend>
           <label><input type="radio" name="going-back" checked={!restore} onChange={() => onRestore(false)} />Keep the files</label>
           <label><input type="radio" name="going-back" checked={restore} onChange={() => onRestore(true)} />Files go back too</label>
-          {restore ? <button type="button" className="link-button" aria-expanded={listed} onClick={() => setListed(!listed)}>{going.files.length} {going.files.length === 1 ? 'file' : 'files'}</button> : null}
+          {restore ? <button type="button" className="link-button" aria-expanded={listed} onClick={() => setListed(!listed)}>{pluralize(goes.length, 'file')}</button> : null}
           <p className="tm-chat-back__warning" role="status">{restore && own.length ? `Takes back your own ${own.length === 1 ? `change in ${own[0]!.path}` : `changes in ${own.length} files`}` : ''}</p>
         </fieldset>
-        {restore && kept.length ? <p>{kept.length === 1 ? `${kept[0]!.path} stays` : `${kept.length} files stay`} as {kept.length === 1 ? 'it is' : 'they are'}: no version could bring {kept.length === 1 ? 'it' : 'them'} back</p> : null}
-        {restore && listed ? <ul className="tm-chat-back__files">{going.files.map((file) => <li key={file.path}><span className="tm-mono">{file.path}</span>{file.own ? <span className="tm-chat-needs">changed by you</span> : file.kept ? <span>stays as it is</span> : null}</li>)}</ul> : null}
+        {restore && kept.length ? <p>{kept.slice(0, 3).join(', ')}{kept.length > 3 ? ` and ${kept.length - 3} more` : ''} {kept.length === 1 ? 'stays as it is: no version could bring it back' : 'stay as they are: no version could bring them back'}</p> : null}
+        {restore && listed ? <ul className="tm-chat-back__files">{goes.map((file) => <li key={file.path}><span className="tm-mono">{file.path}</span>{file.own ? <span className="tm-chat-needs">changed by you</span> : null}</li>)}</ul> : null}
       </> : null}
     </div>
   );
