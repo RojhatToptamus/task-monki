@@ -103,6 +103,10 @@ const HIDDEN_WINDOW = process.env.TASK_MONKI_CHECK_HIDDEN_WINDOW === '1';
 // Before the app finishes launching, so it never shows a Dock icon or becomes the active app.
 if (HIDDEN_WINDOW && process.platform === 'darwin') app.setActivationPolicy('accessory');
 
+// The terminal or the program that started the app can be gone, and its output with it. A line of the log that
+// nobody reads must not stop the app.
+for (const output of [process.stdout, process.stderr]) output.on('error', () => undefined);
+
 /**
  * The app's native surfaces outside its window: a link, a file opened or revealed, the folder
  * picker and an error box. With a hidden window each is written to the console instead
