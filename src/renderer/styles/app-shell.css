@@ -987,11 +987,7 @@
    edge, 12px corners, no fill of its own, and dividers that run edge to edge
    (each row carries the 16px inset, below). */
 .tm-settings__list {
-  overflow: visible;
-  padding: 0;
-  border: 0;
   border-radius: var(--r-md);
-  background: transparent;
 }
 
 .tm-settings__subsection {
