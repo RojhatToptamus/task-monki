@@ -8,10 +8,9 @@
 .tm-table td:first-child { padding-left: 16px; }
 .tm-table th:last-child,
 .tm-table td:last-child { padding-right: 10px; }
-.tm-table td { height: var(--h-row-tall); padding: 0 12px; border-top: 1px solid var(--hair); color: var(--text-soft); vertical-align: middle; transition: background-color var(--motion-fast) var(--ease-out); }
-.tm-table tbody tr:hover td { background: var(--hover); }
+.tm-table td { height: var(--h-row-tall); padding: 0 12px; border-top: 1px solid var(--hair); color: var(--text-soft); vertical-align: middle; }
 /* A row the reader cannot act on does not light up (DESIGN.md 10). */
-.tm-table tbody tr.tm-table__row--static:hover td { background-color: transparent; }
+.tm-table tbody tr:not(.tm-table__row--static):hover td { background: var(--hover); }
 .tm-table tbody tr:last-child td:first-child { border-bottom-left-radius: var(--r-md); }
 .tm-table tbody tr:last-child td:last-child { border-bottom-right-radius: var(--r-md); }
 .tm-table__primary { color: var(--text); font-weight: var(--w-medium); white-space: nowrap; }

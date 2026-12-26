@@ -6,9 +6,7 @@
 .segmented[data-size='sm'] > .segmented__btn { height: var(--h-compact); font-size: var(--t-help); }
 .segmented[data-fills] { display: flex; justify-self: stretch; }
 .segmented[data-fills] > .segmented__btn { flex: 1; min-width: 0; padding: 0 8px; }
-.segmented__btn:not(:disabled, [aria-pressed='true']):hover { color: var(--text-soft); }
-/* It has no fill to darken, so it presses by ink. */
-.segmented__btn:not(:disabled, [aria-pressed='true']):active,
+.segmented__btn:not(:disabled, [aria-pressed='true']):hover { color: var(--text); }
 .segmented__btn[aria-pressed='true']:not(:disabled) { color: var(--text); }
 .segmented__btn:disabled { color: var(--text-disabled); }
 .segmented__count { color: var(--faint); font-variant-numeric: tabular-nums; }

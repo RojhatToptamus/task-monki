@@ -27,7 +27,6 @@
   text-align: left;
 }
 .tm-preview-entry--toggle { width: calc(100% + 16px); margin: 0 -8px; padding: 1px 8px; }
-.tm-preview-entry--toggle:not(:disabled):hover { background-color: var(--hover); }
 .tm-preview-entry__head { display: flex; align-items: baseline; gap: 8px; min-width: 0; grid-column: 1; grid-row: 1; line-height: 18px; white-space: nowrap; }
 .tm-preview-entry__name { min-width: 0; overflow: hidden; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); text-overflow: ellipsis; }
 code.tm-preview-entry__name { flex: 0 1 auto; font-size: var(--t-help); }

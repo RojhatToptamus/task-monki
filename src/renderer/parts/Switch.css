@@ -4,5 +4,7 @@
 .tm-switch::after { position: absolute; top: 7px; left: 6px; width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--control-knob); box-shadow: var(--shadow-control); content: ''; transition: transform var(--motion-move) var(--ease-in-out); }
 .tm-switch[aria-checked='true']::before { background: var(--control-on); }
 .tm-switch[aria-checked='true']::after { transform: translateX(12px); }
+.tm-switch:not(:disabled):hover::before { box-shadow: inset 0 0 0 20px var(--hover); }
+.tm-switch:not(:disabled):active::before { box-shadow: inset 0 0 0 20px var(--press); }
 .tm-switch:disabled::before { background: var(--press); }
 .tm-switch:disabled::after { background: var(--text-disabled); box-shadow: none; }

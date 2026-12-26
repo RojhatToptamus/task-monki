@@ -110,10 +110,6 @@
   border-top: 1px solid var(--hair);
 }
 
-.tm-repository-picker__option:hover {
-  background-color: var(--hover);
-}
-
 /* The list scrolls, so the focused row's halo is drawn inside it. */
 .app-shell[data-input-modality='keyboard'] .tm-repository-picker__option:focus-within {
   outline: 0;

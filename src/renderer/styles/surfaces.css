@@ -29,6 +29,7 @@
 
 /* Beside or below the page: a list, a panel, a record, what is set aside. */
 .tm-settings__nav,
+.tm-canvas__content > .tm-chats__rail,
 .tm-review__rail,
 .tm-design-files,
 .tm-side-conversation,
@@ -92,7 +93,6 @@
 .tm-preview-diff,
 .tm-preview-log-surface,
 .tm-preview-excerpt pre,
-.tm-preview-agent__proposal,
 .import-work__preview,
 .tm-pointed__well,
 .tm-team-settings__code,
@@ -139,11 +139,31 @@
 :is(.outline-button, .tm-row .tm-select, .settings-table__row .tm-select):not(:disabled):is(:hover, [aria-expanded='true']) { background-color: var(--control-hover); }
 .app-shell[data-input-modality='keyboard'] :is(.outline-button, .segmented__btn[aria-pressed='true'], .tm-row .tm-select, .settings-table__row .tm-select):focus { background-color: var(--control); box-shadow: var(--shadow-control), var(--focus-halo); }
 
-/* The one that is chosen among others: one step from its host, and no object of its own. */
+/* A row that is pressed (DESIGN.md §7.3). The ground comes by one step and the ink goes to full, words and signs
+   together, and both come and go at once: a fade would leave a trail behind the pointer. Pressed, it goes one step
+   further. A chosen one keeps its own ground. The parts say the same for themselves. */
+:is(.tm-rail__item, .tm-settings__nav-item, .tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head,
+  .tm-inbox-row, .tm-row, .tm-repository-picker__option, .tm-board-editor__swatch, .tm-preview-entry--toggle, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button,
+  .tm-review__index-file, .tm-review__index-fold, .tm-review__index-more, .tm-review__feedback, .tm-review__request-summary, .tm-review-file__toggle, .tm-review-checkpoint, .tm-review-gap__all, .tm-review-thread__more, .tm-review-thread__fold, .tm-review-sheet__item,
+  .tm-review-guide__fact, .tm-review-guide__map-row, .tm-review-guide__more-files, .tm-prrecord__toggle, .tm-prstep__comment, .tm-prstep__checktoggle) {
+  transition: none;
+  &:not(:disabled, [aria-disabled='true']):is(button, a, label, :has(> button, > a, > label)) {
+    @media (hover: hover) {
+      &:hover:not([aria-current], [aria-pressed='true']) { background-color: var(--hover); }
+      &:hover { color: var(--text); }
+      &:hover > svg:not(.tm-status-glyph) { color: inherit; }
+    }
+    &:is(button, a, label):active { background-image: linear-gradient(var(--press), var(--press)); color: var(--text); }
+  }
+}
+/* A button, what covers a whole card or row, and a control over a log or a diff. */
+:where(.outline-button, .danger-button, .ghost-button, .tm-card__hit, .tm-inbox-row__hit, .tm-previews__identity, .tm-preview-follow, .tm-review-line__comment, .tm-review-sheet__title):not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
+
+/* The one that is chosen among others: two steps from its host, and no object of its own. */
 .tm-rail__item--active,
 .tm-rail__item--active:hover,
-.tm-chats__row[aria-current]:where(:not([aria-pressed='true'])),
-.tm-chats__item:hover > .tm-chats__row[aria-current]:where(:not([aria-pressed='true'])),
+.tm-chats__item.tm-chats__item > .tm-chats__row:is([aria-current], [aria-pressed='true']),
+.tm-chats__item[data-dragged] > .tm-chats__row,
 .tm-settings__nav-item--active,
 .tm-settings__nav-item--active:hover,
 .tm-review__feedback[aria-current],
@@ -189,7 +209,7 @@
 .tm-chat-find,
 .tm-chat-latest,
 .tm-preview-follow,
-.tm-canvas__content > .tm-chats__rail.tm-chats__rail[data-floating] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
+.tm-canvas__content > .tm-chats__rail[data-floating] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
 .tm-side-sheet--floating { background-color: var(--surface); box-shadow: var(--shadow-pop); }
 /* A button in the numbers of a diff, over the number. */
 .tm-review-line__comment { background-color: var(--overlay); box-shadow: var(--shadow-control); }
