@@ -11,13 +11,13 @@ import { availableProviderCommandOptions, requestedEdits } from '../../model/age
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../../model/approvalCommand';
 import { abbreviateHomePath } from '../../model/repositories';
 import { ActionMenu } from '../ActionMenu';
-import { DisclosureChevron } from '../DisclosureChevron';
 import { useHost } from '../hostContext';
 import { ActionButton, useAction, type Action } from '../useAction';
 import { IS_MAC, shortcut } from '../shortcut';
 import { WorkingMark } from './WorkingMark';
 import { Select } from '../Select';
 import { Notice } from '../Notice';
+import { Disclosure } from '../Disclosure';
 
 const QUICK_KEYS = 9;
 
@@ -252,10 +252,9 @@ function FileChange({ request: record, worktreePath, warnings, ...parts }: PartP
 /** The files to change, each with its lines; those of a single one stand open. */
 function Edits({ changes, worktreePath }: { changes: ReadonlyArray<{ path: string; diff: string }>; worktreePath: string | undefined }) {
   return <>{changes.map((change, index) => (
-    <details key={`${index}:${change.path}`} open={changes.length === 1}>
-      <summary className="tm-disclosure__label"><DisclosureChevron /><span className="tm-mono">{withoutWorktreePath(change.path, worktreePath)}</span></summary>
+    <Disclosure key={`${index}:${change.path}`} open={changes.length === 1} label={<span className="tm-mono">{withoutWorktreePath(change.path, worktreePath)}</span>}>
       <pre tabIndex={0}>{change.diff}</pre>
-    </details>
+    </Disclosure>
   ))}</>;
 }
 

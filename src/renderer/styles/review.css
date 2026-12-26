@@ -38,8 +38,6 @@
 .tm-review__index-count { color: var(--faint); font-weight: var(--w-regular); font-variant-numeric: tabular-nums; }
 .tm-review__index-fold { width: 100%; padding-left: 4px; border: 0; border-radius: var(--r-xs); background: transparent; text-align: left; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 .tm-review__index-fold:hover { background-color: var(--hover); color: var(--text-soft); }
-.tm-review__index-fold > svg { flex: 0 0 auto; transition: transform var(--motion-fast) var(--ease-out); }
-.tm-review__index-fold[aria-expanded='true'] > svg { transform: rotate(90deg); }
 /* Files as rows over one --sel plane, which slides to the current row; the rows paint above it. */
 .tm-review-files { position: relative; display: flex; flex-direction: column; gap: 1px; }
 .tm-review-files__sel { position: absolute; top: 0; right: 0; left: 0; border-radius: var(--r-xs); background: var(--sel); pointer-events: none; transition: transform var(--motion-move) var(--ease-in-out); }
@@ -91,9 +89,8 @@
 
 /* The brief: what was asked, what the agent reported, then the review. Folded, the request's first line. */
 .tm-review-brief { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 6px; align-items: start; padding: 2px 0 4px; }
-.tm-review-brief__toggle { display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; padding: 0; border: 0; background: none; color: var(--muted); text-align: left; }
-.tm-review-brief__toggle svg { flex: 0 0 auto; margin: 0 2px; transition: transform var(--motion-fast) var(--ease-out); }
-.tm-review-brief__toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
+.tm-review-brief__toggle { display: flex; align-items: center; gap: 6px; min-width: 0; height: var(--h-compact); padding: 0; border: 0; background: none; color: var(--muted); text-align: left; }
+.tm-review-brief__toggle > svg { margin: 0 2px; }
 .tm-review-brief__toggle:hover { color: var(--text-soft); }
 .tm-review-brief[data-folded] .tm-review-brief__toggle { grid-column: 1 / -1; }
 .tm-review-brief__line { min-width: 0; overflow: hidden; font-size: var(--t-body); text-overflow: ellipsis; white-space: nowrap; }
@@ -142,8 +139,6 @@
 .tm-review-file__toggle:hover { background-color: var(--hover); }
 /* The chevron, then the file's mark, then its path. */
 .tm-review-file__toggle > svg { flex: 0 0 auto; color: var(--muted); }
-.tm-review-file__toggle > svg:first-child { transition: transform var(--motion-fast) var(--ease-out); }
-.tm-review-file__toggle[aria-expanded='true'] > svg:first-child { transform: rotate(90deg); }
 .tm-review-file__path { display: flex; min-width: 0; font-family: var(--font-mono); font-size: var(--t-help); white-space: nowrap; }
 .tm-review-file__dir { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; }
 .tm-review-file__name { flex: 0 0 auto; color: var(--text); }
@@ -258,7 +253,6 @@
 /* Its 2px of padding hangs in the gutter, so its words or chevron start on the code column. */
 .tm-review-thread__more { display: inline-flex; align-items: center; gap: 4px; justify-self: start; height: var(--h-compact); margin-left: -2px; padding: 0 6px 0 2px; border: 0; border-radius: var(--r-xs); background: none; color: var(--muted); font-size: var(--t-help); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 .tm-review-thread__more:hover { background-color: var(--hover); color: var(--text-soft); }
-.tm-review-thread__fold-toggle .tm-disclosure__chevron { transform: rotate(90deg); }
 /* Resolved, the check is pressed and carries the verified ink. */
 .tm-review-thread__resolve-toggle[aria-pressed='true'] { color: var(--verified-ink); }
 /* The folded row's label takes 8px of the gutter, so its hover clears the words while they stay on the code column. */
@@ -353,9 +347,6 @@
 .tm-review-sheet__title { min-width: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--text); font-size: var(--t-body); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .tm-review-sheet__item--out .tm-review-sheet__title { color: var(--text-soft); }
 .tm-review-sheet__loc { color: var(--faint); font-family: var(--font-mono); font-size: var(--t-meta); white-space: nowrap; }
-.tm-review-sheet__instruction > summary { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); }
-.tm-review-sheet__instruction > summary:hover { color: var(--text-soft); }
-.tm-review-sheet__instruction pre { max-height: 220px; margin: 6px 0 0; padding: 10px 12px; overflow: auto; border-radius: var(--r-sm); background: var(--well); color: var(--text-soft); font: var(--t-meta)/1.55 var(--font-mono); white-space: pre-wrap; }
 .tm-review-sheet__foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px 10px 14px; border-top: 1px solid var(--hair); }
 .tm-review-sheet__spacer { flex: 1; }
 

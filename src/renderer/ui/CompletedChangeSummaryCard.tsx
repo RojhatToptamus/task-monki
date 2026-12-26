@@ -13,12 +13,12 @@ import {
   type CompletedChangeSummary
 } from '../model/completedChangeSummary';
 import { DiffStat } from './DiffStat';
-import { DisclosureChevron } from './DisclosureChevron';
 import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import { useDiffArtifact } from './useDiffArtifact';
 import { plural, pluralize } from '../model/formatting';
 import { SectionHead } from './Heads';
 import { Empty } from './Empty';
+import { Disclosure } from './Disclosure';
 
 interface CompletedChangeSummaryPanelProps {
   run?: RunRecord;
@@ -162,10 +162,9 @@ export function CompletedChangeSummaryCard({
       </SectionHead>
       <div className="tm-changes__files">
         {summary.previewFiles.map((file) => <ChangeFileRow key={file.path} file={file} />)}
-        {summary.hiddenFileCount > 0 ? <details className="tm-changes__more">
-          <summary>Show {summary.hiddenFileCount} more {plural(summary.hiddenFileCount, 'file')}<DisclosureChevron /></summary>
+        {summary.hiddenFileCount > 0 ? <Disclosure label={`Show ${summary.hiddenFileCount} more ${plural(summary.hiddenFileCount, 'file')}`}>
           {summary.hiddenFiles.map((file) => <ChangeFileRow key={file.path} file={file} />)}
-        </details> : null}
+        </Disclosure> : null}
       </div>
     </section>;
   }
@@ -211,17 +210,13 @@ export function CompletedChangeSummaryCard({
             <ChangeFileRow key={file.path} file={file} />
           ))}
           {summary.hiddenFileCount > 0 ? (
-            <details className="tm-change-summary__more">
-              <summary>
-                Show {summary.hiddenFileCount} more {plural(summary.hiddenFileCount, 'file')}
-                <DisclosureChevron className="tm-change-summary__chevron" />
-              </summary>
+            <Disclosure label={`Show ${summary.hiddenFileCount} more ${plural(summary.hiddenFileCount, 'file')}`}>
               <div>
                 {summary.hiddenFiles.map((file) => (
                   <ChangeFileRow key={file.path} file={file} />
                 ))}
               </div>
-            </details>
+            </Disclosure>
           ) : null}
         </div>
       ) : (

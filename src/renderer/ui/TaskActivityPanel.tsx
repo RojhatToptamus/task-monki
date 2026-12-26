@@ -7,10 +7,10 @@ import type {
   TaskActivityViewModel
 } from '../model/taskActivity';
 import { summarizeEvent } from '../model/eventSummary';
-import { DisclosureChevron } from './DisclosureChevron';
 import { OverviewSection } from './TaskOverview';
 import { SectionHead } from './Heads';
 import { Empty } from './Empty';
+import { Disclosure } from './Disclosure';
 
 type PersonNamer = (person: NonNullable<TaskActivityItem['person']>) => string;
 
@@ -172,17 +172,13 @@ function TimelineEvidence({ evidence }: { evidence: TaskActivityEvidence }) {
   }
 
   return (
-    <details className="tm-taskactivity__details">
-      <summary>
-        <DisclosureChevron />
-        <span>{evidence.summary}</span>
-      </summary>
+    <Disclosure label={evidence.summary}>
       <div className="tm-taskactivity__evidence-rows">
         {evidence.rows.map((row, index) => (
           <EvidenceRow key={`${row.label}:${index}`} row={row} />
         ))}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -207,12 +203,7 @@ function RawEventAudit({ events }: { events: DomainEvent[] }) {
     .map((event, index) => ({ event, index }))
     .sort((a, b) => compareTimeAscending(a.event.receivedAt, b.event.receivedAt) || a.index - b.index);
   return (
-    <details className="tm-eventaudit">
-      <summary>
-        <DisclosureChevron />
-        <span>Full event audit</span>
-        <span className="tm-eventaudit__count">{events.length} events</span>
-      </summary>
+    <Disclosure label="Full event audit" end={`${events.length} events`}>
       <div className="tm-eventaudit__list">
         {sortedEvents.map(({ event }) => {
           const summary = summarizeEvent(event);
@@ -230,7 +221,7 @@ function RawEventAudit({ events }: { events: DomainEvent[] }) {
           );
         })}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 

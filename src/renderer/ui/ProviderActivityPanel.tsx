@@ -16,12 +16,13 @@ import {
   type RunActivitySection
 } from '../model/runActivity';
 import { RawProviderMessage } from './RawProviderMessage';
-import { DisclosureChevron } from './DisclosureChevron';
 import { PlanList } from './Plan';
 import { StructuredData, humanizeEnum } from './display';
 import { Notice } from './Notice';
 import { Empty } from './Empty';
 import { Chip, StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
+import { pluralize } from '../model/formatting';
 
 interface ProviderActivityPanelProps {
   runs: RunRecord[];
@@ -82,14 +83,7 @@ export function ProviderActivityPanel({
 
   return (
     <section className="card provider-activity">
-      <details className="provider-activity__details" open={hasLiveRun}>
-        <summary className="provider-activity__summary">
-          <span className="tm-disclosure__label">
-            <DisclosureChevron />
-            <span className="provider-activity__copy"><strong>Provider activity</strong></span>
-          </span>
-          <span>{runs.length} turns</span>
-        </summary>
+      <Disclosure open={hasLiveRun} label="Provider activity" end={`${runs.length} turns`}>
         <div className="provider-turns provider-activity__body">
           {runForest.map((node, index) => (
             <ProviderRunView
@@ -105,7 +99,7 @@ export function ProviderActivityPanel({
             />
           ))}
         </div>
-      </details>
+      </Disclosure>
     </section>
   );
 }
@@ -153,27 +147,14 @@ function ProviderRunView({
 
   return (
     <div className="provider-run-node" data-depth={depth}>
-      <details
-        className="provider-turn"
-        open={
-          initiallyOpen ||
-          ['RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT'].includes(run.status)
-        }
-      >
-        <summary>
-          <span className="tm-disclosure__label">
-            <DisclosureChevron />
-            <span className="provider-turn__copy">
-              <strong>{humanizeEnum(run.mode)} turn</strong>
-              <small className="provider-meta">
-                {childLabel ? <span>{childLabel}</span> : null}
-                <span>{new Date(run.startedAt).toLocaleString()}</span>
-                <span className="provider-meta__id">{run.providerTurnId ?? '—'}</span>
-              </small>
-            </span>
-          </span>
-          <StateWord tone={run.status === 'COMPLETED' ? 'success' : run.status === 'FAILED' || run.status === 'LOST' ? 'error' : run.status === 'RUNNING' ? 'info' : undefined}>{humanizeEnum(run.status)}</StateWord>
-        </summary>
+      <Disclosure open={initiallyOpen || ['RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT'].includes(run.status)} label={<span className="provider-turn__copy">
+          <strong>{humanizeEnum(run.mode)} turn</strong>
+          <small className="provider-meta">
+            {childLabel ? <span>{childLabel}</span> : null}
+            <span>{new Date(run.startedAt).toLocaleString()}</span>
+            <span className="provider-meta__id">{run.providerTurnId ?? '—'}</span>
+          </small>
+        </span>} end={<StateWord tone={run.status === 'COMPLETED' ? 'success' : run.status === 'FAILED' || run.status === 'LOST' ? 'error' : run.status === 'RUNNING' ? 'info' : undefined}>{humanizeEnum(run.status)}</StateWord>}>
         <div className="provider-turn__body">
           {session?.role === 'SUBAGENT' ? (
             <div className="provider-turn__child-context">
@@ -203,19 +184,7 @@ function ProviderRunView({
           {plans.length > 0 ? <PlanHistory plans={plans} /> : null}
           <ProviderActivitySections sections={activityProjection.sections} />
           {runItems.length > 0 || providerEvents.length > 0 ? (
-            <details className="provider-raw-protocol">
-              <summary>
-                <span className="tm-disclosure__label">
-                  <DisclosureChevron />
-                  <span className="provider-raw-protocol__copy">
-                    <strong>Raw protocol</strong>
-                    <small className="provider-meta">
-                      <span>{runItems.length} {runItems.length === 1 ? 'item' : 'items'}</span>
-                      <span>{providerEvents.length} {providerEvents.length === 1 ? 'event' : 'events'}</span>
-                    </small>
-                  </span>
-                </span>
-              </summary>
+            <Disclosure label="Raw protocol" end={`${pluralize(runItems.length, 'item')}, ${pluralize(providerEvents.length, 'event')}`}>
               <div className="provider-raw-protocol__body">
                 {runItems.map((item) => (
                   <ProviderItem key={item.id} item={item} />
@@ -224,13 +193,13 @@ function ProviderRunView({
                   <ProviderLifecycleEvent key={event.id} event={event} />
                 ))}
               </div>
-            </details>
+            </Disclosure>
           ) : null}
           {runItems.length === 0 && plans.length === 0 && runInteractions.length === 0 ? (
             <Empty size="sm">No materialized provider items for this turn</Empty>
           ) : null}
         </div>
-      </details>
+      </Disclosure>
       {node.children.length > 0 ? (
         <div className="provider-run-node__children">
           {node.children.map((child) => (
@@ -258,19 +227,7 @@ function AttachmentSubmissionDetails({
   submissions: AttachmentSubmissionRecord[];
 }) {
   return (
-    <details className="provider-raw-protocol provider-attachment-submissions">
-      <summary>
-        <span className="tm-disclosure__label">
-          <DisclosureChevron />
-          <span className="provider-raw-protocol__copy">
-            <strong>Attachment submissions</strong>
-            <small className="provider-meta">
-              <span>{submissions.length} {submissions.length === 1 ? 'file' : 'files'}</span>
-              <span>recorded after provider start</span>
-            </small>
-          </span>
-        </span>
-      </summary>
+    <Disclosure label="Attachment submissions" end={`${pluralize(submissions.length, 'file')}, recorded after provider start`}>
       <div className="provider-raw-protocol__body">
         <p className="muted">
           Submission evidence does not prove that the model read or used a file.
@@ -300,7 +257,7 @@ function AttachmentSubmissionDetails({
             </article>
           ))}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -347,13 +304,7 @@ function ProviderActivityRowView({ row }: { row: RunActivityRow }) {
         <StateWord tone={row.status === 'active' ? 'info' : row.status === 'failed' ? 'error' : undefined}>{humanizeEnum(row.status)}</StateWord>
       </div>
       {row.grouped && row.children && row.children.length > 0 ? (
-        <details className="provider-activity-row__children">
-          <summary>
-            <span className="tm-disclosure__label">
-              <DisclosureChevron />
-              {row.children.length} {row.children.length === 1 ? 'detail' : 'details'}
-            </span>
-          </summary>
+        <Disclosure label={pluralize(row.children.length, 'detail')}>
           <div>
             {row.children.map((child) => (
               <p key={child.key}>
@@ -362,7 +313,7 @@ function ProviderActivityRowView({ row }: { row: RunActivityRow }) {
               </p>
             ))}
           </div>
-        </details>
+        </Disclosure>
       ) : null}
     </article>
   );
@@ -420,15 +371,14 @@ function PlanHistory({ plans }: { plans: AgentPlanRevisionRecord[] }) {
       {latest.explanation ? <p>{latest.explanation}</p> : null}
       <PlanList steps={latest.steps} />
       {plans.length > 1 ? (
-        <details className="provider-revisions">
-          <summary><span className="tm-disclosure__label"><DisclosureChevron />{plans.length - 1} earlier revisions</span></summary>
+        <Disclosure label={`${plans.length - 1} earlier revisions`}>
           {plans.slice(0, -1).reverse().map((plan) => (
             <div key={plan.id}>
               <strong>Revision {plan.revision}</strong>
               <span>{plan.steps.map((step) => step.step).join(' → ')}</span>
             </div>
           ))}
-        </details>
+        </Disclosure>
       ) : null}
       <RawProviderMessage taskId={latest.taskId} reference={latest.rawMessage} />
     </div>
@@ -503,10 +453,9 @@ function ItemBody({
           <>
             <dt>Output</dt>
             <dd>
-              <details>
-                <summary><span className="tm-disclosure__label"><DisclosureChevron />Show provider-reported command output</span></summary>
+              <Disclosure label="Command output, as the provider reports it">
                 <pre>{stringValue(payload.aggregatedOutput)}</pre>
-              </details>
+              </Disclosure>
             </dd>
           </>
         ) : null}
@@ -520,16 +469,9 @@ function ItemBody({
         {changes.map((change, index) => {
           const value = asObject(change);
           return (
-            <details key={`${stringValue(value.path)}:${index}`}>
-              <summary>
-                <span className="tm-disclosure__label">
-                  <DisclosureChevron />
-                  <span>{stringValue(value.kind) || 'change'}</span>
-                  <span className="provider-meta__id">{stringValue(value.path) || 'unknown'}</span>
-                </span>
-              </summary>
+            <Disclosure key={`${stringValue(value.path)}:${index}`} label={<>{stringValue(value.kind) || 'change'} <span className="provider-meta__id">{stringValue(value.path) || 'unknown'}</span></>}>
               <pre>{stringValue(value.diff) || 'No provider diff.'}</pre>
-            </details>
+            </Disclosure>
           );
         })}
       </div>

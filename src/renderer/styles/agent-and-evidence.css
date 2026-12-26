@@ -6,8 +6,6 @@
 .tm-changes { min-width: 0; }
 .tm-changes__note { overflow: hidden; color: var(--muted); font-size: var(--t-meta); text-overflow: ellipsis; white-space: nowrap; }
 .tm-changes__files .tm-change-summary__file { min-height: var(--h-compact); padding: 2px 0 2px 22px; border-top: 0; }
-.tm-changes__more > summary { display: flex; align-items: center; gap: 6px; min-height: var(--h-compact); padding-left: 22px; color: var(--muted); font-size: var(--t-help); }
-.tm-changes__more > summary:hover { color: var(--text); }
 
 /* Composer — the queue, the draft and the delivery controls are one field. */
 /* A grid track of minmax(0, 1fr): a long hint in the composer never widens it past the conversation. */
@@ -181,44 +179,6 @@
   line-height: var(--lh-meta);
 }
 
-.raw-provider-event {
-  margin-top: 8px;
-}
-
-.raw-provider-event summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  min-height: var(--h-toolbar);
-  padding: 0 4px;
-  border-radius: var(--r-xs);
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-}
-
-.raw-provider-event summary:hover {
-  background-color: var(--hover);
-  color: var(--text);
-}
-
-/* Payload blocks share one well (DESIGN.md 10): --r-sm, mono meta on its
-   16px line at 400, padded 8 by 12. */
-.raw-provider-event pre {
-  max-height: 260px;
-  margin: 8px 0 0;
-  padding: 8px 12px;
-  overflow: auto;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  color: var(--text-soft);
-  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 .structured-data {
   display: grid;
   gap: 8px;
@@ -262,29 +222,9 @@
   padding-left: 2px;
 }
 
-.structured-data code,
-.structured-data__raw pre {
+.structured-data code {
   font-family: var(--font-mono);
   font-size: var(--t-meta);
-}
-
-.structured-data__raw summary {
-  color: var(--accent-ink);
-  font-family: var(--font-ui);
-  font-size: var(--t-meta);
-}
-
-.structured-data__raw pre {
-  max-height: 220px;
-  margin: 8px 0 0;
-  padding: 8px 12px;
-  overflow: auto;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  color: var(--text-soft);
-  line-height: var(--lh-meta);
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 .provider-turns {
@@ -295,34 +235,6 @@
 .provider-activity {
   padding: 0;
   overflow: hidden;
-}
-
-.provider-activity__summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
-}
-
-.provider-activity__copy {
-  display: grid;
-  gap: 2px;
-}
-
-.provider-activity__summary strong {
-  color: var(--text);
-  font-size: var(--t-heading);
-}
-
-.provider-activity__summary small {
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.provider-activity__body {
-  padding: 16px;
-  border-top: 1px solid var(--hair);
 }
 
 .provider-run-node {
@@ -340,17 +252,6 @@
   border-left: 1px solid var(--hair);
 }
 
-/* A card (DESIGN.md 10). Its head paints to the edges, so the edge is a border
-   above it with the corners clipped, never an inset ring the head would cover. */
-.provider-turn,
-.subagent-node > details {
-  overflow: clip;
-  border: 1px solid var(--edge-raised);
-  border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: var(--shadow-card);
-}
-
 .provider-turn__child-context {
   display: grid;
   gap: 2px;
@@ -366,31 +267,12 @@
   overflow-wrap: anywhere;
 }
 
-.provider-turn > summary,
-.interaction-audit__list > details > summary,
-.subagent-node > details > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  background: var(--field);
-}
-
 .provider-turn__copy,
 .interaction-audit__summary-copy,
 .subagent-node__summary-copy {
   display: grid;
   min-width: 0;
   gap: 2px;
-}
-
-.provider-turn summary small,
-.interaction-audit__list summary small,
-.subagent-node summary small {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
 }
 
 .provider-turn__body {
@@ -474,65 +356,6 @@
   overflow-wrap: anywhere;
 }
 
-.provider-activity-row__children {
-  color: var(--muted);
-}
-
-.provider-activity-row__children summary {
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
-.provider-activity-row__children div {
-  display: grid;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.provider-activity-row__children p {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.provider-activity-row__children small {
-  flex: none;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.provider-raw-protocol {
-  overflow: hidden;
-  border-radius: var(--r-sm);
-  background: var(--well);
-}
-
-.provider-raw-protocol > summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  background: var(--field);
-}
-
-.provider-raw-protocol__copy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.provider-raw-protocol summary strong {
-  font-size: var(--t-meta);
-}
-
-.provider-raw-protocol summary small {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
 .provider-raw-protocol__body {
   display: grid;
   gap: 8px;
@@ -605,11 +428,6 @@
   overflow-wrap: anywhere;
 }
 
-/* A disclosure inside a value is a label, not a value. */
-.provider-item-kv summary {
-  font-family: var(--font-ui);
-}
-
 .provider-item-kv pre,
 .provider-files pre {
   max-height: 240px;
@@ -630,38 +448,9 @@
   background: var(--field);
 }
 
-.provider-files summary,
-.provider-revisions summary {
-  font-size: var(--t-meta);
-}
-
-.provider-revisions {
-  margin-top: 8px;
-}
-
-.provider-revisions > div {
-  display: grid;
-  gap: 2px;
-  margin-top: 6px;
-  padding: 6px 8px;
-  border-radius: var(--r-xs);
-  background: var(--well);
-}
-
-.provider-revisions span {
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
 .interaction-audit__list {
   display: grid;
   gap: 8px;
-}
-
-.interaction-audit__list > details {
-  overflow: hidden;
-  border-radius: var(--r-sm);
-  background: var(--well);
 }
 
 .interaction-audit__body {
@@ -699,36 +488,6 @@
   gap: 8px;
 }
 
-.subagent-run {
-  padding: 8px 12px;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  font-size: var(--t-meta);
-}
-
-.subagent-run > summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.subagent-run > summary small {
-  justify-content: flex-end;
-  text-align: right;
-}
-
-.subagent-run > div {
-  display: grid;
-  gap: 4px;
-  margin-top: 8px;
-}
-
-.subagent-run p {
-  margin: 0;
-  line-height: var(--lh-meta);
-  overflow-wrap: anywhere;
-}
-
 .subagent-node__provenance {
   display: flex;
   flex-wrap: wrap;
@@ -750,25 +509,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.tm-eventaudit {
-  padding-top: 12px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-eventaudit summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-eventaudit__count {
-  font-weight: var(--w-regular);
-  font-variant-numeric: tabular-nums;
 }
 
 .tm-eventaudit__list {

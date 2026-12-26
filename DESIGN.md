@@ -984,7 +984,7 @@ copy.
   for a few. The parts of a page: `Tabs`.
 - Heads: `PageHead`, `PanelHead` and, for the name of a group, `SectionHead`. Search: `SearchField`. On or off:
   `Switch`, and the native checkbox in a form.
-- States: `Chip` and `StateWord`. A place that holds nothing: `Empty`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
+- States: `Chip` and `StateWord`. A place that holds nothing: `Empty`. A line that opens what is under it: `Disclosure`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
   `ConfirmDialog` for a question; `DialogFrame` where the head and the foot are the
   surface's own (New task, Find).
 - Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`.
@@ -1131,6 +1131,10 @@ that did not arrive stands in the field again, with the reason under it.
 figures, never a pill. A state at the end of a row or a head is a `StateWord`: 12/400 in
 its tone. Alone on its line, or on a card, a state is a `Chip`. A key is quiet text beside
 the words of its step (`kbd`).
+
+**What opens.** A line opens what stands under it: `Disclosure`, 24 tall, the chevron before
+its words and a count after them. A whole row opens as in Settings, with the chevron at its
+end. `DisclosureChevron` is the one chevron that turns.
 
 **Empty places.** `Empty` stands where the first row would: as high as that row, on its
 text edge, never centered, with at most the one step that fills it.

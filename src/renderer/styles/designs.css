@@ -79,14 +79,6 @@
   overflow: hidden;
 }
 
-.tm-design-reference-history > summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-design-reference-history[open] > summary .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
 /* Files and references */
 
 .tm-design-files {
@@ -268,62 +260,6 @@
    the name (DESIGN.md 6.5: hover reveals, it does not relocate). */
 .tm-design-reference-row > label > span:last-child {
   padding-right: 54px;
-}
-
-.tm-design-reference-history {
-  margin-top: 8px;
-}
-
-.tm-design-project-files-section {
-  margin-top: 2px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-design-project-files-section > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--h-compact);
-  list-style: none;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.tm-design-project-files-section > summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-design-project-files-section > summary span:last-child {
-  font-variant-numeric: tabular-nums;
-}
-
-.tm-design-project-files-section__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tm-design-project-files-section[open] .tm-design-project-files-section__label .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
-.tm-design-project-files-section > .tm-design-project-files {
-  margin-top: 8px;
-}
-
-.tm-design-reference-history > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--h-compact);
-  color: var(--muted);
-  font-size: var(--t-meta);
-  list-style: none;
-}
-
-.tm-design-reference-history > .tm-design-reference-list {
-  margin-top: 8px;
 }
 
 .tm-design-project-files li {
@@ -636,11 +572,6 @@
 
 .tm-design-repository-setup > .primary-button {
   align-self: flex-start;
-}
-
-.tm-design-repository-setup__workspace {
-  padding-top: 16px;
-  border-top: 1px solid var(--hair);
 }
 
 @container design-canvas (max-width: 600px) {

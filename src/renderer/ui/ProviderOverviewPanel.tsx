@@ -17,13 +17,13 @@ import {
   type NativeSessionControls
 } from '../model/providerNativeSession';
 import { RawProviderMessage } from './RawProviderMessage';
-import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
 import { useAction } from './useAction';
 import { Select } from './Select';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
 import { Empty } from './Empty';
+import { Disclosure } from './Disclosure';
 
 interface ProviderOverviewPanelProps {
   task: Task;
@@ -149,8 +149,7 @@ export function ProviderOverviewPanel({
           ) : null}
         </dl>
         {runtimeState?.preflight.readiness.diagnostics.length ? (
-          <details className="raw-provider-event">
-            <summary><span className="tm-disclosure__label"><DisclosureChevron />Show runtime diagnostics</span></summary>
+          <Disclosure label="Runtime diagnostics">
             {runtimeState.preflight.readiness.diagnostics.map((diagnostic) => (
               <dl
                 className="provider-item-kv"
@@ -169,11 +168,10 @@ export function ProviderOverviewPanel({
                 </dd>
               </dl>
             ))}
-          </details>
+          </Disclosure>
         ) : null}
         {runtimeResolution ? (
-          <details className="raw-provider-event">
-            <summary><span className="tm-disclosure__label"><DisclosureChevron />Show runtime resolution probes</span></summary>
+          <Disclosure label="Runtime resolution probes">
             <dl className="provider-item-kv">
               <dt>Selected</dt>
               <dd>
@@ -213,7 +211,7 @@ export function ProviderOverviewPanel({
                 <dd className="provider-kv__text">{probe.detail}</dd>
               </dl>
             ))}
-          </details>
+          </Disclosure>
         ) : null}
       </div>
 
@@ -246,10 +244,9 @@ export function ProviderOverviewPanel({
           />
         ) : null}
         {runtimeState?.native !== undefined ? (
-          <details className="raw-provider-event">
-            <summary><span className="tm-disclosure__label"><DisclosureChevron />Show runtime-native metadata</span></summary>
+          <Disclosure label="Runtime-native metadata">
             <pre>{JSON.stringify(runtimeState.native, null, 2)}</pre>
-          </details>
+          </Disclosure>
         ) : null}
       </div>
 

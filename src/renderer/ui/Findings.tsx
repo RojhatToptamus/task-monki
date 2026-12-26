@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Tone } from '../model/viewTypes';
-import { DisclosureChevron } from './DisclosureChevron';
+import { Disclosure } from './Disclosure';
+import { StateWord } from './StatusBadge';
 
 export interface FindingRowProps {
   tone: Tone;
@@ -19,27 +20,8 @@ export interface FindingRowProps {
  * One finding, rendered identically everywhere: a severity label, the title and
  * a mono reference, and a disclosure for the detail.
  */
-export function FindingRow({
-  tone,
-  severityLabel,
-  title,
-  reference,
-  detail,
-  open = false
-}: FindingRowProps) {
+export function FindingRow({ tone, severityLabel, title, reference, detail, open = false }: FindingRowProps) {
   return (
-    <details className={`tm-finding tm-finding--${tone}`} open={open}>
-      <summary>
-        <span className="tm-finding__severity">
-          <span>{severityLabel}</span>
-        </span>
-        <span className="tm-finding__main">
-          <span className="tm-finding__title">{title}</span>
-          <span className="tm-finding__ref">{reference}</span>
-        </span>
-        <DisclosureChevron className="tm-finding__chevron" />
-      </summary>
-      {detail ? <div className="tm-finding__detail">{detail}</div> : null}
-    </details>
+    <Disclosure open={open} label={<span className="tm-finding"><StateWord tone={tone}>{severityLabel}</StateWord><strong>{title}</strong><code>{reference}</code></span>}>{detail}</Disclosure>
   );
 }

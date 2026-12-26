@@ -9,10 +9,10 @@ import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
 import { RowsSkeleton, Skeleton } from './Skeleton';
 import type { ReviewModel } from './useReviewModel';
-import { Icon } from './Icon';
 import { SearchField } from './SearchField';
 import { Segmented } from './Segmented';
 import { Empty } from './Empty';
+import { DisclosureChevron } from './DisclosureChevron';
 
 export type ReviewRail = 'files' | 'feedback';
 
@@ -189,7 +189,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
       {settled.length ? (
         <section className="tm-review__index-group" aria-label="Settled">
           <button type="button" className="tm-review__index-label tm-review__index-fold" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)}>
-            <Icon name="chevron-right" size={13} />
+            <DisclosureChevron />
             Settled<span className="tm-review__index-count">{settled.length}</span>
           </button>
           {settledOpen ? settled : null}

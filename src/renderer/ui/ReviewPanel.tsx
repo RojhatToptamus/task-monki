@@ -9,13 +9,13 @@ import type { ReviewActivityViewModel } from '../model/reviewActivity';
 import { FINDING_LEVELS } from '../model/findings';
 import { formatTaskActivityTimestamp } from './TaskActivityPanel';
 import { RunHeader } from './RunHeader';
-import { DisclosureChevron } from './DisclosureChevron';
 import { reviewedCode, reviewedCodeText, type ReviewedCode } from '../model/reviewedCode';
 import type { Tone } from '../model/viewTypes';
 import { ReportedQuote } from './ReportedQuote';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
 import { StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 export type ReviewActionPauseReason =
   | 'review-starting'
@@ -187,17 +187,7 @@ function RawReviewOutput({
   onLoad(): void;
 }) {
   return (
-    <details className="tm-raw tm-reviewcard__raw">
-      <summary>
-        <span className="tm-disclosure__label">
-          <DisclosureChevron />
-          {textExcerpt
-            ? loadedReviewOutput === undefined
-              ? 'Raw review output excerpt'
-              : 'Raw review output'
-            : 'Raw review output'}
-        </span>
-      </summary>
+    <Disclosure label={textExcerpt && loadedReviewOutput === undefined ? 'Raw review output excerpt' : 'Raw review output'}>
       <pre>{loadedReviewOutput ?? fallbackOutput}</pre>
       {textExcerpt ? (
         <div>
@@ -221,7 +211,7 @@ function RawReviewOutput({
           <Notice>{error}</Notice>
         </div>
       ) : null}
-    </details>
+    </Disclosure>
   );
 }
 

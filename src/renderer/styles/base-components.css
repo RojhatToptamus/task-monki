@@ -1,39 +1,5 @@
-/* ----------------------------------------------------------------------- */
-/* App shell                                                               */
-/* ----------------------------------------------------------------------- */
+/* App shell */
 
-.tm-disclosure__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* A summary that is itself the label carries the keyboard halo: it rounds and clears the text,
-   which keeps its place. */
-summary.tm-disclosure__label {
-  margin-inline: -4px;
-  padding-inline: 4px;
-  border-radius: var(--r-xs);
-}
-
-.tm-disclosure__chevron {
-  display: block;
-  flex: 0 0 auto;
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-details > summary {
-  list-style: none;
-}
-
-details > summary::-webkit-details-marker {
-  display: none;
-}
-
-details[open] > summary .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
 
 .app-shell {
   display: flex;

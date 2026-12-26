@@ -93,8 +93,6 @@
 
 /* The rest of a stage's files: one disclosure at the code column's edge, opening them as folded files. */
 .tm-review-guide__more-files { display: flex; align-items: center; align-self: flex-start; gap: 6px; height: var(--h-row-dense); padding: 0 10px 0 8px; border-radius: var(--r-sm); color: var(--text-soft); font-size: var(--t-help); }
-.tm-review-guide__more-files > svg { flex: 0 0 auto; color: var(--muted); transition: transform var(--motion-fast) var(--ease-out); }
-.tm-review-guide__more-files[aria-expanded='true'] > svg { transform: rotate(90deg); }
 .tm-review-guide__more-files:hover { background-color: var(--hover); color: var(--text); }
 .tm-review-guide__group { display: flex; flex-direction: column; gap: 10px; }
 /* Opened by the person, a disclosure's content fades in; the height changes at once. */

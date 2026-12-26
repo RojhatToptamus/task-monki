@@ -6,13 +6,13 @@ import { isBlockingFinding, remoteProviderName } from '../../shared/contracts';
 import { formatCommentLocation } from '../model/formatting';
 import { discussionAuthor, discussionSummary, formatDiscussionLocation } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
-import { DisclosureChevron } from './DisclosureChevron';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { Presence, usePresenceProps } from './presence';
 import { ActionError, type ActionState } from './useAction';
 import { PanelHead, SectionHead } from './Heads';
 import { StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 export interface ReviewRequestAction {
   disabledReason?: string;
@@ -296,10 +296,9 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
           </section>
         ) : null}
         {instruction ? (
-          <details className="tm-review-sheet__instruction">
-            <summary><DisclosureChevron />Instruction</summary>
+          <Disclosure label="Instruction">
             <pre>{instruction}</pre>
-          </details>
+          </Disclosure>
         ) : null}
       </div>
       {/* A disabled send states its reason once, in the foot below. */}

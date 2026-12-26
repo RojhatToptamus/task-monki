@@ -381,18 +381,6 @@
   gap: 8px;
 }
 
-.tm-engine-stopped .tm-raw {
-  justify-self: stretch;
-}
-
-.tm-engine-stopped .tm-raw summary {
-  height: var(--h-compact);
-}
-
-.tm-engine-stopped .tm-raw pre {
-  max-height: 240px;
-}
-
 /* ---- Kanban board ---- */
 
 .tm-board {
@@ -1307,14 +1295,6 @@ button.tm-settings__item-head:hover {
   border-end-end-radius: var(--r-md);
 }
 
-.tm-settings__item-head .tm-disclosure__chevron {
-  color: var(--faint);
-}
-
-.tm-settings__item-head[aria-expanded='true'] .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
 /* An open row's body starts clear of its head, so the head's hover band never touches a control. */
 .tm-settings__item-body {
   display: grid;
@@ -1400,41 +1380,6 @@ button.tm-settings__item-head:hover {
   font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* An agent's Options at its open row's foot: the disclosure's name, then "Custom executable" in the
-   quieter ink, with no separator between them (DESIGN.md 5). 16 + 4 + 4 keeps a 24px target. */
-.tm-agent-options {
-  flex: 1;
-  min-width: 0;
-}
-
-.tm-agent-options > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 0;
-  color: var(--muted);
-  font-size: var(--t-help);
-  line-height: var(--lh-meta);
-  list-style: none;
-}
-
-.tm-agent-options > summary > span:last-child {
-  color: var(--faint);
-}
-
-.tm-agent-options > summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-agent-options[open] > summary {
-  color: var(--text-soft);
-}
-
-.tm-agent-options > .tm-settings__list,
-.tm-agent-options > .tm-settings__line {
-  margin-top: 8px;
 }
 
 /* An executable path beside its select. */

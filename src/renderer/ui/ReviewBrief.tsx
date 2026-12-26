@@ -1,10 +1,10 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { Icon } from './Icon';
 import type { ReviewRequestItem, ReviewRequestRecord, ReviewResponseAnswer, TaskCommit } from '../../shared/contracts';
 import { shortSha } from '../model/formatting';
 import { formatShortAge } from '../model/timeAgo';
 import { ReviewAnswers } from './ReviewRound';
 import { useClampOverflow } from './useClampOverflow';
+import { DisclosureChevron } from './DisclosureChevron';
 
 export interface ReviewBriefContent {
   /** The task as asked. */
@@ -49,7 +49,7 @@ export function ReviewBrief({ content, folded, onFoldedChange }: {
         aria-label={folded ? 'Show the brief' : 'Fold the brief'}
         onClick={() => onFoldedChange(!folded)}
       >
-        <Icon name="chevron-right" size={13} />
+        <DisclosureChevron />
         {folded ? <span className="tm-review-brief__line">{asked ?? report?.text ?? reviewer?.summary}</span> : null}
       </button>
       {folded ? null : (

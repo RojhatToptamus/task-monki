@@ -126,10 +126,6 @@
   color: var(--muted);
 }
 
-.tm-pointed__toggle[aria-expanded='true'] .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
 /* The page and the element pointed at, in mono; the page gives way first. */
 .tm-pointed__toggle code {
   min-width: 0;

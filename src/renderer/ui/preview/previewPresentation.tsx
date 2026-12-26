@@ -9,7 +9,6 @@ import { HostRequestError } from '../../api/hostTransports';
 import { serviceOutcome } from '../../model/applicationPreviewRuns';
 import { commandRejection } from '../../model/teamDriving';
 import type { Tone } from '../../model/viewTypes';
-import { DisclosureChevron } from '../DisclosureChevron';
 import { FactLine } from '../FactLine';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useNotify } from '../NotifyContext';
@@ -113,16 +112,6 @@ export function CopyPath({ path }: { path: string }) {
 
 export function GroupLabel({ children }: { children: ReactNode }) {
   return <p className="tm-preview-group">{children}</p>;
-}
-
-/** Disclosure summaries share one chevron and type treatment. */
-export function DisclosureSummary({ children }: { children: ReactNode }) {
-  return (
-    <summary>
-      <DisclosureChevron />
-      {children}
-    </summary>
-  );
 }
 
 /** One state word per service, in a table or at the end of a row; the deciding fact follows it. */

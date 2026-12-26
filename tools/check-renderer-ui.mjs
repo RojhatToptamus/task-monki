@@ -46,6 +46,7 @@ const owners = [
   { pattern: /className=[^>]*\btm-(?:page|panel|section)head\b/g, owner: 'Heads.tsx', message: 'a head of its own; use PageHead, PanelHead or SectionHead' },
   { pattern: /className=[^>]*\btm-empty\b/g, owner: 'Empty.tsx', message: 'an empty state of its own; use Empty' },
   { pattern: /className=[^>]*\b(?:tm-state|status-pill)\b/g, owner: 'StatusBadge.tsx', message: 'a state of its own; use StateWord or Chip' },
+  { pattern: /<(?:details|summary)\b/g, owner: 'Disclosure.tsx', message: 'a disclosure of its own; use Disclosure' },
   { pattern: /<h1\b(?![^>]*tm-titlebar__title)/g, owner: 'Heads.tsx', message: 'a page title of its own; use PageHead' },
   { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
 ];

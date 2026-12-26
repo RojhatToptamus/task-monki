@@ -17,7 +17,6 @@ import {
 import { runtimeReadinessView } from '../model/runtimeReadiness';
 import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
 import { CopyIconButton } from './CopyIconButton';
-import { DisclosureChevron } from './DisclosureChevron';
 import { ExecutableSetting } from './ExecutableSetting';
 import { FactLine } from './FactLine';
 import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
@@ -29,6 +28,7 @@ import { Select } from './Select';
 import { Switch } from './Switch';
 import { Notice } from './Notice';
 import { StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {
@@ -295,11 +295,7 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
   const set = (option: AgentOption, value: string) => local.onSetAppSettings({ runtimeOptions: { [agent.id]: { [option.id]: value } } });
   const heldId = useId();
   return (
-    <details className="tm-agent-options" open={open || undefined}>
-      <summary>
-        <span className="tm-disclosure__label"><DisclosureChevron /><span>Options</span></span>
-        {executable ? <span>Custom executable</span> : null}
-      </summary>
+    <Disclosure open={open} label="Options" end={executable ? 'Custom executable' : null}>
       <div className="tm-settings__list">
         <ExecutableSetting title="Executable" label={`${agent.displayName} executable`} value={executable}
           onSetPath={(path) => void local.onSetAppSettings({ runtimeExecutablePaths: { [agent.id]: path } })} />
@@ -322,6 +318,6 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
         })}
       </div>
       {restart ? <p className="tm-settings__line tm-settings__line--waiting" role="status">{restart.message}</p> : null}
-    </details>
+    </Disclosure>
   );
 }

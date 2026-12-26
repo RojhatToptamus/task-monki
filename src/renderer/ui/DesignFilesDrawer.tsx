@@ -10,7 +10,6 @@ import {
 import type { DesignProjectDetail } from '../model/designs';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { AttachmentChip } from './AttachmentChip';
-import { DisclosureChevron } from './DisclosureChevron';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { Tooltip } from './Tooltip';
 import { useTaskAttachments } from './useTaskAttachments';
@@ -18,6 +17,7 @@ import { ActionButton, ActionError, useAction } from './useAction';
 import { FieldError } from './Notice';
 import { PanelHead, SectionHead } from './Heads';
 import { Empty } from './Empty';
+import { Disclosure } from './Disclosure';
 
 export function DesignFilesDrawer({
   project,
@@ -217,8 +217,7 @@ export function DesignFilesDrawer({
             </ul>
           )}
           {inactiveReferences.length > 0 ? (
-            <details className="tm-design-reference-history">
-              <summary><DisclosureChevron /><span>{inactiveReferences.length} removed</span></summary>
+            <Disclosure label={`${inactiveReferences.length} removed`}>
               <ul className="tm-design-reference-list">
                 {inactiveReferences.map((reference) => {
                   const attachment = attachmentForReference(project, reference.attachmentId);
@@ -237,18 +236,11 @@ export function DesignFilesDrawer({
                   );
                 })}
               </ul>
-            </details>
+            </Disclosure>
           ) : null}
         </section>
 
-        <details className="tm-design-project-files-section">
-          <summary>
-            <span className="tm-design-project-files-section__label">
-              <DisclosureChevron />
-              Project files
-            </span>
-            <span>{project.projectFiles.length}</span>
-          </summary>
+        <Disclosure label="Project files" end={project.projectFiles.length}>
           {project.projectFiles.length === 0 ? (
             <Empty size="sm">No project files found.</Empty>
           ) : (
@@ -264,7 +256,7 @@ export function DesignFilesDrawer({
           {project.projectFilesTruncated ? (
             <p className="tm-design-files__note">Only the first 500 files are shown.</p>
           ) : null}
-        </details>
+        </Disclosure>
         <ActionError error={referenceStep.error} />
       </div>
     </aside>

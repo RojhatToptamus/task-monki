@@ -6,11 +6,12 @@ import { previewFolderUsage, previewSecretsToResolve, type PreviewWorktreeAvaila
 import type { PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { DecisionBlock } from '../DecisionBlock';
-import { basename, CopyPath, DisclosureSummary, expected, GroupLabel, message, parentPath, PreviewRunReview, Row, shortenPath } from './previewPresentation';
+import { basename, CopyPath, expected, GroupLabel, message, parentPath, PreviewRunReview, Row, shortenPath } from './previewPresentation';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { useNotify } from '../NotifyContext';
 import { useHost } from '../hostContext';
 import { serves } from '../../api/hostClient';
+import { Disclosure } from '../Disclosure';
 
 /** The worktree is gone, broken or not yet created: the block carries the consent the restore needs. The primary is in the status row. */
 export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: WorktreeRecord; availability: Exclude<PreviewWorktreeAvailability, { state: 'available' }> }) {
@@ -251,12 +252,11 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
         </div>
       ) : null}
       {unverified.length ? (
-        <details className="tm-preview-disclosure">
-          <DisclosureSummary>{unverified.length} other {unverified.length === 1 ? 'check' : 'checks'}</DisclosureSummary>
+        <Disclosure label={`${unverified.length} other ${unverified.length === 1 ? 'check' : 'checks'}`}>
           <div className="tm-preview-rows">
             {unverified.map((item, i) => <Row key={i} name={item.service ?? item.requirement} detail={item.message} end="Checked at start" />)}
           </div>
-        </details>
+        </Disclosure>
       ) : null}
     </DecisionBlock>
   );
@@ -310,10 +310,9 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
         </>
       ) : null}
       {restart ? (
-        <details className="tm-preview-disclosure">
-          <DisclosureSummary>Everything that will run</DisclosureSummary>
+        <Disclosure label="Everything that will run">
           {everything}
-        </details>
+        </Disclosure>
       ) : (
         everything
       )}

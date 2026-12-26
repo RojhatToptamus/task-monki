@@ -2,7 +2,7 @@ import {
   humanizeEnum,
   looksLikeInternalEnum
 } from '../model/formatting';
-import { DisclosureChevron } from './DisclosureChevron';
+import { Disclosure } from './Disclosure';
 
 export {
   formatStatusValue,
@@ -28,10 +28,9 @@ export function StructuredData({
   return (
     <div className="structured-data">
       <StructuredValue value={value} depth={0} />
-      <details className="structured-data__raw">
-        <summary><span className="tm-disclosure__label"><DisclosureChevron />{rawLabel}</span></summary>
+      <Disclosure label={rawLabel}>
         <pre>{stringifyJson(value)}</pre>
-      </details>
+      </Disclosure>
     </div>
   );
 }

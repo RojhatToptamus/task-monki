@@ -2,12 +2,12 @@ import { useRef, useState, type FormEvent } from 'react';
 import type { DesignDetailSnapshot } from '../../shared/contracts';
 import { ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
 import type { PreviewAgentChat, PreviewProposalActions } from './preview/PreviewAgentProps';
-import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
 import { Select } from './Select';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
+import { Disclosure } from './Disclosure';
 
 /**
  * Repository selection belongs to creation; application setup belongs to Preview. The Design's
@@ -81,10 +81,9 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
       {setup?.blocker && !setup.workspaceChanged ? <p className="tm-application-preview__notice">{setup.blocker}</p> : null}
       <button className="primary-button" disabled={busy || active || Boolean(setup?.blocker)} title={setup?.blocker} onClick={() => void run(() => ops.startDesign({ designId: project.task.id }))}>Start Design</button>
     </div> : null}
-    {project.currentWorktree ? <details className="tm-preview-disclosure tm-design-repository-setup__workspace">
-      <summary><DisclosureChevron /><span>Workspace details</span></summary>
+    {project.currentWorktree ? <Disclosure label="Workspace details">
       <dl className="tm-preview-keyvalues"><div><dt>Repository</dt><dd>{project.repository.name}</dd></div><div><dt>Base</dt><dd><code>{project.currentWorktree.baseRef ?? project.currentWorktree.baseSha.slice(0, 8)}</code></dd></div><div><dt>Branch</dt><dd><code>{project.currentWorktree.branchName}</code></dd></div></dl>
       {onOpenLocation && project.currentWorktree.status === 'PRESENT' ? <button className="outline-button" disabled={busy} onClick={() => void run(onOpenLocation)}>Open workspace</button> : null}
-    </details> : null}
+    </Disclosure> : null}
   </section>;
 }

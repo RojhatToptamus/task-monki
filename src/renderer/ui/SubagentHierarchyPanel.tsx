@@ -8,12 +8,12 @@ import type {
 } from '../../shared/contracts';
 import { buildRunActivityProjection } from '../model/runActivity';
 import { RawProviderMessage } from './RawProviderMessage';
-import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
 import { Empty } from './Empty';
 import { Chip, StateWord } from './StatusBadge';
+import { Disclosure } from './Disclosure';
 
 interface SubagentHierarchyPanelProps {
   sessions: AgentSessionRecord[];
@@ -122,23 +122,16 @@ function SubagentNode({
     <article
       className={`subagent-node subagent-node--${node.session.relationshipState.toLowerCase()}`}
     >
-      <details open={status === 'RUNNING' || status === 'PENDING_INIT'}>
-        <summary>
-          <span className="tm-disclosure__label">
-            <DisclosureChevron />
-            <span className="subagent-node__summary-copy">
-              <strong>{displayName}</strong>
-              <small className="provider-meta">
-                <span>{node.session.providerRole ?? '—'}</span>
-                <span className="provider-meta__id">{node.session.providerSessionId ?? '—'}</span>
-              </small>
-            </span>
-          </span>
-          <span className="subagent-node__badges">
-            <Chip tone={node.session.relationshipState === 'RESOLVED' ? 'success' : 'action'} label={humanizeEnum(node.session.relationshipState)} />
-            <StateWord>{humanizeEnum(status)}</StateWord>
-          </span>
-        </summary>
+      <Disclosure open={status === 'RUNNING' || status === 'PENDING_INIT'} label={<span className="subagent-node__summary-copy">
+          <strong>{displayName}</strong>
+          <small className="provider-meta">
+            <span>{node.session.providerRole ?? '—'}</span>
+            <span className="provider-meta__id">{node.session.providerSessionId ?? '—'}</span>
+          </small>
+        </span>} end={<span className="subagent-node__badges">
+          <Chip tone={node.session.relationshipState === 'RESOLVED' ? 'success' : 'action'} label={humanizeEnum(node.session.relationshipState)} />
+          <StateWord>{humanizeEnum(status)}</StateWord>
+        </span>}>
         <div className="subagent-node__body">
           {node.session.relationshipDetail ? (
             <Notice tone="waiting">{node.session.relationshipDetail}</Notice>
@@ -183,7 +176,7 @@ function SubagentNode({
             </footer>
           ) : null}
         </div>
-      </details>
+      </Disclosure>
       {node.children.length > 0 ? (
         <div className="subagent-node__children">
           {node.children.map((child) => (
@@ -218,18 +211,7 @@ function SubagentRunSummary({
     interactions
   }).rows.slice(-5);
   return (
-    <details className="subagent-run">
-      <summary>
-        <span className="tm-disclosure__label">
-          <DisclosureChevron />
-          <span className="provider-meta__id">{run.providerTurnId ?? shortId(run.id)}</span>
-          <span>{humanizeEnum(run.status)}</span>
-        </span>
-        <small className="provider-meta">
-          <span>{items.length} items</span>
-          <span>{interactions.length} requests</span>
-        </small>
-      </summary>
+    <Disclosure label={<span className="provider-meta"><span className="provider-meta__id">{run.providerTurnId ?? shortId(run.id)}</span><span>{humanizeEnum(run.status)}</span></span>} end={`${items.length} items, ${interactions.length} requests`}>
       <div>
         {activityRows.length > 0 ? (
           activityRows.map((row) => (
@@ -249,7 +231,7 @@ function SubagentRunSummary({
           <Empty size="sm">No curated activity rows for this turn</Empty>
         )}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 

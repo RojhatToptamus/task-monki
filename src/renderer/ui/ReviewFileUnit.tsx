@@ -20,6 +20,7 @@ import { ReviewLine } from './ReviewLine';
 import { Tooltip } from './Tooltip';
 import { useDiffSyntax } from './useSyntaxLines';
 import { useReviewActions, type LineSelection, type ReviewLanding, type ReviewModel } from './useReviewModel';
+import { DisclosureChevron } from './DisclosureChevron';
 
 /** A run of one block's rows shown on its own, by line identity (`diffLineId`), under its caption. */
 export interface ReviewFileSegment {
@@ -154,7 +155,7 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
             aria-label={[`${collapsed ? 'Expand' : 'Collapse'} ${file.path}`, fileStatusLabel(file)?.toLowerCase()].filter(Boolean).join(', ')}
             onClick={(event) => actions.toggleCollapsed(file.id, event.altKey)}
           >
-            <Icon name="chevron-right" size={13} />
+            <DisclosureChevron />
             <FileMark file={file} />
             <span className="tm-review-file__path">
               {parts.length ? <span className="tm-review-file__dir">{parts.join('/')}/</span> : null}

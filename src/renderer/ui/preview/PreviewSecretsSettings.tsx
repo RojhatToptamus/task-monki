@@ -5,7 +5,6 @@ import type { RendererOperations } from '../../../shared/host/operations';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { ConfirmDialog } from '../Dialog';
 import { message } from './previewPresentation';
-import { DisclosureChevron } from '../DisclosureChevron';
 import { SettingsPane, SettingsSkeleton } from '../SettingsPane';
 import { useKept } from '../kept';
 import { ActionMenu } from '../ActionMenu';
@@ -14,6 +13,7 @@ import { ActionError, useAction } from '../useAction';
 import { SearchField } from '../SearchField';
 import { Notice } from '../Notice';
 import { Empty } from '../Empty';
+import { Disclosure } from '../Disclosure';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 type SecretPage = Awaited<ReturnType<RendererOperations['listPreviewSecrets']>>;
@@ -187,18 +187,13 @@ export function PreviewSecretsSettings() {
                   <div className="tm-application-secrets__identity">
                     <code title={id}>{id}</code>
                     {page.usage[id]?.length ? (
-                      <details>
-                        <summary>
-                          <DisclosureChevron />
-                          Used in {page.usage[id].length} source{' '}
-                          {page.usage[id].length === 1 ? 'folder' : 'folders'}
-                        </summary>
+                      <Disclosure label={`Used in ${page.usage[id].length} source ${page.usage[id].length === 1 ? 'folder' : 'folders'}`}>
                         {page.usage[id].map((source) => (
                           <p key={source}>
                             <code>{source}</code>
                           </p>
                         ))}
-                      </details>
+                      </Disclosure>
                     ) : null}
                   </div>
                   <button
