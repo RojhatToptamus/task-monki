@@ -21,7 +21,6 @@ import { State } from '../parts/State';
 import { inkOf } from './ink';
 import { OpenRow } from './OpenRow';
 import { Button } from '../parts/Button';
-import { Icon } from '../parts/Icon';
 import {
   EMPTY_REVIEW_DRAFT,
   formatRemoteWorkNumber,
@@ -103,14 +102,16 @@ import { DockedPane, FloatingPane, useTaskSidePanelLayout, PaneSlot } from '../p
 import { Text } from '../parts/Text';
 import { Presence } from '../parts/presence';
 import { OverviewSkeleton } from './TaskPageSkeleton';
-import { TaskMasthead, TaskNav, TaskRepository, type DetailTab } from './TaskHead';
-import { Bone, Skeleton } from '../parts/Skeleton';
+import { Page } from '../parts/Page';
+import { Thread } from '../parts/Thread';
+import { TitleRow } from '../parts/Window';
+import { taskPanel, TaskPlace, TaskStages, TaskTabs, type DetailTab } from './TaskHead';
+import { Bone } from '../parts/Skeleton';
 import { InteractionAuditPanel } from './InteractionAuditPanel';
 import { ProviderActivityPanel } from './ProviderActivityPanel';
 import { ProviderOverviewPanel } from './ProviderOverviewPanel';
 import { SubagentHierarchyPanel } from './SubagentHierarchyPanel';
 import { TaskActionsMenu } from './TaskActionsMenu';
-import { TaskLifecycleTrack } from './TaskLifecycleTrack';
 import { phaseLifecycle } from '../model/taskLifecycle';
 import { buildReviewRequestInstruction, buildReviewRequestRecord, planReviewRequest, requestRepeatsTitle, reviewRequestInput, type ReviewRequestInput } from '../model/reviewFollowUp';
 import { reviewChangesSince as reviewChangesSinceFor } from '../model/reviewScope';
@@ -215,7 +216,7 @@ import { previewButtons } from '../model/teamPreview';
 import { requestAction, requestDelivery, requestOnItsWay, requestsOwed, requestToTake, teamRequestNote } from '../model/teamRequests';
 import type { MenuItem } from '../parts/Menu';
 import { ConfirmDialog } from '../parts/Dialog';
-import { RequestSlot, RunnerDriveBar, RunnerPlace } from './RunnerTaskParts';
+import { RequestSlot, RunnerDriveBar } from './RunnerTaskParts';
 import { RequestComposer, TaskRequests } from './TaskRequests';
 import type { TeamTaskState } from './team/useTeamTask';
 import type { TeamRequest } from '../api/hubClient';
@@ -239,8 +240,7 @@ import { Stack } from '../parts/Stack';
 import { Steps } from '../parts/steps';
 import { Empty } from '../parts/Empty';
 import { Fact, Facts } from '../parts/Facts';
-import { Tooltip } from '../parts/Tooltip';
-import { piece, pieces, unseen } from '../parts/piece';
+import { pieces } from '../parts/piece';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -470,7 +470,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // Where a shared task runs, after the branch: while its runner is away, its state word, and while
   // this app's own link to the hub is down, Reconnecting…. A local task's host is this computer.
   const runnerWords = [...(online ? [] : [runnerStateWords(facts.presence)]), ...(team?.reconnecting ? ['Reconnecting…'] : [])];
-  const runnerPlace = team ? <RunnerPlace name={facts.name} words={runnerWords} /> : null;
+  const runnerPlace = team ? <TaskPlace icon="runner" label="Runner" name={facts.name} states={runnerWords.map((text) => ({ text }))} /> : null;
   // Something pointed at in the preview goes with the next request, or the driver's next message:
   // where that is written comes forward.
   const [requestsAsked, setRequestsAsked] = useState(team?.requestsAsked ?? 0);
@@ -590,7 +590,6 @@ export function TaskDetail(props: TaskDetailProps) {
     if (active && active !== document.body) return;
     nowTitle.current?.focus({ preventScroll: true });
   });
-  const bodyRef = useRef<HTMLDivElement>(null);
   const [wholeHistory, setWholeHistory] = useState(false);
   const repositoryContextId = useId();
   const taskDetailModalOpen = Boolean(
@@ -738,23 +737,6 @@ export function TaskDetail(props: TaskDetailProps) {
     setReviewOutputLoading(false);
     setReviewOutputError(undefined);
   }, [reviewRun?.id, reviewTextExcerpt?.originalByteCount]);
-
-  useEffect(() => {
-    bodyRef.current?.scrollTo({ top: 0 });
-  }, [tab, task?.id]);
-
-  // The Agent tab renders the task header inside its conversation, so changing
-  // to or from it remounts the tablist. If the control that had focus went away
-  // with it, keep the user oriented on the tab they just selected.
-  const previousTabRef = useRef(tab);
-  useLayoutEffect(() => {
-    if (previousTabRef.current === tab) return;
-    previousTabRef.current = tab;
-    const active = document.activeElement;
-    if (!active || active === document.body || !active.isConnected) {
-      document.getElementById(`task-detail-tab-${tab}`)?.focus({ preventScroll: true });
-    }
-  }, [tab]);
 
   // Go to request ends at the request, on its first answer: a permission's Yes stands last.
   useEffect(() => {
@@ -940,19 +922,13 @@ export function TaskDetail(props: TaskDetailProps) {
       secondary: [ask, driver ? take : undefined].filter((step): step is SlotAction => Boolean(step))
     };
   })();
-  /** The same steps where a teammate's composer would stand on the Agent tab, then the conversation's menu. */
-  const driveBar = (steps: NonNullable<typeof readerSteps>, menu?: ReactNode) => (
-    <RunnerDriveBar who={steps.who} menu={menu} steps={[
+  /** The same steps where a teammate's composer would stand on the Agent tab. */
+  const driveBar = (steps: NonNullable<typeof readerSteps>) => (
+    <RunnerDriveBar who={steps.who} steps={[
       ...(steps.primary ? [{ ...steps.primary, look: 'main' as const }] : []),
       ...steps.secondary.map((step) => ({ ...step, look: 'plain' as const }))
     ]} />
   );
-  /**
-   * The page's head: its title, the steps and menu on its line, where the task stands, and what
-   * follows. The same head with the task's detail and, for a shared task, without it.
-   */
-  const masthead = (head: { title: string; actions?: ReactNode; context?: ReactNode; after?: ReactNode }) =>
-    <TaskMasthead {...head} titleRef={setHeadTitle} inert={taskDetailModalOpen} />;
   /** The task's menu: in its head and the top bar, and on a shared task's page without its detail. */
   const menu = (place: 'head' | 'titlebar', subject: {
     id: string; title: string; archived: boolean; repositoryId?: string; projection?: Task['projection'];
@@ -969,20 +945,13 @@ export function TaskDetail(props: TaskDetailProps) {
       onRequestDelete={props.onRequestDelete}
       onOpenDebug={readable ? () => setTab('debug') : undefined}
       steps={[...baseSteps(), ...(task && props.chat ? branchSteps(task, props.runs, props.chat, chatStep) : []), ...teamSteps(subject.projection)]}
-      className={place === 'head' ? 'tm-detail__taskmenu' : 'tm-titlebar__taskmenu'}
       align={place === 'head' ? 'end' : 'start'}
     />
   );
-  /**
-   * The head's steps and menu, and the page around the head, built one way with or without the
-   * task's detail: the menu stays the same element as the detail arrives, so an open menu stays open.
-   */
-  const mastheadActions = (steps: ReactNode, subject: Parameters<typeof menu>[1]) => <>{steps}{menu('head', subject)}</>;
-  const detailPage = (titlebar: ReactNode, main: ReactNode, docked?: ReactNode) => <>{titlebar}{main}{docked}</>;
   /** What a shared task's own steps could not do, read whole on the page. */
   const teamErrors = (messages: Array<string | undefined>) => messages
     .filter((message): message is string => Boolean(message)).map((message) => (
-      <Notice key={message} place="page">{message}</Notice>
+      <Notice key={message}>{message}</Notice>
     ));
   // The wheel's own outcome is the Now panel's fact; these are the task menu's steps.
   const teamStepErrors = team ? teamErrors([teamStepAction.error?.message]) : null;
@@ -1002,24 +971,23 @@ export function TaskDetail(props: TaskDetailProps) {
     const reason = detail.waiting ?? (list?.driving && detail.delivery && 'reason' in detail.delivery && list.requests.some((request) => requestAction(request, true) === 'decide')
       ? detail.delivery.reason : undefined);
     const archived = team.entry.workflowPhase === 'ARCHIVED';
+    // An archived task takes no new request: its driver could not pass one on.
+    const writes = Boolean(list) && !drives && !archived && !stranded;
     return (
-      <>
-        <div className="tm-detail__body">
-          <div className="tm-requests-column">
-            {detail.lead}
-            {detail.waiting ? <Text role="note" live>{detail.waiting}</Text> : reason ? <Text role="note">{reason}</Text> : null}
-            {requests && list ? <TaskRequests list={list} delivery={detail.delivery} heading={detail.heading}
-              pending={requests.pending} errors={requests.errors}
-              onAccept={(request) => { if (detail.delivery && 'mode' in detail.delivery) requests.onAccept(request, detail.delivery); }}
-              onDecline={requests.onDecline} onJudge={requests.onJudge} {...(detail.onViewDiff ? { onViewDiff: detail.onViewDiff } : {})} /> : null}
-          </div>
-        </div>
-        {/* An archived task takes no new request: its driver could not pass one on. */}
-        <RequestComposer {...team.composer} writes={Boolean(list) && !drives && !archived && !stranded}
-          {...(team.entry.driver ? { driver: nameOf(team.entry.driver) } : {})}
+      <Thread label="Requests" foot={writes ? (
+        <RequestComposer {...team.composer} {...(team.entry.driver ? { driver: nameOf(team.entry.driver) } : {})}
           focusOnShow={requestFocus} onFocused={() => setRequestFocus(false)}
           pointed={team.preview.window.pointed} onDismissPointed={team.preview.onDismissPointed} />
-      </>
+      ) : undefined}>
+        <Stack>
+          {detail.lead}
+          {detail.waiting ? <Text role="note" live>{detail.waiting}</Text> : reason ? <Text role="note">{reason}</Text> : null}
+          {requests && list ? <TaskRequests list={list} delivery={detail.delivery} heading={detail.heading}
+            pending={requests.pending} errors={requests.errors}
+            onAccept={(request) => { if (detail.delivery && 'mode' in detail.delivery) requests.onAccept(request, detail.delivery); }}
+            onDecline={requests.onDecline} onJudge={requests.onJudge} {...(detail.onViewDiff ? { onViewDiff: detail.onViewDiff } : {})} /> : null}
+        </Stack>
+      </Thread>
     );
   };
   const deletionDialog = deletingTask && team?.admin ? (
@@ -1050,34 +1018,28 @@ export function TaskDetail(props: TaskDetailProps) {
       <StepCard title={teamCardStatus(shared.entry).label} facts={standingFacts} live
           {...(primary ? { primary } : {})} secondary={steps} />
     ) : null;
-    return detailPage(null,
-      <main ref={detailRootRef} className="tm-detail tm-detail--overview" tabIndex={-1}>
-        <div className="tm-detail__chrome">
-          {masthead(shared.removed ? { title: shared.entry.title } : {
-            title: shared.entry.title,
-            actions: mastheadActions(null, { id: shared.taskId, title: shared.entry.title, archived: shared.entry.workflowPhase === 'ARCHIVED' }),
-            context: <>
-              {phase && !stranded ? <TaskLifecycleTrack steps={phaseLifecycle(phase, drives ? teamPhaseStatus(phase) : { ...teamPhaseStatus(phase), tone: 'neutral' })} /> : null}
-              <div className="tm-detail__meta">{runnerPlace}</div>
-            </>
-          })}
-          {/* The task is on its way: its tabs stand where they will be. */}
-          {!shared.removed && !props.safe && !error && !stranded && online && shared.readsCode ? <TaskNav tab={tab} requests inert onSelect={() => undefined} /> : null}
-        </div>
-        {shared.removed ? <Notice place="page">This task is no longer shared with you.</Notice> : <>
-          {teamErrors([error])}
-          {teamStepErrors}
-          {props.safe ? teamRequests({ heading: true, lead: standing })
-            : error ? null
-              // A host that is away cannot show the task, but the hub holds its requests.
-              : stranded ? teamRequests({ heading: true, lead: standing })
-                : !online ? teamRequests({ heading: true, waiting: 'The rest of the task shows when the runner is back', lead: standing })
-                : <div className="tm-detail__body"><OverviewSkeleton /></div>}
-        </>}
-        <Presence>{deletionDialog}</Presence>
-        <Presence>{props.modal}</Presence>
-      </main>
-    );
+    // Its requests, where the hub holds them and the task itself cannot be shown.
+    const requests = shared.removed ? null
+      : props.safe || (stranded && !error) ? teamRequests({ heading: true, lead: standing })
+        : !error && !online ? teamRequests({ heading: true, waiting: 'The rest of the task shows when the runner is back', lead: standing }) : null;
+    const reading = !shared.removed && !requests && !error;
+    return <>
+      <Page ref={detailRootRef} title={shared.entry.title} titleRef={setHeadTitle} busy={reading} {...(requests ? { fills: true } : { titleScrolls: true })}
+        {...(shared.removed ? {} : {
+          actions: menu('head', { id: shared.taskId, title: shared.entry.title, archived: phase === 'ARCHIVED' }),
+          about: <>
+            {phase && !stranded ? <TaskStages steps={phaseLifecycle(phase, drives ? teamPhaseStatus(phase) : { ...teamPhaseStatus(phase), tone: 'neutral' })} /> : null}
+            {runnerPlace}
+          </>
+        })}
+        // The task is on its way: its tabs stand where they will be.
+        {...(reading && shared.readsCode ? { tabs: <TaskTabs tab={tab} requests onSelect={setTab} />, panel: taskPanel(tab) } : {})}
+        notice={shared.removed ? <Notice>This task is no longer shared with you.</Notice> : <>{teamErrors([error])}{teamStepErrors}</>}>
+        {requests ?? (reading ? <OverviewSkeleton /> : null)}
+      </Page>
+      <Presence>{deletionDialog}</Presence>
+      <Presence>{props.modal}</Presence>
+    </>;
   }
   const progressRun = selectProgressRun(run, props.runs);
   const progressTurn = useMemo(() => progressRun
@@ -1091,11 +1053,7 @@ export function TaskDetail(props: TaskDetailProps) {
   if (!task || !reviewGate || !headerState || !prStatus || !overviewActivity || !debugActivity) {
     if (team) return teamHeadPage(team);
     return (
-      <main className="tm-detail">
-        <div className="tm-detail__body">
-          <Empty>No task selected</Empty>
-        </div>
-      </main>
+      <Page><Empty>No task selected</Empty></Page>
     );
   }
 
@@ -2186,35 +2144,15 @@ export function TaskDetail(props: TaskDetailProps) {
   const taskSubject = {
     id: task.id, title: task.title, archived: task.workflowPhase === 'ARCHIVED', repositoryId: task.repositoryId, projection: task.projection
   };
-  const taskMasthead = masthead({
-    title: task.title,
-    // Header actions reach the same steps from every other tab.
-    actions: mastheadActions(tab !== 'overview' && drives ? headActions.map((action) => stepButton(action, 'head')) : null, taskSubject),
-    context: <>
-      <TaskLifecycleTrack steps={lifecycle} />
-      <div id={repositoryContextId} className="tm-detail__meta">
-        <TaskRepository name={props.repository?.name ?? 'Unknown repository'} state={repositoryUnavailable ? humanizeEnum(props.repository!.status) : undefined} />
-        {worktree?.branchName ? (
-          <span className="tm-detail__branch" title={worktree.branchName}>
-            <Icon name="branch" size={13} label="Branch" />
-            <code>{worktree.branchName}</code>
-          </span>
-        ) : null}
-        {runnerPlace}
-      </div>
-      {/* The Overview's Now panel holds the request itself. */}
-      {pendingInteraction && tab !== 'overview' ? goToRequestButton : null}
-    </>,
-    after: awaitingMoveToReview && tab !== 'overview' && drives ? (
-      <NextActionPanel
-        model={nextAction}
-        requirements={[]}
-        onAction={onNextAction}
-        actionState={nextActionState}
-        placement="task"
-      />
-    ) : null
-  });
+  const taskAbout = <>
+    <TaskStages steps={lifecycle} />
+    <TaskPlace id={repositoryContextId} icon="worktree" name={props.repository?.name ?? 'Unknown repository'}
+      states={repositoryUnavailable ? [{ text: humanizeEnum(props.repository!.status), tone: 'waiting' }] : []} />
+    {worktree?.branchName ? <TaskPlace icon="branch" label="Branch" name={worktree.branchName} code /> : null}
+    {runnerPlace}
+    {/* The Overview's Now panel holds the request itself. */}
+    {pendingInteraction && tab !== 'overview' ? goToRequestButton : null}
+  </>;
   // A side chat is about work that has begun. It opens on every tab but Preview, whose agent has its own.
   const { chat, detail } = props;
   const askAvailable = Boolean(chat?.writing && detail && worktree && run);
@@ -2289,8 +2227,8 @@ export function TaskDetail(props: TaskDetailProps) {
   ];
   const titleRowRequest = Boolean(pendingInteraction) && !['overview', 'agent', 'review'].includes(tab);
 
-  const taskNav = (
-      <TaskNav tab={tab} requests={Boolean(team)} inert={taskDetailModalOpen} onSelect={(next) => {
+  const taskTabs = (
+      <TaskTabs tab={tab} requests={Boolean(team)} onSelect={(next) => {
         if (next === 'review') setEvidenceGitSnapshotId(undefined);
         setTab(next);
       }}>
@@ -2301,7 +2239,7 @@ export function TaskDetail(props: TaskDetailProps) {
         {tab === 'preview' && previewChat ? (
           <Button ref={previewAgentToggleRef} icon="side-chat" pressed={previewAgentOpen} onPress={() => changePreviewAgentOpen(!previewAgentOpen, true)}>Preview agent</Button>
         ) : null}
-      </TaskNav>
+      </TaskTabs>
   );
 
   // The title row in the window's top bar. On a working tab its title is the
@@ -2309,43 +2247,34 @@ export function TaskDetail(props: TaskDetailProps) {
   // is the one thing that moves: it rises in as the reader scrolls. A tab
   // opening shows it as it is.
   const titlebarRow = props.titlebarSlot ? createPortal(
-    <div className="tm-titlebar__task" data-visible={titleInTopBar ? '' : undefined}
-      data-instant={readingTab && headScrolledAway.animate ? undefined : ''}
-      inert={titleInTopBar ? undefined : true} aria-hidden={titleInTopBar ? undefined : true}>
-      {readingTab ? (
-        <span className="tm-titlebar__title" aria-hidden="true" title={task.title}>{task.title}</span>
-      ) : (
-        <h1 ref={props.headingRef} className="tm-titlebar__title" tabIndex={-1} title={task.title}>{task.title}</h1>
-      )}
-      {menu('titlebar', taskSubject)}
-      {/* While its runner is away the title row says so on every tab, in the context line's words. */}
-      {runnerWords.length ? <span className="tm-titlebar__runner">{runnerPlace}</span> : null}
-      {titleRowRequest ? goToRequestButton : null}
-      {titleRowSteps.map((action) => stepButton(action, 'titlebar'))}
-    </div>,
+    <TitleRow title={task.title} shown={titleInTopBar} moves={readingTab && headScrolledAway.animate}
+      {...(readingTab ? { echoes: true } : props.headingRef ? { titleRef: props.headingRef } : {})}
+      menu={menu('titlebar', taskSubject)}
+      // While its runner is away the title row says so on every tab, in the words under the title.
+      place={runnerWords.length ? runnerPlace : null}
+      steps={<>
+        {titleRowRequest ? goToRequestButton : null}
+        {titleRowSteps.map((action) => stepButton(action, 'titlebar'))}
+      </>} />,
     props.titlebarSlot
   ) : null;
 
-  return detailPage(titlebarRow,
-    <main ref={detailRootRef} className={`tm-detail tm-detail--${tab}`} tabIndex={-1}>
-      {tab !== 'agent' && !(tab === 'review' && reviewFullScreen) ? <div className="tm-detail__chrome">{readingTab ? taskMasthead : null}{taskNav}</div> : null}
-
-      <div
-        id="task-detail-panel"
-        className={`tm-detail__body${tab === 'agent' || tab === 'preview' || tab === 'review' || tab === 'requests' ? ' tm-detail__body--pane' : ''}`}
-        ref={bodyRef}
-        role="tabpanel"
-        aria-labelledby={`task-detail-tab-${tab}`}
-        inert={taskDetailModalOpen ? true : undefined}
-        aria-hidden={taskDetailModalOpen ? true : undefined}
-      >
-        <Notice place="page">{error}</Notice>
+  return <>
+    {titlebarRow}
+    <Page ref={detailRootRef} {...(readingTab ? {
+      titleScrolls: true, title: task.title, titleRef: setHeadTitle, about: taskAbout,
+      // The steps of the head are the same on every other tab.
+      actions: <>{tab !== 'overview' && drives ? headActions.map((action) => stepButton(action, 'head')) : null}{menu('head', taskSubject)}</>
+    } : { fills: true })}
+      {...(tab === 'review' && reviewFullScreen ? {} : { tabs: taskTabs })} panel={taskPanel(tab)} {...(tab === 'debug' ? { width: 'work' } : {})}
+      notice={<>
+        {error ? <Notice>{error}</Notice> : null}
         {teamStepErrors}
         {/* The title row's steps say why they failed under it, on the tabs that show them. */}
-        {titleRowSteps.flatMap((step) => step.state?.error ?? []).map((failure) => (
-          <ActionError key={failure.message} error={failure} place="page" />
-        ))}
-
+        {titleRowSteps.flatMap((step) => step.state?.error ?? []).map((failure) => <ActionError key={failure.message} error={failure} />)}
+      </>}
+      // Docking or floating as the window changes moves the panel at once; closing it, it leaves.
+      over={<Presence key={String(sidePanelLayout.docked)}>{sidePanel && !sidePanelLayout.docked ? <FloatingPane>{sidePanel.element}</FloatingPane> : null}</Presence>}>
         {/* The step and the request turn on what was said on the pull request and in the issue. */}
         {tab === 'overview' && (remoteReading || feedbackReading) ? <OverviewSkeleton /> : tab === 'overview' ? (
           <NowTitle.Provider value={nowTitle}><Columns kind="aside">
@@ -2443,7 +2372,6 @@ export function TaskDetail(props: TaskDetailProps) {
         ) : null}
 
         {tab === 'agent' ? <>
-          <div className="tm-detail__chrome">{taskNav}</div>
           {chat && detail ? <ChatView
             key={task.id} detail={detail} chatId={task.id} host={chat} label="Conversation with the agent" seen focusToken={chatFocus} onSideChat={() => openAsk()}
             {...(chatOrigin ? { cameFrom: { title: chatOrigin.title, ...(props.onOpenTask ? { onOpen: () => props.onOpenTask!(chatOrigin.chatId) } : {}) } } : {})}
@@ -2627,6 +2555,9 @@ export function TaskDetail(props: TaskDetailProps) {
 
         {tab === 'debug' && readable ? (
           <Stack label="Debug">
+            {awaitingMoveToReview && drives ? (
+              <NextActionPanel model={nextAction} requirements={[]} onAction={onNextAction} actionState={nextActionState} placement="task" />
+            ) : null}
             <TaskActivityPanel
               view={debugActivity}
               variant="debug"
@@ -2663,8 +2594,7 @@ export function TaskDetail(props: TaskDetailProps) {
             <InteractionAuditPanel interactions={interactions} sessions={sessions} />
           </Stack>
         ) : null}
-      </div>
-
+    </Page>
 
       <Presence>{existingWorkModal && worktree && props.onListExistingWorktrees ? (
         <ExistingWorkModal key={`${task.id}:${existingWorkModal}`} mode={existingWorkModal} worktree={worktree}
@@ -2755,14 +2685,11 @@ export function TaskDetail(props: TaskDetailProps) {
         />
       ) : null}</Presence>
 
-      {/* Docking or floating as the window changes moves the panel at once; closing it, it leaves. */}
-      <Presence key={String(sidePanelLayout.docked)}>{sidePanel && !sidePanelLayout.docked ? <FloatingPane>{sidePanel.element}</FloatingPane> : null}</Presence>
       <ReadOnOpen taskId={task.id} due={readsOnOpen} lastRead={pullRequest?.observedAt} onRead={() => readPullRequest(true)} />
-    </main>,
     <Presence key={String(sidePanelLayout.docked)}>{sidePanel && sidePanelLayout.docked ? (
       <DockedPane width={sidePanelLayout.width} maxWidth={sidePanelLayout.maxWidth} onWidthChange={sidePanelLayout.setWidth} label={sidePanel.label}>{sidePanel.element}</DockedPane>
     ) : null}</Presence>
-  );
+  </>;
 }
 
 /**

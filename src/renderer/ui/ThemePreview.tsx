@@ -22,7 +22,7 @@ export function ThemePreview({ preset, mode }: { preset: string; mode: 'light' |
   const { settings, ...pages } = RAIL;
   return (
     <Frame label={`Preview of ${preset}, ${mode}`} device="window">
-      <Window inert={false} chromeInert={false} railInert={false} back={held} forward={held}
+      <Window inert={false} back={held} forward={held}
         newTask={<Button look="main" icon="plus">New task</Button>}
         rail={Object.entries(pages).map(([page, item]) => <RailItem key={page} {...item} active={page === 'tasks'} onClick={nothing} />)}
         railFoot={<RailItem {...settings} active={false} onClick={nothing} />}>

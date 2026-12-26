@@ -98,9 +98,8 @@ behavior and architecture, not private roadmap sequencing.
    - How the themes are made from their seeds, and the floors that they hold.
 
 Window behavior is implemented in `src/electron/main.ts`,
-`src/electron/windowChrome.ts`, and `src/renderer/styles/app-shell.css` (ordered
-through `src/renderer/styles.css`). There is no separate window-chrome design
-document.
+`src/electron/windowChrome.ts`, and `src/renderer/parts/Window.css`. There is no separate
+window-chrome design document.
 
 For agent-specific working instructions, start at root `AGENTS.md`.
 

@@ -74,14 +74,13 @@
 .tm-side-sheet__resize::before { left: 0; width: 2px; }
 .tm-side-sheet--floating { position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: var(--layer-overlay); display: flex; width: min(380px, calc(100% - 48px)); border-radius: var(--r-md); overflow: hidden; }
 
-/* Expanded, the conversation takes the task page's place. Docked, the sheet
-   covers the page's sheet and its own as one sheet (the canvas rules are in
-   app-shell.css); floating, it fills the page it floated over and becomes its
-   sheet. Once covered, what is under it leaves the tab order and the
-   accessibility tree; it stays in view while the sheet grows over it and from
-   the moment the sheet shrinks. The page's parts are named: a rule that
-   reached every child would restyle the whole page whenever a row is added
-   anywhere in it. */
+/* Docked, it is a sheet of its own width beside the sheet of the page. */
+.tm-side-sheet.tm-side-sheet:not(.tm-side-sheet--floating) { position: relative; display: flex; flex: 0 0 auto; }
+/* Expanded, it covers the sheet of the page and its own as one, from the left edge of the page on, and over the heads that stay there.
+   A stand-in holds its place, so the page under it does not move. */
+.tm-side-sheet__room.tm-side-sheet__room { flex: 0 0 auto; visibility: hidden; }
+.tm-side-sheet.tm-side-sheet[data-expanded]:not(.tm-side-sheet--floating) { position: absolute; inset: 0; left: anchor(--p-page left); z-index: var(--layer-overlay); }
+.tm-side-sheet[data-expand-motion] { z-index: var(--layer-overlay); }
 .tm-side-sheet--floating[data-expanded] { inset: 0; width: auto; border-radius: 0; box-shadow: none; }
 
 .p-pane { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; background-color: var(--surface); box-shadow: var(--p-pane-edge, inset 1px 0 0 var(--edge)); }

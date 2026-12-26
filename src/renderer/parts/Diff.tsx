@@ -272,8 +272,9 @@ export function DiffBand({ ref, and, label, folded, current, earlier, end, onPre
   );
 }
 
-/** One remark in a band: whose it is before the line of the code, a head with facts and its steps, and the words. */
-export function DiffSaid({ who, head, steps, children }: {
+/** What one person or agent said, in a band of a file or in a list: whose it is before the line of the words, a head with facts and its steps, and the words. */
+export function DiffSaid({ ref, who, head, steps, children }: {
+  ref?: Ref<HTMLDivElement> | undefined;
   /** Of a person. An account that is not known has no name. */
   who?: { name: string | undefined };
   head?: ReactNode;
@@ -281,7 +282,7 @@ export function DiffSaid({ who, head, steps, children }: {
   children?: ReactNode;
 }) {
   return (
-    <div className="p-said">
+    <div ref={ref} className="p-said">
       {who ? <span className="p-said__who"><Avatar name={who.name} /></span> : null}
       {head || steps ? <header className="p-said__head p-quiet p-tight">{head}{steps ? <span className="p-said__steps">{steps}</span> : null}</header> : null}
       {children}

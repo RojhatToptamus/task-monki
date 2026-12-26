@@ -16,14 +16,11 @@ export function Window(props: {
   inputModality?: string;
   /** The desktop window's chrome: macOS keeps room for its traffic lights. A browser tab has none. */
   windowChrome?: WindowChromePlatform;
-  /** Behind an app dialog, the frame and the page take no input. */
+  /** A dialog lies over it, so it takes no input. */
   inert: boolean;
-  /** Behind a task page's own dialog, the top bar and the rail take none. */
-  chromeInert: boolean;
-  railInert: boolean;
   back: { shortcut?: string; disabled: boolean; onClick(): void };
   forward: { shortcut?: string; disabled: boolean; onClick(): void };
-  /** Where a page puts its title row (TaskDetail, a page with a list). */
+  /** Where a page puts what stands in the bar: its `TitleRow`, or the `ListBar` of a page with a list. */
   titlebarSlot?: Ref<HTMLDivElement>;
   newTask?: ReactNode;
   rail: ReactNode;
@@ -36,19 +33,17 @@ export function Window(props: {
     <div ref={props.rootRef} className="tm-app app-shell" {...piece('app')} tabIndex={-1} data-input-modality={props.inputModality}
       data-window-chrome={props.windowChrome}>
       <div className="tm-body" inert={props.inert ? true : undefined} aria-hidden={props.inert ? true : undefined}>
-        <header className="tm-titlebar p-low" inert={props.chromeInert ? true : undefined} aria-hidden={props.chromeInert ? true : undefined}>
+        <header className="tm-titlebar p-low">
           {props.windowChrome === 'macos' ? <div className="tm-titlebar__traffic-spacer" aria-hidden="true" /> : null}
           <div className="tm-titlebar__nav">
             <IconButton icon="back" label="Back" {...(props.back.shortcut ? { shortcut: props.back.shortcut } : {})} disabled={props.back.disabled} onPress={props.back.onClick} />
             <IconButton icon="forward" label="Forward" {...(props.forward.shortcut ? { shortcut: props.forward.shortcut } : {})} disabled={props.forward.disabled} onPress={props.forward.onClick} />
           </div>
-          {/* The task page renders its title row here (TaskDetail). */}
           {props.titlebarSlot ? <div ref={props.titlebarSlot} className="tm-titlebar__slot" /> : <div className="tm-titlebar__spacer" />}
           {props.newTask}
         </header>
         <div className="tm-canvas__content">
-          <nav id="app-navigation" aria-label="Primary" className="tm-rail"
-            inert={props.railInert ? true : undefined} aria-hidden={props.railInert ? true : undefined}>
+          <nav id="app-navigation" aria-label="Primary" className="tm-rail">
             {props.rail}
             {props.railFoot ? <div className="tm-rail__foot">{props.railFoot}</div> : null}
           </nav>
@@ -56,6 +51,31 @@ export function Window(props: {
         </div>
       </div>
       {props.overlays}
+    </div>
+  );
+}
+
+/**
+ * A page's title in the window's bar, where the page has no room for one, with its `menu`, a word about its `place` and its
+ * `steps`. One that only `echoes` the title of the page stands there once that one is out of sight, and `moves` as it comes
+ * while a person scrolls.
+ */
+export function TitleRow({ title, titleRef, echoes, shown = true, moves, menu, place, steps }: {
+  title: string;
+  titleRef?: Ref<HTMLHeadingElement>;
+  echoes?: boolean;
+  shown?: boolean;
+  moves?: boolean;
+  menu?: ReactNode;
+  place?: ReactNode;
+  steps?: ReactNode;
+}) {
+  return (
+    <div className="p-titlerow" data-shown={shown || undefined} data-moves={moves || undefined} inert={shown ? undefined : true} aria-hidden={shown ? undefined : true}>
+      {echoes ? <span className="p-titlerow__name" aria-hidden="true" title={title}>{title}</span> : <h1 ref={titleRef} className="p-titlerow__name" tabIndex={titleRef ? -1 : undefined} title={title}>{title}</h1>}
+      {menu}
+      {place ? <span className="p-titlerow__place">{place}</span> : null}
+      {steps}
     </div>
   );
 }

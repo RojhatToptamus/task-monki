@@ -39,8 +39,7 @@
 
 /* A chat, a table and a row with more than words: a plain step keeps its ground, one step lower and as light as the words beside it. */
 .p-low,
-.p-page__bar .p-steps,
-:is(.tm-thread__actions, .tm-drivebar) {
+.p-page__bar .p-steps {
   --p-hang: 0;
   --p-control: var(--h-toolbar);
   --p-segment: var(--t-help);
@@ -58,9 +57,7 @@
 /* A head, a bar, the tools of a field and a notice: a plain step has no ground there. The last control stands on the end
    of the line by its words or its sign, and its hover ground hangs over it (DESIGN.md §9.2). */
 .p-quiet,
-.tm-main .tm-pagehead__actions,
-:is(.tm-panelhead, .tm-detail__nav),
-.tm-pointed__row {
+:is(.tm-panelhead) {
   --p-hang: 1;
   --p-control: var(--h-toolbar);
   --p-segment: var(--t-help);
@@ -76,8 +73,7 @@
   --p-words: end;
 }
 /* On a line of words: the lowest control, with the small sign. */
-.p-tight,
-.tm-pointed__row {
+.p-tight {
   --p-control: var(--h-compact);
   --p-control-inset: 8px;
   --p-control-corner: var(--r-xs);
@@ -87,7 +83,7 @@
 }
 /* A plain step that begins its line stands on it by its words. */
 /* These end before the end of their line. */
-:is(.tm-search, .tm-pointed__row, .tm-notifier__item) { --p-hang: 0; }
+:is(.tm-search, .tm-notifier__item) { --p-hang: 0; }
 
 /* A box over the page with a search in it is the field itself, and has its own way to close. */
 .p-float[data-at='top'] { --p-field: transparent; --p-field-hover: transparent; --p-field-focus: transparent; --p-search-start: -2px; --p-search-grow: 1; --p-search-clear: none; }
@@ -95,7 +91,7 @@
 /* Small words beside larger ones share their baseline (DESIGN.md §9.2): their box has the font of the larger ones, and only
    the words in it are small. A place where such words stand on one line says so. */
 .p-small { font-size: var(--t-help); line-height: 1; }
-:is(.p-line, .p-page__bar, .p-page__foot, .p-row__end, .p-steps, .p-table) { --p-note-box: var(--t-body); --lh-note: var(--lh-body); }
+:is(.p-line, .p-page__bar, .p-page__about, .p-said__head, .p-page__foot, .p-row__end, .p-steps, .p-table) { --p-note-box: var(--t-body); --lh-note: var(--lh-body); }
 /* A card that opens, a table and a bar: a state is seen from afar there, so it has a ground. */
 .p-states {
   --p-state-ground: 100%;

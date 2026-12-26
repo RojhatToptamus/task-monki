@@ -80,3 +80,11 @@
 .p-state[data-tone='failed'] { --p-state-tone: var(--blocked-bg); color: var(--blocked-ink); }
 .p-state[data-tone='done'] { --p-state-tone: var(--verified-bg); color: var(--verified-ink); }
 .p-state[data-tone='info'] { --p-state-tone: var(--accent-soft); color: var(--accent-ink); }
+
+.p-stages { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--p-note-box); line-height: var(--lh-note); }
+.p-stages > li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.p-stages > li + li > svg:first-child { margin: 0 3px 0 1px; color: var(--faint); }
+/* A sign that begins the line stands on it by its drawing. */
+.p-stages > li:first-child > svg:first-child { translate: calc(-1 * var(--air)); }
+.p-stages > [data-state='upcoming'] { color: var(--faint); }
+.p-stages > [data-state='current'] { color: var(--text); font-weight: var(--w-medium); }

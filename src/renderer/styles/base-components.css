@@ -68,16 +68,15 @@
 
 /* A page that scrolls keeps room for its scrollbar inside the gutter, so what it holds ends on the
    line of the heads and bars that do not scroll. */
-:is(.tm-detail--overview, .tm-detail--debug, .tm-detail__body:not(.tm-detail__body--pane)) { --tm-gutter-end: calc(var(--tm-gutter) - var(--scrollbar)); scrollbar-gutter: stable; }
 
 /* The lines of §9.2 for what the pages still draw: a part keeps them itself, so each name here goes with its page. */
 /* What has no ground at rest stands on a line by its words or its sign, and its hover ground hangs over
    it by --hang. A head or a bar ends on its line with one of these or with a button that has a ground. */
 .tm-chip { --hang: 8px; }
-:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-notice, .tm-detail__nav) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
+:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-notice) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
 /* A sign has air inside its box (--air, a share of its width). At the start or the end of a line it moves
    by that, so its drawing stands on the line and nothing beside it moves. */
-:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
+:is(.tm-disclosure > summary) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
 /* A small sign takes the place of a full one, so the words after either start on one line. */
 :is(.tm-disclosure > summary) > svg.tm-icon[width='13']:first-child { margin-inline-end: 3px; }
 .tm-menu__row > svg.tm-icon:last-child { translate: var(--air); }

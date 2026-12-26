@@ -10,11 +10,22 @@
 .tm-titlebar__nav { display: inline-flex; align-items: center; gap: 2px; }
 .tm-titlebar__slot { display: flex; flex: 1; min-width: 0; }
 .tm-titlebar__spacer { flex: 1; }
+/* The title gives way before what stands after it. It rises in as the title of the page scrolls away, and leaves faster than it came. */
+.p-titlerow { --p-hang: 0; display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: 6px; }
+.p-titlerow > * { flex: none; }
+.p-titlerow > .p-titlerow__name { flex: 0 1 auto; min-width: 0; max-width: 48vw; margin: 0; overflow: hidden; outline: 0; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-ui); text-overflow: ellipsis; white-space: nowrap; }
+.p-titlerow__place { margin-left: 8px; }
+.p-titlerow:not([data-shown]) { opacity: 0; transform: translateY(6px); }
+.p-titlerow[data-moves] { transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
+.p-titlerow[data-moves][data-shown] { transition-duration: var(--motion-standard); }
 
 /* A page is one sheet, inset from the edges of the window (DESIGN.md 11.2). A hairline keeps its corner clear where the step
    to the ground is small. */
 .tm-canvas__content { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .tm-canvas__content > :not(.tm-rail) { flex: 1; min-width: 0; margin: 0 8px 8px 0; border-radius: var(--r-md); background-color: var(--surface); box-shadow: 0 0 0 1px var(--hair); overflow: hidden; }
+
+/* Under a panel that covers it, the page leaves the order of the keys. */
+.tm-canvas__content:has(> [data-expanded]:not([data-expand-motion])) > :not(.tm-rail, [data-expanded]) { visibility: hidden; }
 
 .tm-rail { --icon-line: 1; --icon-mark: var(--waiting); display: flex; flex: 0 0 var(--tm-rail-w); flex-direction: column; align-items: center; gap: 4px; width: var(--tm-rail-w); padding-bottom: 8px; }
 .tm-rail__foot { display: grid; gap: 4px; margin-top: auto; }

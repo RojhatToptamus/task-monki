@@ -11,7 +11,7 @@
 .p-page__tabs { display: flex; flex: none; align-items: center; gap: 12px; min-width: 0; padding: 0 var(--tm-gutter); box-shadow: inset 0 -1px 0 var(--hair); }
 .p-page__bar { display: flex; flex: none; align-items: center; gap: 12px; min-height: var(--h-bar); padding: 0 var(--tm-gutter); border-bottom: 1px solid var(--hair); }
 .p-page__body { --tm-gutter-end: calc(var(--tm-gutter) - var(--scrollbar)); flex: 1; min-height: 0; padding: 16px var(--tm-gutter-end) 32px var(--tm-gutter); overflow-y: auto; scrollbar-gutter: stable; }
-.p-page__notice { flex: none; padding: 12px var(--tm-gutter) 0; }
+.p-page__notice { display: grid; flex: none; gap: 8px; padding: 12px var(--tm-gutter) 0; }
 .p-page__notice:empty { display: none; }
 .p-page__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; container-type: inline-size; }
 .p-page__body[data-width='read'] > .p-page__content { max-width: var(--w-read); margin-inline: auto; }
@@ -27,9 +27,8 @@
 .p-page[data-within] > .p-page__main > .p-page__bar { min-height: var(--h-head); padding-block: 8px; }
 .p-page[data-within] > .p-page__main > .p-page__bar:has(+ .p-page__tabs) { border-bottom: 0; }
 .p-page[data-within] > .p-page__main > .p-page__body > .p-page__content { min-height: 100%; }
-.p-page__about { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+.p-page__about { --p-control: var(--h-compact); --p-line-gap: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; min-width: 0; margin-top: 6px; }
 /* The title leaves with what is read. The line under the tabs goes on over the room of the scrollbar, where nothing in the scroller can draw. */
-.p-page[data-title-scrolls] { position: relative; }
 .p-page[data-title-scrolls] > .p-page__main { --tm-gutter-end: calc(var(--tm-gutter) - var(--scrollbar)); overflow-y: auto; scrollbar-gutter: stable; }
 .p-page[data-title-scrolls] > .p-page__main > .p-page__tabs { position: sticky; top: 0; z-index: var(--layer-sticky); padding-right: var(--tm-gutter-end); background-color: var(--surface); anchor-name: --p-page-tabs; }
 .p-page[data-title-scrolls] > .p-page__main > .p-page__body { flex: none; overflow: visible; }
@@ -43,6 +42,9 @@
 /* What sticks in it sticks to its edge, so the space around its content is the content's. */
 .p-page__body[data-sized] { container: p-scroller / size; padding-block: 0; outline: none; }
 .p-page__body[data-sized]:not([data-width='edge']) > .p-page__content { padding-block: 16px 32px; }
-/* What fills a page of its own stands from top to bottom in it, and an expanded panel covers it, from its left edge on (Pane.css). */
-.p-page[data-fills]:not([data-within]) { anchor-name: --tm-task-page; }
+/* A page of its own holds what lies over it, and an expanded panel covers it, from its left edge on (Pane.css). */
+.p-page:not([data-within]) { position: relative; outline: 0; anchor-name: --p-page; }
+/* Covered by a panel, it leaves the order of the keys. */
+.p-page:has(> [data-expanded]:not([data-expand-motion])) > .p-page__main { visibility: hidden; }
+/* What fills it stands from top to bottom in it. */
 .p-page[data-fills]:not([data-within]) > .p-page__main > .p-page__body > .p-page__content { flex-direction: column; }

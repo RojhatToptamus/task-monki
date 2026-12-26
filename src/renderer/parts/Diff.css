@@ -113,9 +113,10 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 .p-band__press:active { background-image: linear-gradient(var(--press), var(--press)); }
 
 /* Whose words they are stands before the line of the code, so all words begin on it. */
-.p-said { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+/* Its mark hangs before the line of the words, or stands inside where nothing is before them (--p-said-in). */
+.p-said { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; padding-left: var(--p-said-in, 0px); }
 .p-said + .p-said { padding-top: 8px; border-top: 1px solid var(--hair); }
-.p-said__who { position: absolute; top: 2px; right: calc(100% + 8px); display: flex; }
+.p-said__who { position: absolute; top: 2px; right: calc(100% + 8px - var(--p-said-in, 0px)); display: flex; }
 .p-said + .p-said > .p-said__who { top: 10px; }
 .p-said__head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--h-compact); }
 .p-said__head > * { flex: none; }
@@ -132,3 +133,24 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 .p-suggestion [data-kind='addition'] > span { color: var(--verified-ink); }
 .p-suggestion [data-kind='deletion'] { background-color: var(--diff-removed-bg); }
 .p-suggestion [data-kind='deletion'] > span { color: var(--blocked-ink); }
+
+/* The lines of one hunk, where no file is around them. Each row has both numbers and the mark of its change, so code stays in one column and a change never depends on its tint. */
+.tm-difflines { display: grid; width: max-content; min-width: 100%; }
+.tm-diffline { display: grid; grid-template-columns: 42px 42px 18px max-content; align-items: stretch; box-sizing: border-box; width: 100%; min-width: 100%; color: var(--text); font: var(--t-help)/var(--lh-body) var(--font-mono); }
+.tm-diffline__num { box-shadow: inset -1px 0 var(--hair); padding-right: 8px; color: var(--muted); font-size: var(--t-meta); text-align: right; user-select: none; }
+.tm-diffline__marker { color: var(--muted); text-align: center; user-select: none; }
+.tm-diffline__change { user-select: none; }
+.tm-diffline--addition .tm-diffline__marker { color: var(--verified-ink); }
+.tm-diffline--deletion .tm-diffline__marker { color: var(--blocked-ink); }
+.tm-diffline code { min-width: max-content; padding-right: 24px; color: inherit; white-space: pre; }
+.tm-diffhunk { box-sizing: border-box; width: 100%; min-width: 100%; padding: 5px 18px; color: var(--muted); font: var(--t-meta)/1.6 var(--font-mono); white-space: pre; }
+.tm-diffline--addition { background: var(--diff-added-bg); }
+.tm-diffline--addition .tm-diffline__num { color: var(--verified-ink); }
+.tm-diffline--deletion { background: var(--diff-removed-bg); }
+.tm-diffline--deletion .tm-diffline__num { color: var(--blocked-ink); }
+.tm-diffline--hunk code { color: var(--muted); font-weight: var(--w-medium); }
+.tm-diffline--meta code,
+.tm-diffline--meta .tm-diffline__num { color: var(--muted); }
+@media (max-width: 720px) {
+  .tm-diffline { grid-template-columns: 38px 38px 16px max-content; }
+}

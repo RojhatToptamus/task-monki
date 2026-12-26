@@ -1,5 +1,6 @@
-import { useContext, type ComponentProps, type ReactNode } from 'react';
-import { StepReasons, useStepReasons } from '../parts/steps';
+import { useContext, type ComponentProps } from 'react';
+import { Card } from '../parts/Card';
+import { Steps } from '../parts/steps';
 import { Button } from '../parts/Button';
 import { Line } from '../parts/Line';
 import { Text } from '../parts/Text';
@@ -10,23 +11,6 @@ import { Notice } from '../parts/Notice';
 import { Quote } from '../parts/Quote';
 
 /**
- * Where a runner task runs, on the head's context line after the branch: the runner's glyph and
- * name, as the repository has its own, and while it is away its state word in the line's muted
- * ink (one vocabulary, DESIGN.md §5), then Reconnecting… while this app's link is down.
- * The wheel and the preview are the page's steps, not the title row's: the Now panel, the Agent
- * tab's foot and the Preview tab hold them.
- */
-export function RunnerPlace({ name, words }: { name: string; words: readonly string[] }) {
-  return (
-    <span className="tm-detail__repo tm-detail__runner">
-      <Icon name="runner" size={13} label="Runner" />
-      <span>{name}</span>
-      {words.map((word) => <span key={word}>{word}</span>)}
-    </span>
-  );
-}
-
-/**
  * Where a Runner task runs, where a list names a local task's repository: the runner's glyph, so its
  * name never reads as a repository's, and while it is away its state word after it.
  */
@@ -35,27 +19,20 @@ export function RunnerTag({ name, state }: { name: string; state?: string }) {
 }
 
 /**
- * The composer's place on the Agent tab for someone who does not drive: who drives, why a step
- * waits, then the steps open to them, in the composer's own frame at its toolbar height. Asking
- * stays quiet beside the wheel; the wheel is the primary while nobody drives.
+ * The place of the field on the Agent tab for someone who does not drive: who drives, and the steps open to them. Asking
+ * stays quiet beside the wheel, which is the main step while nobody drives.
  */
-export function RunnerDriveBar({ who, steps, menu }: {
+export function RunnerDriveBar({ who, steps }: {
   /** Who drives, who took the wheel first when the reader's own try lost, or why it did not move. */
   who: SlotFact;
   steps: ReadonlyArray<SlotAction & { look: 'main' | 'plain' }>;
-  /** The conversation's menu, last: the reader's own setting on it. */
-  menu?: ReactNode;
 }) {
-  const [reason, sayReason] = useStepReasons();
   return (
-    <div className="tm-drivebar">
-      <span className={`tm-drivebar__who${who.tone ? ` tm-drivebar__who--${who.tone}` : ''}`} aria-live="polite">{who.text}</span>
-      {reason ? <span className="tm-drivebar__reason" aria-hidden="true">{reason}</span> : null}
-      <StepReasons.Provider value={sayReason}>
-        {steps.map((step) => <StepButton key={step.label} look={step.look} step={step} />)}
-      </StepReasons.Provider>
-      {menu}
-    </div>
+    <Card>
+      <Line end={<Steps side="end">{steps.map((step) => <StepButton key={step.label} look={step.look} step={step} />)}</Steps>}>
+        <Text role="note" {...(who.tone === 'error' ? { tone: 'failed' } : who.tone === 'action' ? { tone: 'waiting' } : {})} lines={1} live>{who.text}</Text>
+      </Line>
+    </Card>
   );
 }
 

@@ -4,22 +4,9 @@
    The parts own theirs, and so does what answers the pointer. This file
    comes last, so it has the word over a page's own rule. */
 
-/* The page, and what covers what scrolls under it. */
-.tm-main,
-.tm-detail,
-.tm-detail__chrome,
-.tm-detail__nav { background-color: var(--surface); }
-
-/* Rests on the page: an object of its own, a framed list, a message field. */
-.tm-drivebar { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
-
 /* What a program wrote, or a string to copy. */
 .tm-disclosure__body > pre,
-.tm-pointed__well,
 .tm-diffline__num { background-color: var(--well); }
-
-/* Somebody's words, repeated. */
-.tm-thread__reply { box-shadow: inset 2px 0 0 var(--edge-raised); }
 
 /* Takes words, or a choice. */
 .segmented { background-color: var(--field); }

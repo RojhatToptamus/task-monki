@@ -15,19 +15,17 @@ The app's frame, the same on every platform: the window's top bar with Back, For
 | `rootRef` | `Ref<HTMLDivElement>` |  |
 | `inputModality` | `string` |  |
 | `windowChrome` | `WindowChromePlatform` | The desktop window's chrome: macOS keeps room for its traffic lights. A browser tab has none. |
-| `inert *` | `boolean` | Behind an app dialog, the frame and the page take no input. |
-| `chromeInert *` | `boolean` | Behind a task page's own dialog, the top bar and the rail take none. |
-| `railInert *` | `boolean` |  |
+| `inert *` | `boolean` | A dialog lies over it, so it takes no input. |
 | `back *` | `{ shortcut?: string; disabled: boolean; onClick(): void }` |  |
 | `forward *` | `{ shortcut?: string; disabled: boolean; onClick(): void }` |  |
-| `titlebarSlot` | `Ref<HTMLDivElement>` | Where a page puts its title row (TaskDetail, a page with a list). |
+| `titlebarSlot` | `Ref<HTMLDivElement>` | Where a page puts what stands in the bar: its `TitleRow`, or the `ListBar` of a page with a list. |
 | `newTask` | `ReactNode` |  |
 | `rail *` | `ReactNode` |  |
 | `railFoot` | `ReactNode` | At the foot of the rail. |
 | `children *` | `ReactNode` |  |
 | `overlays` | `ReactNode` |  |
 
-Also here: `RailItem`.
+Also here: `TitleRow`, `RailItem`.
 
 ### Page
 
@@ -56,6 +54,7 @@ What fills the window's sheet: its name, its tabs, one bar of tools, what is wro
 | `busy` | `boolean` | Its content is still read. |
 | `keeps` | `RefObject<number>` | How far it was scrolled, kept by the one who opens it: it opens there again. |
 | `scroller` | `Ref<HTMLDivElement>` | The box that scrolls, for a page that moves in it. What it holds is as high as this box at most. |
+| `over` | `ReactNode` | What lies over all of it, such as a panel in a narrow window. |
 | `onKeyDown` | `(event: KeyboardEvent) => void` | Keys that count for all of it, such as Escape. |
 | `children` | `ReactNode` |  |
 
@@ -588,7 +587,7 @@ The state of a thing: one word in its tone, with its sign where it needs a perso
 | `title` | `string \| undefined` |  |
 | `children *` | `ReactNode` |  |
 
-Also here: `Chip`, `StateWord`, `StatusGlyph`.
+Also here: `Chip`, `StateWord`, `StatusGlyph`, `Stages`.
 
 ### Notice
 
