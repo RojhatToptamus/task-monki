@@ -71,6 +71,10 @@ export interface Servers {
   forget(name: string): Promise<void>;
   /** Deletes the host with its data from the server that shows, and forgets it. */
   delete(name: string): Promise<void>;
+  /** The servers that can use a repository on GitHub. */
+  withGitHub(): Promise<readonly string[]>;
+  /** Takes that back for all repositories of a server, also from a step that runs. */
+  disallowGitHub(name: string): Promise<void>;
 }
 
 /** Where the person is, as an address names it: the open task, else the view (the board when neither). */

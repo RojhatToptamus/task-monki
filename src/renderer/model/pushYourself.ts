@@ -28,10 +28,13 @@ export function pushYourself(input: {
   check: Pick<GitHubRepositoryRecord, 'status' | 'host' | 'owner' | 'repo' | 'headSha' | 'error'> | undefined;
   links: Partial<Record<RemoteProvider, GitHostLinkStatus>> | undefined;
   hasPullRequest: boolean;
+  /** Its host is a person's server, whose pushes go to GitHub alone. */
+  server?: boolean | undefined;
 }): PushYourself | undefined {
   const { repository, worktree, gitSnapshot, check, hasPullRequest } = input;
   if (repository?.kind !== 'FOLDER' || worktree?.status !== 'PRESENT') return undefined;
-  const remote = folderRemote(selectRemoteRepositories(repository.remotes));
+  const named = folderRemote(selectRemoteRepositories(repository.remotes));
+  const remote = input.server && named?.provider !== 'GITHUB' ? undefined : named;
   const link = remote && input.links?.[remote.provider];
   const connects = !hasPullRequest && link && link.state !== 'connected' ? remote.provider : undefined;
   const fork = check?.status === 'FORK' && remote?.host === check.host && remote?.path === `${check.owner}/${check.repo}`;

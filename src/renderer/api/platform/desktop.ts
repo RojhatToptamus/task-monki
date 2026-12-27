@@ -5,6 +5,7 @@ import { hostStores } from './hostStore';
 import { noHubAccount } from './hubAccounts';
 import { pageWindow, type DesktopWindow } from './desktopWindow';
 import { storedRunnerIdentities } from './runnerIdentities';
+import { callWithSteps } from '../serverSteps';
 import type { NativeAdapters, Platform } from './platform';
 
 /**
@@ -27,7 +28,7 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
   const { server } = desktop;
   // A server's views are its own. The appearance is this computer's on every page.
   dropForgotten(pageStorage(win), desktop.servers.names);
-  const raw = createHostClient(transport, machine, { previewSecrets: true, server: server?.name });
+  const raw = createHostClient(server ? { ...transport, call: callWithSteps(transport, server) } : transport, machine, { previewSecrets: true, server: server?.name, allowGitHub: server?.gitHub.allow });
   const { host, views, preferences } = hostStores(raw, storedPreferencesCache(win, keptBy(LOCAL_PREFERENCES_KEY, raw.facts)), server?.appearance);
   // The diagnostic handle on This computer's host, which checks drive.
   win.taskMonkiHost = host.ops;
@@ -45,8 +46,8 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
       },
       // Keys go to main's own keychain, never to a host operation; where main keeps them.
       ...(desktop.connectionKeys && !server ? { connectionKeys: desktop.connectionKeys } : {}),
-      // Git host links stay in main; the page starts and ends them.
-      ...(desktop.gitHosts && !server ? { gitHosts: desktop.gitHosts } : {})
+      // Git host links stay in main; the page starts and ends them. A server's steps use this computer's too.
+      ...(desktop.gitHosts ? { gitHosts: desktop.gitHosts } : {})
     },
     servers: {
       names: desktop.servers.names,
@@ -54,7 +55,9 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
       add: (name) => transport.settled().then(() => desktop.servers.add(name)),
       show: (name) => transport.settled().then(() => desktop.servers.show(name)),
       forget: (name) => transport.settled().then(() => desktop.servers.forget(name)),
-      delete: (name) => desktop.servers.delete(name)
+      delete: (name) => desktop.servers.delete(name),
+      withGitHub: () => desktop.servers.withGitHub(),
+      disallowGitHub: (name) => desktop.servers.disallowGitHub(name)
     },
     // This build offers no team.
     hub: noHubAccount(),

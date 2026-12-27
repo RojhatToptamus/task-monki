@@ -99,14 +99,16 @@ export interface HostClient {
    * seen. This computer sends the page every event.
    */
   watch(taskId: string): () => void;
+  /** A server's: the person says yes to its use of a repository on GitHub. */
+  readonly allowGitHub?: (repository: string) => Promise<void>;
   /** The preview keystore is This computer's alone; the development host does not serve it. */
   readonly previewSecrets: boolean;
 }
 
 /** This computer, a server, or the development host: every operation a renderer may call, each one call on `transport` by its name, as plain closures. */
-export function createHostClient(transport: HostTransport, native: NativeActions, options: { previewSecrets: boolean; server?: string | undefined }): HostClient {
+export function createHostClient(transport: HostTransport, native: NativeActions, options: { previewSecrets: boolean; server?: string | undefined; allowGitHub?: ((repository: string) => Promise<void>) | undefined }): HostClient {
   const ops = Object.fromEntries(
-    OPERATION_NAMES.filter((op) => !Object.hasOwn(SHELL_OPERATIONS, op)).map((op) => [op, (input?: unknown) => transport.call(op, input)])
+    OPERATION_NAMES.filter((op) => !Object.hasOwn(SHELL_OPERATIONS, op)).map((op) => [op, (input?: unknown, call?: CallOptions) => transport.call(op, input, call)])
   ) as unknown as ClientOperations;
   return {
     facts: options.server ? { ...LOCAL_FACTS, name: options.server, server: true } : LOCAL_FACTS,
@@ -114,6 +116,7 @@ export function createHostClient(transport: HostTransport, native: NativeActions
     native,
     onEvent: (listener) => transport.onEvent(listener),
     watch: () => () => undefined,
+    ...(options.allowGitHub ? { allowGitHub: options.allowGitHub } : {}),
     previewSecrets: options.previewSecrets
   };
 }

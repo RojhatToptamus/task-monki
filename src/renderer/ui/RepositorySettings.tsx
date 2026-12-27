@@ -43,6 +43,7 @@ const CONDITION: Partial<Record<Repository['status'], { label: string; tone?: 'b
  */
 export function RepositorySettings({
   name,
+  server,
   repositories,
   taskCounts,
   teamSections,
@@ -52,6 +53,8 @@ export function RepositorySettings({
 }: RepositorySettingsActions & {
   /** The computer's. */
   name: string;
+  /** It is a person's server, which reaches GitHub alone. */
+  server?: boolean | undefined;
   /** Its records. */
   repositories: readonly Repository[];
   taskCounts: ReadonlyMap<string, number>;
@@ -65,12 +68,12 @@ export function RepositorySettings({
     <Section title="Hosts">
       <SettingsList>
         <GitHostRow provider="GITHUB" links={links} />
-        <GitHostRow provider="GITLAB" links={links} />
+        {server ? null : <GitHostRow provider="GITLAB" links={links} />}
       </SettingsList>
     </Section>
   ) : null;
   const addFolder = (
-    <Button icon="plus" disabled={addingRepository} onPress={() => void onAddRepository()}>Add folder</Button>
+    <Button icon="plus" disabled={addingRepository} onPress={() => void onAddRepository()}>{server ? 'Add project' : 'Add folder'}</Button>
   );
   return (
     <Section title="Projects" steps={addFolder}>

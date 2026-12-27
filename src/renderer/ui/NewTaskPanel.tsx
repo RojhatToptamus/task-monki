@@ -203,6 +203,8 @@ interface NewTaskPanelProps {
   runner?: NewTaskRunner;
   /** Adds a folder the person chooses to This computer; a failure says so itself. */
   onAddRepository?(): Promise<void>;
+  /** On a person's server a project is a folder there or a repository on GitHub, and no picker shows either. */
+  server?: boolean | undefined;
   addingRepository?: boolean;
   /** Makes a project on This computer, which is then its `repositoryId`. */
   projects?: ProjectMaker;
@@ -218,7 +220,7 @@ export type NewTaskLocalProps = Pick<NewTaskPanelProps,
   | 'agentProfiles' | 'repositoryId' | 'repositories' | 'models' | 'runtimes' | 'agentsReading' | 'defaultAgentSettings' | 'connections' | 'connectionCatalogs' | 'activeConnections' | 'refineDisabledReason' | 'agentOff'
   | 'onCreate' | 'onListBases' | 'onImport' | 'onListExistingWorktrees' | 'onPreviewImport' | 'onOpenExistingTask' | 'onListRemoteWork'
   | 'onOpenPullRequest' | 'onRefinePrompt' | 'onCancelPromptRefinement' | 'onStageAttachmentBatch' | 'onDiscardAttachmentDraft'
-  | 'onReadClipboardImage' | 'onDiscoverAgentRuntimeModels' | 'onAddRepository' | 'addingRepository' | 'projects'>;
+  | 'onReadClipboardImage' | 'onDiscoverAgentRuntimeModels' | 'onAddRepository' | 'server' | 'addingRepository' | 'projects'>;
 
 const CONNECT_FIRST = 'Connect an AI account to start.';
 
@@ -251,6 +253,7 @@ export function NewTaskPanel({
   onDiscoverAgentRuntimeModels,
   runner,
   onAddRepository,
+  server,
   addingRepository,
   projects,
   initialTextDraft,
@@ -1309,7 +1312,7 @@ export function NewTaskPanel({
         ) : empty ? thisComputer && onAddRepository ? (
           <>
             {newProject ? <Button disabled={addingRepository} onPress={newProject}>New project</Button> : null}
-            <Button look="main" disabled={addingRepository} onPress={() => void onAddRepository()}>Choose folder</Button>
+            <Button look="main" disabled={addingRepository} onPress={() => void onAddRepository()}>{server ? 'Add project' : 'Choose folder'}</Button>
           </>
         ) : null : existingChosen ? (
           <Button look="main" shortcut={SUBMIT_SHORTCUT} state={submitState} busy="Opening…" submits disabled={mainDisabled}>Open task</Button>

@@ -82,6 +82,20 @@ You need this only to open pull requests or merge requests and to start tasks fr
 
 Only github.com and gitlab.com are supported. If a branch goes to a fork or changes Git LFS files, you push it yourself.
 
+### On a server of your own
+
+Work on a server uses the GitHub login of this computer. The login never goes to the server. With **Add project** you can type `owner/name`, and the app brings that repository there. If you added a project by its folder, the app asks you before the server uses its repository on GitHub.
+
+The server reads the repository while its page is open here. It pushes and opens pull requests only when you press a button for that, as you. It pushes only to the task's own branch. To end this, open **Settings › Servers** and choose **Take back GitHub access** in the server's menu.
+
+An agent on the server, or another program of that account, can misuse such a step while it runs:
+
+- It can read all of the repository.
+- It can put other files on the task's branch than the page showed you, and write another text for the pull request. GitHub then runs the repository's Actions on these files, with the secrets that those Actions have.
+- It can change the branch of a task on another computer, if that branch is in the same repository.
+
+So read the changes on GitHub before you merge. A server does these things for GitHub only. It does not start tasks from issues or pull requests, and files in Git LFS stay pointers there.
+
 ## Updates
 
 Task Monki looks for a new release at start and every six hours. It downloads one only when you select **Download**. You can also use **Settings › Updates**. The downloaded update installs when you quit the app, unless you turn off **Install on quit**.

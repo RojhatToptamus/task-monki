@@ -15,6 +15,14 @@ describe('the command that pushes a task\'s branch', () => {
     expect(pushYourself({ ...base, worktree: { status: 'PRESENT', branchName: "x;$(id)'s" } })?.command).toBe(`git push -u origin 'x;$(id)'\\''s'`);
   });
 
+  it('stands for a GitLab project on a person\'s server, which delivers to GitHub alone', () => {
+    const repository = { ...base.repository!, remotes: base.repository!.remotes.map((remote) => ({ ...remote, url: 'https://gitlab.com/acme/widgets.git' })) };
+    const links = { GITHUB: { state: 'connected' as const }, GITLAB: { state: 'connected' as const } };
+    expect(pushYourself({ ...base, repository, links, server: true })).toEqual({ command: 'git push -u origin task/fix-it', noHost: true });
+    expect(pushYourself({ ...base, repository, links })).toBeUndefined();
+    expect(pushYourself({ ...base, links, server: true })).toBeUndefined();
+  });
+
   it('stands only while the branch holds commits nobody pushed', () => {
     expect(pushYourself({ ...base, gitSnapshot: { ...base.gitSnapshot!, status: 'DIRTY' } })).toEqual({ connects: 'GITHUB' });
     expect(pushYourself({ ...base, gitSnapshot: { ...base.gitSnapshot!, status: 'PUSHED' } })).toEqual({ connects: 'GITHUB' });

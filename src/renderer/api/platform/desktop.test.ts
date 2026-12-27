@@ -24,7 +24,7 @@ describe('the page of a server', () => {
   it('has its name, and offers nothing that only this computer can do', () => {
     const { local } = open({ name: 'my-server', appearance: { read: vi.fn(), write: vi.fn() }, gitHub });
     expect(local!.host.facts).toMatchObject({ kind: 'local', name: 'my-server', server: true });
-    expect(Object.keys(local!).sort()).toEqual(['engine', 'host']);
+    expect(Object.keys(local!).sort()).toEqual(['engine', 'gitHosts', 'host']);
     expect(Object.keys(open().local!).sort()).toEqual(['connectionKeys', 'designs', 'engine', 'gitHosts', 'host']);
   });
 

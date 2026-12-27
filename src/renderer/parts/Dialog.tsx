@@ -71,6 +71,8 @@ export interface DialogProps extends Omit<DialogFrameProps, 'onSubmit'> {
   step?: Pick<Action, 'running' | 'error'>;
   /** Its step's button, filled, at the end of the foot. */
   action?: ReactNode;
+  /** The button that closes it also ends the step that runs, and nothing else does. */
+  cancels?: boolean;
   /** The button that closes it. With none the head has a close button. */
   close?: string | null;
   closeRef?: RefObject<HTMLButtonElement | null>;
@@ -79,7 +81,7 @@ export interface DialogProps extends Omit<DialogFrameProps, 'onSubmit'> {
 }
 
 /** A dialog: its title, what it asks for, and its steps, the one that closes it first. The body scrolls between the others. */
-export function Dialog({ title, views, steps, detail, step, action, close = 'Cancel', closeRef, aside, onSubmit, children, ...frame }: DialogProps) {
+export function Dialog({ title, views, steps, detail, step, action, cancels = false, close = 'Cancel', closeRef, aside, onSubmit, children, ...frame }: DialogProps) {
   const titleId = useId();
   const detailId = useId();
   const panel = useRef<HTMLElement>(null);
@@ -99,7 +101,7 @@ export function Dialog({ title, views, steps, detail, step, action, close = 'Can
       </div>
       {close === null && !action ? null : (
         <DialogFoot aside={aside}>
-          {close === null ? null : <Button {...(closeRef ? { ref: closeRef } : {})} disabled={busy} onPress={frame.onClose}>{close}</Button>}
+          {close === null ? null : <Button {...(closeRef ? { ref: closeRef } : {})} disabled={busy && !cancels} onPress={frame.onClose}>{close}</Button>}
           {action}
         </DialogFoot>
       )}

@@ -805,6 +805,7 @@ A dialog: its title, what it asks for, and its steps, the one that closes it fir
 | `detail` | `ReactNode` | What the title alone does not say. |
 | `step` | `Pick<Action, 'running' \| 'error'>` | The step it runs: while it runs nothing closes the dialog, and why it did not go stands last in the body. |
 | `action` | `ReactNode` | Its step's button, filled, at the end of the foot. |
+| `cancels` | `boolean` | The button that closes it also ends the step that runs, and nothing else does. |
 | `close` | `string \| null` | The button that closes it. With none the head has a close button. |
 | `closeRef` | `RefObject<HTMLButtonElement \| null>` |  |
 | `aside` | `ReactNode` | Another step, at the start of the foot, such as Delete. |

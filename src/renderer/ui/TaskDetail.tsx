@@ -269,7 +269,8 @@ export interface TaskDriveActions {
   /** Creates the draft with `input`, or, without it, pushes the update to the open one. */
   onCreatePullRequest(taskId: string, input?: Omit<CreatePullRequestRequest, 'taskId'>): Promise<void>;
   /** Reads the pull request again: on this computer from GitHub, for a runner task through its runner. */
-  onRefreshGitHub(taskId: string): Promise<void>;
+  /** `byPage`: the page reads by itself, so nobody is asked for anything. */
+  onRefreshGitHub(taskId: string, byPage?: boolean): Promise<void>;
 }
 
 export interface TaskDetailProps {
@@ -693,7 +694,7 @@ export function TaskDetail(props: TaskDetailProps) {
     : undefined;
   const gitHostLinks = useGitHostLinks();
   const ownPush = checkout && task && desktopPrStatus
-    ? pushYourself({ task, repository: props.repository, worktree, gitSnapshot, check: props.deliveryCheck, links: gitHostLinks?.statuses, hasPullRequest: desktopPrStatus.hasPullRequest })
+    ? pushYourself({ server: facts.server, task, repository: props.repository, worktree, gitSnapshot, check: props.deliveryCheck, links: gitHostLinks?.statuses, hasPullRequest: desktopPrStatus.hasPullRequest })
     : undefined;
   // A branch the person pushes themselves is neither pushed nor opened from here: the reason stands
   // in place of what the branch waits on, and where there is no host, only the push is left to show.
@@ -1957,7 +1958,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
   const readPullRequest = (byPage = false) => {
     setReadByPage(byPage);
-    void prRead.run(async () => { await drive?.onRefreshGitHub(task.id); });
+    void prRead.run(async () => { await drive?.onRefreshGitHub(task.id, byPage); });
   };
   const { error: prReadError, ...prReadRunning } = prRead.state();
   const prReadState: ActionState = { ...prReadRunning, ...(prReadError && !readByPage ? { error: prReadError } : {}) };
@@ -2109,14 +2110,14 @@ export function TaskDetail(props: TaskDetailProps) {
       // A pull request closed without merge leaves the task's own way out: under a merge policy, archiving.
       prStatus.kind === 'CLOSED_UNMERGED' && props.onArchive ? { action: { label: 'Archive task', onClick: () => props.onArchive?.(task.id) } } : undefined
     ] as Array<DeliveryStep | undefined>).filter((step): step is DeliveryStep => Boolean(step));
-    const actions = steps.map((step) => step.action);
     const lead = steps[0];
-    // A driver whose host takes no step on the pull request as them takes it on the platform: the fact says where.
+    // A driver whose host takes no step on the pull request as them takes it on the platform, where this leads.
     const onPlatform = !drives ? undefined
       : prStatus.canMerge && !props.onMergePullRequest ? `Merge on ${remoteProviderName(provider)}`
         : prStatus.canMarkReady && !props.onMarkPullRequestReady ? `Mark as ready on ${remoteProviderName(provider)}` : undefined;
+    const actions: SlotAction[] = !lead && onPlatform && pullRequest?.url ? [{ label: onPlatform, href: pullRequest.url, onClick: () => undefined }] : steps.map((step) => step.action);
     // With no step to take, the fact is whose turn it is, such as the reviewers'.
-    const leadFact = lead ? lead.fact : onPlatform ?? prStatus.fact;
+    const leadFact = lead ? lead.fact : actions.length ? undefined : onPlatform ?? prStatus.fact;
     // A reason the actions state beside themselves is not also the fact above them.
     const fact = leadFact && !actions.some((action) => action.disabled && action.reason === leadFact) ? leadFact : undefined;
     // A fact takes the state's tone only while the step is the person's to take.

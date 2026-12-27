@@ -291,6 +291,7 @@ function RepositoriesPane({ local, session }: { local?: LocalSettingsProps; sess
         taskCounts={local.taskCounts}
         addingRepository={local.addingRepository}
         name={local.host.facts.name}
+        server={local.host.facts.server}
         {...(local.host.facts.server ? {} : { revealLabel: local.revealLabel })}
         onAddRepository={local.onAddRepository}
         onRefreshRepository={local.onRefreshRepository}

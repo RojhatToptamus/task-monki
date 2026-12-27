@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} }));
 });
 
-const removes = { forget: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) };
+const removes = { forget: vi.fn(async () => undefined), delete: vi.fn(async () => undefined), withGitHub: vi.fn(async () => []), disallowGitHub: vi.fn(async () => undefined) };
 const repository = { id: 'repository-1', kind: 'FOLDER' as const, name: 'billing', path: '/tmp/billing', status: 'AVAILABLE' as const, remotes: [], createdAt: TEST_NOW, updatedAt: TEST_NOW };
 const task = makeTaskRecord({
   id: 'task-1', title: 'Round the tax', repositoryId: repository.id, workflowPhase: 'IN_PROGRESS',
@@ -328,19 +328,19 @@ it('names a server where it stands for this computer, takes a folder there by it
   });
   const native = { chooseRepositoryFolder: vi.fn(async () => undefined), readClipboardImage: async () => undefined };
   const host = { ...localHost({
-    addRepository, getBoardSnapshot: async () => ({ ...board, repositories: [], tasks: [] }), listConnections: async () => [],
+    addRepository, readProjectPlace: async () => '~/code', getBoardSnapshot: async () => ({ ...board, repositories: [], tasks: [] }), listConnections: async () => [],
     getAppSettings: async () => ({ ...DEFAULT_TASK_MANAGER_APP_SETTINGS, firstLaunchSetupCompleted: false })
   }), native, facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
   renderApp({ ...localTestPlatform(host), local: { host } });
 
   expect(await screen.findByRole('heading', { name: 'my-server' })).toBeTruthy();
-  fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add project' }));
   const dialog = within(await screen.findByRole('dialog', { name: 'Add a project on my-server' }));
   // A path that is not right stays there to be corrected.
-  fireEvent.change(dialog.getByRole('textbox', { name: 'Path of its folder' }), { target: { value: '~/nothing' } });
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Folder or GitHub repository' }), { target: { value: '~/nothing' } });
   fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
   expect(await dialog.findByText('This folder does not exist.')).toBeTruthy();
-  fireEvent.change(dialog.getByRole('textbox', { name: 'Path of its folder' }), { target: { value: ' ~/code/shop ' } });
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Folder or GitHub repository' }), { target: { value: ' ~/code/shop ' } });
   fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(addRepository).toHaveBeenLastCalledWith('~/code/shop');
@@ -407,9 +407,9 @@ it('asks before it leaves words that the server could not take, and stays with t
 it('says what goes and what stays before it deletes a server\'s host, and deletes only the one that shows', async () => {
   const talk = (state: string) => ({ taskId: 't', chatId: 'c', title: 'A chat', repositoryId: repository.id, kind: 'TALK', state, unread: false, answered: true, at: TEST_NOW, sides: [] });
   const remove = vi.fn(async () => { throw new Error('There is no connection to my-server. Nothing was deleted.'); });
-  const forget = vi.fn(async () => undefined);
+  const [forget, disallowGitHub] = [vi.fn(async () => undefined), vi.fn(async () => undefined)];
   const host = { ...localHost({ listChats: async () => [talk('WORKING'), talk('QUIET'), { ...talk('NEEDS_PERSON'), kind: 'TASK' }] }), facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
-  renderApp({ ...localTestPlatform(host), local: { host }, servers: { names: ['my-server', 'another'], shown: 'my-server', add: vi.fn(async () => undefined), show: vi.fn(async () => undefined), forget, delete: remove } });
+  renderApp({ ...localTestPlatform(host), local: { host }, servers: { names: ['my-server', 'another'], shown: 'my-server', add: vi.fn(async () => undefined), show: vi.fn(async () => undefined), forget, delete: remove, withGitHub: vi.fn(async () => ['my-server']), disallowGitHub } });
   await screen.findByRole('button', { name: `Open ${task.title}` });
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Servers' }));
@@ -419,7 +419,13 @@ it('says what goes and what stays before it deletes a server\'s host, and delete
   fireEvent.click(other.getByRole('menuitem', { name: 'Remove from this app' }));
   await waitFor(() => expect(forget).toHaveBeenCalledWith('another'));
 
-  fireEvent.click((await menuOf('Actions for my-server')).getByRole('menuitem', { name: 'Delete from server' }));
+  // The one that can use GitHub loses that in its menu, and then the menu does not offer it.
+  fireEvent.click((await menuOf('Actions for my-server')).getByRole('menuitem', { name: 'Take back GitHub access' }));
+  expect(await screen.findByText('my-server cannot use GitHub any more.')).toBeTruthy();
+  expect(disallowGitHub).toHaveBeenCalledWith('my-server');
+  const mine = await menuOf('Actions for my-server');
+  expect(mine.queryByRole('menuitem', { name: 'Take back GitHub access' })).toBeNull();
+  fireEvent.click(mine.getByRole('menuitem', { name: 'Delete from server' }));
   const question = within(await screen.findByRole('dialog', { name: 'Delete Task Monki from my-server?' }));
   expect(question.getByText('This deletes 1 task and 2 chats, the settings and the agents\' sign-ins there. 2 running turns end.')).toBeTruthy();
   expect(question.getByText('Repositories stay in their folders with their branches, and worktrees in ~/.task-monki/worktrees.')).toBeTruthy();

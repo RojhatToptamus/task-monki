@@ -1483,7 +1483,7 @@ describe('PR Status as a task opens', () => {
     const props = movedBaseProps();
     props.drive.onRefreshGitHub = vi.fn(() => new Promise<void>(() => undefined));
     const view = render(<Page {...props} />);
-    await waitFor(() => expect(props.drive.onRefreshGitHub).toHaveBeenCalledWith('task-1'));
+    await waitFor(() => expect(props.drive.onRefreshGitHub).toHaveBeenCalledWith('task-1', true));
     // The record's Refresh shows the read as its own; the step the pull request needs stays open.
     expect(screen.getByRole('button', { name: 'Refresh pull request' }).getAttribute('aria-busy')).toBe('true');
     expect(waits(within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Update with main' }))).toBe(false);
