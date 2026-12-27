@@ -50,7 +50,7 @@ runtimes use stable ACP plus explicitly captured extensions.
 | Tools between chats, in a chat without a task | Yes; dynamic tools | Yes; MCP tools | No; its read-only process denies them | No | Yes; MCP tools |
 | Review | Yes | Yes | Yes on macOS | No | Yes; plan mode plus repository comparison |
 | Prompt refinement | Yes | Yes | Yes on macOS | No | Yes; plan mode plus repository comparison |
-| Preview agent | Yes; dynamic tools | Yes; MCP tools; external reads ask first | No; its read-only process denies MCP tools | No | Yes; plan mode plus MCP tools; external reads are not gated |
+| Preview agent | Yes; dynamic tools | Yes; MCP tools; external reads ask first | No; its read-only process denies MCP tools | No | Yes; plan mode plus MCP tools; external reads are refused |
 | Managed attachments | Text and model-gated image | Text and negotiated image | Text and negotiated image | Text and negotiated image | Text and negotiated image |
 | Design | Catalog models that report image input | Session-catalog models when OpenCode advertises image input | Session-catalog models when Grok advertises image input | No | Session-catalog models when Claude advertises image input |
 
@@ -221,6 +221,31 @@ only when their live initialization and session checks succeed.
   (`settingSources`). A repository's hooks and the MCP servers of its `.mcp.json` are
   commands that otherwise run as the session opens, without a question. The project's
   skills and slash commands are not there either. Work on a task loads them all.
+- Those sessions reach their folder, the repository's Git data and the files that the
+  person attached, and nothing else of the account (`ClaudeReadingReach.ts`). Plan mode
+  limits writing alone, so Claude Code's own settings do this. Its block on reads outside
+  the working folders holds for its reading tools, and its sandbox holds for commands,
+  which follow symbolic links that a branch can bring. The sandbox also keeps commands
+  from writing in the folder. A refused read asks the person nothing. The web stays as it
+  is, for Claude's tools and for its commands. A command that needs its own settings in the
+  home folder, such as `gh`, does not work there.
+- The person's Claude settings do not open this again. An allow rule does not lift the
+  block, and `excludedCommands` counts for nothing there. A folder in
+  `additionalDirectories` or in the sandbox's `allowRead` is closed for the session, as
+  far as it is not the session's own. The person's deny rules, `CLAUDE.md` and skills work.
+  The list is made as the session opens: a file that comes later into an opened folder
+  above the session's is not on it. Where the person opened the whole disk, or a folder
+  above the session with more than 500 entries beside it, the session runs no
+  commands. An organization's managed settings can turn the rule on `excludedCommands` off.
+  The MCP servers of the person are programs of their own, and this does not hold them.
+- Claude Code has no sandbox on Windows. There the block stays, and a command that names
+  something outside is refused. A command still follows a link in the folder. Git writes a
+  branch's links as plain files on Windows, unless the person turned links on. On Linux
+  the sandbox needs `bubblewrap` and `socat`. Without them such a session runs no commands,
+  so a review reads files and no `git diff`.
+- Claude Code 2.1.358 was tested on macOS with and without such settings
+  (`ClaudeReadingReach.real.test.ts`). Its sandbox leaves an empty `.claude/.cc-writes`
+  folder in the session's folder, which Git does not show.
 - The same two switches leave out the repository's instructions for agents. The first
   message of such a session therefore tells the agent to read `AGENTS.md` or `CLAUDE.md`
   in the top folder (`unloadedInstructionsNote`).
