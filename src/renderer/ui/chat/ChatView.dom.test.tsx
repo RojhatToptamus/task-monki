@@ -319,14 +319,29 @@ describe('a turn that ended badly', () => {
 });
 
 describe('what a turn did', () => {
+  const command = (id: string, line: string, output: string, exitCode = 0) => makeAgentItemRecord({
+    id, providerItemId: id, type: 'COMMAND_EXECUTION', status: exitCode ? 'FAILED' : 'COMPLETED', payload: { command: line, exitCode, aggregatedOutput: output }
+  });
+  const did = (...steps: ReturnType<typeof command>[]) => show(answered({ agentItems: [...steps, makeAgentItemRecord({ payload: { text: 'Done.' }, createdAt: '2026-07-19T12:04:00.000Z' })] }));
+
   it('opens to its steps, and a step to what it printed', () => {
-    const step = makeAgentItemRecord({ id: 'test', type: 'COMMAND_EXECUTION', payload: { command: 'npm test', exitCode: 0, aggregatedOutput: '12 passed' } });
-    show(answered({ agentItems: [step, makeAgentItemRecord({ payload: { text: 'Done.' }, createdAt: '2026-07-19T12:04:00.000Z' })] }));
-    const line = screen.getByRole('button', { name: 'Ran npm test' });
+    did(command('lint', 'npm run lint', 'clean'), command('test', 'npm test', '12 passed'));
+    const line = screen.getByRole('button', { name: 'Ran 2 commands' });
     expect(line.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(line);
     fireEvent.click(within(document.getElementById(line.getAttribute('aria-controls')!)!).getByRole('button', { name: /npm test$/u }));
     expect(screen.getByRole('group', { name: 'Output' }).textContent).toBe('12 passed');
+  });
+
+  it('opens with one press to what its one step printed, and says that the step failed', () => {
+    did(command('test', 'npm test', '2 failed', 1));
+    fireEvent.click(screen.getByRole('button', { name: 'Ran npm test, which failed' }));
+    expect(screen.getByRole('group', { name: 'Output' }).textContent).toBe('2 failed');
+  });
+
+  it('opens nothing where the line of its one step says everything', () => {
+    did(command('read', 'cat missing.txt', '', 1));
+    expect(screen.getByText('Ran cat missing.txt, which failed').closest('button')).toBeNull();
   });
 
   it('ends in the files as Git counts them, which open the turn\'s own diff', async () => {
