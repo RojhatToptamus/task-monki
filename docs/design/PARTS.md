@@ -225,11 +225,12 @@ Somebody's words, repeated, under the name of who said them, so they never read 
 
 ### Prose
 
-Words in markdown, as an agent writes them, as large as their place reads. They are parsed again only when they change, because a thread draws them for every message.
+Words in markdown, as an agent writes them, as large as their place reads. They are read again only when they change, because a thread draws them for every message. `unfinished`: their end is still written or never came, so it is shown as it will read.
 
 | Property | Value | |
 | --- | --- | --- |
 | `text *` | `string` |  |
+| `unfinished` | `boolean` |  |
 
 ### Code
 

@@ -1,10 +1,10 @@
-import { createContext, Fragment, memo, useContext, useMemo, type ReactNode } from 'react';
-import { fromMarkdown } from 'mdast-util-from-markdown';
-import { gfmFromMarkdown } from 'mdast-util-gfm';
-import { gfm } from 'micromark-extension-gfm';
-import type { Definition, List, Nodes, Root, RootContent, Table } from 'mdast';
+import { createContext, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { List, Nodes, RootContent, Table } from 'mdast';
 import { Icon } from './Icon';
 import { codeLanguagePath, fileReference, type FileReference } from '../model/chat/markdownLinks';
+import { proseReader, type Definitions } from '../model/chat/proseBlocks';
+import { keepSame } from '../model/keepSame';
+import type { TokenLine } from '../model/syntaxHighlight';
 import { Code, SyntaxCode } from './Code';
 import { Tooltip } from './Tooltip';
 import { useSyntaxLines } from './useSyntaxLines';
@@ -12,85 +12,88 @@ import { useSyntaxLines } from './useSyntaxLines';
 /** Opens a file that an answer names, in the chat's own folder; absent where a message has no files to open. */
 export const MarkdownFiles = createContext<((file: FileReference) => void) | undefined>(undefined);
 
-/** Words in markdown, as an agent writes them, as large as their place reads. They are parsed again only when they change, because a thread draws them for every message. */
-export const Prose = memo(function Prose({ text }: { text: string }) {
-  const { blocks, definitions } = useMemo(() => parse(text), [text]);
+/**
+ * Words in markdown, as an agent writes them, as large as their place reads. They are read again only when they change, because a
+ * thread draws them for every message. `unfinished`: their end is still written or never came, so it is shown as it will read.
+ */
+export const Prose = memo(function Prose({ text, unfinished = false }: { text: string; unfinished?: boolean }) {
+  const [read] = useState(proseReader);
+  // Once written here, it stays drawn the same way, so its end changes nothing that a person selected.
+  const [grows, setGrows] = useState(unfinished);
+  if (unfinished && !grows) setGrows(true);
+  const { blocks, definitions } = useMemo(() => read(text, unfinished), [read, text, unfinished]);
   return (
     <div className="p-prose">
-      {blocks.map((block) => <Block key={block.start} source={block.source} node={block.node} definitions={definitions} />)}
+      {blocks.map((block) => <Block key={block.start} source={block.source} node={block.node} definitions={definitions} grows={grows} />)}
     </div>
   );
 });
 
-type Definitions = ReadonlyMap<string, Definition>;
-
-interface ParsedBlock {
-  node: RootContent;
-  start: number;
-  source: string;
-}
-
-function parse(text: string): { blocks: ParsedBlock[]; definitions: Definitions } {
-  const root: Root = fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
-  const definitions = new Map<string, Definition>();
-  const blocks: ParsedBlock[] = [];
-  for (const node of root.children) {
-    if (node.type === 'definition') {
-      definitions.set(node.identifier, node);
-      continue;
-    }
-    const start = node.position?.start.offset ?? 0;
-    blocks.push({ node, start, source: text.slice(start, node.position?.end.offset) });
-  }
-  return { blocks, definitions };
+/** What all of a block is drawn with. */
+interface Drawing {
+  definitions: Definitions;
+  /** More words come while it is on the page. */
+  grows: boolean;
 }
 
 /** One block, drawn again only when its own words changed: while an answer streams in, the finished blocks above stay as they are. */
-const Block = memo(function Block({ node, definitions }: { node: RootContent; source: string; definitions: Definitions }) {
-  return <>{render(node, definitions)}</>;
-}, (previous, next) => previous.source === next.source && sameDefinitions(previous.definitions, next.definitions));
+const Block = memo(function Block({ node, definitions, grows }: { node: RootContent; source: string } & Drawing) {
+  return <>{render(node, { definitions, grows })}</>;
+}, (previous, next) => previous.source === next.source && previous.grows === next.grows && sameDefinitions(previous.definitions, next.definitions));
 
 function sameDefinitions(left: Definitions, right: Definitions): boolean {
   return left.size === right.size && [...left].every(([key, value]) => right.get(key)?.url === value.url);
 }
 
-function children(node: { children: readonly Nodes[] }, definitions: Definitions): ReactNode {
-  return node.children.map((child, index) => <Fragment key={index}>{render(child, definitions)}</Fragment>);
+function children(node: { children: readonly Nodes[] }, drawing: Drawing): ReactNode {
+  return node.children.map((child, index) => <Fragment key={index}>{render(child, drawing)}</Fragment>);
 }
 
-function render(node: Nodes, definitions: Definitions): ReactNode {
+function render(node: Nodes, drawing: Drawing): ReactNode {
   switch (node.type) {
-    case 'paragraph': return <p>{children(node, definitions)}</p>;
-    case 'heading': return node.depth <= 2 ? <h3>{children(node, definitions)}</h3> : <h4>{children(node, definitions)}</h4>;
-    case 'text': return node.value;
-    case 'strong': return <strong>{children(node, definitions)}</strong>;
-    case 'emphasis': return <em>{children(node, definitions)}</em>;
-    case 'delete': return <del>{children(node, definitions)}</del>;
+    case 'paragraph': return <p>{children(node, drawing)}</p>;
+    case 'heading': return node.depth <= 2 ? <h3>{children(node, drawing)}</h3> : <h4>{children(node, drawing)}</h4>;
+    case 'text': return drawing.grows ? <Words>{node.value}</Words> : node.value;
+    case 'strong': return <strong>{children(node, drawing)}</strong>;
+    case 'emphasis': return <em>{children(node, drawing)}</em>;
+    case 'delete': return <del>{children(node, drawing)}</del>;
     case 'break': return <br />;
     case 'thematicBreak': return <hr />;
-    case 'blockquote': return <blockquote>{children(node, definitions)}</blockquote>;
+    case 'blockquote': return <blockquote>{children(node, drawing)}</blockquote>;
     case 'inlineCode': return <InlineCode value={node.value} />;
     case 'code': return <CodeBlock value={node.value} language={node.lang ?? undefined} />;
-    case 'list': return <MarkdownList node={node} definitions={definitions} />;
-    case 'table': return <MarkdownTable node={node} definitions={definitions} />;
-    case 'link': return <MarkdownLink url={node.url}>{children(node, definitions)}</MarkdownLink>;
+    case 'list': return <MarkdownList node={node} drawing={drawing} />;
+    case 'table': return <MarkdownTable node={node} drawing={drawing} />;
+    case 'link': return <MarkdownLink url={node.url}>{children(node, drawing)}</MarkdownLink>;
     case 'linkReference': {
-      const target = definitions.get(node.identifier);
-      return target ? <MarkdownLink url={target.url}>{children(node, definitions)}</MarkdownLink> : <>{children(node, definitions)}</>;
+      const target = drawing.definitions.get(node.identifier);
+      return target ? <MarkdownLink url={target.url}>{children(node, drawing)}</MarkdownLink> : <>{children(node, drawing)}</>;
     }
     // A picture is never loaded from an answer: its address would tell someone else that it was read.
     case 'image': return <MarkdownLink url={node.url}>{node.alt || node.url}</MarkdownLink>;
     case 'imageReference': {
-      const target = definitions.get(node.identifier);
+      const target = drawing.definitions.get(node.identifier);
       return target ? <MarkdownLink url={target.url}>{node.alt || target.url}</MarkdownLink> : node.alt ?? null;
     }
     // HTML in an answer is text, as the agent wrote it.
     case 'html': return node.value;
-    default: return 'children' in node ? children(node as { children: readonly Nodes[] }, definitions) : null;
+    default: return 'children' in node ? children(node as { children: readonly Nodes[] }, drawing) : null;
   }
 }
 
-function MarkdownList({ node, definitions }: { node: List; definitions: Definitions }) {
+/** Words that grow. What comes is added to the text that stands there, because a new text would take a person's selection away. */
+function Words({ children: words }: { children: string }) {
+  const [first] = useState(words);
+  const box = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const text = box.current!.firstChild as Text;
+    if (words.startsWith(text.data)) text.appendData(words.slice(text.length));
+    else text.data = words;
+  }, [words]);
+  return <span ref={box}>{first}</span>;
+}
+
+function MarkdownList({ node, drawing }: { node: List; drawing: Drawing }) {
   const items = node.children.map((item, index) => (
     <li key={index} data-task={typeof item.checked === 'boolean' ? (item.checked ? 'done' : 'open') : undefined}>
       {typeof item.checked === 'boolean'
@@ -98,7 +101,7 @@ function MarkdownList({ node, definitions }: { node: List; definitions: Definiti
         : null}
       {/* A short item reads as one line; only an item of several blocks keeps its paragraphs. */}
       {item.children.map((child, at) => (
-        <Fragment key={at}>{child.type === 'paragraph' && !node.spread && !item.spread ? children(child, definitions) : render(child, definitions)}</Fragment>
+        <Fragment key={at}>{child.type === 'paragraph' && !node.spread && !item.spread ? children(child, drawing) : render(child, drawing)}</Fragment>
       ))}
     </li>
   ));
@@ -106,15 +109,15 @@ function MarkdownList({ node, definitions }: { node: List; definitions: Definiti
 }
 
 /** A wide table scrolls inside its own frame rather than widening the message. */
-function MarkdownTable({ node, definitions }: { node: Table; definitions: Definitions }) {
+function MarkdownTable({ node, drawing }: { node: Table; drawing: Drawing }) {
   const [header, ...rows] = node.children;
   const align = (index: number) => node.align?.[index] ?? undefined;
   return (
     <div className="p-prose__table" tabIndex={0} role="group" aria-label="Table">
       <table>
-        {header ? <thead><tr>{header.children.map((cell, index) => <th key={index} align={align(index)}>{children(cell, definitions)}</th>)}</tr></thead> : null}
+        {header ? <thead><tr>{header.children.map((cell, index) => <th key={index} align={align(index)}>{children(cell, drawing)}</th>)}</tr></thead> : null}
         <tbody>{rows.map((row, at) => (
-          <tr key={at}>{row.children.map((cell, index) => <td key={index} align={align(index)}>{children(cell, definitions)}</td>)}</tr>
+          <tr key={at}>{row.children.map((cell, index) => <td key={index} align={align(index)}>{children(cell, drawing)}</td>)}</tr>
         ))}</tbody>
       </table>
     </div>
@@ -144,12 +147,24 @@ function FileLink({ file, children: words }: { file: FileReference; children: Re
 
 function CodeBlock({ value, language }: { value: string; language?: string }) {
   const lines = useMemo(() => value.split('\n'), [value]);
-  const tokens = useSyntaxLines(codeLanguagePath(language), lines);
+  const tokens = useKeptColors(useSyntaxLines(codeLanguagePath(language), lines), lines);
   return (
     <Code whole label="Code" copies={value}>{lines.map((line, index) => (
       <Fragment key={index}>{index ? '\n' : ''}<SyntaxCode text={line} tokens={tokens?.[index]} /></Fragment>
     ))}</Code>
   );
+}
+
+/** The colors of a block that grows: a line keeps the ones it has until the new ones are read. */
+function useKeptColors(read: readonly TokenLine[] | undefined, lines: readonly string[]): readonly (TokenLine | undefined)[] | undefined {
+  const kept = useRef<{ lines: readonly string[]; tokens: readonly TokenLine[] }>(undefined);
+  return useMemo(() => {
+    const last = kept.current;
+    if (!read) return last && lines.map((line, index) => (line.startsWith(last.lines[index] ?? '\n') ? last.tokens[index] : undefined));
+    const tokens = keepSame(last?.tokens, read);
+    kept.current = { lines, tokens };
+    return tokens;
+  }, [read, lines]);
 }
 
 function isSafeLink(value: string): boolean {

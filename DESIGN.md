@@ -560,6 +560,8 @@ the button.
 **Chats.** The result leads. Who said something is read from its place: the person's words stand at the
 right on `--bubble`, and the words of the agent run down the column. Each step is one quiet line that
 opens where it has more to show. The last row of a turn has Copy at the left and its files at the right.
+While words are written, a mark that is open reads as closed, and what can still become several things, such as
+the first bar of a table, waits until it is one.
 A card that asks has the still mark of waiting before its title, and fills only the step that accepts.
 
 **The field for a message** takes words in every state. Enter sends and Shift+Enter makes a line. Its

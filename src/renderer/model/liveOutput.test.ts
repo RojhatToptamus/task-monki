@@ -11,6 +11,7 @@ const output = (payload: RunOutputPayload, runId = 'run-1'): AppUpdateEvent =>
 const said = (text: string, itemId = 'msg-1') => output({ kind: 'MESSAGE', itemId, text });
 const agentWords = (run: RunRecord, items: AgentItemRecord[], live: LiveOutput) =>
   sessionTurn(run, items, [], { live: live.get(run.id) }).entries.flatMap((entry) => entry.kind === 'message' ? [entry.text] : []);
+const placeOf = (run: RunRecord, items: AgentItemRecord[], live: LiveOutput) => sessionTurn(run, items, [], { live: live.get(run.id) }).entries.map((entry) => entry.key);
 
 describe('live output', () => {
   it('shows streamed words in the running turn until the read brings the stored message, once', () => {
@@ -32,6 +33,13 @@ describe('live output', () => {
     live = liveAfterRead(withLiveOutput(live, said(' world.'), read([started])), read([completed]));
     live = withLiveOutput(live, said(' world.'), read([completed]));
     expect(agentWords(run, [completed], live)).toEqual(['Hello world.']);
+  });
+
+  it('keeps the place of a message as it is stored, so the page does not build the answer anew', () => {
+    const run = makeRunRecord({ status: 'RUNNING' });
+    const live = withLiveOutput(NO_LIVE_OUTPUT, said('Hello'), undefined);
+    const stored = makeAgentItemRecord({ type: 'AGENT_MESSAGE', providerItemId: 'msg-1', payload: { text: 'Hello' } });
+    expect(placeOf({ ...run, status: 'COMPLETED' }, [stored], NO_LIVE_OUTPUT)).toEqual(placeOf(run, [], live));
   });
 
   it('drops a run\'s words when it ends, and holds a bounded tail of a long stream', () => {

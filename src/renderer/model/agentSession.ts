@@ -204,7 +204,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
     if (item.type !== 'AGENT_MESSAGE') continue;
     const text = agentMessageText(item) + (streamed.find((message) => message.itemId === item.providerItemId)?.text ?? '');
     if (!text.trim()) continue;
-    entries.push({ key: item.id, at: begunAt(item), kind: 'message', author: 'Agent', text });
+    entries.push({ key: messageKey(item.providerItemId), at: begunAt(item), kind: 'message', author: 'Agent', text });
   }
   const unstored = streamed.filter((message) => !runItems.some((item) => item.type === 'AGENT_MESSAGE' && item.providerItemId === message.itemId));
   entries.push(...unstored.filter((message) => message.begunAt).map(liveEntry));
@@ -260,7 +260,12 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
 }
 
 function liveEntry({ itemId, text, at, begunAt }: LiveMessage): SessionEntry {
-  return { key: `live:${itemId}`, at: begunAt ?? at, kind: 'message', author: 'Agent', text };
+  return { key: messageKey(itemId), at: begunAt ?? at, kind: 'message', author: 'Agent', text };
+}
+
+/** One name for a message while it streams and once it is stored, so its place on the page stays the same one. */
+function messageKey(providerItemId: string): string {
+  return `message:${providerItemId}`;
 }
 
 /** When an item began. Its record can be younger: some agents' words are stored with the end of their turn. */

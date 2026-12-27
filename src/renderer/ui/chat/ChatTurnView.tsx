@@ -53,7 +53,7 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
       {billed ? <Line end={<Text role="note">{billed}</Text>} /> : null}
       {run.handover ? <HandoverNote run={run} agent={agent} /> : null}
     </>}>
-      {turn.parts.map((part) => <Part key={part.key} part={part} run={run} {...(turn.message?.reviewRequest ? { request: turn.message.reviewRequest } : {})} />)}
+      {turn.parts.map((part, index) => <Part key={part.key} part={part} run={run} last={index === turn.parts.length - 1} {...(turn.message?.reviewRequest ? { request: turn.message.reviewRequest } : {})} />)}
       <Presence>{menu ? <AnswerMenu turn={turn} at={menu} act={act} onClose={() => setMenu(undefined)} /> : null}</Presence>
     </Turn>
   );
@@ -111,12 +111,12 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
   );
 }
 
-function Part({ part, run, request }: { part: ChatPart; run: RunRecord; request?: ReviewRequestRecord }) {
+function Part({ part, run, last, request }: { part: ChatPart; run: RunRecord; last: boolean; request?: ReviewRequestRecord }) {
   switch (part.kind) {
     case 'message': return part.author === 'You'
       ? <JoinedMessage part={part} />
       : <Stack>
-        {part.text ? <Prose text={part.text} /> : null}
+        {part.text ? <Prose text={part.text} unfinished={last && run.status !== 'COMPLETED'} /> : null}
         {part.answers && request ? <ReviewAnswers request={request} answers={part.answers} /> : null}
       </Stack>;
     case 'steps': return <Steps part={part} />;

@@ -53,3 +53,14 @@ it('copies a block of code as it was written, and says that it did', async () =>
   await waitFor(() => expect(screen.getByRole('button', { name: 'Copied' })).toBeDefined());
   vi.unstubAllGlobals();
 });
+
+it('keeps what a person selected while its words are written and once they end', () => {
+  const { container, rerender } = render(<Prose unfinished text="The importer reads **the whole" />);
+  const words = container.querySelector('p span')!.firstChild!;
+  window.getSelection()!.setBaseAndExtent(words, 4, words, 12);
+  rerender(<Prose unfinished text="The importer reads **the whole** file, then it writes." />);
+  expect(window.getSelection()!.toString()).toBe('importer');
+  rerender(<Prose text="The importer reads **the whole** file, then it writes." />);
+  expect(window.getSelection()!.toString()).toBe('importer');
+  expect(container.textContent).toBe('The importer reads the whole file, then it writes.');
+});
