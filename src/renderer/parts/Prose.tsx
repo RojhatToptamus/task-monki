@@ -3,6 +3,7 @@ import type { List, Nodes, RootContent, Table } from 'mdast';
 import { Icon } from './Icon';
 import { codeLanguagePath, fileReference, type FileReference } from '../model/chat/markdownLinks';
 import { proseReader, type Definitions } from '../model/chat/proseBlocks';
+import { LONG_WORD, tableColumns } from '../model/chat/tableColumns';
 import { keepSame } from '../model/keepSame';
 import type { TokenLine } from '../model/syntaxHighlight';
 import { Code, SyntaxCode } from './Code';
@@ -108,25 +109,31 @@ function MarkdownList({ node, drawing }: { node: List; drawing: Drawing }) {
   return node.ordered ? <ol start={node.start ?? undefined}>{items}</ol> : <ul>{items}</ul>;
 }
 
-/** A wide table scrolls inside its own frame rather than widening the message. */
+/** Its columns are as wide as their words need, and long cells read on several lines. A table of many columns scrolls inside its own frame rather than widening the message. */
 function MarkdownTable({ node, drawing }: { node: Table; drawing: Drawing }) {
   const [header, ...rows] = node.children;
-  const align = (index: number) => node.align?.[index] ?? undefined;
+  const columns = tableColumns(node, drawing.grows);
   return (
     <div className="p-prose__table" tabIndex={0} role="group" aria-label="Table">
       <table>
-        {header ? <thead><tr>{header.children.map((cell, index) => <th key={index} align={align(index)}>{children(cell, drawing)}</th>)}</tr></thead> : null}
+        <colgroup>{columns.map(({ width }, index) => <col key={index} style={{ width: `${width}%` }} />)}</colgroup>
+        {header ? <thead><tr>{header.children.map((cell, index) => <th key={index} align={columns[index]?.align}>{children(cell, drawing)}</th>)}</tr></thead> : null}
         <tbody>{rows.map((row, at) => (
-          <tr key={at}>{row.children.map((cell, index) => <td key={index} align={align(index)}>{children(cell, drawing)}</td>)}</tr>
+          <tr key={at}>{columns.map(({ align }, index) => <td key={index} align={align}>{row.children[index] ? children(row.children[index], drawing) : null}</td>)}</tr>
         ))}</tbody>
       </table>
     </div>
   );
 }
 
+/** Code with a word that may break in a table. Any other makes room for itself there. */
+function isLong(code: string): '' | undefined {
+  return code.split(/\s+/u).some((word) => word.length > LONG_WORD) ? '' : undefined;
+}
+
 function InlineCode({ value }: { value: string }) {
   const file = fileReference(value);
-  return file ? <FileLink file={file}>{value}</FileLink> : <code>{value}</code>;
+  return file ? <FileLink file={file}>{value}</FileLink> : <code data-long={isLong(value)}>{value}</code>;
 }
 
 function MarkdownLink({ url, children: words }: { url: string; children: ReactNode }) {
@@ -137,10 +144,11 @@ function MarkdownLink({ url, children: words }: { url: string; children: ReactNo
 
 function FileLink({ file, children: words }: { file: FileReference; children: ReactNode }) {
   const open = useContext(MarkdownFiles);
-  if (!open) return <code>{words}</code>;
+  const long = typeof words === 'string' ? isLong(words) : undefined;
+  if (!open) return <code data-long={long}>{words}</code>;
   return (
     <Tooltip label="Open the file">
-      <button type="button" className="p-prose__path" onClick={() => open(file)}>{words}</button>
+      <button type="button" className="p-prose__path" data-long={long} onClick={() => open(file)}>{words}</button>
     </Tooltip>
   );
 }
