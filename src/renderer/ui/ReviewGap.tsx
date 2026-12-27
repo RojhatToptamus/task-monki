@@ -1,4 +1,4 @@
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { gapSteps } from '../model/reviewContext';
 import type { ReviewDiffRow } from '../model/reviewWorkspace';
@@ -17,16 +17,17 @@ type GapRow = Extract<ReviewDiffRow, { kind: 'gap' }>;
  * hidden line, and a gap longer than one step also opens 20 lines at a time from
  * the gutter, up from the change below or down from the change above. Revealed
  * lines become ordinary rows and the gap shrinks, or goes when none are left.
+ * `end`: the step of the change that it leads into.
  */
-export function ReviewGap({ row, onReveal }: { row: GapRow; onReveal?(from: number, to: number): void }) {
+export function ReviewGap({ row, end, onReveal }: { row: GapRow; end?: ReactNode; onReveal?(from: number, to: number): void }) {
   const actions = useOptionalReviewActions();
   const words = pluralize(row.hidden, 'unchanged line');
-  if (!row.reveal || !onReveal || !actions) return <DiffGap words={row.hidden > 0 ? words : undefined} heading={row.heading} />;
+  if (!row.reveal || !onReveal || !actions) return <DiffGap words={row.hidden > 0 ? words : undefined} heading={row.heading} end={end} />;
   const steps = gapSteps(row.reveal);
   const reveal = (range: readonly [number, number]) => (event: ReactMouseEvent<HTMLElement>) =>
     revealInPlace(actions.scroller(), event, () => onReveal(range[0], range[1]));
   return (
-    <DiffGap words={words} heading={row.heading} label={`Expand ${words}`} onPress={reveal([row.reveal.from, row.reveal.to])} steps={<>
+    <DiffGap words={words} heading={row.heading} end={end} label={`Expand ${words}`} onPress={reveal([row.reveal.from, row.reveal.to])} steps={<>
       {steps.up ? <IconButton icon="lines-above" label="Expand up" onPress={reveal(steps.up)} /> : null}
       {steps.down ? <IconButton icon="lines-below" label="Expand down" onPress={reveal(steps.down)} /> : null}
     </>} />

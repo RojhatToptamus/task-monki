@@ -10,6 +10,7 @@ import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import { pieces } from '../parts/piece';
 import { waits } from '../test/rank';
+import { NotifyProvider } from './NotifyContext';
 
 const api = { readArtifact: vi.fn(), readReviewChanges: vi.fn(), listTaskCommits: vi.fn(), readTaskCommitDiff: vi.fn() };
 function artifact(id = 'diff-1'): ArtifactDescriptor {
@@ -1060,5 +1061,50 @@ describe('ReviewWorkspace showing one file', () => {
     expect(screen.queryByRole('region', { name: 'src/other.ts' })).toBeNull();
     fireEvent.keyDown(document.activeElement!, { key: 'F', metaKey: true, shiftKey: true });
     expect(screen.getByRole('region', { name: 'src/other.ts' })).toBeDefined();
+  });
+});
+
+describe('reverting what the agent changed', () => {
+  const TWO = '@@ -1,3 +1,3 @@\n-old\n+new\n same\n more\n@@ -20,0 +21 @@ total()\n+late';
+  beforeEach(() => { api.readArtifact.mockReset(); window.localStorage.clear(); });
+
+  function show(props: Partial<ReviewWorkspaceProps> = {}) {
+    api.readArtifact.mockResolvedValue(diffFor('unused.ts').replace(fileDiff('unused.ts', '@@ -1 +1 @@\n-old\n+new'), 'No committed diff.').replace('No unstaged diff.', fileDiff('src/total.ts', TWO)));
+    const revert = { onRevert: vi.fn(async () => ({ id: 'reverted-1' })), onUndo: vi.fn(async () => undefined) };
+    const notices: Array<{ message: string; undo?: () => void }> = [];
+    const drawn = render(<NotifyProvider value={(message, _tone, action) => { notices.push({ message, ...(action ? { undo: action.onSelect } : {}) }); }}><Harness findings={[]} gitSnapshotId="shown" revert={revert} {...props} /></NotifyProvider>);
+    return { ...drawn, revert, notices };
+  }
+
+  it('puts one change back from the row over it, and undoes it from the notice', async () => {
+    const { revert, notices } = show();
+    const steps = await screen.findAllByRole('button', { name: 'Revert this change' });
+    expect(steps).toHaveLength(2);
+    fireEvent.click(steps[1]!);
+    // It is compared with the last commit, because it is not committed.
+    expect(revert.onRevert).toHaveBeenCalledExactlyOnceWith({ comparison: { kind: 'all' }, path: 'src/total.ts', change: { oldStart: 20, oldCount: 0, newStart: 21, newCount: 1, uncommitted: true } });
+    await waitFor(() => expect(notices.map(({ message }) => message)).toEqual(['Reverted a change in total.ts']));
+    notices[0]!.undo!();
+    expect(revert.onUndo).toHaveBeenCalledExactlyOnceWith('reverted-1');
+  });
+
+  it('puts the whole file back from its menu, and holds that while the agent works', async () => {
+    const { revert, unmount } = show();
+    const menu = async () => {
+      fireEvent.keyDown(await screen.findByRole('button', { name: 'Options for src/total.ts' }), { key: 'ArrowDown' });
+      return screen.findByRole('menuitem', { name: 'Revert file' });
+    };
+    fireEvent.click(await menu());
+    expect(revert.onRevert).toHaveBeenCalledExactlyOnceWith({ comparison: { kind: 'all' }, path: 'src/total.ts' });
+    unmount();
+    show({ revert: { ...revert, held: 'The agent works' } });
+    expect((await menu()).getAttribute('data-disabled')).toBe('');
+    expect(screen.queryByRole('button', { name: 'Revert this change' })).toBeNull();
+  });
+
+  it('offers nothing where the files are only read', async () => {
+    show({ readOnly: true });
+    await screen.findByRole('region', { name: 'src/total.ts' });
+    expect(screen.queryByRole('button', { name: 'Revert this change' })).toBeNull();
   });
 });

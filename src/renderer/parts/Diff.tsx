@@ -226,13 +226,14 @@ export const DiffLine = memo(function DiffLine({ line, place, plain, tokens, cho
   );
 });
 
-/** Lines of a file that do not show: how many, or which, and what they stand in. Where they can come back it is a press, with `steps` before it for a few at a time. */
-export function DiffGap({ words, heading, label, steps, onPress }: { words?: string | undefined; heading?: string | undefined; label?: string; steps?: ReactNode; onPress?(event: MouseEvent<HTMLElement>): void }) {
+/** Lines of a file that do not show: how many, or which, and what they stand in. Where they can come back it is a press, with `steps` before it for a few at a time. `end`: the step of the change under it, which shows with the pointer or the focus. */
+export function DiffGap({ words, heading, label, steps, end, onPress }: { words?: string | undefined; heading?: string | undefined; label?: string; steps?: ReactNode; end?: ReactNode; onPress?(event: MouseEvent<HTMLElement>): void }) {
   const content = <>{words ? <span>{words}</span> : null}{heading ? <code>{heading}</code> : null}</>;
   return (
     <div className="p-gap" {...piece('review-gap')}>
       {onPress ? <><span className="p-gap__steps p-quiet p-tight">{steps}</span><button type="button" className="p-gap__words" {...piece('review-gap-label')} aria-label={label} onClick={onPress}>{content}</button></>
         : <div className="p-gap__words">{content}</div>}
+      {end ? <span className="p-gap__end p-quiet p-tight">{end}</span> : null}
     </div>
   );
 }
