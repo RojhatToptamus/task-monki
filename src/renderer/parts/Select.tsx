@@ -11,6 +11,8 @@ export interface SelectOption<T extends string = string> {
   blocked?: string;
   /** More that a search finds it by. */
   finds?: string;
+  /** The name over it and those beside it of the same kind, under the ones without a name. */
+  group?: string;
 }
 
 /**
@@ -39,10 +41,7 @@ export function Select<T extends string>({ label, value, options, onChange, plac
   const field = useContext(FieldTie);
   const now = options.find((option) => option.value === value);
   const widest = [placeholder, ...options.map((option) => option.label)].reduce((left, right) => (right.length > left.length ? right : left));
-  const groups: ChoiceGroup[] = [{
-    key: 'options',
-    choices: options.map((option) => ({ ...option, chosen: option.value === value }))
-  }];
+  const groups = optionGroups(options, value);
   return <Picker label={label} open={open} onOpenChange={setOpen} groups={groups} width="field" {...(finds ? { search: { placeholder: 'Find' } } : {})} empty="Nothing to choose"
       onChoose={(next) => { if (next !== value) onChange?.(next as T); }}
       trigger={
@@ -53,6 +52,14 @@ export function Select<T extends string>({ label, value, options, onChange, plac
           <Icon name="chevron-down" size={13} />
         </button>
       } />;
+}
+
+/** Options as the groups of a list, those without a name first. */
+export function optionGroups(options: readonly SelectOption[], value: string): ChoiceGroup[] {
+  return [...new Set([undefined, ...options.map((option) => option.group)])].map((label) => ({
+    key: label ?? 'options', ...(label ? { label } : {}),
+    choices: options.filter((option) => option.group === label).map(({ group: _group, ...option }) => ({ ...option, chosen: option.value === value }))
+  })).filter(({ choices }) => choices.length > 0);
 }
 
 /** The choices of a select in a form, all in view with their search, where a choice is made by reading them. */

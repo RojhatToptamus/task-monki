@@ -25,6 +25,7 @@ import {
   type WorktreeRecord
 } from '../../shared/contracts';
 import { ignoredFilesNamed } from '../../shared/finishedWork';
+import { baseOptions } from '../model/worktreeBase';
 import type { RepositoryOption } from '../model/repositories';
 import { pluralize } from '../model/formatting';
 import { ConfirmDialog, Dialog } from '../parts/Dialog';
@@ -207,7 +208,7 @@ export function PrepareWorktreeModal({
       action={<Button look="main" state={{ busy, pending }} busy="Preparing…" submits disabled={!selectedBase}>Prepare worktree</Button>}>
       <Field label="Base branch">
         <Select label="Base branch" fills finds value={selectedBaseRef ?? ''} disabled={busy} onChange={(ref) => onSelectBase(ref || undefined)}
-          options={inspection.bases.map((base) => ({ value: base.refName ?? '', label: base.displayName, ...(base.current ? { note: 'Checked out' } : {}) }))} />
+          options={baseOptions(inspection.bases, (base) => base.refName ?? '')} />
       </Field>
 
       <Text block tone="soft">The agent works in its own copy of this branch. Uncommitted changes are not copied.</Text>

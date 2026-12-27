@@ -1217,6 +1217,8 @@ export interface WorktreeBaseOption {
   displayName: string;
   sha: string;
   current: boolean;
+  /** Task Monki made it for a task. */
+  ofTask?: true;
 }
 
 export interface WorktreePreparationCreateInspection {
