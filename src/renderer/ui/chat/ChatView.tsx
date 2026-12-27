@@ -390,6 +390,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
 
   const escapeAt = useRef(0);
   const onKeyDown = (event: React.KeyboardEvent) => {
+    // A dialog that something in the chat opened stands over the app, and has its keys for itself.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     const to = threadMove(event, scroller.current);
     if (to !== undefined) {
       event.preventDefault();

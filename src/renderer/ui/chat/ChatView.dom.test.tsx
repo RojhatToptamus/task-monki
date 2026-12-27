@@ -12,7 +12,9 @@ import type { ChatRecords } from '../../model/chat/chatThread';
 import { ChatView, type ChatViewProps } from './ChatView';
 import type { ChatHost } from './chatHost';
 import { NotifyProvider } from '../NotifyContext';
+import { Dialog } from '../../parts/Dialog';
 import { pieces } from '../../parts/piece';
+import { TextField } from '../../parts/TextField';
 import { waits } from '../../test/rank';
 
 afterEach(() => vi.useRealTimers());
@@ -413,6 +415,18 @@ describe('the page keys in the field', () => {
     expect(thread.scrollTop).toBe(1_000);
     expect(document.activeElement).toBe(field());
     expect(field().selectionStart).toBe(4);
+  });
+
+  it('stay in a dialog that the chat opened: neither the page nor the search behind it moves', () => {
+    show(answered(), { above: <Dialog title="Commit" onClose={vi.fn()}><TextField lines={3} label="Description" value="" onChange={vi.fn()} /></Dialog> });
+    const thread = screen.getByRole('region', { name: 'Chat' });
+    size(thread, 500, 3_000);
+    thread.scrollTop = 1_000;
+    const words = screen.getByRole('textbox', { name: 'Description' });
+    expect(fireEvent.keyDown(words, { key: 'PageUp' })).toBe(true);
+    expect(fireEvent.keyDown(words, { key: 'f', metaKey: true })).toBe(true);
+    expect(thread.scrollTop).toBe(1_000);
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
   it('stay with a long message that scrolls that way itself', () => {

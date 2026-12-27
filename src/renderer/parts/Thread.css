@@ -5,7 +5,8 @@
 /* What fades out at its foot cannot be read, so it is no part of a page, nor a place to bring something to. */
 .p-thread__scroll { scroll-padding-bottom: var(--p-thread-fade); flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable both-edges; }
 .p-thread__scroll:focus { outline: none; }
-:root[data-input-modality='keyboard'] .p-thread__scroll:focus-visible { border-radius: var(--r-md); box-shadow: var(--focus-halo-inset); }
+/* Drawn by the view, over the fade at its foot, so it is whole at every place. */
+:root[data-input-modality='keyboard'] .p-thread__view:has(> .p-thread__scroll:focus-visible)::before { content: ''; position: absolute; z-index: var(--layer-sticky); inset: 0; border-radius: var(--r-md); box-shadow: var(--focus-halo-inset); pointer-events: none; }
 .p-thread__column { width: min(var(--w-read), 100% - 32px); margin-inline: auto; }
 .p-thread__scroll > .p-thread__column { width: min(var(--w-read), 100% - 14px); padding: 24px 0 12px; color: var(--text); font-size: var(--t-read); line-height: var(--lh-read); user-select: text; }
 /* Out of sight of the end the words fade out above the foot, so the way back stands on plain ground. */
