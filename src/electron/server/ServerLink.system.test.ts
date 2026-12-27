@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { version } from '../../../package.json';
@@ -24,6 +27,9 @@ let root: string;
 let home: string;
 let server: SshServer;
 const links: ServerLink[] = [];
+const archives: string[] = [];
+const olderHosts: net.Server[] = [];
+const homes = new Set<string>();
 const programs: Array<ReturnType<typeof buildServerProgram>> = [];
 
 describe.skipIf(!SSHD)('the link to a server', () => {
@@ -31,7 +37,13 @@ describe.skipIf(!SSHD)('the link to a server', () => {
     root = await fs.realpath(await fs.mkdtemp('/tmp/tm-link-'));
     home = path.join(root, 'home');
     // The login shell of this server says something first, and its account has a home of its own.
-    await program(path.join(root, 'enter'), `echo Welcome; HOME=${home} exec sh -c "$SSH_ORIGINAL_COMMAND"`);
+    await program(path.join(root, 'enter'), `echo Welcome; PATH=${root}/server-bin:$PATH HOME=$(cat ${root}/home-now) exec sh -c "$SSH_ORIGINAL_COMMAND"`);
+    await useHome(home);
+    // It is a Linux server by its own words. Its \`mv\` is this system's, which can lack the option of Linux's.
+    await program(path.join(root, 'server-bin/uname'), `cat ${root}/system`);
+    await fs.writeFile(path.join(root, 'system'), 'Linux x86_64\n');
+    await program(path.join(root, 'server-bin/getconf'), 'echo "glibc 2.39"');
+    await program(path.join(root, 'server-bin/mv'), '[ "$1" = -T ] && [ ! -e "$3" ] && exec /bin/mv "$2" "$3"');
     server = await startSshServer(root, path.join(root, 'enter'));
     await program(path.join(root, 'bin/ssh'), `exec /usr/bin/ssh -F ${root}/config "$@"`);
     process.env.PATH = `${root}/bin:${systemPath}`;
@@ -41,14 +53,16 @@ describe.skipIf(!SSHD)('the link to a server', () => {
 
   afterEach(async () => {
     for (const link of links.splice(0)) link.close();
+    for (const host of olderHosts.splice(0)) host.close();
     await config();
+    await useHome(home);
   });
 
   afterAll(async () => {
     process.env.PATH = systemPath;
-    execFileSync('sh', ['-c', `HOME=${home} ${process.execPath} ${programs[0]!.relay} ${home}/.task-monki/server/data stop`]);
+    for (const each of homes) execFileSync('sh', ['-c', `HOME=${each} ${process.execPath} ${programs[0]!.relay} ${each}/.task-monki/server/data stop`]);
     server.close();
-    for (const { remove } of programs) remove();
+    for (const { remove } of programs.splice(0)) remove();
     await fs.rm(root, { recursive: true, force: true });
   }, TEST_MS);
 
@@ -129,13 +143,67 @@ describe.skipIf(!SSHD)('the link to a server', () => {
     await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 20_000);
   }, TEST_MS);
 
-  it('says what stands there instead of its own version', async () => {
-    const { last } = open('0.0.1');
-    await vi.waitFor(() => expect(last()).toMatchObject({ failure: 'NOT_INSTALLED', message: 'Task Monki is not installed on my-server.' }), 20_000);
-    // The program of another version finds the host that runs.
-    await install('99.0.0');
-    const other = open('99.0.0');
-    await vi.waitFor(() => expect(other.last()).toMatchObject({ failure: 'OTHER_VERSION' }), 20_000);
+  it('installs itself on an empty server, whole after a line that broke, and leaves no archive', async () => {
+    const folder = path.join(await useHome(path.join(root, 'empty')), '.task-monki/server');
+    const { link, seen, last } = open();
+    // The line breaks as the first of it arrives.
+    await vi.waitFor(() => expect(seen.some((status) => status.state === 'starting' && status.installing)).toBe(true), { timeout: 20_000, interval: 1 });
+    server.signal('SIGKILL', true);
+    await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 30_000);
+
+    expect(await openPage(link).call('getBoardSnapshot')).toMatchObject({ tasks: [] });
+    expect((await fs.readdir(folder)).sort()).toEqual([version, 'data']);
+    expect(seen.filter((status) => status.state === 'starting').at(-1)).toEqual({ state: 'starting', installing: 100 });
+    expect(archives).not.toEqual([]);
+    for (const archive of archives) await expect(fs.access(archive)).rejects.toThrow('ENOENT');
+  }, TEST_MS);
+
+  it('takes the place of an older host that has no work, and then removes the older program', async () => {
+    const folder = path.join(await useHome(path.join(root, 'idle')), '.task-monki/server');
+    const older = await olderHost(folder, false);
+    const { last } = open();
+    await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 30_000);
+    expect(older.asked).toEqual([`connect ${version}`, 'work', 'stop']);
+    await vi.waitFor(async () => expect((await fs.readdir(folder)).sort()).toEqual([version, 'data']), 5_000);
+  }, TEST_MS);
+
+  it('leaves an older host that works, with its program, until the person stops that work', async () => {
+    const folder = path.join(await useHome(path.join(root, 'busy')), '.task-monki/server');
+    const older = await olderHost(folder, true);
+    const { link, last } = open();
+    await vi.waitFor(() => expect(last()).toMatchObject({ state: 'stopped', failure: 'WORK' }), 30_000);
+    expect(older.asked).toEqual([`connect ${version}`, 'work']);
+    expect(await fs.readdir(folder)).toContain('0.0.1');
+
+    link.restart({ stopWork: true });
+    await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 30_000);
+    expect(older.asked.slice(2)).toEqual([`connect ${version}`, 'work', 'stop']);
+  }, TEST_MS);
+
+  it('never replaces a newer host', async () => {
+    const folder = path.join(await useHome(path.join(root, 'newer')), '.task-monki/server');
+    const newer = await olderHost(folder, false, '99.0.0');
+    const { last } = open();
+    await vi.waitFor(() => expect(last()).toMatchObject({ failure: 'APP_OLDER' }), 30_000);
+    expect(newer.asked).toEqual([`connect ${version}`]);
+    expect(await fs.readdir(folder)).toContain('99.0.0');
+  }, TEST_MS);
+
+  it.each([
+    ['SYSTEM', async () => { await fs.writeFile(path.join(root, 'system'), 'Darwin arm64\n'); }],
+    ['DISK_FULL', () => program(path.join(root, 'server-bin/tar'), 'cat > /dev/null; echo "tar: app/x: Cannot write: No space left on device" >&2; exit 2')],
+    ['INSTALL', () => program(path.join(root, 'server-bin/tar'), 'echo "tar: broken" >&2; exit 2')]
+  ] as const)('says why it cannot be installed, and leaves nothing: %s', async (failure, prepare) => {
+    const folder = path.join(await useHome(path.join(root, `no-${failure}`), false), '.task-monki/server');
+    await prepare();
+    try {
+      const { last } = open();
+      await vi.waitFor(() => expect(last()).toMatchObject({ state: 'stopped', failure }), 20_000);
+      expect(await fs.readdir(folder).catch(() => [])).toEqual([]);
+    } finally {
+      await fs.writeFile(path.join(root, 'system'), 'Linux x86_64\n');
+      await fs.rm(path.join(root, 'server-bin/tar'), { force: true });
+    }
   }, TEST_MS);
 });
 
@@ -146,12 +214,16 @@ describe.skipIf(!SSHD)('a server that nobody can trust', () => {
     for (const link of links.splice(0)) link.close();
     process.env.PATH = systemPath;
   });
-  afterAll(() => fs.rm(folder, { recursive: true, force: true }));
+  afterAll(async () => {
+    for (const archive of archives) await fs.rm(path.dirname(archive), { recursive: true, force: true });
+    for (const { remove } of programs.splice(0)) remove();
+    await fs.rm(folder, { recursive: true, force: true });
+  });
 
   /** A server that answers with what `script` does, in place of `ssh`. */
   async function hostile(script: string) {
     await fs.writeFile(path.join(folder, 'server.cjs'), `const say = (text) => process.stdout.write(text); const hello = '\\n@@task-monki ' + JSON.stringify({ version: ${JSON.stringify(version)} }) + '\\n';\n${script}`);
-    await program(path.join(folder, 'ssh'), `exec ${process.execPath} ${folder}/server.cjs`);
+    await program(path.join(folder, 'ssh'), `for last; do :; done; exec ${process.execPath} ${folder}/server.cjs "$last"`);
     process.env.PATH = `${folder}:${systemPath}`;
     return open();
   }
@@ -166,6 +238,30 @@ describe.skipIf(!SSHD)('a server that nobody can trust', () => {
     const { states } = await hostile(script);
     await vi.waitFor(() => expect(states()).toContain('restarting'), 10_000);
     expect(states()).not.toContain('ready');
+  }, TEST_MS);
+
+  it('gets one program, and no second one, when it says that it has none', async () => {
+    const { last } = await hostile(`require('node:fs').appendFileSync(__dirname + '/runs', '.'); process.stdin.resume().on('end', () => process.exit(0));
+      if (process.argv[2].includes('relay.js')) { say('\\n@@task-monki {"system":"Linux x86_64","glibc":"glibc 2.39"}\\n'); process.exitCode = 0; process.stdin.destroy(); }`);
+    await vi.waitFor(() => expect(last()).toMatchObject({ failure: 'HOST' }), 20_000);
+    expect(await fs.readFile(path.join(folder, 'runs'), 'utf8')).toBe('...');
+  }, TEST_MS);
+
+  it('is not asked again and again when it always names an older version', async () => {
+    const { last } = await hostile(`require('node:fs').appendFileSync(__dirname + '/older', '.');
+      say('\\n@@task-monki ' + (process.argv[2].includes(' work;') ? '{"work":false}' : process.argv[2].includes(' stop;') ? '{"stopping":true}' : '{"failed":"OTHER_VERSION","version":"0.0.1"}') + '\\n');`);
+    await vi.waitFor(() => expect(last()).toMatchObject({ failure: 'HOST' }), 20_000);
+    expect(await fs.readFile(path.join(folder, 'older'), 'utf8')).toBe('....');
+  }, TEST_MS);
+
+  it('is updated after a line that broke while its older host was asked', async () => {
+    const { last } = await hostile(`${HTTP} const fs = require('node:fs'), asked = __dirname + '/asked', question = /relay\\.js\\S* \\S* (\\w*);/.exec(process.argv[2])[1] || 'connect';
+      fs.appendFileSync(asked, question + ' '); const all = fs.readFileSync(asked, 'utf8').trim().split(' ');
+      if (question === 'connect' && all.includes('stop')) serve((stream) => stream.respond({ ':status': 200 }));
+      else if (question === 'work' && all.length === 2) process.exit(255);
+      else say('\\n@@task-monki ' + { connect: '{"failed":"OTHER_VERSION","version":"0.0.1"}', work: '{"work":false}', stop: '{"stopping":true}' }[question] + '\\n');`);
+    await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 20_000);
+    expect(await fs.readFile(path.join(folder, 'asked'), 'utf8')).toBe('connect work connect work stop connect ');
   }, TEST_MS);
 
   it('loses the line with an endless frame, and the page is told', async () => {
@@ -188,6 +284,32 @@ async function program(file: string, script: string): Promise<void> {
   await fs.writeFile(file, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
 }
 
+/** The account's home on the server, for one test. */
+async function useHome(folder: string, starts = true): Promise<string> {
+  await fs.mkdir(folder, { recursive: true });
+  await fs.writeFile(path.join(root, 'home-now'), folder);
+  if (starts) homes.add(folder);
+  return folder;
+}
+
+/** A host of another version as the fixed lines describe it, with its program's folder. */
+async function olderHost(folder: string, work: boolean, as = '0.0.1') {
+  await fs.mkdir(path.join(folder, as), { recursive: true });
+  await fs.mkdir(path.join(folder, 'data'), { mode: 0o700 });
+  const asked: string[] = [];
+  const host = net.createServer((socket) => socket.once('data', (line) => {
+    socket.on('error', () => undefined);
+    const question = line.toString().trim();
+    asked.push(question);
+    if (question !== 'stop') return socket.end(`${JSON.stringify(question === 'work' ? { work } : { version: as })}\n`);
+    host.close();
+    socket.end('{"stopping":true}\n');
+  }));
+  olderHosts.push(host);
+  await once(host.listen(path.join(folder, 'data/host.sock')), 'listening');
+  return { asked };
+}
+
 async function install(as: string): Promise<void> {
   const built = buildServerProgram(as);
   programs.push(built);
@@ -203,14 +325,20 @@ function config(lines: readonly string[] = []): Promise<void> {
 function open(as = version) {
   const seen: HostStatus[] = [];
   const link: ServerLink = new ServerLink({
-    name: 'my-server', version: as, onStatus: (status) => {
+    name: 'my-server', version: as, buildProgram: async () => {
+      const archive = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'tm-archive-')), 'server.tgz');
+      if (programs.length === 0) programs.push(buildServerProgram());
+      execFileSync('tar', ['czf', archive, '-C', programs[0]!.folder, 'app', 'node']);
+      archives.push(archive);
+      return archive;
+    }, onStatus: (status) => {
       seen.push(status);
       for (const listener of pages.get(link) ?? []) listener(status);
     }
   });
   links.push(link);
   link.restart();
-  return { link, states: () => ['starting', ...seen.map((status) => status.state)], last: () => seen.at(-1) };
+  return { link, seen, states: () => ['starting', ...seen.map((status) => status.state)], last: () => seen.at(-1) };
 }
 
 const pages = new WeakMap<ServerLink, Set<(status: HostStatus) => void>>();

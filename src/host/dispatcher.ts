@@ -104,6 +104,7 @@ export class HostDispatcher {
 
   private async run(op: OperationName, input: unknown): Promise<unknown> {
     if (op === 'resolveDesignCanvasRoute' || op === 'releaseDesignCanvasRoute') return this.shell(op, input);
+    if (op === 'buildServerProgram') return this.service.buildServerProgram(input as InputOf<'buildServerProgram'>);
     if (op === 'getTaskDetail') return this.taskDetail(input as InputOf<'getTaskDetail'>);
     // A Design is read by its id, which the call names in an object.
     if (op === 'getDesign') return this.service.getDesign((input as InputOf<'getDesign'>).designId);
@@ -136,7 +137,7 @@ export class HostDispatcher {
     return { ...pageTaskDetail(snapshot), liveOutput };
   }
 
-  private async shell(op: keyof typeof SHELL_OPERATIONS, input: unknown): Promise<unknown> {
+  private async shell(op: 'resolveDesignCanvasRoute' | 'releaseDesignCanvasRoute', input: unknown): Promise<unknown> {
     if (op === 'releaseDesignCanvasRoute') {
       const leaseId = input as InputOf<'releaseDesignCanvasRoute'>;
       const lease = this.leases.get(leaseId);

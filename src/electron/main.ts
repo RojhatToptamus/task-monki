@@ -498,7 +498,9 @@ function installIpcHandlers(): void {
     }
     return host.status();
   });
-  handleTrustedIpc('host:restart', (_event, options?: { setAsideOlderData?: boolean }) => (serverLink ?? hostSupervisor)?.restart({ setAsideOlderData: options?.setAsideOlderData === true }));
+  handleTrustedIpc('host:restart', (_event, options?: { setAsideOlderData?: boolean; stopWork?: boolean }) => (serverLink
+    ? serverLink.restart({ stopWork: options?.stopWork === true })
+    : hostSupervisor?.restart({ setAsideOlderData: options?.setAsideOlderData === true })));
   if (!app.isPackaged) handleTrustedIpc('server:open', (_event, name: unknown) => openServer(typeof name === 'string' ? name : undefined));
   // Unreadable data stays as it is: the person moves it aside or sends it (PERSISTENCE_ARCHITECTURE.md).
   handleTrustedIpc('host:revealData', () => surfaces.showItemInFolder(app.getPath('userData')));
@@ -509,7 +511,7 @@ function installIpcHandlers(): void {
 function openServer(name: string | undefined): void {
   serverLink?.close();
   serverLink = name === undefined ? undefined : new ServerLink({
-    name, version: app.getVersion(), onStatus: (status) => mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status)
+    name, version: app.getVersion(), buildProgram: (system) => shellClient.call<string>('buildServerProgram', system), onStatus: (status) => mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status)
   });
   serverLink?.restart();
   mainWindow?.webContents.reload();

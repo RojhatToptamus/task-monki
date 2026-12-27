@@ -129,7 +129,7 @@ describe('program downloads', () => {
     const locked = new Map(Object.values(lock).map((entry) => [entry.resolved, entry.integrity]));
     expect(programs.codex.version).toBe(lock['node_modules/@openai/codex']!.version);
     expect(programs['claude-agent-sdk'].version).toBe(lock['node_modules/@anthropic-ai/claude-agent-sdk']!.version);
-    for (const name of ['codex', 'claude-agent-sdk', 'claude-code'] as const) {
+    for (const name of ['codex', 'claude-agent-sdk', 'claude-code', 'koffi-linux-x64', 'koffi-linux-arm64'] as const) {
       for (const file of Object.values(programs[name].files)) expect(locked.get(file.url)).toBe(file.integrity);
     }
     for (const { files } of Object.values(programs)) {

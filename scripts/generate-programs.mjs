@@ -54,6 +54,10 @@ const versions = {
   'agent-browser': (await newest('agent-browser')).version,
   chrome: (await json(CHROME_FEED)).channels.Stable.version
 };
+const NODE = 'https://nodejs.org/dist/';
+/** The Node of a person's own server: the newest of the version that Electron has, so the host runs on the same one on both. */
+const NODE_MAJOR = 'v24.';
+versions.node = (await json(`${NODE}index.json`)).find(({ version }) => version.startsWith(NODE_MAJOR)).version.slice(1);
 // An own Claude Code that updates itself reaches its maker's stable channel, whichever channel it follows.
 const claudeCodeStable = (await newest('@anthropic-ai/claude-code', 'stable')).version;
 
@@ -149,6 +153,20 @@ async function forSystems(systems, describe) {
   return Object.fromEntries(await Promise.all(systems.map(async (system) => [system, await describe(system)])));
 }
 
+/** What a server needs besides the app's own files, for its processor, whichever system the app runs on. */
+async function serverPrograms(arch) {
+  const name = `node-v${versions.node}-linux-${arch}`;
+  const url = `${NODE}v${versions.node}/${name}.tar.gz`;
+  const [, hash] = new RegExp(`^([0-9a-f]{64})  ${name}\\.tar\\.gz$`, 'mu').exec(await text(`${NODE}v${versions.node}/SHASUMS256.txt`));
+  return {
+    [`node-linux-${arch}`]: {
+      version: versions.node,
+      files: { any: { url, integrity: `sha256-${Buffer.from(hash, 'hex').toString('base64')}`, size: await sizeOf(url), unpackedSize: await tarSizeOf(url), entry: 'bin/node' } }
+    },
+    [`koffi-linux-${arch}`]: { version: lockedVersion(`@koromix/koffi-linux-${arch}`), files: { any: await locked(`@koromix/koffi-linux-${arch}`, 'package.json') } }
+  };
+}
+
 const systems = Object.keys(CODEX_TARGETS);
 const macs = ['darwin-arm64', 'darwin-x64'];
 const programs = {
@@ -180,6 +198,8 @@ const programs = {
     version: versions['agent-browser'],
     files: await forSystems(macs, (system) => published(`@agent-browser/cli-${system}`, versions['agent-browser'], 'bin/agent-browser'))
   },
-  chrome: { version: versions.chrome, files: await forSystems(macs, chrome) }
+  chrome: { version: versions.chrome, files: await forSystems(macs, chrome) },
+  ...await serverPrograms('x64'),
+  ...await serverPrograms('arm64')
 };
 await fs.writeFile(OUTPUT, `${JSON.stringify(programs, null, 2)}\n`);

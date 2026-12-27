@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { resolveClientToolMcpServerPath } from '../../core/agent/clientTools/ClientToolBridge';
 import { resolveDesignBrowserSocketRoot } from '../../core/design/AgentBrowserRuntimePath';
+import { ServerProgram } from '../../core/programs/serverProgram';
 import { createNodeOpenTargetHost } from '../../core/open/OpenTargetService';
 import { resolveOwnedProcessLauncherPath } from '../../core/process/ownedProcess';
 import { ApplicationPersistenceRecovery } from '../../core/storage/sqlite/ApplicationPersistence';
@@ -118,6 +119,7 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
       const service = profileService({ persistence, app, node: executable, agentCwd: configuration.providerRuntimeCwd });
       return {
         ...service,
+        serverProgram: new ServerProgram(app, { root: service.programsRoot, log: service.log }),
         // This computer's connections: their keys are in main, and so is the browser.
         connections: {
           ...service.connections,

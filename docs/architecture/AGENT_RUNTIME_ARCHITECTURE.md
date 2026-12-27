@@ -587,7 +587,8 @@ as one file.
 
 - `programs.json` lists the address, hash and sizes of each program for each
   system. `npm run generate:programs` writes it: Codex and Claude have the version
-  in `package-lock.json`, the others the newest that their maker has that day.
+  in `package-lock.json`, the others the newest that their maker has that day. The Node and
+  the native library of a person's own server are in it too (`OWN_SERVER.md`).
   `npm run check:programs` names each one that is behind, and a release brings
   them up to date (`docs/RELEASING.md`). The app never asks a maker for its latest
   version.

@@ -24,12 +24,12 @@ function recordingService() {
   return { service, calls };
 }
 
-/** An input each operation's parser accepts: none, an id, or an object. */
+/** An input each operation's parser accepts: none, an id, an object, or a server's system. */
 function acceptedInput(op: OperationName): unknown {
   if (op === 'stageTaskAttachmentBatch') {
     return { attachments: [{ clientToken: 'client-token-0001', displayName: 'a.txt', bytes: new Uint8Array([104]).buffer }] };
   }
-  for (const candidate of [undefined, 'id-1', {}]) {
+  for (const candidate of [undefined, 'id-1', {}, 'linux-x64']) {
     try {
       HOST_OPERATIONS[op].parse(candidate);
       return candidate;
