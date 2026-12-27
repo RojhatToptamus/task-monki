@@ -1118,6 +1118,8 @@ export interface ExistingWorktree {
   worktreePath: string;
   branchName?: string;
   isPrimary?: boolean;
+  /** What keeps it from being used, where Git says it: it is locked, its folder is gone, or it is on no branch. */
+  problem?: 'LOCKED' | 'MISSING' | 'NO_BRANCH';
   unavailableReason?: string;
   existingTaskId?: string;
   existingTask?: Pick<Task, 'title' | 'workflowPhase'>;
@@ -1367,6 +1369,7 @@ export interface UpdateAppSettingsRequest {
   agentsUseChats?: boolean;
   /** Whether the computer tells the person when a chat out of sight needs them, failed or finished. */
   chatNotifications?: boolean;
+  keepAwake?: boolean;
   externalExecutables?: Partial<import('./agent').ExternalExecutablePathSettings>;
   runtimeExecutablePaths?: Record<import('./agent').AgentRuntimeId, string | null>;
   /** One agent's declared options, merged over those it has. */

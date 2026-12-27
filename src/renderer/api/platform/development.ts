@@ -17,7 +17,8 @@ export function createDevelopmentPlatform(win: Window = window): Platform {
   // The diagnostic handle on the development host, as the desktop has one on This computer's.
   win.taskMonkiHost = host.ops;
   return {
-    local: { host },
+    // The seed's Designs show without their canvas.
+    local: { host, designs: true },
     hub: noHubAccount(),
     native: { openExternal: (url) => void win.open(url, '_blank', 'noopener,noreferrer') },
     views,

@@ -429,7 +429,7 @@ it('finds a chat by its words, shows where they stand, and opens the chosen one 
   const listChats = vi.fn(async ({ query }: { query?: string }) => (query === 'tax' ? all : query ? [] : [entry('c', 'Lint')]));
   const onChoose = vi.fn();
   const onClose = vi.fn();
-  render(<ChatJump client={testHost({ listChats })} repositories={repositories} onChoose={onChoose} onClose={onClose} />);
+  render(<ChatJump designs client={testHost({ listChats })} repositories={repositories} onChoose={onChoose} onClose={onClose} />);
   const field = screen.getByRole('combobox', { name: 'Find a chat, a task or a Design' });
   const active = () => document.getElementById(field.getAttribute('aria-activedescendant') ?? '')?.textContent;
   // The repository and the time tell two chats of one name apart.
@@ -450,7 +450,7 @@ it('opens what was found for the words that stand there, also with Enter before 
   let answer!: (list: ChatListEntry[]) => void;
   const listChats = vi.fn(({ query }: { query?: string }) => (query ? new Promise<ChatListEntry[]>((resolve) => { answer = resolve; }) : Promise.resolve([entry('c', 'Lint')])));
   const onChoose = vi.fn();
-  render(<ChatJump client={testHost({ listChats })} repositories={repositories} onChoose={onChoose} onClose={() => undefined} />);
+  render(<ChatJump designs client={testHost({ listChats })} repositories={repositories} onChoose={onChoose} onClose={() => undefined} />);
   const field = screen.getByRole('combobox', { name: 'Find a chat, a task or a Design' });
   await screen.findByText('Lint');
   fireEvent.change(field, { target: { value: 'tax' } });
@@ -463,7 +463,7 @@ it('opens what was found for the words that stand there, also with Enter before 
 it('finds Designs beside the chats, those of the page it is opened on first', async () => {
   const design = { id: 'd', title: 'Tax page', runtimeId: 'codex', status: 'READY', updatedAt: TEST_NOW, unread: false, answered: true } as DesignListItem;
   const onChoose = vi.fn();
-  render(<ChatJump client={testHost({ listChats: async () => [entry('a', 'Round the tax')], listDesigns: async () => [design] })} repositories={repositories} designsFirst onChoose={onChoose} onClose={() => undefined} />);
+  render(<ChatJump designs client={testHost({ listChats: async () => [entry('a', 'Round the tax')], listDesigns: async () => [design] })} repositories={repositories} designsFirst onChoose={onChoose} onClose={() => undefined} />);
   await screen.findByText('Tax page');
   expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([`Tax page${formatDesignUpdatedAt(TEST_NOW)}`, `Round the taxbilling, ${formatDesignUpdatedAt(TEST_NOW)}`]);
   fireEvent.click(screen.getByText('Tax page'));

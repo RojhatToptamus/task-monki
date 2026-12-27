@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type {
+  ExistingWorktree,
   Repository,
   Task,
   WorktreeRecord,
@@ -58,7 +59,7 @@ export class WorktreeService {
     task: Task,
     base: { baseRef?: string; baseSha: string }
   ): WorktreeSpec {
-    const branchName = `task-monki/task-${task.id.slice(0, 8)}-${slugify(task.title)}`;
+    const branchName = `task-monki/task-${task.id.slice(0, 8)}-${branchWords(task.title)}`;
     return {
       branchName,
       worktreePath: path.join(this.rootDir, task.id),
@@ -412,6 +413,15 @@ export class WorktreeService {
   }
 }
 
+/** What keeps a registered checkout from being used, in the words of what the person can do about it. */
+export function worktreeProblem(entry: ParsedGitWorktree): Pick<ExistingWorktree, 'problem' | 'unavailableReason'> | undefined {
+  // A lock keeps Git from saying that the folder is gone, and nothing else can be done before it is off.
+  if (entry.locked) return { problem: 'LOCKED', unavailableReason: 'Git has this checkout locked. Unlock it with “git worktree unlock”.' };
+  if (entry.prunable) return { problem: 'MISSING', unavailableReason: 'The folder of this checkout is gone. Put it back, or run “git worktree prune”.' };
+  if (entry.bare || entry.detached || !entry.branch) return { problem: 'NO_BRANCH', unavailableReason: 'This checkout is on no branch. Switch it to one first.' };
+  return undefined;
+}
+
 export async function inspectExistingWorktree(
   repositoryPath: string,
   worktreePath: string,
@@ -420,12 +430,11 @@ export async function inspectExistingWorktree(
   const metadata = await resolveAgentGitMetadata({ repositoryPath, worktreePath });
   const registered = await listGitWorktrees(metadata.repositoryRoot);
   const match = registered.find((entry) => samePath(entry.path, metadata.worktreeRoot));
-  if (!match || match.bare || match.detached || !match.branch) {
+  if (!match?.branch) {
     throw new UserFacingError('Select a registered checkout on a named branch.');
   }
-  if (match.locked || match.prunable) {
-    throw new UserFacingError('Git has this checkout locked or cannot find it.');
-  }
+  const problem = worktreeProblem(match);
+  if (problem) throw new UserFacingError(problem.unavailableReason!);
   const branchName = (await git(metadata.worktreeRoot, ['branch', '--show-current'])).trim();
   if (!branchName || branchName !== match.branch || (expectedBranch && branchName !== expectedBranch)) {
     throw new UserFacingError(`The checkout must remain on branch ${expectedBranch ?? match.branch}.`);
@@ -508,14 +517,20 @@ function statusForParsedWorktree(parsed: ParsedGitWorktree): WorktreeStatus {
   return 'PRESENT';
 }
 
-function slugify(value: string): string {
-  return (
-    value
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40) || 'task'
-  );
+const BRANCH_WORDS_LIMIT = 40;
+
+/** The words of a title as a branch says them: a letter keeps its place without its accent, and no word is cut unless it stands alone. */
+function branchWords(title: string): string {
+  const words = title
+    .toLowerCase()
+    .replace(/ı/gu, 'i')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (words.length <= BRANCH_WORDS_LIMIT) return words || 'task';
+  const cut = words.lastIndexOf('-', BRANCH_WORDS_LIMIT);
+  return words.slice(0, cut > 0 ? cut : BRANCH_WORDS_LIMIT);
 }
 
 async function pathExists(filePath: string): Promise<boolean> {

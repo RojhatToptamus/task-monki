@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { EXAMPLES, jobOf, PartsPage } from '../../dev/parts';
+import { Bubble } from './Bubble';
 import { Button } from './Button';
 import { Card } from './Card';
 import { Dialog } from './Dialog';
@@ -72,6 +73,19 @@ describe('a field', () => {
       expect(says(control)).toBe('No branch has this name');
       expect(control.getAttribute('aria-invalid')).toBe('true');
     }
+  });
+});
+
+describe('the words of a person', () => {
+  it('stand as they were written, and what they quote stands as a quote without its marks', () => {
+    const { container, rerender } = render(<Bubble>{'a > b\n  and more'}</Bubble>);
+    expect(container.querySelector('blockquote')).toBeNull();
+    expect(container.textContent).toContain('a > b\n  and more');
+    rerender(<Bubble>{'Look:\n> Use **one** map.\n>\n> Not two.\n\nDo that.'}</Bubble>);
+    const quote = container.querySelector('blockquote')!;
+    expect([...quote.querySelectorAll('p')].map((line) => line.textContent)).toEqual(['Use one map.', 'Not two.']);
+    expect(container.textContent).not.toContain('>');
+    expect(screen.getByText('Do that.')).toBeTruthy();
   });
 });
 

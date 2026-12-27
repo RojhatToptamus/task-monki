@@ -232,6 +232,7 @@ export function normalizeAppSettings(value: unknown): TaskManagerAppSettings {
     concurrentAgents: record.concurrentAgents,
     agentsUseChats: record.agentsUseChats,
     chatNotifications: record.chatNotifications,
+    ...(record.keepAwake === undefined ? {} : { keepAwake: record.keepAwake }),
     firstLaunchSetupCompleted: record.firstLaunchSetupCompleted,
     disabledRuntimeIds: [...record.disabledRuntimeIds],
     defaultRuntimeId: record.defaultRuntimeId,
@@ -275,6 +276,7 @@ export function mergeAppSettings(
   }
   if (input.agentsUseChats !== undefined) patch.agentsUseChats = requireBoolean(input.agentsUseChats, 'agentsUseChats');
   if (input.chatNotifications !== undefined) patch.chatNotifications = requireBoolean(input.chatNotifications, 'chatNotifications');
+  if (input.keepAwake !== undefined) patch.keepAwake = requireBoolean(input.keepAwake, 'keepAwake');
   if (input.autoInstallUpdatesOnQuit !== undefined) {
     patch.autoInstallUpdatesOnQuit = requireBoolean(
       input.autoInstallUpdatesOnQuit,
@@ -470,6 +472,7 @@ function isCurrentAppSettingsRecord(
     'concurrentAgents',
     'agentsUseChats',
     'chatNotifications',
+    'keepAwake',
     'firstLaunchSetupCompleted',
     'disabledRuntimeIds',
     'defaultRuntimeId',
@@ -517,6 +520,7 @@ function isCurrentAppSettingsRecord(
     isAgentCount(record.concurrentAgents) &&
     typeof record.agentsUseChats === 'boolean' &&
     typeof record.chatNotifications === 'boolean' &&
+    (record.keepAwake === undefined || typeof record.keepAwake === 'boolean') &&
     typeof record.firstLaunchSetupCompleted === 'boolean' &&
     Array.isArray(record.agentProfiles) &&
     Array.isArray(record.disabledRuntimeIds) &&

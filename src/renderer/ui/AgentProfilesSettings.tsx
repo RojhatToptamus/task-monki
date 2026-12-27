@@ -84,7 +84,7 @@ export function AgentProfilesSettings({
           </Field>
           <Notice>{error}</Notice>
           {deleting ? (
-            <Card title={`Delete ${draft.name}?`} note="Tasks and Designs that use it keep their copy." steps={[
+            <Card title={`Delete ${draft.name}?`} note="Work that uses it keeps its copy." steps={[
               <Button key="delete" look="danger" state={action.state('delete')} disabled={busy} onPress={() => void action.run(async () => {
                 await onDeleteAgentProfile(draft.id!);
                 edit(undefined);

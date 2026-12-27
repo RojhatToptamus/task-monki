@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
 import type { ChatConflict, ChatMessage, ChatWaitCause } from '../../../shared/chat';
+import { ownWords } from '../../../shared/quotedText';
 import { otherAgentsModel, takesWork, type ModelChoice } from '../../model/chat/chatAgents';
 import { causeWords } from '../../model/chat/chatThread';
 import { pluralize } from '../../model/formatting';
@@ -48,7 +49,7 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time
       <Fragment key={message.id}>
         {first ? <Row name={<Text role="note" {...(needsPerson ? { tone: 'waiting' } : {})}>{words}</Text>} steps={step ? <Button onPress={step.act}>{step.label}</Button> : null} /> : null}
         {/* What waits for a yes is read in full before it is given. */}
-        <Row whole={Boolean(message.needsYes)} name={<>{from ? <><Text role="note">{from}</Text>{message.needsYes ? '\n' : ' '}</> : null}{message.text || 'Files'}</>} steps={<>
+        <Row whole={Boolean(message.needsYes)} name={<>{from ? <><Text role="note">{from}</Text>{message.needsYes ? '\n' : ' '}</> : null}{(message.needsYes ? message.text : ownWords(message.text)) || 'Files'}</>} steps={<>
           {writing && message.needsYes ? <Button onPress={() => act(writing.allow(message.id))}>Allow</Button> : null}
           {mine && !message.sender && !host.fixedWords ? <IconButton icon="edit" label="Edit" onPress={() => onEdit(message)} /> : null}
           {mine ? <IconButton icon="close" label="Remove" onPress={() => act(writing.edit({ id: message.id }))} /> : null}
@@ -99,7 +100,7 @@ export function KeptMessages({ kept, words, onDismiss }: { kept: NonNullable<Cha
   return <List label={words}>{kept.map((message, index) => (
     <Fragment key={message.id}>
       {message.error || index === 0 || kept[index - 1]!.error ? <Row whole name={<Text role="note" live {...(message.error ? { tone: 'waiting' } : {})}>{message.error ?? words}</Text>} /> : null}
-      <Row name={message.text || 'Files'} steps={message.error && onDismiss ? <IconButton icon="close" label="Remove" onPress={() => onDismiss(message.id)} /> : null} />
+      <Row name={ownWords(message.text) || 'Files'} steps={message.error && onDismiss ? <IconButton icon="close" label="Remove" onPress={() => onDismiss(message.id)} /> : null} />
     </Fragment>
   ))}</List>;
 }

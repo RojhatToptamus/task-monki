@@ -33,6 +33,7 @@ function supervise(options: { now?: () => number; connectionKey?: HostSupervisor
   const hosts: FakeHost[] = [];
   const statuses: HostStatus[] = [];
   const native = vi.fn(async () => 'answered');
+  const awake: boolean[] = [];
   const timers: Array<{ ms: number; run(): void; cleared: boolean }> = [];
   const supervisor = new HostSupervisor<string>({
     configuration,
@@ -46,6 +47,7 @@ function supervise(options: { now?: () => number; connectionKey?: HostSupervisor
     native,
     ...(options.connectionKey ? { connectionKey: options.connectionKey } : {}),
     onStatus: (status) => statuses.push(status),
+    keepAwake: (on) => awake.push(on),
     log: () => undefined,
     now: options.now ?? (() => 0),
     setTimer: (run, ms) => {
@@ -63,7 +65,7 @@ function supervise(options: { now?: () => number; connectionKey?: HostSupervisor
     for (const timer of due) timer.run();
     return due.map((timer) => timer.ms);
   };
-  return { supervisor, hosts, statuses, native, timers, fire };
+  return { supervisor, hosts, statuses, native, awake, timers, fire };
 }
 
 describe('HostSupervisor', () => {
@@ -185,6 +187,27 @@ describe('HostSupervisor', () => {
     expect(clean.hosts[0]!.killed).toBe(false);
     expect(clean.timers.every((timer) => timer.cleared || timer.ms === 60_000)).toBe(true);
     expect(clean.hosts).toHaveLength(1);
+  });
+
+  it('lets the computer sleep once the host that kept it awake crashed or has to stop', async () => {
+    const { supervisor, hosts, awake, fire } = supervise();
+    supervisor.start();
+    hosts[0]!.say({ type: 'ready' });
+    hosts[0]!.say({ type: 'keep-awake', on: true });
+    hosts[0]!.exit(1);
+    expect(awake).toEqual([true, false]);
+    // What the dead host still says counts for nothing.
+    hosts[0]!.say({ type: 'keep-awake', on: true });
+    fire();
+    hosts[1]!.say({ type: 'ready' });
+    hosts[1]!.say({ type: 'keep-awake', on: true });
+    expect(awake).toEqual([true, false, true]);
+    const stopped = supervisor.shutdown();
+    expect(awake.at(-1)).toBe(false);
+    hosts[1]!.say({ type: 'keep-awake', on: true });
+    expect(awake.at(-1)).toBe(false);
+    hosts[1]!.exit(0);
+    await stopped;
   });
 
   it('answers the host\'s native calls', async () => {

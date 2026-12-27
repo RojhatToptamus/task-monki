@@ -327,6 +327,8 @@ export interface TaskManagerAppSettings {
   agentsUseChats: boolean;
   /** Whether the computer tells the person when a chat out of sight needs them, failed or finished. */
   chatNotifications: boolean;
+  /** Whether this computer stays awake while an agent works. Unset is yes. */
+  keepAwake?: boolean;
   /** The side chats' default model and effort; unset follows the main chat. */
   externalExecutables: ExternalExecutablePathSettings;
   /** Each agent's named executable; null where none is named. */

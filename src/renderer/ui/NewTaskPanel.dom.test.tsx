@@ -231,7 +231,8 @@ describe('mounted existing-work import', () => {
   it('lets the keyboard browse checkouts without selecting each one', async () => {
     renderPanel({ onImport: vi.fn(), onListExistingWorktrees: async () => [
       { worktreePath: '/tmp/one', branchName: 'feat/add-search' },
-      { worktreePath: '/tmp/two', branchName: 'fix/slow-list', existingTaskId: 'task-existing' }
+      { worktreePath: '/tmp/two', branchName: 'fix/slow-list', existingTaskId: 'task-existing' },
+      { worktreePath: '/tmp/gone', branchName: 'fix/gone', problem: 'MISSING', unavailableReason: 'The folder of this checkout is gone.' }
     ] });
     fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     await screen.findByRole('option', { name: 'feat/add-search at /tmp/one' });
@@ -241,6 +242,10 @@ describe('mounted existing-work import', () => {
     const second = screen.getByRole('option', { name: 'fix/slow-list at /tmp/two', selected: false });
     expect(list.getAttribute('aria-activedescendant')).toBe(second.id);
     expect(screen.queryByRole('button', { name: 'Open task' })).toBeNull();
+    // One that Git has lost says so with the way out of it, and the keys pass it by.
+    expect(screen.getByRole('option', { name: 'fix/gone at /tmp/gone' }).textContent).toMatch(/git worktree prune.*Folder is gone/u);
+    fireEvent.keyDown(list, { key: 'ArrowDown' });
+    expect(list.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'feat/add-search at /tmp/one' }).id);
   });
 
   it('keeps the selected checkout visible, clears the filter before closing, and preserves both text drafts', async () => {

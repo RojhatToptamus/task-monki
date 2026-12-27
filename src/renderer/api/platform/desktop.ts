@@ -30,6 +30,8 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
   return {
     local: {
       host,
+      // A Design is made on the canvas, which main has only where it can keep the page apart.
+      ...(canvas ? { designs: true } : {}),
       engine: {
         status: () => transport.status(),
         onStatus: (listener) => transport.onStatus(listener),

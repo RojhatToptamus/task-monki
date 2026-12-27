@@ -331,6 +331,13 @@ decides what happens when the host ends:
 - The host polls its parent every second and shuts down when main is gone; on
   macOS the utility process also dies with main. A later launch reclaims the
   dead process's profile lease.
+- The computer stays awake while a turn works, unless the person turned that off. The
+  host decides it from the committed status of its runs (`KeepAwake`), from the end of
+  recovery on: a turn that waits for the person or for recovery does not count, nor does
+  the record of an agent's own helper. The host tells main, and main alone holds the
+  system's lock (`SleepBlocker`). Main lets go when the host says so, when the host ends
+  in any way, and as the shutdown of the host begins. The screen can turn off, and closing
+  the lid can still put a laptop to sleep.
 - Quit reads `autoInstallUpdatesOnQuit` through main's client, waiting at most
   5 seconds; if the host cannot answer, a downloaded update waits for a later
   quit. Main then asks the host to

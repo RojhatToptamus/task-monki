@@ -33,8 +33,8 @@ Chats without a task are not on the board.
   question can be about a finding, lines, a file, a section of the walkthrough or a
   pull request discussion. An answer reaches the main chat only when the person puts
   it there: **Add to my message**, or **Add to request** on Review.
-- Settings › Agents sets how many agents work at once, whether agents use other
-  chats, and notifications.
+- Settings › Agents sets how many agents work at once, whether the computer stays
+  awake while they work, whether agents use other chats, and notifications.
 
 `docs/workflows/CHAT.md` is the source of truth for messages, pauses, sessions,
 copies, versions and branches.
@@ -61,8 +61,8 @@ and Finish setup. An agent is connected and downloaded there, and a missing Git 
 Only Git is required: a folder and an agent can come later, and New task asks for
 them. It stays open until the user explicitly finishes
 setup before entering the board and creating tasks; meanwhile New task waits in
-its place and says so. A user can enter Designs without a source repository
-because standalone Designs use Task Monki-managed storage. Finishing setup
+its place and says so. Where the platform has a canvas (macOS), a user can enter Designs
+without a source repository, because standalone Designs use Task Monki-managed storage. Finishing setup
 re-checks Git before the completion flag is saved. GitHub's and GitLab's links are not part of setup: Settings ›
 Repositories connects them, and the steps that need one say when it is missing. A passively discovered on-demand runtime is startable but is not
 labeled Ready until its runtime-owned live check succeeds. Authentication,

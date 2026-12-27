@@ -39,6 +39,8 @@ export interface HostSupervisorOptions<Port> {
     refused(provider: RemoteProvider): void;
   };
   onStatus(status: HostStatus): void;
+  /** Whether the host needs the computer awake: false as soon as it ends or is asked to stop. */
+  keepAwake(on: boolean): void;
   log(text: string): void;
   restartDelaysMs?: readonly number[];
   restartWindowMs?: number;
@@ -107,6 +109,9 @@ export class HostSupervisor<Port> {
         this.setStatus({ state: 'ready' });
       } else if (message.type === 'failed') {
         this.failure = { reason: message.reason, message: message.message };
+      } else if (message.type === 'keep-awake') {
+        // A host that stops asks for nothing more, whatever it still says.
+        if (!this.stopping) this.options.keepAwake(message.on);
       } else if (message.type === 'native-call') {
         const { id, type: _type, ...call } = message;
         void this.options.native(call as NativeCall).then(
@@ -167,6 +172,7 @@ export class HostSupervisor<Port> {
 
   /** Asks the host to stop, and kills it once the budget is spent. */
   shutdown(): Promise<void> {
+    this.options.keepAwake(false);
     this.stopping ??= new Promise<void>((resolve) => {
       if (this.restartTimer !== undefined) this.clearTimer(this.restartTimer);
       const child = this.child;
@@ -190,6 +196,7 @@ export class HostSupervisor<Port> {
   private exited(child: HostProcess, code: number, ready: boolean): void {
     if (this.child !== child) return;
     this.child = undefined;
+    this.options.keepAwake(false);
     if (this.stopping) return;
     const failure = this.failure ?? (!ready && FAILURES_BY_EXIT_CODE[code] ? { reason: FAILURES_BY_EXIT_CODE[code]!, message: 'Task Monki could not open its data.' } : undefined);
     if (failure || !ready) {

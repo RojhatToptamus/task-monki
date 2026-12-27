@@ -217,7 +217,7 @@ import {
   type TaskRemoteSource
 } from '../../shared/remoteWork';
 import { startsFromExistingWork, taskGoal } from '../../shared/promptTemplates';
-import { inspectExistingWorktree, listGitWorktrees, WorktreeService } from '../worktree/WorktreeService';
+import { inspectExistingWorktree, listGitWorktrees, worktreeProblem, WorktreeService } from '../worktree/WorktreeService';
 import { inspectImportPreview } from '../git/ImportPreview';
 import { inspectRepositoryWorktreePreparation, requireValidRepository, validateRepositoryPath } from '../repository/RepositoryPreflight';
 import { selectRepositoryImpact } from '../repository/repositoryImpact';
@@ -257,6 +257,7 @@ import { chatRuns } from '../chat/chatConversation';
 import { askSubject, ChatSubjects } from '../chat/ChatSubjects';
 import { ChatTurns, START_LABEL } from '../chat/ChatTurns';
 import { TurnChangeCounter } from '../chat/TurnChangeCounter';
+import { KeepAwake } from '../agent/KeepAwake';
 import { turnFailure } from '../../shared/turnFailure';
 import type {
   ChatMessage,
@@ -442,6 +443,7 @@ export class TaskManagerService {
   private readonly chatLinks: ChatLinks;
   private readonly chatVersions: ChatVersions;
   private readonly turnChanges: TurnChangeCounter;
+  private readonly keepAwake?: KeepAwake;
   private readonly designDrafts?: DesignDraftStore;
   /** Each Git host's delivery, by the host a repository's record names. */
   private readonly delivery: Readonly<Record<RemoteProvider, PullRequestDelivery>>;
@@ -510,6 +512,8 @@ export class TaskManagerService {
       designWorktreeRoot?: string;
       designSkillRoot?: string;
       designDraftStore?: DesignDraftStore;
+      /** Keeps this computer awake, or lets it sleep again; absent where the host cannot. */
+      keepAwake?: (on: boolean) => void;
       /** Where the host records why its own work stopped, such as a Design candidate. */
       log?: (message: string) => void;
       designBrowserRuntime?: DesignBrowserOwner;
@@ -757,6 +761,12 @@ export class TaskManagerService {
       changed: (run) => this.recordTurnFilesChanged(run),
       ...(options.log ? { log: options.log } : {})
     });
+    // Where agents are off, the records of runs are made up: no turn works.
+    if (options.keepAwake && !options.agentProviderStartupDisabledReason) {
+      this.keepAwake = new KeepAwake({
+        store: this.agentRuntimeStore, allowed: () => this.appSettings.keepAwake !== false, set: options.keepAwake
+      });
+    }
     this.chats = new ChatService({
       store, turns: this.chatTurns, events, personWrote: () => this.chatLinks.personWrote(), ...(options.log ? { log: options.log } : {})
     });
@@ -848,6 +858,8 @@ export class TaskManagerService {
       .then(() => {
         this.assertInitializing();
         this.lifecycleState = 'READY';
+        // From here on: until recovery ends, a run's record can be of a turn that ended with the last process.
+        this.keepAwake?.start();
         // What was read meanwhile is read again: recovery changed records without an event for each.
         this.events.emit({ type: 'projection.updated', scope: { kind: 'APP' }, payload: {}, at: new Date().toISOString() });
         // Once ready, since a Disconnect a stop cut short stops turns as Stop does: it finishes,
@@ -1221,6 +1233,7 @@ export class TaskManagerService {
       const settings = await this.updateAppSettingsInternal(input);
       // With more places, what waits for one goes out.
       if (input.concurrentAgents !== undefined) void this.chats.pumpAll();
+      this.keepAwake?.settle();
       return settings;
     });
   }
@@ -1851,15 +1864,19 @@ export class TaskManagerService {
       const taskRoot = await realpath(this.worktrees.getRootDir()).catch(() => this.worktrees.getRootDir());
       const result: ExistingWorktree[] = [];
       for (const entry of entries) {
-        if (path.dirname(path.resolve(entry.path)) === taskRoot) continue;
+        // A bare repository is no checkout at all.
+        if (entry.bare || path.dirname(path.resolve(entry.path)) === taskRoot) continue;
+        const problem = worktreeProblem(entry);
+        if (problem || !entry.branch) {
+          result.push({ worktreePath: entry.path, branchName: entry.branch, ...problem });
+          continue;
+        }
         try {
-          if (entry.bare || entry.detached || !entry.branch) throw new UserFacingError('Select a checkout on a named branch.');
-          if (entry.locked || entry.prunable) throw new UserFacingError('Git has this checkout locked or cannot find it.');
           const worktreePath = await realpath(entry.path);
           const existing = await this.store.findTaskForExistingWork({ repositoryId, worktreePath, gitCommonDir, branchName: entry.branch });
           result.push({
             // A bare repository, as a Git host's here is, has no primary checkout: its first entry is itself.
-            worktreePath, branchName: entry.branch, isPrimary: entry === entries[0] && !entry.bare, existingTaskId: existing?.id,
+            worktreePath, branchName: entry.branch, isPrimary: entry === entries[0], existingTaskId: existing?.id,
             existingTask: existing ? { title: existing.title, workflowPhase: existing.workflowPhase } : undefined
           });
         } catch (error) {
@@ -1869,7 +1886,8 @@ export class TaskManagerService {
           });
         }
       }
-      return result;
+      // What cannot be used stands last, in Git's order as the rest.
+      return [...result.filter((item) => !item.unavailableReason), ...result.filter((item) => item.unavailableReason)];
     });
   }
 
@@ -4289,6 +4307,7 @@ export class TaskManagerService {
     if (this.shutdownWork) return this.shutdownWork;
     if (this.lifecycleState === 'STOPPED') return Promise.resolve();
     this.lifecycleState = 'SHUTTING_DOWN';
+    this.keepAwake?.stop();
     const runtimeDrain = this.runtimeOperations.close();
     const promptRefinementShutdown = this.promptRefiner.beginShutdown();
     this.previewRecipeGenerator.shutdown();
