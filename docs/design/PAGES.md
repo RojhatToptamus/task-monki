@@ -13,6 +13,7 @@ say it. The whole card opens the task.
 
 **The Inbox** has one row for each task that waits for the person: the kind of the decision, the title, why
 it waits, one recorded fact, and its age. A plain question about a command can be answered in the row.
+With nothing in it, one sentence says so.
 
 A review that ended waits in one of four words, the same on the card and in the Inbox: Agent asked a
 question, Review failed, Fixes ready for review, Needs changes. It also says so in a toast, except on a page
@@ -127,6 +128,8 @@ then sends it. Shift+Cmd+F gives a file the whole page.
   **Open task**.
 - **A side chat** stands beside the page of a task or beside a chat. An answer that the page can use carries
   that step at the end of its row. A question about a finding or about lines of code shows them in the field.
+- **A quote** in a person's message, such as an answer of a side chat, stands as a quote. The agent gets the words
+  as they were written.
 - **A new chat** is one field in the middle of the sheet, with the repository and the model in its row.
 - **Find** (Cmd+K) is one field over the page, with chats and Designs under it, archived ones too. A row
   shows the words around the place that was found. **Find in a chat** (Cmd+F) stands at the top right of the
@@ -136,6 +139,8 @@ then sends it. Shift+Cmd+F gives a file the whole page.
   asks first and says what goes and what stays.
 
 ## Designs
+
+Where the platform has no canvas there are no Designs, and nothing in the app names them.
 
 The chat of a Design is the same chat, with the canvas beside it. A turn that made a version ends with that
 version and its menu. One that made none says why. The versions stand over the canvas as one choice. While an
@@ -152,6 +157,8 @@ agent's settings. The foot has Cancel, **Create task** and **Start work**, which
 
 - Work that already has a task stays in its list with "Has task". Chosen, it asks for nothing more, and the
   main step is **Open task**.
+- A checkout that Git has locked, whose folder is gone or that is on no branch stands last in the list, with what is
+  wrong and what the person can do. Task Monki changes nothing about it.
 - A refined description is an object under the field, with Revert and Accept.
 - Why the two steps wait stands at the start of the foot, unless a notice says it: what the text needs, the
   place, what is still read, or files that failed.

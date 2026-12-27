@@ -217,7 +217,7 @@ import {
   type TaskRemoteSource
 } from '../../shared/remoteWork';
 import { startsFromExistingWork, taskGoal } from '../../shared/promptTemplates';
-import { inspectExistingWorktree, listGitWorktrees, WorktreeService } from '../worktree/WorktreeService';
+import { inspectExistingWorktree, listGitWorktrees, worktreeProblem, WorktreeService } from '../worktree/WorktreeService';
 import { inspectImportPreview } from '../git/ImportPreview';
 import { inspectRepositoryWorktreePreparation, requireValidRepository, validateRepositoryPath } from '../repository/RepositoryPreflight';
 import { selectRepositoryImpact } from '../repository/repositoryImpact';
@@ -1851,15 +1851,19 @@ export class TaskManagerService {
       const taskRoot = await realpath(this.worktrees.getRootDir()).catch(() => this.worktrees.getRootDir());
       const result: ExistingWorktree[] = [];
       for (const entry of entries) {
-        if (path.dirname(path.resolve(entry.path)) === taskRoot) continue;
+        // A bare repository is no checkout at all.
+        if (entry.bare || path.dirname(path.resolve(entry.path)) === taskRoot) continue;
+        const problem = worktreeProblem(entry);
+        if (problem || !entry.branch) {
+          result.push({ worktreePath: entry.path, branchName: entry.branch, ...problem });
+          continue;
+        }
         try {
-          if (entry.bare || entry.detached || !entry.branch) throw new UserFacingError('Select a checkout on a named branch.');
-          if (entry.locked || entry.prunable) throw new UserFacingError('Git has this checkout locked or cannot find it.');
           const worktreePath = await realpath(entry.path);
           const existing = await this.store.findTaskForExistingWork({ repositoryId, worktreePath, gitCommonDir, branchName: entry.branch });
           result.push({
             // A bare repository, as a Git host's here is, has no primary checkout: its first entry is itself.
-            worktreePath, branchName: entry.branch, isPrimary: entry === entries[0] && !entry.bare, existingTaskId: existing?.id,
+            worktreePath, branchName: entry.branch, isPrimary: entry === entries[0], existingTaskId: existing?.id,
             existingTask: existing ? { title: existing.title, workflowPhase: existing.workflowPhase } : undefined
           });
         } catch (error) {
@@ -1869,7 +1873,8 @@ export class TaskManagerService {
           });
         }
       }
-      return result;
+      // What cannot be used stands last, in Git's order as the rest.
+      return [...result.filter((item) => !item.unavailableReason), ...result.filter((item) => item.unavailableReason)];
     });
   }
 

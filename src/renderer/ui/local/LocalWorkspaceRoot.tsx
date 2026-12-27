@@ -988,7 +988,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     overlays: (
       <>
         <Presence>{findingChat ? (
-          <ChatJump client={host} repositories={snapshot.repositories} designsFirst={nav.now().view === 'designs'} onClose={() => setFindingChat(false)} onChoose={(id, kind) => {
+          <ChatJump client={host} designs={Boolean(local.designs)} repositories={snapshot.repositories} designsFirst={nav.now().view === 'designs'} onClose={() => setFindingChat(false)} onChoose={(id, kind) => {
             if (kind === 'DESIGN') {
               nav.showView('designs');
               void designs.loadDesign(id, { select: true, showLoading: true });

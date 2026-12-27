@@ -1,5 +1,6 @@
 import type { PullRequestDiscussion } from '../../shared/contracts';
 import type { AskSubject } from '../../shared/chat';
+import { quotedLines } from '../../shared/quotedText';
 import { formatCommentLocation } from './formatting';
 import { discussionAuthor, discussionSummary } from './pullRequestFeedback';
 
@@ -38,7 +39,7 @@ const QUOTE_LIMIT = 4_000;
 export function quotedAnswer(answer: string): string {
   const text = answer.trim();
   const kept = text.length > QUOTE_LIMIT ? `${text.slice(0, QUOTE_LIMIT).trimEnd()}…` : text;
-  return `${kept.split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n')}\n\n`;
+  return `${quotedLines(kept).join('\n')}\n\n`;
 }
 
 /** Appends follow-up text to a draft, a blank line apart. */

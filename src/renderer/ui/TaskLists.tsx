@@ -313,8 +313,7 @@ export function TaskInbox({
   const mixed = listMixesLocations(decisions);
 
   return (
-    // Nothing waiting: the title says so, and the page adds nothing.
-    decisions.length === 0 ? null : (
+    decisions.length === 0 ? <Empty>Nothing is waiting on you.</Empty> : (
       <Card>
         <List label="Waiting on you">
           {decisions.map((item) => (

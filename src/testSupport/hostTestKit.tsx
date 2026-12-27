@@ -74,7 +74,7 @@ export function staticMarkupWithHost(ui: ReactElement, host: HostClient = testHo
 export function localTestPlatform(host: HostClient, overrides: Partial<Platform> = {}): Platform {
   const stores = hostStores(host);
   return {
-    local: { host: stores.host },
+    local: { host: stores.host, designs: true },
     hub: noHubAccount(),
     native: {},
     views: stores.views,

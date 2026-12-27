@@ -61,8 +61,8 @@ and Finish setup. An agent is connected and downloaded there, and a missing Git 
 Only Git is required: a folder and an agent can come later, and New task asks for
 them. It stays open until the user explicitly finishes
 setup before entering the board and creating tasks; meanwhile New task waits in
-its place and says so. A user can enter Designs without a source repository
-because standalone Designs use Task Monki-managed storage. Finishing setup
+its place and says so. Where the platform has a canvas (macOS), a user can enter Designs
+without a source repository, because standalone Designs use Task Monki-managed storage. Finishing setup
 re-checks Git before the completion flag is saved. GitHub's and GitLab's links are not part of setup: Settings ›
 Repositories connects them, and the steps that need one say when it is missing. A passively discovered on-demand runtime is startable but is not
 labeled Ready until its runtime-owned live check succeeds. Authentication,

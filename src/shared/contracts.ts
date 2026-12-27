@@ -1118,6 +1118,8 @@ export interface ExistingWorktree {
   worktreePath: string;
   branchName?: string;
   isPrimary?: boolean;
+  /** What keeps it from being used, where Git says it: it is locked, its folder is gone, or it is on no branch. */
+  problem?: 'LOCKED' | 'MISSING' | 'NO_BRANCH';
   unavailableReason?: string;
   existingTaskId?: string;
   existingTask?: Pick<Task, 'title' | 'workflowPhase'>;

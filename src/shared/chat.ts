@@ -1,5 +1,6 @@
 import type { AgentCommandApprovalRequest, AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId, InteractionRequestRecord } from './agent';
 import type { PersonActor } from './collab/actor';
+import { ownWords } from './quotedText';
 import type { ReviewRequestRecord } from './reviewRounds';
 
 /**
@@ -314,13 +315,14 @@ export function chatWaitCauses(situation: ChatSituation): Map<string, ChatWaitCa
   return causes;
 }
 
-/** A chat's name from its first words, on one line. */
+/** A name from the first words that the person wrote, on one line. It ends at a word, except where one word takes most of the room. */
 export function chatTitleFrom(text: string, limit = 60): string {
-  const line = text.replace(/\s+/gu, ' ').trim();
+  const line = ownWords(text).replace(/\s+/gu, ' ').trim();
   if (line.length <= limit) return line;
-  const cut = line.slice(0, limit);
-  const word = cut.lastIndexOf(' ');
-  return `${(word > limit / 2 ? cut.slice(0, word) : cut).trimEnd()}…`;
+  const word = line.lastIndexOf(' ', limit);
+  // Half a sign of two units is no sign.
+  const cut = word > limit / 2 ? line.slice(0, word) : line.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, '');
+  return `${cut.replace(/[\s,;:([{\u2013\u2014-]+$/u, '')}…`;
 }
 
 /**

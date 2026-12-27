@@ -616,9 +616,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       : (local ? local.loading : session && !session.loaded) ? { reading: true } : undefined;
   const error = local?.error ?? session?.error;
   const showsView = !openTask;
-  // Designs where a host offers them: This computer, or a runner of the person's team.
-  const runnersOfferDesigns = Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
-  const offersDesigns = Boolean(local) || runnersOfferDesigns;
+  // Designs where a host makes them and this platform can show them: This computer, or a runner of the person's team.
+  const runnersOfferDesigns = Boolean(platform.designCanvas ?? platform.designFrames) && Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
+  const offersDesigns = Boolean(local && platform.local?.designs) || runnersOfferDesigns;
   const designsShow = view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns);
   const newTaskLeads = !shown && isTasksView(view) && !engine;
   // A page with a list has its own bar and its own New.
@@ -705,8 +705,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     <Page busy><Skeleton /></Page>
   ) : designsShow ? (
     <DesignsPage
-      thisComputer={Boolean(platform.local)}
-      {...(local?.designs && !engine ? { local: local.designs } : {})}
+      thisComputer={Boolean(platform.local?.designs)}
+      {...(platform.local?.designs && local?.designs && !engine ? { local: local.designs } : {})}
       {...(session ? { session } : {})}
       {...(platform.designFrames ? { frames: platform.designFrames } : {})}
       openLink={(url) => platform.native.openExternal?.(url)}

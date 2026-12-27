@@ -85,6 +85,8 @@ export interface DesignFrames {
 export interface LocalPlatform {
   /** This computer's host, which serves the person every operation. */
   host: HostClient;
+  /** It makes Designs: it has what shows them. Without it the app names none. */
+  designs?: true;
   /** Its engine as the window shows it; the development host has none to wait for. */
   engine?: LocalEngine;
   /** Where a key connection's key is given: the desktop's own bridge to main, never a host operation. */
