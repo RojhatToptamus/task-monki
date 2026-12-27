@@ -183,13 +183,16 @@ by the stored run before any provider starts:
   known.
 
 A message whose delivery is not known is never sent again by itself: the person sends it
-again. **Resume** sends what is held.
+again. **Resume** sends what is held, also before Git has looked at the turn that the start ended.
 
 A turn that ran when its agent's program ended is over once no program can find it
 again. The adapter emits `TURN_LOST_EVENT`, and `AgentOrchestrator` ends the run as
 failed with the reason that the adapter recorded: the agent stopped, or the app closed.
 
 - An ACP turn is lost with its process, and at the next start of the app.
+- A turn that was recorded and never began is still `QUEUED`, which is only so before the first word goes to the
+  agent. No program knows it. Once every runtime reconciled its own, the next start ends it like a lost one, and
+  its message waits, held. A review or a refinement that never began ends as interrupted.
 - For Codex, the next App Server resumes the thread first. It adopts a turn that still
   runs and finalizes one that ended. Every other turn is lost.
 - A turn that no program looked for again stays `RECOVERY_REQUIRED`, and its chat

@@ -508,10 +508,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   /** Ends a turn as failed after its program ended under it, with the reason its adapter recorded. */
   private async endLostTurn(runId: string, reason?: string): Promise<void> {
     const run = await this.taskRuntime.getRun(runId);
-    if (!run || !['RECOVERY_REQUIRED', 'LOST'].includes(run.status)) return;
+    if (!run || !['QUEUED', 'RECOVERY_REQUIRED', 'LOST'].includes(run.status)) return;
     const byPerson = this.endedByPerson.get(run.id);
     this.endedByPerson.delete(run.id);
-    if (run.status === 'RECOVERY_REQUIRED') {
+    if (run.status !== 'LOST') {
       if (byPerson === 'HERE') return this.resolveRecoveryRun(run, YOU_ENDED);
       const terminalReason = byPerson ? ENDED_ELSEWHERE_REASON : this.leftRunIds.has(run.id) ? APP_CLOSED_REASON : reason ?? run.terminalReason ?? AGENT_CLOSED_REASON;
       const ended = await this.taskRuntime.applyTaskRuntimeEventIfRunStatus(
@@ -521,7 +521,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           agentSessionId: run.sessionId, serverInstanceId: run.serverInstanceId, source: 'provider',
           payload: { terminalReason }
         }),
-        ['RECOVERY_REQUIRED'],
+        [run.status],
         `lost-turn:${run.id}`
       );
       if (!ended) return;
@@ -1809,6 +1809,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         );
       }
     }
+    if (await this.endUnsentTurns()) await this.reconcileSettledReadOnlyTurns();
   }
 
   private async reconcilePersistedServerOwnership(): Promise<void> {
@@ -1984,6 +1985,24 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         `startup-transient-ended:${run.id}`
       );
     }
+  }
+
+  /**
+   * Ends the turns that an earlier process recorded and never began: they are still `QUEUED`, which is only so
+   * before the first word goes to a provider. No process of an agent knows them, so no runtime reconciled them,
+   * and each would hold its chat for good. Answers whether one waited in the scheduler: its owner is not told yet.
+   */
+  private async endUnsentTurns(): Promise<boolean> {
+    let scheduled = false;
+    for (const runId of this.leftRunIds) {
+      const run = await this.runtimeStore.getRun(runId);
+      if (run?.status !== 'QUEUED') continue;
+      const ofChat = run.owner.kind === 'TASK' && !isTaskReadOnlyTurnPurpose(run.purpose);
+      scheduled ||= !ofChat;
+      // One that cannot be ended keeps the person's Stop, and never the app from starting.
+      await (ofChat ? this.endLostTurn(run.id) : this.cancelQueuedTurn(run.id, APP_CLOSED_REASON, `startup-unsent:${run.id}`)).catch(() => undefined);
+    }
+    return scheduled;
   }
 
   private async stopAbandonedPreviewRecipeGenerations(): Promise<void> {
