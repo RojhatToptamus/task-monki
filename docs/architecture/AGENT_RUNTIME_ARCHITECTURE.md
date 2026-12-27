@@ -275,8 +275,9 @@ selected references, the managed worktree, and one `inspect_design` grant.
 
 Codex Designs keep worktree-scoped writes and approval policy `never`.
 The packaged app's Internet access setting controls web search and Design
-command network access. Live enables both; Off and Cached search keep Design
-commands offline. Each queued update reads the current setting when it starts.
+command network access. Live enables both, and the second reaches other programs
+on this computer too. Off and Cached search keep Design commands offline. Each
+queued update reads the current setting when it starts.
 Executed runs retain the permissions they used. MCP access remains independent.
 Changes save immediately, active turns keep their permissions, and Settings
 shows pending external-tool changes until Codex becomes idle and applies them.

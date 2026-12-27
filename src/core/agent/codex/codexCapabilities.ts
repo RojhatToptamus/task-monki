@@ -129,7 +129,7 @@ export const CODEX_RUNTIME_DESCRIPTOR: AgentRuntimeDescriptor = {
   options: [
     {
       id: 'webSearch', label: 'Internet access', type: 'choice', default: 'disabled', browserDev: false,
-      description: 'Live also lets a Design’s commands use the internet.',
+      description: 'Live also lets a Design’s commands use the internet and other programs on this computer.',
       choices: [{ value: 'disabled', label: 'Off' }, { value: 'cached', label: 'Cached search' }, { value: 'live', label: 'Live' }]
     },
     { id: 'mcpServers', label: 'MCP servers', type: 'switch', default: 'off', browserDev: false },
