@@ -142,6 +142,22 @@ describe('A commit that the person sees first', () => {
     expect((await s.review())?.status).toBe('PASSED');
   }, TIMEOUT);
 
+  it('names what was left out where it holds the removal of the folder, as nothing else shows it', async () => {
+    const s = await worked();
+    await s.commit(['.env', '__pycache__/a.pyc']);
+    const remove = () => s.service.deleteTask({ taskId: s.task.id, removeWorktree: true });
+    await expect(remove()).rejects.toThrow('The worktree still has .env and __pycache__/a.pyc, which you left out of the commits. Move or delete them first.');
+    await fs.rm(path.join(s.folder, '__pycache__'), { recursive: true });
+    await expect(remove()).rejects.toThrow('The worktree still has .env, which you left out of the commits. Move or delete it first.');
+    // What is not committed besides stands on the page, and is the first thing to do.
+    await s.put('README.md', 'changed again\n');
+    await expect(remove()).rejects.toThrow('The worktree has uncommitted changes. Commit or discard them first.');
+    // A file that Git holds is not deleted to get rid of its change.
+    await fs.rm(path.join(s.folder, '.env'));
+    await s.commit(['README.md']);
+    await expect(remove()).rejects.toThrow('The worktree still has changes in README.md, which you left out of the commits. Commit or discard them first.');
+  }, TIMEOUT);
+
   it('leaves out both ends of a file that moved', async () => {
     const s = await worked();
     await git(s.folder, ['checkout', '--', 'README.md']);

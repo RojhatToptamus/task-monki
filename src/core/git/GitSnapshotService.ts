@@ -377,6 +377,13 @@ function statusEntries(statusOutput: string): { record: string; paths: string[] 
   return entries;
 }
 
+/** The files of a worktree that no commit has as they are, new ones too, and whether Git tracks each. */
+export async function uncommittedFiles(worktreePath: string): Promise<{ path: string; tracked: boolean }[]> {
+  const output = await git(worktreePath, [...GIT_STATUS_ARGS]);
+  return statusEntries(output).filter(({ record }) => !record.startsWith('# '))
+    .flatMap(({ record, paths }) => (paths.length ? paths : [record]).map((path) => ({ path, tracked: !record.startsWith('? ') })));
+}
+
 /** Those of `paths` that stay left out: all but the ones that the last commit holds as they are. */
 export async function stillLeftOut(worktreePath: string, paths: readonly string[]): Promise<string[]> {
   if (!paths.length) return [];
