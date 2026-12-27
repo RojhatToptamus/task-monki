@@ -11,9 +11,10 @@ async function program(script: string) {
 }
 
 // Node's HTTP/2 session on a line that ends or fails can write to it once more, which ends main.
-it.each([
+it.each<[string, string]>([
   ['the program ends', 'process.exit(0);'],
-  ['it closes its output and goes on', 'fs.closeSync(1); setTimeout(() => {}, 60_000);'],
+  // Node on Windows never closes the output that it began with.
+  ...(process.platform === 'win32' ? [] : [['it closes its output and goes on', 'fs.closeSync(1); setTimeout(() => {}, 60_000);']] as Array<[string, string]>),
   ['it is killed while bytes wait', 'process.kill(process.pid, "SIGKILL");']
 ])('says only that the line is closed: %s', async (_how, script) => {
   const { child, line } = await program(script);
