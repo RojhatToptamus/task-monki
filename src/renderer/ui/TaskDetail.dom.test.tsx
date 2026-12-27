@@ -16,6 +16,8 @@ import { OpenConnectionsContext, OpenModelsContext } from './useConnections';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import type { RendererOperations } from '../../shared/host/operations';
 import type { HostFacts } from '../api/hostClient';
+import { HostRequestError } from '../api/hostTransports';
+import { Canceled } from '../parts/useAction';
 import { rankOf, waits } from '../test/rank';
 
 const hostOps = { inspectOpenTarget: vi.fn(() => new Promise(() => undefined)), getApplicationPreview: vi.fn(async () => ({ name: 'fixture', hasConfigurationFile: true })), readArtifact: vi.fn(async () => 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n'), readReviewChanges: vi.fn(async () => ({ status: 'UNAVAILABLE', reason: 'NOT_RECORDED' })), listTaskCommits: vi.fn(async () => ({ status: 'UNAVAILABLE' })) } as unknown as RendererOperations;
@@ -1473,6 +1475,46 @@ describe('Run review on the Overview', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+it('tells the agent nothing where the person canceled a question on the way to the failed check\'s log', async () => {
+  const props = movedBaseProps();
+  delete props.mergeSnapshot;
+  props.task = makeTaskRecord({ ...props.task, projection: { ...props.task!.projection, ciChecks: 'FAILING', merge: 'MERGEABLE' } });
+  props.ciRollup = { id: 'ci-1', taskId: 'task-1', iterationId: 'iteration-1', worktreeId: 'worktree-1', pullRequestNumber: 82, headSha: props.pullRequest!.headRefOid!, status: 'FAILING', requiredStatus: 'UNKNOWN',
+    totalCount: 1, pendingCount: 0, passingCount: 0, failingCount: 1, skippedCount: 0, canceledCount: 0, checkDetails: [{ name: 'test', status: 'failed' }], observedAt: TEST_NOW };
+  props.onReadPullRequestCheckLogs = vi.fn(async () => { throw new Canceled(); });
+  render(<Page {...props} />);
+  const fix = screen.getByRole('button', { name: 'Fix checks' });
+  fireEvent.click(fix);
+  await waitFor(() => expect(props.onReadPullRequestCheckLogs).toHaveBeenCalled());
+  await waitFor(() => expect(fix.getAttribute('aria-busy')).not.toBe('true'));
+  expect(props.chat.writing!.send).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+describe('a push that failed', () => {
+  // Catches Git's output in the card, and the same failure said by the title, the fact and the button.
+  it('is said once, in one sentence with what helps, and has Git\'s words under Details alone', async () => {
+    const printed = 'Command failed with exit code 1: git\nerror: RPC failed; HTTP 403';
+    const props = movedBaseProps();
+    delete props.mergeSnapshot;
+    props.task = makeTaskRecord({ ...props.task, projection: { ...props.task!.projection, git: 'COMMITTED_UNPUSHED', branchPublication: 'FAILED', merge: 'MERGEABLE' } });
+    props.gitSnapshot = makeGitSnapshotRecord({ status: 'COMMITTED_UNPUSHED', headSha: 'a'.repeat(40), upstreamSha: 'f'.repeat(40), aheadCount: 1 });
+    props.branchPublication = { id: 'publication-1', taskId: 'task-1', iterationId: 'iteration-1', worktreeId: 'worktree-1', remoteName: 'origin', branchName: 'task/save',
+      remoteRef: 'origin/task/save', headSha: 'a'.repeat(40), status: 'FAILED', error: printed, requestedAt: TEST_NOW, updatedAt: TEST_NOW };
+    props.drive.onCreatePullRequest = vi.fn(async () => { throw new HostRequestError('The push failed. Push again, or see what Git said.', 'FAILED', false, undefined, undefined, undefined, printed); });
+    render(<Page {...props} />);
+    const push = screen.getByRole('button', { name: 'Push update' });
+    fireEvent.click(push);
+    await waitFor(() => expect(props.drive.onCreatePullRequest).toHaveBeenCalled());
+    await waitFor(() => expect(push.getAttribute('aria-busy')).not.toBe('true'));
+    expect(screen.getAllByText('Push again, or see what Git said.')).toHaveLength(1);
+    expect(screen.queryByText(/The push failed/u)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const words = screen.getByText(/RPC failed; HTTP 403/u).closest('details');
+    expect(words?.open).toBe(false);
   });
 });
 

@@ -2,13 +2,13 @@ import { useState, type RefObject } from 'react';
 import type { HostClient } from '../api/hostClient';
 import { GitHubNotAllowedError } from '../api/serverSteps';
 import { ConfirmDialog } from '../parts/Dialog';
-import { useAction, type Action } from '../parts/useAction';
+import { Canceled, useAction, type Action } from '../parts/useAction';
 import { useGitHostLinks } from './gitHostLinks';
 
 /**
  * Asks once for each repository whether a server can use it on GitHub: `run` does a step, and one that was
- * refused for want of the person's yes waits for the answer, then runs again. A canceled question gives the
- * step its refusal.
+ * refused for want of the person's yes waits for the answer, then runs again. A canceled question ends the
+ * step without a word.
  */
 export function useGitHubYes({ facts, allowGitHub }: Pick<HostClient, 'facts' | 'allowGitHub'>) {
   const [asked, setAsked] = useState<{ repository: string; answer(yes: boolean): void }>();
@@ -25,7 +25,7 @@ export function useGitHubYes({ facts, allowGitHub }: Pick<HostClient, 'facts' | 
         return await work();
       } catch (caught) {
         if (!(caught instanceof GitHubNotAllowedError) || !allowGitHub) throw caught;
-        if (!await new Promise<boolean>((answer) => setAsked({ repository: caught.repository, answer }))) throw caught;
+        if (!await new Promise<boolean>((answer) => setAsked({ repository: caught.repository, answer }))) throw new Canceled();
         return work();
       }
     },

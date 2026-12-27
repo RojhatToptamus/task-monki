@@ -17,6 +17,7 @@ import { deliveryNoun } from './deliveryWords';
 import { baseMovedLine, clockOrDay, pluralize } from './formatting';
 import { pullRequestFeedbackLine, reviewWaitingLine } from './pullRequestFeedback';
 import { reviewTurn } from '../../shared/pullRequestFeedback';
+import { pushProblem, type PushProblem } from '../../shared/pushProblem';
 import { buildFailingChecksInvestigationPromptTemplate } from '../../shared/promptTemplates';
 
 export type PrStatusTone = 'neutral' | 'info' | 'action' | 'success' | 'error';
@@ -61,6 +62,8 @@ export interface PrStatusViewModel {
   freshnessLine?: string;
   /** What a push failure, an unconfirmed push, a rewrite or uncommitted files add to the title. */
   freshnessFact?: string;
+  /** The last push failed or is not clear, where a line of this view says so. */
+  push?: PushProblem;
   /** A head just pushed whose checks have not had time to register. */
   checksNotReported?: boolean;
   guidanceLine?: string;
@@ -219,7 +222,9 @@ function prStatusPauseText(reason: PrStatusActionPauseReason | undefined): strin
  * text and reads as written.
  */
 export function buildPrStatusViewModel(input: Parameters<typeof buildPrStatusFacts>[0] & { provider?: RemoteProvider }): PrStatusViewModel {
-  return buildPrStatusFacts(input, input.provider ?? 'GITHUB');
+  const view = buildPrStatusFacts(input, input.provider ?? 'GITHUB');
+  const push = input.branchPublication?.error ? pushProblem(input.branchPublication.error) : undefined;
+  return push && (view.freshnessLine ?? view.leadLine)?.endsWith(push.said) ? { ...view, push } : view;
 }
 
 /** The worktree and the pull request hold different commits: the PR's facts are not about this work yet. */
@@ -630,9 +635,7 @@ function createDraftPrAvailability(
     };
   }
   if (branchPublication?.status === 'AMBIGUOUS') {
-    const reason =
-      branchPublication.error?.split('\n')[0] ??
-      'It is not clear whether the last push arrived';
+    const reason = branchPublication.error ? pushProblem(branchPublication.error).said : 'It is not clear whether the last push arrived';
     return {
       showAction: true,
       overviewRelevant: true,
@@ -651,7 +654,7 @@ function createDraftPrAvailability(
     return {
       showAction: true,
       overviewRelevant: true,
-      line: `Last push failed: ${branchPublication.error}`
+      line: lastPushLine(pushProblem(branchPublication.error))
     };
   }
 
@@ -793,6 +796,11 @@ function terminalPrStatus(
   return undefined;
 }
 
+/** A failed push where no title says that it failed. */
+function lastPushLine({ said, output }: PushProblem): string {
+  return output ? `Last push failed. ${said}` : `Last push failed: ${said}`;
+}
+
 function deriveFreshness(input: {
   gitSnapshot?: GitSnapshotRecord;
   branchPublication?: BranchPublicationRecord;
@@ -810,7 +818,7 @@ function deriveFreshness(input: {
   );
   // A push that failed or went unconfirmed is named as the board names it, with what the remote said.
   if (branchPublication?.status === 'AMBIGUOUS') {
-    const line = branchPublication.error?.split('\n')[0] ?? 'Last push not confirmed';
+    const line = branchPublication.error ? pushProblem(branchPublication.error).said : 'Last push not confirmed';
     // Without the remote's own words, the title says it all.
     return { kind: 'BRANCH_DIVERGED', line, ...(branchPublication.error ? { fact: line } : {}), headline: 'Push unconfirmed' };
   }
@@ -848,10 +856,11 @@ function deriveFreshness(input: {
       return { kind: 'BRANCH_DIVERGED', line, fact: line, headline: 'Push failed' };
     }
   } else if (branchPublication?.status === 'FAILED' && branchPublication.error) {
+    const problem = pushProblem(branchPublication.error);
     return {
       kind: 'LOCAL_NOT_PUSHED',
-      line: `Last push failed: ${branchPublication.error}`,
-      fact: branchPublication.error,
+      line: lastPushLine(problem),
+      fact: problem.said,
       headline: 'Push failed'
     };
   }

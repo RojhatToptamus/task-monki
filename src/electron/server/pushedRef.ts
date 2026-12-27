@@ -25,7 +25,8 @@ export function pushedRef(start: Buffer): { ref: string } | 'NOTHING' | 'MORE' |
   if (!lines) return 'NOTHING';
   const [command, capabilities = ''] = commands[0]?.split('\0') ?? [];
   const [, to, ref] = COMMAND.exec(command ?? '') ?? [];
-  // Options would follow the end, where nothing is read any more.
-  if (commands.length !== 1 || !ref || /^0+$/u.test(to!) || /(?:^| )push-options(?: |$)/u.test(capabilities.trim())) return 'REFUSED';
+  // Options would follow the end, where nothing is read any more. Git parts these words by any white space, and
+  // takes one with a value as the word itself (`parse_feature_value`).
+  if (commands.length !== 1 || !ref || /^0+$/u.test(to!) || /(?:^|\s)push-options(?:[\s=]|$)/u.test(capabilities)) return 'REFUSED';
   return { ref };
 }

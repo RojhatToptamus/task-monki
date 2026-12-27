@@ -271,12 +271,14 @@ it('reads one ref from the start of a push, and refuses every form that it does 
   const command = `${from} ${to} refs/heads/a\0 report-status`;
   expect(pushedRef(lines(command))).toEqual({ ref: 'refs/heads/a' });
   expect(pushedRef(lines(`shallow ${from}\n`, command))).toEqual({ ref: 'refs/heads/a' });
+  // Words that only look alike are not that one.
+  expect(pushedRef(lines(`${from} ${to} refs/heads/a\0agent=git/2.50-push-options no-push-options`))).toEqual({ ref: 'refs/heads/a' });
   expect(pushedRef(Buffer.from('0000'))).toBe('NOTHING');
   expect(pushedRef(lines(command).subarray(0, 30))).toBe('MORE');
   expect(pushedRef(Buffer.concat([Buffer.from('fff0'), Buffer.alloc(70_000, 'x')]).subarray(0, 60_000))).toBe('MORE');
   for (const other of [
     lines(command, `${from} ${to} refs/heads/b`), lines(`${from} ${'0'.repeat(40)} refs/heads/a\0`), lines(`push-cert\0 report-status`), lines(`shallow ${from}`),
-    lines(`${from} ${to} refs/heads/a\0 report-status push-options`), lines(`${from} ${to} refs/heads/a b\0`), Buffer.from('0001'), Buffer.from('GET /')
+    ...['push-options', ' push-options', 'atomic\tpush-options', 'atomic\npush-options', 'atomic push-options\n', '\rpush-options\r', 'push-options=1 atomic'].map((words) => lines(`${from} ${to} refs/heads/a\0${words}`)), lines(`${from} ${to} refs/heads/a b\0`), Buffer.from('0001'), Buffer.from('GET /')
   ]) expect(pushedRef(other), other.toString('latin1')).toBe('REFUSED');
 });
 

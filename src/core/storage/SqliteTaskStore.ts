@@ -1,3 +1,4 @@
+import { pushProblem } from '../../shared/pushProblem';
 import { validateAgentProfile, type CustomAgentProfile } from '../../shared/agentProfiles';
 import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_TOTAL_BYTES } from '../../shared/attachments';
 import { askedFor, isTurnUnderWay, mainChat, type ArrangeChatsRequest, type Chat, type ChatMessage } from '../../shared/chat';
@@ -8198,7 +8199,8 @@ function boardDeliveryFacts(task: Task, state: StoreState): BoardDeliveryFacts |
   const feedback = changes ? latestPullRequestFeedback(state, task.id, number) : undefined;
   const merge = blocked ? state.mergeSnapshots.find((record) => own(record) && record.pullRequestNumber === number) : undefined;
   const reason = merge ? baseMovedReason(merge.raw) : undefined;
-  const pushError = pushFailed ? state.branchPublications.find(own)?.error?.split('\n')[0]?.slice(0, 200) : undefined;
+  const pushed = pushFailed ? state.branchPublications.find(own)?.error : undefined;
+  const pushError = pushed && pushProblem(pushed).said.split('\n')[0]!.slice(0, 200);
   const failed = ci?.checkDetails?.filter((check) => check.status === 'failed') ?? [];
   const turn = feedback ? reviewTurn(feedback) : undefined;
   const facts: BoardDeliveryFacts = {

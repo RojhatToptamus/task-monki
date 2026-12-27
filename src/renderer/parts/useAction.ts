@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react';
 import { usePending } from './pending';
 
+/** The person canceled a question that a step asked: the step ends, and nothing says so. */
+export class Canceled extends Error {}
+
 /** The control that runs one step (DESIGN.md 6.5). */
 export interface ActionState {
   /** Pressed: from the press until its pending mark ends. It refuses another press meanwhile. */
@@ -17,7 +20,7 @@ export interface Action<K extends string = string> {
   /** The last run's failure, whichever step it was. */
   error?: Error;
   state(step?: K): ActionState;
-  /** Runs `work` unless a step is in flight; resolves whether it ran and succeeded. */
+  /** Runs `work` unless a step is in flight; resolves whether it ran and succeeded. A `Canceled` one did not, and has no failure. */
   run(work: () => Promise<unknown>, step?: K): Promise<boolean>;
   /** Drops the last failure, where the person put away what it was about (a form they closed). */
   clear(): void;
@@ -52,7 +55,7 @@ export function useAction<K extends string = string>(): Action<K> {
         await work();
         return true;
       } catch (caught) {
-        setLast({ step, error: caught instanceof Error ? caught : new Error('That did not work.') });
+        if (!(caught instanceof Canceled)) setLast({ step, error: caught instanceof Error ? caught : new Error('That did not work.') });
         return false;
       } finally {
         inFlight.current = false;

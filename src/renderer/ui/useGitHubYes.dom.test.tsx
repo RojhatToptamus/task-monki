@@ -26,7 +26,9 @@ it('asks for the repository that the server wanted, and makes the call again aft
   fireEvent.click(screen.getByRole('button', { name: 'Push' }));
   await screen.findByRole('dialog', { name: 'Let my-server use dana/shop on GitHub?' });
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect((await screen.findByRole('alert')).textContent).toBe('my-server cannot use dana/shop on GitHub.');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // The person decided it, so nothing tells them.
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(call).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole('button', { name: 'Push' }));

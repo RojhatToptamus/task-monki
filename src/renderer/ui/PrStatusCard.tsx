@@ -6,7 +6,7 @@ import { PullRequestRefresh } from './PullRequestRecord';
 import { Button } from '../parts/Button';
 import { Code } from '../parts/Code';
 import { Group } from '../parts/Group';
-import { ActionError } from '../parts/Notice';
+import { ActionError, ErrorDetail } from '../parts/Notice';
 import { Steps } from '../parts/steps';
 import { Text } from '../parts/Text';
 import { type ActionState } from '../parts/useAction';
@@ -51,6 +51,7 @@ export function PrStatusCard({
       <ActionError error={refreshState?.error ?? createState?.error} />
       {view.kind !== 'NO_PR' ? <Text tone="quiet">{view.headline}</Text> : null}
       {lead ? <Text role="note">{lead}</Text> : null}
+      {lead && view.push?.output ? <ErrorDetail text={view.push.output} /> : null}
       {pushYourself?.command ? <Code copies={pushYourself.command}>{pushYourself.command}</Code> : null}
       {pushYourself?.connects ? <Steps><Button onPress={onConnect}>{`Connect ${remoteProviderName(pushYourself.connects)}`}</Button></Steps> : null}
       {view.canCreateDraftPr ? (

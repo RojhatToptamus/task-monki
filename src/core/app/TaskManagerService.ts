@@ -378,6 +378,7 @@ import {
   type SubmitConnectionCodeRequest
 } from '../../shared/connections';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
+import { pushFailure, pushProblem } from '../../shared/pushProblem';
 import { UserFacingError } from '../../shared/userFacingError';
 import { HostError } from '../../shared/host/errors';
 
@@ -1228,7 +1229,7 @@ export class TaskManagerService {
       worktree
     );
     if (reconciled?.status === 'AMBIGUOUS') {
-      throw unclearPush(reconciled);
+      throw publicationFailed(reconciled);
     }
     return reconciled;
   }
@@ -1605,13 +1606,13 @@ export class TaskManagerService {
     void ended.catch(() => undefined);
   }
 
-  /** The program of a server, as one archive that main sends there and removes. */
   /** Does on GitHub what a person's server asks for in a step of its page, in the loan for its repository. */
   answerServerStep({ repository, branches, method, ask }: ServerStepDelivery): Promise<unknown> {
     const [owner, name] = gitHubName(repository);
     return stepDelivery({ owner, name }, branches)(method, ask);
   }
 
+  /** The program of a server, as one archive that main sends there and removes. */
   async buildServerProgram(system: ServerSystem): Promise<string> {
     if (!this.serverProgram) throw new Error('This host builds no program for a server.');
     return this.serverProgram.build(system);
@@ -2346,7 +2347,7 @@ export class TaskManagerService {
     const landed = await this.personsLfsPush(task, worktree, preflight, latestGit.headSha, { remoteHeads: [previousHead], remoteBranch: source.pullRequest.headRefName });
     if (!landed) await this.store.recordBranchPublishRequested(
       task, worktree, remote.remoteName, latestGit.headSha, undefined, source.pullRequest.headRefName, previousHead);
-    const { refused, gitOutput, ...publication } = landed ? { ...landed, refused: undefined, gitOutput: undefined } : await publishBranch({
+    const { refused, ...publication } = landed ? { ...landed, refused: undefined } : await publishBranch({
       task,
       worktree,
       remoteName: remote.remoteName,
@@ -2357,7 +2358,7 @@ export class TaskManagerService {
     });
     const stored = await this.store.recordBranchPublication(recordablePublication(publication));
     this.emitGitHubUpdate(task.id, worktree, stored);
-    if (stored.status !== 'PUSHED') throw publicationFailed(stored, { refused, gitOutput });
+    if (stored.status !== 'PUSHED') throw publicationFailed(stored, refused);
     const recorded = await this.store.getLatestPullRequest(task.id);
     const read = await this.readAfterPush(task, worktree, recorded, async () => this.recordLinkedPullRequestStatus(await this.requireTask(task.id), stored.headSha, delivery));
     await this.refreshEvidenceInternal({ taskId: task.id });
@@ -5425,7 +5426,7 @@ export class TaskManagerService {
       latestGit.headSha,
       remoteUrl && recordedPushUrl(remoteUrl)
     );
-    const { refused, gitOutput, ...publication } = await publishBranch({
+    const { refused, ...publication } = await publishBranch({
       task,
       worktree,
       remoteName: githubReady.remoteName,
@@ -5438,7 +5439,7 @@ export class TaskManagerService {
     });
     const stored = await this.store.recordBranchPublication(recordablePublication(publication));
     this.emitGitHubUpdate(task.id, worktree, stored);
-    if (stored.status !== 'PUSHED') throw publicationFailed(stored, { refused, gitOutput });
+    if (stored.status !== 'PUSHED') throw publicationFailed(stored, refused);
     await this.refreshEvidenceInternal({ taskId: task.id });
     return stored;
   }
@@ -7524,20 +7525,14 @@ function recordedPushUrl(url: string): string {
   return url.replace(/^(https?:\/\/)[^/?#]*@/iu, '$1');
 }
 
-/** A publication as records keep it and the person reads it: without credentials. */
-/** A publication that failed: its record's words, or Git's behind the failure. A refusal of the loan's token stays one. */
-/** The person reads the first line, and what Git said stands under Details. */
-function unclearPush({ error = 'It is not clear whether the last push arrived. Check the branch on the remote, then push again.' }: BranchPublicationRecord): UserFacingError {
-  const [said, ...output] = error.split('\n');
-  return new UserFacingError(said!, { detail: output.join('\n') });
-}
-
-function publicationFailed(stored: BranchPublicationRecord, { refused, gitOutput }: Pick<PublishedBranch, 'refused' | 'gitOutput'>): Error {
-  if (stored.status === 'AMBIGUOUS') return unclearPush(stored);
-  const failed = gitOutput ? new UserFacingError('The push failed.', { detail: stored.error }) : new UserFacingError(stored.error ?? 'The push failed.');
+/** A publication that failed or is not clear: one sentence, with Git's words behind it. A refusal of the loan's token stays one. */
+function publicationFailed({ error }: BranchPublicationRecord, refused?: GitHostTokenRefusedError): Error {
+  const problem = pushProblem(error ?? 'The push failed.');
+  const failed = new UserFacingError(pushFailure(problem), { detail: problem.output });
   return refused ? new GitHostTokenRefusedError(failed) : failed;
 }
 
+/** A publication as records keep it and the person reads it: without credentials. */
 function recordablePublication<T extends { remoteUrl?: string; error?: string }>(publication: T): T {
   return {
     ...publication,
