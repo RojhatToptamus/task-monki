@@ -103,7 +103,7 @@ it('deletes a Design of its own with its files, and leaves those in a repository
   for (const [name, id, removeWorktree] of [['Kitchen timer', 'a', true], ['Checkout', 'b', false]] as const) {
     await step(name, 'Delete…');
     const dialog = within(screen.getByRole('dialog', { name: `Delete “${name}”?` }));
-    expect(dialog.getByText(/What a repository holds of it stays/u)).toBeTruthy();
+    expect(dialog.getByText(/What a project holds of it stays/u)).toBeTruthy();
     await act(async () => { fireEvent.click(dialog.getByRole('button', { name: 'Delete Design' })); });
     expect(ops.deleteTask).toHaveBeenLastCalledWith({ taskId: id, removeWorktree });
   }
