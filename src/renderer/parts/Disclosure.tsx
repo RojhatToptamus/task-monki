@@ -1,4 +1,4 @@
-import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { useId, useLayoutEffect, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Icon } from './Icon';
 import { piece } from './piece';
 
@@ -37,7 +37,8 @@ export function Fold({ label, open, words, onOpen, children }: { label: string; 
 
 /**
  * A line of a story that says what was done, and opens to it. Its page holds whether it is open, and shows that in an `Opened`,
- * under it or elsewhere. Without `onPress` it is the words alone, on the same edge.
+ * under it or elsewhere. Without `onPress` it is the words alone, on the same edge. A `live` line gets and loses its press as
+ * there is something to open, and its sign moves on meanwhile.
  */
 export function OpenLine({ lead, open, controls, label, wordsRef, live, end, onPress, children }: {
   lead?: ReactNode;
@@ -53,10 +54,28 @@ export function OpenLine({ lead, open, controls, label, wordsRef, live, end, onP
   onPress?(event: MouseEvent<HTMLButtonElement>): void;
   children: ReactNode;
 }) {
-  const content = <>{lead}<span ref={wordsRef} className="p-openline__words" data-words="" aria-live={live ? 'polite' : undefined}>{children}</span>{end ? <span className="p-openline__end" aria-hidden={live || undefined}>{end}</span> : null}</>;
+  const wordsId = useId();
+  const content = <>{lead}<span ref={wordsRef} id={live ? wordsId : undefined} className="p-openline__words" data-words="" aria-live={live ? 'polite' : undefined}>{children}</span>{end ? <span className="p-openline__end" aria-hidden={live || undefined}>{end}</span> : null}</>;
+  if (live) {
+    return (
+      <div className="p-openline" data-live="" data-state={onPress && open ? 'open' : undefined} {...piece('text-line')}>
+        {content}{onPress ? <><LivePress aria-expanded={open} aria-controls={controls} {...(label ? { 'aria-label': label } : { 'aria-labelledby': wordsId })} onClick={onPress} /><DisclosureChevron /></> : null}
+      </div>
+    );
+  }
   return onPress
-    ? <button type="button" className="p-openline" data-live={live || undefined} {...piece('text-line')} aria-expanded={open} aria-controls={controls} aria-label={label} onClick={onPress}>{content}<DisclosureChevron /></button>
+    ? <button type="button" className="p-openline" {...piece('text-line')} aria-expanded={open} aria-controls={controls} aria-label={label} onClick={onPress}>{content}<DisclosureChevron /></button>
     : <div className="p-openline" {...piece('text-line')}>{content}</div>;
+}
+
+/** The press of a line that says what happens now, over all of it. If it goes while it has the keys, the place around it takes them. */
+function LivePress(props: ButtonHTMLAttributes<HTMLButtonElement>) {
+  const press = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = press.current!;
+    return () => { if (document.activeElement === button) button.parentElement?.closest<HTMLElement>('[tabindex]')?.focus({ preventScroll: true }); };
+  }, []);
+  return <button {...props} ref={press} type="button" className="p-openline__press" />;
 }
 
 /** What an `OpenLine` opens. `inner`: more lines of its kind, one step in. */

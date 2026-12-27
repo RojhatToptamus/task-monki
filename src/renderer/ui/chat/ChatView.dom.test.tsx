@@ -94,6 +94,32 @@ describe('while the agent works', () => {
   });
 });
 
+describe('the line that says what happens now', () => {
+  const command = (output: string | null) => makeAgentItemRecord({ id: 'test', type: 'COMMAND_EXECUTION', status: 'IN_PROGRESS', payload: { command: 'npm test', aggregatedOutput: output } });
+  const mark = () => screen.getByText('Thinking').previousElementSibling;
+
+  it('opens only once there is output, stays open then, and its mark goes on without a new start', () => {
+    const { read } = show(working());
+    const moving = mark();
+    expect(screen.getByText('Thinking').closest('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Thinking' })).toBeNull();
+    read(working({ agentItems: [command(null)] }));
+    expect(screen.queryByRole('button', { name: 'Running npm test' })).toBeNull();
+    read(working({ agentItems: [command('12 passed')] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Running npm test' }));
+    expect(screen.getByText('12 passed')).toBeTruthy();
+    // The next step has written nothing yet. What the person opened keeps its place, with the way to close it.
+    read(working());
+    const press = screen.getByRole('button', { name: 'Thinking' });
+    expect(press.getAttribute('aria-expanded')).toBe('true');
+    press.focus();
+    fireEvent.click(press);
+    expect(screen.queryByRole('button', { name: 'Thinking' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Chat' }));
+    expect(mark()).toBe(moving);
+  });
+});
+
 describe('the messages that wait above the field', () => {
   const later = makeChatMessage({ order: 2, text: 'Then lint.', state: 'WAITING', delivery: 'AFTER_TURN' });
   const held = (pause: ChatPause) => makeChatRecords({ chats: [{ ...mainChat(task), pause }], chatMessages: [makeChatMessage({ state: 'WAITING', held: true })] });
