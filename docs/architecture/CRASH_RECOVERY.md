@@ -132,6 +132,10 @@ empty link, registration, index or branch, or a commit without content. It recor
 - Every file of the folder with content stays, tracked or not. A tracked file that is empty there and not in the
   commit comes back, and with a lost index also one that is not there.
 
+The folder is the agent's to write, so the check and the repair follow no link in it and wait at no pipe. A file is
+written new after what stood at its place is gone. A tracked file does not come back where its folder is a link or
+a file by now.
+
 A branch that is checked out in another folder, and a repository of its own in the folder, refuse the repair. A
 Design keeps its own recovery and is not repaired. What an agent wrote in the last seconds and no commit holds is lost.
 
