@@ -15,6 +15,8 @@ vi.mock('../process/processStart', async (load) => {
   return { readProcessStart: async (pid: number) => (system.silent ? undefined : actual.readProcessStart(pid)) };
 });
 
+/** The number of an owner that is gone. No system gives it: Windows soon gives the number of a real one that ended to another. */
+const NO_PROCESS = 2_147_483_644;
 const processes: ChildProcess[] = [];
 afterEach(async () => {
   system.silent = false;
@@ -89,10 +91,9 @@ describe('the lease of a store', () => {
 
   it('goes to exactly one of several starters that find a dead one, also without its owner\'s own file', async () => {
     const starters = await Promise.all([starter(), starter(), starter(), starter()]);
-    const gone = await endedProcess();
     for (const ownFile of [true, true, false, false, false]) {
       const directory = await testDirectory('task-monki-lease-race-');
-      const dead = await writeLease(directory, lease(gone));
+      const dead = await writeLease(directory, lease(NO_PROCESS));
       if (!ownFile) await fs.rm(path.join(directory, `store.lock.${dead.token}.owner`));
 
       const answers = await Promise.all(starters.map((each) => each.take(directory)));
@@ -105,7 +106,7 @@ describe('the lease of a store', () => {
 
   it('is taken without its dead owner\'s own file, which a copy or a cleaning tool can lose', async () => {
     const directory = await testDirectory('task-monki-lease-alone-');
-    const { token } = await writeLease(directory, lease(await endedProcess()));
+    const { token } = await writeLease(directory, lease(NO_PROCESS));
     await fs.rm(path.join(directory, `store.lock.${token}.owner`));
 
     expect(await take(directory)).toBe('OWNER');
@@ -113,10 +114,9 @@ describe('the lease of a store', () => {
 
   it('is cleared by the next starter when others ended while they cleared it', async () => {
     const directory = await testDirectory('task-monki-lease-half-cleared-');
-    const gone = await endedProcess();
-    let { token } = await writeLease(directory, lease(gone));
+    let { token } = await writeLease(directory, lease(NO_PROCESS));
     // One ended with the claim, and so did the one that followed it.
-    for (const claimant of [lease(gone), lease(gone)]) {
+    for (const claimant of [lease(NO_PROCESS), lease(NO_PROCESS)]) {
       await fs.writeFile(path.join(directory, `store.lock.${token}.claim`), JSON.stringify(claimant), { mode: 0o600 });
       ({ token } = claimant);
     }
@@ -128,7 +128,7 @@ describe('the lease of a store', () => {
 
   it('is left to a living starter that clears it', async () => {
     const directory = await testDirectory('task-monki-lease-claimed-');
-    const { token } = await writeLease(directory, lease(await endedProcess()));
+    const { token } = await writeLease(directory, lease(NO_PROCESS));
     await fs.writeFile(path.join(directory, `store.lock.${token}.claim`), JSON.stringify(lease(process.pid)), { mode: 0o600 });
 
     expect(await take(directory)).toBe('REFUSED');
@@ -145,12 +145,12 @@ describe('the lease of a store', () => {
     system.silent = true;
     expect(await take(directory)).toBe('REFUSED');
 
-    await writeLease(directory, lease(await endedProcess()));
+    await writeLease(directory, lease(NO_PROCESS));
     expect(await take(directory)).toBe('OWNER');
   });
 
   it('is never taken when it cannot be read', async () => {
-    for (const content of ['', '{', '{}', JSON.stringify({ ...lease(await endedProcess()), started: 7 })]) {
+    for (const content of ['', '{', '{}', JSON.stringify({ ...lease(NO_PROCESS), started: 7 })]) {
       const directory = await testDirectory('task-monki-lease-broken-');
       const leasePath = path.join(directory, 'store.lock');
       await fs.writeFile(leasePath, content, { mode: 0o600 });
@@ -221,12 +221,6 @@ async function otherProcess(notAt?: string): Promise<number> {
     if (!notAt || (await readProcessStart(child.pid!)) !== notAt) return child.pid!;
     await end(child);
   }
-}
-
-async function endedProcess(): Promise<number> {
-  const pid = await otherProcess();
-  await end(processes.at(-1)!);
-  return pid;
 }
 
 async function end(child: ChildProcess): Promise<void> {
