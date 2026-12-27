@@ -7,6 +7,7 @@ import type { HostStatus, ServerFailure, ServerSystem } from '../../shared/host/
 import { LINE_WINDOW_BYTES, lineStream, STREAM_WINDOW_BYTES } from '../../shared/host/lineStream';
 import { isOlder } from '../../shared/version';
 import { installCommand, relayCommand, serverSystem } from './commands';
+import { forwardPort } from './ports';
 import { joinedLine, readAnswer, runSsh, type SshRun } from './ssh';
 
 /** The parts of Electron's `MessagePortMain` that a page's port needs. */
@@ -70,6 +71,8 @@ export class ServerLink {
   /** What this link did there since a host last answered. A server that asks for it once more is not believed. */
   private readonly did = new Set<'install' | 'replace'>();
   private stopWork = false;
+  /** The ports of the server that this computer listens for, on this line. */
+  private readonly ports = new Map<number, Promise<void>>();
 
   constructor(private readonly options: ServerLinkOptions) {}
 
@@ -108,6 +111,21 @@ export class ServerLink {
     });
     port.start();
     return true;
+  }
+
+  /** Lets this computer's browser reach a port of the server under the same number, for as long as the line holds. */
+  async forward(port: number): Promise<void> {
+    const { session, ports } = this;
+    if (!session || this.current.state !== 'ready') throw new Error(`${this.options.name} is not connected.`);
+    const known = ports.get(port);
+    if (known) return known;
+    const drop = () => { if (ports.get(port) === opened) ports.delete(port); };
+    const opened = forwardPort(session, port, drop);
+    ports.set(port, opened);
+    await opened.catch((error: unknown) => {
+      drop();
+      throw error;
+    });
   }
 
   /** The computer woke: a line that does not answer is given up now, not when `ssh` finds out. */

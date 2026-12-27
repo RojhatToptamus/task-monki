@@ -81,7 +81,7 @@ One connection carries all streams, so a large transfer does not hold up a call.
 - `POST /host` carries the frames of `src/shared/host/frames.ts`, one JSON value on each line,
   through the same `serveMessagePort` as a window on the desktop. `codec.ts` carries bytes.
 - `POST /port/<n>` connects to `127.0.0.1:<n>`. It answers 404 unless a preview runs on that
-  port now.
+  port, or a sign-in waits there for the person's browser.
 - Any other path answers 404.
 
 A stream that breaks the form ends alone: a line that is no JSON, or one longer than the largest
@@ -147,6 +147,27 @@ An update that changes the stored data follows `PERSISTENCE_ARCHITECTURE.md`, as
 | The computer wakes | `ready` | A ping. Without an answer in 3 seconds the line is given up. `ssh` itself needs up to 20 seconds |
 | `WORK`: an older host works | `stopped`, reason `SERVER` | The question again every 30 seconds, then the update |
 | `SIGN_IN`, `KEY_UNKNOWN`, `KEY_CHANGED`, `SSH`, `SYSTEM`, `DOWNLOAD`, `DISK_FULL`, `INSTALL`, `APP_OLDER`, `HOST` | `stopped`, reason `SERVER` | Nothing by itself. The message says the person's step |
+
+### Previews And Sign-Ins
+
+A preview runs on the server and opens in this computer's browser. A press in a server's page opens
+its address with `window.open`, and main decides (`setWindowOpenHandler`, `ports.ts`):
+
+- The address is `http` on `127.0.0.1`, `localhost` or a name under `.localhost`, with a port from
+  1024. Or it is the page of a ChatGPT sign-in, which returns to port 1455 of the computer that runs
+  it.
+- The person pressed a mouse button or a key in the window in the last 10 seconds. One press opens
+  one port at most. The server names the address, so its word alone opens nothing.
+- That server's page shows. Turning away from it ends the connection and its ports.
+
+This computer then listens on `127.0.0.1` under the same number, because a preview's own links hold
+it. Each connection is a stream of `POST /port/<n>`. The listener closes when the server refuses a
+stream, or when the line ends; the next press opens it again. If another program has the port, the
+person reads that and nothing opens.
+
+A preview of a server has the same name in the browser as a preview of this computer. So both share
+what the browser keeps for `localhost` and `127.0.0.1`, cookies too: a page of the server can read a
+cookie that a local preview left there, as two local previews can.
 
 ### An Answer That Was Lost
 

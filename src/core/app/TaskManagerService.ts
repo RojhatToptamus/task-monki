@@ -1666,9 +1666,9 @@ export class TaskManagerService {
     return runtime.runs.some(({ status }) => isTurnUnderWay(status) && status !== 'RECOVERY_REQUIRED') || waitingInOrder(tasks.chatMessages).length > 0;
   }
 
-  /** The ports of the previews that run on this computer. */
-  previewPorts(): Promise<number[]> {
-    return this.applications.ports();
+  /** The ports of this computer that the person's browser may reach from another: a running preview's, and a sign-in's. */
+  async browserPorts(): Promise<number[]> {
+    return [...this.connections.signInPorts(), ...await this.applications.ports()];
   }
 
   /** Each connection's turns now, and the unarchived tasks with a session on it. */

@@ -44,6 +44,17 @@ export type ConnectionSignInStep =
   /** Paste the code the sign-in page at `url` shows. `rejected`: the last pasted code did not work. */
   | { kind: 'PASTE_CODE'; url: string; rejected?: boolean };
 
+/** The port that a ChatGPT plan's sign-in returns to, on the computer that runs it. Its provider accepts no other. */
+const CHATGPT_PORT = 1455;
+
+/** The port that a sign-in's page returns to on the computer that runs the sign-in, where it needs one. */
+export function signInPort(page: string): number | undefined {
+  if (!URL.canParse(page)) return undefined;
+  const { origin, searchParams } = new URL(page);
+  const back = searchParams.get('redirect_uri') ?? '';
+  return origin === 'https://auth.openai.com' && ['127.0.0.1', 'localhost'].some((host) => back.startsWith(`http://${host}:${CHATGPT_PORT}/`)) ? CHATGPT_PORT : undefined;
+}
+
 /** Fixed reasons a connection is in `error`, each with its words on the page. */
 export const CONNECTION_ERROR_CODES = ['SIGN_IN_FAILED', 'RUNTIME_UNAVAILABLE', 'KEY_REFUSED', 'RUNTIME_TOO_NEW', 'RUNTIME_TOO_OLD', 'KEYCHAIN_UNAVAILABLE'] as const;
 export type ConnectionErrorCode = (typeof CONNECTION_ERROR_CODES)[number];
