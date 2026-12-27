@@ -106,6 +106,7 @@ The server needs:
 - Linux on x64 or arm64, with glibc 2.28 or newer. Debian 10 and Ubuntu 20.04 are new enough.
 - Git.
 - An `ssh` connection that asks nothing, so a key and not a password.
+- For a Preview, `lsof`. On Debian and Ubuntu, `sudo apt install lsof` installs it.
 
 To add it:
 
