@@ -379,6 +379,11 @@ A session record includes its exact owner, immutable runtime ID,
 provider identity, execution context, settings, generation, and access epoch.
 It also includes lifecycle and recovery state.
 
+The access epoch holds what the session may reach: its folder, roots, permissions and
+tools. These never change after the first delivery. It also names the model. A chat goes on
+in the same session with another model of its agent, and the store then writes the epoch
+again with that model, under the same number.
+
 Task-only projection details stay in the optional Task context.
 Read-only sessions can retain different path spellings for the same filesystem
 location in their Task context and execution context. Validation resolves
