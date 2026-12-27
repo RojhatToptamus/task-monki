@@ -65,7 +65,8 @@ it('ends with the line, and with it a connection that is open', async () => {
   await once(open, 'connect');
   session.destroy();
   await new Promise((resolve) => open.resume().once('close', resolve));
-  expect(onEnd).toHaveBeenCalledOnce();
+  // The connections go first, the listener with the session's own end.
+  await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce());
   await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toMatchObject({ cause: { code: 'ECONNREFUSED' } });
 });
 
