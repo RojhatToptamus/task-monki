@@ -546,7 +546,7 @@ describe('Overview decision slot', () => {
     expect(slot.queryByRole('button', { name: 'Move to review' })).toBeNull();
   });
 
-  it('leads with the way to sign in, and holds the work that cannot go on, while the task\'s account is signed out', async () => {
+  it('says once that the task\'s account is signed out, with the way to sign in, and goes on with the work after it', async () => {
     const props = managed('MISSING', 'REVIEW');
     props.worktree = { ...props.worktree!, status: 'PRESENT' };
     props.task = makeTaskRecord({ ...props.task, workflowPhase: 'IN_PROGRESS', currentRunId: 'run-1',
@@ -562,12 +562,19 @@ describe('Overview decision slot', () => {
     </OpenConnectionsContext.Provider>;
     const { rerender } = render(page('expired'));
     const slot = within(screen.getByRole('region', { name: 'Current step' }));
-    expect(slot.getByText('Sign in to ChatGPT again, then retry.', { exact: false })).toBeTruthy();
-    expect(waits(slot.getByRole<HTMLButtonElement>('button', { name: 'Continue work' }))).toBe(true);
-    fireEvent.click(slot.getByRole('button', { name: 'Connect Codex' }));
+    expect(slot.getAllByText(/sign(?:ed)? (?:in|out)/iu).map((said) => said.textContent)).toEqual(['Codex is signed out.', 'Sign in']);
+    expect(slot.queryByRole('button', { name: 'Continue work' })).toBeNull();
+    // A turn that ended for another reason keeps it, and the sign-in stands at its step.
+    const ended = props.run;
+    props.run = makeRunRecord({ ...ended, terminalReason: 'The disk is full.' });
+    rerender(page('expired'));
+    expect(slot.getByText('The disk is full.')).toBeTruthy();
+    expect(slot.getAllByText('Codex is signed out')).toHaveLength(1);
+    props.run = ended;
+    fireEvent.click(slot.getByRole('button', { name: 'Sign in' }));
     expect(openConnections).toHaveBeenCalledExactlyOnceWith('codex');
     rerender(page('connected'));
-    expect(slot.queryByRole('button', { name: 'Connect Codex' })).toBeNull();
+    expect(slot.queryByRole('button', { name: 'Sign in' })).toBeNull();
     await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Continue work' })); });
     expect(told(props)).toEqual([expect.objectContaining({ chatId: 'task-1', text: 'Continue' })]);
   });
