@@ -39,3 +39,13 @@ export function canRemoveWorktree(task: Pick<Task, 'kind' | 'workflowPhase' | 'p
   const over = ['DONE', 'CANCELED', 'ARCHIVED'].includes(task.workflowPhase) || merge === 'MERGED' || githubPullRequest === 'MERGED';
   return task.kind === 'NORMAL' && over && worktree?.ownership === 'MANAGED' && worktree.status === 'PRESENT';
 }
+
+/** The files that a sentence names; the rest are counted. */
+const NAMED_FILES = 3;
+
+/** Files in a sentence, `.env, data/ and 2 more`, with the words that go with them: they are in the folder and in no commit. */
+export function ignoredFilesNamed(files: readonly string[]): string {
+  const names = files.length > NAMED_FILES ? [...files.slice(0, NAMED_FILES), `${files.length - NAMED_FILES} more`] : [...files];
+  const last = names.pop() ?? '';
+  return `${names.length ? `${names.join(', ')} and ` : ''}${last}, which Git ignores`;
+}

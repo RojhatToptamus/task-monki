@@ -190,6 +190,7 @@ describe('the steps on a chat', () => {
       renameTask: vi.fn(async ({ taskId, title }: { taskId: string; title: string }) => change(taskId, { title })),
       transitionTask: vi.fn(async ({ taskId }: { taskId: string }) => change(taskId, { archived: true })),
       reopenTask: vi.fn(async ({ taskId }: { taskId: string }) => { entries = entries.map((one) => { if (one.taskId !== taskId) return one; const { archived: _was, ...rest } = one; return rest; }); }),
+      readIgnoredFiles: vi.fn(async () => ['.env']),
       deleteTask: vi.fn(async ({ taskId }: { taskId: string }) => { entries = entries.filter((one) => one.taskId !== taskId); return { taskId, removedWorktree: false }; }),
       updateChat: vi.fn(async ({ taskId, read }: { taskId: string; read?: boolean }) => change(taskId, { unread: !read })),
       getTaskDetail: never
@@ -295,9 +296,10 @@ describe('the steps on a chat', () => {
     expect(place()).toEqual({});
     await menuOf('Name the total');
     await choose('Delete…');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Also delete its worktree' }));
+    // What no commit has is named before the person says yes.
+    fireEvent.click(await screen.findByRole('checkbox', { name: /^Also delete its worktree.*with \.env, which Git ignores/u }));
     await press(screen.getByRole('button', { name: 'Delete chat' }));
-    expect(ops.deleteTask).toHaveBeenLastCalledWith({ taskId: 'b', removeWorktree: true });
+    expect(ops.deleteTask).toHaveBeenLastCalledWith({ taskId: 'b', removeWorktree: true, ignoredFiles: ['.env'] });
   });
 
   it('bring one back from the archive, where a search finds it', async () => {

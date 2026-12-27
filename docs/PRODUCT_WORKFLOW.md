@@ -778,7 +778,10 @@ left untouched, while symbolic links and special entries fail closed.
 
 Local worktree removal is explicit and separate from task deletion. It is never
 enabled by default, and Task Monki blocks removal when the worktree has
-uncommitted, untracked, or conflicted files. External checkouts cannot be removed
+uncommitted, untracked, or conflicted files. Files that Git ignores and that a person
+could miss, as **Remove worktree** finds them, are named in the dialog before the person
+decides, and go with the worktree. If another one came meanwhile, the host refuses, stops
+nothing, and the dialog names it too. External checkouts cannot be removed
 through task deletion, even when clean. Deleting a task never deletes the
 original repository, remote branch, pull request, commits, Git history, merge
 history, or provider remote thread data.

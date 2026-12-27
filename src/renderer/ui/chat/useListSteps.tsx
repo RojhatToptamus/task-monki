@@ -3,6 +3,7 @@ import { isBusy, type ChatRow, type ListStep } from '../../model/chat/chatList';
 import { Checkbox } from '../../parts/Checkbox';
 import type { MenuItem } from '../../parts/Menu';
 import { ConfirmDialog } from '../../parts/Dialog';
+import { folderGoes } from '../AppOverlays';
 import { failureNotice } from '../failure';
 import { useNotify } from '../NotifyContext';
 import { Presence } from '../../parts/presence';
@@ -20,8 +21,10 @@ export interface ListHost {
   mark(id: string, read: boolean): Promise<unknown>;
   archive(id: string): Promise<unknown>;
   restore(id: string): Promise<unknown>;
-  /** `worktree`: its folder on this computer goes too. */
-  remove(id: string, worktree: boolean): Promise<unknown>;
+  /** `worktree`: its folder on this computer goes too, with these files that no commit has. */
+  remove(id: string, worktree: boolean, ignoredFiles: string[]): Promise<unknown>;
+  /** The files that would go with its folder and are in no commit. */
+  ignoredFiles?(id: string): Promise<string[]>;
   /** Those that a search finds, archived ones too. */
   search(query: string): Promise<readonly string[]>;
   /** Reads the list again. */
@@ -86,6 +89,7 @@ export function useListSteps({ rows: read, open, host, words, onAway }: {
   const [patches, setPatches] = useState<ReadonlyMap<string, Patch>>(new Map());
   const [moved, setMoved] = useState(0);
   const [deleting, setDeleting] = useState<readonly ChatRow[]>();
+  const [ignored, setIgnored] = useState<ReadonlyMap<string, string[]>>(new Map());
   const [folders, setFolders] = useState(false);
   const latest = useRef({ host, open });
   latest.current = { host, open };
@@ -138,11 +142,19 @@ export function useListSteps({ rows: read, open, host, words, onAway }: {
       label: 'Undo', onSelect: () => void restore(gone, shown && done.has(shown) ? shown : undefined)
     });
   };
+  /** The question stands with all it says, so what would go is read first. Where it cannot be read, the host names it as it refuses. */
+  const ask = async (list: readonly ChatRow[]) => {
+    const { ignoredFiles } = latest.current.host;
+    const found = await Promise.all(list.filter((row) => row.worktree && ignoredFiles).map(async (row) => [row.id, await ignoredFiles!(row.id).catch(() => [])] as const));
+    setIgnored(new Map(found));
+    setFolders(false);
+    setDeleting(list);
+  };
   const remove = async (list: readonly ChatRow[]) => {
     setDeleting(undefined);
     onAway();
     if (list.some((row) => row.id === latest.current.open)) latest.current.host.open(undefined);
-    await change(each(list, null), (id) => latest.current.host.remove(id, folders && list.some((row) => row.id === id && row.worktree)), `${words.One} was not deleted.`);
+    await change(each(list, null), (id) => latest.current.host.remove(id, folders && list.some((row) => row.id === id && row.worktree), ignored.get(id) ?? []), `${words.One} was not deleted.`);
   };
 
   const run: ListSteps['run'] = (step, list, onRename) => {
@@ -160,10 +172,7 @@ export function useListSteps({ rows: read, open, host, words, onAway }: {
       case 'task': latest.current.host.openTask?.(first.id); return;
       case 'archive': void archive(list); return;
       case 'restore': void restore(list); return;
-      case 'delete':
-        setFolders(false);
-        setDeleting(list);
-        return;
+      case 'delete': void ask(list); return;
     }
   };
   /** The steps that these rows can take, and the words of each. */
@@ -217,7 +226,7 @@ export function useListSteps({ rows: read, open, host, words, onAway }: {
           confirmLabel={`Delete ${deleting.length === 1 ? words.one : named(deleting)}`}
           onCancel={() => setDeleting(undefined)} onConfirm={() => void remove(deleting)}>
           {deleting.some((row) => row.worktree) ? (
-            <Checkbox label={`Also delete ${deleting.length === 1 ? 'its worktree' : 'their worktrees'}`} checked={folders} onChange={setFolders} />
+            <Checkbox label={`Also delete ${deleting.length === 1 ? 'its worktree' : 'their worktrees'}`} note={folderGoes(deleting.length, [...new Set([...ignored.values()].flat())])} checked={folders} onChange={setFolders} />
           ) : null}
         </ConfirmDialog>
       ) : null}</Presence>

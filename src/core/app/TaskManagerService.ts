@@ -36,6 +36,7 @@ import type {
   ImportDesignReferenceAssetRequest,
   DeleteTaskRequest,
   DeleteTaskResult,
+  ReadIgnoredFilesRequest,
   DesignDetailSnapshot,
   DesignRepositoryInspection,
   DesignRepositorySetup,
@@ -5799,6 +5800,15 @@ export class TaskManagerService {
     );
   }
 
+  /** What the person is shown before a worktree goes with its task. */
+  async readIgnoredFiles(input: ReadIgnoredFilesRequest): Promise<string[]> {
+    const task = await this.requireTask(input.taskId);
+    const { worktrees } = await this.store.snapshot();
+    const found = await Promise.all(worktrees.filter((worktree) => worktree.taskId === task.id && worktree.ownership === 'MANAGED')
+      .map(async (worktree) => this.worktrees.ignoredFiles(worktree, (await this.requireAvailableRepository(worktree.repositoryId)).path)));
+    return [...new Set(found.flat())];
+  }
+
   async deleteTask(input: DeleteTaskRequest): Promise<DeleteTaskResult> {
     return this.withTaskAction(input.taskId, 'Task deletion', () =>
       this.withRuntimeOperation(async () => {
@@ -5823,6 +5833,10 @@ export class TaskManagerService {
         )) {
           throw new UserFacingError('An external checkout cannot be removed. Delete only the Task Monki task.');
         }
+        const removal = { givenUp: input.ignoredFiles ?? [] };
+        const removed = input.removeWorktree ? snapshot.worktrees.filter((worktree) => worktree.taskId === task.id && worktree.ownership === 'MANAGED') : [];
+        // Nothing stops for a deletion that is refused.
+        for (const worktree of removed) await this.worktrees.inspectRemoval(worktree, (await this.requireAvailableRepository(worktree.repositoryId)).path, removal);
 
         // Preview cleanup is part of deletion authority. The store keeps its
         // resource ledger intact if any process or workspace identity is ambiguous.
@@ -5839,25 +5853,13 @@ export class TaskManagerService {
           if (repository) await this.reviewSnapshots.removeTask(repository.path, task.id).catch(() => undefined);
         }
 
-        let removedWorktree = false;
-        if (input.removeWorktree) {
-          const worktrees = snapshot.worktrees.filter(
-            (worktree) => worktree.taskId === task.id && worktree.ownership === 'MANAGED'
-          );
-          for (const worktree of worktrees) {
-            const repository = await this.requireAvailableRepository(
-              worktree.repositoryId
-            );
-            await this.worktrees.remove(worktree, repository.path);
-            removedWorktree = true;
-          }
-        }
+        for (const worktree of removed) await this.worktrees.remove(worktree, (await this.requireAvailableRepository(worktree.repositoryId)).path, removal);
 
         await this.store.serializePersistenceMutation(() =>
           this.store.deleteTask(task.id)
         );
         await this.agentRuntimeStore.purgeTask(task.id).catch(() => undefined);
-        const result: DeleteTaskResult = { taskId: task.id, removedWorktree };
+        const result: DeleteTaskResult = { taskId: task.id, removedWorktree: removed.length > 0 };
         this.events.emit({
           type: 'task.deleted',
           taskId: task.id,

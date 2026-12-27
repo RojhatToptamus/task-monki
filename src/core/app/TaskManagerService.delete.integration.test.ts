@@ -236,7 +236,19 @@ describe('TaskManagerService task deletion', () => {
     });
     const worktree = await prepareTestWorktree(service, task.id);
 
-    const result = await service.deleteTask({ taskId: task.id, removeWorktree: true });
+    // A file that Git ignores is in no commit, so it goes only once the person saw its name.
+    await fs.writeFile(path.join(repositoryPath, '.git', 'info', 'exclude'), '.env*\nnode_modules/\n');
+    await fs.writeFile(path.join(worktree.worktreePath, '.env'), 'SECRET=1\n');
+    await fs.mkdir(path.join(worktree.worktreePath, 'node_modules'));
+    await fs.writeFile(path.join(worktree.worktreePath, 'node_modules', 'a.js'), '1\n');
+    const ignoredFiles = await service.readIgnoredFiles({ taskId: task.id });
+    expect(ignoredFiles).toEqual(['.env']);
+    await fs.writeFile(path.join(worktree.worktreePath, '.env.local'), 'SECRET=2\n');
+    await expect(service.deleteTask({ taskId: task.id, removeWorktree: true, ignoredFiles })).rejects.toThrow('The worktree still has .env.local, which Git ignores.');
+    expect(await store.getTask(task.id)).toBeDefined();
+    await expect(fs.access(path.join(worktree.worktreePath, '.env'))).resolves.toBeUndefined();
+
+    const result = await service.deleteTask({ taskId: task.id, removeWorktree: true, ignoredFiles: await service.readIgnoredFiles({ taskId: task.id }) });
 
     expect(result).toEqual({ taskId: task.id, removedWorktree: true });
     await expect(store.getTask(task.id)).resolves.toBeUndefined();

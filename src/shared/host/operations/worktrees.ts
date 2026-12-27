@@ -1,7 +1,7 @@
 import { command, object, query } from './spec';
 import type { PrepareWorktreeOutcome, RemoteComparisonInput, RemotePrepareWorktreeInput, RemoteWorktreeFileInput, RemoteWorktreeSetupInput, TaskInput } from './remoteInputs';
 import { prepareWorktreeResult } from './remoteInputs';
-import type { ExecuteOpenTargetActionRequest, InspectOpenTargetRequest, InspectWorktreePreparationRequest, OpenTargetActionResult, OpenTargetInspection, PrepareWorktreeRequest, PrepareWorktreeResult, ReadWorktreeFileRequest, ReconnectWorktreeRequest, RemoveWorktreeRequest, RunWorktreeSetupRequest, UpdateWorktreeComparisonRequest, WorktreeFileRead, WorktreePreparationInspection, WorktreeRecord } from '../../contracts';
+import type { ExecuteOpenTargetActionRequest, InspectOpenTargetRequest, InspectWorktreePreparationRequest, OpenTargetActionResult, OpenTargetInspection, PrepareWorktreeRequest, PrepareWorktreeResult, ReadIgnoredFilesRequest, ReadWorktreeFileRequest, ReconnectWorktreeRequest, RemoveWorktreeRequest, RunWorktreeSetupRequest, UpdateWorktreeComparisonRequest, WorktreeFileRead, WorktreePreparationInspection, WorktreeRecord } from '../../contracts';
 
 /** A task's worktree: preparing, reconnecting, comparing, reading and opening it. */
 export const WORKTREES_OPERATIONS = {
@@ -12,6 +12,8 @@ export const WORKTREES_OPERATIONS = {
     parse: object('the request'),
     remote: { access: 'readCode' }
   }),
+  /** The files of a task's worktree that Git ignores and that a person could miss once it is gone. */
+  readIgnoredFiles: query<ReadIgnoredFilesRequest, string[]>({ parse: object('the request') }),
   removeWorktree: command<RemoveWorktreeRequest, WorktreeRecord>({ parse: object('the request') }),
   reconnectWorktree: command<ReconnectWorktreeRequest, WorktreeRecord>({ parse: object('the request') }),
   /** Through a hub against a branch of the remote. */

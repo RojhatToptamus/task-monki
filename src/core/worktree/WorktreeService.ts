@@ -15,6 +15,7 @@ import {
 } from '../filesystem/secureFilesystem';
 import { git, gitSucceeds } from '../git/gitCli';
 import { resolveAgentGitMetadata } from '../git/AgentGitMetadata';
+import { ignoredFilesNamed } from '../../shared/finishedWork';
 import { UserFacingError } from '../../shared/userFacingError';
 
 export interface WorktreeSpec {
@@ -49,8 +50,6 @@ const MADE_AGAIN = {
   folder: /^(?:node_modules|bower_components|Pods|DerivedData|dist|build|out|target|coverage|\.?venv|__pycache__|[\w.-]+\.egg-info|\.(?:next|nuxt|output|svelte-kit|astro|angular|turbo|parcel-cache|cache|gradle|dart_tool|build|tox|nyc_output|(?:pytest|mypy|ruff)_cache))$/u,
   file: /^(?:\.DS_Store|Thumbs\.db|\.eslintcache|.+\.(?:tsbuildinfo|pyc))$/u
 } as const;
-/** The names that a refusal lists; the rest are counted. */
-const NAMED_FILES = 3;
 /** An ignored file up to this size is compared with the repository's own one. */
 const COMPARED_BYTES = 1024 * 1024;
 
@@ -60,6 +59,8 @@ interface RemovalOptions {
   preserveIgnored?: boolean;
   /** Each file that `create` would not bring back and that a person could miss. */
   restorable?: boolean;
+  /** The same, but for these, which the person saw and gives up. */
+  givenUp?: readonly string[];
 }
 
 export class WorktreeService {
@@ -285,13 +286,21 @@ export class WorktreeService {
       if (verified.status !== 'PRESENT') throw new UserFacingError(verified.error ?? 'Git could not read the worktree.');
       const own = await ownIgnoredFiles(record.worktreePath, repositoryPath);
       if (own.length > 0) {
-        const more = own.length - NAMED_FILES;
-        const names = `${own.slice(0, NAMED_FILES).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
-        throw new UserFacingError(`The worktree still has ${names}, which Git ignores. Move or delete ${own.length === 1 ? 'it' : 'them'} first.`);
+        throw new UserFacingError(`The worktree still has ${ignoredFilesNamed(own)}. Move or delete ${own.length === 1 ? 'it' : 'them'} first.`);
       }
+    }
+    if (options.givenUp) {
+      const unseen = (await ownIgnoredFiles(record.worktreePath, repositoryPath)).filter((file) => !options.givenUp!.includes(file));
+      if (unseen.length > 0) throw new UserFacingError(`The worktree still has ${ignoredFilesNamed(unseen)}.`);
     }
 
     return verified;
+  }
+
+  /** What `givenUp` has to name before the worktree goes. */
+  async ignoredFiles(record: WorktreeRecord, repositoryPath: string): Promise<string[]> {
+    if (record.ownership !== 'MANAGED' || (await this.verify(record, repositoryPath)).status !== 'PRESENT') return [];
+    return ownIgnoredFiles(record.worktreePath, await canonicalPath(repositoryPath));
   }
 
   async remove(record: WorktreeRecord, repositoryPath: string, options: RemovalOptions = {}): Promise<WorktreeRecord> {
