@@ -100,7 +100,8 @@ tasks and Designs keep their saved instructions when the library changes.
 message of its chat. **Create task** only creates it. The keyboard shortcut starts
 the work. Both take new work and an issue. A pull request and a checkout have one
 button: Open or Import. New work needs a description. Its title is optional:
-without one, the task takes its name from the first words of the description.
+without one, the task stands under the first words of the description until its
+agent names it (`docs/workflows/CHAT.md`, "The name").
 
 New Task first asks which repository, from the folders that the person added.
 Any folder that is a Git checkout can be added, whatever its remote. The chosen
@@ -754,8 +755,8 @@ Done:
 **Rename** in the menu of a task, on its card and on its page, and a double press on the
 title of the page change the name of the task where it stands. Enter and leaving the
 field keep the new name, and Escape the old one. The task's branch, its commits and an
-open pull request keep the names that they have. Nothing but the person changes the name
-of a task. A runner's task cannot be renamed.
+open pull request keep the names that they have. A name that the person gave is never
+changed by anything else. A runner's task cannot be renamed.
 
 ## Archive and delete
 

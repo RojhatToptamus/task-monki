@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatTitleFrom, chatWaitCauses, choiceMoved, isAgentCommand, nextChatAction, type ChatMessage, type ChatSituation } from './chat';
+import { chatNameFrom, chatTitleFrom, chatWaitCauses, choiceMoved, isAgentCommand, nextChatAction, type ChatMessage, type ChatSituation } from './chat';
 
 let order = 0;
 function message(overrides: Partial<ChatMessage> = {}): ChatMessage {
@@ -109,4 +109,26 @@ it('knows another choice of agent, model, effort or access from the one that the
   expect(choiceMoved({ model: 'latest' }, turn, { model: 'latest' })).toBe(false);
   // A side chat only reads, whatever access was chosen.
   expect(choiceMoved({ sandbox: 'DANGER_FULL_ACCESS' }, { ...turn, mode: 'SIDE_QUESTION' }, undefined)).toBe(false);
+});
+
+describe('a name that a model gave', () => {
+  it.each([
+    ['Rebase versus merge', 'Rebase versus merge'],
+    ['"Sepet toplamı kuruş hatası."', 'Sepet toplamı kuruş hatası'],
+    ['\u201cLogin page rewrite\u201d.', 'Login page rewrite'],
+    ['**Fix** the `total`\n\nHere is why I chose it', 'Fix the total Here is why I chose it'],
+    ["Don't round twice", "Don't round twice"],
+    ['Wait for it...', 'Wait for it...'],
+    ['\u202eevil\u202c\u200b name\u0007', 'evil name'],
+    ['  "  "  ', ''],
+    ['.', '']
+  ])('is one plain line: %j', (given, name) => {
+    expect(chatNameFrom(given)).toBe(name);
+  });
+
+  it('is cut where a model writes a sentence', () => {
+    const name = chatNameFrom('A long explanation of what this chat could be called and why that is the best of all its names');
+    expect(name.length).toBeLessThanOrEqual(61);
+    expect(name.endsWith('…')).toBe(true);
+  });
 });

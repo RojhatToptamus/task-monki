@@ -1,6 +1,7 @@
 import type { AgentCommandApprovalRequest, AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId, InteractionRequestRecord } from './agent';
 import type { PersonActor } from './collab/actor';
 import { ownWords, withoutMarks } from './quotedText';
+import { INVISIBLE_CHARACTERS } from './remoteWork';
 import type { ReviewRequestRecord } from './reviewRounds';
 
 /**
@@ -342,7 +343,20 @@ export function chatWaitCauses(situation: ChatSituation): Map<string, ChatWaitCa
 
 /** A name from the first words that the person wrote, on one line and without the marks of markdown. It ends at a word, except where one word takes most of the room. */
 export function chatTitleFrom(text: string, limit = 60): string {
-  const line = withoutMarks(ownWords(text)).replace(/\s+/gu, ' ').trim();
+  return cutTitle(withoutMarks(ownWords(text)).replace(/\s+/gu, ' ').trim(), limit);
+}
+
+/**
+ * The name that a model gave a chat, as plain text: one short line without marks, quotes around it, a full stop or
+ * characters that nobody sees. Empty where nothing is left.
+ */
+export function chatNameFrom(text: string): string {
+  const line = withoutMarks(text.slice(0, 1_000)).replace(INVISIBLE_CHARACTERS, '').replace(/[\s\u0000-\u001f\u007f-\u009f]+/gu, ' ').trim();
+  const bare = line.replace(/^["'`\u201c\u201d\u201e\u2018\u2019\u00ab\u00bb]+\s*(.*?)\s*["'`\u201c\u201d\u2018\u2019\u00ab\u00bb]+[.。]?$/u, '$1');
+  return cutTitle(bare.replace(/(?<![.\s])[.。]$/u, '').trim(), 60);
+}
+
+function cutTitle(line: string, limit: number): string {
   if (line.length <= limit) return line;
   const word = line.lastIndexOf(' ', limit);
   // Half a sign of two units is no sign.

@@ -28,6 +28,22 @@ If that agent only works on tasks, it opens with the agent of new work.
 
 A review is not a chat. Its run has no `chatId`.
 
+## The name
+
+A chat stands under its first words until a name comes, and so does a task that the
+person gave no title (`Task.namedByFirstWords`). The first name takes their place, once:
+a later one changes nothing, and a name that the person gave is never replaced. Nor is
+the title of a task that has a pull request. The branch keeps the first words.
+
+Most agents name their sessions by themselves (`chat.named`). Only the session that the
+chat began with names it. Codex sends no name, so the app asks its smallest model beside
+the first turn (`CodexChatNamer`): in a thread that Codex does not keep, with the first
+words, an empty folder and no tools. It is no turn, and it uses the App Server that
+runs already. Where no name comes, as at a used-up limit, the first words stay, and nobody
+is told.
+
+A name is the text of a model: the app keeps one short plain line of it (`chatNameFrom`).
+
 ## What is not sent yet
 
 One record holds what a person writes in one place: its id, its words, its files and

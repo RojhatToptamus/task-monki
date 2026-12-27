@@ -631,6 +631,11 @@ input.on('line', (line) => {
     // A question, answered in any mode. With [agent-test:strange-line] it writes a line first that is no message.
     if (prompt.includes('[agent-test:answer]')) {
       if (prompt.includes('[agent-test:strange-line]')) process.stdout.write('not a message\\n');
+      // As several agents, it names its session by itself, and later once more.
+      if (prompt.includes('[agent-test:names]')) {
+        update(sessionId, { sessionUpdate: 'session_info_update', title: 'Where sync lives.' });
+        update(sessionId, { sessionUpdate: 'session_info_update', title: 'Another name' });
+      }
       update(sessionId, {
         sessionUpdate: 'agent_message_chunk',
         messageId: 'deterministic-answer-message',
