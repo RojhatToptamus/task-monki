@@ -363,7 +363,12 @@ export class ReviewSnapshotStore {
     try {
       // The worktree's own index carries the staged changes and the stat cache, so only edited files are hashed.
       const ownIndex = path.resolve(worktreePath, (await git(worktreePath, ['rev-parse', '--git-path', 'index'])).trim());
-      if (await exists(ownIndex)) await fs.copyFile(ownIndex, index);
+      const written = await fs.stat(ownIndex).catch(() => undefined);
+      if (written) {
+        await fs.copyFile(ownIndex, index);
+        // Git looks into a file of the same length only where it changed no earlier than the index was written.
+        await fs.utimes(index, written.atime, written.mtime);
+      }
       else await git(worktreePath, ['read-tree', 'HEAD'], { timeout: GIT_TIMEOUT_MS, env });
       await git(worktreePath, ['add', whole ? '--all' : '--update', '--', '.'], { timeout: GIT_TIMEOUT_MS, env });
       const untracked = whole ? [] : (await planUntrackedFiles(worktreePath)).files.map((file) => file.relative);
