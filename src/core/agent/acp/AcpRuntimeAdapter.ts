@@ -385,6 +385,8 @@ export interface AcpRuntimeAdapterOptions
   appVersion?: string;
   requestTimeoutMs?: number;
   interruptCompletionTimeoutMs?: number;
+  /** How long a write of a turn's output that failed waits for its next try; one second by default. */
+  outputRetryMs?: number;
   runtimeResolver?: (
     profile: AcpRuntimeProfile,
     options: ResolveAcpRuntimeOptions
@@ -5619,7 +5621,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const timer = setTimeout(() => {
       if (buffer.timer === timer) buffer.timer = undefined;
       this.enqueueInbound(() => this.flushBufferedStreamOutput(buffer.runId));
-    }, buffer.outputAppendFailures ? STREAM_OUTPUT_RETRY_INTERVAL_MS : STREAM_OUTPUT_FLUSH_INTERVAL_MS);
+    }, buffer.outputAppendFailures ? this.options.outputRetryMs ?? STREAM_OUTPUT_RETRY_INTERVAL_MS : STREAM_OUTPUT_FLUSH_INTERVAL_MS);
     timer.unref();
     buffer.timer = timer;
   }

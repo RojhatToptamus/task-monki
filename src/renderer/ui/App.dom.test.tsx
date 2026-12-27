@@ -21,6 +21,8 @@ import { LOCAL_FACTS } from '../api/hostClient';
 import { HostRequestError } from '../api/hostTransports';
 import { App } from './App';
 import { AppProviders } from './AppProviders';
+// The app loads this part by itself, which takes as long as the machine is busy. It is there before a test begins to wait for what it shows.
+import './local/LocalWorkspaceRoot';
 import { pieces } from '../parts/piece';
 import { waits } from '../test/rank';
 

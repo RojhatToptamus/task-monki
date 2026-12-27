@@ -298,13 +298,26 @@ describe('A chat without a task', () => {
 describe('Chats of one repository', () => {
   it('says which branches collide, on both chats, and takes the notice away when they do not', async () => {
     const s = await scenario();
+    // The check goes on after its turn is recorded, for as long as Git takes: its own end says when to look.
+    const links = s.links();
+    const check = links.checkConflicts.bind(links);
+    const over: Array<() => void> = [];
+    links.checkConflicts = async (taskId) => {
+      await check(taskId);
+      over.shift()?.();
+    };
+    const checked = () => new Promise<void>((resolve) => { over.push(resolve); });
+    const checks = [checked(), checked(), checked()];
     const left = await s.worked('Left.', 'shared.txt', 'left\n');
+    await checks[0];
     const right = await s.worked('Right.', 'shared.txt', 'right\n');
+    await checks[1];
     const conflicts = async (chat: typeof left) => (await chat.detail()).chats.find((item) => item.id === chat.task.id)?.conflicts;
-    await expect.poll(() => conflicts(right)).toEqual([{ chatId: left.task.id, title: left.task.title, files: ['shared.txt'] }]);
-    await expect.poll(() => conflicts(left)).toEqual([{ chatId: right.task.id, title: right.task.title, files: ['shared.txt'] }]);
+    expect(await conflicts(right)).toEqual([{ chatId: left.task.id, title: left.task.title, files: ['shared.txt'] }]);
+    expect(await conflicts(left)).toEqual([{ chatId: right.task.id, title: right.task.title, files: ['shared.txt'] }]);
     await right.turn('Use the same word.', ['shared.txt', 'left\n']);
-    await expect.poll(() => conflicts(left)).toBeUndefined();
+    await checks[2];
+    expect(await conflicts(left)).toBeUndefined();
   }, TIMEOUT);
 
   it('lets an agent write to another chat only after the person’s yes, and answer it once', async () => {
