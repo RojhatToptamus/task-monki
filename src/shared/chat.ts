@@ -207,6 +207,13 @@ export function isAgentCommand(text: string): boolean {
   return /^\/[A-Za-z0-9]/u.test(text);
 }
 
+/** The command with which an agent shortens its memory of the chat. */
+export const COMPACT_COMMAND = 'compact';
+
+export function isCompactCommand(text: string): boolean {
+  return text.trim() === `/${COMPACT_COMMAND}`;
+}
+
 const WORKING: ReadonlySet<AgentRunStatus> = new Set([
   'QUEUED', 'STARTING', 'RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT', 'INTERRUPTING', 'RECOVERY_REQUIRED'
 ]);

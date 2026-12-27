@@ -253,7 +253,7 @@ import { PreviewAgent, resolvePreviewAgentExecution } from '../preview/agent/Pre
 import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
-import { chatTitleFrom, isTurnUnderWay, waitingInOrder } from '../../shared/chat';
+import { chatTitleFrom, COMPACT_COMMAND, isTurnUnderWay, waitingInOrder } from '../../shared/chat';
 import { canRemoveWorktree, lastCompletedTurn, summaryTurn } from '../../shared/finishedWork';
 import { sameFiles } from '../../shared/gitContent';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
@@ -3664,8 +3664,14 @@ export class TaskManagerService {
     const chatId = input.chatId ?? input.taskId;
     const [task, chat] = await Promise.all([this.requireTask(input.taskId), this.store.getChat(input.taskId, chatId)]);
     const sessionId = chat?.sessionId ?? task.currentAgentSessionId;
-    const session = sessionId ? (await this.store.getTaskDetail(task.id)).agentSessions.find((candidate) => candidate.id === sessionId) : undefined;
-    const theirs = session ? await this.agents.listCommands(session).catch(() => []) : [];
+    const detail = sessionId ? await this.store.getTaskDetail(task.id) : undefined;
+    const session = detail?.agentSessions.find((candidate) => candidate.id === sessionId);
+    const turns = detail?.runs.filter((run) => run.sessionId === sessionId) ?? [];
+    // Between turns alone, and once there is something to shorten; it reads the same for every agent.
+    const canCompact = turns.some((run) => run.providerTurnId) && !turns.some((run) => isTurnUnderWay(run.status));
+    const theirs = (session ? await this.agents.listCommands(session).catch(() => []) : [])
+      .filter((command) => command.name !== COMPACT_COMMAND || canCompact)
+      .map((command) => (command.name === COMPACT_COMMAND ? { ...command, description: 'Shorten its memory' } : command));
     const own: ChatCommand[] = [
       ...(chatId === input.taskId ? [{ name: 'side', description: 'Side chat', own: true as const }, { name: 'back', description: 'Change an earlier message', own: true as const }] : []),
       { name: 'clear', description: 'Start the next message fresh', own: true }

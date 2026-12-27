@@ -5761,7 +5761,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       providerItemId: update.toolCallId,
       type: this.taskMonkiClientToolName(run, toolCall)
         ? 'MCP_TOOL_CALL'
-        : mapAcpToolKind(toolCall.kind),
+        : this.profile.shortensMemory?.(toolCall) ? 'CONTEXT_COMPACTION' : mapAcpToolKind(toolCall.kind),
       status: mapAcpToolStatus(toolCall.status),
       payload: this.boundedItemPayload(
         this.redactProviderValue(sanitizeAcpAttachmentContent(toolCall))

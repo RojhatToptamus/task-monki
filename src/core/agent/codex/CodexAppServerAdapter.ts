@@ -1,4 +1,4 @@
-import type { ChatCommand } from '../../../shared/chat';
+import { COMPACT_COMMAND, isCompactCommand, type ChatCommand } from '../../../shared/chat';
 import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
 import { newestTextPayload } from '../storedMessagePayload';
 import { agentMessageText } from '../../../shared/liveWords';
@@ -392,6 +392,9 @@ interface CodexThreadTransportInput {
   validateResponse?: (response: CodexThreadMutationResponse) => Promise<void> | void;
 }
 
+/** Codex begins to shorten a memory within a second of the request. */
+const COMPACTION_START_TIMEOUT_MS = 30_000;
+
 interface CodexTurnTransportInput {
   client: CodexRpcClient;
   localRunId: string;
@@ -425,7 +428,7 @@ type CodexProviderTurnTarget =
 
 class CodexProviderMutationDeliveryError extends Error {
   constructor(
-    readonly operation: 'thread/start' | 'thread/resume' | 'turn/start',
+    readonly operation: 'thread/start' | 'thread/resume' | 'thread/compact/start' | 'turn/start',
     readonly delivery: 'NOT_DELIVERED' | 'AMBIGUOUS',
     readonly providerCause: unknown
   ) {
@@ -540,6 +543,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
    * these entries as soon as the caller persists the provider identities.
    */
   private readonly pendingRunByProviderTurn = new Map<string, string>();
+  /** Who waits for the turn in which Codex shortens a thread's memory, by the thread. */
+  private readonly compactions = new Map<string, { began(providerTurnId: string): void; lost(error: Error): void }>();
   private readonly pendingRunByProviderThread = new Map<string, string>();
   private readonly protocolSanitizer = new CodexProtocolSanitizer();
   private clientToolHandler?: CodexClientToolHandler;
@@ -898,6 +903,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     await this.handleTaskRuntimeLoss(serverInstanceId, options);
     this.pendingRunByProviderTurn.clear();
     this.pendingRunByProviderThread.clear();
+    for (const { lost } of this.compactions.values()) lost(new CodexAmbiguousMutationError('thread/compact/start', reason));
   }
 
   get currentRuntimeExecutable(): string | undefined {
@@ -1142,23 +1148,47 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
   }
 
+  private assertTurnClient(client: CodexRpcClient, operation: 'turn/start' | 'thread/compact/start'): void {
+    const server = this.supervisor.currentServer;
+    if (server && this.boundClient === client && client.serverInstanceId === server.id) return;
+    throw new CodexProviderMutationDeliveryError(operation, 'NOT_DELIVERED', new Error('Codex App Server changed before the turn could start.'));
+  }
+
+  /**
+   * Has Codex shorten a thread's memory, and answers the turn in which it does. The request itself names none: the
+   * thread's next `turn/started` is it, since a chat has one turn at a time.
+   */
+  private async startCodexCompaction(input: Pick<CodexTurnTransportInput, 'client' | 'localRunId' | 'threadId'>): Promise<string> {
+    const operation = 'thread/compact/start';
+    this.assertTurnClient(input.client, operation);
+    this.pendingRunByProviderThread.set(input.threadId, input.localRunId);
+    let timer: NodeJS.Timeout | undefined;
+    const began = new Promise<string>((resolve, reject) => {
+      this.compactions.set(input.threadId, { began: resolve, lost: reject });
+      timer = setTimeout(() => reject(new CodexAmbiguousMutationError(operation, 'Codex did not say that it began to shorten its memory.')),
+        this.supervisorOptions.requestTimeoutMs ?? COMPACTION_START_TIMEOUT_MS);
+    });
+    // Its request can fail first.
+    began.catch(() => undefined);
+    try {
+      await input.client.requestMutation(operation, { threadId: input.threadId });
+      return await began;
+    } catch (error) {
+      const delivery = error instanceof CodexAmbiguousMutationError ? 'AMBIGUOUS' : 'NOT_DELIVERED';
+      if (delivery === 'NOT_DELIVERED') this.clearPendingRunForThread(input.threadId, input.localRunId);
+      throw new CodexProviderMutationDeliveryError(operation, delivery, error);
+    } finally {
+      clearTimeout(timer);
+      this.compactions.delete(input.threadId);
+    }
+  }
+
   /** Submit one Codex turn and establish the common pre-ack correlation. */
   private async startCodexProviderTurn(
     input: CodexTurnTransportInput
   ): Promise<TurnStartResponse> {
     if (input.settings.sandbox !== 'DANGER_FULL_ACCESS') await this.assertSandboxStarts();
-    const server = this.supervisor.currentServer;
-    if (
-      !server ||
-      this.boundClient !== input.client ||
-      input.client.serverInstanceId !== server.id
-    ) {
-      throw new CodexProviderMutationDeliveryError(
-        'turn/start',
-        'NOT_DELIVERED',
-        new Error('Codex App Server changed before the turn could start.')
-      );
-    }
+    this.assertTurnClient(input.client, 'turn/start');
     this.pendingRunByProviderThread.set(input.threadId, input.localRunId);
     try {
       const params: TurnStartParams & { collaborationMode?: CollaborationMode } = {
@@ -1924,6 +1954,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         this.unmaterializedThreadAttestations.delete(session.id);
         throw new Error(boundaryFailure);
       }
+    }
+    if (!requiresFirstTurnFence && isCompactCommand(input.prompt)) {
+      const providerTurnId = await this.startCodexCompaction({ client, localRunId: input.localRunId, threadId: providerThreadId })
+        .catch((error: unknown) => { throw taskMutationError(error); });
+      // Its start is recorded by then, and its end can be.
+      await this.persistAgentSession(session.id, { requestedSettings: settings, lastAttachedAt: new Date().toISOString() });
+      return { localRunId: input.localRunId, providerTurnId };
     }
     let response: TurnStartResponse;
     try {
@@ -4916,6 +4953,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     });
     this.unmaterializedThreadAttestations.delete(session.id);
     await this.recordRunActivity(run, 'turn/started', { providerTurnId: turn.id });
+    this.compactions.get(threadId)?.began(turn.id);
   }
 
   private pendingProviderTurnForRun(runId: string): string | undefined {
@@ -7139,9 +7177,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (lane !== this) return lane.listCommands(ref);
     const [client, session] = await Promise.all([this.ensureClient(), this.requireSession(ref.localSessionId)]);
     const response = await client.request('skills/list', { cwds: [session.worktreePath] });
-    return response.data.flatMap((entry) => entry.skills).filter((skill) => skill.enabled).map((skill) => ({
+    return [{ name: COMPACT_COMMAND }, ...response.data.flatMap((entry) => entry.skills).filter((skill) => skill.enabled).map((skill) => ({
       name: skill.name, description: skill.interface?.shortDescription ?? skill.shortDescription ?? skill.description.slice(0, 300), insert: `$${skill.name} `
-    }));
+    }))];
   }
 
   /** Ends the App Server of the session's connection, whose turns end with it; the next turn starts it again. */

@@ -14,6 +14,7 @@ import {
   type ChatSender,
   type ChatWaitCause,
   type EditChatMessageRequest,
+  isCompactCommand,
   type ResendChatMessageRequest,
   type SendChatMessageRequest,
   type StopChatRequest,
@@ -146,7 +147,15 @@ export class ChatService {
     }
     await this.options.turns.assertFiles({ ...create, ...(input.settings ? { settings: input.settings } : {}) }, input);
     if (input.stopFirst) await this.pause(input.taskId, chatId, { cause: 'STOPPED' });
+    const compacts = known && isCompactCommand(text) ? { turn: (await this.options.turns.state(known)).turn } : undefined;
     const message = await this.options.store.updateChat(input.taskId, chatId, ({ chat, messages, addedIds }) => {
+      // Its memory is shortened once: a second press while that waits or runs changes nothing.
+      const under = compacts && messages.find((item) => isCompactCommand(item.text) &&
+        (item.state === 'WAITING' || item.state === 'HANDED_OVER' || (item.runId !== undefined && item.runId === compacts.turn?.id)));
+      if (under) {
+        if (chat.draft?.trim() === text) delete chat.draft;
+        return under;
+      }
       if (messages.some((item) => item.id === input.id)) throw new Error('The message is stored already.');
       if (messages.filter((item) => item.state === 'WAITING').length >= CHAT_WAITING_LIMIT) {
         throw new UserFacingError(`${CHAT_WAITING_LIMIT} messages wait here. Remove one before you add another.`);
