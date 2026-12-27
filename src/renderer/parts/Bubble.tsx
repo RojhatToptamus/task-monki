@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react';
+import { saidParts } from '../../shared/quotedText';
 import { piece, unseen } from './piece';
+import { Prose } from './Prose';
+import { Quote } from './Quote';
 
 /**
  * A person's words in a chat, at the right. `from` names who wrote them, where more than one person writes. Its files stand
- * over it, and under it what is still to say of its way (`state`) with the `steps` for that, or what can be done with it.
+ * over it, and under it what is still to say of its way (`state`) with the `steps` for that, or what can be done with it. What
+ * the words quote stands as a quote.
  */
 export function Bubble({ id, from, files, state, failed, steps, acts, reading, children }: {
   /** The message, by which its page finds it. */
@@ -24,10 +28,17 @@ export function Bubble({ id, from, files, state, failed, steps, acts, reading, c
     <div className="p-bubble" data-message={id} data-reading={reading || undefined}>
       <h3 {...(from ? { className: 'p-bubble__from' } : unseen)}>{from ?? 'You'}</h3>
       {files}
-      {children ? <div className="p-bubble__words" {...piece('text-line')}>{children}</div> : null}
+      {children ? <div className="p-bubble__words" {...piece('text-line')}>{typeof children === 'string' ? <PersonWords>{children}</PersonWords> : children}</div> : null}
       {state || acts !== undefined ? <div className="p-bubble__under p-quiet" data-said={state ? '' : undefined}>
         {state ? <><span data-failed={failed || undefined} role={failed ? 'alert' : 'status'}>{state}</span>{steps}</> : acts ? <span className="p-bubble__acts">{acts}</span> : null}
       </div> : null}
     </div>
   );
+}
+
+/** A person's words as they were written, with what they quote as a quote. */
+export function PersonWords({ children }: { children: string }) {
+  const parts = saidParts(children);
+  if (!parts.some((part) => part.quoted)) return children;
+  return <div className="p-bubble__said">{parts.map((part, index) => (part.quoted ? <Quote key={index}><Prose text={part.text} /></Quote> : <p key={index}>{part.text}</p>))}</div>;
 }

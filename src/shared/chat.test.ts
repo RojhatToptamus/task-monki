@@ -78,6 +78,13 @@ it('knows a command by its first characters only', () => {
 it('names a chat by its first words', () => {
   expect(chatTitleFrom('  why a cookie\n at all? ')).toBe('why a cookie at all?');
   expect(chatTitleFrom('The session must survive a reload of the page without a cookie of its own')).toBe('The session must survive a reload of the page without a…');
+  // A word that ends where the room ends stays whole, and nothing hangs before the sign of the cut.
+  expect(chatTitleFrom('Fix the login, then the rest', 14)).toBe('Fix the login…');
+  // One long word leaves no better place, but never half a sign.
+  expect(chatTitleFrom('😀😀😀', 3)).toBe('😀…');
+  // What the person quotes names nothing while they wrote words of their own.
+  expect(chatTitleFrom('> Buckets are per process.\n\nUse one map')).toBe('Use one map');
+  expect(chatTitleFrom('> Buckets are per process.')).toBe('Buckets are per process.');
 });
 
 it('knows another choice of agent, model, effort or access from the one that the turn went out with', () => {

@@ -755,7 +755,7 @@ Also here: `DisclosureChevron`, `Fold`, `OpenLine`, `Opened`.
 
 ### Bubble
 
-A person's words in a chat, at the right. `from` names who wrote them, where more than one person writes. Its files stand over it, and under it what is still to say of its way (`state`) with the `steps` for that, or what can be done with it.
+A person's words in a chat, at the right. `from` names who wrote them, where more than one person writes. Its files stand over it, and under it what is still to say of its way (`state`) with the `steps` for that, or what can be done with it. What the words quote stands as a quote.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -768,6 +768,8 @@ A person's words in a chat, at the right. `from` names who wrote them, where mor
 | `acts` | `ReactNode` | What can be done with it, which shows with the pointer or the focus. Its line stands from the first moment, also with nothing in it (`null`). |
 | `reading` | `boolean` | Its words are still read: they stand where they will be, and their ground comes with them. |
 | `children` | `ReactNode` |  |
+
+Also here: `PersonWords`.
 
 ## Over the page
 

@@ -214,7 +214,7 @@ describe('Import existing work', () => {
     expect((await s.service.listExistingWorktrees(s.repositoryId)).map((entry) => entry.isPrimary)).toEqual([true]);
   });
 
-  it('lists unavailable checkouts and revalidates the selected branch before importing', async () => {
+  it('says why a checkout cannot be used and revalidates the selected branch before importing', async () => {
     const s = await scenarios.create();
     const locked = path.join(s.rootDir, 'locked');
     const detached = path.join(s.rootDir, 'detached');
@@ -230,9 +230,11 @@ describe('Import existing work', () => {
     expect(inventoryReads.mock.calls.filter(([, args]) => args[0] === 'worktree' && args[1] === 'list')).toHaveLength(1);
     inventoryReads.mockRestore();
     expect(candidates).toHaveLength(4);
-    for (const unavailable of [locked, detached, missing]) {
-      expect(candidates.find((entry) => path.basename(entry.worktreePath) === path.basename(unavailable))?.unavailableReason).toBeTruthy();
-    }
+    // Each says what is wrong with it, after the ones that can be used, and Git still knows all of them.
+    expect(candidates.map((entry) => [path.basename(entry.worktreePath), entry.problem])).toEqual([
+      [path.basename(s.repositoryPath), undefined], ['detached', 'NO_BRANCH'], ['locked', 'LOCKED'], ['missing', 'MISSING']
+    ]);
+    expect(await git(s.repositoryPath, ['worktree', 'list'])).toContain('missing');
     const selected = candidates.find((entry) => entry.branchName === 'main')!;
     expect(selected.unavailableReason).toBeUndefined();
     const request = await importRequest(s, selected.worktreePath);

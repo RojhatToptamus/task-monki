@@ -13,8 +13,10 @@ const SHOWN = 30;
 export type FoundKind = 'CHAT' | 'DESIGN';
 
 /** Finds a chat, a task or a Design by its name, by words in it, by its branch or its repository, archived ones too. */
-export function ChatJump({ client, repositories, designsFirst = false, onChoose, onClose }: {
+export function ChatJump({ client, designs: offersDesigns, repositories, designsFirst = false, onChoose, onClose }: {
   client: HostClient;
+  /** This computer makes Designs. */
+  designs: boolean;
   repositories: readonly Repository[];
   /** Asked for on the page of the Designs. */
   designsFirst?: boolean;
@@ -36,7 +38,7 @@ export function ChatJump({ client, repositories, designsFirst = false, onChoose,
   };
   const found = useFound(query, async (words) => {
     const asked = words.trim() ? { query: words } : {};
-    const [chats, designs] = await Promise.all([client.ops.listChats(asked), client.ops.listDesigns(asked)]);
+    const [chats, designs] = await Promise.all([client.ops.listChats(asked), offersDesigns ? client.ops.listDesigns(asked) : []]);
     // Without words these are the last ones; what was put away has to be looked for.
     const shown = <T,>(list: readonly T[], archived: (entry: T) => boolean, choice: (entry: T) => Choice) =>
       (words.trim() ? list : list.filter((entry) => !archived(entry))).slice(0, SHOWN).map(choice);
@@ -66,7 +68,7 @@ export function ChatJump({ client, repositories, designsFirst = false, onChoose,
       event.stopPropagation();
       setWanted(true);
     }}>
-      <ChoiceList ref={list} label="Chats and Designs" search={{ placeholder: 'Find a chat, a task or a Design', query, onQuery: (words) => { setQuery(words); setWanted(false); } }} busy={!found} empty={query && current ? 'Nothing found' : ''}
+      <ChoiceList ref={list} label={offersDesigns ? 'Chats and Designs' : 'Chats'} search={{ placeholder: offersDesigns ? 'Find a chat, a task or a Design' : 'Find a chat or a task', query, onQuery: (words) => { setQuery(words); setWanted(false); } }} busy={!found} empty={query && current ? 'Nothing found' : ''}
         onChoose={choose} groups={groups} />
     </DialogFrame>
   );

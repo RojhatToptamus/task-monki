@@ -313,6 +313,16 @@ it('shows the page the rail asks for in the first commit, with no pass of the pa
   await waitFor(() => expect(designs).toHaveBeenCalledTimes(2));
 });
 
+it('names no Designs where nothing can show them', async () => {
+  const listDesigns = vi.fn(async () => []);
+  const platform = localTestPlatform(localHost({ listDesigns, listChats: async () => [] }));
+  renderApp({ ...platform, local: { host: platform.local!.host } });
+  await screen.findByRole('button', { name: `Open ${task.title}` });
+  expect(screen.queryByRole('button', { name: 'Designs' })).toBeNull();
+  fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+  expect(await screen.findByRole('combobox', { name: 'Find a chat or a task' })).toBeTruthy();
+});
+
 it('opens Designs asked for while This computer\'s engine is stopped the one way, once the engine is back', async () => {
   let status: HostStatus = { state: 'stopped', reason: 'CRASHED', message: 'It stopped three times.', details: '' };
   const heard = new Set<() => void>();
@@ -325,7 +335,7 @@ it('opens Designs asked for while This computer\'s engine is stopped the one way
   };
   const designs = vi.fn(async () => []);
   const platform = localTestPlatform(localHost({ listDesigns: designs, getDesignDraft: async () => null }));
-  renderApp({ ...platform, local: { host: platform.local!.host, engine } });
+  renderApp({ ...platform, local: { ...platform.local!, engine } });
   await waitFor(() => expect(designs).toHaveBeenCalledOnce());
 
   fireEvent.click(screen.getByRole('button', { name: 'Designs' }));
@@ -428,4 +438,10 @@ it('opens New task on Implementation\'s agent while it is off, holding Create wi
   fireEvent.click(create);
   await waitFor(() => expect(createTask).toHaveBeenCalledOnce());
   expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ agentSettings: expect.objectContaining({ runtimeId: claude.id }) }));
+});
+
+it('says in the Inbox that nothing waits', async () => {
+  renderApp(localTestPlatform(localHost({ getBoardSnapshot: async () => ({ ...board, tasks: [] }) })));
+  fireEvent.click(await screen.findByRole('button', { name: 'Inbox' }));
+  expect(await screen.findByText('Nothing is waiting on you.')).toBeTruthy();
 });

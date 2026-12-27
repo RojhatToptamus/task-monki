@@ -7,9 +7,11 @@ import {
   type ReviewResponseAnswer,
   type ReviewResponseOutcome
 } from '../../shared/contracts';
+import { ownWords, saidParts } from '../../shared/quotedText';
 import { REVIEW_OUTCOME_LABELS, requestItemLocation, requestItemText } from '../model/reviewRounds';
 import { BAND } from './reviewPlace';
 import { Severity } from './Severity';
+import { PersonWords } from '../parts/Bubble';
 import { FactLine, Line } from '../parts/Line';
 import { Link } from '../parts/Link';
 import { List } from '../parts/List';
@@ -34,7 +36,7 @@ export function ReviewRequestItems({ request }: { request: ReviewRequestRecord }
               : <Text role="note" strong>{item.kind === 'DISCUSSION' ? item.author ?? remoteProviderName(item.provider) : 'Comment'}</Text>} />
         ))}
       </List>
-      {request.note ? <Text block>{request.note}</Text> : null}
+      {request.note ? <PersonWords>{request.note}</PersonWords> : null}
     </Stack>
   );
 }
@@ -76,9 +78,14 @@ function RoundItem({ item, lead, note, onShow }: {
   onShow?(item: ReviewRequestItem): void;
 }) {
   const location = requestItemLocation(item);
+  const words = requestItemText(item);
+  const own = ownWords(words);
+  // What the person quoted from an earlier round stands under their words.
+  const quoted = item.kind === 'COMMENT' ? saidParts(words).filter((part) => part.quoted && part.text !== own) : [];
   return (
-    <Row whole lead={<Text role="note">{item.number}</Text>} name={<>{lead} {requestItemText(item)}</>} note={location || note ? (
+    <Row whole lead={<Text role="note">{item.number}</Text>} name={<>{lead} {item.kind === 'COMMENT' ? own : words}</>} note={location || note || quoted.length ? (
       <Stack gap="lines">
+        {quoted.map((part, index) => <Quote key={index}>{part.text}</Quote>)}
         {location ? <Text role="code" tone="quiet">{onShow && item.path ? <Link onPress={() => onShow(item)}>{location}</Link> : location}</Text> : null}
         {note ? <Quote>{note}</Quote> : null}
       </Stack>

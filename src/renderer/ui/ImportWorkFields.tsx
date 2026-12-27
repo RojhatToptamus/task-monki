@@ -22,6 +22,16 @@ export function branchTaskTitle(branch?: string): string {
   return (branch?.split('/').at(-1) ?? '').replace(/[-_]+/g, ' ');
 }
 
+/** What is wrong with a checkout, and what the person can do. Task Monki changes nothing in somebody's own worktrees. */
+const PROBLEMS: Record<NonNullable<ExistingWorktree['problem']>, { word: string; step: string }> = {
+  LOCKED: { word: 'Locked in Git', step: 'Unlock it with “git worktree unlock”' },
+  MISSING: { word: 'Folder is gone', step: 'Put the folder back, or run “git worktree prune”' },
+  NO_BRANCH: { word: 'On no branch', step: 'Switch it to a branch first' }
+};
+
+/** Its branch, or its folder where it is on none. */
+const nameOf = (item: ExistingWorktree) => item.branchName ?? item.worktreePath.split(/[\\/]/u).at(-1) ?? item.worktreePath;
+
 /** The checkout to work in, what its changes are counted from, and the title. One that already has a task stays in the list, and the dialog opens that task. */
 export function ImportWorkFields({
   checkouts, selected, locked, onSelect, query, onQuery, comparison, onComparison, commitRef, onCommitRef,
@@ -61,9 +71,9 @@ export function ImportWorkFields({
       <SelectList ref={list} label="Checkout" disabled={locked} busy={!checkouts} onChoose={onSelect} search={{ placeholder: 'Filter by branch or folder', query, onQuery }}
         empty={checkouts?.error ? <Notice action={<Button disabled={locked} onPress={onRetry}>Retry</Button>}>{checkouts.error}</Notice> : checkouts?.items.length ? 'No checkout matches' : 'No checkouts'}
         groups={[{ key: 'checkouts', choices: filtered.map((item) => ({
-          value: item.worktreePath, label: item.branchName ?? 'Detached HEAD', spoken: `${item.branchName ?? 'Detached HEAD'} at ${item.worktreePath}`,
-          detail: item.unavailableReason ?? abbreviateHomePath(item.worktreePath), chosen: selected?.worktreePath === item.worktreePath,
-          ...(item.unavailableReason ? { blocked: 'Unavailable' } : { note: item.existingTaskId ? 'Has task' : item.isPrimary ? 'Primary' : 'Worktree' })
+          value: item.worktreePath, label: nameOf(item), spoken: `${nameOf(item)} at ${item.worktreePath}`,
+          detail: item.problem ? PROBLEMS[item.problem].step : item.unavailableReason ?? abbreviateHomePath(item.worktreePath), chosen: selected?.worktreePath === item.worktreePath,
+          ...(item.unavailableReason ? { blocked: item.problem ? PROBLEMS[item.problem].word : 'Unavailable' } : { note: item.existingTaskId ? 'Has task' : item.isPrimary ? 'Primary' : 'Worktree' })
         })) }]} />
     </Field>
     {selected?.existingTaskId ? null : <>
