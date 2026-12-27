@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   enforcePosixMode,
   isOwnedByCurrentUser,
@@ -21,6 +22,8 @@ export class StoreOwnedElsewhereError extends Error {
 export const STORE_OWNERSHIP_LEASE_FILE = '.task-monki-owner.lock';
 
 const STORE_LEASE_MAX_BYTES = 4 * 1024;
+/** Another starter is about to finish what it does with the lease. */
+const LOOK_AGAIN_MS = 25;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 export interface StoreOwnershipLease {
@@ -78,7 +81,10 @@ async function linkStoreLease(
   for (let attempt = 0; attempt < 16; attempt += 1) {
     if (await linkIfFree(ownerPath, leasePath)) return;
     const existing = (await inspectStoreOwnershipLease(leasePath))?.lease;
-    if (!existing) continue;
+    if (!existing) {
+      await sleep(LOOK_AGAIN_MS);
+      continue;
+    }
     if (await ownerMayLive(existing)) throw new StoreOwnedElsewhereError(existing.pid);
     await reclaimStoreOwnershipLease(baseDir, leasePath, ownerPath, existing);
   }
@@ -184,7 +190,12 @@ async function inspectStoreOwnershipLease(
 }
 
 function undefinedIfGone(error: NodeJS.ErrnoException): undefined {
-  if (error.code !== 'ENOENT') throw error;
+  if (error.code !== 'ENOENT' && !isBeingDeleted(error)) throw error;
+}
+
+/** Windows keeps the name of a deleted file while somebody still has it open, and refuses every use of that name. */
+function isBeingDeleted(error: NodeJS.ErrnoException): boolean {
+  return process.platform === 'win32' && error.code === 'EPERM';
 }
 
 /**
@@ -266,7 +277,7 @@ async function linkIfFree(existingPath: string, newPath: string): Promise<boolea
     await fs.link(existingPath, newPath);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isBeingDeleted(error as NodeJS.ErrnoException)) throw error;
     return false;
   }
 }
