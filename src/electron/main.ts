@@ -45,6 +45,7 @@ import { HostSupervisor } from './hostSupervisor';
 import { NativeServices } from './nativeServices';
 import { desktopSurfaces } from './desktopSurfaces';
 import { resolveProviderRuntimeCwd } from './providerRuntimeCwd';
+import { ServerLink } from './server/ServerLink';
 import { SleepBlocker } from './sleepBlocker';
 import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlayHeight, smallestWindowSize } from './windowChrome';
 import { shouldCreateWindowOnActivate } from './windowLifecycle';
@@ -78,6 +79,8 @@ import type {
 let mainWindow: BrowserWindow | undefined;
 /** This computer's host, in Electron's utility process: main holds no profile and no service. */
 let hostSupervisor: HostSupervisor<MessagePortMain> | undefined;
+/** The server whose host the window shows in place of this computer's, which goes on beside it. */
+let serverLink: ServerLink | undefined;
 const shellClient = new HostShellClient();
 let designCanvasHost: DesignCanvasHost | undefined;
 /** Connections' keys: kept here, lent to the host for one launch, never to the renderer. */
@@ -484,21 +487,32 @@ function installIpcHandlers(): void {
   // The port carries the page's request number, so the page takes only the port it asked for.
   handleTrustedIpc('host:connect', (event, request: unknown) => {
     if (!Number.isSafeInteger(request)) throw new Error('A host connection needs its request number.');
-    const supervisor = hostSupervisor;
-    if (!supervisor) return { state: 'starting' } satisfies HostStatus;
+    const host = serverLink ?? hostSupervisor;
+    if (!host) return { state: 'starting' } satisfies HostStatus;
     const { port1, port2 } = new MessageChannelMain();
-    if (supervisor.connect(port1)) {
-      event.sender.postMessage(IPC_HOST_PORT_CHANNEL, request, [port2]);
+    if (host.connect(port1)) {
+      event.sender.postMessage(IPC_HOST_PORT_CHANNEL, { request, lines: host === serverLink }, [port2]);
     } else {
       port1.close();
       port2.close();
     }
-    return supervisor.status();
+    return host.status();
   });
-  handleTrustedIpc('host:restart', (_event, options?: { setAsideOlderData?: boolean }) => hostSupervisor?.restart({ setAsideOlderData: options?.setAsideOlderData === true }));
+  handleTrustedIpc('host:restart', (_event, options?: { setAsideOlderData?: boolean }) => (serverLink ?? hostSupervisor)?.restart({ setAsideOlderData: options?.setAsideOlderData === true }));
+  if (!app.isPackaged) handleTrustedIpc('server:open', (_event, name: unknown) => openServer(typeof name === 'string' ? name : undefined));
   // Unreadable data stays as it is: the person moves it aside or sends it (PERSISTENCE_ARCHITECTURE.md).
   handleTrustedIpc('host:revealData', () => surfaces.showItemInFolder(app.getPath('userData')));
   ipcHandlersInstalled = true;
+}
+
+/** Shows the host of a server, or this computer's. The page loads again: nothing of the other host stays in it. */
+function openServer(name: string | undefined): void {
+  serverLink?.close();
+  serverLink = name === undefined ? undefined : new ServerLink({
+    name, version: app.getVersion(), onStatus: (status) => mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status)
+  });
+  serverLink?.restart();
+  mainWindow?.webContents.reload();
 }
 
 function readClipboardImage(): ClipboardAttachmentImage | undefined {
@@ -626,6 +640,7 @@ function beginApplicationShutdown(): Promise<void> {
   shutdownPromise = new Promise<void>((resolve) => setImmediate(resolve))
     .then(readAutoInstallUpdatesOnQuit)
     .then(async (autoInstallUpdatesOnQuit) => {
+      serverLink?.close();
       await hostSupervisor?.shutdown();
       await designCanvasHost?.shutdown().catch((error: unknown) => {
         console.error('Failed to shut down the Design canvas cleanly.', error);
@@ -730,7 +745,7 @@ function startHost(): HostSupervisor<MessagePortMain> {
     },
     keepAwake: (on) => sleepBlocker.set(on),
     onStatus: (status) => {
-      mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status);
+      if (!serverLink) mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status);
       // A canvas route and its lease belong to the host that gave them.
       if (status.state === 'ready') {
         void designCanvasHost?.hostStarted();
@@ -815,6 +830,7 @@ void app.whenReady().then(async () => {
     app.getVersion(),
     broadcastSoftwareUpdate
   );
+  powerMonitor.on('resume', () => serverLink?.wake());
   powerMonitor.on('shutdown', () => {
     operatingSystemSessionEnding = true;
   });

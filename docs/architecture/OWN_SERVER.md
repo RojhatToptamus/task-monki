@@ -3,8 +3,9 @@
 Date: 2026-12-27
 
 The host (`createHost`) also runs under plain Node on a Linux server, and is reached through
-`ssh`. This document describes that host, its socket and the program that `ssh` runs. The app has
-no connection to it yet. Startup, recovery and shutdown inside the host are the same as on the
+`ssh`. This document describes that host, its socket, the program that `ssh` runs, and the app's
+connection to it. No screen offers a server yet: only an app that is not packaged opens one, with
+`taskMonkiDesktop.openServer('<name>')`. Startup, recovery and shutdown inside the host are the same as on the
 desktop (`CRASH_RECOVERY.md`).
 
 ## The Parts
@@ -91,6 +92,50 @@ turn (`AGENT_RUNTIME_ARCHITECTURE.md`), so nothing is missing.
 A window on another computer holds a session of the kind `remote`. The dispatcher refuses it the
 calls that need the screen of the host's computer (`OperationSpec.needsScreen`): to open or reveal a
 file, to open a terminal, and to create a Design.
+
+## The App's Connection
+
+`ServerLink` (`src/electron/server`) stands for main where `HostSupervisor` stands for this
+computer's host: main asks one of them for its state and for a page's port. This computer's host
+goes on beside a server's.
+
+One connection is one `ssh` process with one HTTP/2 connection on its input and output, and one
+stream for each page. Main splits the stream into lines, holds the size limit, and passes each
+line on unread. The page decodes it where it takes its port (`createMessagePortHostTransport`).
+So the words of a server are read in the page's sandbox alone. A server cannot ask main for
+anything.
+
+### `ssh`
+
+The app runs the person's own `ssh` with the name that they use for the server. Their addresses,
+keys, jumps and proxies stay in force. The app sets options (`ssh.ts`) that switch off all that a
+configuration can add: forwarded ports, agent and display, commands on either side, a terminal, a
+shared connection, and a start without input. The app never touches the check of the host's key. A
+server's name has letters, digits and `. _ @ : -` only, and does not begin with `-`.
+
+`BatchMode` cannot ask for a password or a second factor. A connection needs a key without a
+question, or an agent that holds the key. `ssh <name>` in a terminal shows whether it works.
+
+### States
+
+| What happens | State | What follows |
+| --- | --- | --- |
+| The first connection | `starting` | `ready` once the host speaks HTTP/2 |
+| The line breaks, or the host ends | `restarting` | A new try at once, then after 1, 2, 5, 10 and each 30 seconds. The first pause returns after a line that held for 30 seconds |
+| The computer wakes | `ready` | A ping. Without an answer in 3 seconds the line is given up. `ssh` itself needs up to 20 seconds |
+| `SIGN_IN`, `KEY_UNKNOWN`, `KEY_CHANGED`, `SSH`, `NOT_INSTALLED`, `OTHER_VERSION`, `HOST` | `stopped`, reason `SERVER` | Nothing by itself. The message says the person's step |
+
+### An Answer That Was Lost
+
+The app sends no call again by itself. When a line breaks, each open call fails with
+`HOST_OFFLINE`. On the next line the page reads everything again and shows what the server did.
+
+- A message and a new task have an id that the page makes. If the person presses the step again, the
+  page sends the same id, and the host returns what it stored the first time.
+- Any other step shows its result in what the page reads: a branch, a commit, a stopped turn, a
+  setting. The person decides whether to press it again.
+- What the server started for an agent or a Git host follows its own rules (`CRASH_RECOVERY.md`,
+  `docs/workflows/CHAT.md`): a message whose delivery is not known stays "Perhaps not received".
 
 ## Limits
 

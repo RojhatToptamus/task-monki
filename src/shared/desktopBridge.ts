@@ -32,6 +32,11 @@ export interface TaskMonkiDesktopBridge {
   /** `setAsideOlderData`: Start fresh, where an older version saved this computer's data. */
   restartHost(options?: { setAsideOlderData?: boolean }): Promise<void>;
   revealData(): Promise<void>;
+  /**
+   * Shows the host of a server, by the name that the person's `ssh` knows, or this computer's again
+   * without one. Only an unpackaged app answers it: no screen offers it yet.
+   */
+  openServer?(name?: string): Promise<void>;
   native: {
     chooseRepositoryFolder(): Promise<string | undefined>;
     readClipboardImage(): Promise<ClipboardAttachmentImage | undefined>;

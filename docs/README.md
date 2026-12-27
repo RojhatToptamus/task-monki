@@ -50,7 +50,7 @@ behavior and architecture, not private roadmap sequencing.
      ownership, and Git/GitHub adoption.
 3. `docs/architecture/OWN_SERVER.md`
    - The host on a person's own Linux server: its start and end, the lines that never
-     change, and what `ssh` carries.
+     change, what `ssh` carries, and the app's connection.
 4. `docs/architecture/AGENT_RUNTIME_ARCHITECTURE.md`
    - Current multi-runtime registry, durable identity, routing, capability,
      security, recovery, and extension boundaries.
