@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 're
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Icon, type IconName } from './Icon';
 import { menuPlace, useLayerContainer } from './layerContainer';
-import { usePresence, usePresenceProps } from './presence';
+import { usePresence, usePresenceProps, type PresenceState } from './presence';
 import { Tooltip } from './Tooltip';
 import { piece, pieces } from './piece';
 
@@ -134,6 +134,12 @@ export function StillChip({ children }: { children: ReactNode }) {
 }
 
 /**
+ * A menu that fades takes no focus. Its step may have opened a field, such as a name's, and Radix would draw the focus back
+ * into the menu as the pointer leaves the item.
+ */
+const fading = (state: PresenceState) => ({ inert: state === 'closed' ? true : undefined });
+
+/**
  * The one menu of steps (DESIGN.md 10), on Radix: a button and what it opens. With `trigger` the button shows its value
  * (`chip` among tools, `field` in a form) or is a step in words (`step`), and without it a sign. A menu of choices that a person
  * searches is a `Picker`.
@@ -185,7 +191,7 @@ export function Menu({ className, look = 'chip', selection = 'multiple', choices
       {/* 4px off the trigger, as a submenu is: the insets a trigger keeps in its bar (6, 8) would set the menu's edge on the bar's line. */}
       <DropdownMenu.Content forceMount {...piece('menu')} className="p-menu" data-width={wide ? 'wide' : undefined} aria-label={label}
         aria-describedby={note ? `${id}-note` : undefined} align={align} {...menuPlace(control.current, side)} collisionPadding={8}
-        {...presence.props}>
+        {...presence.props} {...fading(presence.props['data-state'])}>
         <MenuBody><MenuItems items={items} options={{ id, selection, closeOnSelect, ...(choices ? { choices } : {}), ...(container ? { container } : {}) }} /></MenuBody>
         {note ? <p className="p-menu__foot" id={`${id}-note`}>{note}</p> : null}
       </DropdownMenu.Content>
@@ -223,7 +229,7 @@ export function ContextMenu({ label, position, items, onClose }: {
     </DropdownMenu.Trigger>
     <DropdownMenu.Portal forceMount>
       <DropdownMenu.Content forceMount {...piece('menu')} className="p-menu" data-at="pointer" aria-label={label} side="bottom" align="start" sideOffset={2} collisionPadding={8}
-        {...presence}>
+        {...presence} {...fading(presence['data-state'])}>
         <MenuBody><MenuItems items={items} options={{ id, selection: 'multiple', closeOnSelect: true }} /></MenuBody>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>

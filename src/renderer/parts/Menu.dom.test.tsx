@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Menu } from './Menu';
 
 describe('Menu trigger dismissal', () => {
@@ -36,4 +37,39 @@ describe('Menu trigger dismissal', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+});
+
+describe('a menu that fades away', () => {
+  beforeEach(() => {
+    document.documentElement.style.setProperty('--motion-leave', '60ms');
+    // As browsers do, and this document does not: nothing in an inert part takes the focus.
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
+      if (!this.closest('[inert]')) focus.call(this, options);
+    });
+  });
+  afterEach(() => {
+    document.documentElement.style.removeProperty('--motion-leave');
+    vi.restoreAllMocks();
+  });
+
+  it('leaves the focus in the field that its step opened, while the pointer goes and once it is gone', async () => {
+    function Named() {
+      const [open, setOpen] = useState(false);
+      return <><Menu label="Options" items={[{ label: 'Rename', onSelect: () => setOpen(true) }]} />{open ? <input aria-label="Name" autoFocus /> : null}</>;
+    }
+    render(<Named />);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Options' }), { key: 'ArrowDown' });
+    const item = screen.getByRole('menuitem', { name: 'Rename' });
+    fireEvent.click(item);
+    const field = screen.getByRole('textbox', { name: 'Name' });
+    expect(item.isConnected).toBe(true);
+    // The pointer leaves the item, as the fading menu takes none. This document knows no kind of pointer.
+    fireEvent(item, Object.assign(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }), { pointerType: 'mouse' }));
+    expect(document.activeElement).toBe(field);
+    await waitFor(() => expect(item.isConnected).toBe(false));
+    // The menu's button has its turn a moment after that.
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 20); }));
+    expect(document.activeElement).toBe(field);
+  });
 });
