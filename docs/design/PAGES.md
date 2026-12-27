@@ -162,7 +162,8 @@ agent's settings. The foot has Cancel, **Create task** and **Start work**, which
 ## Settings
 
 - **Agents** has one row for each agent: its mark, its name and its state. One row is open at a time. It holds the
-  ways to connect, the step of the chosen way, the switch and the options.
+  ways to connect, the step of the chosen way, the switch and the options. A computer without a keychain keeps no
+  key, and says so in place of the key's field.
 - **Models** has the default model of each role. A role whose agent is off keeps its model and says so.
   Nothing else takes its place, and its work waits with that reason.
 - **The menu of models** has one group for each agent. Agents that are not connected share the last row, which

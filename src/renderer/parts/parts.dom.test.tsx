@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { EXAMPLES, jobOf, PartsPage } from '../../dev/parts';
 import { Button } from './Button';
@@ -8,6 +8,7 @@ import { Field } from './Field';
 import { Select } from './Select';
 import SET from './set.json';
 import { TextField } from './TextField';
+import { Tooltip, TooltipProvider } from './Tooltip';
 
 const names = Object.values(SET).flat();
 
@@ -71,5 +72,22 @@ describe('a field', () => {
       expect(says(control)).toBe('No branch has this name');
       expect(control.getAttribute('aria-invalid')).toBe('true');
     }
+  });
+});
+
+describe('the names of signs', () => {
+  it('follow a pointer that jumps from sign to sign, and go with one that leaves the window', async () => {
+    render(<TooltipProvider><Tooltip label="Inbox"><button>in</button></Tooltip><Tooltip label="Previews"><button>pre</button></Tooltip></TooltipProvider>);
+    const [first, second] = [screen.getByText('in'), screen.getByText('pre')];
+    const shown = () => screen.queryAllByRole('tooltip').map((name) => name.textContent);
+    fireEvent.pointerMove(first, { pointerType: 'mouse' });
+    await waitFor(() => expect(shown()).toEqual(['Inbox']));
+    // A fast hand gives one event on the next sign, and none in between.
+    fireEvent.pointerLeave(first, { pointerType: 'mouse' });
+    fireEvent.pointerMove(second, { pointerType: 'mouse' });
+    await waitFor(() => expect(shown()).toEqual(['Previews']));
+    // Out of the window nothing tells of the pointer any more.
+    fireEvent.pointerLeave(second, { pointerType: 'mouse' });
+    await waitFor(() => expect(shown()).toEqual([]));
   });
 });

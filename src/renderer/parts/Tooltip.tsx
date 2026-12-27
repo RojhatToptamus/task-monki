@@ -10,10 +10,14 @@ export const SUBMIT_SHORTCUT = IS_MAC ? '⌘↵' : 'Ctrl+Enter';
 const TOOLTIP_SKIP_DELAY_MS = 300;
 const SharedProvider = createContext(false);
 
-/** Lets the tooltips of the app follow each other: the first one waits, and a neighbor's shows at once. */
+/**
+ * Lets the tooltips of the app follow each other: the first one waits, and a neighbor's shows at once. A tooltip belongs
+ * to its sign alone and goes as the pointer leaves it. One that the pointer could enter waits for the pointer's next move
+ * to know that it left, so it stayed after a jump to a neighbor or out of the window, and kept the neighbor's from showing.
+ */
 export function TooltipProvider({ children }: { children: ReactNode }) {
   return <SharedProvider.Provider value>
-    <RadixTooltip.Provider delayDuration={TOOLTIP_DELAY_MS} skipDelayDuration={TOOLTIP_SKIP_DELAY_MS}>{children}</RadixTooltip.Provider>
+    <RadixTooltip.Provider delayDuration={TOOLTIP_DELAY_MS} skipDelayDuration={TOOLTIP_SKIP_DELAY_MS} disableHoverableContent>{children}</RadixTooltip.Provider>
   </SharedProvider.Provider>;
 }
 
@@ -39,5 +43,5 @@ export function Tooltip({ label, shortcut, side = 'bottom', children }: {
     )}
   </RadixTooltip.Root>;
   // A tooltip rendered outside the app shell (an isolated component) still works.
-  return shared ? root : <RadixTooltip.Provider delayDuration={TOOLTIP_DELAY_MS}>{root}</RadixTooltip.Provider>;
+  return shared ? root : <RadixTooltip.Provider delayDuration={TOOLTIP_DELAY_MS} disableHoverableContent>{root}</RadixTooltip.Provider>;
 }

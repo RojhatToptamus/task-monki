@@ -444,7 +444,7 @@ describe('Settings › Agents', () => {
     expect(JSON.stringify(sent)).not.toContain('sk-test-0000wxyz');
     view.unmount();
 
-    // A system without an OS keychain keeps no keys: no field to type one into.
+    // A system without an OS keychain keeps no keys: no field to type one into, and the reason in its place.
     cleanup();
     const linux = thisComputer([OPENAI_KEY, CHATGPT], { codex: OPENAI_KEY.id });
     linux.keys.available.mockResolvedValue(false);
@@ -452,6 +452,7 @@ describe('Settings › Agents', () => {
     await screen.findByRole('group', { name: 'Codex' });
     await waitFor(() => expect(linux.keys.available).toHaveBeenCalled());
     expect(card('Codex').queryByLabelText('OpenAI API key')).toBeNull();
+    expect(await card('Codex').findByText('This computer can\'t keep keys safely. Use your ChatGPT plan instead.')).toBeTruthy();
   });
 
   it('forgets a source the core says has something to remove, from the quiet overflow, which comes back under a new id', async () => {
