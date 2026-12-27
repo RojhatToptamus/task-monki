@@ -28,6 +28,8 @@ import { UserInputSummary } from '../UserInputSummary';
 import { TurnDiff } from './TurnDiff';
 import { useBilledTo } from '../billingReader';
 import { branchItem } from './branchStep';
+import { chosenPart } from './chosenPart';
+import { REPLY_SHORTCUT } from './ReplyStep';
 import { useChatStep } from './useChatStep';
 import { useClock } from './useClock';
 import { Mark } from '../../parts/Mark';
@@ -61,11 +63,13 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
 
 /** The steps of one answer, on a right click: what is selected in it, all of it, or a task that goes on from it. */
 function AnswerMenu({ turn, at, act, onClose }: { turn: ChatTurn; at: { x: number; y: number }; act: ReturnType<typeof useChatStep>; onClose(): void }) {
-  const { onBranch } = useChatContext();
+  const { onBranch, onReply } = useChatContext();
   const [selected] = useState(() => window.getSelection()?.toString().trim() ?? '');
+  const [part] = useState(() => (onReply ? chosenPart(document.body)?.text : undefined));
   const copy = (text: string) => act(navigator.clipboard.writeText(text), 'Nothing was copied.');
   return <ContextMenu label="Steps for this answer" position={at} onClose={onClose} items={[
     ...(selected ? [{ id: 'selection', label: 'Copy', onSelect: () => copy(selected) }] : []),
+    ...(part ? [{ id: 'reply', label: 'Reply', shortcut: REPLY_SHORTCUT, onSelect: () => onReply!(part) }] : []),
     { id: 'copy', label: 'Copy the answer', onSelect: () => copy(turn.answer!) },
     ...(onBranch ? [{ ...branchItem(onBranch, turn.run.id, act), separated: true }] : [])
   ]} />;

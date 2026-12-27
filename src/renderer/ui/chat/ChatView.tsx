@@ -28,6 +28,8 @@ import { questionInField, RequestCard } from './RequestCard';
 import { useLatest } from './useLatest';
 import { useChatStep } from './useChatStep';
 import { threadMove, useThreadScroll } from './useThreadScroll';
+import { ReplyStep } from './ReplyStep';
+import { quotedAnswer } from '../../model/sideQuestions';
 import { useLeaving, type OutgoingMessage, type Revising } from './writing';
 
 function isFindKey(event: globalThis.KeyboardEvent): boolean {
@@ -306,11 +308,15 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const chooseAgent = useCallback(() => field.current?.openModels(), []);
   const sendWith = (choice: ModelChoice) => act(host.update({ chatId, settings: withModel(host.agents!, settings, choice) }).then(() => writing?.resume(chatId)));
   const branch = main && writing ? branchFrom(task, host) : undefined;
+  const onReply = useCallback((text: string) => {
+    window.getSelection()?.removeAllRanges();
+    field.current?.write(quotedAnswer(text), { append: true });
+  }, []);
   const context = useMemo<ChatViewContext>(() => ({
     host, chatId, side: !main, agentName: nameOf, attachments: detail.attachments, time, hold,
-    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(branch ? { onBranch: branch } : {}), ...(writing ? { onEdit: edit, ...(quiet ? { onContinue: continueWork, ...(host.goesOnByItself ? { onGoOnLater: goOnAtLimitEnd } : {}) } : {}), ...(plan ? { plan } : {}), ...(heldAtLimit ? { heldAtLimit } : {}), ...(picksAgent ? { onChooseAgent: chooseAgent } : {}) } : {}),
+    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(branch ? { onBranch: branch } : {}), ...(writing ? { onEdit: edit, onReply, ...(quiet ? { onContinue: continueWork, ...(host.goesOnByItself ? { onGoOnLater: goOnAtLimitEnd } : {}) } : {}), ...(plan ? { plan } : {}), ...(heldAtLimit ? { heldAtLimit } : {}), ...(picksAgent ? { onChooseAgent: chooseAgent } : {}) } : {}),
     ...(props.answerStep ? { answerStep: props.answerStep } : {}), ...(props.turnMark ? { turnMark: props.turnMark } : {})
-  }), [host, chatId, nameOf, detail.attachments, time, hold, main, branch, writing, editFrom, edit, quiet, continueWork, goOnAtLimitEnd, plan, heldAtLimit, picksAgent, chooseAgent, props.answerStep, props.turnMark]);
+  }), [host, chatId, nameOf, detail.attachments, time, hold, main, branch, writing, editFrom, edit, onReply, quiet, continueWork, goOnAtLimitEnd, plan, heldAtLimit, picksAgent, chooseAgent, props.answerStep, props.turnMark]);
 
   const asked = questionInField(thread.requests);
   const latest = useLatest(props);
@@ -435,7 +441,10 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     <ChatContext.Provider value={context}>
       <MarkdownFiles.Provider value={host.openFile}>
         <Thread label={props.label} scroller={scroller} column={content} atEnd={atEnd} onToEnd={toEnd} asks={thread.requests.length > 0} onKeyDown={onKeyDown}
-          over={finding ? <ChatFind thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
+          over={<>
+            {finding ? <ChatFind thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
+            {writing ? <ReplyStep scroller={scroller} onReply={onReply} /> : null}
+          </>}
           foot={<>
             {stuck && writing ? (
               <Note step={<Link onPress={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>{stuck.others ? `End it and ${pluralize(stuck.others, 'other chat')}` : 'End it'}</Link>}>{agent} does not stop.</Note>

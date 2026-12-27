@@ -44,6 +44,9 @@ Design. The record is no part of a view. It stays when the person opens another 
 - **A lost answer** looks like a failure at first. When the page then shows the message
   after all, its words leave the field, and what was written since stays.
 
+**Reply** beside a part of an answer that the person selected writes it into the same field as a quote, under what stands
+there (`chosenPart`). It is no record of its own: from then on it is text like any other.
+
 Nothing else clears words. **Cancel** takes back a changed old message, and Escape does
 so only while nothing was changed. A step of the page that writes to the agent, such as
 **Continue**, keeps its id in the same way (`WritingDesk.once`).
