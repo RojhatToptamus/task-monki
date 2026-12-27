@@ -384,6 +384,17 @@ describe('a chat with an ACP agent', () => {
     expect(back).toMatchObject({ runtimeId: 'deterministic-acp', handover: { fromRuntimeId: SECOND.id, messages: 2 } });
   }, TIMEOUT);
 
+  it('takes the first name that its agent gives it, where it only had its first words', async () => {
+    const s = await chatHost();
+    const id = randomUUID();
+    const { taskId } = await s.service.startTalk({ repositoryId: s.task.repositoryId, id, text: '[agent-test:answer] [agent-test:names] Where is it?', settings: SETTINGS });
+    await vi.waitFor(async () => expect((await s.service.getTaskDetail(taskId)).task.title).toBe('Where sync lives'), { timeout: 30_000, interval: 25 });
+    // The person named this one.
+    await s.ended((await s.turn('[agent-test:answer] [agent-test:names] Where is it?')).id);
+    expect((await s.detail()).task.title).toBe('A chat');
+    expect((await s.service.getTaskDetail(taskId)).task.title).toBe('Where sync lives');
+  }, TIMEOUT);
+
   it('goes on with its agent after a line that is no message', async () => {
     const s = await chatHost();
     const first = await s.turn('[agent-test:answer] [agent-test:strange-line] What is here?');

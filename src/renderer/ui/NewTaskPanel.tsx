@@ -859,7 +859,7 @@ export function NewTaskPanel({
         await onCreate?.({
           ...(source === 'issue' && remoteSelected
             ? { title: effectiveRemoteTitle, prompt: issuePrompt, issue: remoteSelected.ref }
-            : { title: newTitle, prompt }),
+            : { title: newTitle, ...(title.trim() ? {} : { namedByFirstWords: true as const }), prompt }),
           agentProfileId,
           repositoryId,
           creationToken: getOrCreateTaskCreationToken(taskCreationTokenRef),
@@ -1354,7 +1354,7 @@ export function NewTaskPanel({
         {source === 'new' || (source === 'issue' && remoteSelected && !remoteSelected.existingTaskId) ? <>
           <Field label="Title" end={source === 'issue' && remoteSelected && effectiveRemoteTitle !== remoteSelected.title
             ? <Button disabled={locked} onPress={() => setRemoteTitle(undefined)}>Use issue title</Button> : null}>
-            <TextField ref={titleInputRef} value={source === 'issue' ? effectiveRemoteTitle : title} placeholder={source === 'issue' ? undefined : 'Named by its first words'}
+            <TextField ref={titleInputRef} value={source === 'issue' ? effectiveRemoteTitle : title} placeholder={source === 'issue' ? undefined : 'Named automatically'}
               onChange={source === 'issue' ? setRemoteTitle : updateTitle} disabled={locked} />
           </Field>
           <Field label={source === 'issue' ? 'Instructions' : 'Description'} end={source === 'new' && (onRunner || onRefinePrompt) ? refineActions : null}>

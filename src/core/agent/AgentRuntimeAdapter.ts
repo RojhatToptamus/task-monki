@@ -292,6 +292,11 @@ export interface AgentRuntimeAdapter {
   endSessionProcess?(ref: AgentSessionRef): Promise<void>;
   /** How much of its limits a connection's account has used, as its agent said last. It asks nothing and starts nothing. */
   usageWindows?(connectionId: string): readonly AgentUsageWindow[] | undefined;
+  /**
+   * A name for a chat from its first words, for an agent that sends none by itself (`chat.named`). It asks a small
+   * model beside the chat, without tools or files, on the program that runs already, and answers nothing where it cannot.
+   */
+  nameChat?(input: { connectionId?: string; model?: string; words: string }): Promise<string | undefined>;
   /** The commands and skills a person can start a message with, as far as the agent named them. */
   listCommands?(ref: AgentSessionRef): Promise<ChatCommand[]>;
   /** Begins `localSessionId` with the memory `sourceSession` has now, in the folder and with the rules its own record names. */

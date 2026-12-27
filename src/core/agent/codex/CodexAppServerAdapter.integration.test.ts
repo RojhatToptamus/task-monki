@@ -6789,6 +6789,26 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
     }
   });
 
+  it('names a chat on the App Server that runs for it, starts none for that, and keeps no record of it', async () => {
+    const dir = await testDirectory('task-monki-codex-name-');
+    const persistence = await openCodexPersistence(path.join(dir, 'persistence'));
+    const adapter = createCodexAdapter(persistence.tasks, new AppEventBus(), {
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'normal'), requestTimeoutMs: 2_000, restartDelaysMs: [], runtimeStore: persistence.agentRuntime
+    });
+    try {
+      const words = 'Explain the sync to me';
+      expect(await adapter.nameChat({ words })).toBeUndefined();
+      expect((await persistence.agentRuntime.snapshot()).servers).toEqual([]);
+      await adapter.listModels();
+      expect(await adapter.nameChat({ words })).toBe('The named chat');
+      const { servers, sessions, runs } = await persistence.agentRuntime.snapshot();
+      expect([servers.length, sessions, runs]).toEqual([1, [], []]);
+    } finally {
+      await adapter.shutdown();
+      await closeCodexPersistenceForTaskStore(persistence.tasks);
+    }
+  });
+
   it('refuses a session on a connection that does not exist, and a turn on another connection', async () => {
     const fixture = await createConnectionFixture('task-monki-codex-connection-unknown-');
     const { store } = fixture;
@@ -8384,6 +8404,14 @@ rl.on('line', (line) => {
       } });
       break;
     case 'turn/start':
+      // The name of a chat, asked beside its turn.
+      if (message.params.outputSchema) {
+        send({ id: message.id, result: { turn: { ...turn('inProgress'), id: 'turn-name' } } });
+        send({ method: 'item/completed', params: { threadId: 'thread-1', turnId: 'turn-name', completedAtMs: Date.now(),
+          item: { type: 'agentMessage', id: 'name', text: JSON.stringify({ name: 'The named chat' }), phase: null, memoryCitation: null } } });
+        send({ method: 'turn/completed', params: { threadId: 'thread-1', turn: { ...turn('completed'), id: 'turn-name' } } });
+        return;
+      }
       scopedTurnNumber += 1;
       turnStartAttempts += 1;
       if (mode === 'live-thread' || mode === 'goal-continuation') {

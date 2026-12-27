@@ -160,7 +160,7 @@ A new Design is one field, as a new chat is. What it starts from is a choice in 
 ## New task
 
 The source is chosen in the place of the title: new work, an issue, a pull request or a checkout. Then come the
-repository, the title, which is named by the first words when it stays empty, and the description with the
+repository, the title, which comes by itself when it stays empty, and the description with the
 agent's settings. The foot has Cancel, **Create task** and **Start work**, which also sends the first message.
 
 - What the work starts from stands at the end of the repository's name: the branch that is checked out, or another

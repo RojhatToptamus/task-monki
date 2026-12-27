@@ -167,6 +167,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
     if (task.agentProfile !== undefined) {
       validateAgentProfile(task.agentProfile);
     }
+    if (task.namedByFirstWords !== undefined && task.namedByFirstWords !== true) invalid('tasks');
     if (task.reviewDraft !== undefined && reviewDraftProblem(task.reviewDraft)) invalid('tasks');
     uuidFields(task, 'tasks', ['id', 'repositoryId']);
     enumField(task, 'kind', ['NORMAL', 'DESIGN', 'TALK'] as const, 'tasks');

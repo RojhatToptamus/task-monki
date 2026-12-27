@@ -83,6 +83,8 @@ export interface ChatTurnsOptions {
   preview: SideChatKind;
   /** Whether this agent may find, read and ask other chats; one that only `reads` here can be without the tools. */
   chatTools(runtimeId: string, reads: boolean): Promise<boolean>;
+  /** The chat's first turn began: its agent has these words. */
+  firstTurnStarted(task: Task, run: RunRecord, words: string): void;
   /** When the last turn's agent said its limit ends, and whether it has to sign in again. */
   pauseAfter(run: RunRecord): Omit<ChatPause, 'at'>;
 }
@@ -303,7 +305,7 @@ export class ChatTurns implements ChatTurnPort {
     const standingRules = talk
       ? talkStandingRules({ folder: worktree.worktreePath, chatTools })
       : taskStandingRules({ task, worktree, chatTools });
-    return this.options.agents.startTurn({
+    const run = await this.options.agents.startTurn({
       runId: message.runId!,
       chatId: chat.id,
       ...(beyondLimit ? { beyondLimit } : {}),
@@ -319,6 +321,8 @@ export class ChatTurns implements ChatTurnPort {
       ...(goesOn ? { sessionId: session.id } : { freshSession: true, createSessionId: randomUUID() }),
       afterLoss: () => story('This chat goes on in a new session, because the old one was lost.')
     });
+    if (!last && !start) this.options.firstTurnStarted(task, run, words);
+    return run;
   }
 
   private async startSide(task: Task, asked: Chat, message: ChatMessage, beyondLimit: boolean, stopped: () => boolean): Promise<RunRecord> {

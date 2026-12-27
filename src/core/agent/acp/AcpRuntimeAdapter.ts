@@ -4340,6 +4340,14 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       case 'available_commands_update':
         this.commands = commandsOf(update.availableCommands);
         break;
+      case 'session_info_update':
+        if (typeof update.title === 'string' && update.title.trim()) {
+          this.appEvents.emit({
+            type: 'chat.named', taskId: session.taskId,
+            payload: { sessionId: session.id, name: this.redactProviderText(update.title) }, at: new Date().toISOString()
+          });
+        }
+        break;
       case 'config_option_update':
         await this.handleConfigUpdate(session, update, raw);
         await this.holdReadOnlyMode(session, run, raw);

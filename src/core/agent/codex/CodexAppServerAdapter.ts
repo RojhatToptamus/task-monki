@@ -224,6 +224,7 @@ import {
   systemConnectionId,
   type OwnInstall
 } from '../../../shared/connections';
+import { CodexChatNamer } from './CodexChatNamer';
 import {
   CodexConnectionSignIn,
   codexConnectionAccount,
@@ -561,6 +562,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   /** What the bound connection's items say before they are complete. */
   private liveParts?: CodexLiveParts;
+  private readonly chatNamer = new CodexChatNamer();
 
   constructor(
     private readonly taskStore: CodexTaskDomainStore,
@@ -3284,6 +3286,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     this.liveParts = parts;
     client.events.on('part', (part) => parts.add(part));
     client.events.on('notification', (notification, raw) => {
+      if (this.chatNamer.takes(notification)) return;
       // Words are shown before the message that ends their item.
       parts.flush();
       if (notification.method === 'item/completed') parts.end(notification.params.turnId, notification.params.item.id);
@@ -3730,6 +3733,20 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (!client) return;
     const limits = await client.request('account/rateLimits/read', { excludeResetCreditDetails: true }).then((response) => response.rateLimits, () => undefined);
     if (limits && this.boundClient === client) this.takeRateLimits(limits);
+  }
+
+  async nameChat(input: { connectionId?: string; model?: string; words: string }): Promise<string | undefined> {
+    const lane = await this.laneForConnectionId(effectiveConnectionId(this.descriptor.id, input.connectionId));
+    if (lane !== this) return lane.nameChat(input);
+    // Only the App Server that the chat's turn runs on: a name starts none.
+    const client = this.boundClient;
+    if (!client || this.supervisor.currentClient !== client) return undefined;
+    if (this.models.length === 0) await this.refreshModels();
+    const emptyFolder = this.isolatedHomeDirectory();
+    const name = await this.chatNamer.name(client, {
+      ...input, models: this.models, emptyFolder, withoutMcp: await this.readOnlyMcpConfig(emptyFolder)
+    });
+    return name && redactCredentialText(name, this.sensitiveValues);
   }
 
   private async refreshModels(): Promise<void> {

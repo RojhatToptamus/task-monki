@@ -2631,7 +2631,24 @@ export class SqliteTaskStore {
   async renameTask(taskId: string, title: string): Promise<void> {
     const name = title.replace(/\s+/gu, ' ').trim();
     if (!name || name.length > 200) throw new UserFacingError('A name has 1 to 200 characters.');
-    return this.changeTask(taskId, () => ({ title: name }));
+    return this.changeTask(taskId, () => ({ title: name, namedByFirstWords: undefined }));
+  }
+
+  /**
+   * The name that came for a chat takes the place of its first words, once: never of a name that the person or an
+   * agent gave before, and never after the task has a pull request, which has the title already. Whether it did.
+   */
+  async nameTaskFromAgent(taskId: string, name: string): Promise<boolean> {
+    return this.serializeMutation(async () => {
+      await this.init();
+      const task = this.state.tasks.find((record) => record.id === taskId);
+      if (!name || !task?.namedByFirstWords || this.state.pullRequests.some((pullRequest) => pullRequest.taskId === taskId && pullRequest.number !== undefined)) return false;
+      const { namedByFirstWords: _, ...rest } = task;
+      const named: Task = { ...rest, title: name, updatedAt: new Date().toISOString() };
+      this.state = { ...this.state, tasks: this.state.tasks.map((record) => (record.id === taskId ? named : record)) };
+      await this.persistSnapshot();
+      return true;
+    });
   }
 
   /** A chat without a task becomes one: it leaves the repository's own folder, and its next turn gets a worktree. */
@@ -3793,6 +3810,7 @@ export class SqliteTaskStore {
       ...(agentProfile ? { agentProfile: clone(agentProfile) } : {}),
       runtimeId,
       title: input.title.trim(),
+      ...(input.namedByFirstWords ? { namedByFirstWords: true } : {}),
       prompt: input.prompt.trim(),
       repositoryId: input.repositoryId.trim(),
       creationToken: creationMetadata?.token,

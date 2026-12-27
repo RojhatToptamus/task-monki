@@ -270,6 +270,7 @@ import { CHAT_TOOL_DEFINITIONS } from '../chat/ChatToolContract';
 import { ChatVersions } from '../chat/ChatVersions';
 import { chatRuns } from '../chat/chatConversation';
 import { askSubject, ChatSubjects } from '../chat/ChatSubjects';
+import { ChatNames } from '../chat/ChatNames';
 import { ChatTurns, START_LABEL } from '../chat/ChatTurns';
 import { TurnChangeCounter } from '../chat/TurnChangeCounter';
 import { KeepAwake } from '../agent/KeepAwake';
@@ -468,6 +469,7 @@ export class TaskManagerService {
   /** Every message of every chat, from its storage to its agent. */
   private readonly chats: ChatService;
   private readonly chatTurns: ChatTurns;
+  private readonly chatNames: ChatNames;
   private readonly chatLinks: ChatLinks;
   private readonly chatVersions: ChatVersions;
   private readonly turnChanges: TurnChangeCounter;
@@ -782,8 +784,10 @@ export class TaskManagerService {
       // An agent that reads in a process without the app's tools has none in a chat without a task, as in the Preview's.
       chatTools: async (runtimeId, reads) => this.appSettings.agentsUseChats &&
         (!reads || projectAgentExecutionSupport(await this.runtimeRegistry.require(runtimeId).capabilities(), 'PREVIEW_AGENT').supported),
+      firstTurnStarted: (task, run, words) => this.chatNames.firstTurnStarted(task, run, words),
       pauseAfter: (run) => chatPauseAfter(run)
     });
+    this.chatNames = new ChatNames({ store, runtimes: this.runtimeRegistry, events });
     this.turnChanges = new TurnChangeCounter({
       trees: this.reviewSnapshots,
       getRun: (runId) => store.getRun(runId),
@@ -863,6 +867,10 @@ export class TaskManagerService {
       if (event.type === 'chat.message.read' && event.scope.kind === 'TASK') {
         const { chatId, messageId } = event.payload as { chatId: string; messageId: string };
         void this.chats.read(event.scope.taskId, chatId, messageId).catch(() => undefined);
+      }
+      if (event.type === 'chat.named' && event.scope.kind === 'TASK') {
+        const { sessionId, name } = event.payload as { sessionId: string; name: string };
+        void this.chatNames.take(event.scope.taskId, sessionId, name).catch(() => undefined);
       }
       // An agent that asks the person gives its place to the next one.
       if (event.type === 'interaction.updated') void this.chats.pumpAll();
@@ -3750,7 +3758,7 @@ export class TaskManagerService {
       const words = input.text.trim();
       const title = chatTitleFrom(words) || 'New chat';
       const task = await this.withRuntimeOperation(() => this.createTaskLocked({
-        repositoryId: input.repositoryId, title, prompt: words || title, creationToken: input.id,
+        repositoryId: input.repositoryId, title, namedByFirstWords: true, prompt: words || title, creationToken: input.id,
         ...(input.settings?.runtimeId ? { runtimeId: input.settings.runtimeId } : {}),
         ...(input.settings ? { agentSettings: input.settings } : {}), ...(input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {})
       }, true));

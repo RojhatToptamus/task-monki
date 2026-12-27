@@ -458,6 +458,8 @@ export interface Task {
   /** The agent the task's main chat is with now. Another agent takes over with a handover (`ChatService`). */
   runtimeId: AgentRuntimeId;
   title: string;
+  /** The title is only the first words of the person, so the first name that comes for the chat replaces it. A name of the person takes this away. */
+  namedByFirstWords?: true;
   prompt: string;
   repositoryId: string;
   /**
@@ -1126,6 +1128,8 @@ export interface TaskDetailSnapshot {
 export interface CreateTaskRequest {
   agentProfileId?: string;
   title: string;
+  /** The person typed no title: `title` is the first words of the prompt. */
+  namedByFirstWords?: true;
   prompt: string;
   repositoryId: string;
   /** Stable across retries of one logical create action. */
@@ -1625,6 +1629,8 @@ export interface AppUpdateEvent {
     | 'chat.updated'
     /** An agent named a message that joined its turn in its own record: `payload.chatId` and `payload.messageId`. */
     | 'chat.message.read'
+    /** An agent gave its session a name: `payload.sessionId` and `payload.name`, as the agent wrote it. */
+    | 'chat.named'
     | 'run.started'
     | 'run.output'
     | 'run.activity'
