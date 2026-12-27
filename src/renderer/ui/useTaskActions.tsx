@@ -585,7 +585,11 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     onReadArtifact: readArtifact,
     // Archive is chosen in a menu, which closes: its failure has no surface of its own.
     onArchive: (id) => { transitionTask(id, 'ARCHIVED').catch((caught: unknown) => reportActionError(caught, 'Could not archive the task.')); },
-    onRequestDelete: (id) => { void deletion.request(id); }
+    onRequestDelete: (id) => { void deletion.request(id); },
+    onRename: async (id, title) => {
+      await track(() => ops.renameTask({ taskId: id, title })).catch((caught: unknown) => reportActionError(caught, 'Could not rename the task.'));
+      await refresh();
+    }
   };
 }
 

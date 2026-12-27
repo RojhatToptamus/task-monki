@@ -1,7 +1,7 @@
 /* Text fields and selects share one body. A place that is a field already gives them no ground (--p-field). */
 .p-textfield,
-.p-select { border: 0; border-radius: var(--p-control-corner); outline: none; background-color: var(--p-field, var(--field)); box-shadow: inset 0 0 0 1px var(--p-field-edge, var(--field-edge)); color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
-.p-textfield { display: block; width: 100%; min-width: 0; height: var(--p-control); padding: 0 var(--p-control-inset); }
+.p-select { border: 0; border-radius: var(--p-control-corner); outline: none; background-color: var(--p-field, var(--field)); box-shadow: inset 0 0 0 1px var(--p-field-edge, var(--field-edge)); color: var(--text); font: var(--p-control-font, var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui)); letter-spacing: inherit; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+.p-textfield { display: block; width: var(--p-control-width, 100%); min-width: 0; height: var(--p-control); padding: 0 var(--p-control-inset); }
 .p-textfield[data-code] { font-family: var(--font-mono); font-size: var(--t-help); }
 .p-textfield[data-code]::placeholder { font-family: var(--font-ui); font-size: var(--t-body); }
 /* Focus is the shared rule of text entry in foundation.css. */
@@ -10,4 +10,4 @@
 :is(.p-textfield, .p-select):disabled { background-color: var(--field-disabled); color: var(--text-disabled); }
 :is(.p-textfield, .p-select)[aria-invalid='true'] { box-shadow: inset 0 0 0 1px var(--blocked); }
 /* More lines are as high as what is written in them. One line is as high as a control, and a long text has the air of a page. */
-textarea.p-textfield { --p-lines-air: min(12px, calc(4px + 2px * var(--p-lines))); height: auto; min-height: min(calc(var(--p-lines) * var(--lh-body) + 2 * var(--p-lines-air)), max(120px, 45vh - 146px)); max-height: var(--p-lines-max, 40vh); padding-block: var(--p-lines-air); resize: none; field-sizing: content; }
+textarea.p-textfield { --p-lines-air: var(--p-control-air, min(12px, calc(4px + 2px * var(--p-lines)))); height: auto; min-height: min(calc(var(--p-lines) * var(--p-control-line, var(--lh-body)) + 2 * var(--p-lines-air)), max(120px, 45vh - 146px)); max-height: var(--p-lines-max, 40vh); padding-block: var(--p-lines-air); resize: none; field-sizing: content; }

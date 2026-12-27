@@ -12,12 +12,14 @@ import { Table } from './Table';
  * menu shows with the pointer or the focus. A card that holds only a list or a table is that list. One that `waits` asks the
  * person something: its title says what, beside the mark of what waits.
  */
-export function Card({ ref, id: named, title, titleRef, urgent, waits, live, place, state, menu, note, steps, label, reading, pressRef, press, onOpen, children }: {
+export function Card({ ref, id: named, title, titleRef, field, urgent, waits, live, place, state, menu, note, steps, label, reading, pressRef, press, onOpen, children }: {
   ref?: Ref<HTMLElement>;
   id?: string;
   title?: ReactNode;
   /** Its title takes the focus where nothing else in it does. */
   titleRef?: Ref<HTMLHeadingElement>;
+  /** Lies over the title while it is changed, so the card keeps its size. */
+  field?: ReactNode;
   /** It says at once that something failed. */
   urgent?: boolean;
   /** It waits for an answer. */
@@ -50,7 +52,7 @@ export function Card({ ref, id: named, title, titleRef, urgent, waits, live, pla
       {onOpen && !reading ? <button type="button" ref={pressRef} className="p-card__open" {...(label ? { 'aria-label': `Open ${label}` } : { 'aria-labelledby': id })} {...press} onClick={(event) => onOpen(event.currentTarget)} /> : null}
       {place || state ? <div className="p-card__top">{place ? <span className="p-card__place">{place}</span> : null}{state}</div> : null}
       {title || note ? <header className="p-card__head">
-        {title ? <div className="p-card__line p-quiet"><Heading ref={titleRef} id={id} className="p-card__title" tabIndex={titleRef ? -1 : undefined}>{waits ? <><Mark work="waiting" /><span>{title}</span></> : title}</Heading>{menu}</div> : null}
+        {title ? <div className="p-card__line p-quiet" data-changes={field ? '' : undefined}><Heading ref={titleRef} id={id} className="p-card__title" tabIndex={titleRef ? -1 : undefined}>{waits ? <><Mark work="waiting" /><span>{title}</span></> : title}</Heading>{field ? <div className="p-card__field">{field}</div> : null}{menu}</div> : null}
         {note ? <div className="p-card__note" data-words="">{note}</div> : null}
       </header> : null}
       {children}

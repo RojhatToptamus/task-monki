@@ -35,6 +35,7 @@ export interface LocalColumnProps {
   onRespondToInteraction?(interaction: InteractionRequestRecord, decision: AgentInteractionDecision): Promise<void>;
   onArchive?(taskId: string): void;
   onRequestDelete?(taskId: string): void;
+  onRename?(taskId: string, title: string): Promise<unknown>;
   repositorySetupState: RepositorySetupState;
   setup: Omit<ComponentProps<typeof FirstLaunchSetup>, 'state' | 'agents'>;
   settings: Omit<LocalSettingsProps, 'host'>;
@@ -113,7 +114,8 @@ export function MainColumn({
     && !(local?.teamSignedIn && (setupState === 'needsRepository' || setupState === 'loading'));
   const cards = local ? {
     host: local.host, repositories: local.repositories,
-    ...(local.onArchive && local.onRequestDelete ? { onArchive: local.onArchive, onRequestDelete: local.onRequestDelete } : {})
+    ...(local.onArchive && local.onRequestDelete ? { onArchive: local.onArchive, onRequestDelete: local.onRequestDelete } : {}),
+    ...(local.onRename ? { onRename: local.onRename } : {})
   } : undefined;
   const failed = error ? <Notice>{error}</Notice> : null;
   const notice = failed || (wait && 'notice' in wait) ? <>{wait && 'notice' in wait ? wait.notice : null}{failed}</> : null;

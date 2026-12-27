@@ -37,6 +37,8 @@ What fills the window's sheet: its name, its tabs, one bar of tools, what is wro
 | `label` | `string` |  |
 | `title` | `ReactNode` |  |
 | `titleRef` | `Ref<HTMLHeadingElement>` |  |
+| `field` | `ReactNode` | Lies over the title while it is changed. |
+| `onRename` | `(() => void) \| undefined` | A second press on the title changes it. |
 | `subtitle` | `ReactNode` |  |
 | `about` | `ReactNode` | Under its title, what the page is about: where the work stands, a link. |
 | `status` | `string \| undefined` |  |
@@ -637,6 +639,7 @@ A raised object: what a person acts on, or sets something in. Its steps stand un
 | `id` | `string` |  |
 | `title` | `ReactNode` |  |
 | `titleRef` | `Ref<HTMLHeadingElement>` | Its title takes the focus where nothing else in it does. |
+| `field` | `ReactNode` | Lies over the title while it is changed, so the card keeps its size. |
 | `urgent` | `boolean` | It says at once that something failed. |
 | `waits` | `boolean` | It waits for an answer. |
 | `live` | `boolean` | A screen reader says it as it comes. |

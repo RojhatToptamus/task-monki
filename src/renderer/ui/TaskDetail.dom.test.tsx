@@ -18,7 +18,7 @@ import type { RendererOperations } from '../../shared/host/operations';
 import type { HostFacts } from '../api/hostClient';
 import { waits } from '../test/rank';
 
-const hostOps = { getApplicationPreview: vi.fn(async () => ({ name: 'fixture', hasConfigurationFile: true })), readArtifact: vi.fn(async () => 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n'), readReviewChanges: vi.fn(async () => ({ status: 'UNAVAILABLE', reason: 'NOT_RECORDED' })), listTaskCommits: vi.fn(async () => ({ status: 'UNAVAILABLE' })) } as unknown as RendererOperations;
+const hostOps = { inspectOpenTarget: vi.fn(() => new Promise(() => undefined)), getApplicationPreview: vi.fn(async () => ({ name: 'fixture', hasConfigurationFile: true })), readArtifact: vi.fn(async () => 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n'), readReviewChanges: vi.fn(async () => ({ status: 'UNAVAILABLE', reason: 'NOT_RECORDED' })), listTaskCommits: vi.fn(async () => ({ status: 'UNAVAILABLE' })) } as unknown as RendererOperations;
 
 const GITHUB_REMOTE = (['fetch', 'push'] as const).map((direction) => ({ name: 'origin', url: 'https://github.com/acme/widgets.git', direction }));
 
@@ -189,6 +189,42 @@ describe('imported task actions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(props.drive.onCreatePullRequest).toHaveBeenLastCalledWith('task-1', props.task!.title, 'release/next', undefined);
     expect(props.onUpdateWorktreeComparison).not.toHaveBeenCalled();
+  });
+
+  it('changes the name of the task where it stands, at once, and takes it back where the host refused it', async () => {
+    const props = detailProps();
+    let refuse: () => void = () => undefined;
+    props.onRename = vi.fn().mockResolvedValueOnce(undefined).mockImplementationOnce(() => new Promise<void>((resolve) => { refuse = resolve; }));
+    const view = render(<Page {...props} />);
+    const heading = () => screen.getByRole('heading', { level: 1, hidden: true });
+    fireEvent.doubleClick(heading());
+    const field = screen.getByRole('textbox', { name: 'Name' });
+    expect(document.activeElement).toBe(field);
+    // A field left as it was, or empty, renames nothing, and Escape keeps the old name.
+    fireEvent.change(field, { target: { value: '  ' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.doubleClick(heading());
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Not this' } });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), { key: 'Escape' });
+    expect(props.onRename).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+
+    // From the menu too. The host's answer comes with the task as it is read again.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Task options for Test task' }), { key: 'ArrowDown' });
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Rename' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), { target: { value: ' Round  the total ' } });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), { key: 'Enter' });
+    expect(heading().textContent).toBe('Round the total');
+    expect(props.onRename).toHaveBeenLastCalledWith('task-1', 'Round the total');
+    view.rerender(<Page {...props} task={{ ...props.task!, title: 'Round the total' }} />);
+    await waitFor(() => expect(heading().textContent).toBe('Round the total'));
+
+    fireEvent.doubleClick(heading());
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Another' } });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), { key: 'Enter' });
+    expect(heading().textContent).toBe('Another');
+    await act(async () => refuse());
+    expect(heading().textContent).toBe('Round the total');
   });
 
   function reviewNeedsChanges(props: PageProps) {

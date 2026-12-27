@@ -10,6 +10,8 @@ interface TaskActionsMenuProps {
   archived: boolean;
   openTarget?: OpenTargetRef;
   /** This computer's Archive and Delete, and Reopen, which undoes Archive. */
+  /** Changes its name where it stands. */
+  onRename?: (() => void) | undefined;
   onArchive?(taskId: string): void;
   onReopen?(taskId: string): void;
   onRequestDelete?(taskId: string): void;
@@ -20,12 +22,13 @@ interface TaskActionsMenuProps {
   align?: 'start' | 'end';
 }
 
-/** A task's "…" menu: where its files open, then Debug, its own steps, then Archive (Reopen once archived) and Delete. */
+/** A task's "…" menu: where its files open, then Rename, Debug, its own steps, then Archive (Reopen once archived) and Delete. */
 export function TaskActionsMenu({
   taskId,
   title,
   archived,
   openTarget,
+  onRename,
   onArchive,
   onReopen,
   onRequestDelete,
@@ -39,6 +42,7 @@ export function TaskActionsMenu({
   const items: MenuItem[] = [
     ...openTargetItems,
     ...[
+      ...(onRename ? [{ id: 'rename', label: 'Rename', onSelect: onRename }] : []),
       ...(onOpenDebug ? [{ id: 'debug', label: 'Debug', onSelect: onOpenDebug }] : []),
       ...steps,
       ...(archived && onReopen ? [{ id: 'reopen', label: 'Reopen', onSelect: () => onReopen(taskId) }]
