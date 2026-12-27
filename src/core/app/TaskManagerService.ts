@@ -102,6 +102,8 @@ import type {
   UpdateAgentNativeSessionRequest,
   UpdateAgentNativeSessionResult,
   UpdateBoardRequest,
+  GetGitHubRepositoryRequest,
+  RepositoryArriving,
   WorktreeBaseOption,
   ExternalToolStatusReport,
   TestExternalToolRequest,
@@ -236,6 +238,7 @@ import { listSetupFiles, setUpWorktree } from '../worktree/worktreeSetup';
 import { inspectExistingWorktree, listGitWorktrees, worktreeProblem, WorktreeService } from '../worktree/WorktreeService';
 import { inspectImportPreview } from '../git/ImportPreview';
 import { keepNoProjectFolder, makeProjectFolder, projectPlace } from '../repository/ProjectFolder';
+import { checkOutGitHubRepository } from '../repository/GitHubCheckout';
 import { inspectRepositoryWorktreePreparation, requireValidRepository, validateRepositoryPath } from '../repository/RepositoryPreflight';
 import { selectRepositoryImpact } from '../repository/repositoryImpact';
 import { AppEventBus } from '../runner/AppEventBus';
@@ -1500,6 +1503,16 @@ export class TaskManagerService {
       const repository = await this.addRepository(folder);
       if (input.taskId) await this.makeTalkTask({ taskId: input.taskId, repositoryId: repository.id });
       return repository;
+    });
+  }
+
+  getGitHubRepository(input: GetGitHubRepositoryRequest): Promise<Repository> {
+    return this.withControlAction(async () => {
+      const repository = gitHubName(input.repository).join('/');
+      const { repositories, tasks } = await this.store.snapshot();
+      return this.addRepository(await checkOutGitHubRepository(repository, projectPlace(repositories, tasks), (percent) => this.events.emit({
+        type: 'repository.arriving', scope: { kind: 'APP' }, payload: { repository, percent } satisfies RepositoryArriving, at: new Date().toISOString()
+      })));
     });
   }
 

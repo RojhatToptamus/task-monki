@@ -547,8 +547,12 @@ function installIpcHandlers(): void {
     ? serverLink.restart({ stopWork: options?.stopWork === true })
     : hostSupervisor?.restart({ setAsideOlderData: options?.setAsideOlderData === true })));
   handleTrustedIpc('servers:add', (_event, name: unknown) => servers.add(name).then(showComputer));
-  handleTrustedIpc('gitHubStep:begin', (_event, op: unknown, subject: unknown) => gitHubSteps.begin({ op, subject }));
-  handleTrustedIpc('gitHubStep:end', (_event, step: unknown) => gitHubSteps.end(step));
+  handleTrustedIpc('gitHubStep:begin', (_event, op: unknown, subject: unknown) => {
+    // Only a press gets a new repository, and only a press says yes to one.
+    if (op === 'getGitHubRepository') requirePress();
+    return gitHubSteps.begin({ op, subject });
+  });
+  handleTrustedIpc('gitHubStep:end', (_event, step: unknown, done: unknown) => gitHubSteps.end(step, done));
   handleTrustedIpc('gitHubStep:allow', (_event, repository: unknown) => {
     requirePress();
     return gitHubSteps.allow(repository);

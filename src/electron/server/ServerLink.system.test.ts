@@ -7,13 +7,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { version } from '../../../package.json';
+import { configureGitHubApi } from '../../core/github/GitHubApi';
+import { stepDelivery } from '../../core/github/stepDelivery';
 import { createMessagePortHostTransport, isHostReconnected } from '../../renderer/api/hostTransports';
+import { callWithSteps } from '../../renderer/api/serverSteps';
 import type { AttachmentDraftSnapshot } from '../../shared/attachments';
+import type { Repository, Task, WorktreePreparationCreateInspection, WorktreeRecord } from '../../shared/contracts';
 import type { TaskMonkiDesktopBridge } from '../../shared/desktopBridge';
 import type { HostStatus } from '../../shared/host/desktopHost';
 import { IPC_HOST_PORT_CHANNEL } from '../../shared/ipcChannels';
+import { createFakeGitHub } from '../../testSupport/fakeGitHub';
+import { lentGitHubCredential, withLentCredential } from '../../testSupport/gitHostLoan';
 import { buildServerProgram } from '../../testSupport/serverProgram';
 import { SSHD, startSshServer, type SshServer } from '../../testSupport/sshServer';
+import { GitHubSteps } from './gitHubSteps';
 import { ServerLink, type PagePort } from './ServerLink';
 import { isServerName } from './ssh';
 
@@ -141,6 +148,88 @@ describe.skipIf(!SSHD)('the link to a server', () => {
     await config();
     link.restart();
     await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 20_000);
+  }, TEST_MS);
+
+  it('brings a private repository to the server and a task\'s pull request to GitHub, also after a line that broke', async () => {
+    const folder = path.join(root, 'work');
+    await fs.mkdir(folder);
+    const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Dana', '-c', 'user.email=dana@example.com', ...args], { cwd, encoding: 'utf8' }).trim();
+    git(folder, 'init', '-q', '-b', 'main');
+    await fs.writeFile(path.join(folder, 'one'), 'one');
+    git(folder, 'add', '.');
+    git(folder, 'commit', '-q', '-m', 'one');
+    const github = await createFakeGitHub(path.join(root, 'github'));
+    await github.publish('dana', 'shop', folder);
+    await github.setUser('dana', { id: 7, name: 'Dana', access: { 'dana/shop': 'write' } });
+    const token = await github.issueToken('dana');
+    let hold: (() => Promise<void>) | undefined;
+    const [api, repositories] = [await github.serveApi(), await github.serveGit({ holdPush: async () => hold?.() })];
+    configureGitHubApi(api.apiUrl);
+    try {
+      const { link, last } = open();
+      const allowed: string[] = [];
+      const steps = new GitHubSteps({
+        open: (at) => link.step(at), allowed: (repository) => allowed.includes(repository), allow: async (repository) => void allowed.push(repository),
+        deliver: ({ repository, branches, method, ask }) => {
+          const [owner, name] = repository.split('/') as [string, string];
+          return withLentCredential(lentGitHubCredential({ token, repository: { owner, name }, urls: [repositories.url(owner, name)] }), () => stepDelivery({ owner, name }, branches)(method, ask));
+        },
+        github: () => ({ lend: async () => ({ ok: true, loan: { token, urls: [repositories.url('dana', 'shop')], login: 'dana' } }), refused: () => undefined }) as never
+      });
+      const page = openPage(link);
+      await page.call('getBoardSnapshot');
+      const call = callWithSteps(page, { name: 'my-server', gitHub: {
+        begin: (op, subject) => steps.begin({ op, subject }), end: (step, done) => steps.end(step, done), allow: (repository) => steps.allow(repository)
+      } } as NonNullable<TaskMonkiDesktopBridge['server']>);
+
+      const shop = await call('getGitHubRepository', { repository: 'dana/shop' }) as Repository;
+      expect(shop.path).toBe(path.join(home, 'code/shop'));
+      expect(await fs.readdir(path.join(home, 'code'))).toEqual(['shop']);
+      expect(git(shop.path, 'remote', 'get-url', 'origin')).toBe('https://github.com/dana/shop.git');
+      expect(allowed).toEqual(['dana/shop']);
+      await expect(call('getGitHubRepository', { repository: 'dana/shop' })).rejects.toThrow('~/code/shop already exists. Add it by its path.');
+      await expect(call('getGitHubRepository', { repository: 'dana/none' })).rejects.toThrow('Your GitHub access does not reach dana/none.');
+      expect(await fs.readdir(path.join(home, 'code'))).toEqual(['shop']);
+
+      // Someone pushed since, and nobody pulls on the server.
+      git(folder, 'commit', '-q', '--allow-empty', '-m', 'two');
+      git(folder, 'push', '-q', github.barePath('dana', 'shop'), 'main');
+      const newest = git(folder, 'rev-parse', 'HEAD');
+      expect(await call('inspectDesignRepository', { repositoryId: shop.id })).toMatchObject({ bases: [{ refName: 'refs/heads/main', sha: newest }] });
+      expect(git(shop.path, 'rev-parse', 'main')).not.toBe(newest);
+      const task = await call('createTask', { title: 'Say hello', prompt: 'Say hello', repositoryId: shop.id }) as Task;
+      const { inspection: { bases } } = await call('inspectWorktreePreparation', { taskId: task.id }).then((inspection) => ({ inspection: inspection as WorktreePreparationCreateInspection }));
+      expect(bases[0]).toMatchObject({ refName: 'refs/heads/main', sha: newest });
+      const { worktree } = await call('prepareWorktree', { taskId: task.id, intent: 'CREATE', baseRef: bases[0]!.refName, expectedBaseSha: bases[0]!.sha }) as { worktree: WorktreeRecord };
+      await fs.writeFile(path.join(worktree.worktreePath, 'hello'), 'hello');
+      await call('updateAppSettings', { commitIdentity: { name: 'Dana', email: 'dana@example.com' } });
+
+      const create = () => call('createPullRequest', { taskId: task.id, title: 'Say hello' });
+      expect(await create()).toMatchObject({ number: 1, status: 'OPEN_DRAFT', headRefName: worktree.branchName });
+      expect(await call('refreshGitHub', { taskId: task.id })).toMatchObject({ number: 1 });
+
+      // The line breaks while GitHub has the next push. The person presses again.
+      await fs.writeFile(path.join(worktree.worktreePath, 'hello'), 'hello you');
+      const held = new Promise<void>((resolve) => { hold = async () => { resolve(); await new Promise((go) => setTimeout(go, 300)); }; });
+      const broken = create();
+      await held;
+      server.signal('SIGKILL', true);
+      await expect(broken).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+      hold = undefined;
+      await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 20_000);
+      expect(await github.refSha('dana', 'shop', `refs/heads/${worktree.branchName}`)).not.toBe(git(worktree.worktreePath, 'rev-parse', 'HEAD'));
+      expect(await create()).toMatchObject({ number: 1, status: 'OPEN_DRAFT' });
+      expect(await github.refSha('dana', 'shop', `refs/heads/${worktree.branchName}`)).toBe(git(worktree.worktreePath, 'rev-parse', 'HEAD'));
+
+      // Without the yes the page hears which repository it is about, and nothing moves.
+      allowed.length = 0;
+      await fs.writeFile(path.join(worktree.worktreePath, 'hello'), 'hello again');
+      await expect(create()).rejects.toMatchObject({ code: 'GITHUB_NOT_ALLOWED', repository: 'dana/shop' });
+      expect(execFileSync('sh', ['-c', `grep -rlF ${token} ${home} || true`], { encoding: 'utf8' })).toBe('');
+    } finally {
+      configureGitHubApi('https://api.github.com');
+      await Promise.all([api.close(), repositories.close()]);
+    }
   }, TEST_MS);
 
   it('installs itself on an empty server, whole after a line that broke, and leaves no archive', async () => {

@@ -10,7 +10,8 @@ import { IPC_HOST_PORT_CHANNEL } from '../../shared/ipcChannels';
 
 /** How the renderer reaches a host: one call by operation name, and the host's events. */
 export interface HostTransport {
-  call(op: string, input?: unknown): Promise<unknown>;
+  /** `signal`: the client gave the call up, where a transport can end it. */
+  call(op: string, input?: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
   onEvent(listener: (event: AppUpdateEvent) => void): () => void;
 }
 

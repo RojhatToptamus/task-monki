@@ -7,6 +7,7 @@ import type { OperationName } from './operations';
  * the page leaves them to GitHub's own pages.
  */
 export const SERVER_STEPS = {
+  getGitHubRepository: 'READ',
   inspectDesignRepository: 'READ',
   inspectWorktreePreparation: 'READ',
   mergePullRequestUpdate: 'READ',

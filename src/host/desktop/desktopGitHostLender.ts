@@ -68,6 +68,7 @@ export class DesktopGitHostLender implements GitHostLender<DesktopLoanRequest, D
 /** The step of each operation that reaches a Git host. */
 export const GIT_HOST_STEPS: Readonly<Partial<Record<OperationName, GitHostOperation>>> = {
   listRemoteWork: 'LIST',
+  getGitHubRepository: 'FETCH',
   answerServerStep: 'DELIVER',
   createTask: 'ISSUE',
   openPullRequest: 'PULL_REQUEST',

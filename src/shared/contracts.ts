@@ -862,6 +862,16 @@ export function isListedRepository(repository: Pick<Repository, 'kind' | 'noProj
   return isWorkRepository(repository) && !repository?.noProject;
 }
 
+export interface GetGitHubRepositoryRequest {
+  /** As `owner/name`. */
+  repository: string;
+}
+
+/** How much of a repository arrived from GitHub (`repository.arriving`). */
+export interface RepositoryArriving extends GetGitHubRepositoryRequest {
+  percent: number;
+}
+
 export interface CreateProjectRequest {
   /** The project's own folder, which is made; `~/` is the person's home. */
   path: string;
@@ -1653,6 +1663,8 @@ export interface AppUpdateEvent {
     | 'run.terminal'
     | 'interaction.updated'
     | 'repository.updated'
+    /** `RepositoryArriving`: a repository is on its way from GitHub. */
+    | 'repository.arriving'
     | 'board.updated'
     | 'board.deleted'
     | 'worktree.updated'

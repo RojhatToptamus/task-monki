@@ -8,5 +8,6 @@ import type { AppUpdateEvent } from '../contracts';
  * where it is the agent's message or a command's output, on This computer's own projection (`src/host/events.ts`).
  */
 export const CLIENT_PAYLOAD_EVENTS: ReadonlySet<AppUpdateEvent['type']> = new Set<AppUpdateEvent['type']>([
+  'repository.arriving',
   'design.updated'
 ]);

@@ -10,6 +10,7 @@ import { pushedRef } from './pushedRef';
 
 /** So long a step can use GitHub at most, also when the server never answers the page. */
 const STEP_MS = 10 * 60_000;
+const GET_MS = 60 * 60_000;
 const MAX_QUESTION_BYTES = 1024 * 1024;
 const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/u;
 const READS = new Set(['GET /git/info/refs?service=git-upload-pack', 'POST /git/git-upload-pack']);
@@ -30,6 +31,8 @@ export interface GitHubStepsOptions {
 interface Step {
   stream: ClientHttp2Stream;
   timer: NodeJS.Timeout;
+  /** The repository that the person typed to get it. */
+  gets?: string;
   /** A repository that the server asked for without the person's yes. */
   wanted?: string;
 }
@@ -47,34 +50,37 @@ export class GitHubSteps {
 
   constructor(private readonly options: GitHubStepsOptions) {}
 
-  /** Opens the step of a call that the page makes next: its operation, and its task or project. */
+  /** Opens the step of a call that the page makes next: its operation, and its task or the repository that it gets. */
   async begin({ op, subject }: { op?: unknown; subject?: unknown }): Promise<number> {
     if (!isServerStep(op) || typeof subject !== 'string') throw new Error('This is not a step on GitHub.');
-    if (!/^[0-9a-f]{8}-[0-9a-f-]{27}$/u.test(subject)) throw new Error('This is not a task or a project.');
+    const gets = op === 'getGitHubRepository';
+    if (gets ? !REPOSITORY.test(subject) : !/^[0-9a-f]{8}-[0-9a-f-]{27}$/u.test(subject)) throw new Error(gets ? 'Write it as owner/name.' : 'This is not a task or a project.');
     const { pages } = this;
     const stream = await this.options.open(stepPath(op, subject));
     if (pages !== this.pages) stream?.close();
     if (!stream || pages !== this.pages) throw new Error('There is no connection to the server.');
     const id = ++this.last;
-    const step: Step = { stream, timer: setTimeout(() => stream.close(), STEP_MS) };
+    const step: Step = { stream, timer: setTimeout(() => stream.close(), gets ? GET_MS : STEP_MS), ...(gets ? { gets: subject } : {}) };
     this.steps.set(id, step);
     serve(stream, {
       github: this.options.github(),
       deliver: this.options.deliver,
       ...(SERVER_STEPS[op] === 'PUSH' ? { branches: taskBranchPrefix(subject) } : {}),
-      allows: this.options.allowed,
+      // The person typed the one that they get.
+      allows: (repository) => (gets ? same(repository, subject) : this.options.allowed(repository)),
       onRefused: (repository) => { step.wanted = repository; }
     });
     return id;
   }
 
-  /** Ends a step with all that runs in it. */
-  async end(id: unknown): Promise<{ wanted?: string }> {
+  /** Ends a step with all that runs in it. `done`: it worked. A repository that the person typed and got is one that they said yes to. */
+  async end(id: unknown, done?: unknown): Promise<{ wanted?: string }> {
     const step = this.steps.get(id as number);
     if (!step) return {};
     this.steps.delete(id as number);
     clearTimeout(step.timer);
     step.stream.close();
+    if (step.gets && done === true) await this.options.allow(step.gets);
     return step.wanted ? { wanted: step.wanted } : {};
   }
 
@@ -228,4 +234,8 @@ async function next(request: ServerHttp2Stream): Promise<Buffer | undefined> {
       for (const event of ['readable', 'end', 'close']) request.on(event, go);
     });
   }
+}
+
+function same(left: string, right: string): boolean {
+  return left.toLowerCase() === right.toLowerCase();
 }
