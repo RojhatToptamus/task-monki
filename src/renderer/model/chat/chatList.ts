@@ -20,8 +20,12 @@ export interface ChatRow extends RowFacts {
 /** What a person does with a chat from the list. */
 export type ListStep = 'pin' | 'rename' | 'mark' | 'task' | 'archive' | 'restore' | 'delete';
 
-export function chatRow(entry: ChatListEntry, repository: string | undefined): ChatRow {
-  const { taskId, chatId: _chat, repositoryId: _repository, kind, match: _match, ...facts } = entry;
+/** What stands in the place of a project's name where a chat has none. */
+export const NO_PROJECT = 'No project';
+
+export function chatRow(entry: ChatListEntry, name: string | undefined): ChatRow {
+  const { taskId, chatId: _chat, repositoryId: _repository, noProject, kind, match: _match, ...facts } = entry;
+  const repository = noProject ? NO_PROJECT : name;
   return { ...facts, id: taskId, ...(repository ? { repository } : {}), ...(kind === 'TASK' ? { task: true } : {}) };
 }
 
@@ -109,7 +113,8 @@ export function chatGroups(rows: readonly ChatRow[], { order, open, now }: { ord
     }
   }
   const others = [...rest].map(([label, members]) => ({ label, rows: members }));
-  if (order === 'REPOSITORY') others.sort((left, right) => Number(left.label === NO_REPOSITORY) - Number(right.label === NO_REPOSITORY) || left.label.localeCompare(right.label));
+  const last = ({ label }: ChatGroup) => Number(label === NO_REPOSITORY || label === NO_PROJECT);
+  if (order === 'REPOSITORY') others.sort((left, right) => last(left) - last(right) || left.label.localeCompare(right.label));
   return [
     { label: NEEDS_YOU, rows: needs },
     { label: PINNED, rows: pinned.sort((left, right) => left.pinned! - right.pinned!) },

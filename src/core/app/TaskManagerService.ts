@@ -138,6 +138,7 @@ import {
   pullRequestRefreshHold,
   worktreeBaseChangeBlocker,
   isWorkRepository,
+  type CreateProjectRequest,
 } from '../../shared/contracts';
 import { agentOptionValues, roleReadiness, type AgentRuntimeDescriptor, type AgentRuntimeId } from '../../shared/agent';
 import {
@@ -231,6 +232,7 @@ import { loginShellPath } from '../process/loginShellPath';
 import { listSetupFiles, setUpWorktree } from '../worktree/worktreeSetup';
 import { inspectExistingWorktree, listGitWorktrees, worktreeProblem, WorktreeService } from '../worktree/WorktreeService';
 import { inspectImportPreview } from '../git/ImportPreview';
+import { keepNoProjectFolder, makeProjectFolder, projectPlace } from '../repository/ProjectFolder';
 import { inspectRepositoryWorktreePreparation, requireValidRepository, validateRepositoryPath } from '../repository/RepositoryPreflight';
 import { selectRepositoryImpact } from '../repository/repositoryImpact';
 import { AppEventBus } from '../runner/AppEventBus';
@@ -470,6 +472,7 @@ export class TaskManagerService {
   private readonly chats: ChatService;
   private readonly chatTurns: ChatTurns;
   private readonly chatNames: ChatNames;
+  private readonly noProjectRoot: string;
   private readonly chatLinks: ChatLinks;
   private readonly chatVersions: ChatVersions;
   private readonly turnChanges: TurnChangeCounter;
@@ -514,6 +517,8 @@ export class TaskManagerService {
       worktreeRoot: string;
       /** Where the code each review read is kept; under the profile in the app. */
       reviewSnapshotRoot?: string;
+      /** The empty folder of the chats without a project; under the profile in the app. */
+      noProjectRoot?: string;
       gitPath?: string;
       codexPath?: string;
       acpExecutablePaths?: Partial<Record<string, string>>;
@@ -741,6 +746,7 @@ export class TaskManagerService {
     this.reviewSnapshots = new ReviewSnapshotStore(
       options.reviewSnapshotRoot ?? path.join(this.worktrees.getRootDir(), 'review-snapshots', store.getStoreIdentity().slice(0, 16))
     );
+    this.noProjectRoot = options.noProjectRoot ?? path.join(this.worktrees.getRootDir(), 'no-project', store.getStoreIdentity().slice(0, 16));
     const subjects = new ChatSubjects((artifactId) => this.readArtifact({ artifactId }));
     this.chatTurns = new ChatTurns({
       store,
@@ -1467,6 +1473,29 @@ export class TaskManagerService {
     const repository = await this.store.addRepository(preflight);
     this.emitRepositoryUpdate(repository);
     return repository;
+  }
+
+  readProjectPlace(): Promise<string> {
+    return this.withControlAction(async () => {
+      const { repositories, tasks } = await this.store.snapshot();
+      return projectPlace(repositories, tasks);
+    });
+  }
+
+  /** The folder and its commit first, then the repository, then the chat: a step that fails leaves what the next try takes up. */
+  createProject(input: CreateProjectRequest): Promise<Repository> {
+    return this.withControlAction(async () => {
+      const folder = await makeProjectFolder(String(input.path ?? ''), this.appSettings.commitIdentity);
+      const repository = await this.addRepository(folder);
+      if (input.taskId) await this.makeTalkTask({ taskId: input.taskId, repositoryId: repository.id });
+      return repository;
+    });
+  }
+
+  /** The empty folder of the chats without a project, whole, and its record. */
+  private async noProject(): Promise<Repository> {
+    await keepNoProjectFolder(this.noProjectRoot);
+    return this.store.addRepository(await validFolder(this.noProjectRoot), { noProject: true });
   }
 
   async getRepositoryImpact(repositoryId: string): Promise<RepositoryImpact> {
@@ -3757,8 +3786,9 @@ export class TaskManagerService {
     return this.withControlAction(async () => {
       const words = input.text.trim();
       const title = chatTitleFrom(words) || 'New chat';
+      const repositoryId = input.repositoryId ?? (await this.noProject()).id;
       const task = await this.withRuntimeOperation(() => this.createTaskLocked({
-        repositoryId: input.repositoryId, title, namedByFirstWords: true, prompt: words || title, creationToken: input.id,
+        repositoryId, title, namedByFirstWords: true, prompt: words || title, creationToken: input.id,
         ...(input.settings?.runtimeId ? { runtimeId: input.settings.runtimeId } : {}),
         ...(input.settings ? { agentSettings: input.settings } : {}), ...(input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {})
       }, true));
@@ -3772,8 +3802,8 @@ export class TaskManagerService {
     });
   }
 
-  /** Gives a chat without a task its own branch and files. The chat goes on there with its memory. */
-  async makeTalkTask(input: { taskId: string }): Promise<void> {
+  /** Gives a chat without a task its own branch and files, in the project `repositoryId` where it had none. The chat goes on there with its memory. */
+  async makeTalkTask(input: { taskId: string; repositoryId?: string }): Promise<void> {
     return this.withControlAction(async () => {
       await this.chats.stop({ taskId: input.taskId });
       await this.untilChatIsQuiet(input.taskId);
@@ -3782,7 +3812,9 @@ export class TaskManagerService {
         const { task } = detail;
         const last = chatRuns(detail, task.id).at(-1);
         const first = detail.chatMessages.filter((message) => message.chatId === task.id && !message.sender).sort((left, right) => left.order - right.order)[0];
-        await this.store.makeTalkTask(task.id, { title: task.title, prompt: first?.text || task.prompt });
+        await this.store.makeTalkTask(task.id, {
+          title: task.title, prompt: first?.text || task.prompt, ...(input.repositoryId ? { repositoryId: input.repositoryId } : {})
+        });
         await this.store.updateChat(task.id, task.id, ({ chat }) => {
           if (last) chat.startsFrom = { taskId: task.id, chatId: task.id, sessionId: last.sessionId, runId: last.id };
         });
@@ -3941,6 +3973,7 @@ export class TaskManagerService {
 
   /** A chat without a task reads the repository's own folder, whatever branch it is on. */
   private async prepareChatRepository(task: Task): Promise<{ iteration: TaskIteration; worktree: WorktreeRecord }> {
+    if ((await this.requireRepository(task.repositoryId)).noProject) await this.noProject();
     const repository = await this.requireAvailableRepository(task.repositoryId);
     const existing = await this.store.getCurrentWorktree(task.id);
     if (existing) return this.chatWorkspace(task.id, existing);

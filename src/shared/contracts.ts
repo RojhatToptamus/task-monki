@@ -832,6 +832,8 @@ export interface Repository {
   checkedAt?: string;
   /** What prepares each new worktree on this computer, once the person saved it. */
   worktreeSetup?: LocalWorktreeSetup;
+  /** The app's own empty folder, which the chats without a project have in common. No list shows it, and no task works in it. */
+  noProject?: true;
 }
 
 /** What prepares each new worktree of a repository on this computer. Only what the person saved there runs. */
@@ -853,6 +855,18 @@ export interface GitHostRepositoryRecord {
 /** A repository tasks work in: a Git host's or a folder; never a Design's own. */
 export function isWorkRepository(repository: Pick<Repository, 'kind'> | undefined): boolean {
   return repository?.kind === 'GIT_HOST' || repository?.kind === 'FOLDER';
+}
+
+/** One that a person chooses from a list. */
+export function isListedRepository(repository: Pick<Repository, 'kind' | 'noProject'> | undefined): boolean {
+  return isWorkRepository(repository) && !repository?.noProject;
+}
+
+export interface CreateProjectRequest {
+  /** The project's own folder, which is made; `~/` is the person's home. */
+  path: string;
+  /** A chat without a project, which becomes this project's first task. */
+  taskId?: string;
 }
 
 export interface RepositoryImpact {

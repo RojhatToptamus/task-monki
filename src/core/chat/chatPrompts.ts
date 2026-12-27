@@ -59,12 +59,14 @@ export function taskStandingRules(input: {
 }
 
 /** The rules of a chat without a task: it reads the repository and answers. */
-export function talkStandingRules(input: { folder: string; chatTools: boolean }): string {
+export function talkStandingRules(input: { folder: string; chatTools: boolean; noProject?: boolean }): string {
   return rules(
-    'You work for one person in Task Monki, a desktop app. This chat has no task yet.',
-    `Folder: ${input.folder}.`,
+    `You work for one person in Task Monki, a desktop app. This chat has no ${input.noProject ? 'project' : 'task'} yet.`,
+    `Folder: ${input.folder}.${input.noProject ? ' It is empty and stays so: answer from what the person says.' : ''}`,
     READ_ONLY_TURN_CONTRACT,
-    'If the person wants a change made, say in one sentence that "Make it a task" in the app gives you a branch to work in.',
+    input.noProject
+      ? 'If the person wants something built, say in one sentence that "Make it a task" in the app gives this chat a project to build it in.'
+      : 'If the person wants a change made, say in one sentence that "Make it a task" in the app gives you a branch to work in.',
     BLOCK_RULE,
     input.chatTools ? CHAT_TOOLS_RULE : undefined
   );

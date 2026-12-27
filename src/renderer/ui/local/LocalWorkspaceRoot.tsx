@@ -51,11 +51,13 @@ import { localNewTaskWait } from '../../model/localEngine';
 import { HostContext } from '../hostContext';
 import type { LocalColumnProps } from '../MainColumn';
 import type { NewTaskLocalProps } from '../NewTaskPanel';
+import type { ProjectMaker } from '../NewProjectDialog';
 import { failureMessage } from '../../model/failureMessage';
 import { failureNotice } from '../failure';
 import { useNotify } from '../NotifyContext';
 import { draftChat, localChatAgents, type KeptWords } from '../chat/chatHostBinding';
 import { keepModelNames } from '../modelNames';
+import { rememberChatProject } from '../chat/NewChat';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
 import { ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
 import { useChatNotices } from '../chat/useChatNotices';
@@ -696,6 +698,18 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       setIsAddingRepository(false);
     }
   }, [hostNative, notify, ops, refresh, reportActionError]);
+  const projects = useMemo<ProjectMaker>(() => ({
+    place: () => ops.readProjectPlace(),
+    choose: () => hostNative.chooseRepositoryFolder(),
+    create: async (path, taskId) => {
+      const project = await ops.createProject({ path, ...(taskId ? { taskId } : {}) });
+      // The next task and the next chat go there too, unless the person says otherwise.
+      rememberChatProject(project.id);
+      void updateAppSettings({ selectedRepositoryId: project.id });
+      await refresh();
+      return project;
+    }
+  }), [hostNative, ops, refresh, updateAppSettings]);
   const refreshRepository = useCallback(async (repositoryId: string) => {
     setError(undefined);
     try {
@@ -890,7 +904,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
     page: (view, slot) => (view === 'chats' ? (
-      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
+      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} projects={projects} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
           onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={nav.find} slot={slot} fallbackFocus={nav.root}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
@@ -1004,6 +1018,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     // New task keeps what the person chose across an engine restart; only creating waits for it.
     ...(canCreateTask ? {
       newTask: {
+        projects,
         onAddRepository: addRepository,
         addingRepository: isAddingRepository,
         agentProfiles: appSettings.agentProfiles,

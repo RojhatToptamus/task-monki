@@ -460,7 +460,8 @@ export interface ReturnToChatVersionRequest {
 
 /** Starts a chat about a repository without a task: its agent reads and answers. */
 export interface StartTalkRequest extends MessageAttachments {
-  repositoryId: string;
+  /** Absent for a chat without a project. */
+  repositoryId?: string;
   /** The first message's id. A repeat with the same id returns the same chat. */
   id: string;
   text: string;
@@ -484,6 +485,8 @@ export interface ChatListEntry {
   chatId: string;
   title: string;
   repositoryId: string;
+  /** It belongs to no project (`Repository.noProject`). */
+  noProject?: true;
   /** A chat of a task on the board, or one without a task. */
   kind: 'TASK' | 'TALK';
   /** WAITING: a message waits for something that comes by itself, such as a free place. */

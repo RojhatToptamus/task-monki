@@ -89,6 +89,7 @@ import { runnerTaskCreation, type CreatedTask, type RunnerTaskCreation } from '.
 import { runnerTaskBlock, type RunnerPlace } from '../model/runnerTask';
 import { emptyRepositoriesNote, type EmptyStep } from '../model/teamRepositories';
 import type { RemoteRefinePromptInput } from '../../shared/host/operations/remoteInputs';
+import { NewProjectDialog, type ProjectMaker } from './NewProjectDialog';
 import { TASK_DESCRIPTION_PLACEHOLDER, TaskPlaceField, TaskRepositoryField } from './team/RunnerTaskFields';
 import { creatableTeams, useTeamRepositories } from './team/useTeamRepositories';
 import { useRunnerHub } from './team/useRunnerHub';
@@ -203,6 +204,8 @@ interface NewTaskPanelProps {
   /** Adds a folder the person chooses to This computer; a failure says so itself. */
   onAddRepository?(): Promise<void>;
   addingRepository?: boolean;
+  /** Makes a project on This computer, which is then its `repositoryId`. */
+  projects?: ProjectMaker;
   initialTextDraft?: NewTaskTextDraft;
   onTextDraftChange?(draft: NewTaskTextDraft): void;
   returnFocusRef?: RefObject<HTMLElement | null>;
@@ -215,7 +218,7 @@ export type NewTaskLocalProps = Pick<NewTaskPanelProps,
   | 'agentProfiles' | 'repositoryId' | 'repositories' | 'models' | 'runtimes' | 'agentsReading' | 'defaultAgentSettings' | 'connections' | 'connectionCatalogs' | 'activeConnections' | 'refineDisabledReason' | 'agentOff'
   | 'onCreate' | 'onListBases' | 'onImport' | 'onListExistingWorktrees' | 'onPreviewImport' | 'onOpenExistingTask' | 'onListRemoteWork'
   | 'onOpenPullRequest' | 'onRefinePrompt' | 'onCancelPromptRefinement' | 'onStageAttachmentBatch' | 'onDiscardAttachmentDraft'
-  | 'onReadClipboardImage' | 'onDiscoverAgentRuntimeModels' | 'onAddRepository' | 'addingRepository'>;
+  | 'onReadClipboardImage' | 'onDiscoverAgentRuntimeModels' | 'onAddRepository' | 'addingRepository' | 'projects'>;
 
 const CONNECT_FIRST = 'Connect an AI account to start.';
 
@@ -249,6 +252,7 @@ export function NewTaskPanel({
   runner,
   onAddRepository,
   addingRepository,
+  projects,
   initialTextDraft,
   onTextDraftChange,
   returnFocusRef,
@@ -293,6 +297,8 @@ export function NewTaskPanel({
   // The repository: the one the person chose, else the one used last, else the first. One chosen
   // stays chosen when it is no longer listed (its team's session ended), and the form says why.
   const [chosenRow, setChosenRow] = useState<RepositoryRow>();
+  /** Where a new project would go, while the person makes one. */
+  const [projectPlace, setProjectPlace] = useState<string>();
   const row = chosenRow ? shownRows.find((candidate) => candidate.key === chosenRow.key) ?? chosenRow
     : shownRows.find((candidate) => candidate.key === repositoryId || candidate.local?.repository?.id === repositoryId) ?? shownRows[0];
   const rowKey = row?.key;
@@ -972,6 +978,7 @@ export function NewTaskPanel({
     setChosenRow(next);
     forgetChoices();
   };
+  const newProject = projects && !localClosed ? () => void projects.place().then(setProjectPlace, () => setProjectPlace('~/code')) : undefined;
   const changePlace = (key: string) => {
     if (!row || key === chosenPlace) return;
     setChosenPlaces((previous) => ({ ...previous, [row.key]: key }));
@@ -1222,6 +1229,14 @@ export function NewTaskPanel({
       onChange={(preset) => setPermissionPresetId(preset.id)}
     /> : null}
   </>;
+  // It stands in the place of this dialog, which comes back with all that was written.
+  if (projects && projectPlace !== undefined) return (
+    <NewProjectDialog maker={projects} place={projectPlace} onClose={() => setProjectPlace(undefined)} onMade={() => {
+      setProjectPlace(undefined);
+      setChosenRow(undefined);
+      forgetChoices();
+    }} />
+  );
   return (
     <Dialog
       title={dialogName}
@@ -1292,7 +1307,10 @@ export function NewTaskPanel({
         ) : emptyNote?.step?.kind === 'RETRY' ? (
           <Button look="main" onPress={() => teamLists.reload()}>Try again</Button>
         ) : empty ? thisComputer && onAddRepository ? (
-          <Button look="main" disabled={addingRepository} onPress={() => void onAddRepository()}>Choose folder</Button>
+          <>
+            {newProject ? <Button disabled={addingRepository} onPress={newProject}>New project</Button> : null}
+            <Button look="main" disabled={addingRepository} onPress={() => void onAddRepository()}>Choose folder</Button>
+          </>
         ) : null : existingChosen ? (
           <Button look="main" shortcut={SUBMIT_SHORTCUT} state={submitState} busy="Opening…" submits disabled={mainDisabled}>Open task</Button>
         ) : onRunner ? runnerClient ? (
@@ -1326,7 +1344,7 @@ export function NewTaskPanel({
           action={<Button onPress={retryRunner}>Retry</Button>}>{runnerProblem}</Notice> : null}
         {/* One list, This computer's and the teams' merged; where it runs follows the repository. */}
         <TaskRepositoryField rows={shownRows} {...(runnerHub.teams ? { teams: runnerHub.teams } : {})}
-          rowKey={rowKey} disabled={locked || !rowsSettled} onRowChange={changeRow} base={existingChosen ? null : <TaskBaseChip base={base} disabled={locked} />} baseProblem={base.problem}
+          rowKey={rowKey} disabled={locked || !rowsSettled} onRowChange={changeRow} onNewProject={newProject} base={existingChosen ? null : <TaskBaseChip base={base} disabled={locked} />} baseProblem={base.problem}
           {...(!onRunner ? {} : { sharedWith: (runnerRow && runnerHub.teams?.get(runnerRow.organizationId)) ?? (teamsSettled ? undefined : <Bone size="short" />) })} />
         <TaskPlaceField places={places} placeKey={chosenPlace} held={placeHeld} disabled={locked || places.length === 0} onPlaceChange={changePlace} />
         {remoteFields}

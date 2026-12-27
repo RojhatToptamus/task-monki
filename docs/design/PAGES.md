@@ -135,7 +135,12 @@ then sends it. Shift+Cmd+F gives a file the whole page.
   that step at the end of its row. A question about a finding or about lines of code shows them in the field.
 - **A quote** in a person's message, such as an answer of a side chat, stands as a quote. The agent gets the words
   as they were written.
-- **A new chat** is one field in the middle of the sheet, with the repository and the model in its row.
+- **A new chat** is one field in the middle of the sheet, with the project and the model in its row. The menu has
+  the projects, then **No project**, then **New project…**. The project used last stays the choice. A chat begins
+  with No project only where the person has none, or says so.
+- **New project** is a dialog with a name and a folder. Either changes both, and the folder's line is all that is
+  made. It opens from that menu, from New task, which it stands in for, and from **Make it a task** in a chat
+  without a project, with the chat's name in it.
 - **Find** (Cmd+K) is one field over the page. Under it stand tasks, chats and Designs, each under its own name,
   then the steps of the app: what can be begun, the pages, the parts of Settings and the other themes, each with
   its keys. Without words the things that changed last lead. With words, what was found stands before the steps

@@ -63,6 +63,7 @@ async function start(): Promise<void> {
       agentProviderStartupDisabledReason,
       worktreeRoot: taskWorktreeRoot(),
       reviewSnapshotRoot: path.join(profileRoot, 'review-snapshots'),
+      noProjectRoot: path.join(profileRoot, 'no-project'),
       designSkillRoot: path.join(process.cwd(), 'resources', 'design-skills'),
       ...(deterministicSeedMode
         ? {

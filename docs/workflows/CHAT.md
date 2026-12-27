@@ -21,6 +21,16 @@ person works there too: the count on the turn shows what changed meanwhile. **Ma
 it a task** gives it a branch and a worktree (`makeTalkTask`). The next message goes
 on there with the agent's memory. **Delete** removes it with its messages.
 
+Such a chat can have no project either. It belongs to the app's own repository for that
+(`Repository.noProject`): one empty folder under the profile, which all these chats have
+in common, which no list shows, and in which no task can work. It is made again where it
+is gone. Its agent is told that the folder stays empty. The tools for other chats find
+none there, because these have nothing in common. **Make it a task** asks for a name and a
+folder first and makes the project there (`createProject`): the folder with an empty
+first commit, then the repository, then the chat goes to it and becomes a task in one
+write. Where a step fails, the same name goes on from there. A folder with anything else
+in it is never taken.
+
 A side chat begins on its host with the first thing that it keeps: an unsent word, a
 file, or a choice of agent (`updateChat` with `side`). Its first message gives it its
 name. One that keeps nothing any more is removed. It opens with the main chat's agent.

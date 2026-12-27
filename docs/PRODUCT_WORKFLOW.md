@@ -25,6 +25,8 @@ A task has one main chat, on its Agent tab and on the Chats page. Side chats and
 the Preview's chat stand beside it and read a copy of the worktree. A chat can also
 start without a task: its agent reads the repository's own folder and answers.
 **Make it a task** gives that chat a branch and a worktree, and it goes on there.
+It can also start without a project, for an idea that has no code yet. Make it a
+task then makes the project first, in a folder that the person names.
 Chats without a task are not on the board.
 
 - The Chats page lists every chat of This computer. Chats that wait for the person
