@@ -392,6 +392,42 @@ describe('what a turn did', () => {
   });
 });
 
+describe('the page keys in the field', () => {
+  const size = (element: HTMLElement, clientHeight: number, scrollHeight: number) => {
+    Object.defineProperty(element, 'clientHeight', { value: clientHeight, configurable: true });
+    Object.defineProperty(element, 'scrollHeight', { value: scrollHeight, configurable: true });
+  };
+
+  it('turn the pages of the chat, and leave the keys and the caret in the field', () => {
+    show(answered(), { draft: 'Half a thought' });
+    const thread = screen.getByRole('region', { name: 'Chat' });
+    size(thread, 500, 3_000);
+    thread.scrollTop = 1_000;
+    field().focus();
+    field().setSelectionRange(4, 4);
+    expect(fireEvent.keyDown(field(), { key: 'PageUp' })).toBe(false);
+    expect(thread.scrollTop).toBeLessThan(600);
+    fireEvent.keyDown(field(), { key: 'PageDown' });
+    expect(thread.scrollTop).toBe(1_000);
+    expect(document.activeElement).toBe(field());
+    expect(field().selectionStart).toBe(4);
+  });
+
+  it('stay with a long message that scrolls that way itself', () => {
+    show(answered(), { draft: 'A long message' });
+    const thread = screen.getByRole('region', { name: 'Chat' });
+    size(thread, 500, 3_000);
+    size(field(), 100, 400);
+    thread.scrollTop = 1_000;
+    field().scrollTop = 0;
+    expect(fireEvent.keyDown(field(), { key: 'PageDown' })).toBe(true);
+    expect(thread.scrollTop).toBe(1_000);
+    // At its top there is nothing above it, so the key goes on to the chat.
+    fireEvent.keyDown(field(), { key: 'PageUp' });
+    expect(thread.scrollTop).toBeLessThan(600);
+  });
+});
+
 describe('a message that did not arrive', () => {
   it('says why, and goes out again or back into the field', async () => {
     const { writing } = show(makeChatRecords({ chatMessages: [makeChatMessage({ state: 'NOT_SENT', detail: 'Codex could not start.' })] }));
