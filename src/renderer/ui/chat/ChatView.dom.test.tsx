@@ -569,11 +569,32 @@ describe('a reply to a part of an answer', () => {
     await waitFor(() => expect(field().value).toBe(QUOTE));
   });
 
-  it('stands clear of all the selected words, also of a cell that reaches further than the last one', async () => {
-    Range.prototype.getClientRects = () => [{ ...place, bottom: 200, height: 100 }, { ...place, left: 100, right: 150 }] as unknown as DOMRectList;
+  it('stands at the line where the selection ends, or under a longer cell of that row where it would cover words of it', async () => {
+    const top = async (longer: number) => {
+      Range.prototype.getClientRects = () => [{ ...place, right: longer, bottom: 200, height: 100 }, { ...place, left: 140, right: 160 }] as unknown as DOMRectList;
+      await select('It rounds per line now.');
+      return Number.parseFloat(screen.getByLabelText('Selected words').style.top);
+    };
     show(answered());
+    expect(await top(90)).toBeLessThan(150);
+    expect(await top(135)).toBeGreaterThanOrEqual(200);
+  });
+
+  it('stands beside the button that leads to the end, not under it', async () => {
+    show(answered());
+    const thread = screen.getByRole('region', { name: 'Chat' });
+    Object.defineProperty(thread, 'scrollHeight', { value: 3_000, configurable: true });
+    Object.defineProperty(thread, 'clientHeight', { value: 400, configurable: true });
+    fireEvent.keyDown(thread, { key: 'End' });
+    thread.scrollTop = 800;
+    fireEvent.scroll(thread);
+    const back = { ...place, left: 284, right: 316, top: 356, bottom: 388 };
+    screen.getByRole('button', { name: 'Go to the end' }).closest<HTMLElement>(pieces('chat-end'))!.getBoundingClientRect = () => back;
+    Range.prototype.getClientRects = () => [{ ...place, left: 20, right: 290, top: 320, bottom: 340 }] as unknown as DOMRectList;
     await select('It rounds per line now.');
-    expect(Number.parseFloat(screen.getByLabelText('Selected words').style.top)).toBeGreaterThanOrEqual(200);
+    const { left, top } = screen.getByLabelText('Selected words').style;
+    expect(Number.parseFloat(top)).toBeGreaterThanOrEqual(340);
+    expect(Number.parseFloat(left) + 64).toBeLessThanOrEqual(back.left);
   });
 
   it('is not offered for the person\'s own words, nor while the selection goes', async () => {

@@ -1,9 +1,9 @@
 import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Bubble } from '../../parts/Bubble';
 import { Prose } from '../../parts/Prose';
 import { quotedAnswer } from '../../model/sideQuestions';
-import { chosenPart } from './chosenPart';
+import { chosenPart, linesOf } from './chosenPart';
 
 const ANSWER = [
   'The total rounds **each line**, so `cart.ts` can lose a cent.', '', '| Way | Risk | Lines |', '|---|---|--:|', '| Round once | Totals can differ. | 4 |', '| Whole cents | Every caller changes | 140 |', '',
@@ -50,6 +50,16 @@ describe('a part of an answer that a person selected', () => {
     const long = chosen(<Prose text={`First ${'word '.repeat(1_500)}last`} />, 'First', 'last')!;
     expect(long.length).toBeGreaterThan(7_000);
     expect(quotedAnswer(long).trimEnd().endsWith('…')).toBe(true);
+  });
+});
+
+describe('the lines of a selection', () => {
+  it('are those of its words: a selection over cells also names the whole cells, with their empty room', () => {
+    const box = (height: number) => ({ width: 40, height }) as DOMRect;
+    // As a browser does it: a range over several elements answers with these as well.
+    Range.prototype.getClientRects = vi.fn(function (this: Range) { return (this.startContainer === this.endContainer ? [box(16)] : [box(16), box(117)]) as unknown as DOMRectList; });
+    answer('Round once', 'Totals can differ.');
+    expect(linesOf(window.getSelection()!.getRangeAt(0)).map(({ height }) => height)).toEqual([16, 16]);
   });
 });
 
