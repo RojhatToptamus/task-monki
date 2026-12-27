@@ -207,7 +207,8 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
           </Page>
           <Presence>{model.sheetOpen && !alone ? <ReviewRequestSheet {...outcome} id={sheetId} summaryRef={summaryRef} /> : null}</Presence>
           <Presence>{model.pathMenu ? (
-            <OpenTargetContextMenu target={model.pathMenu.target} position={model.pathMenu.position} onClose={actions.closePathMenu} onError={actions.notifyError} />
+            <OpenTargetContextMenu target={model.pathMenu.target} position={model.pathMenu.position}
+              {...(model.pathMenu.onRevert ? { steps: [{ id: 'revert', label: 'Revert this change', separated: true, onSelect: model.pathMenu.onRevert }] } : {})} onClose={actions.closePathMenu} onError={actions.notifyError} />
           ) : null}</Presence>
         </Page>
       </ReviewBandsProvider>

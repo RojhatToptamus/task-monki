@@ -65,14 +65,16 @@ export function useOpenTargetMenuItems(
 }
 
 /** The open-target menu at the pointer, for a right-click on a path. */
-export function OpenTargetContextMenu({ target, position, onClose, onError }: {
+export function OpenTargetContextMenu({ target, position, steps = [], onClose, onError }: {
   target: OpenTargetRef;
+  /** What else can be done with what it opened on, last. */
+  steps?: readonly MenuItem[];
   position: { x: number; y: number };
   onClose(): void;
   onError?(message: string): void;
 }) {
   const items = useOpenTargetMenuItems(target, true, onError);
-  return <ContextMenu label="Open target" position={position} items={items} onClose={onClose} />;
+  return <ContextMenu label="Open target" position={position} items={[...items, ...steps]} onClose={onClose} />;
 }
 
 async function executeOpenTargetAction(ops: RendererOperations, target: OpenTargetRef, item: OpenTargetMenuItem): Promise<void> {

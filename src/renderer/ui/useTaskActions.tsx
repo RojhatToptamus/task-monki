@@ -592,6 +592,9 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     onReadPendingCommit: () => track(() => commitIdentity.run(() => ops.readPendingCommit({ taskId }))),
     // Only an external checkout's page observes it again: This computer's alone.
     onRefreshEvidence: () => delivery.step('refreshEvidence', () => ops.refreshEvidence({ taskId })),
+    // Refused because the file changed, the engine has read the files again, and the page shows them.
+    onRevertChange: (input) => track(() => ops.revertChange(input)).finally(refresh),
+    onUndoRevert: async (input) => { await track(() => ops.undoRevert(input)).finally(refresh); },
     onReadArtifact: readArtifact,
     // Archive is chosen in a menu, which closes: its failure has no surface of its own.
     onArchive: (id) => { transitionTask(id, 'ARCHIVED').catch((caught: unknown) => reportActionError(caught, 'Could not archive the task.')); },

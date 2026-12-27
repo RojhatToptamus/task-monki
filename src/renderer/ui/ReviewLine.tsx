@@ -32,7 +32,7 @@ export const ReviewLine = memo(function ReviewLine({ path, fileId, blockId, line
       onComment={commentable ? () => actions.commentOnLine(fileId, blockId, index) : undefined}
       onNumberPress={(event) => actions.beginSelect(fileId, blockId, index, event)}
       onNumberEnter={() => actions.extendSelect(fileId, blockId, index)}
-      onContextMenu={(event) => actions.openPathMenu(path, event, line.newLine ?? line.oldLine)}
+      onContextMenu={(event) => actions.openPathMenu(path, event, line.newLine ?? line.oldLine, { fileId, blockId, index })}
     >{children}</DiffLine>
   );
 });

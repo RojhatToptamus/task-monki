@@ -51,6 +51,9 @@ import type { ReviewBriefContent } from './ReviewBrief';
 import type { ReviewFinishAction, ReviewRequestAction } from './ReviewRequest';
 import type { ActionState } from '../parts/useAction';
 import { changeWithMotion, type ExpandMotion } from '../parts/expandMotion';
+import { failureMessage } from '../model/failureMessage';
+import { hunkAt, revertsChanges } from '../model/revert';
+import type { RevertChangeRequest, RevertComparison, RevertHunk, RevertedChange } from '../../shared/revert';
 import { useNotify } from './NotifyContext';
 import { BAND, landing, linesOf, quoted, readPlace } from './reviewPlace';
 import { keepInView, stopTravel, travel } from './travel';
@@ -139,6 +142,11 @@ export interface ReviewWorkspaceProps {
   onAskAboutStage?(section: number): void;
   onAskAboutFile?(path: string): void;
   onAskAboutDiscussion?(discussionId: string): void;
+  /**
+   * Puts a file or one change of it back to what the shown comparison starts from, and undoes that. Absent where the files
+   * are not the task's own, or are only read. `held`: why it waits, such as an agent at work.
+   */
+  revert?: { held?: string; onRevert(input: Omit<RevertChangeRequest, 'taskId' | 'gitSnapshotId'>): Promise<RevertedChange>; onUndo(id: string): Promise<void> };
   /**
    * The review's walkthrough, as the gate records it, read with the code it
    * describes; and the agent that wrote it.
@@ -341,7 +349,10 @@ export interface ReviewActions {
   setSheetOpen(open: boolean): void;
   submitRequest(): void;
   setNote(note: string): void;
-  openPathMenu(path: string, event: ReactMouseEvent, line?: number): void;
+  /** Puts a file back, or with `hunk` one change of it. */
+  revert(fileId: string, blockId?: string, hunk?: RevertHunk): void;
+  /** `change`: the line of a block that the menu opened on, whose change it then offers to revert. */
+  openPathMenu(path: string, event: ReactMouseEvent, line?: number, change?: { fileId: string; blockId: string; index: number }): void;
   closePathMenu(): void;
   notifyError(message: string): void;
 }
@@ -604,7 +615,8 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   const [briefFold, setBriefFold] = useState(() => ({ round: briefRound, folded: readBriefFolded(props.taskId, briefRound) }));
   if (briefFold.round !== briefRound) setBriefFold({ round: briefRound, folded: readBriefFolded(props.taskId, briefRound) });
   const briefFolded = briefFold.folded;
-  const [pathMenu, setPathMenu] = useState<{ target: OpenTargetRef; position: { x: number; y: number } }>();
+  const [pathMenu, setPathMenu] = useState<{ target: OpenTargetRef; position: { x: number; y: number }; onRevert?: () => void }>();
+  const reverting = useRef(false);
   // A move into a file that has to open first waits for it to render.
   const [pendingTravel, setPendingTravel] = useState<PendingTravel>();
   const [landed, setLanded] = useState<ReviewLanding>();
@@ -626,12 +638,19 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     }
   }
 
+  // The Guide shows all changes. In the Diff the comparison that shows decides, and a commit is history.
+  const compared: RevertComparison | undefined = mode === 'guide' ? (guideCurrent ? { kind: 'all' } : undefined)
+    : scope.kind === 'all' || scope.kind === 'uncommitted' ? { kind: scope.kind }
+      : scope.kind === 'since-review' && exactChanges && props.changesSince ? { kind: 'since-review', reviewRunId: props.changesSince.reviewRunId } : undefined;
+  const reverts = Boolean(props.revert && compared && editable && props.gitSnapshotId);
+  const revertHeld = props.revert?.held;
+
   // The actions read what is current when they run, never what was current when the tab first rendered.
   const latest = {
     props, mode, ordered: readingOrdered, filesById, findingsByFile, discussionsByFile, discussions, isCollapsed, collapsedIn, focusedFile,
     selection, commentDraft, deletedComments, readings: { guide: guideReading, diff: diffReading }, guide: guideModel, guideCurrent, activeFileId, activeStage,
     included, includedDiscussions, briefRound, notify, reveal: context.reveal, setWholeFile: context.setWholeFile,
-    history, scopeKind: scope.kind, scopeChoice: scoped.choice, steppedCommits: scoped.commits, chooseScope: scoped.choose, wholeSignatures, viewed, landed
+    history, scopeKind: scope.kind, scopeChoice: scoped.choice, steppedCommits: scoped.commits, chooseScope: scoped.choose, wholeSignatures, viewed, landed, scope, compared, reverts, revertHeld
   };
   const live = useRef(latest);
   useLayoutEffect(() => { live.current = latest; });
@@ -853,6 +872,25 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
       updateDraft({ includedDiscussionIds: include ? [...new Set([...ids, discussionId])] : ids.filter((id) => id !== discussionId) });
     };
 
+    const revert: ReviewActions['revert'] = (fileId, blockId, hunk) => {
+      const { props: { revert: steps }, compared: comparison, reverts: takes, revertHeld: waits, filesById: files, scope: shownScope, mode: current, chooseScope: choose } = now();
+      const file = files.get(fileId);
+      if (!steps || !comparison || !takes || waits || !file || reverting.current) return;
+      reverting.current = true;
+      // The review is out of date after it, and what is compared stays what the person chose to read.
+      if (current === 'diff') choose(shownScope);
+      const source = file.blocks.find((block) => block.id === blockId)?.source;
+      const name = file.path.split('/').at(-1);
+      steps.onRevert({
+        comparison, path: file.path, ...(file.oldPath ? { previousPath: file.oldPath } : {}),
+        ...(hunk ? { change: { ...hunk, ...(source === 'staged' || source === 'unstaged' ? { uncommitted: true } : {}) } } : {})
+      }).then(
+        ({ id }) => now().notify(hunk ? `Reverted a change in ${name}` : `Reverted ${name}`, 'success', {
+          label: 'Undo', onSelect: () => { steps.onUndo(id).catch((caught: unknown) => now().notify(failureMessage(caught, 'It was not undone.'), 'error')); }
+        }),
+        (caught: unknown) => now().notify(failureMessage(caught, 'Nothing was reverted.'), 'error')
+      ).finally(() => { reverting.current = false; });
+    };
     return {
       scroller: () => scrollerRef.current,
       showFile,
@@ -1142,11 +1180,16 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
       // What was deleted can no longer come back once the request goes.
       submitRequest: () => { setSheetOpen(false); setDeletedComments([]); now().props.requestChanges?.onSubmit(); },
       setNote: (note) => updateDraft({ note }),
-      openPathMenu: (path, event, line) => {
-        const { worktree, historical } = now().props;
+      revert,
+      openPathMenu: (path, event, line, change) => {
+        const { props: { worktree, historical }, reverts: takes, revertHeld: waits, filesById: files } = now();
         if (!worktree || historical) return;
         event.preventDefault();
+        const file = change && files.get(change.fileId);
+        const block = file?.blocks.find((candidate) => candidate.id === change?.blockId);
+        const hunk = file && block && takes && !waits && revertsChanges(file, block) ? hunkAt(block, change!.index) : undefined;
         setPathMenu({
+          ...(hunk ? { onRevert: () => revert(file!.id, block!.id, hunk) } : {}),
           target: { type: 'worktreeFile', taskId: worktree.taskId, worktreeId: worktree.id, relativePath: path, line },
           position: { x: event.clientX, y: event.clientY }
         });
@@ -1320,6 +1363,9 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     wholeFile: mode === 'diff' ? context.wholeFile : noWholeFile,
     /** What the Diff compares, what it offers instead, and the commit compared, with its number. */
     scope,
+    /** Files, and changes of them, can be put back here; `revertHeld`: why that waits. */
+    reverts,
+    revertHeld,
     /** The Diff reads a commit: history, so nothing is written or marked viewed on it. */
     history: mode === 'diff' && history,
     scopeChoices: scoped.choices,

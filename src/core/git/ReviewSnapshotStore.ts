@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ReviewChangesResult } from '../../shared/contracts';
+import type { RevertHunk } from '../../shared/revert';
+import { UserFacingError } from '../../shared/userFacingError';
 import { changeIndexText, parseReviewedDiff, type ReviewedDiffFile } from '../review/ReviewedDiff';
 import { GIT_HOOKS_OFF_ENV, git, gitResult, isGitObjectId, type GitExecutionOptions } from './gitCli';
 import { mapConcurrent, planUntrackedFiles } from './ReadOnlySnapshotService';
@@ -208,6 +210,89 @@ export class ReviewSnapshotStore {
     });
   }
 
+  /**
+   * The tree that `now` becomes when a file is again as in `from`, or, with `hunk`, when it has the old lines of that change
+   * in the place of its new ones. The caller made sure that the change was read between exactly these two.
+   */
+  async treeWithout(worktreePath: string, now: string, from: string, file: { path: string; previousPath?: string }, hunk?: RevertHunk): Promise<string> {
+    const store = await this.storeFor(worktreePath);
+    const paths = [file.path, ...(file.previousPath ? [file.previousPath] : [])];
+    const [before, present] = await Promise.all([this.entriesOf(store, from, paths), this.entriesOf(store, now, paths)]);
+    if ([...before.values(), ...present.values()].some(({ type }) => type !== 'blob')) throw new UserFacingError('Only a file can be reverted here.');
+    if (!hunk) return this.treeWith(store, now, paths.map((path) => ({ path, entry: before.get(path) })));
+    const old = before.get(file.previousPath ?? file.path);
+    const current = present.get(file.path);
+    if (!old || !current) throw new UserFacingError('This change is the whole file. Revert the file.');
+    const [was, is] = [await this.linesOf(store, old.sha), await this.linesOf(store, current.sha)];
+    const sha = (await git(store.dir, ['hash-object', '-w', '--stdin'], { timeout: GIT_TIMEOUT_MS, stdin: Buffer.from(withoutHunk(was, is, hunk).join(''), 'latin1') })).trim();
+    return this.treeWith(store, now, [{ path: file.path, entry: { ...current, sha } }]);
+  }
+
+  /** `now` with `paths` as they are in `from`. */
+  async treeWithPaths(worktreePath: string, now: string, from: string, paths: readonly string[]): Promise<string> {
+    const store = await this.storeFor(worktreePath);
+    const entries = await this.entriesOf(store, from, paths);
+    return this.treeWith(store, now, paths.map((path) => ({ path, entry: entries.get(path) })));
+  }
+
+  /** Whether each path is the same file, or none, in both trees. */
+  async samePaths(worktreePath: string, left: string, right: string, paths: readonly string[]): Promise<boolean> {
+    if (left === right) return true;
+    const store = await this.storeFor(worktreePath);
+    const [one, other] = await Promise.all([this.entriesOf(store, left, paths), this.entriesOf(store, right, paths)]);
+    return paths.every((path) => one.get(path)?.sha === other.get(path)?.sha && one.get(path)?.mode === other.get(path)?.mode);
+  }
+
+  /** Whether a capture leaves out one of these, such as a very large new file. */
+  async omits(worktreePath: string, paths: readonly string[]): Promise<boolean> {
+    return (await planUntrackedFiles(worktreePath)).omitted.some(({ path }) => paths.includes(path));
+  }
+
+  /** Keeps the files before and after a revert, in the place of the last time. */
+  async pinReverted(worktreePath: string, taskId: string, before: string, after: string): Promise<void> {
+    const store = await this.storeFor(worktreePath);
+    await this.serialize(store.dir, async () => {
+      for (const [side, tree] of [['before', before], ['after', after]] as const) {
+        await git(store.dir, ['update-ref', `refs/tasks/${taskId}/reverted/${side}`, tree], GIT_TIMEOUT_MS);
+      }
+    });
+  }
+
+  private async entriesOf(store: SnapshotRepository, tree: string, paths: readonly string[]): Promise<ReadonlyMap<string, TreeEntry>> {
+    requireObjectIds(tree);
+    const fields = (await git(store.dir, ['--literal-pathspecs', 'ls-tree', '-z', tree, '--', ...paths], GIT_TIMEOUT_MS)).split('\0');
+    return new Map(fields.flatMap((field): Array<[string, TreeEntry]> => {
+      const match = /^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]+)$/u.exec(field);
+      return match ? [[match[4]!, { mode: match[1]!, type: match[2]!, sha: match[3]! }]] : [];
+    }));
+  }
+
+  /** A file's lines with their ends. Each byte is one character, so a file in any encoding goes through as it is. */
+  private async linesOf(store: SnapshotRepository, sha: string): Promise<string[]> {
+    // Git's answer is read as text, so Git writes the bytes into a file of the store.
+    const file = path.join(store.dir, (await git(store.dir, ['unpack-file', sha], GIT_TIMEOUT_MS)).trim());
+    try {
+      return (await fs.readFile(file, 'latin1')).split(/(?<=\n)/u).filter(Boolean);
+    } finally {
+      await fs.rm(file, { force: true });
+    }
+  }
+
+  private async treeWith(store: SnapshotRepository, tree: string, changes: ReadonlyArray<{ path: string; entry: TreeEntry | undefined }>): Promise<string> {
+    const index = path.join(store.dir, `index-${randomUUID()}`);
+    const options = { timeout: GIT_TIMEOUT_MS, env: { GIT_INDEX_FILE: index, ...GIT_HOOKS_OFF_ENV } };
+    try {
+      await git(store.dir, ['read-tree', tree], options);
+      // What goes away goes first, so a file can take the place of a folder that it was moved into.
+      const lines = [...changes].sort((left, right) => Number(Boolean(left.entry)) - Number(Boolean(right.entry)))
+        .map(({ path: file, entry }) => (entry ? `${entry.mode} ${entry.sha}\t${file}` : `0 ${'0'.repeat(tree.length)}\t${file}`));
+      await git(store.dir, ['update-index', '-z', '--index-info'], { ...options, stdin: `${lines.join('\0')}\0` });
+      return (await git(store.dir, ['write-tree'], options)).trim();
+    } finally {
+      await fs.rm(index, { force: true });
+    }
+  }
+
   /** Files that cannot be joined by themselves when two states of a repository, both from `base`, come together. */
   async conflictsBetween(worktreePath: string, base: string, left: string, right: string): Promise<string[]> {
     requireObjectIds(base, left, right);
@@ -327,6 +412,17 @@ export class ReviewSnapshotStore {
     this.queues.set(key, next.catch(() => undefined));
     return next;
   }
+}
+
+interface TreeEntry { mode: string; type: string; sha: string }
+
+/** The lines of a file now, with the old lines of one change in the place of its new ones. A range without lines stands after its line. */
+function withoutHunk(was: readonly string[], is: readonly string[], { oldStart, oldCount, newStart, newCount }: RevertHunk): string[] {
+  if (![oldStart, oldCount, newStart, newCount].every((value) => Number.isSafeInteger(value) && value >= 0)) throw new Error('A change needs its lines.');
+  const from = newCount ? newStart - 1 : newStart;
+  const oldFrom = oldCount ? oldStart - 1 : oldStart;
+  if (from < 0 || oldFrom < 0 || from + newCount > is.length || oldFrom + oldCount > was.length) throw new Error('The lines of the change are not in the file.');
+  return [...is.slice(0, from), ...was.slice(oldFrom, oldFrom + oldCount), ...is.slice(from + newCount)];
 }
 
 export interface RestorePlan { written: string[]; removed: string[]; kept: string[] }

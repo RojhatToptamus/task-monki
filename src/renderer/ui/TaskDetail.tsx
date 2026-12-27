@@ -41,6 +41,7 @@ import {
 import { canRemoveWorktree } from '../../shared/finishedWork';
 import { asksForCommit, type CommitChoice, type PendingCommit } from '../../shared/pendingCommit';
 import { commitSummary, proposedCommit, type CommitBefore } from '../model/pendingCommit';
+import type { RevertChangeRequest, RevertedChange, UndoRevertRequest } from '../../shared/revert';
 import { reviewTurn } from '../../shared/pullRequestFeedback';
 import { effectiveReviewFindings, effectiveReviewGateStatus, reviewAcceptsDecisions } from '../../shared/agentReviewFindings';
 import type {
@@ -370,6 +371,9 @@ export interface TaskDetailProps {
   onReconnectWorktree?(taskId: string, worktreePath: string): Promise<void>;
   onUpdateWorktreeComparison?(taskId: string, baseRef: string): Promise<void>;
   onRefreshEvidence?(taskId: string): Promise<void>;
+  /** Puts a file or one change of it back in the task's own worktree, and undoes that: This computer's alone. */
+  onRevertChange?(input: RevertChangeRequest): Promise<RevertedChange>;
+  onUndoRevert?(input: UndoRevertRequest): Promise<void>;
   onUpdateAgentNativeSession?(input: UpdateAgentNativeSessionRequest): Promise<void>;
   /** `onward`: it is on the way to another step, which says what came of it. */
   onCreateDeliveryCommit?(taskId: string, commit?: CommitChoice, onward?: boolean): Promise<void>;
@@ -2638,6 +2642,12 @@ export function TaskDetail(props: TaskDetailProps) {
             onAskAboutLines={askAvailable ? (lines, text) => openAsk({ kind: 'LINES', ...lines }, text) : undefined}
             onAskAboutStage={askAvailable && storedWalkthrough ? (section) => openAsk({ kind: 'STAGE', reviewRunId: storedWalkthrough.reviewRunId, section }) : undefined}
             onAskAboutFile={askAvailable ? (path) => openAsk({ kind: 'FILE', path }) : undefined}
+            revert={drives && worktree?.ownership === 'MANAGED' && worktree.status === 'PRESENT' && !['DONE', 'CANCELED', 'ARCHIVED'].includes(task.workflowPhase)
+              && props.onRevertChange && props.onUndoRevert && gitSnapshot ? {
+                ...(activeImplementationRun ? { held: 'The agent works' } : reviewIsRunning ? { held: 'The review runs' } : {}),
+                onRevert: (input) => props.onRevertChange!({ ...input, taskId: task.id, gitSnapshotId: gitSnapshot.id }),
+                onUndo: (id) => props.onUndoRevert!({ taskId: task.id, id })
+              } : undefined}
             onAskAboutDiscussion={askAvailable ? (discussionId) => openAsk({ kind: 'THREAD', discussionId }) : undefined}
             resolvedFindings={reviewIsCurrent ? reviewGate.result?.resolvedFindings : undefined}
             runReview={hasActionableReviewSource && drives && reviewGate.status !== 'RUNNING' ? {
