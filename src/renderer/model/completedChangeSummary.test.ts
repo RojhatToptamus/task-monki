@@ -158,6 +158,17 @@ describe('completed change summary model', () => {
     // What counts is what the worktree holds now.
     expect(filesChangedSince(captured, [putBack, edited, committed, captured])).toBe(false);
   });
+
+  it('does not take a file that was left out of the commit for a change, only one that is edited', () => {
+    const captured = gitSnapshotFixture({ id: 'captured', treeSha: 'work-and-scratch', capturedAt: '2026-07-07T10:10:00.000Z' });
+    const leftOut = { ...captured, id: 'left-out', dirtyFingerprint: 'clean', leftOut: ['scratch.txt'], treeSha: 'work', wholeTreeSha: 'work-and-scratch', capturedAt: '2026-07-07T10:11:00.000Z' };
+    expect(filesChangedSince(captured, [leftOut, captured])).toBe(false);
+    const edited = { ...leftOut, id: 'edited', treeSha: 'work-2', wholeTreeSha: 'work-2-and-scratch', capturedAt: '2026-07-07T10:12:00.000Z' };
+    expect(filesChangedSince(captured, [edited, leftOut, captured])).toBe(true);
+    // Between two readings that leave out the same, only the work counts.
+    const scribbled = { ...leftOut, id: 'scribbled', wholeTreeSha: 'work-and-other-scratch', capturedAt: '2026-07-07T10:12:00.000Z' };
+    expect(filesChangedSince(leftOut, [scribbled, leftOut])).toBe(false);
+  });
 });
 
 function diffFile(overrides: Partial<DiffFile>): DiffFile {

@@ -580,6 +580,8 @@ export interface GitSnapshotRecord {
   leftOut?: string[];
   /** All files as one Git tree, those not committed too: the same files give the same tree (`sameFiles`). Absent where it could not be read. */
   treeSha?: string;
+  /** The same with the files of `leftOut`, where there are any: a reading from before they were left out is compared with this one. */
+  wholeTreeSha?: string;
   status: GitStatus;
   capturedAt: string;
   diffArtifactId?: string;

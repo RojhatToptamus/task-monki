@@ -2410,7 +2410,7 @@ export function TaskDetail(props: TaskDetailProps) {
                     <Stack>
                       {resultReport ? <Quote from={runtimeName}><LongText><Prose text={resultReport} /></LongText></Quote> : null}
                       <CompletedChangeSummaryPanel run={resultRun}
-                        capturePending={props.postRunEvidencePendingRunIds?.includes(resultRun.id)} gitSnapshots={gitSnapshots} artifacts={props.artifacts}
+                        capturePending={props.postRunEvidencePendingRunIds?.includes(resultRun.id)} gitSnapshots={gitSnapshots} leftOut={gitSnapshot?.leftOut} artifacts={props.artifacts}
                         onViewDiff={(snapshotId) => { setEvidenceGitSnapshotId(snapshotId); setTab('review'); }} />
                     </Stack>
                   </Section>
@@ -2535,6 +2535,7 @@ export function TaskDetail(props: TaskDetailProps) {
             findings={reviewFindingViews}
             currentDiffArtifactId={evidenceGitSnapshot?.diffArtifactId}
             gitSnapshotId={evidenceGitSnapshot?.id}
+            leftOut={gitSnapshot?.leftOut}
             reviewedDiffArtifactId={reviewGate.status === 'STALE'
               ? gitSnapshots.find((candidate) => candidate.id === reviewGate.reviewedGitSnapshotId)?.diffArtifactId
               : undefined}
