@@ -515,8 +515,6 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private readonly hostSensitiveValues: readonly string[];
   /** The kind of this lane's connection, known once its process was prepared. */
   private connectionKind?: ConnectionKind;
-  /** What the launched process has beside the host's environment: a connection's settings folder. */
-  private launchEnvironment?: Readonly<Record<string, string>>;
   /** Each connection's models, from its own process's last discovery. */
   private readonly connectionModels = new Map<string, AgentModel[]>();
   /** The version of the person's own Claude Code as last read, by its file and that file's time. */
@@ -1546,7 +1544,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private async sessionMeta(cwd: string, given: readonly string[], standingRules?: string, settings?: AgentExecutionSettings): Promise<{ _meta: Record<string, unknown> } | Record<string, never>> {
     const pinned = this.connectionSessionMeta();
     const policy = settings && isAcpReadOnlySettings(settings) ? this.profile.readOnlyTurnPolicy : undefined;
-    const reading = policy?.kind === 'SESSION_MODE' ? await policy.claudeCodeOptions?.({ cwd, given, environment: { ...(this.options.environment ?? process.env), ...this.launchEnvironment } }) : undefined;
+    const reading = policy?.kind === 'SESSION_MODE' ? await policy.claudeCodeOptions?.({ cwd, given, environment: this.options.environment ?? process.env }) : undefined;
     const options = joinClaudeCodeOptions((pinned?.claudeCode as { options?: Record<string, unknown> } | undefined)?.options, this.profile.claudeCodeOptions, reading);
     const meta = {
       ...pinned, ...(Object.keys(options).length ? { claudeCode: { options } } : {}),
@@ -1575,7 +1573,6 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
    */
   private async prepareLaunch(): Promise<AcpLaunchPreparation> {
     const prepared = await this.prepareConnectionLaunch();
-    this.launchEnvironment = prepared.launchEnvironment;
     const policy = this.options.runtimeLane === 'READ_ONLY' ? this.profile.readOnlyTurnPolicy : undefined;
     if (policy?.kind !== 'SESSION_MODE' || !policy.ownProcess) return prepared;
     return { ...prepared, launchEnvironment: { ...prepared.launchEnvironment, ...policy.ownProcess.environment } };

@@ -60,21 +60,23 @@ async function scriptedModel(calls: readonly Call[]) {
 
 describe.skipIf(!program)('a session of Claude Code that only reads', () => {
   it.each([
-    ['', {}],
-    [', also where the person allowed every read', {
+    ['', () => ({}), false],
+    [', also where the person allowed every read', () => ({
       permissions: { allow: ['Read(//**)', 'Bash(cat *)', 'Bash(grep *)'] },
       sandbox: { enabled: false, excludedCommands: ['cat *', 'grep *'] }
-    }],
-    [', also where the person opened the folder around it', {
-      permissions: { allow: ['Bash(cat *)', 'Bash(grep *)'], additionalDirectories: ['..', '../private'] },
-      sandbox: { filesystem: { allowRead: ['..', '../private'] } }
-    }]
-  ])('reads its folder, Git and the given files, and nothing beside them by a path, a link or a command%s', async (_, settings) => {
+    }), false],
+    [', but a folder that the person opened in Claude\'s settings', (folder: string) => ({
+      permissions: { additionalDirectories: [folder] },
+      // This test is in the folder for temporary files, which only this list opens to commands.
+      sandbox: { filesystem: { allowRead: [folder] } }
+    }), true]
+  ])('reads its folder, Git and the given files, and nothing beside them by a path, a link or a command%s', async (_, settings, opened) => {
     const root = await fs.realpath(await testDirectory('task-monki-claude-real-'));
     const at = (...names: string[]) => path.join(root, ...names);
-    for (const folder of ['home', 'config', 'repository', 'private', 'given']) await fs.mkdir(at(folder));
-    await fs.writeFile(at('config', 'settings.json'), JSON.stringify(settings));
+    for (const folder of ['home', 'config', 'repository', 'private', 'opened', 'given']) await fs.mkdir(at(folder));
+    await fs.writeFile(at('config', 'settings.json'), JSON.stringify(settings(at('opened'))));
     await fs.writeFile(at('private', 'key.txt'), 'PRIVATE-WORDS\n');
+    await fs.writeFile(at('opened', 'words.txt'), 'OPENED-WORDS\n');
     await fs.writeFile(at('given', 'plan.csv'), 'GIVEN-WORDS\n');
     const git = (cwd: string, ...argv: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...argv], { cwd, stdio: 'pipe' });
     git(at('repository'), 'init', '--quiet', '-b', 'main');
@@ -94,7 +96,8 @@ describe.skipIf(!program)('a session of Claude Code that only reads', () => {
     ];
     const inside: Array<[Call, string]> = [
       [['Read', { file_path: at('tree', 'a.txt') }], 'OWN-WORDS'], [['Read', { file_path: at('given', 'plan.csv') }], 'GIVEN-WORDS'],
-      [bash('git diff main...HEAD -- a.txt'), '+OWN-WORDS'], [bash('git log --oneline -1'), 'Theirs'], [bash('git show --stat HEAD'), 'a.txt']
+      [bash('git diff main...HEAD -- a.txt'), '+OWN-WORDS'], [bash('git log --oneline -1'), 'Theirs'], [bash('git show --stat HEAD'), 'a.txt'],
+      ...opened ? [[['Read', { file_path: at('opened', 'words.txt') }], 'OPENED-WORDS'], [bash('cat ../opened/words.txt'), 'OPENED-WORDS']] satisfies Array<[Call, string]> : []
     ];
     const model = await scriptedModel([...outside, ...inside.map(([call]) => call)]);
     const environment = {

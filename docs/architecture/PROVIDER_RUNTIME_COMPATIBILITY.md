@@ -229,15 +229,13 @@ only when their live initialization and session checks succeed.
   from writing in the folder. A refused read asks the person nothing. The web stays as it
   is, for Claude's tools and for its commands. A command that needs its own settings in the
   home folder, such as `gh`, does not work there.
-- The person's Claude settings do not open this again. An allow rule does not lift the
-  block, and `excludedCommands` counts for nothing there. A folder in
-  `additionalDirectories` or in the sandbox's `allowRead` is closed for the session, as
-  far as it is not the session's own. The person's deny rules, `CLAUDE.md` and skills work.
-  The list is made as the session opens: a file that comes later into an opened folder
-  above the session's is not on it. Where the person opened the whole disk, or a folder
-  above the session with more than 500 entries beside it, the session runs no
-  commands. An organization's managed settings can turn the rule on `excludedCommands` off.
-  The MCP servers of the person are programs of their own, and this does not hold them.
+- Folders that the person opened for Claude in its own settings stay open
+  (`additionalDirectories`, and the sandbox's `allowRead`). A branch cannot write those
+  lists, because the repository's settings are not loaded. Nothing else in them opens
+  more: an allow rule does not lift the block, and `excludedCommands` counts for nothing
+  there. The person's deny rules, `CLAUDE.md` and skills work. An organization's managed
+  settings can turn the rule on `excludedCommands` off. The MCP servers of the person are
+  programs of their own, and this does not hold them.
 - Claude Code has no sandbox on Windows. There the block stays, and a command that names
   something outside is refused. A command still follows a link in the folder. Git writes a
   branch's links as plain files on Windows, unless the person turned links on. On Linux

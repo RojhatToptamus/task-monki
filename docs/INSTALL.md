@@ -58,7 +58,9 @@ Design works on macOS. The first time, **New Design** offers to download its bro
 
 ## What an agent can do
 
-An agent runs with your rights: it can run commands, use the network, and read, change, or delete your files, also outside its worktree. Only Codex runs its commands in a sandbox, and **Full access** turns that off.
+An agent runs with your rights: it can run commands, use the network, and read, change, or delete your files, also outside its worktree. On a task, only Codex runs its commands in a sandbox, and **Full access** turns that off.
+
+Where Claude only reads, as in a review, its commands run in a sandbox on macOS and Linux. On Linux that needs `bubblewrap` and `socat`: without them Claude runs no commands there, so a review reads the files and not the Git diff or history.
 
 You choose for each task what the agent may do. The names are the same for every agent, and the menu says what each means for the one you chose:
 

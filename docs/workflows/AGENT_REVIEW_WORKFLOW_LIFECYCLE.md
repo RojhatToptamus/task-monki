@@ -220,8 +220,8 @@ in a process that runs no plugin of the repository.
 Grok Build on macOS uses its native read-only sandbox in a dedicated process.
 Claude Agent ACP uses plan mode, but a packaged probe showed that this mode can
 still complete a Write tool call. Its session runs no hook and no MCP server of the
-repository, and reads nothing of the account outside the worktree, its Git data and the
-attached files. Its commands run in Claude Code's sandbox where the system has one
+repository, and reads nothing of the account outside the worktree, its Git data, the
+attached files and the folders that the person opened in Claude's own settings. Its commands run in Claude Code's sandbox where the system has one
 (`docs/architecture/PROVIDER_RUNTIME_COMPATIBILITY.md`). The session has no tool to leave
 plan mode, because Claude Code ends the turn without an answer where that is refused.
 The OpenCode and Claude processes themselves are not in an operating-system sandbox. Task Monki tells every review agent not to modify
