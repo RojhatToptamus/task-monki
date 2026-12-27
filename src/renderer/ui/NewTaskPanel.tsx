@@ -43,6 +43,7 @@ import {
   type StageTaskAttachmentBatchRequest
 } from '../../shared/attachments';
 import {
+  presetRefusal,
   settingsForExecutionPolicyPreset
 } from '../model/agentPermissions';
 import {
@@ -719,8 +720,9 @@ export function NewTaskPanel({
   const noConnection = !onRunner && !agentsReading && (source === 'new' || source === 'issue')
     && nothingToRun(connections, runtimes.filter((runtime) => !agentOff?.(runtime.preflight.runtime.id)), connectionCatalogs, activeConnections);
   const agentHeld = onRunner ? undefined : agentOff?.(runtimeId);
+  const accessHeld = onRunner ? undefined : presetRefusal(permissionPreset, selectedModel);
   const macReason = onRunner || isSubmitting || creationOutcomeUnknown || noConnection ? undefined
-    : source === 'new' || (source === 'issue' && !remoteDisabledReason && !remoteSelected?.existingTaskId) ? agentHeld ?? localBlock(
+    : source === 'new' || (source === 'issue' && !remoteDisabledReason && !remoteSelected?.existingTaskId) ? agentHeld ?? accessHeld ?? localBlock(
       source === 'new' ? { prompt } : undefined, {
         repositoryChosen: localOffered,
         refining: isRefining,
@@ -1089,6 +1091,7 @@ export function NewTaskPanel({
     localClosed ||
     noConnection ||
     Boolean(agentHeld) ||
+    Boolean(accessHeld) ||
     isSubmitting ||
     isRefining ||
     modelDiscoveryStatus !== 'idle' ||
@@ -1197,6 +1200,7 @@ export function NewTaskPanel({
     {permissionPresets.length ? <AccessMenu
       presets={permissionPresets}
       selected={permissionPreset}
+      {...(selectedModel ? { model: selectedModel } : {})}
       disabled={composerLocked}
       onChange={(preset) => setPermissionPresetId(preset.id)}
     /> : null}

@@ -230,7 +230,8 @@ only when their live initialization and session checks succeed.
   a question, ask before it reads another folder, and use the Task Monki tools.
 - ACP agent processes own filesystem and network access, and permission events
   do not prove OS-level confinement. Claude and OpenCode expose `on-request` and
-  `never` access. Grok additionally exposes `auto-accept-edits`,
+  `never` access. Claude also exposes its own `auto` mode, in which a second model
+  judges each action, for the models that offer it. Grok additionally exposes `auto-accept-edits`,
   by selecting exact one-time provider options. Remembered options always
   require an explicit user choice. The normal Grok process does not
   use a Task Monki sandbox. Grok's separate read-only process uses its native

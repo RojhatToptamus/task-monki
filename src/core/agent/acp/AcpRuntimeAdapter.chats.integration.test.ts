@@ -6,7 +6,7 @@ import type { AgentExecutionSettings } from '../../../shared/contracts';
 import { turnFailure } from '../../../shared/turnFailure';
 import { sendTurn, settledMessage } from '../../../testSupport/chatTurn';
 import { deterministicAcpEnvironment, deterministicAcpRuntimes, type DeterministicAcpEnvironment } from '../../../testSupport/deterministicAcpHost';
-import { deterministicAcpProfile } from '../../../dev/deterministicAcpRuntime';
+import { deterministicAcpProfile, deterministicAcpSource } from '../../../dev/deterministicAcpRuntime';
 import { openTestPersistence, taskManagerPersistenceOptions } from '../../../testSupport/persistenceFixture';
 import { TaskManagerService } from '../../app/TaskManagerService';
 import { AppEventBus } from '../../runner/AppEventBus';
@@ -29,6 +29,8 @@ interface LogEntry {
   event: string;
   method?: string;
   meta?: Record<string, unknown>;
+  mode?: string;
+  model?: string;
   blocks?: string[];
 }
 
@@ -52,8 +54,9 @@ async function openHost(environment: DeterministicAcpEnvironment, profile: Parti
 }
 
 /** A task of the app on a real ACP process that runs no model, which takes `profile` from a product's agent. */
-async function chatHost(profile: Partial<AcpRuntimeProfile> = {}, options: { second?: boolean } = {}) {
+async function chatHost(profile: Partial<AcpRuntimeProfile> = {}, options: { second?: boolean; reviews?: true } = {}) {
   const environment = await deterministicAcpEnvironment();
+  if (options.reviews) await fs.writeFile(environment.providerScriptPath, deterministicAcpSource(environment.root, path.join(environment.root, 'runtime', 'provider.log'), { reviews: true }), { mode: 0o600 });
   const { service, close } = await openHost(environment, profile, options);
   cleanups.push(close);
   const repositoryId = (await service.addRepository(environment.repository)).id;
@@ -152,6 +155,46 @@ describe('a chat with an ACP agent', () => {
     // The chat goes on as usual.
     await s.ended((await s.turn('[agent-test:answer] Go on.')).id);
   }, TIMEOUT);
+
+  describe('with a mode in which a second model checks each action', () => {
+    const REVIEWED: AgentExecutionSettings = { ...SETTINGS, approvalsReviewer: 'auto_review' };
+    const reviewed = () => chatHost({ askingModeId: 'default', reviewingModeId: 'auto' }, { reviews: true });
+    const turns = async (s: Awaited<ReturnType<typeof reviewed>>) => (await s.log()).filter((entry) => entry.event === 'turn').map((entry) => [entry.model, entry.mode]);
+
+    it('runs in it where the person chose it, asks the person what it leaves open, and leaves it with the choice', async () => {
+      const s = await reviewed();
+      await s.service.updateChat({ taskId: s.task.id, settings: REVIEWED });
+      await s.ended((await s.turn('[agent-test:answer] Begin.')).id);
+      // The agent asks by itself: no access but Full access answers for the person.
+      const asking = await s.turn('[agent-test:approval] Write it.');
+      await vi.waitFor(async () => expect((await s.detail()).interactionRequests.filter((request) => request.runId === asking.id && request.status === 'PENDING')).toHaveLength(1), { timeout: 10_000, interval: 25 });
+      await s.service.stopChat({ taskId: s.task.id });
+      await vi.waitFor(async () => expect((await s.detail()).runs.find((run) => run.id === asking.id)!.status).toBe('INTERRUPTED'), { timeout: 10_000, interval: 25 });
+      await s.service.updateChat({ taskId: s.task.id, settings: SETTINGS });
+      await s.ended((await s.turn('[agent-test:answer] Now ask me.')).id);
+      expect(await turns(s)).toEqual([['deterministic', 'auto'], ['deterministic', 'auto'], ['deterministic', 'default']]);
+    }, TIMEOUT);
+
+    it('starts nothing with a model that lacks it, never in a mode that allows more, and goes on with another access', async () => {
+      const s = await reviewed();
+      const quick = { ...REVIEWED, model: 'deterministic-quick' };
+      await s.service.discoverAgentRuntimeModels('deterministic-acp');
+      await s.ended((await sendTurn(s.service, { taskId: s.task.id, text: '[agent-test:answer] Before.', settings: REVIEWED })).id);
+      await expect(sendTurn(s.service, { taskId: s.task.id, text: '[agent-test:answer] Begin.', settings: quick }))
+        .rejects.toThrow('Deterministic quick does not offer Approve for me, so this turn did not start.');
+      // The session asks again, and its program and the chat go on.
+      expect((await s.received('session/set_config_option')).flatMap((entry) => entry.mode ?? []).at(-1)).toBe('default');
+      await s.ended((await sendTurn(s.service, { taskId: s.task.id, text: '[agent-test:answer] Ask me then.', settings: SETTINGS })).id);
+      expect(await turns(s)).toEqual([['deterministic', 'auto'], ['deterministic', 'default']]);
+    }, TIMEOUT);
+
+    it('names each model that lacks it before any work starts', async () => {
+      const s = await reviewed();
+      await s.service.discoverAgentRuntimeModels('deterministic-acp');
+      const { models } = await s.service.getAgentRuntimeCatalog();
+      expect(models.map((model) => [model.model, model.unavailablePresetIds])).toEqual([['deterministic', undefined], ['deterministic-quick', ['approve-for-me']]]);
+    }, TIMEOUT);
+  });
 
   // Such a chat can read in the person's own folder, and nothing compares it afterwards.
   it('starts every session of an agent with what its profile sets, beside what a session that only reads leaves out', async () => {

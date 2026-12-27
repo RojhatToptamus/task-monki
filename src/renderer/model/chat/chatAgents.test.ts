@@ -3,7 +3,7 @@ import type { AgentExecutionSettings, AgentRuntimeState } from '../../../shared/
 import { CLAUDE_ID, claudeState, codexState, makeModel, makeRuntimeState } from '../../../testSupport/agentCatalog';
 import { ANTIGRAVITY_ACP_PROFILE, acpCapabilities } from '../../../core/agent/acp/AcpRuntimeProfiles';
 import { ableSettings, accessOf, agentsThat, chosenSettings, modelGroups, modelLabel, modelWords, withModel, type AgentCatalog } from './chatAgents';
-import { offeredPresets, settingsForExecutionPolicyPreset } from '../agentPermissions';
+import { offeredPresets, presetRefusal, settingsForExecutionPolicyPreset } from '../agentPermissions';
 
 const catalog: AgentCatalog = {
   runtimes: [codexState(), claudeState()],
@@ -132,12 +132,24 @@ it('keeps the access that reads the same to the person when another agent takes 
     const chosen = accessOf(catalog, { runtimeId: from }).presets.find((choice) => choice.label === label)!;
     return accessOf(catalog, withModel(catalog, { runtimeId: from, ...settingsForExecutionPolicyPreset(chosen) }, to)).selected?.label;
   };
-  for (const label of ['Read only', 'Ask me', 'Full access']) {
+  for (const label of ['Read only', 'Ask me', 'Approve for me', 'Full access']) {
     expect(after('codex', label, claude)).toBe(label);
     expect(after(CLAUDE_ID, label, codex)).toBe(label);
   }
-  // Claude has no second agent that checks, so the person is asked.
-  expect(after('codex', 'Approve for me', claude)).toBe('Ask me');
+});
+
+it('asks the person where the next agent\'s model does not offer the access, and keeps what they chose within one agent', () => {
+  const old = makeModel(CLAUDE_ID, 'haiku-old', { displayName: 'Haiku 4.5', unavailablePresetIds: ['approve-for-me'] });
+  const more = { ...catalog, models: [...catalog.models, old] };
+  const checked = (runtimeId: string) => accessOf(more, { runtimeId }).presets.find((choice) => choice.label === 'Approve for me')!;
+  const to = { runtimeId: CLAUDE_ID, model: 'haiku-old' };
+  const fromCodex = withModel(more, { runtimeId: 'codex', model: 'gpt-5.5', ...settingsForExecutionPolicyPreset(checked('codex')) }, to);
+  expect(accessOf(more, fromCodex).selected?.label).toBe('Ask me');
+  // Nothing changes by itself: the field says what the model lacks.
+  const fromOpus = withModel(more, { runtimeId: CLAUDE_ID, model: 'opus', ...settingsForExecutionPolicyPreset(checked(CLAUDE_ID)) }, to);
+  expect(accessOf(more, fromOpus).selected?.label).toBe('Approve for me');
+  expect(presetRefusal(accessOf(more, fromOpus).selected, old)).toBe('Haiku 4.5 does not offer Approve for me.');
+  expect(presetRefusal(checked(CLAUDE_ID), catalog.models[2])).toBeUndefined();
 });
 
 it('offers every agent the same names from the least access to the most, and keeps the one of a Design to itself', () => {
@@ -147,6 +159,6 @@ it('offers every agent the same names from the least access to the most, and kee
   expect(codex.selected?.label).toBe('Read only');
   const design = accessOf(catalog, { ...settings, sandbox: 'WORKSPACE_WRITE' });
   expect(offeredPresets(design.presets, design.selected)).toContain(design.selected);
-  expect(accessOf(catalog, { runtimeId: CLAUDE_ID }).presets.map((choice) => choice.label)).toEqual(['Read only', 'Ask me', 'Full access']);
+  expect(accessOf(catalog, { runtimeId: CLAUDE_ID }).presets.map((choice) => choice.label)).toEqual(['Read only', 'Ask me', 'Approve for me', 'Full access']);
   expect(accessOf(catalog, { runtimeId: 'gone' })).toEqual({ presets: [], selected: undefined });
 });

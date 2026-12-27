@@ -313,7 +313,7 @@ streams the whole turn into one message.
 ACP does not attest an OS filesystem or network sandbox for the provider
 process. Claude and OpenCode therefore expose `on-request` and `never`, which the
 app names **Ask me** and **Full access**. Grok also exposes `auto-accept-edits`,
-**Approve for me**. **Read only** stands first where the agent has it.
+and Claude its own `auto` mode (below), both as **Approve for me**. **Read only** stands first where the agent has it.
 All run with `DANGER_FULL_ACCESS`, required network, and the user as reviewer.
 These policies control only responses to permission requests the provider sends:
 `on-request` asks the user, `auto-accept-edits` chooses an exact `allow_once` only
@@ -321,6 +321,14 @@ for verified in-worktree mutations, and `never` automatically chooses only an ex
 `allow_once`. Remembered options always
 require an explicit user choice and remain provider-owned. These modes do not
 claim process confinement.
+
+In Claude's `auto` mode a second model judges each action (`reviewingModeId`). Its settings
+are `on-request` with the reviewer `auto_review`, so a request that still comes goes to the
+person. A model or an organization can lack the mode, and claude-agent-acp then accepts
+edits by itself. So a session asks until its model is set, takes the mode by its mode
+option, and reads in the answer which mode it is in. Where that is another one, it asks
+again and the turn does not start. The model list tries the mode with each model
+(`unavailablePresetIds`), so a person sees it before they send.
 
 An access mode decides an agent's questions, so the agent must ask them. Claude
 starts a session in `auto`, or in the person's own `defaultMode`. The profile's

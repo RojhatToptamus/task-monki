@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AttachmentContent, AttachmentDraftSnapshot } from '../../../shared/attachments';
-import { makeModel } from '../../../testSupport/agentCatalog';
+import { CLAUDE_ID, claudeState, makeModel } from '../../../testSupport/agentCatalog';
 import { chatAgents, ChatPageHost, testChatHost } from '../../../testSupport/chatTestKit';
 import { TEST_NOW } from '../../../testSupport/rendererRecords';
 import { ChatField, type FieldMessage } from './ChatField';
@@ -61,6 +61,17 @@ describe('sending by keyboard', () => {
     await press('ArrowUp');
     expect(field().value).toBe('Something else');
   });
+});
+
+it('sends nothing with an access that the model does not offer, and says so before the person writes', async () => {
+  const reviewed = { runtimeId: CLAUDE_ID, model: 'haiku-old', sandbox: 'DANGER_FULL_ACCESS', networkAccess: true, approvalPolicy: 'on-request', approvalsReviewer: 'auto_review' } as const;
+  const agents = { ...chatAgents(), runtimes: [claudeState()], models: [makeModel(CLAUDE_ID, 'haiku-old', { displayName: 'Haiku 4.5', unavailablePresetIds: ['approve-for-me'] })] };
+  const { onSend } = renderField({ withAccess: true, settings: reviewed }, { agents });
+  expect(screen.getByText('Haiku 4.5 does not offer Approve for me.')).toBeTruthy();
+  write('Begin.');
+  await press('Enter');
+  expect(onSend).not.toHaveBeenCalled();
+  expect(field().value).toBe('Begin.');
 });
 
 describe('a message that was not stored', () => {

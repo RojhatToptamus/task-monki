@@ -197,6 +197,13 @@ describe('ACP runtime profiles', () => {
         repositoryMutation: 'ASK'
       }),
       expect.objectContaining({
+        id: 'approve-for-me',
+        label: 'Approve for me',
+        approvalPolicy: 'on-request',
+        approvalsReviewer: 'auto_review',
+        repositoryMutation: 'ALLOW'
+      }),
+      expect.objectContaining({
         id: 'full-access',
         label: 'Full access',
         sandbox: 'DANGER_FULL_ACCESS',
@@ -205,6 +212,8 @@ describe('ACP runtime profiles', () => {
       })
     ]);
     expect(policy.detail).toContain('does not provide an enforceable process sandbox');
+    // OpenCode has no such mode.
+    expect(acpCapabilities(OPENCODE_ACP_PROFILE).executionPolicy.presets.map((preset) => preset.approvalsReviewer)).not.toContain('auto_review');
 
     expect(acpCapabilities(GROK_ACP_PROFILE).executionPolicy).toMatchObject({
       defaultPresetId: 'ask-for-approval',
@@ -230,11 +239,6 @@ describe('ACP runtime profiles', () => {
     expect(projectAgentExecutionSupport(qualifiedGrok, 'PREVIEW_AGENT')).toMatchObject({ supported: false });
     expect(projectAgentExecutionSupport(acpCapabilities(GROK_ACP_PROFILE), 'PREVIEW_AGENT')).toMatchObject({ supported: false });
     expect(projectAgentExecutionSupport(acpCapabilities(CLAUDE_AGENT_ACP_PROFILE), 'PREVIEW_AGENT')).toEqual({ supported: true });
-    expect(acpCapabilities(CLAUDE_AGENT_ACP_PROFILE).executionPolicy.presets).toEqual([
-      expect.objectContaining({ id: 'native-read-only', approvalPolicy: 'NEVER' }),
-      expect.objectContaining({ id: 'ask-for-approval', approvalPolicy: 'on-request' }),
-      expect.objectContaining({ id: 'full-access', approvalPolicy: 'never' })
-    ]);
     expect(acpCapabilities(TEST_ACP_PROFILE).executionPolicy.presets).toEqual([
       expect.objectContaining({ id: 'ask-for-approval', approvalPolicy: 'on-request' })
     ]);

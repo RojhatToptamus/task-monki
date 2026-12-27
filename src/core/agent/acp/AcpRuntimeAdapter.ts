@@ -146,6 +146,7 @@ import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from 
 import type { ProgramName } from '../../programs/ProgramDownloads';
 import { ConnectionProcesses, MAX_CONNECTION_PROCESSES, type ConnectionProcessLane } from '../connectionProcesses';
 import {
+  ACP_REVIEWED_PRESET_ID,
   acpCapabilities,
   acpDesignSupport,
   acpImageInputSupport,
@@ -158,6 +159,7 @@ import {
   type AcpConnectionLaunchContract,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
+import { UserFacingError } from '../../../shared/userFacingError';
 import {
   AcpRuntimeResolutionError,
   OWN_ACP_SOURCE,
@@ -271,6 +273,8 @@ interface AcpDiscoveredModel {
   value: string;
   name: string;
   configOptions?: AcpSessionConfigOption[];
+  /** Whether the agent's reviewing mode works with it, where the profile has one. */
+  reviews?: boolean;
 }
 
 interface BufferedAcpTextSegment {
@@ -893,6 +897,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const listed = () => modelChoices(configOptions.find((option) => option.id === selectorId));
     // Each model's effort selector, or none where the agent no longer takes the model.
     const probed = new Map<string, AcpSessionConfigOption[] | undefined>();
+    const { reviewingModeId } = this.profile;
+    const reviews = new Map<string, boolean>();
     while (probed.size < MAX_PROBED_MODELS) {
       const model = listed().find(({ value }) => !probed.has(value));
       if (!model) break;
@@ -911,6 +917,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           continue;
         }
       }
+      if (reviewingModeId !== undefined) {
+        const chosen = await this.chooseMode(client, state.sessionId, configOptions, reviewingModeId);
+        configOptions = chosen.configOptions;
+        reviews.set(model.value, chosen.modeId === reviewingModeId);
+      }
       const thoughtLevel = reasoningSelector(configOptions);
       probed.set(model.value, thoughtLevel
         ? [{ ...thoughtLevel, options: flattenSelectOptions(thoughtLevel).filter((choice) => choice.value !== 'default') }]
@@ -918,8 +929,39 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     }
     return listed().flatMap((model) => {
       const options = probed.get(model.value);
-      return options ? [{ ...model, configOptions: options }] : [];
+      return options ? [{ ...model, configOptions: options, ...(reviews.has(model.value) ? { reviews: reviews.get(model.value)! } : {}) }] : [];
     });
+  }
+
+  /**
+   * Sets a session's mode by its mode option and says which mode it is in then. An agent can take another one than the
+   * asked one: Claude accepts edits by itself where the model has no `auto`. Its answer names the mode that counts.
+   */
+  private async chooseMode(
+    client: AcpRpcClient,
+    sessionId: string,
+    configOptions: AcpSessionConfigOption[],
+    modeId: string
+  ): Promise<{ configOptions: AcpSessionConfigOption[]; modeId?: string; raw?: AgentProtocolMessageReference }> {
+    const option = configOptions.find((candidate) => candidate.type === 'select' && candidate.category === 'mode');
+    const current = option?.type === 'select' ? option.currentValue : undefined;
+    if (option?.type !== 'select' || current === modeId || !selectHasValue(option, modeId)) return { configOptions, ...(current === undefined ? {} : { modeId: current }) };
+    try {
+      const response = await this.requestBoundedMutation<unknown>(
+        client,
+        'session/set_config_option',
+        { sessionId, configId: option.id, value: modeId },
+        `The requested mode ${modeId} may have been applied.`
+      );
+      const next = parseConfigOptions(requireRecord(response.result, 'ACP config response').configOptions);
+      const chosen = next?.find((candidate) => candidate.id === option.id)?.currentValue;
+      if (!next || typeof chosen !== 'string') throw new Error('ACP config response did not name the resulting mode.');
+      return { configOptions: next, modeId: chosen, raw: response.raw };
+    } catch (cause) {
+      // The agent refused, as Claude Code does where an organization turned the mode off: the session is as it was.
+      if (cause instanceof AcpRpcError) return { configOptions, ...(current === undefined ? {} : { modeId: current }) };
+      throw cause;
+    }
   }
 
   private async discoverSessionModels(): Promise<void> {
@@ -3992,12 +4034,17 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     let finalMutationResponse: AgentProtocolMessageReference | undefined;
     const native = settings.runtimeOptions?.[this.descriptor.id];
     const nativeRecord = isRecord(native) ? native : {};
-    const requestedMode = typeof nativeRecord.modeId === 'string' ? nativeRecord.modeId : this.profile.askingModeId;
-    const asking = requestedMode !== undefined && requestedMode === this.profile.askingModeId;
     const values = requestedNativeConfigValues(this.descriptor.id, settings);
     const modelOption = state.configOptions.find(
       (option) => option.type === 'select' && option.category === 'model'
     );
+    const namedMode = typeof nativeRecord.modeId === 'string' ? nativeRecord.modeId : undefined;
+    const reviewingMode = namedMode === undefined && settings.approvalsReviewer === 'auto_review' ? this.profile.reviewingModeId : undefined;
+    const otherModel = Boolean(settings.model) && settings.model !== 'default' && modelOption?.currentValue !== acpModelValue(this.profile, { ...settings, model: settings.model! });
+    // The model decides whether the reviewing mode exists, so a session asks until its model is set.
+    const requestedMode = namedMode ??
+      (reviewingMode !== undefined && state.modes?.currentModeId === reviewingMode && !otherModel ? reviewingMode : this.profile.askingModeId);
+    const asking = requestedMode !== undefined && requestedMode === this.profile.askingModeId;
     let requestedConfigReasoningEffort: string | undefined;
     if (
       requestedMode &&
@@ -4151,6 +4198,25 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       }
       for (const [configId, value] of Object.entries(values)) {
         await applyConfigValue(configId, value);
+      }
+      if (reviewingMode !== undefined && state.modes?.currentModeId !== reviewingMode) {
+        let chosen = await this.chooseMode(client, state.sessionId, state.configOptions, reviewingMode);
+        const offered = chosen.modeId === reviewingMode;
+        finalMutationResponse = chosen.raw ?? finalMutationResponse;
+        // Another mode than the asked one could allow more than the person chose.
+        if (!offered && this.profile.askingModeId !== undefined) {
+          chosen = await this.chooseMode(client, state.sessionId, chosen.configOptions, this.profile.askingModeId);
+          if (chosen.modeId !== this.profile.askingModeId) throw new Error(this.notAskingWords());
+        }
+        state = normalizeAcpOperationalSession({
+          ...state, configOptions: chosen.configOptions, ...(state.modes && chosen.modeId ? { modes: { ...state.modes, currentModeId: chosen.modeId } } : {})
+        });
+        this.nativeSessions.set(state.sessionId, state);
+        if (!offered) {
+          finalMutationResponse = undefined;
+          const model = this.models.find((candidate) => candidate.model === settings.model)?.displayName ?? this.descriptor.displayName;
+          throw new UserFacingError(`${model} does not offer Approve for me, so this turn did not start.`);
+        }
       }
       state = normalizeAcpOperationalSession(state);
       this.nativeSessions.set(state.sessionId, state);
@@ -7381,6 +7447,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
             modelId: model.value
           }),
           isDefault: model.value === defaultModel,
+          ...(model.reviews === false ? { unavailablePresetIds: [ACP_REVIEWED_PRESET_ID] } : {}),
           native: {
             source: 'provider-session-model-catalog',
             ...(reasoning ? { reasoningConfigId: reasoning.id } : {})
@@ -8062,7 +8129,8 @@ export function assertAcpExecutionPolicy(
       );
     }
   }
-  if (settings.approvalsReviewer !== 'user') {
+  const reviewed = settings.approvalsReviewer === 'auto_review' && profile.reviewingModeId !== undefined && approvalPolicy === 'on-request';
+  if (settings.approvalsReviewer !== 'user' && !reviewed) {
     throw new Error(
       `${profile.descriptor.displayName} ACP approvals currently require the user reviewer.`
     );

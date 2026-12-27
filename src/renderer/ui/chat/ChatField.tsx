@@ -2,8 +2,8 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, use
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
-import { accessOf, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
-import { settingsForExecutionPolicyPreset } from '../../model/agentPermissions';
+import { accessOf, findModel, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
+import { presetRefusal, settingsForExecutionPolicyPreset } from '../../model/agentPermissions';
 import { AccessMenu } from '../AccessMenu';
 import { Menu, StillChip, type MenuItem } from '../../parts/Menu';
 import { pastedTextName } from '../../model/attachmentWords';
@@ -109,8 +109,10 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   useEffect(() => place.settle());
   const hasFiles = files.items.length > 0;
   const has = Boolean(text.trim()) || hasFiles;
-  const can = has && !props.held && !props.away && Boolean(host.writing) && !files.hasErrors && !files.modelError;
   const access = catalog && props.withAccess ? accessOf(catalog, settings) : undefined;
+  const model = catalog && findModel(catalog, settings);
+  const refusal = presetRefusal(access?.selected, model);
+  const can = has && !refusal && !props.held && !props.away && Boolean(host.writing) && !files.hasErrors && !files.modelError;
   const { write } = place;
 
   // As it shows it takes the focus, but not from a dialog or from words written elsewhere: a page can show only once it is read.
@@ -184,14 +186,14 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
             });
           }} />
       ) : null}
-      top={props.top} error={problem} errorId={errorId} note={props.away && has ? props.away : null}
+      top={props.top} error={problem} errorId={errorId} note={props.away && has ? props.away : refusal ?? null}
       toolbarStart={<>
         {props.before}
         {host.agentsReading && props.picksAgent !== false ? <StillChip><Bone size="short" /></StillChip> : null}
         {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(props.limits ? { limits: props.limits } : {})}
           onChange={(choice) => props.onSettings(withModel(host.agents!, settings, choice))} {...(props.withEffort === false ? {} : { onEffort: (reasoningEffort: string) => props.onSettings({ ...settings, reasoningEffort }) })}
           {...(props.fills !== undefined ? { note: `This chat fills ${props.fills}% of the model’s context` } : {})} /> : null}
-        {access && access.presets.length > 1 ? <AccessMenu {...access} onChange={(preset) => props.onSettings({ ...settings, ...settingsForExecutionPolicyPreset(preset) })} /> : null}
+        {access && access.presets.length > 1 ? <AccessMenu {...access} {...(model ? { model } : {})} onChange={(preset) => props.onSettings({ ...settings, ...settingsForExecutionPolicyPreset(preset) })} /> : null}
       </>}
       toolbarAction={<>
         {props.after}
