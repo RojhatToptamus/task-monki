@@ -25,7 +25,7 @@ workflow state, and local acceptance.
     delivery recovery, or owned-process behavior.
 - `docs/architecture/OWN_SERVER.md`
   - Required reading before changing the host on a server (`src/host/server`), whose
-    fixed lines never change.
+    fixed lines never change, or the app's connection to it (`src/electron/server`).
 - `docs/architecture/PERSISTENCE_ARCHITECTURE.md`
   - Required reading before changing SQLite storage, managed files, the
     schema, backup, restore, quarantine, or persistence startup.

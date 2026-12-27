@@ -20,6 +20,7 @@ export const IPC_INVOKE_CHANNELS = [
   'host:restart',
   'host:revealData',
   'repository:chooseFolder',
+  'server:open',
   'softwareUpdate:check',
   'softwareUpdate:download',
   'softwareUpdate:get',

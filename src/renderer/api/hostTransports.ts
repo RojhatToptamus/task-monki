@@ -84,6 +84,8 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
   // Each push is newer than any answer to a connect asked before it.
   let statusVersion = 0;
   let port: MessagePort | undefined;
+  /** Its host is a server's: frames travel as lines of JSON. */
+  let lines = false;
   // The request whose port is on its way, if any; a status push ends it.
   let asked: number | undefined;
   let nextRequest = 0;
@@ -123,8 +125,9 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
   };
   const attach = (next: MessagePort) => {
     port = next;
-    next.onmessage = (event: MessageEvent<FromHostFrame>) => {
-      const frame = event.data;
+    next.onmessage = (event: MessageEvent<FromHostFrame | string>) => {
+      // A server's host answers in lines, which main passes on unread.
+      const frame = typeof event.data === 'string' ? decodeBinary(JSON.parse(event.data)) as FromHostFrame : event.data;
       if (frame.t === 'result') {
         const waiter = pending.get(frame.id);
         pending.delete(frame.id);
@@ -170,7 +173,7 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
   };
   // Only this window posts the port, after main posted it to the trusted frame.
   win.addEventListener('message', (event: MessageEvent) => {
-    const data = event.data as { type?: unknown; request?: unknown } | null;
+    const data = event.data as { type?: unknown; request?: unknown; lines?: unknown } | null;
     if (event.source !== win || data?.type !== IPC_HOST_PORT_CHANNEL || event.ports.length !== 1) return;
     const next = event.ports[0]!;
     if (data.request !== asked || port) {
@@ -178,6 +181,7 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
       return;
     }
     asked = undefined;
+    lines = data.lines === true;
     attach(next);
   });
   desktop.onHostStatus(setStatus);
@@ -189,7 +193,8 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
         const send = (target: MessagePort) => {
           const id = ++nextId;
           pending.set(id, { resolve, reject });
-          target.postMessage({ t: 'call', id, op, input });
+          const call = { t: 'call', id, op, input };
+          target.postMessage(lines ? JSON.stringify(encodeBinary(call)) : call);
         };
         if (port) send(port);
         else if (status.state === 'stopped') reject(offline(status.message));

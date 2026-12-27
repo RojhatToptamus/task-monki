@@ -1,0 +1,20 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildSync } from 'esbuild';
+
+/**
+ * The program of a server as it stands there, `node` beside `app`, built from this checkout for one test
+ * file. It is inside this checkout's node_modules, so that it finds its packages.
+ */
+export function buildServerProgram(version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version as string): { folder: string; relay: string; remove(): void } {
+  const cache = path.resolve('node_modules/.cache');
+  fs.mkdirSync(cache, { recursive: true });
+  const folder = fs.mkdtempSync(path.join(cache, 'task-monki-server-'));
+  const files = ['core', 'host', 'shared'].flatMap((part) => (fs.readdirSync(path.join('src', part), { recursive: true }) as string[]).map((file) => path.join('src', part, file)))
+    .filter((file) => file.endsWith('.json') || (file.endsWith('.ts') && !file.endsWith('.test.ts')));
+  buildSync({ entryPoints: files, outdir: path.join(folder, 'app/dist-electron'), outbase: 'src', platform: 'node', format: 'cjs', target: 'node22', loader: { '.json': 'copy' }, logLevel: 'error' });
+  fs.writeFileSync(path.join(folder, 'app/package.json'), JSON.stringify({ version }));
+  for (const part of ['src', 'resources']) fs.symlinkSync(path.resolve(part), path.join(folder, 'app', part));
+  fs.symlinkSync(process.execPath, path.join(folder, 'node'));
+  return { folder, relay: path.join(folder, 'app/dist-electron/host/server/relay.js'), remove: () => fs.rmSync(folder, { recursive: true, force: true }) };
+}
