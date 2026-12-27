@@ -851,6 +851,9 @@ change the message and leave a file out. The rules are the same wherever a commi
   until the person puts it back in. It holds no step and is in no count. Only a
   removal of the worktree is refused while it is there. **Commit left-out files** in the task's
   menu shows it again.
+- A file that was left out and that no commit has is no part of the change. The Diff shows
+  it last, under **Left out**, without a Viewed box and outside the count of files, and the
+  Guide leaves it out. The Overview counts the other files and names it under them.
 - Finishing a merge asks nothing. It takes Git's message and every file but those that
   were left out before.
 - On a runner nothing is shown first, and a commit holds every file.

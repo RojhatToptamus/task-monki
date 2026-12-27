@@ -88,7 +88,7 @@ export function fileUnitProps(model: ReviewModel, entry: OrderedReviewFile) {
   return {
     file: entry.file,
     collapsed: model.isCollapsed(entry),
-    viewed: model.history ? undefined : model.viewedIds.has(id),
+    viewed: model.history || entry.leftOut ? undefined : model.viewedIds.has(id),
     findings: model.openFindingsByFile.get(id) ?? NO_FEEDBACK,
     discussions: model.openDiscussionsByFile.get(id) ?? NO_FEEDBACK,
     anchors: model.anchors,

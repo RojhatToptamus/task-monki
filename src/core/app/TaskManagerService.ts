@@ -4814,11 +4814,11 @@ export class TaskManagerService {
     if (options.persistOnlyIfChanged && latest?.iterationId === storedWorktree.iterationId && sameGitObservation(latest, snapshot)) {
       return latest;
     }
-    const treeSha = await this.readTree(snapshot, latest);
+    const trees = await this.readTrees(snapshot, latest);
     const diffEvidence = external
       ? (await captureExistingWorkEvidence(storedWorktree, snapshot)).diffEvidence
       : await buildDiffEvidence(storedWorktree);
-    const storedSnapshot = await this.store.recordGitSnapshot({ ...snapshot, ...(treeSha ? { treeSha } : {}) }, diffEvidence);
+    const storedSnapshot = await this.store.recordGitSnapshot({ ...snapshot, ...trees }, diffEvidence);
     this.events.emit({
       type: 'git.updated',
       taskId: task.id,
@@ -4831,21 +4831,23 @@ export class TaskManagerService {
   }
 
   /**
-   * The files of a worktree as one tree. Nothing is captured for it unless they moved and are not committed:
-   * the last reading knows them where nothing moved, and the commit where all is committed.
+   * The files of a worktree as one tree, and with those left out as another where there are any. Nothing is captured for
+   * it unless they moved and are not committed: the last reading knows them where nothing moved, and the commit where all
+   * is committed.
    */
-  private async readTree(now: GitObservation & { worktreeId: string; leftOut?: readonly string[] }, latest: GitSnapshotRecord | undefined): Promise<string | undefined> {
+  private async readTrees(now: GitObservation & { worktreeId: string; leftOut?: readonly string[] }, latest: GitSnapshotRecord | undefined): Promise<Pick<GitSnapshotRecord, 'treeSha' | 'wholeTreeSha'>> {
     if (latest?.treeSha && latest.worktreeId === now.worktreeId && latest.headSha === now.headSha && latest.dirtyFingerprint === now.dirtyFingerprint) {
-      return latest.treeSha;
+      return { treeSha: latest.treeSha, ...(latest.wholeTreeSha ? { wholeTreeSha: latest.wholeTreeSha } : {}) };
     }
     const committed = now.stagedCount === 0 && now.unstagedCount === 0 && now.untrackedCount === 0 && now.conflictedCount === 0;
     try {
-      return committed
+      const treeSha = committed
         ? (await git(now.worktreePath, ['rev-parse', '--verify', 'HEAD^{tree}'])).trim()
         : await this.reviewSnapshots.capture(now.worktreePath, { leaveOut: now.leftOut ?? [] });
+      return { treeSha, ...(now.leftOut?.length ? { wholeTreeSha: await this.reviewSnapshots.capture(now.worktreePath) } : {}) };
     } catch {
       // Files that Git cannot put into a tree now, as in a conflict, are compared by their state.
-      return undefined;
+      return {};
     }
   }
 
@@ -7199,6 +7201,7 @@ function sameGitObservation(
     capturedAt: _capturedAt,
     diffArtifactId: _diffArtifactId,
     treeSha: _treeSha,
+    wholeTreeSha: _wholeTreeSha,
     ...storedObservation
   } = stored;
   const normalizedObserved = Object.fromEntries(

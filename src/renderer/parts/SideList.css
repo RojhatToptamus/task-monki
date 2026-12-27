@@ -12,7 +12,7 @@
 .p-sidelist__foot { flex: none; }
 
 .p-sidegroup { --p-hang: 0; }
-.p-sidegroup + .p-sidegroup { margin-top: 12px; }
+* + .p-sidegroup { margin-top: 12px; }
 /* The list clips it. */
 .p-sidegroup__head { --p-halo: var(--focus-halo-inset); display: flex; align-items: center; padding-right: 4px; }
 .p-sidegroup__head > h3 { flex: 1; min-width: 0; margin: 0; font: inherit; }

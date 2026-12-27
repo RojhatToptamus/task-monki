@@ -91,6 +91,44 @@ describe('TaskManagerService review rounds', () => {
     expect((await s.service.transitionTask({ taskId: task.id, toPhase: 'REVIEW' })).workflowPhase).toBe('REVIEW');
   }, 60_000);
 
+  it('judges what a turn changed by the files themselves, whatever the person left out of a commit in between', async () => {
+    const s = await scenarios.create({ name: 'task-monki-left-out-beside-work' });
+    const task = await s.createTask({ title: 'Left out beside work', prompt: 'Add the feature module.' });
+    const worktree = await prepareTestWorktree(s.service, task.id);
+    const put = (name: string, text: string) => fs.writeFile(path.join(worktree.worktreePath, name), text);
+    const phase = async () => (await s.store.getTask(task.id))!.workflowPhase;
+    const reviewed = async (runId: string) => {
+      s.agent.nextRuntimeTurnResult = { output: review({ verdict: 'NEEDS_CHANGES', summary: 'One leak.',
+        findings: [{ id: 'leak', severity: 'MAJOR', title: 'Listener leaks', explanation: 'It is never removed.', path: 'feature.ts', line: 1 }] }) };
+      const run = await s.service.startReview({ taskId: task.id, runId });
+      await s.waitForSnapshot((state) => reviewOf(state, task.id)?.status === 'NEEDS_CHANGES' && reviewOf(state, task.id)?.runId === run.id &&
+        Boolean(state.runs.find((item) => item.id === run.id)?.afterGitSnapshotId));
+      return { reviewRunId: run.id, items: [{ number: 1, kind: 'FINDING', findingId: 'leak', severity: 'MAJOR', title: 'Listener leaks', path: 'feature.ts', line: 1 }] } as ReviewRequestRecord;
+    };
+    const implementation = await sendTurn(s.service, { taskId: task.id });
+    await put('feature.ts', 'export const value = 1;\n');
+    await put('scratch.txt', 'what I tried\n');
+    await s.completeRun(implementation.id, 'Implemented the feature module.');
+    await s.waitForSnapshot((state) => state.tasks[0]!.workflowPhase === 'REVIEW');
+    const pending = (await s.service.readPendingCommit({ taskId: task.id }))!;
+    await s.service.createDeliveryCommit({ taskId: task.id, commit: { seen: pending.seen, message: 'Add it', leaveOut: ['scratch.txt'] } });
+
+    // The finished work is as the turn left it, so a request that is stopped before it changed anything gives it back.
+    const request = await sendTurn(s.service, { taskId: task.id, text: 'Address the review.', reviewRequest: await reviewed(implementation.id) });
+    expect(await phase()).toBe('IN_PROGRESS');
+    await s.service.stopChat({ taskId: task.id });
+    await s.waitForSnapshot((state) => Boolean(state.runs.find((run) => run.id === request.id && run.status === 'INTERRUPTED')?.afterGitSnapshotId));
+    await s.waitForSnapshot((state) => state.tasks[0]!.workflowPhase === 'REVIEW');
+
+    // A turn that writes only what is left out changes nothing of the work.
+    const scribble = await sendTurn(s.service, { taskId: task.id, text: 'Note why.' });
+    await put('scratch.txt', 'what I tried, and why\n');
+    await s.completeRun(scribble.id, 'Noted.');
+    await s.waitForSnapshot((state) => Boolean(state.runs.find((run) => run.id === scribble.id)?.afterGitSnapshotId));
+    expect(await phase()).toBe('REVIEW');
+    expect(reviewOf(await s.store.snapshot(), task.id)?.status).toBe('NEEDS_CHANGES');
+  }, 60_000);
+
   it('carries a request item by item, records the agent\'s answers, and gives the next review both', async () => {
     const s = await scenarios.create({ name: 'task-monki-review-round' });
     const task = await s.createTask({ title: 'Review rounds', prompt: 'Add the feature module.' });

@@ -115,6 +115,20 @@ describe('ReviewWorkspace captured diff states', () => {
     expect(within(file).getByText('Invisible characters')).toBeDefined();
   });
 
+  it('shows a file that was left out of the commits last, uncounted and without a Viewed box', async () => {
+    const added = (path: string) => `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1 @@\n+new\n`;
+    api.readArtifact.mockResolvedValueOnce(`# Git diff evidence\n\n${section('Committed diff', fileDiff('src/work.ts', '@@ -1 +1 @@\n-old\n+new'))}\n${section('Staged diff', 'No staged diff.')}\n${
+      section('Unstaged diff', `${fileDiff('src/work.ts', '@@ -1 +1 @@\n-new\n+newer')}\n${added('a-scratch.ts')}`)}`);
+    // Its last change was left out too, but a commit has the file: it is part of the change.
+    render(<Harness findings={[]} leftOut={['a-scratch.ts', 'src/work.ts']} />);
+    const file = await screen.findByRole('region', { name: 'a-scratch.ts' });
+    expect(within(file).queryByRole('checkbox', { name: 'Viewed' })).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'src/work.ts' })).getByRole('checkbox', { name: 'Viewed' })).toBeDefined();
+    expect(screen.getByRole('tab', { name: /^Files/u }).textContent).toBe('Files1');
+    expect([...document.querySelectorAll('[data-file]')].map((row) => row.getAttribute('data-file'))).toEqual(['work.ts', 'a-scratch.ts']);
+    expect(screen.getAllByText('Left out')).toHaveLength(2);
+  });
+
   it('labels an earlier capture and leaves findings, comments and requests out of it', async () => {
     api.readArtifact.mockResolvedValueOnce(diffFor('src/rateLimit.ts'));
     const onBack = vi.fn();

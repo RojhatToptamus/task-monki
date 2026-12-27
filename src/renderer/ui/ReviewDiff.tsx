@@ -3,7 +3,9 @@ import { ReviewBrief, ReviewCommitBrief } from './ReviewBrief';
 import { ReviewFileUnit, fileUnitProps } from './ReviewFileUnit';
 import { CodeSkeleton, Skeleton } from '../parts/Skeleton';
 import type { ReviewModel } from './useReviewModel';
+import type { OrderedReviewFile } from '../model/reviewOrder';
 import { DiffFiles } from '../parts/Diff';
+import { Section } from '../parts/Section';
 import { Empty } from '../parts/Empty';
 
 /**
@@ -20,13 +22,16 @@ export function ReviewDiff({ model }: { model: ReviewModel }) {
     {model.emptyText ? <Empty>{model.emptyText}</Empty> : null}
     <GeneralBands findings={anchors.findings.general} discussions={anchors.discussions.general} />
   </>;
+  const unit = (entry: OrderedReviewFile) => {
+    const { id } = entry.file;
+    return <ReviewFileUnit key={id} {...fileUnitProps(model, entry)} fullScreen={focusedFile === id} hidden={Boolean(focusedFile) && focusedFile !== id} />;
+  };
+  const leftOut = model.ordered.filter((entry) => entry.leftOut);
   return (
     <DiffFiles numbers={model.gutterWidth}>
       {intro}
-      {model.ordered.map((entry) => {
-        const { id } = entry.file;
-        return <ReviewFileUnit key={id} {...fileUnitProps(model, entry)} fullScreen={focusedFile === id} hidden={Boolean(focusedFile) && focusedFile !== id} />;
-      })}
+      {model.ordered.filter((entry) => !entry.leftOut).map(unit)}
+      {leftOut.length ? focusedFile ? leftOut.map(unit) : <Section title="Left out"><DiffFiles numbers={model.gutterWidth}>{leftOut.map(unit)}</DiffFiles></Section> : null}
     </DiffFiles>
   );
 }

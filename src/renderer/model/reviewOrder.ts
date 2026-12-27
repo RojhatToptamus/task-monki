@@ -16,6 +16,23 @@ export interface OrderedReviewFile {
   role: ReviewFileRole;
   /** For a test: the changed file it covers. */
   subject?: DiffFile;
+  /** The person left it out of the commits: it is shown, last, and is no part of the change. */
+  leftOut?: true;
+}
+
+/** Those of `files` that are no part of the change, because the person left them out of the commits (`leftOut`, paths) and no commit has them. */
+export function filesLeftOut<File extends Pick<DiffFile, 'path'>>(files: readonly File[], leftOut: readonly string[] = [], committed: readonly Pick<DiffFile, 'path'>[] = []): ReadonlySet<File> {
+  if (!leftOut.length) return new Set();
+  const held = new Set(committed.map((file) => file.path));
+  return new Set(files.filter((file) => leftOut.includes(file.path) && !held.has(file.path)));
+}
+
+/** The files of the change in their order, and then those that are no part of it. */
+export function leftOutLast(ordered: readonly OrderedReviewFile[], leftOut: ReadonlySet<DiffFile>): OrderedReviewFile[] {
+  return leftOut.size === 0 ? [...ordered] : [
+    ...ordered.filter((entry) => !leftOut.has(entry.file)),
+    ...ordered.filter((entry) => leftOut.has(entry.file)).map((entry) => ({ ...entry, leftOut: true as const }))
+  ];
 }
 
 export type ReviewFileOrder = 'importance' | 'path';
