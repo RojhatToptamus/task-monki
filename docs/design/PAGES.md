@@ -161,6 +161,8 @@ agent's settings. The foot has Cancel, **Create task** and **Start work**, which
 
 - What the work starts from stands at the end of the repository's name: the branch that is checked out, or another
   one that the person chooses. A repository with one branch shows none.
+  Its list has what is checked out first, then the default branch, then the newest work. The branches of tasks
+  stand last, under **Tasks**, with the task's words and its short id. Every list of bases has this order.
 - Work that already has a task stays in its list with "Has task". Chosen, it asks for nothing more, and the
   main step is **Open task**.
 - A checkout that Git has locked, whose folder is gone or that is on no branch stands last in the list, with what is

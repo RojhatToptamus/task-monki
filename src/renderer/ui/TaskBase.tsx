@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { WorktreeBaseOption } from '../../shared/contracts';
-import { movedBaseWords } from '../model/worktreeBase';
+import { baseOptions, movedBaseWords } from '../model/worktreeBase';
 import { Icon } from '../parts/Icon';
 import { Picker, PickerControl } from '../parts/picker';
+import { optionGroups } from '../parts/Select';
 
 /** The commit that a detached checkout stands on has no name to choose it by. */
 const DETACHED = 'HEAD';
@@ -68,7 +69,7 @@ export function TaskBaseChip({ base, disabled }: { base: TaskBase; disabled: boo
   if (!shown || (bases.length < 2 && !base.chosen)) return null;
   return (
     <Picker label="Base branch" open={open} onOpenChange={setOpen} width="wide" align="end" search={{ placeholder: 'Find' }} tooltip="Base branch"
-      groups={[{ key: 'bases', choices: bases.map((option) => ({ value: keyOf(option), label: option.displayName, chosen: keyOf(option) === keyOf(shown), ...(option.current ? { note: 'Checked out' } : {}) })) }]}
+      groups={optionGroups(baseOptions(bases, keyOf), keyOf(shown))}
       onChoose={(key) => { const next = bases.find((option) => keyOf(option) === key); if (next) base.choose(next); }}
       trigger={<PickerControl look="chip" label={`Base branch: ${shown.displayName}`} value={shown.displayName} lead={<Icon name="branch" size={13} />} aria-expanded={open} disabled={disabled} />} />
   );
