@@ -1,7 +1,8 @@
 import { command, object, query } from './spec';
 import type { RemoteBranchUpdateInput, RemoteCreatePullRequestInput, RemoteDiscussionInput, RemoteMergeInput, RemoteReplyInput, TaskInput } from './remoteInputs';
 import { pullRequestUpdateResult, replyResult, rerunResult } from './remoteInputs';
-import type { CreateDeliveryCommitRequest, CreatePullRequestRequest, GitSnapshotRecord, PullRequestDescription, PullRequestSnapshotRecord, ReadPullRequestDescriptionRequest, RefreshEvidenceRequest, RefreshGitHubRequest } from '../../contracts';
+import type { CreateDeliveryCommitRequest, CreatePullRequestRequest, GitSnapshotRecord, PullRequestDescription, PullRequestSnapshotRecord, ReadPendingCommitRequest, ReadPullRequestDescriptionRequest, RefreshEvidenceRequest, RefreshGitHubRequest } from '../../contracts';
+import type { PendingCommit } from '../../pendingCommit';
 import type {
   MarkPullRequestReadyRequest,
   MergePullRequestRequest,
@@ -26,6 +27,8 @@ import type {
  */
 export const DELIVERY_OPERATIONS = {
   refreshEvidence: command<RefreshEvidenceRequest, GitSnapshotRecord>({ parse: object('the request') }),
+  /** What a commit would hold now. A runner commits without showing it: no hub relays it. */
+  readPendingCommit: command<ReadPendingCommitRequest, PendingCommit | null>({ parse: object('the request') }),
   createDeliveryCommit: command<CreateDeliveryCommitRequest, GitSnapshotRecord, TaskInput>({
     parse: object('the request'),
     remote: { access: 'drive', delivery: 'live' }

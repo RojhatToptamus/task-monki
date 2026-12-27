@@ -90,6 +90,8 @@ export function CreateDraftPrModal({
   draft,
   worktree,
   issueNumber,
+  commits,
+  onShowCommit,
   disabled,
   disabledReason,
   attribution = [],
@@ -105,6 +107,9 @@ export function CreateDraftPrModal({
   worktree?: WorktreeRecord;
   /** The issue the task was opened from, as the description writes it: `#42`. */
   issueNumber?: string;
+  /** What it commits on its way, in one line. */
+  commits?: string | undefined;
+  onShowCommit?(): void;
   disabled: boolean;
   disabledReason?: string;
   /** Who stands behind a runner task's pull request, one row per fact, as its description says it. */
@@ -149,6 +154,7 @@ export function CreateDraftPrModal({
           {external ? null : <Text role="code" tone="soft">{`→ ${worktree.baseRef ?? 'main'}`}</Text>}
         </Line>
       ) : null}
+      {commits ? <Line tools live end={<Button look="plain" disabled={busy} onPress={onShowCommit}>View files</Button>}><Text tone="soft">{commits}</Text></Line> : null}
       {/* The count matters only near the limit. */}
       <Field label={`${noun} title`} help={cleanTitle.length > PULL_REQUEST_TITLE_MAX_LENGTH * 0.8 ? `${cleanTitle.length} / ${PULL_REQUEST_TITLE_MAX_LENGTH}` : undefined}>
         <TextField ref={titleField} value={title} maxLength={PULL_REQUEST_TITLE_MAX_LENGTH} disabled={busy} onChange={(value) => onChange({ title: value })} />

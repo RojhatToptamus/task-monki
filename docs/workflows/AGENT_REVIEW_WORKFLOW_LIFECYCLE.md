@@ -480,10 +480,16 @@ An agent review becomes stale when:
 
 - a new Git snapshot has a different head SHA or dirty fingerprint than the
   reviewed diff, except when a Task Monki delivery commit records the
-  still-current reviewed worktree into Git; or
+  still-current reviewed worktree into Git;
+- a delivery commit holds something else than what the review read, such as when the
+  person left a file out of it; or
 - a run that is neither a turn of the main chat, a side chat's, nor the Preview's
   (compaction) starts after a terminal review result, leaving the review with no
   implementation run to belong to.
+
+Files that the person left out of the commits before are not part of a review. The
+fingerprint, the kept tree and the change index leave them out, and the reviewer is told
+not to review them. A `.env` that changes makes no review stale.
 
 A follow-up starting never makes a review stale by itself. A Git
 snapshot that matches the reviewed head SHA and dirty fingerprint again makes a

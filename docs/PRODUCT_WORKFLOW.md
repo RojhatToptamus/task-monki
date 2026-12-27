@@ -815,13 +815,33 @@ history, or provider remote thread data.
   - Secondary/manual delivery step for users who want local Git control before
     publishing or opening a PR.
 
-A Task Monki delivery commit records the current task worktree into Git. It names
+A person sees a commit on this computer before it is made: its message, which begins as
+the task's title, and its files. New files stand first and say **New**. The person can
+change the message and leave a file out. The rules are the same wherever a commit starts:
+
+- **Commit** always shows it. **Push update**, **Pull changes** and **Update with <base>**
+  show it only when there is something to commit, and then go on.
+- **Create draft PR** says in one line what it commits. **View files** shows it and comes
+  back.
+- The commit holds exactly what the person saw. If a file of it changed meanwhile,
+  nothing is committed and the files are shown again.
+- A file that was left out stays in the worktree as it is, and stays left out by its path
+  until the person puts it back in. It holds no step and is in no count. Only a
+  removal of the worktree is refused while it is there. **Commit left-out files** in the task's
+  menu shows it again.
+- Finishing a merge asks nothing. It takes Git's message and every file but those that
+  were left out before.
+- On a runner nothing is shown first, and a commit holds every file.
+
+A Task Monki delivery commit records those files of the task worktree into Git. It names
 the person as `git config` does for that repository, and reaches no Git host. Where
 Git has no name or email, a dialog asks for them once, and Task Monki keeps them
 for its own commits until Git has its own. The commit is
 delivery progress, not follow-up implementation work. If the reviewed diff was
-still current immediately before the delivery commit, the commit does not make
-the agent review stale by itself.
+still current immediately before the delivery commit, and the commit holds all of it, the
+commit does not make the agent review stale by itself. A commit without a file that the
+review read does, and the dialog says so first. The next review leaves out what the
+commits leave out.
 
 If a review is running or a follow-up implementation run is active, finish
 actions should be disabled with a clear reason.

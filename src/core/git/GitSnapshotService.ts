@@ -41,20 +41,22 @@ export interface PullRequestHead {
 
 export async function inspectGitSnapshot(
   worktree: WorktreeRecord,
-  options: { pullRequestHead?: PullRequestHead } = {}
+  options: { pullRequestHead?: PullRequestHead; leftOut?: readonly string[] } = {}
 ): Promise<Omit<GitSnapshotRecord, 'id' | 'capturedAt' | 'diffArtifactId'>> {
   return {
-    ...await inspectWorkingCopy(worktree, options.pullRequestHead),
+    ...await inspectWorkingCopy(worktree, options.pullRequestHead, options.leftOut),
     taskId: worktree.taskId,
     iterationId: worktree.iterationId,
     worktreeId: worktree.id
   };
 }
 
-async function inspectWorkingCopy(worktree: GitComparison, pullRequestHead?: PullRequestHead): Promise<GitObservation> {
+/** Reads the folder. Files the person left out of a commit (`leftOut`) wait for nobody: the counts and the status say what else there is. */
+async function inspectWorkingCopy(worktree: GitComparison, pullRequestHead?: PullRequestHead, leftOut: readonly string[] = []): Promise<GitObservation> {
   // One status answers for the head, the branch, the upstream and the untracked files alike.
   const statusOutput = await git(worktree.worktreePath, [...GIT_STATUS_ARGS]);
-  const parsedStatus = parseGitStatusPorcelain(statusOutput);
+  const rest = withoutLeftOut(statusOutput, leftOut);
+  const parsedStatus = parseGitStatusPorcelain(rest.status);
   const [
     repoRoot,
     gitCommonDir,
@@ -71,9 +73,9 @@ async function inspectWorkingCopy(worktree: GitComparison, pullRequestHead?: Pul
       ? git(worktree.worktreePath, ['rev-parse', '--verify', '--quiet', '@{upstream}']).catch(() => '')
       : '',
     git(worktree.worktreePath, ['diff', '--name-only', `${worktree.baseSha}..HEAD`]).catch(() => ''),
-    git(worktree.worktreePath, ['diff', '--name-only']).catch(() => ''),
-    buildDiffStat(worktree, parsedStatus.untrackedPaths),
-    computeDirtyFingerprint(worktree.worktreePath, statusOutput),
+    git(worktree.worktreePath, ['diff', '--name-only', ...rest.only]).catch(() => ''),
+    buildDiffStat(worktree, parseGitStatusPorcelain(statusOutput).untrackedPaths),
+    computeDirtyFingerprint(worktree.worktreePath, rest),
     git(worktree.worktreePath, ['rev-list', '--count', `${worktree.baseSha}..HEAD`])
       .then((value) => Number(value.trim()) || 0)
       .catch(() => 0)
@@ -329,12 +331,62 @@ async function gitDiffAllowingChanges(cwd: string, argv: string[]): Promise<stri
   }
 }
 
-async function computeDirtyFingerprint(worktreePath: string, statusOutput: string): Promise<string> {
+async function computeDirtyFingerprint(worktreePath: string, { status, only }: StatusRest): Promise<string> {
   const [unstaged, staged] = await Promise.all([
-    git(worktreePath, ['diff', '--binary']).catch(() => ''),
-    git(worktreePath, ['diff', '--cached', '--binary']).catch(() => '')
+    git(worktreePath, ['diff', '--binary', ...only]).catch(() => ''),
+    git(worktreePath, ['diff', '--cached', '--binary', ...only]).catch(() => '')
   ]);
-  return hashDirtyFingerprint(worktreePath, statusOutput, unstaged, staged);
+  return hashDirtyFingerprint(worktreePath, status, unstaged, staged);
+}
+
+/** A status without the files the person left out of a commit, and what keeps the tracked ones of them out of a diff. */
+interface StatusRest {
+  status: string;
+  only: string[];
+}
+
+function withoutLeftOut(statusOutput: string, leftOut: readonly string[]): StatusRest {
+  if (!leftOut.length) return { status: statusOutput, only: [] };
+  const out = new Set(leftOut);
+  const tracked: string[] = [];
+  const kept = statusEntries(statusOutput).filter(({ record, paths }) => {
+    if (!paths.length || !paths.every((path) => out.has(path))) return true;
+    if (!record.startsWith('? ')) tracked.push(...paths);
+    return false;
+  });
+  return {
+    status: kept.map(({ record }) => `${record}\0`).join(''),
+    only: tracked.length ? ['--', '.', ...tracked.map((path) => `:(top,exclude,literal)${path}`)] : []
+  };
+}
+
+/** Each entry of a status with the paths it is about: both ends of a file that moved, and none for a header or a conflict. */
+function statusEntries(statusOutput: string): { record: string; paths: string[] }[] {
+  const records = statusOutput.split('\0').filter(Boolean);
+  const entries: { record: string; paths: string[] }[] = [];
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index]!;
+    // `1 XY sub mH mI mW hH hI path`; one field more before the path of a moved file, and its old place after it.
+    if (record.startsWith('? ')) entries.push({ record, paths: [record.slice(2)] });
+    else if (record.startsWith('1 ')) entries.push({ record, paths: [record.split(' ').slice(8).join(' ')] });
+    else if (record.startsWith('2 ')) {
+      index += 1;
+      entries.push({ record: `${record}\0${records[index]}`, paths: [record.split(' ').slice(9).join(' '), records[index]!] });
+    } else entries.push({ record, paths: [] });
+  }
+  return entries;
+}
+
+/** Those of `paths` that stay left out: all but the ones that the last commit holds as they are. */
+export async function stillLeftOut(worktreePath: string, paths: readonly string[]): Promise<string[]> {
+  if (!paths.length) return [];
+  const [status, head] = await Promise.all([
+    git(worktreePath, [...GIT_STATUS_ARGS]),
+    git(worktreePath, ['ls-tree', '-r', '--name-only', '-z', 'HEAD'])
+  ]);
+  const changed = new Set(statusEntries(status).flatMap((entry) => entry.paths));
+  const held = new Set(head.split('\0'));
+  return paths.filter((path) => changed.has(path) || !held.has(path));
 }
 
 /**
@@ -343,13 +395,13 @@ async function computeDirtyFingerprint(worktreePath: string, statusOutput: strin
  * converted into an apparently stable empty fingerprint: the check must fail
  * closed when Git evidence cannot be observed.
  */
-export async function inspectGitWorkingTreeFingerprint(worktreePath: string): Promise<string> {
-  const [statusOutput, unstaged, staged] = await Promise.all([
-    git(worktreePath, [...GIT_STATUS_ARGS]),
-    git(worktreePath, ['diff', '--binary']),
-    git(worktreePath, ['diff', '--cached', '--binary'])
+export async function inspectGitWorkingTreeFingerprint(worktreePath: string, leftOut: readonly string[] = []): Promise<string> {
+  const { status, only } = withoutLeftOut(await git(worktreePath, [...GIT_STATUS_ARGS]), leftOut);
+  const [unstaged, staged] = await Promise.all([
+    git(worktreePath, ['diff', '--binary', ...only]),
+    git(worktreePath, ['diff', '--cached', '--binary', ...only])
   ]);
-  return hashDirtyFingerprint(worktreePath, statusOutput, unstaged, staged);
+  return hashDirtyFingerprint(worktreePath, status, unstaged, staged);
 }
 
 /**

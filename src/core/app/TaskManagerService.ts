@@ -21,6 +21,7 @@ import type {
   CancelDesignTurnRequest,
   CancelPromptRefinementRequest,
   CreateDeliveryCommitRequest,
+  ReadPendingCommitRequest,
   CreateBoardRequest,
   CreateTaskRequest,
   ExistingWorktree,
@@ -172,13 +173,14 @@ import {
   PromptRefinementService,
   type PromptRefinementRunRequest
 } from '../prompt/PromptRefinementService';
-import { lstat, open as openFile, realpath } from 'node:fs/promises';
+import { lstat, open as openFile, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { commitIdentityEnvironment } from '../git/commitIdentity';
 import { UNTRUSTED_CHECKOUT_GIT_ENV, configureGitExecutablePath, git, gitSucceeds, isGitObjectId, type GitExecutionOptions } from '../git/gitCli';
 import { GitIgnoreChecks } from '../git/gitIgnores';
-import { buildDiffEvidence, captureExistingWorkEvidence, inspectExistingWorkSnapshot, inspectGitSnapshot, inspectGitWorkingTreeFingerprint, type GitObservation, type PullRequestHead } from '../git/GitSnapshotService';
-import { ReviewSnapshotStore, type ReviewChangeIndex } from '../git/ReviewSnapshotStore';
+import { buildDiffEvidence, captureExistingWorkEvidence, inspectExistingWorkSnapshot, inspectGitSnapshot, inspectGitWorkingTreeFingerprint, stillLeftOut, type GitObservation, type PullRequestHead } from '../git/GitSnapshotService';
+import { rawContents, ReviewSnapshotStore, unstage, type ReviewChangeIndex } from '../git/ReviewSnapshotStore';
+import { COMMIT_MESSAGE_MAX_LENGTH, type CommitChoice, type PendingCommit, type PendingCommitFile } from '../../shared/pendingCommit';
 import { isTaskCommit, listTaskCommits, readTaskCommitDiff } from '../git/TaskCommits';
 import type { ReadTaskCommitDiffRequest, ReadTaskCommitsRequest, TaskCommitDiffResult, TaskCommitsResult } from '../../shared/taskCommits';
 import { currentGitHostCredential, GitHostTokenRefusedError } from '../githost/GitHostLender';
@@ -357,6 +359,7 @@ import {
 } from '../../shared/connections';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
 import { UserFacingError } from '../../shared/userFacingError';
+import { HostError } from '../../shared/host/errors';
 
 /** The change index a review was given, without the prompt's text: what its walkthrough is checked against. */
 type ReviewWalkthroughIndex = { status: 'READY'; files: Extract<ReviewChangeIndex, { status: 'READY' }>['files'] } | Extract<ReviewWalkthroughState, { status: 'UNAVAILABLE' }>;
@@ -2187,7 +2190,7 @@ export class TaskManagerService {
    * Publishes a pull request task's new commits to the pull request's own branch:
    * same repository only, fast-forward only, after the explicit Push update.
    */
-  private async pushPullRequestUpdate(task: Task): Promise<PullRequestSnapshotRecord> {
+  private async pushPullRequestUpdate(task: Task, committed: boolean): Promise<PullRequestSnapshotRecord> {
     const source = task.remoteSource;
     if (source?.kind !== 'PULL_REQUEST' || !source.pullRequest) throw new Error('The task was not opened from a pull request.');
     const noun = remoteWorkNoun(source.provider, 'PULL_REQUEST');
@@ -2198,7 +2201,7 @@ export class TaskManagerService {
     const worktree = await this.requireWorktree(task);
     const repository = await this.requireAvailableRepository(task.repositoryId);
     const reconciled = await this.reconcilePendingBranchPublicationBeforeMutation(task, worktree);
-    const latestGit = await this.ensureCommittedPublishableGit(task);
+    const latestGit = await this.ensureCommittedPublishableGit(task, committed);
     if (!latestGit.headSha) throw new UserFacingError('The branch’s last commit could not be read. Refresh, then push again.');
     if (latestGit.status === 'CONFLICTED' || latestGit.operationInProgress) throw new UserFacingError('Finish the merge or rebase in Git first.');
     if (latestGit.behindCount > 0) throw new UserFacingError(`The ${noun} has newer commits. Sync the branch first.`);
@@ -4125,7 +4128,7 @@ export class TaskManagerService {
             // Every change since the task's base: a commit made during the task stays in the review.
             target: input.target ?? {
               type: 'CUSTOM',
-              instructions: `Review all committed changes from ${worktree.baseSha} to HEAD. Also review staged, unstaged, and untracked changes.`
+              instructions: `Review all committed changes from ${worktree.baseSha} to HEAD. Also review staged, unstaged, and untracked changes.${gitSnapshot.leftOut?.length ? ` Do not review ${fileList(gitSnapshot.leftOut)}, which the person keeps out of the commits.` : ''}`
             },
             settings,
             generationKey: gitSnapshot.dirtyFingerprint,
@@ -4158,8 +4161,8 @@ export class TaskManagerService {
     gitSnapshot: GitSnapshotRecord
   ): Promise<string | undefined> {
     try {
-      const tree = await this.reviewSnapshots.capture(worktreePath);
-      if ((await inspectGitWorkingTreeFingerprint(worktreePath)) !== gitSnapshot.dirtyFingerprint) return undefined;
+      const tree = await this.reviewSnapshots.capture(worktreePath, { leaveOut: gitSnapshot.leftOut ?? [] });
+      if ((await inspectGitWorkingTreeFingerprint(worktreePath, gitSnapshot.leftOut)) !== gitSnapshot.dirtyFingerprint) return undefined;
       await this.reviewSnapshots.pin(worktreePath, taskId, reviewRunId, tree);
       return tree;
     } catch {
@@ -4216,7 +4219,8 @@ export class TaskManagerService {
   async readReviewChanges(input: ReadReviewChangesRequest): Promise<ReviewChangesResult> {
     const { task, review, worktree, recordedTree } = await this.requireReviewOfTask(input, 'Review changes');
     if (!worktree) return { status: 'UNAVAILABLE', reason: 'UNREADABLE' };
-    return this.reviewSnapshots.changesSince(worktree.worktreePath, task.id, review.id, recordedTree);
+    const latest = await this.store.getLatestGitSnapshot(task.id);
+    return this.reviewSnapshots.changesSince(worktree.worktreePath, task.id, review.id, recordedTree, latest?.worktreeId === worktree.id ? latest.leftOut : undefined);
   }
 
   /** The change a review of this task read: from the base of the Git snapshot it started from to the code it read. */
@@ -4759,6 +4763,8 @@ export class TaskManagerService {
     options: {
       persistOnlyIfChanged?: boolean;
       verifiedWorktree?: WorktreeRecord;
+      /** What the person just left out of a commit, in place of what they left out before. */
+      leftOut?: readonly string[];
     } = {}
   ): Promise<GitSnapshotRecord> {
     const task = await this.requireTask(input.taskId);
@@ -4781,11 +4787,15 @@ export class TaskManagerService {
     }
 
     const external = storedWorktree.ownership === 'EXTERNAL';
+    const latest = await this.store.getLatestGitSnapshot(task.id);
+    const leftOut = external ? [] : await stillLeftOut(storedWorktree.worktreePath, options.leftOut ?? (latest?.worktreeId === storedWorktree.id ? latest.leftOut ?? [] : []));
     const snapshot = external ? {
       ...await inspectExistingWorkSnapshot(storedWorktree),
       taskId: task.id, iterationId: storedWorktree.iterationId, worktreeId: storedWorktree.id
-    } : await inspectGitSnapshot(storedWorktree, { pullRequestHead: await this.pullRequestHead(task) });
-    const latest = await this.store.getLatestGitSnapshot(task.id);
+    } : {
+      ...await inspectGitSnapshot(storedWorktree, { pullRequestHead: await this.pullRequestHead(task), leftOut }),
+      ...(leftOut.length ? { leftOut } : {})
+    };
     if (options.persistOnlyIfChanged && latest?.iterationId === storedWorktree.iterationId && sameGitObservation(latest, snapshot)) {
       return latest;
     }
@@ -4809,7 +4819,7 @@ export class TaskManagerService {
    * The files of a worktree as one tree. Nothing is captured for it unless they moved and are not committed:
    * the last reading knows them where nothing moved, and the commit where all is committed.
    */
-  private async readTree(now: GitObservation & { worktreeId: string }, latest: GitSnapshotRecord | undefined): Promise<string | undefined> {
+  private async readTree(now: GitObservation & { worktreeId: string; leftOut?: readonly string[] }, latest: GitSnapshotRecord | undefined): Promise<string | undefined> {
     if (latest?.treeSha && latest.worktreeId === now.worktreeId && latest.headSha === now.headSha && latest.dirtyFingerprint === now.dirtyFingerprint) {
       return latest.treeSha;
     }
@@ -4817,81 +4827,163 @@ export class TaskManagerService {
     try {
       return committed
         ? (await git(now.worktreePath, ['rev-parse', '--verify', 'HEAD^{tree}'])).trim()
-        : await this.reviewSnapshots.capture(now.worktreePath);
+        : await this.reviewSnapshots.capture(now.worktreePath, { leaveOut: now.leftOut ?? [] });
     } catch {
       // Files that Git cannot put into a tree now, as in a conflict, are compared by their state.
       return undefined;
     }
   }
 
-  async createDeliveryCommit(input: CreateDeliveryCommitRequest): Promise<GitSnapshotRecord> {
-    return this.withTaskAction(input.taskId, 'Delivery', () =>
-      this.createDeliveryCommitUnlocked(input)
-    );
+  /** What a commit of the task's folder would hold now. Nothing where there is nothing to decide: no file changed, or a merge is to be finished. */
+  async readPendingCommit(input: ReadPendingCommitRequest): Promise<PendingCommit | null> {
+    return this.withTaskAction(input.taskId, 'Delivery', async () => {
+      const { task, worktree } = await this.requireCommittable(input.taskId);
+      const read = await this.pendingCommit(task, worktree);
+      if (read.merge || !read.pending.files.length) return null;
+      // Who commits is asked before the person looks, never over what they look at.
+      await this.commitOptions(task, worktree);
+      return read.pending;
+    });
   }
 
-  private async createDeliveryCommitUnlocked(
-    input: CreateDeliveryCommitRequest
-  ): Promise<GitSnapshotRecord> {
-    const task = await this.requireTaskWithPostRunEvidence(input.taskId);
+  async createDeliveryCommit(input: CreateDeliveryCommitRequest): Promise<GitSnapshotRecord> {
+    return this.withTaskAction(input.taskId, 'Delivery', async () => {
+      const { task, worktree } = await this.requireCommittable(input.taskId);
+      const committed = await this.commitWorktree(task, worktree, input.commit);
+      return await this.adoptMergedBase(task) ? this.refreshEvidenceInternal({ taskId: task.id }) : committed;
+    });
+  }
+
+  private async requireCommittable(taskId: string): Promise<{ task: Task; worktree: WorktreeRecord }> {
+    const task = await this.requireTaskWithPostRunEvidence(taskId);
     this.assertNormalTask(task, 'Delivery');
-    const snapshot = await this.store.snapshot();
-    this.assertNoActiveTaskRun(snapshot, task.id, 'creating a delivery commit');
+    this.assertNoActiveTaskRun(await this.store.snapshot(), task.id, 'creating a delivery commit');
     const worktree = await this.requireWorktree(task);
     if (worktree.ownership === 'EXTERNAL') {
       throw new UserFacingError('Commit your changes in your editor or in Git first.');
     }
-    const latestGit = await this.refreshEvidenceInternal({ taskId: task.id });
-    if (
-      latestGit.status === 'CONFLICTED' ||
-      latestGit.status === 'DIVERGED' ||
-      latestGit.status === 'UNAVAILABLE' ||
-      latestGit.status === 'UNKNOWN'
-    ) {
+    return { task, worktree };
+  }
+
+  /** The folder as it is now, against its last commit: what a commit would hold, with the content of each path. */
+  private async pendingCommit(task: Task, worktree: WorktreeRecord): Promise<{
+    pending: PendingCommit; contents: ReadonlyMap<string, string | undefined>; leftOut: readonly string[]; merge: boolean;
+  }> {
+    const folder = worktree.worktreePath;
+    const evidence = await this.refreshEvidenceInternal({ taskId: task.id }, { persistOnlyIfChanged: true });
+    const merge = evidence.operationInProgress === 'merge';
+    if (merge) await assertMergeResolved(worktree);
+    else if (evidence.operationInProgress || ['CONFLICTED', 'UNAVAILABLE', 'UNKNOWN'].includes(evidence.status)) {
       throw new UserFacingError('Git cannot commit now. Finish the merge or rebase, or refresh the checkout.');
     }
-    if (latestGit.workingDiffFileCount === 0 && latestGit.stagedCount === 0 && latestGit.untrackedCount === 0) {
-      throw new UserFacingError('There is nothing to commit.');
-    }
-    return this.commitWorktree(task, worktree, 'TASK');
+    const [head, tree] = await Promise.all([
+      git(folder, ['rev-parse', '--verify', 'HEAD^{tree}']).then((output) => output.trim()),
+      this.reviewSnapshots.capture(folder, { whole: true })
+    ]);
+    const [contents, changes, before, folders] = await Promise.all([
+      this.reviewSnapshots.contentsBetween(folder, head, tree),
+      this.reviewSnapshots.filesBetween(folder, head, tree),
+      git(folder, ['ls-tree', '-r', '--name-only', '-z', head]).then((output) => new Set(output.split('\0'))),
+      git(folder, ['ls-files', '--others', '--exclude-standard', '--directory', '-z']).then((output) => output.split('\0').filter((name) => name.endsWith('/')))
+    ]);
+    const leftOut = evidence.leftOut ?? [];
+    const out = new Set(leftOut);
+    const review = task.projection.agentReview;
+    return {
+      contents, leftOut, merge,
+      pending: {
+        seen: `${evidence.headSha}:${tree}`,
+        message: merge ? await mergeMessage(folder) : task.title,
+        files: changes.map((file): PendingCommitFile => {
+          const inside = folders.find((name) => file.path.startsWith(name));
+          return {
+            path: file.path,
+            ...(file.previousPath ? { previousPath: file.previousPath } : {}),
+            status: file.previousPath ? 'renamed' : contents.get(file.path) === undefined ? 'deleted' : before.has(file.path) ? 'modified' : 'added',
+            ...(inside ? { folder: inside } : {}),
+            additions: file.additions,
+            deletions: file.deletions,
+            ...(out.has(file.path) ? { leftOut: true } : {})
+          };
+        }),
+        reviewed: Boolean(evidence.treeSha && review?.reviewedTreeSha === evidence.treeSha && ['PASSED', 'NEEDS_CHANGES', 'INCONCLUSIVE'].includes(review.status))
+      }
+    };
   }
 
   /**
-   * Commits everything in a managed worktree as Task Monki's own commit: the
-   * task's changes, or a merge Git stopped on once its conflicts are resolved.
-   * Callers check the Git state first; a diverged branch is exactly when a
-   * merge is needed. A task commit carries a review of its tree over to the
-   * commit. A merge commit does not: it holds commits no review here has read.
+   * Commits what the person chose of a managed worktree, as they saw it: where a file of it moved since, nothing is
+   * committed. Without a choice, as for a runner's task or a merge Git stopped on, it holds everything but what was
+   * left out before. Files left out stay as they are, and are remembered. A task commit of what a review read carries
+   * the review over to the commit. A merge commit does not: it holds commits no review here has read.
    */
-  private async commitWorktree(task: Task, worktree: WorktreeRecord, kind: 'TASK' | 'MERGE'): Promise<GitSnapshotRecord> {
+  private async commitWorktree(task: Task, worktree: WorktreeRecord, choice?: CommitChoice): Promise<GitSnapshotRecord> {
+    const folder = worktree.worktreePath;
     // Task Monki commits on the task's own branch, never on whatever the worktree has out since.
     if (worktree.ownership === 'MANAGED') await assertTaskBranchCheckedOut(worktree);
+    const { pending, contents, leftOut: before, merge } = await this.pendingCommit(task, worktree);
+    if (!merge && !contents.size) throw new UserFacingError('There is nothing to commit.');
+    const out = new Set(choice?.leaveOut ?? pending.files.filter((file) => file.leftOut).map((file) => file.path));
+    // A file that moved is left out as a whole: neither its new place nor the end of its old one goes in.
+    const paths = pending.files.filter((file) => out.has(file.path)).flatMap((file) => [file.path, ...(file.previousPath ? [file.previousPath] : [])]);
+    if (choice && (merge || !await this.sameAsSeen(folder, choice.seen, pending.seen, new Set(paths)))) throw new HostError('CONFLICT', FILES_CHANGED);
+    // One that is not in the folder now stays left out for when it comes back.
+    const leftOut = [...before.filter((path) => !contents.has(path)), ...paths];
+    if (!merge && paths.length === contents.size) {
+      if (!choice) throw new UserFacingError('There is nothing to commit.');
+      return this.refreshEvidenceInternal({ taskId: task.id }, { leftOut });
+    }
+    const message = (choice?.message ?? pending.message).trim();
+    if (!message || message.length > COMMIT_MESSAGE_MAX_LENGTH) throw new UserFacingError('Write a message for the commit.');
     const options = await this.commitOptions(task, worktree);
-    await git(worktree.worktreePath, ['add', '-A'], options);
-    if (kind === 'MERGE') {
-      // The message the merge wrote, without Git's comment lines naming the conflicts.
-      await git(worktree.worktreePath, ['commit', '--no-edit', '--cleanup=strip'], options);
-      return this.refreshEvidenceInternal({ taskId: task.id });
+    const write = typeof options === 'number' ? { timeout: options } : options;
+    // As a review reads the folder, which takes no very large new file: what it read is what goes in now, or it is not.
+    const reviewable = merge || !task.projection.agentReview?.reviewedTreeSha ? undefined : await this.reviewSnapshots.capture(folder, { leaveOut: paths });
+    if (paths.length) {
+      // The agent may have staged one of them.
+      await unstage(folder, paths, write);
+      await git(folder, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...write, stdin: ['.', ...paths.map((path) => `:(top,exclude,literal)${path}`)].join('\0') });
+    } else {
+      await git(folder, ['add', '-A'], write);
     }
-    const hasStagedChanges = !(await gitSucceeds(worktree.worktreePath, ['diff', '--cached', '--quiet']));
-    if (!hasStagedChanges) {
-      throw new UserFacingError('There is nothing to commit.');
+    // What stands in the index now is what the person saw, file by file, or nothing is committed.
+    const staged = rawContents(await git(folder, ['diff-index', '--cached', '--raw', '--no-abbrev', '--no-renames', '-z', 'HEAD']));
+    const gone = new Set(paths);
+    const chosen = [...contents].filter(([path]) => !gone.has(path));
+    if (staged.size !== chosen.length || chosen.some(([path, content]) => !staged.has(path) || staged.get(path) !== content)) {
+      throw new HostError('CONFLICT', FILES_CHANGED);
     }
-    await git(worktree.worktreePath, ['commit', '-m', `Task: ${task.title}`], options);
-    const headSha = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
-    // The committed tree is what was reviewed; edits after the commit change this fingerprint.
-    const dirtyFingerprint = await inspectGitWorkingTreeFingerprint(worktree.worktreePath);
-    await this.store.appendEvent(
-      createDomainEvent({
-        type: 'DELIVERY_COMMIT_CREATED',
-        taskId: task.id,
-        iterationId: worktree.iterationId,
-        worktreeId: worktree.id,
-        source: 'git',
-        payload: { headSha, dirtyFingerprint, branchName: worktree.branchName }
-      })
-    );
-    return this.refreshEvidenceInternal({ taskId: task.id });
+    const indexed = (await git(folder, ['write-tree'], write)).trim();
+    await git(folder, ['commit', '-F', '-'], { ...write, stdin: message });
+    if (!merge) {
+      const [headSha, treeSha] = (await git(folder, ['rev-parse', 'HEAD', 'HEAD^{tree}'])).trim().split('\n');
+      // The committed tree is what was reviewed; edits after the commit change this fingerprint.
+      const dirtyFingerprint = await inspectGitWorkingTreeFingerprint(folder, leftOut);
+      await this.store.appendEvent(
+        createDomainEvent({
+          type: 'DELIVERY_COMMIT_CREATED',
+          taskId: task.id,
+          iterationId: worktree.iterationId,
+          worktreeId: worktree.id,
+          source: 'git',
+          // A hook of the repository can commit something else than what stood in the index.
+          payload: { headSha, treeSha: reviewable && treeSha === indexed ? reviewable : treeSha, dirtyFingerprint, branchName: worktree.branchName }
+        })
+      );
+    }
+    return this.refreshEvidenceInternal({ taskId: task.id }, { leftOut });
+  }
+
+  /** Whether the folder is as the person saw it, but for what they leave out: a log that goes on holds no commit back. */
+  private async sameAsSeen(folder: string, seen: string, now: string, leftOut: ReadonlySet<string>): Promise<boolean> {
+    if (seen === now) return true;
+    const [[seenHead, seenTree], [head, tree]] = [seen.split(':'), now.split(':')];
+    if (seenHead !== head || !isGitObjectId(seenTree) || !isGitObjectId(tree)) return false;
+    try {
+      return [...(await this.reviewSnapshots.contentsBetween(folder, seenTree, tree)).keys()].every((path) => leftOut.has(path));
+    } catch {
+      return false;
+    }
   }
 
   /** A Git write that commits in a task's worktree, as the person (`commitIdentityEnvironment`). */
@@ -5073,7 +5165,7 @@ export class TaskManagerService {
     }
     const task = await this.requireTaskWithPostRunEvidence(input.taskId);
     this.assertNormalTask(task, 'Delivery');
-    if (task.remoteSource?.kind === 'PULL_REQUEST') return this.pushPullRequestUpdate(task);
+    if (task.remoteSource?.kind === 'PULL_REQUEST') return this.pushPullRequestUpdate(task, Boolean(input.committed));
     const activeSnapshot = await this.store.snapshot();
     this.assertNoActiveTaskRun(activeSnapshot, task.id, 'opening a pull request');
     const worktree = await this.requireWorktree(task);
@@ -5094,7 +5186,7 @@ export class TaskManagerService {
     }
     await this.reconcilePendingBranchPublicationBeforeMutation(task, worktree);
     let latestGit: GitSnapshotRecord | undefined =
-      await this.ensureCommittedPublishableGit(task);
+      await this.ensureCommittedPublishableGit(task, Boolean(input.committed));
     let snapshot = await this.store.snapshot();
     let latestPublication = latestForIteration(
       snapshot.branchPublications,
@@ -5523,7 +5615,8 @@ export class TaskManagerService {
         : await fetchedBranchTip(repository.path, remote, latest.baseRefName).catch(() => undefined);
       // The worktree's own work goes in first, committed as Push update commits it, so the merge holds it.
       if (before.stagedCount || before.unstagedCount || before.untrackedCount) {
-            await this.commitWorktree(task, worktree, 'TASK');
+        if (input.committed) throw new HostError('CONFLICT', FILES_CHANGED);
+        await this.commitWorktree(task, worktree);
       }
       const options = await this.commitOptions(task, worktree);
       // What is merged is recorded first: Push update finishes a merge Git stops on, and reads this
@@ -6678,33 +6771,25 @@ export class TaskManagerService {
     });
   }
 
-  private async ensureCommittedPublishableGit(task: Task): Promise<GitSnapshotRecord> {
+  /** `committed`: the person decided on what was not committed, so nothing they have not seen goes in with a push. */
+  private async ensureCommittedPublishableGit(task: Task, committed = false): Promise<GitSnapshotRecord> {
     let latestGit = await this.refreshEvidenceInternal({ taskId: task.id });
     const worktree = await this.requireWorktree(task);
-    if (worktree.ownership === 'EXTERNAL' && (latestGit.operationInProgress || latestGit.stagedCount ||
-        latestGit.unstagedCount || latestGit.untrackedCount || latestGit.conflictedCount)) {
-      throw new UserFacingError('Commit your changes in your editor or in Git first.');
-    }
-    if (worktree.ownership === 'MANAGED') {
-      // A merge Git stopped on is finished here, once every file it left conflicted is text that holds
-      // no conflict marker; a file that needs a version chosen is the person's to resolve.
-      if (latestGit.operationInProgress === 'merge') {
-        const conflicts = await unmergedFiles(worktree.worktreePath);
-        const choices = conflicts.filter((file) => !file.lines).map((file) => file.path);
-        if (choices.length > 0) throw new UserFacingError(`Resolve ${fileList(choices)} in your editor or Git client before pushing.`);
-        const marked: string[] = [];
-        for (const file of conflicts) {
-          if (await holdsConflictMarker(path.join(worktree.worktreePath, file.path))) marked.push(file.path);
-        }
-        if (marked.length > 0) throw new UserFacingError(`Resolve the conflicts in ${fileList(marked)} before pushing.`);
-        latestGit = await this.commitWorktree(task, worktree, 'MERGE');
+    if (worktree.ownership === 'EXTERNAL') {
+      if (latestGit.operationInProgress || latestGit.stagedCount || latestGit.unstagedCount || latestGit.untrackedCount || latestGit.conflictedCount) {
+        throw new UserFacingError('Commit your changes in your editor or in Git first.');
       }
-      if (await this.adoptMergedBase(task)) latestGit = await this.refreshEvidenceInternal({ taskId: task.id });
+      return latestGit;
     }
-    if (latestGit.status === 'DIRTY') {
-      return this.createDeliveryCommitUnlocked({ taskId: task.id });
+    const merge = latestGit.operationInProgress === 'merge';
+    if (merge || latestGit.status === 'DIRTY') {
+      // A merge with files left to resolve says which, before anything else.
+      if (merge) await assertMergeResolved(worktree);
+      else if (committed) throw new HostError('CONFLICT', FILES_CHANGED);
+      this.assertNoActiveTaskRun(await this.store.snapshot(), task.id, 'creating a delivery commit');
+      latestGit = await this.commitWorktree(task, worktree);
     }
-    return latestGit;
+    return await this.adoptMergedBase(task) ? this.refreshEvidenceInternal({ taskId: task.id }) : latestGit;
   }
 
   private async withTaskAction<T>(
@@ -7054,6 +7139,29 @@ function sameWorktreeObservation(
     stored.headSha === observed.headSha &&
     stored.error === observed.error
   );
+}
+
+const FILES_CHANGED = 'The files changed. Look at them again.';
+
+/** The message Git wrote for the merge under way, without its comment lines that name the conflicts. */
+async function mergeMessage(folder: string): Promise<string> {
+  const file = path.resolve(folder, (await git(folder, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim());
+  return (await git(folder, ['stripspace', '--strip-comments'], { stdin: await readFile(file, 'utf8').catch(() => 'Merge') })).trim();
+}
+
+/**
+ * A merge Git stopped on is finished once every file it left conflicted is text that holds no conflict
+ * marker; a file that needs a version chosen is the person's to resolve.
+ */
+async function assertMergeResolved(worktree: WorktreeRecord): Promise<void> {
+  const conflicts = await unmergedFiles(worktree.worktreePath);
+  const choices = conflicts.filter((file) => !file.lines).map((file) => file.path);
+  if (choices.length > 0) throw new UserFacingError(`Resolve ${fileList(choices)} in your editor or Git client before pushing.`);
+  const marked: string[] = [];
+  for (const file of conflicts) {
+    if (await holdsConflictMarker(path.join(worktree.worktreePath, file.path))) marked.push(file.path);
+  }
+  if (marked.length > 0) throw new UserFacingError(`Resolve the conflicts in ${fileList(marked)} before pushing.`);
 }
 
 function sameGitObservation(

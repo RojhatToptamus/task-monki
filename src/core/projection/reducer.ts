@@ -1070,6 +1070,11 @@ function reduceAgentReview(
       if (!isTerminalReviewGate(base) || !headSha) {
         return base;
       }
+      // A commit without a file that the review read is not what it read.
+      const treeSha = getString(event.payload, 'treeSha');
+      if (treeSha && base.reviewedTreeSha && treeSha !== base.reviewedTreeSha) {
+        return { ...base, status: 'STALE', summary: 'The commit does not hold all that was reviewed.', updatedAt: event.receivedAt };
+      }
       return {
         ...base,
         reviewedHeadSha: headSha,
