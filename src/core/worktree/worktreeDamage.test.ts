@@ -16,7 +16,9 @@ let own: string;
 let branch: string;
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Dana', '-c', 'user.email=dana@example.com', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const empty = async (...files: string[]) => { for (const file of files) await fs.chmod(file, 0o644).then(() => fs.writeFile(file, '')); };
+/** Written new, because Windows opens no hidden file to write, and Git hides a worktree's link there. */
+const write = (file: string, content: string) => fs.rm(file).then(() => fs.writeFile(file, content));
+const empty = async (...files: string[]) => { for (const file of files) await fs.chmod(file, 0o644).then(() => write(file, '')); };
 const read = (file: string) => fs.readFile(path.join(folder, file), 'utf8');
 
 beforeEach(async () => {
@@ -70,6 +72,7 @@ describe('a worktree after a power cut', () => {
     await expect(worktrees.create({ ...record, damaged: true }, repository)).rejects.toThrow(DAMAGED);
 
     expect((await repaired()).headSha).toBe(record.baseSha);
+    expect(await fs.readdir(own)).not.toContain('ORIG_HEAD');
     expect([await read('src/a'), await read('src/b'), await read('mine'), await read('none')]).toEqual(['a\n', 'changed\n', 'not in Git', '']);
     expect(git(folder, 'status', '--porcelain').split('\n').map((line) => line.trim())).toEqual(['M src/b', '?? mine']);
     expect(git(folder, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(record.branchName);
@@ -156,7 +159,7 @@ describe('a worktree after a power cut', () => {
     git(repository, 'worktree', 'add', '-q', '-b', 'other', other);
     const others = path.join(repository, '.git/worktrees/other');
     await fs.writeFile(path.join(others, 'index.lock'), 'at work');
-    await fs.writeFile(path.join(folder, '.git'), `gitdir: ${others}\n`);
+    await write(path.join(folder, '.git'), `gitdir: ${others}\n`);
     await repaired();
     expect(await fs.readFile(path.join(others, 'index.lock'), 'utf8')).toBe('at work');
     expect(git(folder, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(record.branchName);

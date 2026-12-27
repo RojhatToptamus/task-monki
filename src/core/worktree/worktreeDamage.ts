@@ -81,7 +81,10 @@ export async function repairWorktree(record: WorktreeRecord, repositoryPath: str
   const commit = await newestCommit(record, repositoryPath, common, own);
   await fs.mkdir(own, { recursive: true });
   await freeBranch(record.branchName, repositoryPath);
-  for (const name of await fs.readdir(own)) if (name.endsWith('.lock')) await fs.rm(path.join(own, name));
+  for (const name of await fs.readdir(own)) {
+    // Git reads its note of an earlier commit as a reference, and an empty one as a broken one.
+    if (name.endsWith('.lock') || (name === 'ORIG_HEAD' && !await holds(path.join(own, name)))) await fs.rm(path.join(own, name));
+  }
   const now = await branchCommit(repositoryPath, record.branchName);
   const stands = now && await isWhole(repositoryPath, now, record.baseSha);
   if (!stands || (now !== commit && await isAncestor(repositoryPath, now, commit))) {
