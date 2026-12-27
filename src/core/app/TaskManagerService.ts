@@ -3501,7 +3501,7 @@ export class TaskManagerService {
     if (blocker) throw new UserFacingError(blocker);
     const verified = await this.worktrees.verify(worktree, repositoryPath);
     if (verified.status !== 'PRESENT') throw new UserFacingError(verified.error ?? 'Restore the worktree first.');
-    const removed = await this.worktrees.removeUntouched(verified, repositoryPath);
+    const removed = await this.worktrees.removeUntouched(verified, repositoryPath, await this.leftOutOf(worktree));
     await this.store.updateWorktree(removed, 'WORKTREE_VERIFIED');
   }
 
@@ -5896,15 +5896,22 @@ export class TaskManagerService {
         if (!canRemoveWorktree(task, worktree)) throw new UserFacingError('Only the worktree of a finished task can be removed.');
         const repository = await this.requireAvailableRepository(worktree.repositoryId);
         // Nothing stops for a removal that is refused, and the record has the last commit, which it is restored from.
-        await this.worktrees.inspectRemoval(worktree, repository.path, { restorable: true });
+        const leftOut = await this.leftOutOf(worktree);
+        await this.worktrees.inspectRemoval(worktree, repository.path, { ...leftOut, restorable: true });
         await this.refreshEvidenceInternal({ taskId: task.id }, { persistOnlyIfChanged: true });
         await this.stopArchivedTaskWork(task, worktree);
         await this.snapshots.remove(task.id).catch(() => undefined);
-        const stored = await this.store.updateWorktree(await this.worktrees.free(await this.requireWorktree(task), repository.path), 'WORKTREE_VERIFIED', 'PERSON');
+        const stored = await this.store.updateWorktree(await this.worktrees.free(await this.requireWorktree(task), repository.path, leftOut), 'WORKTREE_VERIFIED', 'PERSON');
         this.events.emit({ type: 'task.updated', taskId: task.id, payload: await this.requireTask(task.id), at: new Date().toISOString() });
         return stored;
       })
     );
+  }
+
+  /** What the person left out of the commits of this worktree, as its removal names it. */
+  private async leftOutOf(worktree: WorktreeRecord): Promise<{ leftOut: readonly string[] }> {
+    const latest = await this.store.getLatestGitSnapshot(worktree.taskId);
+    return { leftOut: latest?.worktreeId === worktree.id ? latest.leftOut ?? [] : [] };
   }
 
   /** What the person is shown before a worktree goes with its task. */
@@ -5943,7 +5950,7 @@ export class TaskManagerService {
         const removal = { givenUp: input.ignoredFiles ?? [] };
         const removed = input.removeWorktree ? snapshot.worktrees.filter((worktree) => worktree.taskId === task.id && worktree.ownership === 'MANAGED') : [];
         // Nothing stops for a deletion that is refused.
-        for (const worktree of removed) await this.worktrees.inspectRemoval(worktree, (await this.requireAvailableRepository(worktree.repositoryId)).path, removal);
+        for (const worktree of removed) await this.worktrees.inspectRemoval(worktree, (await this.requireAvailableRepository(worktree.repositoryId)).path, { ...await this.leftOutOf(worktree), ...removal });
 
         // Preview cleanup is part of deletion authority. The store keeps its
         // resource ledger intact if any process or workspace identity is ambiguous.
@@ -5960,7 +5967,7 @@ export class TaskManagerService {
           if (repository) await this.reviewSnapshots.removeTask(repository.path, task.id).catch(() => undefined);
         }
 
-        for (const worktree of removed) await this.worktrees.remove(worktree, (await this.requireAvailableRepository(worktree.repositoryId)).path, removal);
+        for (const worktree of removed) await this.worktrees.remove(worktree, (await this.requireAvailableRepository(worktree.repositoryId)).path, { ...await this.leftOutOf(worktree), ...removal });
 
         await this.store.serializePersistenceMutation(() =>
           this.store.deleteTask(task.id)

@@ -15,7 +15,8 @@ import {
 } from '../filesystem/secureFilesystem';
 import { git, gitSucceeds } from '../git/gitCli';
 import { resolveAgentGitMetadata } from '../git/AgentGitMetadata';
-import { ignoredFilesNamed } from '../../shared/finishedWork';
+import { filesNamed, ignoredFilesNamed } from '../../shared/finishedWork';
+import { uncommittedFiles } from '../git/GitSnapshotService';
 import { UserFacingError } from '../../shared/userFacingError';
 
 export interface WorktreeSpec {
@@ -61,6 +62,8 @@ interface RemovalOptions {
   restorable?: boolean;
   /** The same, but for these, which the person saw and gives up. */
   givenUp?: readonly string[];
+  /** What the person left out of the commits (`GitSnapshotRecord.leftOut`): nothing else tells them of it, so a refusal names it. */
+  leftOut?: readonly string[];
 }
 
 export class WorktreeService {
@@ -276,17 +279,14 @@ export class WorktreeService {
     if (options.preserveIgnored && (await git(record.worktreePath, ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'])).length > 0) {
       throw new UserFacingError('The worktree has files that Git ignores. Move or delete them first.');
     }
-    if (await hasUncommittedWork(record.worktreePath)) {
-      throw new UserFacingError(
-        'The worktree has uncommitted changes. Commit or discard them first.'
-      );
-    }
+    const uncommitted = await uncommittedFiles(record.worktreePath);
+    if (uncommitted.length > 0) throw new UserFacingError(uncommittedWords(uncommitted, options.leftOut ?? []));
     if (options.restorable) {
       // `create` brings back exactly what the record names, so nothing else may be lost, and the record has to hold.
       if (verified.status !== 'PRESENT') throw new UserFacingError(verified.error ?? 'Git could not read the worktree.');
       const own = await ownIgnoredFiles(record.worktreePath, repositoryPath);
       if (own.length > 0) {
-        throw new UserFacingError(`The worktree still has ${ignoredFilesNamed(own)}. Move or delete ${own.length === 1 ? 'it' : 'them'} first.`);
+        throw new UserFacingError(`The worktree still has ${ignoredFilesNamed(own)}. ${moveFirst(own)}`);
       }
     }
     if (options.givenUp) {
@@ -320,17 +320,17 @@ export class WorktreeService {
    * Removes the folder of finished work and nothing else. Its record is then that of a missing worktree, whose branch
    * and commit `create` restores it from.
    */
-  async free(record: WorktreeRecord, repositoryPath: string): Promise<WorktreeRecord> {
-    const removed = await this.remove(record, repositoryPath, { restorable: true });
+  async free(record: WorktreeRecord, repositoryPath: string, options: Pick<RemovalOptions, 'leftOut'> = {}): Promise<WorktreeRecord> {
+    const removed = await this.remove(record, repositoryPath, { ...options, restorable: true });
     return { ...removed, status: 'MISSING', error: 'You removed its folder.' };
   }
 
   /**
    * Removes a worktree and its task branch while the branch still points at the recorded base, so
    * the task can be prepared again from another one. A branch that moved refuses it before anything
-   * goes, and `remove` refuses uncommitted or untracked files.
+   * goes, and `remove` refuses files that no commit has.
    */
-  async removeUntouched(record: WorktreeRecord, repositoryPath: string): Promise<WorktreeRecord> {
+  async removeUntouched(record: WorktreeRecord, repositoryPath: string, options: Pick<RemovalOptions, 'leftOut'> = {}): Promise<WorktreeRecord> {
     this.assertManaged(record);
     if (!record.branchName.startsWith(`task-monki/task-${record.taskId.slice(0, 8)}-`)) {
       throw new Error('The task branch does not match its task.');
@@ -338,7 +338,7 @@ export class WorktreeService {
     const ref = `refs/heads/${record.branchName}`;
     const tip = await resolveLocalBranch(repositoryPath, ref);
     if (tip && tip !== record.baseSha) throw new UserFacingError('The task already has commits. Create a new task to start from another branch.');
-    const removed = await this.remove(record, repositoryPath);
+    const removed = await this.remove(record, repositoryPath, { ...options, restorable: true });
     // Deleted only at the base read, so a commit made meanwhile keeps it.
     if (tip) await git(repositoryPath, ['update-ref', '-d', ref, record.baseSha]);
     return removed;
@@ -614,9 +614,17 @@ async function sameFile(left: string, right: string): Promise<boolean> {
   }
 }
 
-async function hasUncommittedWork(worktreePath: string): Promise<boolean> {
-  const status = await git(worktreePath, ['status', '--porcelain', '-z']);
-  return status.length > 0;
+/** Why uncommitted files hold a removal. Only those that no page shows are named. */
+function uncommittedWords(files: readonly { path: string; tracked: boolean }[], leftOut: readonly string[]): string {
+  const names = files.map((file) => file.path);
+  if (!names.every((name) => leftOut.includes(name))) return 'The worktree has uncommitted changes. Commit or discard them first.';
+  return files.some((file) => file.tracked)
+    ? `The worktree still has changes in ${filesNamed(names)}, which you left out of the commits. Commit or discard them first.`
+    : `The worktree still has ${filesNamed(names)}, which you left out of the commits. ${moveFirst(names)}`;
+}
+
+function moveFirst(files: readonly string[]): string {
+  return `Move or delete ${files.length === 1 ? 'it' : 'them'} first.`;
 }
 
 async function canonicalPath(filePath: string): Promise<string> {

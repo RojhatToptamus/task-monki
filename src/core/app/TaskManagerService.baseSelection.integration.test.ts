@@ -84,6 +84,12 @@ describe('Explicit worktree base selection', () => {
     await expect(scenario.service.prepareWorktree(createInput(task.id, release))).rejects.toThrow('uncommitted changes');
     await expect(fs.readFile(path.join(prepared.worktree.worktreePath, 'mine.txt'), 'utf8')).resolves.toBe('kept\n');
     await fs.rm(path.join(prepared.worktree.worktreePath, 'mine.txt'));
+    // Nor is a file that Git ignores, which no commit and no page shows.
+    await fs.writeFile(path.join(scenario.repositoryPath, '.git', 'info', 'exclude'), '.env\n');
+    await fs.writeFile(path.join(prepared.worktree.worktreePath, '.env'), 'KEY=1\n');
+    await expect(scenario.service.prepareWorktree(createInput(task.id, release))).rejects.toThrow('The worktree still has .env, which Git ignores. Move or delete it first.');
+    await expect(fs.readFile(path.join(prepared.worktree.worktreePath, '.env'), 'utf8')).resolves.toBe('KEY=1\n');
+    await fs.rm(path.join(prepared.worktree.worktreePath, '.env'));
 
     const rebased = await scenario.service.prepareWorktree(createInput(task.id, release));
     if (rebased.outcome !== 'PREPARED') throw new Error('Expected the worktree prepared again.');

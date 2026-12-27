@@ -248,6 +248,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
     ]);
     uuidFields(snapshot, 'gitSnapshots', ['id', 'taskId', 'iterationId', 'worktreeId']);
     optionalUuidFields(snapshot, 'gitSnapshots', ['diffArtifactId']);
+    if (snapshot.leftOut !== undefined) stringArray(snapshot, 'leftOut', 'gitSnapshots');
     enumField(snapshot, 'status', GIT_STATUSES, 'gitSnapshots');
     for (const key of [
       'aheadCount', 'behindCount', 'stagedCount', 'unstagedCount', 'untrackedCount',

@@ -10,5 +10,5 @@ export async function forEach(ids: readonly string[], work: (id: string) => Prom
 /** Says that several left their list, with the one step that brings them all back. `working` stayed, because an agent works on them. */
 export function sayArchived(notify: Notify, words: { One: string; many: string }, { gone, working, undo }: { gone: number; working: number; undo(): void }): void {
   if (!gone) return;
-  notify(`${gone === 1 ? words.One : `${gone} ${words.many}`} archived.${working ? ` ${working} still ${working === 1 ? 'works' : 'work'}.` : ''}`, 'success', { label: 'Undo', onSelect: undo });
+  notify(`${gone === 1 ? words.One : `${gone} ${words.many}`} archived.${working ? ` ${working} ${working === 1 ? 'is' : 'are'} still running.` : ''}`, 'success', { label: 'Undo', onSelect: undo });
 }
