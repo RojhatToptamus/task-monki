@@ -674,6 +674,8 @@ describe('the bundled Claude Agent ACP', () => {
     const [launch] = fixture.launches;
     expect(launch!.argv).toEqual([path.join(__dirname, CLAUDE_AGENT_ACP_LOADER_NAME), fixture.script, fixture.downloaded.sdk]);
     expect(launch!.env.ELECTRON_RUN_AS_NODE).toBe('1');
+    // Work in the background would go on after the turn's end.
+    expect(launch!.env).toMatchObject({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', CLAUDE_CODE_DISABLE_CRON: '1' });
     // The person's own Claude Code is new enough, so every connection runs it.
     expect(launch!.env.CLAUDE_CODE_EXECUTABLE).toBe(path.join(path.dirname(fixture.personalRan), 'bin', 'claude'));
     const entries = await fixture.log();

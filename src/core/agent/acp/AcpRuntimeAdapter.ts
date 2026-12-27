@@ -1474,15 +1474,16 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   /**
-   * The session's `_meta`: what its connection pins where a repository cannot override it, what a session that only
-   * reads leaves out, and its standing rules.
+   * The session's `_meta`: what its connection pins where a repository cannot override it, what its agent's sessions
+   * all take, what a session that only reads leaves out, and its standing rules.
    */
   private sessionMeta(standingRules?: string, settings?: AgentExecutionSettings): { _meta: Record<string, unknown> } | Record<string, never> {
     const pinned = this.connectionSessionMeta();
     const policy = settings && isAcpReadOnlySettings(settings) ? this.profile.readOnlyTurnPolicy : undefined;
     const reading = policy?.kind === 'SESSION_MODE' ? policy.claudeCodeOptions : undefined;
+    const options = { ...(pinned?.claudeCode as { options?: object } | undefined)?.options, ...this.profile.claudeCodeOptions, ...reading };
     const meta = {
-      ...pinned, ...(reading ? { claudeCode: { options: { ...(pinned?.claudeCode as { options?: object } | undefined)?.options, ...reading } } } : {}),
+      ...pinned, ...(Object.keys(options).length ? { claudeCode: { options } } : {}),
       ...(standingRules ? this.profile.standingRulesMeta?.(standingRules) : {})
     };
     return Object.keys(meta).length ? { _meta: meta } : {};
@@ -4216,6 +4217,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       ? activeRun
       : undefined;
     const update = notification.update;
+    if (update.sessionUpdate === 'tool_call' && !activeRun && this.profile.cancelEndsOwnTurn && !this.replayingProviderSessionIds.has(notification.sessionId)) {
+      // Nobody asked for this turn, and the task says that it is finished: it ends before it changes anything.
+      await client.notify('session/cancel', { sessionId: notification.sessionId }).catch(() => undefined);
+      return;
+    }
     const streamedContent = [
       'agent_message_chunk',
       'agent_thought_chunk',

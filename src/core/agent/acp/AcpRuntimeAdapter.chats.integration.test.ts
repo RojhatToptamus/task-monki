@@ -142,7 +142,29 @@ describe('a chat with an ACP agent', () => {
     expect(await s.service.countChatsEndingWith({ taskId: s.task.id })).toBe(0);
   }, TIMEOUT);
 
+  it('ends a turn that the agent starts by itself after its last one, before it changes a file', async () => {
+    const s = await chatHost({ cancelEndsOwnTurn: true });
+    const run = await s.ended((await s.turn('[agent-test:own-turn] Begin.')).id);
+    await vi.waitFor(async () => expect(await s.received('session/cancel')).toHaveLength(1), { timeout: 10_000, interval: 25 });
+    await new Promise((resolve) => setTimeout(resolve, 1_800));
+    expect((await s.log()).filter((entry) => entry.event === 'own-turn-wrote')).toEqual([]);
+    expect((await s.detail()).runs.find((candidate) => candidate.id === run.id)).toMatchObject({ status: 'COMPLETED' });
+    // The chat goes on as usual.
+    await s.ended((await s.turn('[agent-test:answer] Go on.')).id);
+  }, TIMEOUT);
+
   // Such a chat can read in the person's own folder, and nothing compares it afterwards.
+  it('starts every session of an agent with what its profile sets, beside what a session that only reads leaves out', async () => {
+    const { claudeCodeOptions, readOnlyTurnPolicy } = CLAUDE_AGENT_ACP_PROFILE;
+    const s = await chatHost({ claudeCodeOptions, readOnlyTurnPolicy: { ...readOnlyTurnPolicy as Extract<AcpRuntimeProfile['readOnlyTurnPolicy'], { kind: 'SESSION_MODE' }>, modeId: 'read-only' } });
+    await s.ended((await s.ask(randomUUID(), '[agent-test:answer] What is here?')).id);
+    await s.ended((await s.turn('[agent-test:answer] Work on it.')).id);
+    const disallowedTools = ['Monitor', 'ScheduleWakeup', 'Workflow'];
+    expect((await s.received('session/new')).map((entry) => entry.meta)).toEqual([
+      { claudeCode: { options: { disallowedTools, settingSources: ['user'] } } }, { claudeCode: { options: { disallowedTools } } }
+    ]);
+  }, TIMEOUT);
+
   it('loads nothing of a repository\'s Claude settings where it only reads, and points once to the instructions that this leaves out', async () => {
     const s = await chatHost({ readOnlyTurnPolicy: { ...CLAUDE_AGENT_ACP_PROFILE.readOnlyTurnPolicy as Extract<AcpRuntimeProfile['readOnlyTurnPolicy'], { kind: 'SESSION_MODE' }>, modeId: 'read-only' } });
     const chat = randomUUID();
