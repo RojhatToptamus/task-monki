@@ -8,6 +8,7 @@ import { keepSame } from '../model/keepSame';
 import type { TokenLine } from '../model/syntaxHighlight';
 import { Code, SyntaxCode } from './Code';
 import { Tooltip } from './Tooltip';
+import { useScrollStop } from './useScrollStop';
 import { useSyntaxLines } from './useSyntaxLines';
 
 /** Opens a file that an answer names, in the chat's own folder; absent where a message has no files to open. */
@@ -113,8 +114,10 @@ function MarkdownList({ node, drawing }: { node: List; drawing: Drawing }) {
 function MarkdownTable({ node, drawing }: { node: Table; drawing: Drawing }) {
   const [header, ...rows] = node.children;
   const columns = tableColumns(node, drawing.grows);
+  const box = useRef<HTMLDivElement>(null);
+  const stop = useScrollStop(box);
   return (
-    <div className="p-prose__table" tabIndex={0} role="group" aria-label="Table">
+    <div ref={box} className="p-prose__table" {...stop} role="group" aria-label="Table">
       <table>
         <colgroup>{columns.map(({ width }, index) => <col key={index} style={{ width: `${width}%` }} />)}</colgroup>
         {header ? <thead><tr>{header.children.map((cell, index) => <th key={index} align={columns[index]?.align}>{children(cell, drawing)}</th>)}</tr></thead> : null}
