@@ -26,6 +26,8 @@ beforeEach(async () => {
   repository = path.join(root, 'çalışma', 'shop');
   await fs.mkdir(path.join(repository, 'src'), { recursive: true });
   git(repository, 'init', '-q', '-b', 'main');
+  // Git for Windows writes other line ends into a checkout.
+  git(repository, 'config', 'core.autocrlf', 'false');
   for (const name of ['a', 'b']) await fs.writeFile(path.join(repository, 'src', name), `${name}\n`);
   await fs.writeFile(path.join(repository, 'none'), '');
   git(repository, 'add', '.');
