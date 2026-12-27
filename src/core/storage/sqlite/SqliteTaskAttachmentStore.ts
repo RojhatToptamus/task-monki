@@ -461,6 +461,11 @@ export class SqliteTaskAttachmentStore {
     }
   }
 
+  /** Where the files of a task are, and nothing else is. */
+  taskFolder(taskId: string): string {
+    return path.join(this.managedFileRoot, taskStorageFolder(taskId));
+  }
+
   private async verifyTaskRecords(records: readonly TaskAttachmentRecord[]): Promise<VerifiedTaskAttachment[]> {
     return Promise.all(records.map(async (record) => ({
       record: structuredClone(record),
@@ -656,8 +661,12 @@ function stagedStorageKey(record: Pick<StagedAttachmentRecord, 'draftId' | 'id' 
   return `task/attachments/staging/${record.draftId}/${record.id}${extension(record.displayName)}`;
 }
 
+function taskStorageFolder(taskId: string): string {
+  return `task/attachments/tasks/${taskId}`;
+}
+
 function taskStorageKey(record: Pick<TaskAttachmentRecord, 'taskId' | 'id' | 'displayName'>): string {
-  return `task/attachments/tasks/${record.taskId}/${record.id}${extension(record.displayName)}`;
+  return `${taskStorageFolder(record.taskId)}/${record.id}${extension(record.displayName)}`;
 }
 
 function extension(displayName: string): string {

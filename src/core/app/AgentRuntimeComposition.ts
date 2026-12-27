@@ -65,6 +65,7 @@ export function createBuiltInAgentRuntimes(
       clientToolBridge: options.clientToolBridge,
       ...(options.chatTools ? { chatTools: options.chatTools } : {}),
       taskFilePaths: async (taskId) => (await store.verifyTaskAttachments(taskId)).map((file) => file.absolutePath),
+      taskFilesFolder: (taskId) => store.taskAttachmentsFolder(taskId),
       ...connections
     });
   });

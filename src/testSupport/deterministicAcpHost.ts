@@ -35,7 +35,7 @@ export async function deterministicAcpEnvironment(): Promise<DeterministicAcpEnv
 /** The deterministic ACP runtime, a real provider process that runs no model, as a service's only and default runtime. */
 export async function deterministicAcpRuntimes(
   environment: DeterministicAcpEnvironment,
-  context: { persistence: Pick<ApplicationPersistence, 'settings' | 'taskRuntime' | 'agentRuntime'>; events: AppEventBus },
+  context: { persistence: Pick<ApplicationPersistence, 'tasks' | 'settings' | 'taskRuntime' | 'agentRuntime'>; events: AppEventBus },
   /** What a test's agent does otherwise, as a product's profile says it. */
   profile: Partial<AcpRuntimeProfile> = {}
 ): Promise<AcpRuntimeAdapter[]> {
@@ -63,6 +63,7 @@ export async function deterministicAcpRuntimes(
         TMP: temporaryDir,
         TEMP: temporaryDir
       },
+      taskFilesFolder: (taskId) => persistence.tasks.taskAttachmentsFolder(taskId),
       requestTimeoutMs: 5_000,
       interruptCompletionTimeoutMs: 5_000,
       runtimeResolver: async () => ({

@@ -60,7 +60,7 @@ You use your own account, at your own risk and under the provider's terms.
 
 ## Before you start
 
-An agent runs with your rights: it can run commands, use the network, and read, change, or delete your files, also outside its worktree. Only Codex runs its commands in a sandbox, and **Full access** turns that off.
+An agent runs with your rights: it can run commands, use the network, and read, change, or delete your files, also outside its worktree. On a task, only Codex runs its commands in a sandbox, and **Full access** turns that off.
 
 Use repositories that you can recover, and do not run prompts or repositories that you do not trust. Task Monki is experimental software.
 

@@ -11,6 +11,7 @@ import {
   type AgentRuntimeId
 } from '../../../shared/agent';
 import type { AcpToolCallUpdate } from './AcpProtocol';
+import { claudeReadingOptions, type ClaudeReadingSession } from './ClaudeReadingReach';
 import {
   OPENCODE_ASKING_MODE,
   OPENCODE_ENVIRONMENT,
@@ -89,8 +90,8 @@ export interface AcpRuntimeProfile {
         previewModeId?: string;
         /** The mode alone is not enough: what only reads runs in a process of its own, with this set in it. */
         ownProcess?: { environment: Readonly<Record<string, string>> };
-        /** What such a session takes besides, in its `_meta.claudeCode.options`. */
-        claudeCodeOptions?: Readonly<Record<string, unknown>>;
+        /** What such a session takes besides, in its `_meta.claudeCode.options`: it loads no settings of the repository, and reads nothing outside its folder. */
+        claudeCodeOptions?(session: ClaudeReadingSession): Promise<Readonly<Record<string, unknown>>>;
         policyId: string;
         detail: string;
       }
@@ -439,11 +440,10 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   readOnlyTurnPolicy: {
     kind: 'SESSION_MODE',
     modeId: 'plan',
-    // A repository's hooks and MCP servers are commands that start with the session: to review somebody else's branch must not run them.
-    claudeCodeOptions: { settingSources: ['user'] },
-    policyId: 'claude-agent-acp/plan-preview-generation@v2',
+    claudeCodeOptions: (session) => claudeReadingOptions(session),
+    policyId: 'claude-agent-acp/plan-preview-generation@v3',
     detail:
-      'Claude Agent ACP plan mode limits normal edits. Its session loads nothing of the repository\'s own Claude settings, so no hook and no MCP server of it runs. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
+      'Claude Agent ACP plan mode limits normal edits. Claude Code\'s own block and sandbox keep the session to its folder, its Git data and the files the person attached. The session loads nothing of the repository\'s own Claude settings, so no hook and no MCP server of it runs. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
   },
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
   designSkillAdditionalDirectoryRequired: true,

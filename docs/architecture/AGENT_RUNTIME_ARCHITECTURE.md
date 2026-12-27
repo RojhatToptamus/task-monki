@@ -631,7 +631,8 @@ binary. Every other program, and what happens without it:
   on Linux. `/usr/bin/git` without Apple's tools only opens their installer, so
   it is not run.
 - An agent, or Design's browser: its download.
-- `bubblewrap` on Linux: the sandbox check above.
+- `bubblewrap` on Linux: the sandbox check above. A run of Claude that only reads also
+  needs `socat`, and runs no commands without both.
 - `gh`: optional. A GitHub token can be pasted in Settings › Repositories.
 - Docker, and a project's own tools such as npm: only a preview whose
   configuration names them. The preview fails with the program and its step.
