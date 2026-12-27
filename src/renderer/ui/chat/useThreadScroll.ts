@@ -1,11 +1,45 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { pieces } from '../../parts/piece';
+import { IS_MAC } from '../../parts/shortcut';
 
 /** Within this distance of the end, new words keep the view at the end. */
 const AT_END = 24;
 const REST_SPACE = 12;
-/** So much of the last page stays in view on the next one. */
-const PAGE_KEEPS = 40;
+
+/** Where the keys lead in a thread: to its start, to its end, or one page up or down. */
+export type ThreadMove = 'start' | 'end' | -1 | 1;
+
+/**
+ * What a key does to the thread, from the thread itself or from the field of the message; nothing where what has the keys
+ * scrolls that way itself. The browser would move by a number of pixels that it fixes as the key goes down, and stop short
+ * where a turn out of sight gets its real height on the way.
+ */
+export function threadMove(event: ReactKeyboardEvent, scroller: HTMLElement | null): ThreadMove | undefined {
+  const target = event.target;
+  if (!scroller || event.defaultPrevented || event.nativeEvent.isComposing || !(target instanceof HTMLElement)) return undefined;
+  const field = target instanceof HTMLTextAreaElement;
+  if (!field && !scroller.contains(target)) return undefined;
+  const to = moveOf(event, field ? 'field' : target === scroller ? 'thread' : 'inside');
+  if (to === undefined) return undefined;
+  const up = to === -1 || to === 'start';
+  for (let box: HTMLElement | null = target; box && box !== scroller; box = box.parentElement) {
+    if (box.scrollHeight <= box.clientHeight + 1 || (!field && !/auto|scroll/u.test(getComputedStyle(box).overflowY))) continue;
+    if (up ? box.scrollTop > 0 : box.scrollTop + box.clientHeight < box.scrollHeight - 1) return undefined;
+    if (field) break;
+  }
+  return to;
+}
+
+function moveOf({ key, shiftKey, altKey, metaKey, ctrlKey }: ReactKeyboardEvent, from: 'field' | 'thread' | 'inside'): ThreadMove | undefined {
+  if (altKey || ctrlKey) return undefined;
+  if (key === ' ') return from === 'thread' && !metaKey ? (shiftKey ? -1 : 1) : undefined;
+  if (shiftKey) return undefined;
+  if (metaKey) return from === 'field' || !IS_MAC ? undefined : key === 'ArrowUp' ? 'start' : key === 'ArrowDown' ? 'end' : undefined;
+  if (key === 'PageUp') return -1;
+  if (key === 'PageDown') return 1;
+  // In the field these two move the caret.
+  return from === 'field' ? undefined : key === 'Home' ? 'start' : key === 'End' ? 'end' : undefined;
+}
 
 /**
  * The scroll of a thread. It follows new words while the reader is at the end, however fast they come,
@@ -17,8 +51,7 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
   content: RefObject<HTMLDivElement | null>;
   atEnd: boolean;
   toEnd(): void;
-  /** Moves the view by one page, as the keys do in it. */
-  page(direction: -1 | 1): void;
+  move(to: ThreadMove): void;
   hold(element: HTMLElement): () => void;
 } {
   const scroller = useRef<HTMLDivElement>(null);
@@ -61,10 +94,18 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
     setAtEnd(true);
   }, [settled]);
 
-  const page = useCallback((direction: -1 | 1) => {
+  const move = useCallback((to: ThreadMove) => {
     const view = scroller.current;
-    if (view) view.scrollTop += direction * (view.clientHeight - PAGE_KEEPS);
-  }, []);
+    if (!view) return;
+    if (to === 'end') toEnd();
+    else if (to === 'start') view.scrollTop = 0;
+    else {
+      // A page is what can be read of the view: what fades out at its foot, and the line that is half in it, come again.
+      const covered = Number.parseFloat(getComputedStyle(view).scrollPaddingBottom) || 0;
+      const line = Number.parseFloat(getComputedStyle(content.current ?? view).lineHeight) || 0;
+      view.scrollTop += to * (view.clientHeight - covered - line);
+    }
+  }, [toEnd]);
 
   useLayoutEffect(() => {
     const view = scroller.current;
@@ -144,5 +185,5 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
       mark();
     };
   }, [mark, settled]);
-  return { scroller, content, atEnd, toEnd, page, hold };
+  return { scroller, content, atEnd, toEnd, move, hold };
 }

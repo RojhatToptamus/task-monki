@@ -428,6 +428,58 @@ describe('the page keys in the field', () => {
   });
 });
 
+describe('the keys in the thread', () => {
+  const open = () => {
+    show(answered());
+    const thread = screen.getByRole('region', { name: 'Chat' });
+    Object.defineProperty(thread, 'clientHeight', { value: 500, configurable: true });
+    Object.defineProperty(thread, 'scrollHeight', { value: 3_000, configurable: true });
+    // As the styles say it: what fades out at the foot, and one line of words.
+    thread.style.setProperty('scroll-padding-bottom', '64px');
+    (thread.firstElementChild as HTMLElement).style.lineHeight = '22px';
+    thread.scrollTop = 1_000;
+    return thread;
+  };
+  /** Whether the app took the key. Else the browser would move by a number of pixels that a growing turn makes wrong. */
+  const takes = (element: HTMLElement, key: string, held = {}) => !fireEvent.keyDown(element, { key, ...held });
+
+  it('lead to its start and its end, not a number of pixels away', () => {
+    const thread = open();
+    expect(takes(thread, 'Home')).toBe(true);
+    expect(thread.scrollTop).toBe(0);
+    expect(takes(thread, 'End')).toBe(true);
+    expect(thread.scrollTop).toBe(3_000);
+  });
+
+  it('turn a page by what could be read of it, so no line is seen only as it fades out', () => {
+    const thread = open();
+    for (const [key, held] of [['PageDown', {}], [' ', {}]] as const) {
+      thread.scrollTop = 1_000;
+      expect(takes(thread, key, held)).toBe(true);
+      expect(thread.scrollTop).toBe(1_000 + 500 - 64 - 22);
+    }
+    expect(takes(thread, ' ', { shiftKey: true })).toBe(true);
+    expect(thread.scrollTop).toBe(1_000);
+  });
+
+  it('stay with what has them: a button its space bar, and a box its own scroll', () => {
+    const thread = open();
+    const button = screen.getByRole('button', { name: 'Copy the answer' });
+    expect(takes(button, ' ')).toBe(false);
+    expect(takes(button, 'PageDown')).toBe(true);
+    const box = button.parentElement!;
+    box.style.overflowY = 'auto';
+    Object.defineProperty(box, 'clientHeight', { value: 100, configurable: true });
+    Object.defineProperty(box, 'scrollHeight', { value: 400, configurable: true });
+    expect(takes(button, 'PageDown')).toBe(false);
+    // It has nothing above it, so that way the thread moves.
+    thread.scrollTop = 1_000;
+    expect(takes(button, 'PageUp')).toBe(true);
+    expect(thread.scrollTop).toBeLessThan(1_000);
+    expect(takes(button, 'Home', { ctrlKey: true })).toBe(false);
+  });
+});
+
 describe('a message that did not arrive', () => {
   it('says why, and goes out again or back into the field', async () => {
     const { writing } = show(makeChatRecords({ chatMessages: [makeChatMessage({ state: 'NOT_SENT', detail: 'Codex could not start.' })] }));

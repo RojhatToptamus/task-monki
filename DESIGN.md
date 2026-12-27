@@ -667,6 +667,7 @@ needed, when the work is done and while it is out of sight.
 - Every action works with the keys. Arrow keys move in a list or a group, and Escape closes the top
   layer. Enter never sends while a word is being composed.
 - In a chat, Page Up and Page Down turn its pages from the field too, unless the words there scroll that way.
+  A page is what can be read: what fades out at the foot comes again on the next one.
 - A table or a block of code is a stop for the keys only while it scrolls.
 - Color is never alone. A word or a shape stands beside it.
 - The tokens hold the contrast (`docs/design/THEMES.md`).
