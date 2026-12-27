@@ -244,7 +244,7 @@ describe('Settings › Agents', () => {
       settings: { disabledRuntimeIds: ['codex'] } })} />);
     await screen.findByRole('group', { name: 'OpenCode' });
     expect(screen.getAllByRole('group').map((row) => row.getAttribute('aria-label')).filter(Boolean)).toEqual(['Grok', 'Codex', 'OpenCode', 'Antigravity']);
-    expect(rowState('OpenCode')).toBe('OpenCode on this computer');
+    expect(rowState('OpenCode')).toBe('On this computer');
     expect(card('OpenCode').queryByRole('group', { name: /connects$/u })).toBeNull();
     // Signed out, with nothing to choose: the row says what to run.
     expect(rowState('Antigravity')).toBe('Not connected');
