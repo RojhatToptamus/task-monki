@@ -3,9 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createHost, type Host, type HostConfig } from '../composeHost';
+import { createHost, hostFailureReason, type Host, type HostConfig } from '../composeHost';
 import { nodeHostExecutables } from '../nodeExecutables';
-import { hostFailureReason, openHost } from './main';
+import { openHost } from './main';
 
 const roots: string[] = [];
 const hosts: Host[] = [];

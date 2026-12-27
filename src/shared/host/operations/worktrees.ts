@@ -6,7 +6,11 @@ import type { ExecuteOpenTargetActionRequest, InspectOpenTargetRequest, InspectW
 /** A task's worktree: preparing, reconnecting, comparing, reading and opening it. */
 export const WORKTREES_OPERATIONS = {
   inspectOpenTarget: query<InspectOpenTargetRequest, OpenTargetInspection>({ parse: object('the request') }),
-  executeOpenTargetAction: command<ExecuteOpenTargetActionRequest, OpenTargetActionResult>({ parse: object('the request') }),
+  executeOpenTargetAction: command<ExecuteOpenTargetActionRequest, OpenTargetActionResult>({
+    parse: object('the request'),
+    // The others answer with a path or a text, which the window copies.
+    needsScreen: ({ action }) => action === 'open' || action === 'reveal' || action === 'openTerminal'
+  }),
   /** Through a hub, a file of the task's own worktree, read only where it resolves inside it. */
   readWorktreeFile: query<ReadWorktreeFileRequest, WorktreeFileRead, RemoteWorktreeFileInput>({
     parse: object('the request'),

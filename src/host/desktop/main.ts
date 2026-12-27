@@ -1,17 +1,15 @@
 import path from 'node:path';
-import { resolveClaudeAgentAcpLoaderPath, resolveClaudeAgentAcpPath } from '../../core/agent/acp/AcpConnectionLaunch';
 import { resolveClientToolMcpServerPath } from '../../core/agent/clientTools/ClientToolBridge';
 import { resolveDesignBrowserSocketRoot } from '../../core/design/AgentBrowserRuntimePath';
-import { resolveDesignSkillPackRoot } from '../../core/design/DesignSkillPack';
 import { createNodeOpenTargetHost } from '../../core/open/OpenTargetService';
 import { resolveOwnedProcessLauncherPath } from '../../core/process/ownedProcess';
 import { ApplicationPersistenceRecovery } from '../../core/storage/sqlite/ApplicationPersistence';
-import { DatabaseIntegrityError, DatabaseVersionError, SqlitePersistenceError } from '../../core/storage/sqlite/SqliteErrors';
-import { StoreOwnedElsewhereError } from '../../core/storage/StoreOwnershipLease';
-import { taskWorktreeRoot } from '../../core/worktree/WorktreeService';
-import type { ConnectionKeyErrorCode, ConnectionKeyRequest, DesktopHostConfiguration, HostFailureReason, HostToMainMessage, MainToHostMessage, NativeCall } from '../../shared/host/desktopHost';
+import {
+  HOST_EXIT_CODES,
+  type ConnectionKeyErrorCode, type ConnectionKeyRequest, type DesktopHostConfiguration, type HostToMainMessage, type MainToHostMessage, type NativeCall
+} from '../../shared/host/desktopHost';
 import { KeychainUnavailableError, type ConnectionKeyAccess } from '../../core/connections/ConnectionService';
-import { createHost, type Host, type HostConfig } from '../composeHost';
+import { createHost, hostFailureReason, profileService, type Host, type HostConfig } from '../composeHost';
 import { DesktopGitHostLender, desktopGitHostAccess } from './desktopGitHostLender';
 import { configureGitHubApi } from '../../core/github/GitHubApi';
 import { configureGitLabApi } from '../../core/gitlab/GitLabApi';
@@ -33,7 +31,6 @@ const parentPort = (process as NodeJS.Process & { parentPort: ParentPort }).pare
 /** Main's binary runs every owned child as Node. */
 const RUN_AS_NODE = { ELECTRON_RUN_AS_NODE: '1' };
 const PARENT_WATCH_MS = 1_000;
-const EXIT_CODES: Record<HostFailureReason, number> = { PROFILE_LOCKED: 64, PROFILE_OTHER_VERSION: 65, PROFILE_CORRUPT: 66, STARTUP: 67, PROFILE_OLDER_VERSION: 68 };
 
 let host: Host | undefined;
 let stopping: Promise<void> | undefined;
@@ -118,19 +115,15 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
     },
     service: ({ persistence }) => {
       const openTarget = createNodeOpenTargetHost();
+      const service = profileService({ persistence, app, node: executable, agentCwd: configuration.providerRuntimeCwd });
       return {
-        worktreeRoot: taskWorktreeRoot(),
-        agentCwd: configuration.providerRuntimeCwd,
-        // This computer's connections: their homes outside the profile's backups, keys in main.
+        ...service,
+        // This computer's connections: their keys are in main, and so is the browser.
         connections: {
-          root: persistence.paths.connectionsRoot,
+          ...service.connections,
           keys: CONNECTION_KEYS,
           openSignInPage: (url: string) => native({ method: 'openExternal', args: [url] })
         },
-        programsRoot: path.join(userDataDir, 'programs'),
-        // Runs on main's own binary as Node.
-        claudeAdapter: { node: executable, loader: resolveClaudeAgentAcpLoaderPath(app), adapterEntry: resolveClaudeAgentAcpPath(app) },
-        log: (message) => console.error(message),
         keepAwake: (on) => parentPort.postMessage({ type: 'keep-awake', on }),
         ...(configuration.agentsDisabledReason
           ? { agentProviderStartupDisabledReason: configuration.agentsDisabledReason, allowAgentNetworkAccess: false }
@@ -140,12 +133,7 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
           openDefault: (filePath: string) => native({ method: 'openPath', args: [filePath] }),
           reveal: (filePath: string) => native({ method: 'revealPath', args: [filePath] })
         },
-        previewEnabled: true,
-        previewRoot: path.join(userDataDir, 'preview-runtime'),
         previewOpenHost: { openExternal: (url: string) => native({ method: 'openExternal', args: [url] }) },
-        designSkillRoot: resolveDesignSkillPackRoot(app),
-        reviewSnapshotRoot: path.join(userDataDir, 'review-snapshots'),
-        clientToolCredentialRoot: path.join(userDataDir, 'client-tool-credentials'),
         ...(configuration.designCanvas
           ? {
               designRepositoryRoot: persistence.paths.designRepositoryRoot,
@@ -158,15 +146,6 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
       };
     }
   };
-}
-
-export function hostFailureReason(error: unknown): HostFailureReason {
-  if (error instanceof StoreOwnedElsewhereError) return 'PROFILE_LOCKED';
-  if (error instanceof DatabaseVersionError) return error.actualVersion < error.supportedVersion ? 'PROFILE_OLDER_VERSION' : 'PROFILE_OTHER_VERSION';
-  if (error instanceof DatabaseIntegrityError || (error instanceof SqlitePersistenceError && (error.kind === 'CORRUPT' || error.kind === 'NOT_DATABASE'))) {
-    return 'PROFILE_CORRUPT';
-  }
-  return 'STARTUP';
 }
 
 /** Opens the profile. Data of an older version stops it, unless the person chose to start fresh. */
@@ -199,7 +178,7 @@ async function fail(error: unknown): Promise<void> {
   console.error('Task Monki\'s engine could not start.', error);
   parentPort.postMessage({ type: 'failed', reason, message: error instanceof Error ? error.message : String(error) });
   await host?.shutdown().catch(() => undefined);
-  process.exit(EXIT_CODES[reason]);
+  process.exit(HOST_EXIT_CODES[reason]);
 }
 
 function stop(): Promise<void> {

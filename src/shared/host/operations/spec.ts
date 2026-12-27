@@ -74,6 +74,8 @@ export interface OperationSpec<I, O, R = never, A = void> {
   readonly parse: (input: unknown) => I;
   /** A read the stores alone answer: it runs no program, so it is served while the host still recovers. */
   readonly fromStores: boolean;
+  /** Whether this call needs the screen of the host's own computer: a window on another computer cannot make it. */
+  readonly needsScreen: (input: unknown) => boolean;
   /** Present exactly when `access` is a remote class. */
   readonly remote?: RemoteSpec<R, A>;
   /** Type only: what the operation answers. */
@@ -95,6 +97,7 @@ interface Declared<I> {
   access?: 'shell';
   maxInputBytes?: number;
   parse: (input: unknown) => I;
+  needsScreen?: (input: I) => boolean;
 }
 
 interface DeclaredQuery<I> extends Declared<I> {
@@ -134,6 +137,7 @@ function spec<I, O, R, A>(kind: 'query' | 'command', declared: DeclaredQuery<I> 
     maxInputBytes: declared.maxInputBytes ?? DEFAULT_MAX_INPUT_BYTES,
     parse: declared.parse,
     fromStores: declared.fromStores === true,
+    needsScreen: (declared.needsScreen ?? (() => false)) as (input: unknown) => boolean,
     ...(remote ? {
       remote: {
         ...(delivery ? { delivery: typeof delivery === 'function' ? delivery : () => delivery } : {}),

@@ -1,6 +1,7 @@
-import type {
-  ConnectionKeyErrorCode, ConnectionKeyRequest, DesktopHostConfiguration, GitHostLendRequest, GitHostLoan, GitHostLoanRefusal, HostFailureReason, HostStatus,
-  HostToMainMessage, MainToHostMessage, NativeCall
+import {
+  HOST_STOP_BUDGET_MS, hostFailureOf,
+  type ConnectionKeyErrorCode, type ConnectionKeyRequest, type DesktopHostConfiguration, type GitHostLendRequest, type GitHostLoan, type GitHostLoanRefusal,
+  type HostFailureReason, type HostStatus, type HostToMainMessage, type MainToHostMessage, type NativeCall
 } from '../shared/host/desktopHost';
 import type { RemoteProvider } from '../shared/remoteWork';
 
@@ -53,9 +54,7 @@ export interface HostSupervisorOptions<Port> {
 /** After a crash while ready, a restart after 1 s, 5 s and 15 s, at most three in five minutes. */
 const RESTART_DELAYS_MS = [1_000, 5_000, 15_000];
 const RESTART_WINDOW_MS = 5 * 60_000;
-const SHUTDOWN_BUDGET_MS = 60_000;
 const STDERR_TAIL_BYTES = 4 * 1024;
-const FAILURES_BY_EXIT_CODE: Record<number, HostFailureReason> = { 64: 'PROFILE_LOCKED', 65: 'PROFILE_OTHER_VERSION', 66: 'PROFILE_CORRUPT', 67: 'STARTUP', 68: 'PROFILE_OLDER_VERSION' };
 
 /**
  * Runs This computer's host in a utility process: starts it before the window, says what the window
@@ -183,7 +182,7 @@ export class HostSupervisor<Port> {
       const budget = this.setTimer(() => {
         this.options.log('Task Monki\'s host did not stop in time; ending it.\n');
         child.kill();
-      }, this.options.shutdownBudgetMs ?? SHUTDOWN_BUDGET_MS);
+      }, this.options.shutdownBudgetMs ?? HOST_STOP_BUDGET_MS);
       child.once('exit', () => {
         this.clearTimer(budget);
         resolve();
@@ -198,7 +197,8 @@ export class HostSupervisor<Port> {
     this.child = undefined;
     this.options.keepAwake(false);
     if (this.stopping) return;
-    const failure = this.failure ?? (!ready && FAILURES_BY_EXIT_CODE[code] ? { reason: FAILURES_BY_EXIT_CODE[code]!, message: 'Task Monki could not open its data.' } : undefined);
+    const reason = ready ? undefined : hostFailureOf(code);
+    const failure = this.failure ?? (reason ? { reason, message: 'Task Monki could not open its data.' } : undefined);
     if (failure || !ready) {
       this.setStatus({
         state: 'stopped',

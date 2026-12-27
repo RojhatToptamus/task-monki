@@ -87,6 +87,16 @@ export type MainToHostMessage =
  */
 export type HostFailureReason = 'PROFILE_LOCKED' | 'PROFILE_OLDER_VERSION' | 'PROFILE_OTHER_VERSION' | 'PROFILE_CORRUPT' | 'STARTUP';
 
+/** What a host's process exits with when it could not start, for who started it and has no message from it. */
+export const HOST_EXIT_CODES: Readonly<Record<HostFailureReason, number>> = {
+  PROFILE_LOCKED: 64, PROFILE_OTHER_VERSION: 65, PROFILE_CORRUPT: 66, STARTUP: 67, PROFILE_OLDER_VERSION: 68
+};
+export function hostFailureOf(exitCode: number | null): HostFailureReason | undefined {
+  return (Object.keys(HOST_EXIT_CODES) as HostFailureReason[]).find((reason) => HOST_EXIT_CODES[reason] === exitCode);
+}
+/** How long a host that stops may take before it is ended. */
+export const HOST_STOP_BUDGET_MS = 60_000;
+
 export type HostToMainMessage =
   | { type: 'ready' }
   | { type: 'failed'; reason: HostFailureReason; message: string }

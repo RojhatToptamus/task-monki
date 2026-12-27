@@ -906,6 +906,11 @@ export class ApplicationPreviewService {
     return { url, opened: !!this.options.openHost };
   }
 
+  /** The port of each running preview. */
+  async ports(): Promise<number[]> {
+    return (await (await this.host()).list()).flatMap(({ active, url }) => (active && url ? [Number(new URL(url).port)] : []));
+  }
+
   /** The worktree's task is archived: its preview stops, its data kept for a reopened task. */
   async stopForArchive(worktree: WorktreeRecord): Promise<void> {
     const host = await this.host();
