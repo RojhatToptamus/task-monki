@@ -19,11 +19,11 @@
   </a>
 </p>
 
-Task Monki is a desktop app that runs coding agents on your own computer. Each task gets its own copy of the code, so several agents can work on one repository at the same time.
+Task Monki is a desktop app that runs coding agents on your own computer, or on a Linux server of yours. Each task gets its own copy of the code, so several agents can work on one repository at the same time.
 
 ## How it works
 
-1. Add a folder with a Git repository, and write a task.
+1. Add a folder with a Git repository, or begin a new project. Then write a task.
 2. An agent works on it in a separate Git worktree, on its own branch. You see its plan, commands, and questions.
 3. Read the changes, run them in a Preview, and ask another agent for a review. Send findings back to be fixed.
 4. Commit under your own name. Then open a draft pull request on GitHub or a merge request on GitLab, or push the branch yourself.
@@ -37,6 +37,8 @@ Task Monki reads Git and GitHub itself. What an agent reports about its own work
 
 There is more when you need it:
 
+- **Chat** talks an idea through, with a project or without one. **Make it a task** turns the chat into work.
+- **Servers** run the agents on your own Linux server. They go on there when you close your laptop. See [Work on your own server](docs/INSTALL.md#work-on-your-own-server).
 - **Preview** starts the app from a task's worktree, with its services and databases. You approve the commands first. See the [Preview guide](docs/PREVIEW_GUIDE.md).
 - **Design** builds an interface from a brief, on a canvas. It needs macOS and downloads its own browser.
 
@@ -64,7 +66,7 @@ An agent runs with your rights: it can run commands, use the network, and read, 
 
 Use repositories that you can recover, and do not run prompts or repositories that you do not trust. Task Monki is experimental software.
 
-Your tasks and worktrees stay on your computer. Task Monki sends no usage data. Each agent sends your prompts and code to its provider.
+Your tasks and worktrees stay on your computer, or on your server if you work there. Task Monki sends no usage data. Each agent sends your prompts and code to its provider.
 
 ## Run from source
 
