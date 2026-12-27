@@ -8,6 +8,7 @@ import {
   posixModeMatches,
   syncDirectoryIfSupported
 } from '../filesystem/secureFilesystem';
+import { readProcessStart } from '../process/processStart';
 
 /** Another live process holds the profile: a second app, or a host that has not exited yet. */
 export class StoreOwnedElsewhereError extends Error {
@@ -26,59 +27,60 @@ export interface StoreOwnershipLease {
   token: string;
   pid: number;
   acquiredAt: string;
+  /** When its process started (`readProcessStart`). Absent where the system does not say, and in a lease of 0.7.0 or older. */
+  started?: string;
 }
 
 export async function acquireStoreOwnershipLease(
   baseDir: string,
   leasePath: string
 ): Promise<StoreOwnershipLease> {
-  for (let attempt = 0; attempt < 16; attempt += 1) {
-    const lease: StoreOwnershipLease = {
-      token: randomUUID(),
-      pid: process.pid,
-      acquiredAt: new Date().toISOString()
-    };
-    const ownerPath = storeLeaseOwnerPath(baseDir, path.basename(leasePath), lease.token);
-    await writeStoreLeaseFile(ownerPath, lease);
-    let linked = false;
+  const started = await readProcessStart(process.pid);
+  const lease: StoreOwnershipLease = {
+    token: randomUUID(),
+    pid: process.pid,
+    acquiredAt: new Date().toISOString(),
+    ...(started ? { started } : {})
+  };
+  const ownerPath = storeLeaseOwnerPath(baseDir, path.basename(leasePath), lease.token);
+  await writeStoreLeaseFile(ownerPath, lease);
+  try {
+    await syncDirectoryIfSupported(baseDir);
+    await linkStoreLease(baseDir, leasePath, ownerPath);
+  } catch (error) {
+    await fs.unlink(ownerPath).catch(() => undefined);
+    throw error;
+  }
+  try {
+    await syncDirectoryIfSupported(baseDir);
+    await assertStoreOwnershipLease(leasePath, lease);
+    await cleanupOrphanedStoreLeaseFiles(baseDir, path.basename(leasePath), lease);
+    return lease;
+  } catch (error) {
     try {
-      await syncDirectoryIfSupported(baseDir);
-      await fs.link(ownerPath, leasePath);
-      linked = true;
-      await syncDirectoryIfSupported(baseDir);
-      await assertStoreOwnershipLease(leasePath, lease);
-      await cleanupOrphanedStoreLeaseFiles(baseDir, path.basename(leasePath), lease);
-      return lease;
-    } catch (error) {
-      if (linked) {
-        try {
-          await releaseStoreOwnershipLease(baseDir, leasePath, lease);
-        } catch (releaseError) {
-          throw new AggregateError(
-            [error, releaseError],
-            'Task store ownership initialization failed and its lease could not be released.'
-          );
-        }
-        throw error;
-      }
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-        await fs.unlink(ownerPath).catch(() => undefined);
-        throw error;
-      }
-      await fs.unlink(ownerPath).catch(() => undefined);
+      await releaseStoreOwnershipLease(baseDir, leasePath, lease);
+    } catch (releaseError) {
+      throw new AggregateError(
+        [error, releaseError],
+        'Task store ownership initialization failed and its lease could not be released.'
+      );
     }
+    throw error;
+  }
+}
 
-    let existing: StoreLeaseInspection;
-    try {
-      existing = await inspectStoreOwnershipLease(leasePath);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-      throw error;
-    }
-    if (processIsAlive(existing.lease.pid)) {
-      throw new StoreOwnedElsewhereError(existing.lease.pid);
-    }
-    await reclaimStoreOwnershipLease(baseDir, leasePath, existing);
+/** Links the owner's file as the lease, clearing the lease of an owner that is gone. */
+async function linkStoreLease(
+  baseDir: string,
+  leasePath: string,
+  ownerPath: string
+): Promise<void> {
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    if (await linkIfFree(ownerPath, leasePath)) return;
+    const existing = (await inspectStoreOwnershipLease(leasePath))?.lease;
+    if (!existing) continue;
+    if (await ownerMayLive(existing)) throw new StoreOwnedElsewhereError(existing.pid);
+    await reclaimStoreOwnershipLease(baseDir, leasePath, ownerPath, existing);
   }
   throw new Error('Task store ownership changed repeatedly during initialization.');
 }
@@ -129,10 +131,12 @@ interface StoreLeaseInspection {
   stat: StoreLeaseStat;
 }
 
+/** Reads a lease file; undefined when it is gone, or was replaced while it was read. */
 async function inspectStoreOwnershipLease(
   leasePath: string
-): Promise<StoreLeaseInspection> {
-  const before = await fs.lstat(leasePath);
+): Promise<StoreLeaseInspection | undefined> {
+  const before = await fs.lstat(leasePath).catch(undefinedIfGone);
+  if (!before) return undefined;
   if (
     !before.isFile() ||
     before.isSymbolicLink() ||
@@ -142,15 +146,11 @@ async function inspectStoreOwnershipLease(
   ) {
     throw new Error('Task store ownership lease failed its integrity check.');
   }
-  let handle: Awaited<ReturnType<typeof fs.open>>;
-  try {
-    handle = await fs.open(
-      leasePath,
-      fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
-    );
-  } catch {
-    throw new Error('Task store ownership lease could not be opened safely.');
-  }
+  const handle = await fs.open(
+    leasePath,
+    fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
+  ).catch(undefinedIfGone);
+  if (!handle) return undefined;
   try {
     const stat = await handle.stat();
     if (
@@ -159,7 +159,7 @@ async function inspectStoreOwnershipLease(
       (stat.ino !== 0 && before.ino !== 0 && stat.ino !== before.ino) ||
       stat.size !== before.size
     ) {
-      throw new Error('Task store ownership lease changed while it was inspected.');
+      return undefined;
     }
     const raw = await handle.readFile('utf8');
     try {
@@ -169,7 +169,8 @@ async function inspectStoreOwnershipLease(
         !UUID_PATTERN.test(value.token) ||
         !Number.isSafeInteger(value.pid) ||
         (value.pid ?? 0) <= 0 ||
-        !isCanonicalTimestamp(value.acquiredAt)
+        !isCanonicalTimestamp(value.acquiredAt) ||
+        (value.started !== undefined && typeof value.started !== 'string')
       ) {
         throw new Error('Task store ownership lease failed its integrity check.');
       }
@@ -182,13 +183,23 @@ async function inspectStoreOwnershipLease(
   }
 }
 
-function processIsAlive(pid: number): boolean {
+function undefinedIfGone(error: NodeJS.ErrnoException): undefined {
+  if (error.code !== 'ENOENT') throw error;
+}
+
+/**
+ * Whether the process that wrote a lease can still live. A process that has its number now is another
+ * one only when both starts are known and differ.
+ */
+async function ownerMayLive(lease: StoreOwnershipLease): Promise<boolean> {
   try {
-    process.kill(pid, 0);
-    return true;
+    process.kill(lease.pid, 0);
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
   }
+  if (!lease.started) return true;
+  const started = await readProcessStart(lease.pid);
+  return !started || started === lease.started;
 }
 
 async function writeStoreLeaseFile(
@@ -218,87 +229,46 @@ async function writeStoreLeaseFile(
   }
 }
 
+/**
+ * Removes the lease of an owner that is gone. Of several starters, only the one that holds that owner's
+ * claim may: the claim's name is the owner's token, so it can be linked once. A starter that ended while
+ * it held a claim is followed in the same way, by a claim with that starter's token.
+ */
 async function reclaimStoreOwnershipLease(
   baseDir: string,
   leasePath: string,
-  expected: StoreLeaseInspection
-): Promise<boolean> {
+  ownerPath: string,
+  dead: StoreOwnershipLease
+): Promise<void> {
   const leaseName = path.basename(leasePath);
-  const anchor = await findStoreLeaseAnchor(baseDir, leaseName, expected);
-  if (!anchor) return false;
-  const reclaimPath = storeLeaseReclaimPath(
-    baseDir,
-    leaseName,
-    expected.lease.token,
-    randomUUID()
-  );
-  try {
-    await fs.rename(anchor, reclaimPath);
-    await syncDirectoryIfSupported(baseDir);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw error;
+  let claimPath = storeLeaseClaimPath(baseDir, leaseName, dead.token);
+  while (!(await linkIfFree(ownerPath, claimPath))) {
+    const claimant = (await inspectStoreOwnershipLease(claimPath))?.lease;
+    // It was cleared in the meantime.
+    if (!claimant) return;
+    if (await ownerMayLive(claimant)) throw new StoreOwnedElsewhereError(claimant.pid);
+    claimPath = storeLeaseClaimPath(baseDir, leaseName, claimant.token);
   }
   try {
-    const [canonical, claimed] = await Promise.all([
-      inspectStoreOwnershipLease(leasePath),
-      inspectStoreOwnershipLease(reclaimPath)
-    ]);
-    if (
-      !sameStoreLease(canonical.lease, expected.lease) ||
-      !sameStoreLease(claimed.lease, expected.lease) ||
-      !sameStoreLeaseIdentity(canonical.stat, expected.stat) ||
-      !sameStoreLeaseIdentity(claimed.stat, expected.stat)
-    ) {
-      throw new Error('Task store ownership changed during stale-lease reclamation.');
-    }
-    await fs.unlink(leasePath);
     await syncDirectoryIfSupported(baseDir);
-    await fs.unlink(reclaimPath);
-    await syncDirectoryIfSupported(baseDir);
-    return true;
-  } catch (error) {
-    const canonical = await fs.lstat(leasePath).catch(() => undefined);
-    if (canonical && sameStoreLeaseIdentity(canonical, expected.stat)) {
-      try {
-        await fs.rename(reclaimPath, anchor);
-        await syncDirectoryIfSupported(baseDir);
-      } catch (restoreError) {
-        throw new AggregateError(
-          [error, restoreError],
-          'Task store stale-lease reclamation failed and its anchor could not be restored.'
-        );
-      }
+    if ((await inspectStoreOwnershipLease(leasePath))?.lease.token === dead.token) {
+      await fs.unlink(leasePath);
+      await syncDirectoryIfSupported(baseDir);
     }
-    throw error;
+  } finally {
+    await fs.rm(claimPath, { force: true });
   }
 }
 
-async function findStoreLeaseAnchor(
-  baseDir: string,
-  leaseName: string,
-  expected: StoreLeaseInspection
-): Promise<string | undefined> {
-  const candidates: string[] = [];
-  for (const entry of await fs.readdir(baseDir, { withFileTypes: true })) {
-    if (!isStoreLeaseAnchorName(entry.name, leaseName, expected.lease.token)) continue;
-    const entryPath = path.join(baseDir, entry.name);
-    const inspected = await inspectStoreOwnershipLease(entryPath).catch((error) => {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-      throw error;
-    });
-    if (!inspected) continue;
-    if (
-      sameStoreLease(inspected.lease, expected.lease) &&
-      sameStoreLeaseIdentity(inspected.stat, expected.stat)
-    ) {
-      candidates.push(entryPath);
-    }
+/** Gives a lease file a second name; false when the name is taken. */
+async function linkIfFree(existingPath: string, newPath: string): Promise<boolean> {
+  try {
+    await fs.link(existingPath, newPath);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    return false;
   }
-  if (candidates.length > 1) {
-    throw new Error('Task store ownership lease has multiple reclaim anchors.');
-  }
-  return candidates[0];
 }
 
 async function cleanupOrphanedStoreLeaseFiles(
@@ -307,18 +277,14 @@ async function cleanupOrphanedStoreLeaseFiles(
   active: StoreOwnershipLease
 ): Promise<void> {
   let removed = false;
-  for (const entry of await fs.readdir(baseDir, { withFileTypes: true })) {
-    const token = storeLeaseArtifactToken(entry.name, leaseName);
+  for (const name of await fs.readdir(baseDir)) {
+    const token = storeLeaseArtifactToken(name, leaseName);
     if (!token || token === active.token) continue;
-    const entryPath = path.join(baseDir, entry.name);
-    const inspected = await inspectStoreOwnershipLease(entryPath).catch((error) => {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-      throw error;
-    });
-    if (!inspected || processIsAlive(inspected.lease.pid)) continue;
-    await fs.unlink(entryPath).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
+    const entryPath = path.join(baseDir, name);
+    // One that cannot be read may be under way in another starter, and holds nothing: it stays.
+    const inspected = await inspectStoreOwnershipLease(entryPath).catch(() => undefined);
+    if (!inspected || await ownerMayLive(inspected.lease)) continue;
+    await fs.rm(entryPath, { force: true });
     removed = true;
   }
   if (removed) await syncDirectoryIfSupported(baseDir);
@@ -328,33 +294,16 @@ function storeLeaseOwnerPath(baseDir: string, leaseName: string, token: string):
   return path.join(baseDir, `${leaseName}.${token}.owner`);
 }
 
-function storeLeaseReclaimPath(
-  baseDir: string,
-  leaseName: string,
-  token: string,
-  reclaimToken: string
-): string {
-  return path.join(baseDir, `${leaseName}.${token}.reclaim.${reclaimToken}`);
+function storeLeaseClaimPath(baseDir: string, leaseName: string, token: string): string {
+  return path.join(baseDir, `${leaseName}.${token}.claim`);
 }
 
+/** The token in the name of a file beside the lease. 0.7.0 named its claims `<token>.reclaim.<uuid>`. */
 function storeLeaseArtifactToken(name: string, leaseName: string): string | undefined {
   const prefix = `${leaseName}.`;
   if (!name.startsWith(prefix)) return undefined;
-  const parts = name.slice(prefix.length).split('.');
-  if (!UUID_PATTERN.test(parts[0] ?? '')) return undefined;
-  if (parts.length === 2 && parts[1] === 'owner') return parts[0];
-  if (
-    parts.length === 3 &&
-    parts[1] === 'reclaim' &&
-    UUID_PATTERN.test(parts[2] ?? '')
-  ) {
-    return parts[0];
-  }
-  return undefined;
-}
-
-function isStoreLeaseAnchorName(name: string, leaseName: string, token: string): boolean {
-  return storeLeaseArtifactToken(name, leaseName) === token;
+  const [token = '', kind = ''] = name.slice(prefix.length).split('.');
+  return UUID_PATTERN.test(token) && ['owner', 'claim', 'reclaim'].includes(kind) ? token : undefined;
 }
 
 function sameStoreLease(left: StoreOwnershipLease, right: StoreOwnershipLease): boolean {

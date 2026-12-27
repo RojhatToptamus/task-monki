@@ -19,6 +19,16 @@ utility process on the desktop, and the dev host in development. Electron main n
 because another live process holds the lease fails as `PROFILE_LOCKED` and is
 not restarted; the lease of a host that died is reclaimed by the next one.
 
+The lease names its process by its number and by when that process started
+(`src/core/process/processStart.ts`), because after a crash or a restart of the machine
+another program can have the number. An owner is gone when no process has its number, or when
+the process that has it started at another time. Where one of the two starts is not known, as
+in a lease of 0.7.0 and on Windows, the number alone decides, and a number in use keeps the lease. A lease
+that cannot be read is never taken. Of several starters, one clears the lease of a dead owner:
+the one that links the claim with that owner's token as its name. If it ends before it is done,
+the next starter follows it with a claim of the same kind. So a claim that stays behind keeps
+nobody out, and the next owner removes it.
+
 | Data | Authoritative owner | Physical representation |
 | --- | --- | --- |
 | Tasks, boards, repositories, workflow, worktree records, local evidence, Design metadata, chats with their messages and unsent words | Task Monki domain stores | Normalized SQLite tables |
