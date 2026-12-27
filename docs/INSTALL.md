@@ -64,8 +64,10 @@ You choose for each task what the agent may do. The names are the same for every
 
 - **Read only**: it reads and answers, and changes no files.
 - **Ask me**: it asks you. Codex asks before it goes out of the task's folder, the others before most edits and commands.
-- **Approve for me**: with Codex, a second agent checks what it asks for. With Grok, edits in the task's folder pass, and it asks you for the rest.
+- **Approve for me**: with Codex, a second agent checks what it asks for. With Claude, a second model checks what it does. With Grok, edits in the task's folder pass, and it asks you for the rest.
 - **Full access**: it never asks, and reaches all files and the internet.
+
+A Design asks nothing. With Codex, its commands stay in its folder and offline, until you set **Internet access** in **Settings › Agents** to **Live**. Then they also reach the internet and other programs on this computer.
 
 If a Linux computer blocks Codex's sandbox, no turn starts, and the agent's row says how to allow it.
 
