@@ -7,6 +7,7 @@ import { turnFailure } from '../../../shared/turnFailure';
 import { sendTurn, settledMessage } from '../../../testSupport/chatTurn';
 import { deterministicAcpEnvironment, deterministicAcpRuntimes, type DeterministicAcpEnvironment } from '../../../testSupport/deterministicAcpHost';
 import { deterministicAcpProfile, deterministicAcpSource } from '../../../dev/deterministicAcpRuntime';
+import { systemConnectionId } from '../../../shared/connections';
 import { openTestPersistence, taskManagerPersistenceOptions } from '../../../testSupport/persistenceFixture';
 import { TaskManagerService } from '../../app/TaskManagerService';
 import { AppEventBus } from '../../runner/AppEventBus';
@@ -54,9 +55,10 @@ async function openHost(environment: DeterministicAcpEnvironment, profile: Parti
 }
 
 /** A task of the app on a real ACP process that runs no model, which takes `profile` from a product's agent. */
-async function chatHost(profile: Partial<AcpRuntimeProfile> = {}, options: { second?: boolean; reviews?: true } = {}) {
+async function chatHost(profile: Partial<AcpRuntimeProfile> = {}, options: { second?: boolean; reviews?: true; quota?: number } = {}) {
   const environment = await deterministicAcpEnvironment();
-  if (options.reviews) await fs.writeFile(environment.providerScriptPath, deterministicAcpSource(environment.root, path.join(environment.root, 'runtime', 'provider.log'), { reviews: true }), { mode: 0o600 });
+  const { reviews, quota } = options;
+  if (reviews || quota !== undefined) await fs.writeFile(environment.providerScriptPath, deterministicAcpSource(environment.root, path.join(environment.root, 'runtime', 'provider.log'), { ...(reviews ? { reviews } : {}), ...(quota === undefined ? {} : { quota }) }), { mode: 0o600 });
   const { service, close } = await openHost(environment, profile, options);
   cleanups.push(close);
   const repositoryId = (await service.addRepository(environment.repository)).id;
@@ -218,6 +220,23 @@ describe('a chat with an ACP agent', () => {
     expect(new Set([first, second, third, fourth].map((turn) => turn.sessionId)).size).toBe(1);
     expect((await s.log()).filter((entry) => entry.event === 'turn').map((entry) => entry.model))
       .toEqual(['deterministic', 'deterministic-quick', 'deterministic-quick', 'deterministic']);
+  }, TIMEOUT);
+
+  it('says how much of its limit an agent used, once its models were read, and when a limit ends that stopped a turn', async () => {
+    const s = await chatHost({}, { quota: 94 });
+    const usage = async () => (await s.service.getConnectionCatalog()).find((catalog) => catalog.connectionId === systemConnectionId('deterministic-acp'))?.usage;
+    expect(await usage()).toBeUndefined();
+    await s.service.discoverAgentRuntimeModels('deterministic-acp');
+    expect(await usage()).toEqual([{ usedPercent: 94, resetsAt: expect.any(String) }]);
+    const run = await s.turn('[agent-test:limit-for:1800] Begin.');
+    await vi.waitFor(async () => expect((await s.detail()).runs.find((candidate) => candidate.id === run.id)!.status).toBe('FAILED'), { timeout: 10_000, interval: 25 });
+    const failure = turnFailure((await s.detail()).runs.find((candidate) => candidate.id === run.id)!);
+    expect(failure).toMatchObject({ cause: 'LIMIT', detail: "You've hit your session limit." });
+    expect(Date.parse(failure!.until!) - Date.now()).toBeGreaterThan(29 * 60_000);
+    // The person lets it go on then.
+    await s.service.updateChat({ taskId: s.task.id, goesOn: true });
+    expect((await s.detail()).chats[0]!.goesOn).toEqual({ at: failure!.until, runId: run.id });
+    expect((await s.service.listChats({}))[0]).toMatchObject({ state: 'WAITING' });
   }, TIMEOUT);
 
   // Such a chat can read in the person's own folder, and nothing compares it afterwards.

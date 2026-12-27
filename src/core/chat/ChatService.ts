@@ -5,9 +5,11 @@ import {
   CHAT_WAITING_LIMIT,
   chatTitleFrom,
   chatWaitCauses,
+  GO_ON_WORDS,
   nextChatAction,
   type Chat,
   type ChatBlocker,
+  type ChatGoingOn,
   type ChatMessage,
   type ChatPause,
   type ChatRequest,
@@ -99,6 +101,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const EDIT_HOLD_MS = 10 * 60_000;
 /** Turns whose Stop is remembered: an agent can refuse a message long after it. */
 const STOPS_KEPT = 200;
+/**
+ * How often the service looks for a chat that goes on now. It compares the clock each time: one timer until then
+ * would run late by as long as the computer slept.
+ */
+const GO_ON_LOOK_MS = 20_000;
+/** A limit can end a little after its time. After the last of these waits the chat stays as the limit left it. */
+const GO_ON_AGAIN_MS = [5 * 60_000, 15 * 60_000, 45 * 60_000] as const;
+/** Another limit that ends later than this, such as a week's, is not what the person agreed to wait for. */
+const GO_ON_LATEST_MS = 2 * 60 * 60_000;
 const STOPPED_BEFORE_START = 'Stopped before the agent started.';
 
 /**
@@ -120,6 +131,9 @@ export class ChatService {
   private readonly editing = new Map<string, NodeJS.Timeout>();
   /** Turns that refused a message: it waits for their end. */
   private readonly refusedBy = new Map<string, string>();
+  /** Chats that go on by themselves, with when. */
+  private readonly goingOn = new Map<string, { taskId: string; at: string }>();
+  private goingOnLook?: NodeJS.Timeout;
   private closed = false;
 
   constructor(private readonly options: ChatServiceOptions) {}
@@ -171,6 +185,7 @@ export class ChatService {
         ...origin, createdAt: now, updatedAt: now
       };
       messages.push(record);
+      if (!origin.sender) delete chat.goesOn;
       if (input.settings) chat.settings = input.settings;
       // One that began with unsent words is named by the first that go out.
       if (chat.kind !== 'MAIN' && !chat.title) chat.title = chatTitleFrom(text);
@@ -270,11 +285,70 @@ export class ChatService {
   async resume(input: ChatRequest): Promise<void> {
     const chat = await this.requireChat(input);
     await this.options.store.updateChat(input.taskId, chat.id, ({ chat: current, messages }) => {
-      delete current.pause;
-      for (const message of messages) delete message.held;
+      delete current.goesOn;
+      release(current, messages);
     });
     this.changed(input.taskId, chat.id);
     this.pump(input.taskId, chat.id);
+  }
+
+  /** Lets the chat go on by itself once the limit ends that stopped its last turn, or takes that back. */
+  private async planGoingOn(chat: Chat, goesOn: boolean): Promise<void> {
+    const { ended, turn } = await this.options.turns.state(chat);
+    const until = goesOn && ended && !turn ? limitEndOf(this.options.turns.pauseAfter(ended)) : undefined;
+    if (goesOn && !until) throw new UserFacingError('It is not known when the limit ends.');
+    await this.options.store.updateChat(chat.taskId, chat.id, ({ chat: current }) => {
+      if (until && ended) current.goesOn = { at: until, runId: ended.id };
+      else delete current.goesOn;
+    });
+    this.watchGoingOn(chat.taskId, chat.id, until);
+    this.changed(chat.taskId, chat.id);
+  }
+
+  private watchGoingOn(taskId: string, chatId: string, at: string | undefined): void {
+    if (at) this.goingOn.set(chatId, { taskId, at });
+    else this.goingOn.delete(chatId);
+    if (this.closed || this.goingOn.size === 0 || this.goingOnLook) return;
+    this.goingOnLook = setTimeout(() => {
+      this.goingOnLook = undefined;
+      void this.goOnNow().finally(() => {
+        const [next] = this.goingOn;
+        if (next) this.watchGoingOn(next[1].taskId, next[0], next[1].at);
+      });
+    }, GO_ON_LOOK_MS);
+    // It keeps no process alive and no computer awake: a chat whose time passed meanwhile goes on at the next look.
+    this.goingOnLook.unref?.();
+  }
+
+  /** Every chat whose time has come goes on: with what was held, or else with a word to continue. */
+  async goOnNow(now = Date.now()): Promise<void> {
+    for (const [chatId, { taskId, at }] of [...this.goingOn]) {
+      if (this.closed || Date.parse(at) > now) continue;
+      this.goingOn.delete(chatId);
+      await this.goOn(taskId, chatId).catch((error: unknown) => this.log(chatId, 'Going on after a limit', error));
+    }
+  }
+
+  private async goOn(taskId: string, chatId: string): Promise<void> {
+    const chat = await this.options.store.getChat(taskId, chatId);
+    if (!chat?.goesOn || chat.goesOn.began) return;
+    const state = await this.options.turns.state(chat);
+    const stands = !state.turn && !this.starting.has(chatId) && state.ended?.id === chat.goesOn.runId;
+    await this.options.store.updateChat(taskId, chatId, ({ chat: current, messages }) => {
+      const plan = current.goesOn;
+      if (!plan || plan.began || plan.runId !== chat.goesOn!.runId) return;
+      // The chat went on without it.
+      if (!stands) {
+        delete current.goesOn;
+        return;
+      }
+      current.goesOn = { ...plan, began: true };
+      if (release(current, messages)) return;
+      const at = new Date().toISOString();
+      messages.push({ id: randomUUID(), chatId, taskId, order: nextOrder(messages), text: GO_ON_WORDS, delivery: 'NEXT_STEP', state: 'WAITING', createdAt: at, updatedAt: at });
+    });
+    this.changed(taskId, chatId);
+    this.pump(taskId, chatId);
   }
 
   /** Stops the turn under way and holds what waits. It never waits behind other work. */
@@ -293,10 +367,12 @@ export class ChatService {
       ...state.chats.filter((chat) => chat.taskId === taskId && this.starting.has(chat.id)).map((chat) => chat.id)
     ]);
     for (const chatId of busy) await this.stop({ taskId, chatId });
+    for (const chat of state.chats) if (chat.taskId === taskId && chat.goesOn && !busy.has(chat.id)) await this.planGoingOn(chat, false);
   }
 
   async update(input: UpdateChatRequest): Promise<void> {
     const stored = await this.options.store.getChat(input.taskId, input.chatId ?? input.taskId);
+    if (stored && input.goesOn !== undefined) await this.planGoingOn(stored, input.goesOn);
     if (!stored && !input.side) throw new UserFacingError('This chat is gone.');
     // A side chat begins with the first thing that is worth keeping, not with an empty field.
     if (!stored && !(input.draft || input.draftAttachmentId || input.settings || input.fresh)) return;
@@ -378,15 +454,23 @@ export class ChatService {
 
   private async settle(run: RunRecord, chatId: string): Promise<void> {
     const completed = run.status === 'COMPLETED';
-    await this.options.store.updateChat(run.taskId, chatId, ({ chat: current, messages }) => {
+    const next = await this.options.store.updateChat(run.taskId, chatId, ({ chat: current, messages }) => {
       const now = new Date().toISOString();
       for (const message of messages) {
         if (message.runId !== run.id || message.state !== 'HANDED_OVER') continue;
         Object.assign(message, { state: completed ? 'READ' : 'NOT_KNOWN', updatedAt: now });
       }
       // The person's own Stop held what waited then. What they wrote since goes out, also after a failure.
-      if (!completed && !this.stops.has(run.id)) hold(current, messages, this.options.turns.pauseAfter(run), now, run.endedAt ?? now);
+      const pause = completed || this.stops.has(run.id) ? undefined : this.options.turns.pauseAfter(run);
+      if (pause) hold(current, messages, pause, now, run.endedAt ?? now);
+      const plan = current.goesOn;
+      if (!plan?.began || plan.runId !== run.id) return undefined;
+      const at = pause?.cause === 'LIMIT' ? goingOnAgain(plan, pause, Date.parse(now)) : undefined;
+      if (at) current.goesOn = { at, runId: run.id, tries: (plan.tries ?? 0) + 1 };
+      else delete current.goesOn;
+      return at;
     });
+    if (next) this.watchGoingOn(run.taskId, chatId, next);
     this.settledTurns.set(chatId, run.id);
     for (const [message, runId] of this.refusedBy) if (runId === run.id) this.refusedBy.delete(message);
     this.changed(run.taskId, chatId);
@@ -415,8 +499,13 @@ export class ChatService {
     const chats = new Set(state.chatMessages
       .filter((message) => !message.setAside && (message.state === 'HANDED_OVER' || (message.state === 'WAITING' && ((!message.held && !message.needsYes) || message.runId))))
       .map((message) => message.chatId));
+    // What went on was cut off with the app, as every turn; what still waits for its time goes on then.
+    for (const chat of state.chats) {
+      if (chat.goesOn?.began) chats.add(chat.id);
+      else if (chat.goesOn) this.watchGoingOn(chat.taskId, chat.id, chat.goesOn.at);
+    }
     for (const chatId of chats) {
-      const taskId = state.chatMessages.find((message) => message.chatId === chatId)!.taskId;
+      const taskId = state.chats.find((chat) => chat.id === chatId)!.taskId;
       await this.options.store.updateChat(taskId, chatId, ({ chat, messages }) => {
         const now = new Date().toISOString();
         for (const message of messages) {
@@ -436,6 +525,7 @@ export class ChatService {
           // Only what waits is held.
           if (message.state !== 'WAITING') delete message.held;
         }
+        if (chat.goesOn?.began) delete chat.goesOn;
         hold(chat, messages, { cause: 'APP_CLOSED' }, now);
       });
     }
@@ -443,6 +533,7 @@ export class ChatService {
 
   async close(): Promise<void> {
     this.closed = true;
+    clearTimeout(this.goingOnLook);
     for (const timer of this.editing.values()) clearTimeout(timer);
     this.editing.clear();
     await Promise.allSettled([...this.pumps.values()].map((pump) => pump.done));
@@ -513,6 +604,11 @@ export class ChatService {
       const current = messages.find((item) => item.id === message.id);
       if (!current || current.state !== 'WAITING' || current.held || current.needsYes || current.setAside || current.runId || this.editing.has(current.id)) return undefined;
       Object.assign(current, update);
+      // A turn that the person or another chat began ends the plan; its own turn shows whether the limit still holds.
+      if (update.runId && !update.joined && chat.goesOn) {
+        if (chat.goesOn.began) chat.goesOn.runId = update.runId;
+        else delete chat.goesOn;
+      }
       return { chat, message: current };
     });
     if (claimed) this.changed(message.taskId, message.chatId);
@@ -668,9 +764,32 @@ function begun(chat: Chat, run: RunRecord): void {
   delete chat.startsFrom;
 }
 
+/** What was held waits as before; whether there was any. */
+function release(chat: Chat, messages: readonly ChatMessage[]): boolean {
+  delete chat.pause;
+  const held = messages.filter((message) => message.held);
+  for (const message of held) delete message.held;
+  return held.length > 0;
+}
+
+function limitEndOf(pause: Omit<ChatPause, 'at'>): string | undefined {
+  return pause.cause === 'LIMIT' ? pause.until : undefined;
+}
+
+/** When a chat tries again whose limit still held. */
+function goingOnAgain(plan: ChatGoingOn, pause: Omit<ChatPause, 'at'>, now: number): string | undefined {
+  const wait = GO_ON_AGAIN_MS[plan.tries ?? 0];
+  if (wait === undefined) return undefined;
+  const until = pause.until ? Date.parse(pause.until) : 0;
+  const at = Math.max(until, now + wait);
+  return until > now + GO_ON_LATEST_MS ? undefined : new Date(at).toISOString();
+}
+
 /** Holds what waits with its cause: with `before`, only what the person did not write or change since. */
 function hold(chat: Chat, messages: ChatMessage[], pause: Omit<ChatPause, 'at'>, at: string, before?: string): void {
   let held = false;
+  // The person's Stop, or a turn that could not start, is nothing to wait out.
+  if (pause.cause !== 'LIMIT' && pause.cause !== 'APP_CLOSED') delete chat.goesOn;
   for (const message of messages) {
     if (message.state !== 'WAITING' || message.runId || message.setAside || message.needsYes || (before !== undefined && message.updatedAt > before)) continue;
     message.held = true;

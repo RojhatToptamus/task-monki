@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { ChatMessage } from '../../../shared/chat';
+import type { ChatGoingOn, ChatMessage } from '../../../shared/chat';
 import type { TaskAttachmentRecord } from '../../../shared/contracts';
 import type { ChatHost } from './chatHost';
 
@@ -20,6 +20,12 @@ export interface ChatViewContext {
   /** A new task that goes on from a turn's answer. */
   onBranch?(runId: string): Promise<void>;
   onContinue?(): void;
+  /** Lets the chat go on by itself when the limit ends, or takes that back. */
+  onGoOnLater?(goesOn: boolean): void;
+  /** It goes on by itself then. */
+  plan?: ChatGoingOn;
+  /** Messages wait for a limit to end: the line above them says when, and has the steps. */
+  heldAtLimit?: boolean;
   onChooseAgent?(): void;
   /** What a side chat offers on its answers. */
   answerStep?(answer: string): ReactNode;

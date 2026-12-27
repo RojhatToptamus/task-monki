@@ -188,7 +188,8 @@ export function acpInitializeNativeView(
         resume: Boolean(capabilities.sessionCapabilities?.resume),
         close: Boolean(capabilities.sessionCapabilities?.close),
         fork: Boolean(capabilities.sessionCapabilities?.fork)
-      }
+      },
+      quota: typeof capabilities.quota === 'object' && capabilities.quota !== null
     },
     // Announced outside the standard's own fields: a message can reach the running turn.
     steering: announcesSteering(initialize),
@@ -214,6 +215,7 @@ export function sanitizeAcpInitializeResponse(
       promptCapabilities: { image: boolean; audio: boolean; embeddedContext: boolean };
       mcpCapabilities: { http: boolean; sse: boolean };
       sessionCapabilities: Record<string, boolean>;
+      quota: boolean;
     };
     steering: boolean;
     authMethods: unknown[];
@@ -224,6 +226,7 @@ export function sanitizeAcpInitializeResponse(
     agentInfo: view.agentInfo,
     authMethods: view.authMethods,
     agentCapabilities: {
+      ...(view.agentCapabilities.quota ? { quota: {} } : {}),
       loadSession: view.agentCapabilities.loadSession,
       promptCapabilities: view.agentCapabilities.promptCapabilities,
       mcpCapabilities: view.agentCapabilities.mcpCapabilities,

@@ -68,7 +68,7 @@ export class ChatLinks {
         messages: messages.get(task.id) ?? [], runs: runs.get(task.id) ?? [], branch: worktree?.branchName, repository: repositories.get(task.repositoryId)
       }) : undefined;
       if (wanted && !match) return [];
-      const of = (chat: Pick<Chat, 'id' | 'readAt' | 'pause'>) => chatState(chat, messages.get(chat.id) ?? [], runs.get(chat.id) ?? [], asking);
+      const of = (chat: Pick<Chat, 'id' | 'readAt' | 'pause' | 'goesOn'>) => chatState(chat, messages.get(chat.id) ?? [], runs.get(chat.id) ?? [], asking);
       const own = chats.get(task.id) ?? [];
       const stored = own.find((chat) => chat.id === task.id);
       const { at, ...main } = of(stored ?? { id: task.id });
@@ -272,7 +272,7 @@ function workOf(facts: Facts, task: Task): Work | undefined {
 }
 
 function chatState(
-  chat: Pick<Chat, 'id' | 'readAt' | 'pause'>, messages: readonly ChatMessage[], runs: readonly RunRecord[], asking: ReadonlyMap<string, InteractionRequestRecord>
+  chat: Pick<Chat, 'id' | 'readAt' | 'pause' | 'goesOn'>, messages: readonly ChatMessage[], runs: readonly RunRecord[], asking: ReadonlyMap<string, InteractionRequestRecord>
 ): Pick<ChatListEntry, 'state' | 'needs' | 'command' | 'held' | 'failed' | 'unread' | 'answered' | 'since'> & { at?: string } {
   const run = runs.reduce<RunRecord | undefined>((last, candidate) => (!last || candidate.startedAt > last.startedAt ? candidate : last), undefined);
   const live = messages.filter((message) => !message.setAside);
@@ -285,6 +285,8 @@ function chatState(
   if (asks) return { ...base, state: 'NEEDS_PERSON', ...askedFor(asks) };
   if (live.some((message) => message.needsYes)) return { ...base, state: 'NEEDS_PERSON', needs: 'YES' };
   if (run && isTurnUnderWay(run.status)) return { ...base, state: 'WORKING', since: run.startedAt };
+  // The person took the step already: it goes on by itself.
+  if (chat.goesOn) return { ...base, state: 'WAITING' };
   if (failed && unread) return { ...base, state: 'NEEDS_PERSON', needs: 'FAILED' };
   const waiting = live.filter((message) => message.state === 'WAITING');
   if (waiting.some((message) => message.held) && chat.pause && chat.pause.cause !== 'STOPPED') return { ...base, state: 'NEEDS_PERSON', needs: 'HELD', held: chat.pause.cause };

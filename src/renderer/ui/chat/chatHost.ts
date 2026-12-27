@@ -82,6 +82,8 @@ export interface ChatHost {
   /** Shows another chat of this host, by its task. */
   openChat?(taskId: string): void;
   update(change: Of<UpdateChatRequest>): Promise<void>;
+  /** The host can let a chat go on by itself when a limit ends (`goesOn`). */
+  goesOnByItself?: true;
   removeChat(chatId: string): Promise<void>;
   /** The person's word on a worktree's setup that waits for it. */
   runSetup?(intent: 'RUN' | 'SKIP'): Promise<void>;

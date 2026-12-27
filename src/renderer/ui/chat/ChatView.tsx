@@ -4,13 +4,14 @@ import { Button } from '../../parts/Button';
 import { ComposerStack } from '../../parts/Composer';
 import { Thread, ThreadBlock } from '../../parts/Thread';
 import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
+import { turnFailure } from '../../../shared/turnFailure';
 import type { AgentExecutionSettings, AgentItemRecord, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { setupNeedsPerson } from '../../../shared/worktreeSetup';
 import { RunningSetup, SetupQuestion } from './WorktreeSetup';
 import { ableSettings, agentName, agentsThat, chosenSettings, withModel, type ModelChoice } from '../../model/chat/chatAgents';
 import { chatThread, contextShare, type ChatBlock, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
-import { pluralize } from '../../model/formatting';
+import { comingTime, pluralize } from '../../model/formatting';
 import { chatsNamedByTools } from '../../model/runActivity';
 import { MarkdownFiles } from '../../parts/Prose';
 import { useLiveOutput } from '../liveOutputContext';
@@ -209,7 +210,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
 
   // The hub keeps a driver's message for a runner that is away; everything else waits for it.
   const away = host.keeps && chat.kind === 'MAIN' ? undefined : host.away;
-  const time = useCallback((at: string) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', ...(Date.parse(at) - Date.now() > 20 * 3_600_000 ? { weekday: 'short' as const } : {}) }).format(new Date(at)), []);
+  const time = useCallback((at: string) => comingTime(at), []);
   const nameOf = useCallback((runtimeId: string) => agentName(everyAgent, runtimeId), [everyAgent]);
   const agent = nameOf(thread.working ? workingRuntime : settings.runtimeId);
 
@@ -306,15 +307,19 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     act(place.desk.once(`${place.key}:continue`, String(lastRunId), () => 'Continue', (id, text) => writing.send({ chatId, id, text }))
       .finally(() => { continuing.current = false; }), 'The message was not sent.');
   }, [act, writing, chatId, place, lastRunId]);
+  const goOnAtLimitEnd = useCallback((goesOn: boolean) => act(host.update({ chatId, goesOn })), [act, host, chatId]);
+  const limitSaid = chat.pause?.cause === 'LIMIT' || Boolean(chat.goesOn) || (quiet && lastRun !== undefined && turnFailure(lastRun)?.cause === 'LIMIT');
+  const plan = chat.goesOn && !chat.goesOn.began ? chat.goesOn : undefined;
+  const heldAtLimit = thread.waiting.some(({ cause }) => cause.kind === 'PAUSED' && cause.pause?.cause === 'LIMIT');
   const picksAgent = Boolean(host.agents || host.agentsReading) && (chat.kind !== 'SIDE' || !host.operated);
   const chooseAgent = useCallback(() => field.current?.openModels(), []);
   const sendWith = (choice: ModelChoice) => act(host.update({ chatId, settings: withModel(host.agents!, settings, choice) }).then(() => writing?.resume(chatId)));
   const branch = main && writing ? branchFrom(task, host) : undefined;
   const context = useMemo<ChatViewContext>(() => ({
     host, chatId, side: !main, agentName: nameOf, attachments: detail.attachments, time, hold,
-    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(branch ? { onBranch: branch } : {}), ...(writing ? { onEdit: edit, ...(quiet ? { onContinue: continueWork } : {}), ...(picksAgent ? { onChooseAgent: chooseAgent } : {}) } : {}),
+    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(branch ? { onBranch: branch } : {}), ...(writing ? { onEdit: edit, ...(quiet ? { onContinue: continueWork, ...(host.goesOnByItself ? { onGoOnLater: goOnAtLimitEnd } : {}) } : {}), ...(plan ? { plan } : {}), ...(heldAtLimit ? { heldAtLimit } : {}), ...(picksAgent ? { onChooseAgent: chooseAgent } : {}) } : {}),
     ...(props.answerStep ? { answerStep: props.answerStep } : {}), ...(props.turnMark ? { turnMark: props.turnMark } : {})
-  }), [host, chatId, nameOf, detail.attachments, time, hold, main, branch, writing, editFrom, edit, quiet, continueWork, picksAgent, chooseAgent, props.answerStep, props.turnMark]);
+  }), [host, chatId, nameOf, detail.attachments, time, hold, main, branch, writing, editFrom, edit, quiet, continueWork, goOnAtLimitEnd, plan, heldAtLimit, picksAgent, chooseAgent, props.answerStep, props.turnMark]);
 
   const asked = questionInField(thread.requests);
   const latest = useLatest(props);
@@ -457,7 +462,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
             ) : null}
             <ComposerStack waiting={<>
               {back && going?.messageId === back.id ? <GoingBackStrip going={going.preview} restore={revising!.restore} onRestore={(restore) => place.revise({ ...revising!, restore })} />
-                : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} afterSetup={asksForSetup} onEdit={edit} chosen={settings.runtimeId} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
+                : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} afterSetup={asksForSetup} onEdit={edit} chosen={settings.runtimeId} {...(host.goesOnByItself ? { onGoOnLater: goOnAtLimitEnd } : {})} {...(plan ? { plan } : {})} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
               {slow && onWay.length ? <KeptMessages kept={onWay} words="Sending" /> : null}
               {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
             </>}>
@@ -466,6 +471,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                   settings={settings} {...(fills !== undefined ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
                   working={thread.working && thread.requests.length === 0} choosesWhen={thread.working && !old && thread.requests.length === 0} agent={agent}
                   withAccess={main && task.kind !== 'TALK' && !host.operated} withEffort={main} picksAgent={picksAgent} {...(chat.kind === 'SIDE' ? { offersFiles: false } : {})}
+                  {...(limitSaid ? { saysLimit: true } : {})}
                   {...(props.before ? { before: props.before } : {})}
                   {...(old ? { after: <Button onPress={cancel}>Cancel</Button> } : {})}
                   {...(lastWords ? { lastWords } : {})}

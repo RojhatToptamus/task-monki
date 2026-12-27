@@ -1,4 +1,4 @@
-import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
+import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatBlocker, type ChatGoingOn, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentUsageSnapshotRecord, InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
 import type { ConnectionBilling } from '../../../shared/connections';
 import { startersOf } from '../../../shared/turnOwners';
@@ -350,7 +350,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
 }
 
 /** The words of a cause above the field, with the agent's name where it is about the agent. */
-export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => string, agent: string, options: { time(at: string): string }): { words: string; needsPerson: boolean } {
+export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => string, agent: string, options: { time(at: string): string; endSaid?: boolean }): { words: string; needsPerson: boolean } {
   // Who ran into it can be another agent than the one chosen since.
   const stopped = cause.kind === 'PAUSED' && cause.pause?.runtimeId ? nameOf(cause.pause.runtimeId) : agent;
   switch (cause.kind) {
@@ -365,7 +365,7 @@ export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => 
     case 'CAPACITY': return { words: `${pluralize(cause.working, 'agent')} ${cause.working === 1 ? 'works' : 'work'} now`, needsPerson: false };
     case 'PAUSED': switch (cause.pause?.cause) {
       case 'SIGNED_OUT': return { words: `${stopped} is signed out`, needsPerson: true };
-      case 'LIMIT': return { words: cause.pause.until ? `${stopped}’s limit ends at ${options.time(cause.pause.until)}` : `${stopped} reached its limit`, needsPerson: false };
+      case 'LIMIT': return { words: cause.pause.until && !options.endSaid ? `${stopped}’s limit ends at ${options.time(cause.pause.until)}` : 'Held at the limit', needsPerson: false };
       case 'APP_CLOSED': return { words: 'Task Monki was closed', needsPerson: false };
       case 'FAILED': return { words: 'Held after the failure', needsPerson: false };
       default: return { words: 'Paused', needsPerson: false };
@@ -373,11 +373,21 @@ export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => 
   }
 }
 
-/** What stands in a turn's last row when it ended badly, and the one step that helps. */
-export function failureWords(failure: TurnFailure, agent: string, options: { time(at: string): string }): { words: string; step?: 'CONTINUE' | 'SIGN_IN' | 'MODEL' | 'AGENT'; detail?: string } {
+/** A chat that the person let go on by itself. */
+export function goingOnWords(plan: ChatGoingOn, options: { time(at: string): string }): string {
+  return `${plan.tries ? 'Tries again' : 'Goes on'} at ${options.time(plan.at)}`;
+}
+
+/**
+ * What stands in a turn's last row when it ended badly, and the one step that helps. `endSaid`: the step beside
+ * it names the limit's end. `held`: messages wait behind it, and the line above them has the end and the steps.
+ */
+export function failureWords(failure: TurnFailure, agent: string, options: { time(at: string): string; held?: boolean; endSaid?: boolean }): { words: string; step?: 'CONTINUE' | 'SIGN_IN' | 'MODEL' | 'AGENT'; detail?: string } {
   switch (failure.cause) {
     case 'STOPPED': return { words: 'Stopped' };
-    case 'LIMIT': return { words: failure.until ? `${agent}’s limit ends at ${options.time(failure.until)}` : `${agent} reached its limit`, step: 'AGENT', detail: failure.detail };
+    case 'LIMIT':
+      if (failure.until && !options.held && !options.endSaid) return { words: `${agent}’s limit ends at ${options.time(failure.until)}`, step: 'AGENT' };
+      return { words: `${agent} reached its limit`, ...(options.held ? {} : { step: 'AGENT' as const }), ...(failure.until ? {} : { detail: failure.detail }) };
     case 'SIGNED_OUT': return { words: `${agent} is signed out`, step: 'SIGN_IN' };
     case 'MODEL_NOT_FOUND': return { words: 'This model does not exist any more', step: 'MODEL' };
     case 'NO_NETWORK': return { words: 'No connection to the internet', step: 'CONTINUE', detail: failure.detail };

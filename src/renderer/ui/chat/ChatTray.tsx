@@ -1,8 +1,8 @@
 import { Fragment, useState } from 'react';
-import type { ChatConflict, ChatMessage, ChatWaitCause } from '../../../shared/chat';
+import type { ChatConflict, ChatGoingOn, ChatMessage, ChatWaitCause } from '../../../shared/chat';
 import { ownWords } from '../../../shared/quotedText';
 import { otherAgentsModel, takesWork, type ModelChoice } from '../../model/chat/chatAgents';
-import { causeWords } from '../../model/chat/chatThread';
+import { causeWords, goingOnWords } from '../../model/chat/chatThread';
 import { pluralize } from '../../model/formatting';
 import type { ChatHost, GoingBack } from './chatHost';
 import { useChatStep } from './useChatStep';
@@ -20,7 +20,7 @@ import { Text } from '../../parts/Text';
  * What waits, on one ground with the field: each message under its cause, and beside the cause the
  * one step that ends the wait.
  */
-export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time, afterSetup, onEdit, onSendWith }: {
+export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time, afterSetup, onEdit, onSendWith, onGoOnLater, plan }: {
   waiting: ReadonlyArray<{ message: ChatMessage; cause: ChatWaitCause }>;
   chatId: string;
   host: ChatHost;
@@ -35,6 +35,9 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time
   onEdit(message: ChatMessage): void;
   /** Chooses another agent and lets what waits go to it. */
   onSendWith?(choice: ModelChoice): void;
+  /** Lets the chat go on by itself when the limit ends, or takes that back. */
+  onGoOnLater?(goesOn: boolean): void;
+  plan?: ChatGoingOn;
 }) {
   const { writing } = host;
   const act = useChatStep();
@@ -42,15 +45,21 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time
   if (!waiting.length) return null;
   return <List label="Waiting messages">{waiting.map(({ message, cause }) => {
     const setup = afterSetup && cause.kind === 'PAUSED';
-    const { words, needsPerson } = setup ? { words: 'After the setup', needsPerson: false } : causeWords(cause, agentName, agent, { time });
+    const until = !setup && cause.kind === 'PAUSED' && cause.pause?.cause === 'LIMIT' && !passed(cause.pause.until) ? cause.pause.until : undefined;
+    const { words, needsPerson } = setup ? { words: 'After the setup', needsPerson: false }
+      : plan && cause.kind === 'PAUSED' ? { words: goingOnWords(plan, { time }), needsPerson: false }
+        : causeWords(cause, agentName, agent, { time, endSaid: Boolean(until && writing && onGoOnLater) });
     const first = words !== before;
     before = words;
     const step = first && writing && !setup ? stepFor(cause, { host, chatId, chosen, agentName, ...(onSendWith ? { onSendWith } : {}), act }) : undefined;
+    const later = !first || !writing || setup || !onGoOnLater ? null
+      : plan ? <Button onPress={() => onGoOnLater(false)}>Cancel</Button>
+        : until ? <Button onPress={() => onGoOnLater(true)}>{`Go on at ${time(until)}`}</Button> : null;
     const from = message.sender?.title ?? (message.author && !host.mayChange?.(message) ? message.author.displayName : undefined);
     const mine = writing && (host.mayChange?.(message) ?? true);
     return (
       <Fragment key={message.id}>
-        {first ? <Row name={<Text role="note" {...(needsPerson ? { tone: 'waiting' } : {})}>{words}</Text>} steps={step ? <Button onPress={step.act}>{step.label}</Button> : null} /> : null}
+        {first ? <Row name={<Text role="note" {...(needsPerson ? { tone: 'waiting' } : {})}>{words}</Text>} steps={step || later ? <>{step ? <Button onPress={step.act}>{step.label}</Button> : null}{later}</> : null} /> : null}
         {/* What waits for a yes is read in full before it is given. */}
         <Row whole={Boolean(message.needsYes)} name={<>{from ? <><Text role="note">{from}</Text>{message.needsYes ? '\n' : ' '}</> : null}{(message.needsYes ? message.text : ownWords(message.text)) || 'Files'}</>} steps={<>
           {writing && message.needsYes ? <Button onPress={() => act(writing.allow(message.id))}>Allow</Button> : null}
@@ -60,6 +69,10 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time
       </Fragment>
     );
   })}</List>;
+}
+
+function passed(at: string | undefined): boolean {
+  return at !== undefined && Date.parse(at) <= Date.now();
 }
 
 /** The one step that ends the wait: what its cause asks for, or Resume once that is done. */
@@ -74,7 +87,7 @@ function stepFor(cause: ChatWaitCause, { host, chatId, chosen, agentName, onSend
   // The person chose another agent since, which goes on without the first.
   if (host.agents && chosen === stopped) {
     if (pause?.cause === 'SIGNED_OUT' && host.signIn && !takesWork(host.agents, stopped)) return { label: 'Sign in', act: host.signIn };
-    const other = pause?.cause === 'LIMIT' && onSendWith && !(pause.until && Date.parse(pause.until) <= Date.now()) ? otherAgentsModel(host.agents, stopped) : undefined;
+    const other = pause?.cause === 'LIMIT' && onSendWith && !passed(pause.until) ? otherAgentsModel(host.agents, stopped) : undefined;
     if (other) return { label: `Send with ${agentName(other.runtimeId)}`, act: () => onSendWith!(other) };
   }
   return { label: 'Resume', act: () => act(writing.resume(chatId)) };

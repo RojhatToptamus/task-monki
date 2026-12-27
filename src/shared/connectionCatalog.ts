@@ -1,3 +1,4 @@
+import type { AgentUsageWindow } from './usageLimits';
 import type { AgentModel } from './agent';
 import type { ConnectionState } from './connections';
 
@@ -14,6 +15,8 @@ export interface ConnectionCatalog {
   connectionId: string;
   runtimeId: string;
   models: ConnectionModel[];
+  /** How much of its limits the account has used, as its agent said last; absent where it says nothing. */
+  usage?: AgentUsageWindow[];
   /** When the models were last read; absent until the connection's process first started. */
   refreshedAt?: string;
   /** Why the last read failed, in the runtime's words. */

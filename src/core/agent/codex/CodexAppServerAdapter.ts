@@ -1,5 +1,8 @@
 import { COMPACT_COMMAND, isCompactCommand, type ChatCommand } from '../../../shared/chat';
-import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
+import type { AgentUsageWindow } from '../../../shared/usageLimits';
+import { codexLimitEnd, codexUsageWindows, mergedRateLimits } from './codexUsage';
+import type { RateLimitSnapshot } from './protocol/generated/v2/RateLimitSnapshot';
+import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT, withLimitEnd } from '../../../shared/turnFailure';
 import { newestTextPayload } from '../storedMessagePayload';
 import { agentMessageText } from '../../../shared/liveWords';
 import { createHash, randomUUID } from 'node:crypto';
@@ -545,6 +548,11 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   private readonly pendingRunByProviderTurn = new Map<string, string>();
   /** Who waits for the turn in which Codex shortens a thread's memory, by the thread. */
   private readonly compactions = new Map<string, { began(providerTurnId: string): void; lost(error: Error): void }>();
+  /** What each connection's account has used of its limits, at the root for all its lanes. */
+  private readonly usage = new Map<string, readonly AgentUsageWindow[]>();
+  private rateLimits?: RateLimitSnapshot;
+  /** The App Server that was asked for the limits. */
+  private rateLimitsReadBy?: CodexRpcClient;
   private readonly pendingRunByProviderThread = new Map<string, string>();
   private readonly protocolSanitizer = new CodexProtocolSanitizer();
   private clientToolHandler?: CodexClientToolHandler;
@@ -3707,8 +3715,29 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
   }
 
+  usageWindows(connectionId: string): readonly AgentUsageWindow[] | undefined {
+    return this.runtimeRoot().usage.get(connectionId);
+  }
+
+  private takeRateLimits(update: RateLimitSnapshot): void {
+    this.rateLimits = mergedRateLimits(this.rateLimits, update);
+    this.runtimeRoot().usage.set(this.connectionId, codexUsageWindows(this.rateLimits));
+  }
+
+  /** Once per App Server and account; from then on each turn brings the news. An account without limits, such as a key's, gives an error. */
+  private async readRateLimits(): Promise<void> {
+    const client = this.boundClient;
+    if (!client) return;
+    const limits = await client.request('account/rateLimits/read', { excludeResetCreditDetails: true }).then((response) => response.rateLimits, () => undefined);
+    if (limits && this.boundClient === client) this.takeRateLimits(limits);
+  }
+
   private async refreshModels(): Promise<void> {
     const client = await this.ensureClient();
+    if (this.rateLimitsReadBy !== client) {
+      this.rateLimitsReadBy = client;
+      void this.readRateLimits();
+    }
     const models: Model[] = [];
     let cursor: string | null | undefined;
     do {
@@ -3804,6 +3833,15 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           notification.params.plan,
           raw
         );
+        return;
+      case 'account/rateLimits/updated':
+        this.takeRateLimits(notification.params.rateLimits);
+        return;
+      case 'account/updated':
+        // Another account, or none: what was known of the last one is not its.
+        this.rateLimits = undefined;
+        this.runtimeRoot().usage.delete(this.connectionId);
+        void this.readRateLimits();
         return;
       case 'thread/tokenUsage/updated':
         await this.handleUsageUpdate(
@@ -6306,6 +6344,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       type === 'AGENT_RUN_FAILED'
         ? codexTurnConnectionRefusal(turn.error, this.connectionLaunch?.kind)
         : undefined;
+    const limitEnd = turn.error?.codexErrorInfo === 'usageLimitExceeded' ? codexLimitEnd(codexUsageWindows(this.rateLimits)) : undefined;
+    const reason = safeTurn.error?.message && limitEnd ? withLimitEnd(safeTurn.error.message, limitEnd) : safeTurn.error?.message;
     const published = await this.persistEventIfRunStatus(
       createDomainEvent({
         type,
@@ -6318,9 +6358,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         source: 'provider',
         payload: {
           terminalStatus: safeTurn.status,
-          error: safeTurn.error?.message,
+          error: reason,
           finalArtifactId: finalArtifact.id,
-          terminalReason: safeTurn.error?.message,
+          terminalReason: reason,
           ...(connectionRefusal ? { connectionRefusal } : {})
         }
       }),

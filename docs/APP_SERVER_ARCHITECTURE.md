@@ -328,6 +328,14 @@ is Codex's own.
   deadline. **End it** in the chat ends the App Server at once, and every turn on that
   account ends with it.
 
+## Usage limits
+
+The adapter reads `account/rateLimits/read` once for each App Server and account. After
+that it takes `account/rateLimits/updated`, which each turn brings and which can leave out
+a window (`mergedRateLimits`). Only the limit `codex` counts. `codexErrorInfo:
+"usageLimitExceeded"` names no time, so a stopped turn gets the end of the last window that is
+used up.
+
 ## Turn modes
 
 - `IMPLEMENTATION`

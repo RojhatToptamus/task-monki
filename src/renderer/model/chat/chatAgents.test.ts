@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { AgentExecutionSettings, AgentRuntimeState } from '../../../shared/contracts';
 import { CLAUDE_ID, claudeState, codexState, makeModel, makeRuntimeState } from '../../../testSupport/agentCatalog';
 import { ANTIGRAVITY_ACP_PROFILE, acpCapabilities } from '../../../core/agent/acp/AcpRuntimeProfiles';
-import { ableSettings, accessOf, agentsThat, chosenSettings, modelGroups, modelLabel, modelWords, withModel, type AgentCatalog } from './chatAgents';
+import { ableSettings, accessOf, agentsThat, chosenSettings, modelGroups, modelLabel, modelWords, usageWords, withModel, type AgentCatalog } from './chatAgents';
+import { systemConnectionId } from '../../../shared/connections';
+import type { AgentUsageWindow } from '../../../shared/usageLimits';
+import { comingTime } from '../formatting';
 import { offeredPresets, presetRefusal, settingsForExecutionPolicyPreset } from '../agentPermissions';
 
 const catalog: AgentCatalog = {
@@ -122,6 +125,29 @@ describe('what the next turn runs with', () => {
         expect(accessOf(catalog, next).selected).toBeTruthy();
       }
     }
+  });
+});
+
+describe('what the choice of agent says of its limits', () => {
+  const NOW = Date.parse('2027-01-04T10:00:00Z');
+  const inHours = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();
+  const used = (runtimeId: string, usage: AgentUsageWindow[]): AgentCatalog => ({
+    ...catalog, connectionCatalogs: [{ connectionId: systemConnectionId(runtimeId), runtimeId, models: [], state: 'connected', startable: true, usage }]
+  });
+  const said = (usage: AgentUsageWindow[], runtimeId = 'codex') => usageWords(used('codex', usage), { runtimeId, model: 'gpt-5.5' }, NOW);
+
+  it('is nothing while there is enough, and one sentence when it is nearly used up', () => {
+    expect(said([{ usedPercent: 60, resetsAt: inHours(2) }])).toBeUndefined();
+    expect(said([{ usedPercent: 92.4, resetsAt: inHours(2) }])).toBe(`Codex has 8% of its limit left until ${comingTime(inHours(2), NOW)}.`);
+    // Never "0% left" while a turn still runs.
+    expect(said([{ usedPercent: 99.8, resetsAt: inHours(2) }])).toContain('has 1% of its limit left');
+    expect(said([{ usedPercent: 100, resetsAt: inHours(72) }])).toBe(`Codex’s limit ends at ${comingTime(inHours(72), NOW)}.`);
+    expect(comingTime(inHours(72), NOW)).not.toBe(comingTime(inHours(0), NOW));
+  });
+
+  it('is nothing of another agent, or of an agent that does not say', () => {
+    expect(said([{ usedPercent: 99, resetsAt: inHours(2) }], CLAUDE_ID)).toBeUndefined();
+    expect(usageWords(catalog, { runtimeId: 'codex' }, NOW)).toBeUndefined();
   });
 });
 

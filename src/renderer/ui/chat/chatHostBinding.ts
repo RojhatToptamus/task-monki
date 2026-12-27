@@ -138,7 +138,7 @@ export function localChatHost(input: {
   const update: ChatHost['update'] = (change) => step(() => ops.updateChat({ ...change, taskId }));
   const place = chatPlaces({ taskId, detail: input.detail, writes: input.writes, keepFiles: (chatId, side, draftId) => update({ chatId, ...(side ? { side } : {}), draftAttachmentId: draftId ?? null }) });
   return {
-    taskId, writing, place, ...(input.agents ? { agents: input.agents } : {}), ...(input.agentsReading ? { agentsReading: true } : {}), update,
+    taskId, writing, place, ...(input.agents ? { agents: input.agents } : {}), ...(input.agentsReading ? { agentsReading: true } : {}), update, goesOnByItself: true,
     removeChat: (chatId) => {
       // Its unsent words go with it, and are not written again after.
       place(chatId).clear();

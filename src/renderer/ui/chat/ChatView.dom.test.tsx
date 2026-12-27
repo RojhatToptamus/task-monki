@@ -9,6 +9,7 @@ import {
   makeAgentItemRecord, makeChatMessage, makeChatRecords, makeInteractionRequest, makeQuestionRequest, makeRunRecord, makeTaskRecord
 } from '../../../testSupport/rendererRecords';
 import type { ChatRecords } from '../../model/chat/chatThread';
+import { comingTime } from '../../model/formatting';
 import { ChatView, type ChatViewProps } from './ChatView';
 import type { ChatHost } from './chatHost';
 import { NotifyProvider } from '../NotifyContext';
@@ -216,6 +217,24 @@ describe('the messages that wait above the field', () => {
     // The limit is over: the same agent can take them.
     show(held({ cause: 'LIMIT', runtimeId: 'codex', until: '2026-07-19T12:00:00.000Z', at: task.createdAt }));
     expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  });
+
+  it('go out by themselves when the limit ends, if the person says so, who can take it back', async () => {
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    const limit = held({ cause: 'LIMIT', runtimeId: 'codex', until, at: task.createdAt });
+    const first = show(limit, { host: { goesOnByItself: true } });
+    await click(`Go on at ${comingTime(until)}`);
+    expect(first.host.update).toHaveBeenCalledExactlyOnceWith({ chatId: task.id, goesOn: true });
+    first.unmount();
+    const planned = show({ ...limit, chats: [{ ...limit.chats[0]!, goesOn: { at: until, runId: 'run-1' } }] }, { host: { goesOnByItself: true } });
+    expect(screen.getByText(`Goes on at ${comingTime(until)}`)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Go on at/u })).toBeNull();
+    await click('Cancel');
+    expect(planned.host.update).toHaveBeenCalledExactlyOnceWith({ chatId: task.id, goesOn: false });
+    planned.unmount();
+    // A host that cannot do it offers nothing.
+    show(limit);
+    expect(screen.queryByRole('button', { name: /^Go on at/u })).toBeNull();
   });
 
   it('can start at once where only the agents of other tasks hold them back, which the host alone knows', async () => {
@@ -518,6 +537,29 @@ describe('one step for one thing', () => {
     expect(writing.versions.goBack).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messageId: 'message-1', text: 'Round it down.' }));
     expect(writing.edit).not.toHaveBeenCalled();
   });
+});
+
+it('offers to go on when the limit ends on the turn that it stopped, while nothing else waits', async () => {
+  const until = new Date(Date.now() + 3_600_000).toISOString();
+  const ended = run({ status: 'FAILED', terminalReason: `You've hit your session limit. (until ${until})` });
+  const { host, unmount } = show(answered({ runs: [ended], chatMessages: [opened] }), { host: { goesOnByItself: true } });
+  expect(screen.getByText('Codex reached its limit')).toBeTruthy();
+  await click(`Go on at ${comingTime(until)}`);
+  expect(host.update).toHaveBeenCalledExactlyOnceWith({ chatId: task.id, goesOn: true });
+  unmount();
+  show(answered({ chats: [{ ...mainChat(task), goesOn: { at: until, runId: ended.id, tries: 1 } }], runs: [ended], chatMessages: [opened] }), { host: { goesOnByItself: true } });
+  expect(screen.getByText(`Tries again at ${comingTime(until)}`)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+});
+
+it('names the end of a limit once, above what waits for it', () => {
+  const until = new Date(Date.now() + 3_600_000).toISOString();
+  const ended = run({ status: 'FAILED', terminalReason: `You've hit your session limit. (until ${until})` });
+  const waiting = makeChatMessage({ order: 2, id: 'waiting', state: 'WAITING', held: true, text: 'Then run the tests.' });
+  show(answered({ chats: [{ ...mainChat(task), pause: { cause: 'LIMIT', runtimeId: 'codex', until, at: task.createdAt } }], runs: [ended], chatMessages: [opened, waiting] }), { host: { goesOnByItself: true } });
+  expect(screen.getAllByText(/limit/u).map((said) => said.textContent)).toEqual(['Codex reached its limit', 'Held at the limit']);
+  expect(screen.queryByRole('button', { name: 'Use another agent' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: /^Go on at/u })).toHaveLength(1);
 });
 
 it('offers nothing to someone who only reads the chat', () => {

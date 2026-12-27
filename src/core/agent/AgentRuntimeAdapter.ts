@@ -16,6 +16,7 @@ import type {
   AgentInstructionProfile,
   InteractionRequestRecord
 } from '../../shared/agent';
+import type { AgentUsageWindow } from '../../shared/usageLimits';
 import type { AgentTurnAttachment } from './AgentAttachmentDelivery';
 import type { ProgramName } from '../programs/ProgramDownloads';
 import type { ConnectionAccount, ConnectionErrorCode, ConnectionKind, ConnectionSignInStep, OwnInstall } from '../../shared/connections';
@@ -289,6 +290,8 @@ export interface AgentRuntimeAdapter {
    * it ran end as stopped; the next turn starts it again.
    */
   endSessionProcess?(ref: AgentSessionRef): Promise<void>;
+  /** How much of its limits a connection's account has used, as its agent said last. It asks nothing and starts nothing. */
+  usageWindows?(connectionId: string): readonly AgentUsageWindow[] | undefined;
   /** The commands and skills a person can start a message with, as far as the agent named them. */
   listCommands?(ref: AgentSessionRef): Promise<ChatCommand[]>;
   /** Begins `localSessionId` with the memory `sourceSession` has now, in the folder and with the rules its own record names. */

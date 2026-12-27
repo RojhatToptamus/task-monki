@@ -16,7 +16,7 @@ import { Text } from '../../parts/Text';
 import { LiveLines, Turn, TurnEnd as LastRow } from '../../parts/Thread';
 import type { ChatMessage } from '../../../shared/chat';
 import type { ReviewRequestRecord, RunRecord } from '../../../shared/contracts';
-import { failureWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
+import { failureWords, goingOnWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
 import { isActiveRunStatus, messageStatus, planMarker, reasoningLabel, type SessionStep } from '../../model/agentSession';
 import { pluralize } from '../../model/formatting';
 import { Prose } from '../../parts/Prose';
@@ -206,7 +206,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
  * Copy. On its right stand the files as Git counts them, which open the diff and never move.
  */
 function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: boolean }) {
-  const { host, time, onContinue, onChooseAgent, answerStep, turnMark } = useChatContext();
+  const { host, time, onContinue, onChooseAgent, onGoOnLater, plan, heldAtLimit, answerStep, turnMark } = useChatContext();
   const [shown, setShown] = useState<'output' | 'files'>();
   const held = useHeld();
   const toggle = (what: 'output' | 'files') => setShown(shown === what ? undefined : what);
@@ -214,12 +214,14 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
   const filesId = useId();
   const { run, working, failure, answer } = turn;
   const changes = run.changes && run.changes.files > 0 ? run.changes : undefined;
-  const words = failure ? failureWords(failure, agent, { time }) : undefined;
+  const later = last && onGoOnLater && failure?.cause === 'LIMIT' && failure.until && Date.parse(failure.until) > Date.now() ? failure.until : undefined;
+  const words = failure ? failureWords(failure, agent, { time, held: last && heldAtLimit, endSaid: Boolean(later) }) : undefined;
   // Words that perhaps never arrived are sent again from their own line: going on without them would lose them.
   const unread = turn.message?.state === 'NOT_KNOWN' || turn.message?.state === 'NOT_SENT';
   const step = words?.step === 'CONTINUE' && onContinue && !unread ? { label: 'Continue', act: onContinue }
     : words?.step === 'SIGN_IN' && host.signIn ? { label: 'Sign in', act: host.signIn }
       : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
+  const planned = last && onGoOnLater && plan?.runId === run.id ? plan : undefined;
   const mark = working ? undefined : turnMark?.(run.id);
   if (!working && !words && !answer && !changes && !mark) return null;
   const addsAnswer = !working && answer && answerStep ? answerStep(answer) : null;
@@ -227,7 +229,8 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
     <LastRow last={last}
       now={working ? <WorkingLine working={working} open={shown === 'output'} controls={outputId} onPress={() => toggle('output')} />
         : failure?.cause === 'STOPPED' ? <Text block tone="quiet">Stopped</Text>
-          : words ? <><Failed live={last}>{words.words}</Failed>{step && last ? <Button onPress={step.act}>{step.label}</Button> : null}</> : null}
+          : planned ? <><Text block tone="quiet" live="now">{goingOnWords(planned, { time })}</Text><Button onPress={() => onGoOnLater!(false)}>Cancel</Button></>
+            : words ? <><Failed live={last}>{words.words}</Failed>{later ? <Button onPress={() => onGoOnLater!(true)}>{`Go on at ${time(later)}`}</Button> : null}{step && last ? <Button onPress={step.act}>{step.label}</Button> : null}</> : null}
       acts={answer && !working ? <IconButton copies={answer} label="Copy the answer" /> : null}
       end={addsAnswer || mark || changes ? <>
         {addsAnswer}

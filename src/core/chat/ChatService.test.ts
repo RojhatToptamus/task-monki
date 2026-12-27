@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { mainChat, type Chat, type ChatMessage } from '../../shared/chat';
+import { mainChat, type Chat, type ChatMessage, type ChatPause } from '../../shared/chat';
 import type { RunRecord } from '../../shared/contracts';
 import { validateChat, validateChatMessage } from '../storage/currentStoreValidation';
 import {
@@ -38,7 +38,7 @@ function setup() {
       messages.delete(id);
     },
     getRun: async (id: string) => runs.get(id),
-    snapshot: async () => ({ runs: [...runs.values()], chatMessages: [...messages.values()].flat() })
+    snapshot: async () => ({ runs: [...runs.values()], chats: [...chats.values()], chatMessages: [...messages.values()].flat() })
   };
   const state: ChatTurnState = { asks: false, takesNextStep: true };
   const run = (id: string, status: RunRecord['status'] = 'RUNNING') => {
@@ -53,9 +53,10 @@ function setup() {
     join: vi.fn(async (_run: RunRecord, _message: ChatMessage) => undefined as void),
     stop: vi.fn(async (_run: RunRecord, _force: boolean) => undefined),
     chatsBeside: vi.fn(async (_run: RunRecord) => 0),
-    pauseAfter: vi.fn(() => ({ cause: 'FAILED' as const, detail: 'It broke.' }))
+    pauseAfter: vi.fn((_run: RunRecord): Omit<ChatPause, 'at'> => ({ cause: 'FAILED', detail: 'It broke.' }))
   } satisfies ChatTurnPort;
-  const service = new ChatService({ store, turns, events: { emit: vi.fn() } } as unknown as ChatServiceOptions);
+  const open = () => new ChatService({ store, turns, events: { emit: vi.fn() } } as unknown as ChatServiceOptions);
+  const service = open();
   const all = () => messages.get(TASK) ?? [];
   const send = async (text: string, rest: Partial<Parameters<ChatService['send']>[0]> = {}) => {
     const sent = await service.send({ taskId: TASK, id: randomUUID(), text, ...rest });
@@ -71,7 +72,7 @@ function setup() {
     await service.settled(TASK);
   };
   const states = () => all().map((item) => [item.text, item.state, ...(item.held ? ['held'] : [])]);
-  return { service, turns, state, run, runs, chats, all, send, end, states };
+  return { service, open, turns, state, run, runs, chats, all, send, end, states };
 }
 
 describe('ChatService', () => {
@@ -399,5 +400,151 @@ describe('ChatService', () => {
     await chat.service.update({ taskId: TASK, draft: 'one ' });
     await chat.send('one');
     expect(chat.chats.get(TASK)!.draft).toBeUndefined();
+  });
+});
+
+describe('A chat that goes on by itself when a limit ends', () => {
+  const MINUTE = 60_000;
+  const until = (minutes: number) => new Date(Date.now() + minutes * MINUTE).toISOString();
+  const later = (minutes: number) => Date.now() + minutes * MINUTE;
+
+  /** A chat whose first turn a limit stopped, with what waited behind it. */
+  async function stopped(waiting: string[] = [], ends = until(30)) {
+    const chat = setup();
+    const limit = (at?: string) => chat.turns.pauseAfter.mockImplementation(() => ({ cause: 'LIMIT', runtimeId: 'codex', ...(at ? { until: at } : {}) }));
+    /** The turn under way ends, and stays the chat's last one. */
+    const end = async (status: RunRecord['status'] = 'FAILED') => {
+      const turn = chat.state.turn!;
+      await chat.end(status);
+      chat.state.ended = chat.runs.get(turn.id)!;
+    };
+    limit(ends);
+    await chat.send('one');
+    for (const text of waiting) await chat.send(text, { delivery: 'AFTER_TURN' });
+    await end();
+    const plan = () => chat.chats.get(TASK)!.goesOn;
+    const goOn = async (now: number, service = chat.service) => {
+      await service.goOnNow(now);
+      await service.settled(TASK);
+    };
+    const started = () => chat.turns.start.mock.calls.map(([, message]) => message.text);
+    return { ...chat, limit, end, plan, goOn, started, ends, choose: (goesOn = true) => chat.service.update({ taskId: TASK, goesOn }) };
+  }
+
+  it('waits for its time, then says to continue, once', async () => {
+    const chat = await stopped();
+    await chat.choose();
+    expect(chat.plan()).toEqual({ at: chat.ends, runId: chat.state.ended!.id });
+    await chat.goOn(later(29));
+    expect(chat.started()).toEqual(['one']);
+    await Promise.all([chat.goOn(later(31)), chat.goOn(later(31))]);
+    await chat.goOn(later(60));
+    expect(chat.started()).toEqual(['one', 'Continue']);
+    await chat.end('COMPLETED');
+    expect(chat.plan()).toBeUndefined();
+  });
+
+  it('sends what was held in place of a word of its own', async () => {
+    const chat = await stopped(['two', 'three']);
+    await chat.choose();
+    await chat.goOn(later(31));
+    expect(chat.started()).toEqual(['one', 'two']);
+    await chat.end('COMPLETED');
+    expect(chat.started()).toEqual(['one', 'two', 'three']);
+  });
+
+  it.each([
+    ['takes it back', (chat: Awaited<ReturnType<typeof stopped>>) => chat.choose(false), ['one']],
+    ['writes on', (chat: Awaited<ReturnType<typeof stopped>>) => chat.send('two'), ['one', 'two']],
+    ['resumes', (chat: Awaited<ReturnType<typeof stopped>>) => chat.service.resume({ taskId: TASK }), ['one']],
+    ['stops the chat', (chat: Awaited<ReturnType<typeof stopped>>) => chat.service.stop({ taskId: TASK }), ['one']],
+    ['archives its task', (chat: Awaited<ReturnType<typeof stopped>>) => chat.service.rest(TASK), ['one']]
+  ])('does nothing where the person %s before', async (_what, act, words) => {
+    const chat = await stopped();
+    await chat.choose();
+    await act(chat);
+    expect(chat.plan()).toBeUndefined();
+    if (chat.state.turn) await chat.end('COMPLETED');
+    await chat.goOn(later(31));
+    expect(chat.started()).toEqual(words);
+  });
+
+  it('does nothing where another turn was the last one meanwhile', async () => {
+    const chat = await stopped();
+    await chat.choose();
+    chat.state.ended = chat.run(randomUUID(), 'COMPLETED');
+    await chat.goOn(later(31));
+    expect(chat.started()).toEqual(['one']);
+    expect(chat.plan()).toBeUndefined();
+  });
+
+  it('tries again while the limit still holds, and leaves it to the person after three more times', async () => {
+    const chat = await stopped();
+    await chat.choose();
+    // The agent names no new end.
+    chat.limit();
+    await chat.goOn(later(31));
+    await chat.end();
+    for (const tries of [1, 2, 3]) {
+      expect(chat.plan()).toMatchObject({ tries, runId: chat.state.ended!.id });
+      await chat.goOn(Date.parse(chat.plan()!.at) - MINUTE);
+      expect(chat.started()).toHaveLength(tries + 1);
+      await chat.goOn(Date.parse(chat.plan()!.at));
+      expect(chat.started()).toHaveLength(tries + 2);
+      await chat.end();
+    }
+    expect(chat.plan()).toBeUndefined();
+  });
+
+  it('does not wait for a limit that ends much later, and does not try again after another failure', async () => {
+    for (const next of [{ cause: 'LIMIT', until: until(3 * 24 * 60) }, { cause: 'FAILED' }] as const) {
+      const chat = await stopped();
+      await chat.choose();
+      chat.turns.pauseAfter.mockImplementation(() => next);
+      await chat.goOn(later(31));
+      await chat.end();
+      expect(chat.plan()).toBeUndefined();
+    }
+  });
+
+  it('is not offered where nobody knows when the limit ends', async () => {
+    const chat = await stopped();
+    chat.limit();
+    await expect(chat.choose()).rejects.toThrow('not known when the limit ends');
+  });
+
+  it('goes on after a restart, also where its time passed while the app was closed or the computer slept', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: Date.now() });
+    try {
+      const chat = await stopped(['two']);
+      await chat.choose();
+      await chat.service.close();
+      const again = chat.open();
+      await again.recover();
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(chat.started()).toEqual(['one']);
+      // The clock moved on for hours, and the timer only for its own seconds, as after a sleep.
+      vi.setSystemTime(Date.now() + 8 * 60 * MINUTE);
+      await vi.advanceTimersByTimeAsync(25_000);
+      await again.settled(TASK);
+      expect(chat.started()).toEqual(['one', 'two']);
+      await again.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('goes on no second time where the app closed during the turn that it began', async () => {
+    const chat = await stopped();
+    await chat.choose();
+    await chat.goOn(later(31));
+    chat.state.ended = { ...chat.state.turn!, status: 'FAILED' };
+    chat.runs.set(chat.state.ended.id, chat.state.ended);
+    chat.state.turn = undefined;
+    const again = chat.open();
+    await again.recover();
+    expect(chat.plan()).toBeUndefined();
+    await chat.goOn(later(600), again);
+    expect(chat.started()).toEqual(['one', 'Continue']);
   });
 });

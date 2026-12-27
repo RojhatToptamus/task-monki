@@ -100,6 +100,7 @@ import { runnerPicker, type RunnerPicker } from '../model/runnerConnections';
 import { firstTurnChoice } from '../model/teamDriving';
 import { Segmented } from '../parts/Segmented';
 import { useHubAccount } from './team/useHubAccount';
+import { usageWords } from '../model/chat/chatAgents';
 import { Field, FieldError } from '../parts/Field';
 import { Notice } from '../parts/Notice';
 import { TaskBaseChip, useTaskBase } from './TaskBase';
@@ -1144,6 +1145,10 @@ export function NewTaskPanel({
   const pullOpens = remoteSelected?.crossRepository
     ? 'No agent starts. Task Monki cannot push to this fork.' : 'No agent starts.';
   // One that already has a task stays chosen in its list, and the dialog opens that task.
+  const usage = onRunner || !runtimeId ? undefined : usageWords(
+    { models, runtimes, ...(connections ? { connections } : {}), ...(connectionCatalogs ? { connectionCatalogs } : {}), ...(activeConnections ? { activeConnections } : {}) },
+    { runtimeId, ...(selectedModel ? { model: selectedModel.model, ...(selectedModel.modelProvider ? { modelProvider: selectedModel.modelProvider } : {}) } : {}) }
+  );
   const existingChosen = Boolean((importing && selectedCheckout?.existingTaskId) || (remoteKind && remoteSelected?.existingTaskId));
   const mainDisabled = existingChosen ? locked : createDisabled;
   const placeShown = onRunner || fieldsShown;
@@ -1353,6 +1358,7 @@ export function NewTaskPanel({
               // A runner takes no files yet; files attached on This computer still show, to be removed.
               attachments={onRunner && attachments.items.length === 0 ? undefined : attachments}
               canAdd={!onRunner}
+              note={usage}
               toolbarStart={runChips}
               attachmentLabel="Task attachments"
               toolbarAction={onRunner ? undefined :

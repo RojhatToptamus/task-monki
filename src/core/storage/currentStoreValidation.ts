@@ -1444,6 +1444,13 @@ export function validateChat(chat: Record<string, unknown>): void {
     }
   }
   if (chat.pause !== undefined) validateChatPause(chat.pause, collection);
+  if (chat.goesOn !== undefined) {
+    const plan = persistedRecord(chat.goesOn, collection);
+    timestamp(plan, 'at', collection);
+    uuidField(plan, 'runId', collection);
+    if (plan.began !== undefined && plan.began !== true) invalid(collection);
+    if (plan.tries !== undefined) integer(plan, 'tries', collection, 1);
+  }
 }
 
 function validateChatPause(value: unknown, collection: 'chats'): void {
