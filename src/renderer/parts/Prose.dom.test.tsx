@@ -64,3 +64,9 @@ it('keeps what a person selected while its words are written and once they end',
   expect(window.getSelection()!.toString()).toBe('importer');
   expect(container.textContent).toBe('The importer reads the whole file, then it writes.');
 });
+
+it('keeps the last cell that is written in its own column', () => {
+  const { container } = render(<Prose unfinished text={'| File | Lines |\n|---|--:|\n| parser | 12 |\n| rea'} />);
+  const cells = [...container.querySelectorAll('tr:last-child td')];
+  expect(cells.map((cell) => [cell.textContent, cell.getAttribute('align')])).toEqual([['rea', null], ['', 'right']]);
+});

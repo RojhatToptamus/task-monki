@@ -7,6 +7,9 @@
 .p-prose :is(h3, h4) { margin: 20px 0 0; color: var(--text); font-size: var(--t-heading); line-height: inherit; }
 .p-prose :is(ul, ol) { padding-left: 22px; }
 .p-prose li + li { margin-top: 4px; }
+/* What stands under an item is closer to it than the next item is. */
+.p-prose li > :is(ul, ol) { margin-top: 4px; }
+.p-prose li:has(> :is(ul, ol)) + li, .p-prose li + li:has(> :is(ul, ol)) { margin-top: 12px; }
 .p-prose li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
 /* An item of a checklist has its box where the others have their dot. */
 .p-prose li[data-task] { position: relative; list-style: none; }
@@ -17,13 +20,14 @@
 .p-prose__path { padding: 0; border-radius: var(--r-2xs); background: none; color: var(--accent-ink); font-family: var(--font-mono); font-size: calc(1em - 1px); line-height: 1; overflow-wrap: anywhere; text-align: start; user-select: text; }
 .p-prose__path:hover { text-decoration: underline; text-underline-offset: 3px; }
 .p-prose hr { height: 0; margin: 24px 0; border: 0; border-top: 1px solid var(--hair); }
-/* A wide table scrolls in its own frame. */
+/* A table of many columns scrolls in its own frame. */
 .p-prose__table { max-width: 100%; overflow-x: auto; }
 .p-prose table { width: 100%; border-collapse: collapse; font-size: var(--t-body); line-height: var(--lh-body); }
-.p-prose :is(th, td) { padding: 8px 16px 8px 0; text-align: start; vertical-align: top; white-space: nowrap; }
-.p-prose :is(th, td):last-child { padding-right: 0; font-variant-numeric: tabular-nums; }
-.p-prose :is(th, td):last-child:not([align]),
-.p-prose :is(th, td)[align='right'] { text-align: end; }
+.p-prose :is(th, td) { padding: 8px 16px 8px 0; text-align: start; vertical-align: top; overflow-wrap: break-word; }
+.p-prose :is(th, td) :is(code, .p-prose__path):not([data-long]) { overflow-wrap: inherit; }
+.p-prose :is(th, td) [data-long] { overflow-wrap: anywhere; }
+.p-prose :is(th, td):last-child { padding-right: 0; }
+.p-prose :is(th, td)[align='right'] { text-align: end; font-variant-numeric: tabular-nums; }
 .p-prose :is(th, td)[align='center'] { text-align: center; }
 .p-prose tbody tr { border-top: 1px solid var(--hair); }
 .p-prose th { color: var(--muted); font-weight: var(--w-regular); }
