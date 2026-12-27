@@ -106,6 +106,7 @@ For a profile root, current application-owned paths are:
   storage.older-<timestamp>-<id>/
   backups/
     backup-<timestamp>-<id>/
+  no-project/
   review-snapshots/
   connections/
     <connectionId>/
@@ -125,6 +126,8 @@ worktrees outside this persistence root, in `~/.task-monki/worktrees`
 data is also outside this root.
 
 `review-snapshots` holds the trees of reviews and of turns. Backups leave it out.
+`no-project` is the empty folder of the chats without a project. It is always the same and is
+made again where it is gone, so backups leave it out too.
 A Git snapshot records the id of its files' tree (`treeSha`) to compare by content: a
 commit of the same files is no change (`sameFiles`). Files left out of the commits
 (`leftOut`, an optional field) are not in it. `wholeTreeSha` is the tree with them, and

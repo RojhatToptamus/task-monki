@@ -1120,7 +1120,7 @@ export function TaskDetail(props: TaskDetailProps) {
   }
 
   // A repository This computer lost is reconnected before a start.
-  const repositoryHeld = checkout && props.repository?.status !== 'AVAILABLE' ? 'Reconnect this repository first.' : undefined;
+  const repositoryHeld = checkout && props.repository?.status !== 'AVAILABLE' ? 'Reconnect this project first.' : undefined;
   // A new worktree's setup runs before the first turn.
   const setupHeld = worktreeSetupHold(worktree?.setup);
   /**
@@ -1513,7 +1513,7 @@ export function TaskDetail(props: TaskDetailProps) {
     ) {
       return {
         disabled: true,
-        title: 'Reconnect this repository first.'
+        title: 'Reconnect this project first.'
       };
     }
     switch (id) {
@@ -1745,7 +1745,7 @@ export function TaskDetail(props: TaskDetailProps) {
   })();
   const repositoryBlockedReason =
     props.repository?.status !== 'AVAILABLE'
-      ? 'Reconnect this repository first.'
+      ? 'Reconnect this project first.'
       : undefined;
   // A turn runs on the connection the task names, its runtime's own login where it names none:
   // that connection's catalog gates the start, never the runtime's, which is the own login's.
@@ -2288,7 +2288,7 @@ export function TaskDetail(props: TaskDetailProps) {
   };
   const taskAbout = <>
     <TaskStages steps={lifecycle} />
-    <TaskPlace id={repositoryContextId} icon="worktree" name={props.repository?.name ?? 'Unknown repository'}
+    <TaskPlace id={repositoryContextId} icon="worktree" name={props.repository?.name ?? 'Unknown project'}
       states={repositoryUnavailable ? [{ text: humanizeEnum(props.repository!.status), tone: 'waiting' }] : []} />
     {worktree?.branchName ? <TaskPlace icon="branch" label="Branch" name={worktree.branchName} code /> : null}
     {runnerPlace}

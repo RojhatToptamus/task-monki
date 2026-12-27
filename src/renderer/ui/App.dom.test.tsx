@@ -154,7 +154,7 @@ it('goes back and forward through the places seen: a page, a task over it, and a
   fireEvent.click(screen.getByRole('button', { name: 'Models' }));
   expect(screen.getByRole('heading', { name: 'Models' })).toBeTruthy();
   fireEvent.click(step('Back'));
-  expect(screen.getByRole('heading', { name: 'Repositories' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Projects' })).toBeTruthy();
   fireEvent.keyDown(document.body, { code: 'BracketLeft', ctrlKey: true });
   expect(await screen.findByRole('region', { name: 'Current step' })).toBeTruthy();
   // It comes back on the tab that showed last.
@@ -335,7 +335,7 @@ it('names a server where it stands for this computer, takes a folder there by it
 
   expect(await screen.findByRole('heading', { name: 'my-server' })).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }));
-  const dialog = within(await screen.findByRole('dialog', { name: 'Add a repository on my-server' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add a project on my-server' }));
   // A path that is not right stays there to be corrected.
   fireEvent.change(dialog.getByRole('textbox', { name: 'Path of its folder' }), { target: { value: '~/nothing' } });
   fireEvent.click(dialog.getByRole('button', { name: 'Add' }));

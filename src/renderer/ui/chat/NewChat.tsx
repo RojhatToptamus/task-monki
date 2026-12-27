@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isWorkRepository, type AgentExecutionSettings, type Repository } from '../../../shared/contracts';
-import { keptBy, type HostClient } from '../../api/hostClient';
+import { keptBy, type HostClient, type HostFacts } from '../../api/hostClient';
 import { ableSettings, agentsThat, chosenSettings } from '../../model/chat/chatAgents';
-import { Menu, StillChip } from '../../parts/Menu';
-import { Text } from '../../parts/Text';
+import { Menu, type MenuItem } from '../../parts/Menu';
 import { Thread } from '../../parts/Thread';
 import { ChatSkeleton } from '../ChatSkeleton';
 import { Skeleton } from '../../parts/Skeleton';
 import type { ChatAgents, ChatHost } from './chatHost';
+import { Presence } from '../../parts/presence';
+import { NewProjectDialog, type ProjectMaker } from '../NewProjectDialog';
+import { NO_PROJECT } from '../../model/chat/chatList';
 import { ChatField } from './ChatField';
 import { chatPlaceKey, chatReferences } from './chatHostBinding';
 import { useLeaving, useWritingDesk } from './writing';
@@ -15,16 +17,19 @@ import { useLeaving, useWritingDesk } from './writing';
 const PLACEHOLDER = 'Ask a question or describe a change';
 const LAST_REPOSITORY = 'task-monki.new-chat.repository';
 const DRAFT = 'task-monki.new-chat.draft';
+/** In the place of a repository's id: a chat without a project. */
+const NONE = 'none';
 /** The chat that has no id yet. */
 const NEW = 'new';
 /** What each repository's last chat began with: the next one begins so too. */
 const LAST_SETTINGS = 'task-monki.new-chat.settings';
 
-/** One field: the repository, the agent and the words. The agent reads and answers; a task can come of it later. */
-export function NewChat({ client, repositories, agents: everyAgent, agentsReading, defaultSettings, onStarted }: {
+/** One field: the project, if there is one, the agent and the words. The agent reads and answers; a task can come of it later. */
+export function NewChat({ client, repositories, projects, agents: everyAgent, agentsReading, defaultSettings, onStarted }: {
   client: HostClient;
   /** Undefined until they are read. */
   repositories: readonly Repository[] | undefined;
+  projects: ProjectMaker;
   agents: ChatAgents | undefined;
   agentsReading: boolean;
   defaultSettings: AgentExecutionSettings & { runtimeId: string };
@@ -35,7 +40,10 @@ export function NewChat({ client, repositories, agents: everyAgent, agentsReadin
   const draft = keptBy(DRAFT, facts);
   const available = (repositories ?? []).filter((repository) => repository.status === 'AVAILABLE' && isWorkRepository(repository));
   const [chosen, setChosen] = useState(() => stored(lastRepository));
-  const repository = available.find((candidate) => candidate.id === chosen) ?? available[0];
+  // Without a word of the person a chat has the code that they used last: none begins without it by accident.
+  const repository = chosen === NONE ? undefined : available.find((candidate) => candidate.id === chosen) ?? available[0];
+  const key = repository?.id ?? NONE;
+  const [making, setMaking] = useState<string>();
   const [choice, setChoice] = useState<AgentExecutionSettings>();
   const desk = useWritingDesk();
   const place = desk.place(DRAFT).follow({ text: stored(draft) ?? '', keep: ({ text }) => keep(draft, text) });
@@ -47,7 +55,7 @@ export function NewChat({ client, repositories, agents: everyAgent, agentsReadin
     return () => { here.current = false; };
   }, []);
   const [last] = useState(lastSettings);
-  const used = repository ? last[repository.id] : undefined;
+  const used = last[key];
   // Until it is a task, a chat only reads.
   const agents = useMemo(() => everyAgent && agentsThat(everyAgent, 'READING_CHAT'), [everyAgent]);
   const own = chosenSettings({ ...(choice ?? used ? { choice: choice ?? used } : {}), task: defaultSettings, runtimeId: defaultSettings.runtimeId });
@@ -67,31 +75,47 @@ export function NewChat({ client, repositories, agents: everyAgent, agentsReadin
     }
   }), [agents, agentsReading, desk, native, ops]);
   if (!repositories) return <><Skeleton /><ChatSkeleton starts placeholder={PLACEHOLDER} /></>;
-  if (!repository) return <Thread starts foot={<Text block tone="quiet">Add a repository in Settings first.</Text>} />;
-  return (
-    <Thread starts foot={<ChatField starts host={host} chatId={NEW} place={place} {...(starts ? { away: 'The chat starts' } : {})} about={JSON.stringify([repository.id, settings])} label="New chat" placeholder={PLACEHOLDER} settings={settings} onSettings={setChoice}
+  const choose = (id: string) => {
+    setChosen(id);
+    if (id !== NONE) rememberChatProject(id, facts);
+  };
+  const none: MenuItem = { id: NONE, label: NO_PROJECT, pressed: !repository, onSelect: () => choose(NONE) };
+  const named = available.map((candidate): MenuItem => ({ id: candidate.id, label: candidate.name, pressed: candidate.id === repository?.id, onSelect: () => choose(candidate.id) }));
+  const name = repository?.name ?? NO_PROJECT;
+  return <>
+    <Thread starts foot={<ChatField starts host={host} chatId={NEW} place={place} {...(starts ? { away: 'The chat starts' } : {})} about={JSON.stringify([key, settings])} label="New chat" placeholder={PLACEHOLDER} settings={settings} onSettings={setChoice}
       working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus
-      before={available.length > 1 ? (
-        <Menu look="chip" selection="single" align="start" label={`Repository: ${repository.name}`} trigger={repository.name}
-          items={available.map((candidate) => ({ id: candidate.id, label: candidate.name, pressed: candidate.id === repository.id, onSelect: () => {
-            setChosen(candidate.id);
-            keep(lastRepository, candidate.id);
-          } }))} />
-      ) : <StillChip>{repository.name}</StillChip>}
+      before={
+        <Menu look="chip" selection="single" align="start" label={`Project: ${name}`} trigger={name} items={[
+          ...named, { ...none, separated: named.length > 0 },
+          { id: 'new', label: 'New project…', separated: true, onSelect: () => void projects.place().then(setMaking, () => setMaking('~/code')) }
+        ]} />
+      }
       onSend={async (message) => {
         const { taskId } = await ops.startTalk({
-          repositoryId: repository.id, id: message.id, text: message.text, settings, ...(message.references.length ? { references: chatReferences(message.references) } : {}),
+          ...(repository ? { repositoryId: repository.id } : {}), id: message.id, text: message.text, settings, ...(message.references.length ? { references: chatReferences(message.references) } : {}),
           ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {})
         });
         const { runtimeId, model, modelProvider, reasoningEffort } = settings;
-        keep(LAST_SETTINGS, JSON.stringify({ ...lastSettings(), [repository.id]: { runtimeId, model, modelProvider, reasoningEffort } }));
+        keep(LAST_SETTINGS, JSON.stringify({ ...lastSettings(), [key]: { runtimeId, model, modelProvider, reasoningEffort } }));
         if (!here.current) return;
         // What was written since goes on in the chat that shows now.
         place.moveTo(desk.place(chatPlaceKey(client.facts.hostId, taskId)));
         onStarted(taskId);
       }}
       onStop={() => undefined} />} />
-  );
+    <Presence>{making !== undefined ? (
+      <NewProjectDialog maker={projects} place={making} onClose={() => setMaking(undefined)} onMade={(project) => {
+        setMaking(undefined);
+        choose(project.id);
+      }} />
+    ) : null}</Presence>
+  </>;
+}
+
+/** The project that the next new chat begins with. */
+export function rememberChatProject(id: string, facts: Pick<HostFacts, 'name' | 'server'>): void {
+  keep(keptBy(LAST_REPOSITORY, facts), id);
 }
 
 function lastSettings(): Record<string, AgentExecutionSettings | undefined> {

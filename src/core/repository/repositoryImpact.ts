@@ -28,7 +28,7 @@ export function selectRepositoryImpact(
     activeRunCount,
     blockingReason:
       activeRunCount > 0
-        ? 'An agent is working in this repository. Stop it first.'
+        ? 'An agent is working in this project. Stop it first.'
         : undefined
   };
 }

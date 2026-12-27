@@ -541,12 +541,32 @@ describe('mounted New task on This computer\'s connections', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
+  it('gives its place to a new project and comes back with all that was written', async () => {
+    const projects = { place: async () => '~/code', choose: async () => undefined, create: vi.fn(async () => ({ id: 'repository-2' }) as Repository) };
+    render(panel({ projects }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Build a timer.' } });
+    const open = async () => {
+      fireEvent.click(screen.getByRole('combobox', { name: 'Project' }));
+      fireEvent.click(await screen.findByRole('option', { name: 'New project…' }));
+      return within(await screen.findByRole('dialog', { name: 'New project' }));
+    };
+    fireEvent.click((await open()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Description' }).value).toBe('Build a timer.');
+    const dialog = await open();
+    // No dialog stands over another one.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'timer' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Create project' }));
+    await waitFor(() => expect(projects.create).toHaveBeenCalledExactlyOnceWith('~/code/timer', undefined));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Description' }).value).toBe('Build a timer.');
+  });
+
   it('offers a folder to choose where This computer has none, saying nothing yet of an agent that cannot start', () => {
     const onAddRepository = vi.fn(async () => undefined);
     const missing = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, capabilities: codexCapabilities(),
       readiness: createRuntimeReadiness('NOT_INSTALLED', 'codex was not found on PATH.') }, models: [], refreshedAt: '2026-08-27T00:00:00.000Z' };
     render(panel({ repositories: [], runtimes: [missing], onAddRepository }));
-    expect(screen.getByText('No repositories')).toBeTruthy();
+    expect(screen.getByText('No projects')).toBeTruthy();
     expect(screen.queryByText(/not found on PATH/u)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
     expect(onAddRepository).toHaveBeenCalledOnce();

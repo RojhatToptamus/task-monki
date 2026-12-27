@@ -332,7 +332,7 @@ request ready, replying on and resolving a thread are GraphQL mutations by node
 id; the merge, the branch's deletion, review requests, comments and re-runs are
 REST calls. On gitlab.com, `GitLabService` and `GitLabRemoteWork` do the
 same through GitLab's REST API (`GitLabApi`), with the access token the
-person pasted into Settings › Repositories, which main lends per operation as
+person pasted into Settings › Projects, which main lends per operation as
 it lends GitHub's; Git sends it as `oauth2`, over https, and no GitLab CLI
 runs. Self-managed GitLab is not supported. The card, records and rules below
 are shared, and Task Monki's own words become MR, `!N` and GitLab, in PR Status and
@@ -386,7 +386,7 @@ with the step that resolves it. On this computer a host names three:
   the link expires once the host does not say whose the token is. Git's refusal of a
   loan's token counts only as Git's own `fatal: Authentication failed for
   '<the loan's address>'` in the loaned command (`GitHostTokenRefusedError`).
-- Settings › Repositories lists the repositories, then a Hosts group with one
+- Settings › Projects lists the repositories, then a Hosts group with one
   row per host, GitHub's and GitLab's (`GitHostRow`), read from main as the app
   opens, when a link changes and when the window gets the focus again, since
   `gh` signs in and out in a terminal; nothing polls.

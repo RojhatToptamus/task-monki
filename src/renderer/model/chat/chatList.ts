@@ -20,8 +20,12 @@ export interface ChatRow extends RowFacts {
 /** What a person does with a chat from the list. */
 export type ListStep = 'pin' | 'rename' | 'mark' | 'task' | 'archive' | 'restore' | 'delete';
 
-export function chatRow(entry: ChatListEntry, repository: string | undefined): ChatRow {
-  const { taskId, chatId: _chat, repositoryId: _repository, kind, match: _match, ...facts } = entry;
+/** What stands in the place of a project's name where a chat has none. */
+export const NO_PROJECT = 'No project';
+
+export function chatRow(entry: ChatListEntry, name: string | undefined): ChatRow {
+  const { taskId, chatId: _chat, repositoryId: _repository, noProject, kind, match: _match, ...facts } = entry;
+  const repository = noProject ? NO_PROJECT : name;
   return { ...facts, id: taskId, ...(repository ? { repository } : {}), ...(kind === 'TASK' ? { task: true } : {}) };
 }
 
@@ -86,7 +90,6 @@ export interface ChatGroup {
 
 export const NEEDS_YOU = 'Needs you';
 export const PINNED = 'Pinned';
-const NO_REPOSITORY = 'No repository';
 
 /**
  * The list in its groups: those that need the person, the pinned ones in the person's own order, and
@@ -97,7 +100,7 @@ export function chatGroups(rows: readonly ChatRow[], { order, open, now }: { ord
   const needs: ChatRow[] = [];
   const pinned: ChatRow[] = [];
   const rest = new Map<string, ChatRow[]>();
-  const groupOf = order === 'TIME' ? timeGroup(now) : (row: ChatRow) => row.repository ?? NO_REPOSITORY;
+  const groupOf = order === 'TIME' ? timeGroup(now) : (row: ChatRow) => row.repository ?? NO_PROJECT;
   for (const row of rows) {
     if (row.state === 'NEEDS_PERSON' && row.id !== open) needs.push(row);
     else if (row.pinned) pinned.push(row);
@@ -109,7 +112,8 @@ export function chatGroups(rows: readonly ChatRow[], { order, open, now }: { ord
     }
   }
   const others = [...rest].map(([label, members]) => ({ label, rows: members }));
-  if (order === 'REPOSITORY') others.sort((left, right) => Number(left.label === NO_REPOSITORY) - Number(right.label === NO_REPOSITORY) || left.label.localeCompare(right.label));
+  const last = ({ label }: ChatGroup) => Number(label === NO_PROJECT);
+  if (order === 'REPOSITORY') others.sort((left, right) => last(left) - last(right) || left.label.localeCompare(right.label));
   return [
     { label: NEEDS_YOU, rows: needs },
     { label: PINNED, rows: pinned.sort((left, right) => left.pinned! - right.pinned!) },

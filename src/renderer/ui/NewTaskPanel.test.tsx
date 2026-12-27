@@ -338,7 +338,7 @@ describe('NewTaskPanel', () => {
     expect(html).toMatch(/<h2[^>]*>New task<\/h2>/u);
     expect(html).toContain('aria-label="Access: Approve for me"');
     expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toMatch(/role="combobox"[^>]*aria-label="Repository"/u);
+    expect(html).toMatch(/role="combobox"[^>]*aria-label="Project"/u);
     expect(html).not.toContain('type="radio"');
     expect(html).not.toContain('role="radiogroup"');
     expect(html).toContain('aria-label="Create task in project"');

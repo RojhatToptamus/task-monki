@@ -394,6 +394,7 @@ The one select: a field that shows its value and opens the list of choices. Besi
 | `fills` | `true` | It takes the width of its place, as a field of a form does. |
 | `showsNote` | `true` | The closed control says the option's note too, such as where a folder is. |
 | `finds` | `true` | Its options can be any number, such as the branches of a repository, so a long list gets a search. |
+| `step` | `{ label: string; onPress(): void }` | A step under the options, such as making a new one. |
 | `id` | `string` |  |
 | `describedBy` | `string` |  |
 | `invalid` | `boolean` |  |

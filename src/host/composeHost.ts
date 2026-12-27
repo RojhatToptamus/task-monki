@@ -137,6 +137,7 @@ export function profileService({ persistence, app, node, agentCwd }: {
     previewRoot: path.join(profileRoot, 'preview-runtime'),
     designSkillRoot: resolveDesignSkillPackRoot(app),
     reviewSnapshotRoot: path.join(profileRoot, 'review-snapshots'),
+    noProjectRoot: path.join(profileRoot, 'no-project'),
     clientToolCredentialRoot: path.join(profileRoot, 'client-tool-credentials')
   } satisfies ReturnType<HostConfig['service']>;
 }

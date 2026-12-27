@@ -37,7 +37,7 @@ const CONDITION: Partial<Record<Repository['status'], { label: string; tone?: 'b
 };
 
 /**
- * Settings › Repositories on this computer: each of the person's teams' sections, then the folders
+ * Settings › Projects on this computer: each of the person's teams' sections, then the folders
  * added by hand, one row each, which opens to its folder and tasks. Then the Git hosts, a row each.
  * New task remembers the repository used last, so nothing here chooses a default.
  */
@@ -73,7 +73,7 @@ export function RepositorySettings({
     <Button icon="plus" disabled={addingRepository} onPress={() => void onAddRepository()}>Add folder</Button>
   );
   return (
-    <Section title="Repositories" steps={addFolder}>
+    <Section title="Projects" steps={addFolder}>
       {teamSections ? <>{teamSections}<Section title={name}>{own}</Section></> : own}
       {hosts}
     </Section>
@@ -101,7 +101,7 @@ function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
   taskCounts: ReadonlyMap<string, number>;
 }) {
   const [open, setOpen] = useState<string>();
-  if (rows.length === 0) return <Empty>No repositories</Empty>;
+  if (rows.length === 0) return <Empty>No projects</Empty>;
   return (
     <SettingsList>
       {rows.map((row) => {

@@ -52,11 +52,13 @@ import { localNewTaskWait } from '../../model/localEngine';
 import { HostContext } from '../hostContext';
 import type { LocalColumnProps } from '../MainColumn';
 import type { NewTaskLocalProps } from '../NewTaskPanel';
+import type { ProjectMaker } from '../NewProjectDialog';
 import { failureMessage } from '../../model/failureMessage';
 import { failureNotice } from '../failure';
 import { useNotify } from '../NotifyContext';
 import { draftChat, localChatAgents, type KeptWords } from '../chat/chatHostBinding';
 import { keepModelNames } from '../modelNames';
+import { rememberChatProject } from '../chat/NewChat';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
 import { ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
 import { useChatNotices } from '../chat/useChatNotices';
@@ -684,9 +686,9 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const revealRepository = useCallback(async (repositoryId: string) => {
     try {
       const result = await ops.executeOpenTargetAction({ target: { type: 'repository', repositoryId }, action: 'reveal' });
-      if (!result.ok) notify(result.message ?? 'Could not reveal the repository.', 'error');
+      if (!result.ok) notify(result.message ?? 'Could not reveal the project.', 'error');
     } catch (caught) {
-      reportActionError(caught, 'Could not reveal the repository.');
+      reportActionError(caught, 'Could not reveal the project.');
     }
   }, [notify, ops, reportActionError]);
   /** Adds a Git folder the person chooses by hand. */
@@ -697,7 +699,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       await refresh();
       notify(`Added ${repository.name}.`, 'success');
     };
-    if (host.facts.server) return setFolderAsked({ title: `Add a repository on ${host.facts.name}`, step: 'Add', busy: 'Adding…', take: add });
+    if (host.facts.server) return setFolderAsked({ title: `Add a project on ${host.facts.name}`, step: 'Add', busy: 'Adding…', take: add });
     setIsAddingRepository(true);
     try {
       const selectedPath = await hostNative.chooseRepositoryFolder();
@@ -708,6 +710,19 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       setIsAddingRepository(false);
     }
   }, [host.facts, hostNative, notify, ops, refresh, reportActionError]);
+  const projects = useMemo<ProjectMaker>(() => ({
+    place: () => ops.readProjectPlace(),
+    // The picker shows this computer.
+    ...(host.facts.server ? {} : { choose: () => hostNative.chooseRepositoryFolder() }),
+    create: async (path, taskId) => {
+      const project = await ops.createProject({ path, ...(taskId ? { taskId } : {}) });
+      // The next task and the next chat go there too, unless the person says otherwise.
+      rememberChatProject(project.id, host.facts);
+      void updateAppSettings({ selectedRepositoryId: project.id });
+      await refresh();
+      return project;
+    }
+  }), [host.facts, hostNative, ops, refresh, updateAppSettings]);
   const refreshRepository = useCallback(async (repositoryId: string) => {
     setError(undefined);
     try {
@@ -715,7 +730,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       await refresh();
       notify(`${repository.name} refreshed.`, 'success');
     } catch (caught) {
-      reportActionError(caught, 'Could not refresh repository.');
+      reportActionError(caught, 'Could not refresh the project.');
     }
   }, [notify, ops, refresh, reportActionError]);
   const reconnectRepository = useCallback(async (repositoryId: string) => {
@@ -725,12 +740,12 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       await refresh();
       notify(`${repository.name} reconnected.`, 'success');
     };
-    if (host.facts.server) return setFolderAsked({ title: `Reconnect a repository on ${host.facts.name}`, step: 'Reconnect', busy: 'Reconnecting…', take: reconnect });
+    if (host.facts.server) return setFolderAsked({ title: `Reconnect a project on ${host.facts.name}`, step: 'Reconnect', busy: 'Reconnecting…', take: reconnect });
     try {
       const selectedPath = await hostNative.chooseRepositoryFolder();
       if (selectedPath) await reconnect(selectedPath);
     } catch (caught) {
-      reportActionError(caught, 'Could not reconnect repository.');
+      reportActionError(caught, 'Could not reconnect the project.');
     }
   }, [host.facts, hostNative, notify, ops, refresh, reportActionError]);
   const requestRepositoryDisconnect = useCallback(async (repositoryId: string) => {
@@ -741,7 +756,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       if (!repository) throw new Error('Repository not found.');
       setRepositoryDisconnect({ repository, impact });
     } catch (caught) {
-      reportActionError(caught, 'The repository’s tasks could not be read.');
+      reportActionError(caught, 'The project’s tasks could not be read.');
     }
   }, [ops, reportActionError, snapshot.repositories]);
   // The dialog says why a disconnection failed.
@@ -905,7 +920,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
     page: (view, slot) => (view === 'chats' ? (
-      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
+      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} projects={projects} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
           onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={nav.find} slot={slot} fallbackFocus={nav.root}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
@@ -1020,6 +1035,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     // New task keeps what the person chose across an engine restart; only creating waits for it.
     ...(canCreateTask ? {
       newTask: {
+        projects,
         onAddRepository: addRepository,
         addingRepository: isAddingRepository,
         agentProfiles: appSettings.agentProfiles,

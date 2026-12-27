@@ -61,11 +61,11 @@ export class ChatLinks {
     const chats = groupBy(facts.chats, (chat) => chat.taskId);
     const asking = new Map(facts.asking.map((request) => [request.runId, request]));
     const worktrees = new Map(facts.worktrees.map((worktree) => [worktree.id, worktree]));
-    const repositories = new Map(facts.repositories.map((repository) => [repository.id, repository.name]));
+    const repositories = new Map(facts.repositories.map((repository) => [repository.id, repository]));
     const entries = facts.tasks.flatMap((task): ChatListEntry[] => {
       const worktree = worktrees.get(task.currentWorktreeId ?? '');
       const match = wanted ? found(wanted, task, {
-        messages: messages.get(task.id) ?? [], runs: runs.get(task.id) ?? [], branch: worktree?.branchName, repository: repositories.get(task.repositoryId)
+        messages: messages.get(task.id) ?? [], runs: runs.get(task.id) ?? [], branch: worktree?.branchName, repository: repositories.get(task.repositoryId)?.name
       }) : undefined;
       if (wanted && !match) return [];
       const of = (chat: Pick<Chat, 'id' | 'readAt' | 'pause' | 'goesOn'>) => chatState(chat, messages.get(chat.id) ?? [], runs.get(chat.id) ?? [], asking);
@@ -76,6 +76,7 @@ export class ChatLinks {
         .map((chat) => ({ chatId: chat.id, title: chat.title ?? 'Side chat', ...of(chat) }));
       return [{
         taskId: task.id, chatId: task.id, title: task.title, repositoryId: task.repositoryId, kind: task.kind === 'TALK' ? 'TALK' : 'TASK',
+        ...(repositories.get(task.repositoryId)?.noProject ? { noProject: true } : {}),
         ...main, at: at ?? task.createdAt, ...(stored?.pinned ? { pinned: stored.pinned } : {}), ...(task.workflowPhase === 'ARCHIVED' ? { archived: true } : {}),
         ...(task.kind === 'NORMAL' && worktree?.status === 'PRESENT' && worktree.ownership === 'MANAGED' ? { worktree: true } : {}),
         sides: sides.map(({ chatId, title, state, unread }) => ({ chatId, title, state, unread })),
@@ -241,6 +242,8 @@ export class ChatLinks {
 
   /** The other open chats of the same repository. */
   private neighbours(facts: Facts, own: Task): Task[] {
+    // Chats without a project have nothing in common but their folder.
+    if (facts.repositories.find((repository) => repository.id === own.repositoryId)?.noProject) return [];
     return facts.tasks.filter((task) => task.id !== own.id && task.repositoryId === own.repositoryId && task.workflowPhase !== 'ARCHIVED');
   }
 
