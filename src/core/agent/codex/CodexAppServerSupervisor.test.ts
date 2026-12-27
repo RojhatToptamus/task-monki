@@ -694,7 +694,8 @@ async function closeRuntimeStore(
     throw new Error('Codex supervisor test runtime has no persistence owner.');
   }
   await persistence.close();
-  await fs.rm(fixtureRoot, { recursive: true, force: true });
+  // A program that could not start is known before its launcher ends, and Windows keeps the launcher's folder until then.
+  await fs.rm(fixtureRoot, { recursive: true, force: true, maxRetries: process.platform === 'win32' ? 10 : 0 });
 }
 
 function resolvedCodexRuntime() {
