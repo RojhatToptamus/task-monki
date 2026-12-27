@@ -798,7 +798,7 @@ async function verifyHost(): Promise<void> {
   try {
     for (const deadline = Date.now() + 120_000; supervisor.status().state !== 'ready'; await new Promise((resolve) => setTimeout(resolve, 100))) {
       const status = supervisor.status();
-      if (status.state === 'stopped') throw new Error(`${status.reason}: ${status.message}`);
+      if (status.state === 'stopped' && status.reason !== 'SERVER') throw new Error(`${status.reason}: ${status.message}`);
       if (Date.now() > deadline) throw new Error('The host did not start in time.');
     }
     process.stdout.write(`${JSON.stringify({ settings: await shellClient.call('getAppSettings') })}\n`);

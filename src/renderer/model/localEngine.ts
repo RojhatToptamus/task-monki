@@ -1,4 +1,4 @@
-import type { HostStatus } from '../../shared/host/desktopHost';
+import type { HostStatus, ServerFailure } from '../../shared/host/desktopHost';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 import type { RepositorySetupState } from './repositories';
 
@@ -10,18 +10,36 @@ export type EngineWaiting = Extract<HostStatus, { state: 'starting' | 'restartin
 /**
  * What a wait says (DESIGN.md 6.6): one still line where this computer's content goes, the head's
  * line on a page that holds the team's tasks beside its own, and New task's reason. The words name
- * this computer, never its engine.
+ * this computer or the server, never its engine.
  */
 export function engineWait(status: EngineWaiting): { line: string; mixed: string; reason: string } {
+  const { server } = status;
+  if (server) {
+    const words = status.state === 'restarting' ? 'Connecting again…'
+      : status.installing === undefined ? `Connecting to ${server}…` : status.installing === 0 ? 'Downloading…' : `Installing on ${server}, ${status.installing}%`;
+    return { line: words, mixed: words, reason: words.replace('…', '') };
+  }
   return status.state === 'starting'
     ? { line: 'Starting…', mixed: 'This computer is starting…', reason: 'This computer is starting' }
     : { line: 'Restarting…', mixed: 'This computer is restarting…', reason: 'This computer is restarting' };
 }
 
-/** The one step that helps: a restart, unless what stops it is the data a restart reads again. */
-export type EngineStep = 'restart' | 'fresh' | 'update' | 'reveal';
+/**
+ * The one step that helps: a restart, unless what stops it is the data a restart reads again. A server's:
+ * `again` once the person acted elsewhere, `connect` while the app tries by itself, `stopWork` for the update.
+ */
+export type EngineStep = 'restart' | 'fresh' | 'update' | 'reveal' | 'again' | 'connect' | 'stopWork';
 
-const STOPPED: Record<Exclude<EngineStopped['reason'], 'SERVER'>, { title: string; fact?: string; step: EngineStep }> = {
+export interface EngineStop {
+  title: string;
+  fact?: string;
+  /** What the person runs in a terminal. */
+  command?: string;
+  /** None where no step helps. */
+  step?: EngineStep;
+}
+
+const STOPPED: Record<Exclude<EngineStopped['reason'], 'SERVER'>, EngineStop> = {
   STARTUP: { title: 'Task Monki could not start on this computer', step: 'restart' },
   CRASHED: { title: 'Task Monki keeps stopping on this computer', step: 'restart' },
   PROFILE_LOCKED: { title: 'Another Task Monki is using this computer\'s data', fact: 'It is open in another window or process.', step: 'restart' },
@@ -33,9 +51,27 @@ const STOPPED: Record<Exclude<EngineStopped['reason'], 'SERVER'>, { title: strin
   PROFILE_CORRUPT: { title: 'Task Monki could not read this computer\'s data', step: 'reveal' }
 };
 
+const SERVER_STOPPED: Record<ServerFailure, (server: string) => EngineStop> = {
+  SIGN_IN: (server) => ({ title: `${server} refused the sign-in`, fact: 'It must connect without a question. Try it in a terminal.', command: `ssh ${server}`, step: 'again' }),
+  KEY_UNKNOWN: (server) => ({ title: `This computer does not know ${server} yet`, fact: 'Connect once in a terminal, and compare its key.', command: `ssh ${server}`, step: 'again' }),
+  KEY_CHANGED: (server) => ({ title: `${server} has another key than before`, fact: 'Find out why before you connect again.', step: 'again' }),
+  SSH: () => ({ title: 'ssh could not start on this computer', step: 'again' }),
+  SYSTEM: (server) => ({ title: `Task Monki cannot run on ${server}`, fact: 'It needs Linux with glibc 2.28 or newer, on x64 or arm64.' }),
+  DOWNLOAD: (server) => ({ title: `The program for ${server} could not be downloaded`, step: 'again' }),
+  DISK_FULL: (server) => ({ title: `The disk of ${server} is full`, step: 'again' }),
+  INSTALL: (server) => ({ title: `Task Monki could not be installed on ${server}`, step: 'again' }),
+  LOGOUT: (server) => ({
+    title: `${server} ends your programs at logout`, fact: `Work there would stop whenever the connection ends. Run this once on ${server}.`, command: 'loginctl enable-linger', step: 'again'
+  }),
+  WORK: (server) => ({ title: `${server} runs an older version`, fact: 'It is updated when its work ends.', step: 'stopWork' }),
+  APP_OLDER: (server) => ({ title: `${server} has a newer Task Monki`, step: 'update' }),
+  AWAY: (server) => ({ title: `No connection to ${server}`, step: 'connect' }),
+  HOST: (server) => ({ title: `Task Monki could not start on ${server}`, step: 'again' })
+};
+
 /** A stopped state: one title in its words, at most one fact, and its step. Quitting is the system's. */
-export function engineStopped(status: EngineStopped): { title: string; fact?: string; step: EngineStep } {
-  return status.reason === 'SERVER' ? { title: status.message, step: 'restart' } : STOPPED[status.reason];
+export function engineStopped(status: EngineStopped): EngineStop {
+  return status.reason === 'SERVER' ? SERVER_STOPPED[status.failure](status.server) : STOPPED[status.reason];
 }
 
 /**

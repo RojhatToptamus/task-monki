@@ -26,7 +26,7 @@ import type { TaskManagerShellApi } from '../../../shared/shell';
 import type { SoftwareUpdateState } from '../../../shared/softwareUpdate';
 import type { HostStatus } from '../../../shared/host/desktopHost';
 import { connectionsStore } from '../../api/connections';
-import { isHostOffline, isHostReconnected } from '../../api/hostTransports';
+import { isConnectionLost, isHostOffline, isHostReconnected } from '../../api/hostTransports';
 import type { Place } from '../../model/placeHistory';
 import type { LocalPlatform, NativeAdapters } from '../../api/platform/platform';
 import { resolveModelExecutionSettings, selectModel } from '../../model/agentExecutionSettings';
@@ -222,8 +222,9 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   // Whether its settings were ever read: until then setup's state is not known, whatever the defaults say.
   const [settingsRead, setSettingsRead] = useState(false);
   // While the engine starts, its reads wait for it and every surface stands as one still read (DESIGN.md 6.6).
-  const engineScreen: Exclude<HostStatus, { state: 'ready' | 'starting' }> | undefined =
-    engineStatus.state === 'ready' || engineStatus.state === 'starting' ? undefined : engineStatus;
+  // A server can need longer, and says what it waits for.
+  const engineScreen: Exclude<HostStatus, { state: 'ready' }> | undefined =
+    engineStatus.state === 'ready' || (engineStatus.state === 'starting' && !engineStatus.server) ? undefined : engineStatus;
   const [error, setError] = useState<string | undefined>();
   // Each time This computer's host starts again, or after calls it never answered, it is read afresh.
   const [hostReads, setHostReads] = useState(0);
@@ -239,8 +240,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const saveAgentDraftText = useCallback((key: string, { text, references }: KeptWords) => ops.updateChat({ ...draftChat(key), draft: text, draftReferences: references ?? [] }), [ops]);
   const saveReviewDraft = useCallback((taskId: string, draft: TaskReviewDraft) => ops.saveTaskReviewDraft({ taskId, draft }), [ops]);
   // A draft is written once the person pauses, not on every keystroke; sending writes it first.
-  const agentDrafts = useTaskDraftStore(saveAgentDraftText, { delayMs: LOCAL_DRAFT_DELAY_MS });
-  const reviewDrafts = useTaskDraftStore(saveReviewDraft, { delayMs: LOCAL_DRAFT_DELAY_MS });
+  const agentDrafts = useTaskDraftStore(saveAgentDraftText, { delayMs: LOCAL_DRAFT_DELAY_MS, waits: isConnectionLost });
+  const reviewDrafts = useTaskDraftStore(saveReviewDraft, { delayMs: LOCAL_DRAFT_DELAY_MS, waits: isConnectionLost });
   const navRef = useRef(nav);
   navRef.current = nav;
 

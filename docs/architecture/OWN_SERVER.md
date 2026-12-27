@@ -71,8 +71,8 @@ login shell can print text before it.
 | `relay.js <data>` | The host's answer to `connect`, or `{"failed":"<reason>"}` |
 | `relay.js <data> version`, `work` or `stop` | The host's answer, or `{"running":false}`. These start no host. `stop` returns when the host has ended |
 
-The reasons are those of the desktop's host, `OTHER_VERSION` with the host's `version`, and
-`NO_ANSWER`. A `message` stands beside a reason where one helps.
+The reasons are those of the desktop's host, `OTHER_VERSION` with the host's `version`,
+`ENDS_AT_LOGOUT` and `NO_ANSWER`. A `message` stands beside a reason where one helps.
 
 ## HTTP/2
 
@@ -104,6 +104,14 @@ stream for each page. Main splits the stream into lines, holds the size limit, a
 line on unread. The page decodes it where it takes its port (`createMessagePortHostTransport`).
 So the words of a server are read in the page's sandbox alone. A server cannot ask main for
 anything.
+
+### A Server That Ends Programs At Logout
+
+systemd can end all programs of a login with it (`KillUserProcesses`), also those in a session of
+their own. The relay reads this setting before it starts a host. The host then starts in a scope of
+the account's own service manager (`systemd-run --user --scope`). That manager outlives the login
+only where the account may linger, so without that the relay answers `ENDS_AT_LOGOUT`, and the page
+names the command, `loginctl enable-linger`. Neither of the two is enough alone.
 
 ### `ssh`
 
@@ -144,9 +152,14 @@ An update that changes the stored data follows `PERSISTENCE_ARCHITECTURE.md`, as
 | The first connection | `starting` | `ready` once the host speaks HTTP/2 |
 | An installation | `starting`, `installing` in percent | The first connection again |
 | The line breaks, or the host ends | `restarting` | A new try at once, then after 1, 2, 5, 10 and each 30 seconds. The first pause returns after a line that held for 30 seconds |
+| No server answers for 30 seconds | `stopped`, `AWAY` | The tries go on. "Connect now" makes the next one at once |
+| An older host works | `stopped`, `WORK` | The question again every 30 seconds, then the update |
 | The computer wakes | `ready` | A ping. Without an answer in 3 seconds the line is given up. `ssh` itself needs up to 20 seconds |
-| `WORK`: an older host works | `stopped`, reason `SERVER` | The question again every 30 seconds, then the update |
-| `SIGN_IN`, `KEY_UNKNOWN`, `KEY_CHANGED`, `SSH`, `SYSTEM`, `DOWNLOAD`, `DISK_FULL`, `INSTALL`, `APP_OLDER`, `HOST` | `stopped`, reason `SERVER` | Nothing by itself. The message says the person's step |
+| `SIGN_IN`, `KEY_UNKNOWN`, `KEY_CHANGED`, `SSH`, `SYSTEM`, `DOWNLOAD`, `DISK_FULL`, `INSTALL`, `LOGOUT`, `APP_OLDER`, `HOST` | `stopped` | Nothing by itself. The page says the person's step (`localEngine.ts`) |
+
+The page's transport keeps a break of up to 2 seconds out of the page, which stands as it was. A step
+that the person takes in that time waits and is sent once on the next line. After the 2 seconds it
+fails and says that nothing was sent.
 
 ### Previews And Sign-Ins
 
@@ -171,8 +184,8 @@ cookie that a local preview left there, as two local previews can.
 
 ### An Answer That Was Lost
 
-The app sends no call again by itself. When a line breaks, each open call fails with
-`HOST_OFFLINE`. On the next line the page reads everything again and shows what the server did.
+The app sends no call again by itself. When a line breaks, each open read fails with
+`HOST_OFFLINE`, and each open step with `CONNECTION_LOST` and a sentence that it can have been done. On the next line the page reads everything again and shows what the server did.
 
 - A message and a new task have an id that the page makes. If the person presses the step again, the
   page sends the same id, and the host returns what it stored the first time.

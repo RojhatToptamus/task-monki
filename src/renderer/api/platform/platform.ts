@@ -108,7 +108,8 @@ export type ConnectionKeys = NonNullable<TaskMonkiDesktopBridge['connectionKeys'
 export interface LocalEngine {
   status(): HostStatus;
   onStatus(listener: (status: HostStatus) => void): () => void;
-  restart(): Promise<void>;
+  /** Starts it again, or connects to a server now. `stopWork`: its older host is stopped for the update though it works. */
+  restart(options?: { stopWork?: boolean }): Promise<void>;
   /** Moves the data of an older version aside and starts without it. */
   startFresh(): Promise<void>;
   /** Shows this computer's data folder, for data Task Monki could not read. */

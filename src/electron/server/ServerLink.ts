@@ -35,23 +35,10 @@ const PAUSES_MS = [0, 1_000, 2_000, 5_000, 10_000, 30_000];
 const STEADY_MS = 30_000;
 const WAKE_ANSWER_MS = 3_000;
 const FIRST_ANSWER_MS = 15_000;
+/** No server answered for so long: the page says so, and the tries go on. */
+const AWAY_MS = 30_000;
 /** An older host that works is asked again so often. */
 const WORK_AGAIN_MS = 30_000;
-
-/** What the person reads, and does, for each failure. */
-const FAILURES: Record<ServerFailure, (name: string) => string> = {
-  SIGN_IN: (name) => `${name} refused the sign-in. Try "ssh ${name}" in a terminal: it must connect without a question, with a key or an agent that holds it.`,
-  KEY_UNKNOWN: (name) => `This computer does not know ${name} yet. Run "ssh ${name}" in a terminal once, and compare its key.`,
-  KEY_CHANGED: (name) => `${name} has another key than before. Find out why before you connect again.`,
-  SSH: () => 'ssh could not start on this computer.',
-  SYSTEM: (name) => `Task Monki runs on Linux with glibc 2.28 or newer, on x64 and arm64. ${name} is another system.`,
-  DOWNLOAD: () => 'The program for the server could not be downloaded to this computer.',
-  DISK_FULL: (name) => `The disk of ${name} has too little free space.`,
-  INSTALL: (name) => `Task Monki could not be installed on ${name}.`,
-  WORK: (name) => `${name} still works with an older version. It is updated when that work ends.`,
-  APP_OLDER: (name) => `${name} has a newer version of Task Monki. Update this app to use it.`,
-  HOST: (name) => `Task Monki could not start on ${name}.`
-};
 
 /**
  * One server's host, reached through `ssh`: one process, one HTTP/2 connection on its input and output,
@@ -61,10 +48,14 @@ const FAILURES: Record<ServerFailure, (name: string) => string> = {
  * the next. It asks nothing of this computer for the server either: main passes on lines, unread.
  */
 export class ServerLink {
-  private current: HostStatus = { state: 'starting' };
+  private current: HostStatus;
   private run: SshRun | undefined;
   private session: ClientHttp2Session | undefined;
   private timer: NodeJS.Timeout | undefined;
+  /** Runs from the first try until a server answers. */
+  private away: NodeJS.Timeout | undefined;
+  /** Its host answered once, so a try is one to come back. */
+  private met = false;
   private breaks = 0;
   private readyAt = Infinity;
   private closed = false;
@@ -74,7 +65,9 @@ export class ServerLink {
   /** The ports of the server that this computer listens for, on this line. */
   private readonly ports = new Map<number, Promise<void>>();
 
-  constructor(private readonly options: ServerLinkOptions) {}
+  constructor(private readonly options: ServerLinkOptions) {
+    this.current = { state: 'starting', server: options.name };
+  }
 
   status(): HostStatus {
     return this.current;
@@ -84,11 +77,14 @@ export class ServerLink {
   restart({ stopWork = false } = {}): void {
     // Also while the older host is asked again.
     this.stopWork ||= stopWork;
-    if (this.closed || this.run) return;
+    // A try that no server answered yet is given up for a new one.
+    if (this.closed || (this.run && !this.away)) return;
     clearTimeout(this.timer);
+    this.answered();
     this.breaks = 0;
-    if (this.current.state === 'stopped') this.set({ state: 'starting' });
-    void this.open();
+    if (this.current.state === 'stopped') this.wait();
+    if (this.run) this.run.process.kill();
+    else void this.open();
   }
 
   /** Joins a page's port with a stream of its own; false where there is no connection. */
@@ -131,7 +127,7 @@ export class ServerLink {
   /** The computer woke: a line that does not answer is given up now, not when `ssh` finds out. */
   wake(): void {
     if (!this.session) {
-      if (this.current.state === 'restarting') this.restart();
+      if (this.away) this.restart();
       return;
     }
     const { run } = this;
@@ -143,19 +139,23 @@ export class ServerLink {
   close(): void {
     this.closed = true;
     clearTimeout(this.timer);
+    this.answered();
     this.run?.process.kill();
   }
 
   private async open(): Promise<void> {
     const { name, version } = this.options;
+    this.away ??= setTimeout(() => this.stopped('AWAY', this.run?.said() ?? ''), AWAY_MS);
     const run = this.run = runSsh(name, relayCommand(version));
     const answer = await readAnswer(run);
+    if (answer) this.answered();
     if (answer?.version === version && answer.failed === undefined && !this.closed) this.carry(run);
     else run.process.kill();
     const failure = await run.ended;
     if (this.closed) return;
     if (answer?.system !== undefined && !this.did.has('install')) await this.install(answer);
     else if (answer?.failed === 'OTHER_VERSION' && !this.did.has('replace')) await this.replace(String(answer.version));
+    else if (answer?.failed === 'ENDS_AT_LOGOUT') this.stop('LOGOUT');
     else this.lost(run, answer && answer.version !== version ? 'HOST' : failure, answer);
   }
 
@@ -164,7 +164,7 @@ export class ServerLink {
     const { name, version, buildProgram } = this.options;
     const system = serverSystem(answer);
     if (!system) return this.stop('SYSTEM', `${String(answer.system)} ${String(answer.glibc)}`);
-    this.set({ state: 'starting', installing: 0 });
+    this.wait(0);
     const archive = await buildProgram(system).catch((error: unknown) => {
       this.stop('DOWNLOAD', error instanceof Error ? error.message : String(error));
     });
@@ -178,7 +178,7 @@ export class ServerLink {
         transform: (chunk: Buffer, _encoding, next) => {
           const before = percent(sent, size);
           sent += chunk.length;
-          if (percent(sent, size) !== before) this.set({ state: 'starting', installing: percent(sent, size) });
+          if (percent(sent, size) !== before) this.wait(percent(sent, size));
           next(null, chunk);
         }
       });
@@ -197,11 +197,11 @@ export class ServerLink {
 
   /** Another version's host runs there. An older one ends once it has no work, and this version's takes its place. */
   private async replace(running: string): Promise<void> {
-    if (!isOlder(running, this.options.version)) return this.stop('APP_OLDER', running);
+    if (!isOlder(running, this.options.version)) return this.stop('APP_OLDER');
     const work = (await this.ask('work'))?.work;
     if (this.closed) return;
     if (work === true && !this.stopWork) {
-      this.stop('WORK', running);
+      this.stop('WORK');
       this.timer = setTimeout(() => void this.open(), WORK_AGAIN_MS);
       return;
     }
@@ -231,6 +231,7 @@ export class ServerLink {
       session.setLocalWindowSize(LINE_WINDOW_BYTES);
       this.readyAt = Date.now();
       this.settle();
+      this.met = true;
       this.set({ state: 'ready' });
     });
     session.on('error', () => undefined);
@@ -246,10 +247,24 @@ export class ServerLink {
     this.stopWork = false;
   }
 
-  private stop(failure: ServerFailure, details: string): void {
+  private stop(failure: ServerFailure, details = ''): void {
     this.run = undefined;
     this.settle();
-    this.set({ state: 'stopped', reason: 'SERVER', failure, message: FAILURES[failure](this.options.name), details });
+    this.answered();
+    this.stopped(failure, details);
+  }
+
+  private stopped(failure: ServerFailure, details: string): void {
+    this.set({ state: 'stopped', reason: 'SERVER', server: this.options.name, failure, details });
+  }
+
+  private wait(installing?: number): void {
+    this.set({ state: 'starting', server: this.options.name, ...(installing === undefined ? {} : { installing }) });
+  }
+
+  private answered(): void {
+    clearTimeout(this.away);
+    this.away = undefined;
   }
 
   /** The line is gone: the person's step where only that helps, and otherwise another try. */
@@ -260,7 +275,9 @@ export class ServerLink {
     this.readyAt = Infinity;
     const details = [answer.failed, answer.message, run.said()].filter(Boolean).join('\n');
     if (failure) return this.stop(failure, details);
-    this.set({ state: 'restarting', details });
+    if (this.current.state === 'stopped') this.stopped('AWAY', details);
+    else if (this.met) this.set({ state: 'restarting', server: this.options.name, details });
+    else this.wait();
     this.timer = setTimeout(() => void this.open(), PAUSES_MS[Math.min(this.breaks, PAUSES_MS.length - 1)]);
     this.breaks += 1;
   }

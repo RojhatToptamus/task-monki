@@ -106,7 +106,7 @@ describe.skipIf(!SSHD)('the link to a server', () => {
     server.signal('SIGSTOP', true);
     const lost = page.call('updateAppSettings', { theme: before.theme === 'dark' ? 'light' : 'dark' });
     server.signal('SIGKILL', true);
-    await expect(lost).rejects.toMatchObject({ code: 'HOST_OFFLINE' });
+    await expect(lost).rejects.toMatchObject({ code: 'CONNECTION_LOST', message: 'The connection to my-server broke before it answered. Check whether it went through.' });
 
     await vi.waitFor(() => expect(states()).toEqual(['starting', 'ready', 'restarting', 'ready']), 20_000);
     await vi.waitFor(() => expect(page.reconnected()).toBe(1), 5_000);
@@ -153,7 +153,7 @@ describe.skipIf(!SSHD)('the link to a server', () => {
 
     expect(await openPage(link).call('getBoardSnapshot')).toMatchObject({ tasks: [] });
     expect((await fs.readdir(folder)).sort()).toEqual([version, 'data']);
-    expect(seen.filter((status) => status.state === 'starting').at(-1)).toEqual({ state: 'starting', installing: 100 });
+    expect(seen.filter((status) => status.state === 'starting').at(-1)).toEqual({ state: 'starting', server: 'my-server', installing: 100 });
     expect(archives).not.toEqual([]);
     for (const archive of archives) await expect(fs.access(archive)).rejects.toThrow('ENOENT');
   }, TEST_MS);
@@ -187,6 +187,27 @@ describe.skipIf(!SSHD)('the link to a server', () => {
     await vi.waitFor(() => expect(last()).toMatchObject({ failure: 'APP_OLDER' }), 30_000);
     expect(newer.asked).toEqual([`connect ${version}`]);
     expect(await fs.readdir(folder)).toContain('99.0.0');
+  }, TEST_MS);
+
+  it('starts no host that would end with the login, and one outside it once the account may linger', async () => {
+    const folder = path.join(await useHome(path.join(root, 'logout')), '.task-monki/server');
+    const bin = (name: string, script: string) => program(path.join(root, 'server-bin', name), script);
+    await bin('busctl', 'echo "b true"');
+    await bin('loginctl', `cat ${root}/linger`);
+    await bin('systemd-run', `echo "$1 $2" > ${root}/scope; shift 3; exec "$@"`);
+    await fs.writeFile(path.join(root, 'linger'), 'Linger=no\n');
+    try {
+      const { link, last } = open();
+      await vi.waitFor(() => expect(last()).toMatchObject({ state: 'stopped', failure: 'LOGOUT' }), 20_000);
+      expect(await fs.readdir(path.join(folder, 'data'))).toEqual([]);
+
+      await fs.writeFile(path.join(root, 'linger'), 'Linger=yes\n');
+      link.restart();
+      await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 20_000);
+      expect(await fs.readFile(path.join(root, 'scope'), 'utf8')).toBe('--user --scope\n');
+    } finally {
+      for (const name of ['busctl', 'loginctl', 'systemd-run']) await fs.rm(path.join(root, 'server-bin', name));
+    }
   }, TEST_MS);
 
   it.each([
@@ -236,8 +257,36 @@ describe.skipIf(!SSHD)('a server that nobody can trust', () => {
     ['another protocol than HTTP/2', `say(hello + 'HTTP/1.1 200 OK\\r\\n\\r\\n'.repeat(50)); setInterval(() => {}, 1000);`]
   ])('is not taken for a host: %s', async (_what, script) => {
     const { states } = await hostile(script);
-    await vi.waitFor(() => expect(states()).toContain('restarting'), 10_000);
+    // It is tried again.
+    await vi.waitFor(() => expect(states().length).toBeGreaterThan(2), 10_000);
     expect(states()).not.toContain('ready');
+  }, TEST_MS);
+
+  it('is called away after 30 seconds without an answer, and is tried on until it answers', async () => {
+    // The programs still need real time.
+    const wait = setTimeout;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const { last, link } = await hostile(`if (!require('node:fs').existsSync(__dirname + '/back')) process.exit(255);
+        ${HTTP} serve((stream) => stream.respond({ ':status': 200 }));`);
+      const pass = async (ms: number, done: () => boolean) => {
+        for (let passed = 0; passed < ms && !done(); passed += 500) {
+          await vi.advanceTimersByTimeAsync(500);
+          await new Promise((resolve) => wait(resolve, 30));
+        }
+      };
+      await pass(29_000, () => false);
+      expect(last()).toEqual({ state: 'starting', server: 'my-server' });
+      await pass(5_000, () => last()?.state === 'stopped');
+      expect(last()).toMatchObject({ state: 'stopped', failure: 'AWAY' });
+
+      await fs.writeFile(path.join(folder, 'back'), '');
+      link.restart();
+      await pass(60_000, () => last()?.state === 'ready');
+      expect(last()).toEqual({ state: 'ready' });
+    } finally {
+      vi.useRealTimers();
+    }
   }, TEST_MS);
 
   it('gets one program, and no second one, when it says that it has none', async () => {

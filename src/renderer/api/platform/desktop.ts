@@ -35,7 +35,7 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
       engine: {
         status: () => transport.status(),
         onStatus: (listener) => transport.onStatus(listener),
-        restart: () => desktop.restartHost(),
+        restart: (options) => desktop.restartHost(options),
         startFresh: () => desktop.restartHost({ setAsideOlderData: true }),
         revealData: () => desktop.revealData()
       },

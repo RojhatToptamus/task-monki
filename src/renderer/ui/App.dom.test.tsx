@@ -291,6 +291,34 @@ it('says once that this computer could not start, with the cause in Details, als
   expect(restart).toHaveBeenCalledOnce();
 });
 
+it('asks before it stops the work of a server\'s older host, and then says how far the update is', async () => {
+  let status: HostStatus = { state: 'stopped', reason: 'SERVER', server: 'my-server', failure: 'WORK', details: '0.7.0' };
+  const heard = new Set<() => void>();
+  const restart = vi.fn(async () => undefined);
+  const engine: LocalEngine = {
+    status: () => status, onStatus: (listener) => { heard.add(() => listener(status)); return () => heard.clear(); },
+    restart, startFresh: async () => undefined, revealData: async () => undefined
+  };
+  const offline = () => vi.fn(async () => { throw new HostRequestError('The connection to my-server broke.', 'HOST_OFFLINE', true); });
+  const platform = localTestPlatform(localHost({ getAppSettings: offline(), getBoardSnapshot: offline(), getAgentRuntimeCatalog: offline(), getExternalToolStatus: offline() }));
+  renderApp({ ...platform, local: { host: platform.local!.host, engine } });
+
+  const block = within(await screen.findByRole('alert'));
+  expect(block.getByRole('heading', { name: 'my-server runs an older version' })).toBeTruthy();
+  fireEvent.click(block.getByRole('button', { name: 'Stop the work and update' }));
+  expect(restart).not.toHaveBeenCalled();
+  const question = within(await screen.findByRole('dialog', { name: 'Stop the work on my-server?' }));
+  fireEvent.click(question.getByRole('button', { name: 'Stop and update' }));
+  expect(restart).toHaveBeenCalledWith({ stopWork: true });
+
+  act(() => {
+    status = { state: 'starting', server: 'my-server', installing: 40 };
+    for (const listener of heard) listener();
+  });
+  // On the page, and as why New task waits.
+  expect((await screen.findAllByText('Installing on my-server, 40%')).length).toBeGreaterThan(1);
+});
+
 /** The app as main.tsx mounts it, with each commit recorded as what it then showed. */
 function renderCommits(platform: Platform, shows: () => unknown) {
   const commits: unknown[] = [];
