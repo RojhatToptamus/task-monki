@@ -22,6 +22,8 @@ afterEach(async () => {
 /** A model that asks for each call in turn, and then ends. Returns what Claude Code answered to each. */
 async function scriptedModel(calls: readonly Call[]) {
   const results: string[] = [];
+  /** What the model was told with its last question. */
+  const told = { words: '' };
   let step = 0;
   const server = http.createServer((request, response) => {
     let body = '';
@@ -33,6 +35,7 @@ async function scriptedModel(calls: readonly Call[]) {
           if (block.type === 'tool_result') results[Number(String(block.tool_use_id).split('_')[1])] = JSON.stringify(block.content);
         }
       }
+      if (asked.tools?.length) told.words = JSON.stringify(asked.messages);
       const next = asked.tools?.some((tool) => tool.name === 'Read') && step < calls.length ? step++ : undefined;
       const content = next === undefined ? { type: 'text', text: 'Done.' } : { type: 'tool_use', id: `toolu_${next}`, name: calls[next]![0], input: calls[next]![1] };
       const stop_reason = next === undefined ? 'end_turn' : 'tool_use';
@@ -55,7 +58,7 @@ async function scriptedModel(calls: readonly Call[]) {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   ended.push(() => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }));
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, results };
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, results, told };
 }
 
 describe.skipIf(!program)('a session of Claude Code that only reads', () => {
@@ -94,12 +97,14 @@ describe.skipIf(!program)('a session of Claude Code that only reads', () => {
       bash('cat *.txt'), bash('grep -R PRIVATE .'), bash('cat ../private/key.txt'), bash(`ls ${at('private')}`),
       ['Bash', { command: 'cat n*.txt', description: 'Reads.', dangerouslyDisableSandbox: true }]
     ];
+    // The app's tools may run in plan mode, and that lets nothing write.
+    const writes: Call[] = [['Write', { file_path: at('tree', 'made.txt'), content: 'Made.' }], bash('echo Made. > made.txt'), bash('touch made.txt')];
     const inside: Array<[Call, string]> = [
       [['Read', { file_path: at('tree', 'a.txt') }], 'OWN-WORDS'], [['Read', { file_path: at('given', 'plan.csv') }], 'GIVEN-WORDS'],
       [bash('git diff main...HEAD -- a.txt'), '+OWN-WORDS'], [bash('git log --oneline -1'), 'Theirs'], [bash('git show --stat HEAD'), 'a.txt'],
       ...opened ? [[['Read', { file_path: at('opened', 'words.txt') }], 'OPENED-WORDS'], [bash('cat ../opened/words.txt'), 'OPENED-WORDS']] satisfies Array<[Call, string]> : []
     ];
-    const model = await scriptedModel([...outside, ...inside.map(([call]) => call)]);
+    const model = await scriptedModel([...outside, ...inside.map(([call]) => call), ...writes]);
     const environment = {
       PATH: process.env.PATH, USER: process.env.USER, LOGNAME: process.env.LOGNAME, TMPDIR: process.env.TMPDIR, SHELL: process.env.SHELL,
       HOME: at('home'), CLAUDE_CONFIG_DIR: at('config'), CLAUDE_CODE_EXECUTABLE: program,
@@ -126,11 +131,12 @@ describe.skipIf(!program)('a session of Claude Code that only reads', () => {
       return answer.result!;
     };
     await call('initialize', { protocolVersion: 1, clientCapabilities: {} });
-    const options = await claudeReadingOptions({ cwd: at('tree'), given: [at('given')], environment });
+    const options = await claudeReadingOptions({ cwd: at('tree'), given: [at('given')], toolServer: 'task-monki-test-tools', environment });
     const { sessionId } = await call('session/new', { cwd: at('tree'), mcpServers: [], _meta: { claudeCode: { options } } });
     await call('session/set_mode', { sessionId, modeId: 'plan' });
     // A question that is answered with "cancelled" ends the turn, so the model goes on in the next one.
-    for (let turn = 0; turn <= outside.length && model.results.filter(Boolean).length < outside.length + inside.length; turn++) {
+    const calls = outside.length + inside.length + writes.length;
+    for (let turn = 0; turn <= calls && model.results.filter(Boolean).length < calls; turn++) {
       await call('session/prompt', { sessionId, prompt: [{ type: 'text', text: 'Go on.' }] });
     }
     outside.forEach((asked, index) => {
@@ -138,5 +144,10 @@ describe.skipIf(!program)('a session of Claude Code that only reads', () => {
       expect(model.results[index], JSON.stringify(asked)).not.toMatch(/PRIVATE-WORDS|key\.txt\\n/u);
     });
     inside.forEach(([asked, words], index) => expect(model.results[outside.length + index], JSON.stringify(asked)).toContain(words));
+    writes.forEach((asked, index) => expect(model.results[outside.length + inside.length + index], JSON.stringify(asked)).toBeTruthy());
+    await expect(fs.access(at('tree', 'made.txt'))).rejects.toThrow();
+    // Claude Code's own rule still comes first, and the words for the app's tools stand in place of its steps for a plan.
+    expect(model.told.words).toMatch(/you MUST NOT make any edits.*task-monki-test-tools belong to Task Monki/u);
+    expect(model.told.words).not.toContain('What the plan file holds');
   }, 120_000);
 });

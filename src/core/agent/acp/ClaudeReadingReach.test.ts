@@ -44,6 +44,16 @@ describe('claudeReadingOptions', () => {
     expect(disallowedTools).toEqual(['ExitPlanMode']);
   });
 
+  it.each(['SANDBOX', 'NO_COMMANDS'] as const)('says in plan mode that the app\'s tools may run, only where the session has them: %s', async (containment) => {
+    const { at } = await home();
+    const options = (toolServer?: string) => claudeReadingOptions({ cwd: at('work', 'tree'), given: [], ...(toolServer ? { toolServer } : {}), environment: { HOME: at() } }, containment);
+    expect(await options()).not.toHaveProperty('planModeInstructions');
+    const { planModeInstructions, ...rest } = await options('task-monki-preview-tools');
+    expect(planModeInstructions).toContain('task-monki-preview-tools');
+    // Words alone: the session can do nothing more than one without tools.
+    expect(rest).toEqual(await options());
+  });
+
   it('runs no command where no sandbox can hold one, and still lets Claude read and search the web', async () => {
     const { read } = await home();
     const { settings, disallowedTools } = await read('NO_COMMANDS');
