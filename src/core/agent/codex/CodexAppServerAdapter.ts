@@ -364,8 +364,12 @@ type CodexTaskDomainStore = Pick<
   | 'getWorktree'
   | 'getRepository'
   | 'prepareRunAttachments'
+  | 'getTaskAttachments'
   | 'verifyTaskAttachments'
 >;
+
+/** A profile names each file, and Codex passes it to every command: a chat with more of them reads the newest. */
+const MAX_GRANTED_FILES = 200;
 
 interface UnmaterializedThreadAttestation {
   providerSessionId: string;
@@ -1577,6 +1581,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (lane !== this) return lane.createSession(input);
     input = { ...input, settings: this.withLaneConnection(input.settings) };
     const session = await this.requireSession(input.localSessionId);
+    const readable = await this.readableFiles(session, input.attachments ?? []);
     if (session.providerSessionId) {
       if (
         !session.materialized ||
@@ -1586,7 +1591,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           await this.prepareUnmaterializedThreadForTurn(
             session,
             input.settings,
-            input.attachments ?? []
+            readable
           )
         ).session;
       }
@@ -1599,7 +1604,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return this.startUnmaterializedProviderThread(
       session,
       input.settings,
-      input.attachments ?? []
+      readable
     );
   }
 
@@ -1855,6 +1860,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       sandbox: codexAttachmentSandbox(settings),
       attachments: verifiedAttachments
     });
+    const readable = await this.readableFiles(session, verifiedAttachments);
     const requiresFirstTurnFence = !session.materialized;
     let client: CodexRpcClient;
     let serverInstanceId: string;
@@ -1873,7 +1879,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         session,
         loadedThreadId,
         settings,
-        verifiedAttachments,
+        readable,
         { whenNotLoaded: true }
       );
       if (this.boundClient !== client || this.supervisor.currentServer?.id !== server.id) {
@@ -1906,7 +1912,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       const prepared = await this.prepareUnmaterializedThreadForTurn(
         session,
         settings,
-        verifiedAttachments
+        readable
       );
       session = prepared.session;
       client = prepared.client;
@@ -2211,7 +2217,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     const verifiedAttachments = await verifyAgentTurnAttachments(attachments);
     const grantAttachments = codexExactGrantAttachments({
       sandbox: codexAttachmentSandbox(input.settings),
-      attachments: verifiedAttachments
+      attachments: await this.readableFiles(target, verifiedAttachments)
     });
     const providerSessionId =
       input.sourceSession.providerSessionId ?? source.providerSessionId;
@@ -2702,7 +2708,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           session,
           session.providerSessionId,
           session.requestedSettings,
-          attachments,
+          await this.attachmentsForStoredAccess(session.id, session.taskId),
           { allowProfileFork: false }
         );
         const observedSettings = await this.prepareObservedSettings(
@@ -7381,6 +7387,23 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     );
   }
 
+  /**
+   * The files that a session's commands can read, each by itself. A chat keeps those of every message of its task: a
+   * turn without files takes none away, and Codex can open one that came before. A Design reads the references that
+   * its turn names, and a review what it was given.
+   */
+  private async readableFiles(session: AgentSessionRecord, given: readonly AgentTurnAttachment[]): Promise<AgentTurnAttachment[]> {
+    if (session.role === 'REVIEW' || (await this.taskStore.getTask(session.taskId))?.kind === 'DESIGN') return [...given];
+    const own = new Map(given.map((file) => [file.attachmentId, file]));
+    const files = await Promise.all((await this.taskStore.getTaskAttachments(session.taskId)).slice(-MAX_GRANTED_FILES).map(async ({ id }) => {
+      const file = own.get(id);
+      own.delete(id);
+      // An earlier file that is damaged is not readable, and stops no turn that does not name it.
+      return file ? [file] : toAgentTurnAttachments(await this.taskStore.verifyTaskAttachments(session.taskId, [id]).catch(() => []));
+    }));
+    return [...files.flat(), ...own.values()];
+  }
+
   private async storedAttachmentAccessMatches(
     sessionId: string,
     grantAttachments: readonly AgentTurnAttachment[]
@@ -7403,6 +7426,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     const expected = runtimeSession.executionContext.managedAttachments;
     if (expected.length === 0) return [];
+    // A record names a part of them where a chat has more files than it holds.
+    const readable = await this.readableFiles(await this.requireSession(sessionId), []);
+    if (sameManagedAttachmentAccess(expected, managedAttachmentAccess(readable))) return readable;
 
     const verified = toAgentTurnAttachments(
       await this.taskStore.verifyTaskAttachments(taskId)
@@ -8043,7 +8069,9 @@ function codexAttachmentSandbox(
 function managedAttachmentAccess(
   attachments: readonly AgentTurnAttachment[]
 ): AgentExecutionContext['managedAttachments'] {
+  // The newest, as far as a record holds them.
   return attachments
+    .slice(-AGENT_RUNTIME_LIMITS.maxManagedAttachments)
     .map((attachment) => ({
       attachmentId: attachment.attachmentId,
       contentSha256: attachment.sha256,
