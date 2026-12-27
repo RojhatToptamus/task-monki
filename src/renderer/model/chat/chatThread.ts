@@ -1,5 +1,6 @@
 import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatBlocker, type ChatGoingOn, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
-import type { AgentUsageSnapshotRecord, InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
+import { LEFT_RUNNING } from '../../../shared/agent';
+import type { AgentItemRecord, AgentUsageSnapshotRecord, InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
 import type { ConnectionBilling } from '../../../shared/connections';
 import { startersOf } from '../../../shared/turnOwners';
 import { turnFailure, type TurnFailure } from '../../../shared/turnFailure';
@@ -32,6 +33,8 @@ export interface ChatTurn {
   /** What happens now; absent once the turn ended, and while it waits for the person. */
   working?: ChatWorking;
   failure?: TurnFailure;
+  /** How many of its commands went on after it. When they end, nobody says. */
+  leftRunning?: number;
   /** Another person's turn, read as one row. */
   summary?: SessionTurn['summary'];
   durationMs?: number;
@@ -114,7 +117,7 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
     const same = options.known?.get(run.id);
     if (same && same.from.length === from.length && same.from.every((value, at) => value === from[at])) return same.turn;
     own.sort((left, right) => left.order - right.order);
-    const turn = chatTurn(run, sessionTurn(run, items, own, {
+    const turn = chatTurn(run, items, sessionTurn(run, items, own, {
       ...(folder ? { cwd: folder } : {}), plans, interactions,
       live: words, summary, ...(starter ? { startedBy: starter } : {}), ...(options.chatNames ? { chatNames: options.chatNames } : {})
     }), own, requests.some((request) => request.runId === run.id));
@@ -213,7 +216,7 @@ function asideNotes(messages: readonly ChatMessage[]): Array<Extract<ChatBlock, 
   return [...versions].map(([version, { count, at }]) => ({ kind: 'aside', key: `aside:${version}`, version, count, at }));
 }
 
-function chatTurn(run: RunRecord, turn: SessionTurn, messages: readonly ChatMessage[], asks: boolean): ChatTurn {
+function chatTurn(run: RunRecord, items: readonly AgentItemRecord[], turn: SessionTurn, messages: readonly ChatMessage[], asks: boolean): ChatTurn {
   const message = messages.find((candidate) => candidate.runId === run.id && !candidate.joined);
   const works = isTurnUnderWay(run.status) && run.status !== 'RECOVERY_REQUIRED';
   const active = works ? activeStep(turn) : undefined;
@@ -229,6 +232,7 @@ function chatTurn(run: RunRecord, turn: SessionTurn, messages: readonly ChatMess
     }];
   });
   const failure = works ? undefined : turnFailure(run);
+  const leftRunning = items.filter(({ payload }) => typeof payload === 'object' && payload !== null && (payload as Record<string, unknown>)[LEFT_RUNNING] === true).length;
   return {
     run, parts,
     ...(message ? { message } : {}),
@@ -236,6 +240,7 @@ function chatTurn(run: RunRecord, turn: SessionTurn, messages: readonly ChatMess
     ...(turn.answer !== undefined ? { answer: turn.answer } : {}),
     ...(works && !asks ? { working: { ...active!.working, since: turnWorkingSince(run, messages) } } : {}),
     ...(failure ? { failure } : {}),
+    ...(leftRunning ? { leftRunning } : {}),
     ...(turn.summary ? { summary: turn.summary } : {}),
     ...(turn.durationMs !== undefined ? { durationMs: turn.durationMs } : {})
   };

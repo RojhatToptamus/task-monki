@@ -359,7 +359,10 @@ the person's and the repository's configuration:
   runs longer than two minutes. No rule or switch turns that off. When the command ends,
   OpenCode starts a turn of its own, which `session/cancel` does not end. Task Monki answers
   its permission requests with `cancelled`, so OpenCode's tools change nothing then. The
-  command itself can still change files after the turn's end.
+  command itself can still change files after the turn's end. The result of such a call names
+  its process (`rawOutput.metadata`), so the turn's end asks once whether that still lives
+  (`backgroundCommand`), and the chat says that the turn left a command running. No message
+  says when the command ends.
 - Subagents are off. OpenCode runs each in the background and ends the turn
   without waiting for it, so the worktree would change after the turn's end. The
   tools that manage OpenCode itself are off too: other sessions, worktrees and

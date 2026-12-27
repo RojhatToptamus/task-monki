@@ -219,7 +219,7 @@ import type {
 } from '../clientTools/ClientToolBridge';
 import type { ClientToolSet } from '../clientTools/ClientToolContract';
 import { clientToolSetForMode, DESIGN_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
-import type { AgentRunMode } from '../../../shared/agent';
+import { LEFT_RUNNING, type AgentRunMode } from '../../../shared/agent';
 import type { ChatCommand } from '../../../shared/chat';
 import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
 import { INSPECT_DESIGN_TOOL_NAME } from '../../design/DesignClientToolContract';
@@ -5792,6 +5792,27 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     }, acpProtocolOperationId('item/tool-call', raw, run.id, update.toolCallId));
   }
 
+  /** Marks the commands that a turn leaves running as it ends. One that ended before that is none, though no message said so. */
+  private async markCommandsLeftRunning(run: RunRecord, items: readonly AgentItemRecord[]): Promise<void> {
+    const { backgroundCommand } = this.profile;
+    if (!backgroundCommand) return;
+    for (const item of items) {
+      if (!isRecord(item.payload)) continue;
+      const command = backgroundCommand(item.payload);
+      if (!command || !processRuns(command.pid)) continue;
+      await this.taskRuntime.upsertAgentItem({
+        taskId: run.taskId,
+        iterationId: run.iterationId,
+        runId: run.id,
+        sessionId: run.sessionId,
+        providerItemId: item.providerItemId,
+        type: item.type,
+        status: item.status,
+        payload: { ...item.payload, [LEFT_RUNNING]: true } as AgentJsonValue
+      }, acpRuntimeOperationId('item/left-running', run.id, item.providerItemId));
+    }
+  }
+
   private async handlePlan(
     run: RunRecord,
     update: AcpSessionUpdate,
@@ -6025,6 +6046,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       const items = [...await this.taskRuntime.getAgentItemsForRun(run.id)].sort(
         (left, right) => left.createdAt.localeCompare(right.createdAt)
       );
+      await this.markCommandsLeftRunning(run, items);
       const messages = items
         .filter((item) => item.type === 'AGENT_MESSAGE')
         .map(itemText)
@@ -8829,4 +8851,14 @@ function normalizeExecutableOverride(value: string | undefined): string | undefi
   if (value === undefined || value.length === 0) return undefined;
   if (value.includes('\0')) throw new Error('ACP executable path contains a NUL byte.');
   return value;
+}
+
+/** Whether the process lives. Signal 0 only asks. */
+function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (cause) {
+    return isRecord(cause) && cause.code === 'EPERM';
+  }
 }

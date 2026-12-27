@@ -596,6 +596,9 @@ export interface AgentProtocolMessageReference {
   sha256: string;
 }
 
+/** Set on the payload of a command that still ran when its turn ended. */
+export const LEFT_RUNNING = 'leftRunning';
+
 export interface AgentItemRecord {
   id: string;
   taskId: string;

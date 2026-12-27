@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mainChat, type ChatPause } from '../../../shared/chat';
 import type { RunRecord, WorktreeRecord, WorktreeSetup } from '../../../shared/contracts';
+import { LEFT_RUNNING } from '../../../shared/agent';
 import { CLAUDE_ID, claudeState, codexState } from '../../../testSupport/agentCatalog';
 import { chatAgents, ChatPageHost, testChatHost, type TestChatHost } from '../../../testSupport/chatTestKit';
 import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
@@ -385,6 +386,12 @@ describe('what a turn did', () => {
     did(command('test', 'npm test', '2 failed', 1));
     fireEvent.click(screen.getByRole('button', { name: 'Ran npm test, which failed' }));
     expect(screen.getByRole('group', { name: 'Output' }).textContent).toBe('2 failed');
+  });
+
+  it('says that a command went on after the turn, beside its answer', () => {
+    did({ ...command('build', 'npm run build', ''), payload: { command: 'npm run build', [LEFT_RUNNING]: true } });
+    expect(screen.getByText('Left a command running')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy the answer' })).toBeTruthy();
   });
 
   it('opens nothing where the line of its one step says everything', () => {
