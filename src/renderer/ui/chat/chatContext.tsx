@@ -19,6 +19,8 @@ export interface ChatViewContext {
   onEdit?(message: ChatMessage): void;
   /** A new task that goes on from a turn's answer. */
   onBranch?(runId: string): Promise<void>;
+  /** Takes words of an answer into the message, as a quote to write under. */
+  onReply?(text: string): void;
   onContinue?(): void;
   /** Lets the chat go on by itself when the limit ends, or takes that back. */
   onGoOnLater?(goesOn: boolean): void;

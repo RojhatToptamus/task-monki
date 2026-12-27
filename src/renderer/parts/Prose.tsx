@@ -7,6 +7,7 @@ import { LONG_WORD, tableColumns } from '../model/chat/tableColumns';
 import { keepSame } from '../model/keepSame';
 import type { TokenLine } from '../model/syntaxHighlight';
 import { Code, SyntaxCode } from './Code';
+import { piece } from './piece';
 import { Tooltip } from './Tooltip';
 import { useScrollStop } from './useScrollStop';
 import { useSyntaxLines } from './useSyntaxLines';
@@ -25,7 +26,7 @@ export const Prose = memo(function Prose({ text, unfinished = false }: { text: s
   if (unfinished && !grows) setGrows(true);
   const { blocks, definitions } = useMemo(() => read(text, unfinished), [read, text, unfinished]);
   return (
-    <div className="p-prose">
+    <div className="p-prose" {...piece('prose')}>
       {blocks.map((block) => <Block key={block.start} source={block.source} node={block.node} definitions={definitions} grows={grows} />)}
     </div>
   );

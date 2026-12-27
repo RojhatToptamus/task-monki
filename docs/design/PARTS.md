@@ -811,13 +811,14 @@ Also here: `DialogFrame`, `DialogFoot`, `ConfirmDialog`.
 
 ### Float
 
-A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, and at the `end` of a thread the way back to it, which is there while it is `shown`. With `onClose` it has a head with its `title`, and it goes with Escape or a press beside it. It grows from its `opener`, which has the keys again when it closes.
+A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, and at the `end` of a thread the way back to it, which is there while it is `shown`. One that belongs to `words` that a person selected stands beside them, at its `place`, and takes neither the selection nor the focus. With `onClose` it has a head with its `title`, and it goes with Escape or a press beside it. It grows from its `opener`, which has the keys again when it closes.
 
 | Property | Value | |
 | --- | --- | --- |
 | `id` | `string` |  |
 | `label *` | `string` |  |
-| `at *` | `'top' \| 'foot' \| 'end'` |  |
+| `at *` | `'top' \| 'foot' \| 'end' \| 'words'` |  |
+| `place` | `{ left: number; top: number }` | Where it stands in its page, for `words`. |
 | `title` | `string` |  |
 | `opener` | `RefObject<HTMLElement \| null>` |  |
 | `shown` | `boolean` |  |

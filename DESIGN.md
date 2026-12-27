@@ -564,6 +564,8 @@ opens where it has more to show. The last row of a turn has Copy at the left and
 While words are written, a mark that is open reads as closed, and what can still become several things, such as
 the first bar of a table, waits until it is one. A table shows all its columns: a long cell reads on several
 lines, and the columns stand still while rows come.
+Words that a person selects in an answer have one step beside them, Reply. It writes them into the field as a
+quote, under what stands there.
 A card that asks has the still mark of waiting before its title, and fills only the step that accepts.
 
 **The field for a message** takes words in every state. Enter sends and Shift+Enter makes a line. Its

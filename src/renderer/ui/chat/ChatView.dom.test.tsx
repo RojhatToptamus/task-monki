@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mainChat, type ChatPause } from '../../../shared/chat';
 import type { RunRecord, WorktreeRecord, WorktreeSetup } from '../../../shared/contracts';
 import { CLAUDE_ID, claudeState, codexState } from '../../../testSupport/agentCatalog';
@@ -517,6 +517,67 @@ describe('the keys in the thread', () => {
     expect(takes(button, 'PageUp')).toBe(true);
     expect(thread.scrollTop).toBeLessThan(1_000);
     expect(takes(button, 'Home', { ctrlKey: true })).toBe(false);
+  });
+});
+
+describe('a reply to a part of an answer', () => {
+  const place = { left: 20, right: 90, top: 100, bottom: 120, width: 70, height: 20, x: 20, y: 100, toJSON: () => '' };
+  beforeEach(() => {
+    Range.prototype.getClientRects = () => [place] as unknown as DOMRectList;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ ...place, left: 0, right: 600, top: 0, bottom: 400, width: 600, height: 400 });
+  });
+  afterEach(() => vi.restoreAllMocks());
+  const select = async (words: string) => {
+    const text = screen.getByText(words).firstChild!;
+    fireEvent.pointerDown(document.body);
+    window.getSelection()!.setBaseAndExtent(text, 0, text, words.length);
+    fireEvent.pointerUp(document.body);
+    await act(() => new Promise((shown) => requestAnimationFrame(() => shown(undefined))));
+  };
+  const written = () => waitFor(() => expect(document.activeElement).toBe(field()));
+  const QUOTE = '> It rounds per line now.\n\n';
+
+  it('goes under what the person wrote already, as a quote with the caret after it', async () => {
+    show(answered(), { draft: 'One more thing.' });
+    await select('It rounds per line now.');
+    // It comes by itself, so it takes neither the words nor the keys.
+    expect(window.getSelection()!.toString()).toBe('It rounds per line now.');
+    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Reply' }));
+    await click('Reply');
+    await written();
+    expect(field().value).toBe(`One more thing.\n\n${QUOTE}`);
+    expect(field().selectionStart).toBe(field().value.length);
+    expect(screen.queryByRole('button', { name: 'Reply' })).toBeNull();
+  });
+
+  it('is there by key and in the menu of the answer too', async () => {
+    show(answered());
+    await select('It rounds per line now.');
+    fireEvent.keyDown(document.body, { code: 'Digit9', key: '(', ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(field().value).toBe(QUOTE));
+    write('');
+    await select('It rounds per line now.');
+    fireEvent.contextMenu(screen.getByText('It rounds per line now.'));
+    await click(/^Reply/u, 'menuitem');
+    await waitFor(() => expect(field().value).toBe(QUOTE));
+  });
+
+  it('stands clear of all the selected words, also of a cell that reaches further than the last one', async () => {
+    Range.prototype.getClientRects = () => [{ ...place, bottom: 200, height: 100 }, { ...place, left: 100, right: 150 }] as unknown as DOMRectList;
+    show(answered());
+    await select('It rounds per line now.');
+    expect(Number.parseFloat(screen.getByLabelText('Selected words').style.top)).toBeGreaterThanOrEqual(200);
+  });
+
+  it('is not offered for the person\'s own words, nor while the selection goes', async () => {
+    show(answered());
+    await select('Round the total.');
+    expect(screen.queryByRole('button', { name: 'Reply' })).toBeNull();
+    await select('It rounds per line now.');
+    expect(await screen.findByRole('button', { name: 'Reply' })).toBeTruthy();
+    window.getSelection()!.removeAllRanges();
+    fireEvent(document, new Event('selectionchange'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Reply' })).toBeNull());
   });
 });
 

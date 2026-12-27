@@ -1,16 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { IconButton } from './IconButton';
 import { usePresenceProps } from './presence';
 
 /**
  * A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, and
- * at the `end` of a thread the way back to it, which is there while it is `shown`. With `onClose` it has a head with its `title`, and it goes with Escape or a press
+ * at the `end` of a thread the way back to it, which is there while it is `shown`. One that belongs to `words` that a person
+ * selected stands beside them, at its `place`, and takes neither the selection nor the focus. With `onClose` it has a head with its `title`, and it goes with Escape or a press
  * beside it. It grows from its `opener`, which has the keys again when it closes.
  */
-export function Float({ id, label, at, title, opener, shown = true, onClose, onKeyDown: keys, children }: {
+export function Float({ id, label, at, place, title, opener, shown = true, onClose, onKeyDown: keys, children }: {
   id?: string;
   label: string;
-  at: 'top' | 'foot' | 'end';
+  at: 'top' | 'foot' | 'end' | 'words';
+  /** Where it stands in its page, for `words`. */
+  place?: { left: number; top: number };
   title?: string;
   opener?: RefObject<HTMLElement | null>;
   shown?: boolean;
@@ -47,11 +50,16 @@ export function Float({ id, label, at, title, opener, shown = true, onClose, onK
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [closes, opener]);
-  if (!onClose) return <section className="p-float" data-at={at} role={at === 'top' ? 'search' : undefined} aria-label={label} data-shown={shown} inert={shown ? undefined : true} onKeyDown={keys}>{children}</section>;
+  if (!onClose) return <section className="p-float" data-at={at} role={at === 'top' ? 'search' : undefined} aria-label={label} data-shown={shown} inert={shown ? undefined : true} onKeyDown={keys} {...(place ? { style: place, onPointerDown: keepSelection } : {})}>{children}</section>;
   return (
     <section ref={box} id={id} {...presence} className="p-float" data-at={at} data-titled="" role="dialog" aria-label={label}>
       <header className="p-float__head p-quiet"><h2>{title}</h2><IconButton icon="close" label="Close" onPress={onClose} /></header>
       <div className="p-float__body">{children}</div>
     </section>
   );
+}
+
+/** A press on what stands beside selected words leaves them selected. */
+function keepSelection(event: ReactPointerEvent): void {
+  event.preventDefault();
 }
