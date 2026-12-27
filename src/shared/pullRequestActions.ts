@@ -121,6 +121,8 @@ export interface ReplyToPullRequestResult {
 export interface MergePullRequestUpdateRequest {
   taskId: string;
   from: 'PULL_REQUEST' | 'BASE';
+  /** As in `CreatePullRequestRequest`. */
+  committed?: true;
 }
 
 export interface PullRequestUpdate {

@@ -589,6 +589,8 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     ...delivery.steps,
     // A runner writes the description itself, with who stands behind it.
     onReadPullRequestDescription: async () => (await ops.readPullRequestDescription({ taskId })).description,
+    // A runner commits without showing it: no hub relays what its folder holds.
+    onReadPendingCommit: () => track(() => commitIdentity.run(() => ops.readPendingCommit({ taskId }))),
     // Only an external checkout's page observes it again: This computer's alone.
     onRefreshEvidence: () => delivery.step('refreshEvidence', () => ops.refreshEvidence({ taskId })),
     onReadArtifact: readArtifact,
@@ -727,20 +729,21 @@ function deliveryActions(ops: HostClient['ops'], taskId: string, host: {
     onCreatePullRequest: async (_id, input) => {
       await run('createPullRequest', () => ops.createPullRequest({ taskId, ...input }));
       // Only the creation dialog creates a pull request; Push update shows its result in PR Status.
-      if (input) notify(`Draft ${remoteWorkNoun(platform(), 'PULL_REQUEST')} created.`, 'success');
+      if (input?.title) notify(`Draft ${remoteWorkNoun(platform(), 'PULL_REQUEST')} created.`, 'success');
       await refresh();
     },
     onRefreshGitHub: () => step('refreshGitHub', () => ops.refreshGitHub({ taskId }))
   };
   const steps: Pick<TaskDetailProps, 'onCreateDeliveryCommit' | 'onReadPullRequestCheckLogs' | 'onMergePullRequestUpdate' | 'onSyncPullRequest'> = {
-    onCreateDeliveryCommit: () => step('createDeliveryCommit', () => ops.createDeliveryCommit({ taskId }), 'Committed.'),
+    // A commit on the way to another step shows in that step.
+    onCreateDeliveryCommit: (_id, commit, onward) => step('createDeliveryCommit', () => ops.createDeliveryCommit({ taskId, ...(commit ? { commit } : {}) }), onward ? undefined : 'Committed.'),
     // A task opened from a pull request moves to its head, with the pull request read again.
     onSyncPullRequest: () => step('syncPullRequest', () => ops.syncPullRequest({ taskId })),
     onReadPullRequestCheckLogs: () => run('readPullRequestCheckLogs', () => ops.readPullRequestCheckLogs({ taskId })),
     // The files a merge stops on feed the agent's instruction, so a failure stops that step; a
     // reading that fails after the merge does not.
-    onMergePullRequestUpdate: async (_id, from) => {
-      const update = await run('mergePullRequestUpdate', () => ops.mergePullRequestUpdate({ taskId, from }));
+    onMergePullRequestUpdate: async (_id, from, committed) => {
+      const update = await run('mergePullRequestUpdate', () => ops.mergePullRequestUpdate({ taskId, from, ...(committed ? { committed } : {}) }));
       await refresh().catch(() => undefined);
       return update;
     }

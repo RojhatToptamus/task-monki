@@ -85,7 +85,8 @@ writes no commit in a checkout it does not own.
 
 Pull changes and Update with <base> merge the commits the worktree lacks into
 its branch (`mergePullRequestUpdate`). Task Monki fetches them as objects only,
-with no ref moves, commits uncommitted work first as Push update does, records
+with no ref moves, commits uncommitted work first as Push update does, after the person
+saw it (`readPendingCommit`), records
 `BRANCH_UPDATE_REQUESTED`, then runs `git merge --ff --no-edit` with hooks as
 for a delivery commit (none for an opened pull request). A clean merge sends the
 agent nothing: Push update is the next step. When Git stops on conflicts in text
@@ -448,13 +449,14 @@ git diff --name-only
 git diff --stat <base>..HEAD
 git diff --stat
 git rev-list --count <base>..HEAD
-git add -A
-git diff --cached --quiet
-git commit -m "Task: <title>"
+git ls-files --others --exclude-standard --directory -z
+git reset -q HEAD --pathspec-from-file=-
+git add -A --pathspec-from-file=-
+git diff-index --cached --raw --no-renames -z HEAD
+git commit -F -
 git merge --ff --no-edit -m <message> <sha>
 git diff --name-only --diff-filter=U -z
 git merge --abort
-git commit --no-edit --cleanup=strip
 git push --set-upstream <remote> HEAD
 git ls-remote --heads <remote> refs/heads/<branch>
 ```
@@ -478,14 +480,26 @@ description goes out exactly as it stands there. Imported work also
 requires a target branch, separate from its review comparison. A failed request
 keeps the dialog inputs for retry. A closed dialog keeps each field that the person
 changed until the pull request is created or the app closes. `Push update`
-continues to call the same service path directly. The service path means "make
+calls the same service path. The service path means "make
 GitHub delivery current for this task branch."
+
+Before each step that commits on this computer, the page reads `readPendingCommit`: the
+files, the proposed message, whether a current review read exactly these files, and `seen`,
+which names the last commit and the tree of the files. The person's choice goes to
+`createDeliveryCommit` with that `seen`. If a file that is not left out changed since, the
+host answers `CONFLICT` and commits nothing. The step then goes on with `committed: true`,
+and refuses with the same words where uncommitted files came meanwhile, so nothing unseen
+is pushed. The paths that were left out are in the Git snapshot (`leftOut`). Its counts,
+its status, its fingerprint and its tree leave them out, and the diff still shows them. A
+path leaves the list when a commit holds its file.
 
 ```text
 TaskDetail.onCreateDraftPr
+  -> ops.readPendingCommit({ taskId })
   -> ops.readPullRequestDescription({ taskId })
   -> CreateDraftPrModal
-  -> ops.createPullRequest({ taskId, title, description, baseBranch })
+  -> ops.createDeliveryCommit({ taskId, commit })     where files are not committed
+  -> ops.createPullRequest({ taskId, title, description, baseBranch, committed })
   -> TaskManagerService.createPullRequest(...)
   -> createPullRequestUnlocked(...)
 ```
@@ -523,8 +537,9 @@ Backend flow:
    with its recorded local HEAD. Adopt the matching ref, allow an explicit
    retry only when the ref is absent, and block an ambiguous mismatch.
 5. Refresh Git evidence.
-6. If a managed worktree is dirty, create a delivery commit. Reject a dirty
-   external checkout; its owner must commit outside Task Monki.
+6. If a managed worktree is dirty, create a delivery commit, or refuse where the person
+   already decided on one (`committed`). Reject a dirty external checkout; its owner must
+   commit outside Task Monki.
 7. Check the latest branch publication.
 8. If no pushed publication exists for current `HEAD`, record `PUSHING` with
    the exact remote, branch, and HEAD before publishing the branch.
@@ -1011,12 +1026,13 @@ o No PR
 [Create draft PR]
 
 Create draft PR dialog
+3 files will be committed, 2 of them new   [View files]
 PR title: <task title>
 Description: <proposed description>
 [Cancel] [Create draft PR]
 ```
 
-Backend creates a delivery commit, publishes the branch, and creates or finds
+The page commits those files, and the backend publishes the branch and creates or finds
 the draft PR. The dialog's title and description are used only if a new PR is created.
 
 ### NO_PR, committed task diff

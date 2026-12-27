@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ReviewChangesResult } from '../../shared/contracts';
 import { changeIndexText, parseReviewedDiff, type ReviewedDiffFile } from '../review/ReviewedDiff';
-import { GIT_HOOKS_OFF_ENV, git, gitResult, isGitObjectId } from './gitCli';
+import { GIT_HOOKS_OFF_ENV, git, gitResult, isGitObjectId, type GitExecutionOptions } from './gitCli';
 import { mapConcurrent, planUntrackedFiles } from './ReadOnlySnapshotService';
 import { boundedTreeDiff } from './treeDiff';
 
@@ -15,6 +15,13 @@ type UnavailableReason = Extract<ReviewChangesResult, { status: 'UNAVAILABLE' }>
 export type ReviewChangeIndex =
   | { status: 'READY'; files: ReviewedDiffFile[]; text: string }
   | { status: 'UNAVAILABLE'; reason: Exclude<UnavailableReason, 'NOT_RECORDED'> };
+
+export interface CaptureOptions {
+  /** These paths are in it as the last commit holds them. */
+  leaveOut?: readonly string[];
+  /** Every new file, however large, as a commit takes them. */
+  whole?: boolean;
+}
 
 interface SnapshotRepository {
   /** The private bare repository that holds this source repository's review trees. */
@@ -40,9 +47,9 @@ export class ReviewSnapshotStore {
   constructor(private readonly root: string) {}
 
   /** Writes the worktree's current content as a tree in the store, unpinned; returns its id. */
-  async capture(worktreePath: string): Promise<string> {
+  async capture(worktreePath: string, options: CaptureOptions = {}): Promise<string> {
     const store = await this.storeFor(worktreePath);
-    return this.serialize(store.dir, () => this.writeTree(worktreePath, store));
+    return this.serialize(store.dir, () => this.writeTree(worktreePath, store, options));
   }
 
   /** Keeps a captured tree as the code a review read. */
@@ -61,14 +68,14 @@ export class ReviewSnapshotStore {
    * The changes from the code a review read to the worktree as it is now. A
    * recorded tree that differs from `expectedTree` is never shown as the review's.
    */
-  async changesSince(worktreePath: string, taskId: string, reviewRunId: string, expectedTree?: string): Promise<ReviewChangesResult> {
+  async changesSince(worktreePath: string, taskId: string, reviewRunId: string, expectedTree?: string, leaveOut?: readonly string[]): Promise<ReviewChangesResult> {
     const store = await this.storeFor(worktreePath);
     return this.serialize(store.dir, async () => {
       const recorded = await this.recordedTree(store, taskId, reviewRunId, expectedTree);
       if (typeof recorded !== 'string') return recorded;
       let current: string;
       try {
-        current = await this.writeTree(worktreePath, store);
+        current = await this.writeTree(worktreePath, store, { ...(leaveOut ? { leaveOut } : {}) });
       } catch {
         return { status: 'UNAVAILABLE', reason: 'UNREADABLE' };
       }
@@ -139,6 +146,14 @@ export class ReviewSnapshotStore {
       if (renamed) index += 2;
     }
     return changes;
+  }
+
+  /** Each path whose content differs between two kept trees, with its content in the second one, or none where it is gone. */
+  async contentsBetween(worktreePath: string, from: string, to: string): Promise<Map<string, string | undefined>> {
+    requireObjectIds(from, to);
+    if (from === to) return new Map();
+    const store = await this.storeFor(worktreePath);
+    return rawContents(await git(worktreePath, ['diff-tree', '-r', '--raw', '--no-abbrev', '--no-renames', '-z', from, to], { timeout: GIT_TIMEOUT_MS, env: store.env }));
   }
 
   /** One diff between two kept trees, bounded. */
@@ -255,7 +270,7 @@ export class ReviewSnapshotStore {
   }
 
   /** The worktree's content as a tree, staged in a private copy of its index so the worktree is untouched. */
-  private async writeTree(worktreePath: string, store: SnapshotRepository): Promise<string> {
+  private async writeTree(worktreePath: string, store: SnapshotRepository, { leaveOut = [], whole = false }: CaptureOptions = {}): Promise<string> {
     const index = path.join(store.dir, `index-${randomUUID()}`);
     // A private index is no one's change, so no hook runs for it: hooks can live in the
     // worktree itself (a relative `core.hooksPath`), and there they may be a pull request's.
@@ -265,11 +280,12 @@ export class ReviewSnapshotStore {
       const ownIndex = path.resolve(worktreePath, (await git(worktreePath, ['rev-parse', '--git-path', 'index'])).trim());
       if (await exists(ownIndex)) await fs.copyFile(ownIndex, index);
       else await git(worktreePath, ['read-tree', 'HEAD'], { timeout: GIT_TIMEOUT_MS, env });
-      await git(worktreePath, ['add', '--update', '--', '.'], { timeout: GIT_TIMEOUT_MS, env });
-      const untracked = (await planUntrackedFiles(worktreePath)).files.map((file) => file.relative);
+      await git(worktreePath, ['add', whole ? '--all' : '--update', '--', '.'], { timeout: GIT_TIMEOUT_MS, env });
+      const untracked = whole ? [] : (await planUntrackedFiles(worktreePath)).files.map((file) => file.relative);
       if (untracked.length) {
         await git(worktreePath, ['add', '--pathspec-from-file=-', '--pathspec-file-nul'], { timeout: GIT_TIMEOUT_MS, env, stdin: untracked.join('\0') });
       }
+      if (leaveOut.length) await unstage(worktreePath, leaveOut, { timeout: GIT_TIMEOUT_MS, env });
       return (await git(worktreePath, ['write-tree'], { timeout: GIT_TIMEOUT_MS, env })).trim();
     } finally {
       await fs.rm(index, { force: true });
@@ -346,6 +362,22 @@ async function isEmptied(root: string, folder: string, leaves: LeavingFiles): Pr
     if (entry.isDirectory() ? !await isEmptied(root, relative, leaves) : !leaves.paths.has(relative)) return false;
   }
   return true;
+}
+
+/** Puts these paths of the index back to the last commit, whatever stands in the folder. */
+export async function unstage(worktreePath: string, paths: readonly string[], options: GitExecutionOptions): Promise<void> {
+  await git(worktreePath, ['reset', '-q', 'HEAD', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...options, stdin: paths.join('\0'), env: { ...options.env, GIT_LITERAL_PATHSPECS: '1' } });
+}
+
+/** Git's raw diff by path: the mode and the object of each file after it. */
+export function rawContents(raw: string): Map<string, string | undefined> {
+  const fields = raw.split('\0');
+  const contents = new Map<string, string | undefined>();
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    const [, mode, , object] = fields[index]!.replace(/^:/u, '').split(' ');
+    contents.set(fields[index + 1]!, fields[index]!.endsWith(' D') ? undefined : `${mode} ${object}`);
+  }
+  return contents;
 }
 
 /** One changed file between two trees. */

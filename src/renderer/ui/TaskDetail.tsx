@@ -39,6 +39,8 @@ import {
   type TaskReviewDraft
 } from '../../shared/contracts';
 import { canRemoveWorktree } from '../../shared/finishedWork';
+import { asksForCommit, type CommitChoice, type PendingCommit } from '../../shared/pendingCommit';
+import { commitSummary, proposedCommit, type CommitBefore } from '../model/pendingCommit';
 import { reviewTurn } from '../../shared/pullRequestFeedback';
 import { effectiveReviewFindings, effectiveReviewGateStatus, reviewAcceptsDecisions } from '../../shared/agentReviewFindings';
 import type {
@@ -98,7 +100,7 @@ import { useAction, type ActionState } from '../parts/useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
-import { type AskSubject, type ChatMessage } from '../../shared/chat';
+import { isTurnUnderWay, type AskSubject, type ChatMessage } from '../../shared/chat';
 import { taskGoal } from '../../shared/promptTemplates';
 import { DockedPane, FloatingPane, useTaskSidePanelLayout, PaneSlot } from '../parts/Pane';
 import { Text } from '../parts/Text';
@@ -198,6 +200,9 @@ import {
   ExistingWorkModal,
   MarkDoneModal
 } from './TaskDetailModals';
+import { CommitDialog } from './CommitDialog';
+import { failureNotice } from './failure';
+import { useNotify } from './NotifyContext';
 import { forgetPullRequestDraft, keepPullRequestDraft, keptPullRequestDraft, type PullRequestDraft } from './pullRequestDrafts';
 import { useArtifactReading } from './useArtifactReading';
 import { useTaskName } from './useTaskName';
@@ -366,7 +371,10 @@ export interface TaskDetailProps {
   onUpdateWorktreeComparison?(taskId: string, baseRef: string): Promise<void>;
   onRefreshEvidence?(taskId: string): Promise<void>;
   onUpdateAgentNativeSession?(input: UpdateAgentNativeSessionRequest): Promise<void>;
-  onCreateDeliveryCommit?(taskId: string): Promise<void>;
+  /** `onward`: it is on the way to another step, which says what came of it. */
+  onCreateDeliveryCommit?(taskId: string, commit?: CommitChoice, onward?: boolean): Promise<void>;
+  /** What a commit would hold now, for the person to see first; absent where the host commits without showing it. */
+  onReadPendingCommit?(taskId: string): Promise<PendingCommit | null>;
   onSyncPullRequest?(taskId: string): Promise<void>;
   /** The person's own steps on the platform; each one is explicit, and each reads Task Monki's evidence first. */
   onMarkPullRequestReady?(taskId: string): Promise<void>;
@@ -381,7 +389,7 @@ export interface TaskDetailProps {
   /** What the new pull request's description begins with; absent where the host writes it itself. */
   onReadPullRequestDescription?(taskId: string): Promise<string>;
   /** Merges what the worktree lacks into its branch; the files a conflict stops on come back. */
-  onMergePullRequestUpdate?(taskId: string, from: 'PULL_REQUEST' | 'BASE'): Promise<PullRequestUpdate>;
+  onMergePullRequestUpdate?(taskId: string, from: 'PULL_REQUEST' | 'BASE', committed?: true): Promise<PullRequestUpdate>;
   onReadArtifact?(artifactId: string): Promise<string>;
   /** This computer's Archive and Delete; a shared task's are by the person's rights (`team`). */
   onArchive?(taskId: string): void;
@@ -441,6 +449,7 @@ export function TaskDetail(props: TaskDetailProps) {
   const remoteSource = task ? remoteSourceView(task, props.repository) : undefined;
   const sourceNumber = task?.remoteSource?.number;
   const host = useHost();
+  const notify = useNotify();
   const { facts } = host;
   // The task's checkout and its host's own set-up are the owner's operations: This computer serves
   // them, opening and reconnecting a checkout on the person's own machine; a runner keeps them to itself.
@@ -541,8 +550,11 @@ export function TaskDetail(props: TaskDetailProps) {
   const [checkLogs, setCheckLogs] = useState<{ attempt: string; status: 'loading' | 'ready' | 'error'; logs: PullRequestCheckLog[] }>();
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   // The task that it is of stands with it: its text can arrive once another task is open.
-  const [draftPrOf, setDraftPrOf] = useState<{ taskId: string; draft: PullRequestDraft }>();
+  const [draftPrOf, setDraftPrOf] = useState<{ taskId: string; draft: PullRequestDraft; pending?: PendingCommit | null }>();
   const draftPr = draftPrOf && draftPrOf.taskId === task?.id ? draftPrOf.draft : undefined;
+  // A commit that the person looks at, and the step it is on the way to.
+  const [commitOf, setCommitOf] = useState<{ taskId: string; before: CommitBefore; pending: PendingCommit }>();
+  const commitShown = commitOf && commitOf.taskId === task?.id ? commitOf : undefined;
   const [loadedReviewOutput, setLoadedReviewOutput] = useState<string>();
   const [reviewOutputLoading, setReviewOutputLoading] = useState(false);
   const [reviewOutputError, setReviewOutputError] = useState<string>();
@@ -742,6 +754,7 @@ export function TaskDetail(props: TaskDetailProps) {
     setSideChatId(undefined);
     setAskSubject(undefined);
     setDraftPrOf(undefined);
+    setCommitOf(undefined);
     setEvidenceGitSnapshotId(undefined);
   }, [task?.id]);
 
@@ -864,6 +877,18 @@ export function TaskDetail(props: TaskDetailProps) {
     return [{ id: 'remove-worktree', label: 'Remove worktree', separated: true, ...(changed ? { disabled: true, disabledReason: 'It has uncommitted changes.' } : {}),
       onSelect: () => props.onRemoveWorktree?.(task.id) }];
   };
+  /** What was left out of the commits waits for nobody, so the way to put it in after all stands here. */
+  const leftOutSteps = (): MenuItem[] => {
+    if (!task || !props.onReadPendingCommit || !gitSnapshot?.leftOut?.length || worktree?.status !== 'PRESENT') return [];
+    const held = run && isTurnUnderWay(run.status) ? 'The agent is working.' : delivery.running ? 'Another task action is in progress.' : undefined;
+    return [{
+      id: 'left-out', label: 'Commit left-out files', separated: true, ...(held ? { disabled: true, disabledReason: held } : {}),
+      onSelect: () => void props.onReadPendingCommit?.(task.id).then(
+        (pending) => { if (pending) setCommitOf({ taskId: task.id, before: 'commit', pending }); },
+        (caught: unknown) => notify(failureNotice(caught, 'The files could not be read.').message, 'error')
+      )
+    }];
+  };
   /** A shared task's steps in its menu: Archive, or Reopen once archived; Delete and Keep for an admin. */
   const teamSteps = (projection?: Task['projection']): MenuItem[] => {
     if (!team) return [];
@@ -975,7 +1000,7 @@ export function TaskDetail(props: TaskDetailProps) {
       onReopen={!team && drive ? (id) => void drive.onReopen(id) : undefined}
       onRequestDelete={props.onRequestDelete}
       onOpenDebug={readable ? () => setTab('debug') : undefined}
-      steps={[...baseSteps(), ...folderSteps(), ...(task && props.chat ? branchSteps(task, props.runs, props.chat, chatStep) : []), ...teamSteps(subject.projection)]}
+      steps={[...baseSteps(), ...leftOutSteps(), ...folderSteps(), ...(task && props.chat ? branchSteps(task, props.runs, props.chat, chatStep) : []), ...teamSteps(subject.projection)]}
       align={place === 'head' ? 'end' : 'start'}
     />
   );
@@ -1340,27 +1365,56 @@ export function TaskDetail(props: TaskDetailProps) {
   // update is the next step. A merge Git stopped on sends the agent the files to resolve, and Push
   // update finishes it once they are.
   const bringInUpdate = async (from: 'PULL_REQUEST' | 'BASE') => {
-    if (!deliverySourceRun && !importedBeforeFirstRun) return;
-    await delivery.run(async () => {
-      const update = await props.onMergePullRequestUpdate?.(task.id, from);
-      if (!update || update.conflicts.length === 0) return;
-      const instruction = buildMergeConflictPromptTemplate({
-        provider, prNumber: prStatus.prNumber, from, ref: update.ref, sha: update.sha, conflicts: update.conflicts
-      });
-      await tell(instruction);
-    }, from === 'BASE' ? 'base' : 'pull');
+    const update = await props.onMergePullRequestUpdate?.(task.id, from, ...(readPending ? [true as const] : []));
+    if (!update || update.conflicts.length === 0) return;
+    const instruction = buildMergeConflictPromptTemplate({
+      provider, prNumber: prStatus.prNumber, from, ref: update.ref, sha: update.sha, conflicts: update.conflicts
+    });
+    await tell(instruction);
+  };
+
+  // Every step that commits on this computer goes the same way: what is not committed is seen first, and then the step goes on.
+  const readPending = worktree?.ownership === 'EXTERNAL' ? undefined : props.onReadPendingCommit;
+  const goOn = async (step: Exclude<CommitBefore, 'draft'>) => {
+    if (step === 'commit') await props.onCreateDeliveryCommit?.(task.id);
+    else if (step === 'push') await drive?.onCreatePullRequest(task.id, ...(readPending ? [{ committed: true as const }] : []));
+    else await bringInUpdate(step === 'base' ? 'BASE' : 'PULL_REQUEST');
+  };
+  const seeCommitFirst = (step: Exclude<CommitBefore, 'draft'>) => {
+    void delivery.run(async () => {
+      const pending = readPending && await readPending(task.id);
+      if (pending && (step === 'commit' || asksForCommit(pending))) setCommitOf({ taskId: task.id, before: step, pending });
+      else await goOn(step);
+    }, step);
+  };
+  const commitSeen = async ({ before }: { before: CommitBefore }, choice: CommitChoice) => {
+    try {
+      await props.onCreateDeliveryCommit?.(task.id, choice, before !== 'commit');
+    } catch (error) {
+      // Files that changed meanwhile are shown as they are now.
+      const pending = await readPending?.(task.id).catch(() => undefined);
+      if (pending) setCommitOf((shown) => shown && { ...shown, pending });
+      throw error;
+    }
+    setCommitOf(undefined);
+    if (before === 'draft') setDraftPrOf((shown) => shown && { ...shown, pending: null });
+    else if (before !== 'commit') void delivery.run(() => goOn(before), before);
   };
 
   const openDraftPrModal = () => {
     const kept = keptPullRequestDraft(host, task.id);
-    const open = (description?: string) => setDraftPrOf({
+    const open = (description?: string, pending?: PendingCommit | null) => setDraftPrOf({
       taskId: task.id,
+      pending: pending ?? null,
       draft: { title: normalizePullRequestTitle(undefined, task.title), baseBranch: '', ...(description === undefined ? {} : { description }), ...kept }
     });
-    const read = props.onReadPullRequestDescription;
-    if (!read || kept.description !== undefined) open();
+    const read = kept.description === undefined ? props.onReadPullRequestDescription : undefined;
+    if (!read && !readPending) open();
     // The dialog opens with its text, at its size.
-    else void delivery.run(async () => open(await read(task.id)), 'draft');
+    else void delivery.run(async () => {
+      const pending = await readPending?.(task.id);
+      open(await read?.(task.id), pending);
+    }, 'draft');
   };
 
   const changeDraftPr = (change: Partial<PullRequestDraft>) => {
@@ -1370,13 +1424,22 @@ export function TaskDetail(props: TaskDetailProps) {
 
   const submitDraftPr = async (closeIssue?: boolean) => {
     if (!draftPr?.title.trim() || prActionState.createOrPushDisabled) return;
+    const pending = draftPrOf?.pending;
     // The dialog says why it failed and keeps its inputs for another try.
-    await drive?.onCreatePullRequest(task.id, {
-      title: normalizePullRequestTitle(draftPr.title, task.title),
-      ...(draftPr.description === undefined ? {} : { description: draftPr.description }),
-      ...(worktree?.ownership === 'EXTERNAL' ? { baseBranch: draftPr.baseBranch.trim() } : {}),
-      ...(closeIssue === undefined ? {} : { closeIssue })
-    });
+    try {
+      if (asksForCommit(pending)) await props.onCreateDeliveryCommit?.(task.id, proposedCommit(pending), true);
+      await drive?.onCreatePullRequest(task.id, {
+        title: normalizePullRequestTitle(draftPr.title, task.title),
+        ...(draftPr.description === undefined ? {} : { description: draftPr.description }),
+        ...(worktree?.ownership === 'EXTERNAL' ? { baseBranch: draftPr.baseBranch.trim() } : {}),
+        ...(closeIssue === undefined ? {} : { closeIssue }),
+        ...(readPending ? { committed: true as const } : {})
+      });
+    } catch (error) {
+      const now = await readPending?.(task.id).catch(() => undefined);
+      if (now !== undefined) setDraftPrOf((shown) => shown && { ...shown, pending: now });
+      throw error;
+    }
     forgetPullRequestDraft(host, task.id);
     setDraftPrOf(undefined);
   };
@@ -1398,9 +1461,7 @@ export function TaskDetail(props: TaskDetailProps) {
         openRequestChanges();
         return;
       case 'commit':
-        void delivery.run(async () => {
-          await props.onCreateDeliveryCommit?.(task.id);
-        }, 'commit');
+        seeCommitFirst('commit');
         return;
       case 'mark-done':
         setMarkDoneModal('clean');
@@ -1983,15 +2044,15 @@ export function TaskDetail(props: TaskDetailProps) {
         ...deliver('sync', async () => { await props.onSyncPullRequest?.(task.id); }) }, fact: prStatus.freshnessFact } : undefined,
       // A merge in progress is what Push update finishes, so it is the fact before the agent's answers.
       prStatus.canPushUpdate ? { action: { label: 'Push update', disabled: prActionState.createOrPushDisabled, reason: createOrPushReason,
-        ...deliver('push', async () => { await drive?.onCreatePullRequest(task.id); }) },
+        onClick: () => seeCommitFirst('push'), state: delivery.state('push') },
         fact: prStatus.mergeInProgress ? prStatus.freshnessFact : unpushedAnswersLine ?? prStatus.freshnessFact } : undefined,
       // Task Monki merges what moved; a conflict is the agent's to resolve, the push is the person's.
       props.onMergePullRequestUpdate && prStatus.canPullChanges
-        ? { action: { label: 'Pull changes', disabled: Boolean(agentStepReason), reason: agentStepReason, state: delivery.state('pull'), onClick: () => void bringInUpdate('PULL_REQUEST') },
+        ? { action: { label: 'Pull changes', disabled: Boolean(agentStepReason), reason: agentStepReason, state: delivery.state('pull'), onClick: () => seeCommitFirst('pull') },
           fact: prStatus.freshnessFact } : undefined,
       // A fork's or an imported checkout's moved base is named, but only its owner updates the branch.
       props.onMergePullRequestUpdate && prStatus.baseUpdate && prStatus.canUpdateBase
-        ? { action: { label: `Update with ${prStatus.baseUpdate.base}`, disabled: Boolean(agentStepReason), reason: agentStepReason, state: delivery.state('base'), onClick: () => void bringInUpdate('BASE') },
+        ? { action: { label: `Update with ${prStatus.baseUpdate.base}`, disabled: Boolean(agentStepReason), reason: agentStepReason, state: delivery.state('base'), onClick: () => seeCommitFirst('base') },
           fact: baseMovedLine(prStatus.baseUpdate.reason, prStatus.baseUpdate.base) } : undefined,
       // The failed checks, each with its log, are the step's fact; without rows it names them.
       prStatus.canInvestigateFailure ? { action: { label: 'Fix checks', disabled: prActionState.investigateDisabled, reason: prActionState.investigateReason,
@@ -2669,7 +2730,12 @@ export function TaskDetail(props: TaskDetailProps) {
         />
       ) : null}</Presence>
 
-      <Presence>{draftPr ? (
+      <Presence>{commitShown ? (
+        <CommitDialog pending={commitShown.pending} before={commitShown.before} onCommit={(choice) => commitSeen(commitShown, choice)}
+          onCancel={() => setCommitOf(undefined)} fallbackReturnFocusRef={detailRootRef} />
+      ) : null}</Presence>
+
+      <Presence>{draftPr && commitShown?.before !== 'draft' ? (
         <CreateDraftPrModal
           noun={prNoun}
           draft={draftPr}
@@ -2677,6 +2743,8 @@ export function TaskDetail(props: TaskDetailProps) {
           issueNumber={task.remoteSource?.kind === 'ISSUE'
             ? formatRemoteWorkNumber(task.remoteSource.provider, 'ISSUE', task.remoteSource.number)
             : undefined}
+          commits={commitSummary(draftPrOf?.pending)}
+          onShowCommit={() => { if (draftPrOf?.pending) setCommitOf({ taskId: task.id, before: 'draft', pending: draftPrOf.pending }); }}
           disabled={prActionState.createOrPushDisabled}
           disabledReason={prActionState.createOrPushReason}
           {...(attributionRows ? { attribution: attributionRows } : {})}

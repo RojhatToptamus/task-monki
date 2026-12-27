@@ -289,7 +289,7 @@ describe('TaskManagerService remote work', () => {
     const [own, mergedIn] = (await git(worktree.worktreePath, ['log', '-1', '--format=%P'])).trim().split(' ');
     expect(mergedIn).toBe(theirs);
     expect((await git(worktree.worktreePath, ['show', '--name-only', '--format=%s', own!])).trim().split('\n'))
-      .toEqual([`Task: ${task.title}`, '', 'local.txt']);
+      .toEqual([task.title, '', 'local.txt']);
     expect((await git(worktree.worktreePath, ['log', '-1', '--format=%s'])).trim()).toBe("Merge branch 'feature' of github.com/acme/widgets");
     expect((await git(worktree.worktreePath, ['status', '--porcelain'])).trim()).toBe('');
     // The base branch's tip is read beside it: here the head brought no base commit, so the base stays.

@@ -573,6 +573,11 @@ export interface GitSnapshotRecord {
   workingDiffFileCount: number;
   diffStat: string;
   dirtyFingerprint: string;
+  /**
+   * Paths that the person left out of a commit, until they put them back in or Git holds them as they are. The counts, the
+   * status, `dirtyFingerprint`, `treeSha` and the code a review reads leave them out too. The diff shows them.
+   */
+  leftOut?: string[];
   /** All files as one Git tree, those not committed too: the same files give the same tree (`sameFiles`). Absent where it could not be read. */
   treeSha?: string;
   status: GitStatus;
@@ -1268,6 +1273,12 @@ export interface RefreshEvidenceRequest {
 
 export interface CreateDeliveryCommitRequest {
   taskId: string;
+  /** What the person saw and decided. Without it the commit holds every file but those left out before, under the proposed message. */
+  commit?: import('./pendingCommit').CommitChoice;
+}
+
+export interface ReadPendingCommitRequest {
+  taskId: string;
 }
 
 export interface TransitionTaskRequest {
@@ -1547,6 +1558,8 @@ export interface CreatePullRequestRequest {
   baseBranch?: string;
   /** For a task opened from an issue, where the host writes the description: close it when the new pull request merges. */
   closeIssue?: boolean;
+  /** The person saw what was not committed: files that changed since are refused, and never committed unseen. */
+  committed?: true;
 }
 
 export interface ReadPullRequestDescriptionRequest {

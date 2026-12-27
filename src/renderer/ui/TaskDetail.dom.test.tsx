@@ -301,6 +301,70 @@ describe('imported task actions', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  /** A pull request of the task, with a change in the folder that is not committed. */
+  function pushable(): PageProps {
+    const props = movedBaseProps();
+    props.worktree = { ...props.worktree!, ownership: 'MANAGED' };
+    props.task = makeTaskRecord({ ...props.task, projection: { ...props.task!.projection, git: 'DIRTY' } });
+    props.gitSnapshot = makeGitSnapshotRecord({ ...props.gitSnapshot, status: 'DIRTY', unstagedCount: 1, workingDiffFileCount: 1 });
+    return props;
+  }
+
+  it('shows what a push would commit, leaves out what the person takes out, and shows files that changed meanwhile again', async () => {
+    const props = pushable();
+    const pending = { seen: 'one', message: 'Test task', reviewed: true, files: [
+      { path: '.env', status: 'added' as const, additions: 1, deletions: 0 }, { path: 'src/total.ts', status: 'modified' as const, additions: 2, deletions: 1 }
+    ] };
+    props.onReadPendingCommit = vi.fn().mockResolvedValueOnce(pending).mockResolvedValue({ ...pending, seen: 'two', files: [...pending.files, { path: 'late.ts', status: 'added', additions: 3, deletions: 0 }] });
+    props.onCreateDeliveryCommit = vi.fn().mockRejectedValueOnce(new Error('The files changed. Look at them again.')).mockResolvedValue(undefined);
+    props.drive.onCreatePullRequest = vi.fn(async () => undefined);
+    render(<Page {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Push update' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Commit' }));
+    expect(props.drive.onCreatePullRequest).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('checkbox', { name: '.env' }));
+    // The review read it, so the person learns now what leaving it out does.
+    expect(dialog.getByText('The review will not count for this commit')).toBeTruthy();
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Message' }), { target: { value: 'Round the total' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Commit and push' }));
+    expect(await dialog.findByRole('checkbox', { name: 'late.ts' })).toHaveProperty('checked', true);
+    expect(dialog.getByRole('checkbox', { name: '.env' })).toHaveProperty('checked', false);
+    fireEvent.click(dialog.getByRole('button', { name: 'Commit and push' }));
+    await waitFor(() => expect(props.drive.onCreatePullRequest).toHaveBeenCalledWith('task-1', { committed: true }));
+    expect(props.onCreateDeliveryCommit).toHaveBeenLastCalledWith('task-1', { seen: 'two', message: 'Round the total', leaveOut: ['.env'] }, true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('pushes at once where only files that were left out before are not committed', async () => {
+    const props = pushable();
+    props.onReadPendingCommit = vi.fn(async () => ({ seen: 'one', message: 'Test task', reviewed: false, files: [{ path: '.env', status: 'added' as const, additions: 1, deletions: 0, leftOut: true as const }] }));
+    props.drive.onCreatePullRequest = vi.fn(async () => undefined);
+    render(<Page {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Push update' }));
+    await waitFor(() => expect(props.drive.onCreatePullRequest).toHaveBeenCalledWith('task-1', { committed: true }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says in the pull request dialog what it commits, and commits that with the same press', async () => {
+    const props = detailProps();
+    props.worktree = { ...props.worktree!, ownership: 'MANAGED' };
+    props.task = makeTaskRecord({ ...props.task, projection: { worktree: 'PRESENT', git: 'DIRTY' } });
+    props.gitSnapshot = makeGitSnapshotRecord({ status: 'DIRTY', untrackedCount: 1, workingDiffFileCount: 1 });
+    props.onReadPendingCommit = vi.fn(async () => ({ seen: 'one', message: 'Test task', reviewed: false, files: [{ path: 'src/total.ts', status: 'added' as const, additions: 2, deletions: 0 }] }));
+    const order: string[] = [];
+    props.onCreateDeliveryCommit = vi.fn(async () => { order.push('commit'); });
+    props.drive.onCreatePullRequest = vi.fn(async () => { order.push('create'); });
+    render(<Page {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft PR' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create draft PR' }));
+    expect(dialog.getByText('1 new file will be committed')).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'View files' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Commit' })).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Create draft PR' })).getByRole('button', { name: 'Create draft PR' }));
+    await waitFor(() => expect(order).toEqual(['commit', 'create']));
+    expect(props.onCreateDeliveryCommit).toHaveBeenCalledWith('task-1', { seen: 'one', message: 'Test task', leaveOut: [] }, true);
+  });
+
   function reviewNeedsChanges(props: PageProps) {
     props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', projection: {
       ...props.task!.projection,
