@@ -35,6 +35,16 @@ export function chosenPart(thread: Element | null, selection = window.getSelecti
   return text && answer ? { text, range, answer } : undefined;
 }
 
+/** Where the words of a range are drawn, line by line. The range itself also names the whole cells and blocks around them, with their empty room. */
+export function linesOf(range: Range): DOMRect[] {
+  return textsOf(range).flatMap((node) => {
+    const words = document.createRange();
+    words.setStart(node, node === range.startContainer ? range.startOffset : 0);
+    words.setEnd(node, node === range.endContainer ? range.endOffset : node.length);
+    return [...words.getClientRects()].filter((line) => line.width > 0 && line.height > 0);
+  });
+}
+
 function textsOf(range: Range): Text[] {
   const root = range.commonAncestorContainer;
   if (root instanceof Text) return [root];
