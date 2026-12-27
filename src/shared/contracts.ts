@@ -1367,6 +1367,7 @@ export interface UpdateAppSettingsRequest {
   agentsUseChats?: boolean;
   /** Whether the computer tells the person when a chat out of sight needs them, failed or finished. */
   chatNotifications?: boolean;
+  keepAwake?: boolean;
   externalExecutables?: Partial<import('./agent').ExternalExecutablePathSettings>;
   runtimeExecutablePaths?: Record<import('./agent').AgentRuntimeId, string | null>;
   /** One agent's declared options, merged over those it has. */

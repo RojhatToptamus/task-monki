@@ -224,6 +224,16 @@ describe('AppSettingsStore', () => {
     expect(() => normalizeAppSettings({ ...stored, themePreset: undefined })).toThrow('is invalid');
   });
 
+  it('opens settings that an earlier version saved, and records the choice to stay awake only once it is made', async () => {
+    // An earlier version refuses a field that it does not know, so an unused choice stays out of the record.
+    expect(normalizeAppSettings(DEFAULT_TASK_MANAGER_APP_SETTINGS)).not.toHaveProperty('keepAwake');
+    const store = new MemoryAppSettingsStore();
+    expect(await store.update({ theme: 'light' })).not.toHaveProperty('keepAwake');
+    expect(await store.update({ keepAwake: false })).toMatchObject({ keepAwake: false });
+    expect(await store.update({ theme: 'dark' })).toMatchObject({ keepAwake: false });
+    expect(() => normalizeAppSettings({ ...DEFAULT_TASK_MANAGER_APP_SETTINGS, keepAwake: 'yes' })).toThrow('is invalid');
+  });
+
   it('rejects incomplete current-schema settings instead of filling defaults', () => {
     expect(() =>
       normalizeAppSettings({ schemaVersion: TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION })

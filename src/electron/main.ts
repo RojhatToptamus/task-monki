@@ -6,6 +6,7 @@ import {
   ipcMain,
   MessageChannelMain,
   powerMonitor,
+  powerSaveBlocker,
   safeStorage,
   screen,
   session,
@@ -44,6 +45,7 @@ import { HostSupervisor } from './hostSupervisor';
 import { NativeServices } from './nativeServices';
 import { desktopSurfaces } from './desktopSurfaces';
 import { resolveProviderRuntimeCwd } from './providerRuntimeCwd';
+import { SleepBlocker } from './sleepBlocker';
 import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlayHeight, smallestWindowSize } from './windowChrome';
 import { shouldCreateWindowOnActivate } from './windowLifecycle';
 import { SoftwareUpdateController } from './SoftwareUpdateController';
@@ -702,6 +704,7 @@ function desktopHostConfiguration(): DesktopHostConfiguration {
 
 function startHost(): HostSupervisor<MessagePortMain> {
   const native = new NativeServices(surfaces);
+  const sleepBlocker = new SleepBlocker(powerSaveBlocker);
   const supervisor = new HostSupervisor<MessagePortMain>({
     configuration: desktopHostConfiguration(),
     fork: () => utilityProcess.fork(path.join(__dirname, '../host/desktop/main.js'), [], {
@@ -725,6 +728,7 @@ function startHost(): HostSupervisor<MessagePortMain> {
       lend: async (request) => gitHostLinks?.[request.provider].lend(request) ?? { ok: false, refusal: 'NOT_CONNECTED' },
       refused: (provider) => void gitHostLinks?.[provider].refused()
     },
+    keepAwake: (on) => sleepBlocker.set(on),
     onStatus: (status) => {
       mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status);
       // A canvas route and its lease belong to the host that gave them.

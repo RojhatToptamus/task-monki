@@ -33,8 +33,8 @@ Chats without a task are not on the board.
   question can be about a finding, lines, a file, a section of the walkthrough or a
   pull request discussion. An answer reaches the main chat only when the person puts
   it there: **Add to my message**, or **Add to request** on Review.
-- Settings › Agents sets how many agents work at once, whether agents use other
-  chats, and notifications.
+- Settings › Agents sets how many agents work at once, whether the computer stays
+  awake while they work, whether agents use other chats, and notifications.
 
 `docs/workflows/CHAT.md` is the source of truth for messages, pauses, sessions,
 copies, versions and branches.

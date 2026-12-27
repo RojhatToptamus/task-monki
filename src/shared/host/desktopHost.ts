@@ -90,6 +90,8 @@ export type HostFailureReason = 'PROFILE_LOCKED' | 'PROFILE_OLDER_VERSION' | 'PR
 export type HostToMainMessage =
   | { type: 'ready' }
   | { type: 'failed'; reason: HostFailureReason; message: string }
+  /** Whether the computer has to stay awake now. Main lets go by itself when the host ends. */
+  | { type: 'keep-awake'; on: boolean }
   | ({ type: 'native-call'; id: number } & NativeCall)
   | { type: 'connection-key'; id: number; connectionId: string; request: ConnectionKeyRequest }
   | ({ type: 'git-host-lend'; id: number } & GitHostLendRequest)

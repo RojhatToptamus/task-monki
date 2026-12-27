@@ -92,6 +92,8 @@ function ChatSettings({ local: { settings, onSetAppSettings } }: { local: ThisCo
           <Select label="Agents at once" value={String(settings.concurrentAgents)} onChange={(count) => void onSetAppSettings({ concurrentAgents: Number(count) })}
             options={Array.from({ length: MAX_CONCURRENT_AGENTS }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))} />
         )} />
+        <Row name="Stay awake while agents work" note="Closing the lid can still put a laptop to sleep."
+          steps={<Switch label="Stay awake while agents work" checked={settings.keepAwake !== false} onChange={(keepAwake) => void onSetAppSettings({ keepAwake })} />} />
         <Row name="Agents use other chats" note="An agent can read and ask the other chats of its repository. What it writes there waits for your yes."
           steps={<Switch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />} />
         <Row name="Notifications" note="When an agent needs you or is done, and you look elsewhere."
