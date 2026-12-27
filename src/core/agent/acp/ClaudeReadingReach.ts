@@ -8,6 +8,8 @@ export interface ClaudeReadingSession {
   cwd: string;
   /** Files and folders outside `cwd` that the person gave: Claude's reading tools may open them. */
   given: readonly string[];
+  /** The MCP server of the app's own tools in this session, where it has any. */
+  toolServer?: string;
   /** The environment that Claude Code runs with. */
   environment: Readonly<Record<string, string | undefined>>;
 }
@@ -17,6 +19,17 @@ type Containment = 'SANDBOX' | 'COMMANDS_ASK' | 'NO_COMMANDS';
 
 /** Plan mode ends with this question. The app never says yes to it here, and Claude Code ends the turn at a no, without an answer. */
 const LEAVES_READING = ['ExitPlanMode'];
+
+/**
+ * What plan mode asks of a session that has tools of the app. Claude Code puts its own rule before these words, to edit
+ * nothing and to run read-only tools alone, and takes them in place of its steps for a plan. Without them Claude counts
+ * the app's tools among the forbidden ones.
+ */
+function ownToolsInPlanMode(server: string): string {
+  return `You answer the person here. Write no plan and no plan file. If the person asks for a change to files, make none: say what to change.
+
+The tools of the MCP server ${server} belong to Task Monki, the app that you run in. They change no file, so they are read-only tools: plan mode does not forbid them, and you call them wherever they help.`;
+}
 
 /**
  * The options that keep a session to its folder, its repository's Git data and what the person gave.
@@ -33,10 +46,10 @@ export async function claudeReadingOptions(session: ClaudeReadingSession, contai
     ...(session.given.length ? { blockReadsExemptPaths: session.given } : {})
   };
   // A repository's hooks and MCP servers are commands that start with the session: to review somebody else's branch must not run them.
-  const settingSources = ['user'];
+  const base = { settingSources: ['user'], ...(session.toolServer ? { planModeInstructions: ownToolsInPlanMode(session.toolServer) } : {}) };
   if (contained !== 'SANDBOX') {
     return {
-      settingSources,
+      ...base,
       disallowedTools: [...LEAVES_READING, 'PowerShell', ...(contained === 'NO_COMMANDS' ? ['Bash'] : [])],
       settings: {
         // Where nothing contains a command, Claude does not approve one by itself. The web and its own helpers need that approval too, so they are named.
@@ -47,7 +60,7 @@ export async function claudeReadingOptions(session: ClaudeReadingSession, contai
     };
   }
   return {
-    settingSources,
+    ...base,
     disallowedTools: LEAVES_READING,
     settings: {
       permissions,

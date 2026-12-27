@@ -229,6 +229,11 @@ only when their live initialization and session checks succeed.
   from writing in the folder. A refused read asks the person nothing. The web stays as it
   is, for Claude's tools and for its commands. A command that needs its own settings in the
   home folder, such as `gh`, does not work there.
+- Plan mode tells Claude to run read-only tools alone, and Claude counts tools of the app
+  that propose or send among the others. Where such a session has tools of the app,
+  `planModeInstructions` says that they change no file. Claude Code takes these words in
+  place of its steps for a plan and keeps its own rule before them, and no permission
+  changes with them.
 - Folders that the person opened for Claude in its own settings stay open
   (`additionalDirectories`, and the sandbox's `allowRead`). A branch cannot write those
   lists, because the repository's settings are not loaded. Nothing else in them opens

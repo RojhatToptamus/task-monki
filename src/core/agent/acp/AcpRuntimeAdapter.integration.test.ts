@@ -766,7 +766,8 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       ...TEST_ACP_PROFILE,
       descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
       approvalPolicies: ['on-request', 'never'],
-      readOnlyTurnPolicy: { kind: 'SESSION_MODE', modeId: 'ask', policyId: 'test/ask', detail: 'Read-only analysis.' },
+      readOnlyTurnPolicy: { kind: 'SESSION_MODE', modeId: 'ask', policyId: 'test/ask', detail: 'Read-only analysis.',
+        claudeCodeOptions: async ({ toolServer }) => ({ toolServer }) },
       executableCandidates: [process.execPath], argv: [agentScript]
     };
     const store = await createTestStore(path.join(directory, 'store'));
@@ -799,6 +800,11 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       const items = await runtimeFixture(store).runtime.getAgentItemsForRun(run.id);
       expect(items.filter((item) => item.type === 'AGENT_MESSAGE').map(itemPayloadText)).toEqual(['Read-only answer.']);
       expect((await store.getTask(task.id))?.currentRunId).not.toBe(run.id);
+      // A session that only reads is opened with the name of the app's tools it has, which its plan mode has to know.
+      const received = (await fs.readFile(path.join(directory, 'messages.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method?: string; params?: { _meta?: unknown; mcpServers?: Array<{ name: string }> } });
+      const opened = received.find((message) => message.method === 'session/new')!.params!;
+      expect(opened.mcpServers!.map((server) => server.name)).toEqual(['task-monki-preview-tools']);
+      expect(opened._meta).toEqual({ claudeCode: { options: { toolServer: 'task-monki-preview-tools' } } });
     } finally { await adapter.shutdown(); }
   });
 
