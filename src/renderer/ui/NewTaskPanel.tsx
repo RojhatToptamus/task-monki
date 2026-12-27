@@ -32,7 +32,8 @@ import type {
   RemoteRepositoryRef,
   RemoteWorkListing,
   RemoteWorkSummary,
-  Repository
+  Repository,
+  WorktreeBaseOption
 } from '../../shared/contracts';
 import { remoteWorkLabel, remoteWorkNoun } from '../../shared/contracts';
 import { gitHubFullName } from '../../shared/gitHostRepository';
@@ -101,6 +102,7 @@ import { Segmented } from '../parts/Segmented';
 import { useHubAccount } from './team/useHubAccount';
 import { Field, FieldError } from '../parts/Field';
 import { Notice } from '../parts/Notice';
+import { TaskBaseChip, useTaskBase } from './TaskBase';
 
 /** Where a new task starts: a description, an issue, a pull request, or a local checkout. */
 type TaskSource = 'new' | 'issue' | 'pull' | 'checkout';
@@ -167,8 +169,10 @@ interface NewTaskPanelProps {
    * and holds Create with that reason; nothing falls back, and choosing one that is on releases it.
    */
   agentOff?(runtimeId: string): string | undefined;
-  /** `start`: its first turn begins at once. */
-  onCreate?(input: CreateTaskRequest, options: { start: boolean }): Promise<void>;
+  /** `start`: its first turn begins at once. `base`: what it starts from, where that is not the branch that is checked out. */
+  onCreate?(input: CreateTaskRequest, options: { start: boolean; base?: WorktreeBaseOption }): Promise<void>;
+  /** The branches of a repository that new work can start from. */
+  onListBases?(repositoryId: string): Promise<WorktreeBaseOption[]>;
   onImport?(input: ImportTaskRequest): Promise<void>;
   onListExistingWorktrees?(repositoryId: string): Promise<ExistingWorktree[]>;
   onPreviewImport?(input: PreviewImportRequest): Promise<ImportPreview>;
@@ -208,7 +212,7 @@ interface NewTaskPanelProps {
 /** This computer's part of New task, given while it can create a task. */
 export type NewTaskLocalProps = Pick<NewTaskPanelProps,
   | 'agentProfiles' | 'repositoryId' | 'repositories' | 'models' | 'runtimes' | 'agentsReading' | 'defaultAgentSettings' | 'connections' | 'connectionCatalogs' | 'activeConnections' | 'refineDisabledReason' | 'agentOff'
-  | 'onCreate' | 'onImport' | 'onListExistingWorktrees' | 'onPreviewImport' | 'onOpenExistingTask' | 'onListRemoteWork'
+  | 'onCreate' | 'onListBases' | 'onImport' | 'onListExistingWorktrees' | 'onPreviewImport' | 'onOpenExistingTask' | 'onListRemoteWork'
   | 'onOpenPullRequest' | 'onRefinePrompt' | 'onCancelPromptRefinement' | 'onStageAttachmentBatch' | 'onDiscardAttachmentDraft'
   | 'onReadClipboardImage' | 'onDiscoverAgentRuntimeModels' | 'onAddRepository' | 'addingRepository'>;
 
@@ -228,6 +232,7 @@ export function NewTaskPanel({
   refineDisabledReason,
   agentOff,
   onCreate,
+  onListBases,
   onImport,
   onListExistingWorktrees,
   onPreviewImport,
@@ -542,6 +547,7 @@ export function NewTaskPanel({
   const selectedRepositoryId = localRepository?.id ?? '';
   const checkoutOptions = checkouts?.repositoryId === selectedRepositoryId ? checkouts : undefined;
   const selectedCheckout = checkoutOptions?.items.find((item) => item.worktreePath === checkoutPath);
+  const base = useTaskBase(!onRunner && (source === 'new' || source === 'issue') ? localRepository?.id : undefined, onListBases);
   const effectiveImportTitle = importTitle ?? branchTaskTitle(selectedCheckout?.branchName);
   const requestedBaseRef = comparison === 'head' ? 'HEAD' : comparison === 'commit' ? commitRef.trim() : undefined;
   const currentPreview = importing && previewResult?.repositoryId === selectedRepositoryId &&
@@ -838,6 +844,8 @@ export function NewTaskPanel({
         created = true;
         return;
       }
+      // Nothing is made while the chosen base is not what the person saw.
+      if (!await base.holds()) return;
       const attachmentDraftId = await attachments.prepareForCreate();
       if (!permissionPreset) {
         throw new Error('This agent cannot start tasks here. Choose another.');
@@ -863,7 +871,7 @@ export function NewTaskPanel({
             ...permissionSettings
           },
           runtimeId: runtimeId || undefined
-        }, { start: startsRef.current });
+        }, { start: startsRef.current, ...(base.chosen ? { base: base.chosen } : {}) });
         created = true;
         writeTaskPlace(row.key, THIS_COMPUTER_PLACE);
       } catch (caught) {
@@ -1309,7 +1317,7 @@ export function NewTaskPanel({
           action={<Button onPress={retryRunner}>Retry</Button>}>{runnerProblem}</Notice> : null}
         {/* One list, This computer's and the teams' merged; where it runs follows the repository. */}
         <TaskRepositoryField rows={shownRows} {...(runnerHub.teams ? { teams: runnerHub.teams } : {})}
-          rowKey={rowKey} disabled={locked || !rowsSettled} onRowChange={changeRow}
+          rowKey={rowKey} disabled={locked || !rowsSettled} onRowChange={changeRow} base={existingChosen ? null : <TaskBaseChip base={base} disabled={locked} />} baseProblem={base.problem}
           {...(!onRunner ? {} : { sharedWith: (runnerRow && runnerHub.teams?.get(runnerRow.organizationId)) ?? (teamsSettled ? undefined : <Bone size="short" />) })} />
         <TaskPlaceField places={places} placeKey={chosenPlace} held={placeHeld} disabled={locked || places.length === 0} onPlaceChange={changePlace} />
         {remoteFields}

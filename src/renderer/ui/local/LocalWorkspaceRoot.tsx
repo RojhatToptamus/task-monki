@@ -18,7 +18,8 @@ import {
   type TaskManagerAppSettings,
   type TaskReviewDraft,
   type UpdateAppSettingsRequest,
-  type WorkflowPhase
+  type WorkflowPhase,
+  type WorktreeBaseOption
 } from '../../../shared/contracts';
 import type { DesignCanvasApi } from '../../../shared/designCanvas';
 import type { TaskManagerShellApi } from '../../../shared/shell';
@@ -515,12 +516,24 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       void updateAppSettings({ selectedRepositoryId: repositoryId });
     }
   };
-  const createTask = async (input: CreateTaskRequest, { start }: { start: boolean }) => {
+  // The bases of any repository on this computer, which a new Design asks for too.
+  const listBases = useCallback(async (repositoryId: string) => (await ops.inspectDesignRepository({ repositoryId })).bases, [ops]);
+  const createTask = async (input: CreateTaskRequest, { start, base }: { start: boolean; base?: WorktreeBaseOption }) => {
     try {
       const created = await ops.createTask(input);
       rememberRepository(input.repositoryId);
+      // Its worktree is made at once on a base that the person chose, so the choice is kept without a first message. The
+      // work never starts from another one.
+      const prepared = !base || await ops.prepareWorktree({ taskId: created.id, intent: 'CREATE', ...(base.refName ? { baseRef: base.refName } : {}), expectedBaseSha: base.sha }).then(
+        (result) => {
+          if (result.outcome !== 'BASE_CHANGED') return true;
+          notify(`${base.displayName} moved meanwhile. Choose the base in the task's menu.`, 'error');
+          return false;
+        },
+        (caught: unknown) => { reportActionError(caught, 'The worktree could not be prepared.'); return false; }
+      );
       // The task is made, whatever comes of its first message, which waits in its chat then.
-      if (start) {
+      if (start && prepared) {
         await ops.sendChatMessage({
           taskId: created.id, id: crypto.randomUUID(), text: taskGoal(created), ...(created.initialAttachmentIds?.length ? { attachmentIds: created.initialAttachmentIds } : {})
         }).catch((caught: unknown) => reportActionError(caught, 'The work did not start.'));
@@ -990,6 +1003,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         ...(connectionCatalogs ? { connectionCatalogs } : {}),
         activeConnections,
         refineDisabledReason,
+        onListBases: listBases,
         ...(engineScreen ? {} : { onCreate: createTask, onImport: importTask, onOpenPullRequest: openPullRequest }),
         onPreviewImport: ops.previewImport,
         onListRemoteWork: ops.listRemoteWork,

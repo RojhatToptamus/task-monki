@@ -22,6 +22,7 @@ import type { ConnectionsState } from '../api/connections';
 import { serves, type HostClient } from '../api/hostClient';
 import { HostRequestError, isHostOffline } from '../api/hostTransports';
 import { type HubHostClient } from '../api/hubHost';
+import { movedBaseWords } from '../model/worktreeBase';
 import { resolveModelExecutionSettings } from '../model/agentExecutionSettings';
 import { deliveryProvider } from '../model/deliveryWords';
 import { pushYourself } from '../model/pushYourself';
@@ -273,9 +274,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       returnFocus,
       selectedBaseRef: next?.refName,
       busy: false,
-      error: retained
-        ? `${base.displayName} moved from ${base.sha.slice(0, 12)} to ${retained.sha.slice(0, 12)}. Check the new commit, then prepare it.`
-        : `${base.displayName} at ${base.sha.slice(0, 12)} is no longer available. Choose another base.`
+      error: movedBaseWords(base, retained, 'prepare it')
     });
   };
 

@@ -159,6 +159,8 @@ The source is chosen in the place of the title: new work, an issue, a pull reque
 repository, the title, which is named by the first words when it stays empty, and the description with the
 agent's settings. The foot has Cancel, **Create task** and **Start work**, which also sends the first message.
 
+- What the work starts from stands at the end of the repository's name: the branch that is checked out, or another
+  one that the person chooses. A repository with one branch shows none.
 - Work that already has a task stays in its list with "Has task". Chosen, it asks for nothing more, and the
   main step is **Open task**.
 - A checkout that Git has locked, whose folder is gone or that is on no branch stands last in the list, with what is

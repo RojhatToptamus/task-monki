@@ -6,6 +6,8 @@ small.p-field-error[role] { color: var(--blocked-ink); font-size: var(--t-help);
 .p-field:has(textarea) { flex: var(--p-lines-grow, 0) 0 auto; grid-template-rows: auto minmax(0, 1fr); }
 /* Where there is little it gives way, so that its text scrolls and not the place around it. One of a few lines keeps them. */
 .p-field:has(> textarea:not([rows='1'], [rows='2'], [rows='3'])) { flex-shrink: 1; min-height: 150px; }
+/* Tools under the text need their own room. With files over the text or a line under it, it keeps its height. */
+.p-field:has(> :last-child textarea:not([rows='1'], [rows='2'], [rows='3'])):not(:has(ul)) { --p-lines-shrink: 1; flex-shrink: 1; min-height: 178px; }
 .p-field__name { justify-self: start; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-meta); }
 /* A step at the end of the name stands on its line and takes no height from it. */
 .p-field__end { position: absolute; top: calc((var(--lh-meta) - var(--h-toolbar)) / 2); right: 0; display: flex; align-items: center; height: var(--h-toolbar); }
