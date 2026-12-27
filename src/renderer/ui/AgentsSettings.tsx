@@ -1,3 +1,4 @@
+import { hostWords, type HostFacts } from '../api/hostClient';
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { agentOptionValues, MAX_CONCURRENT_AGENTS, type AgentOption } from '../../shared/agent';
 import { systemConnectionId, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
@@ -39,6 +40,7 @@ import { Disclosure } from '../parts/Disclosure';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {
+  facts: HostFacts;
   store: ConnectionsStore;
   ops: ConnectionOperations;
   downloads: DownloadsStore;
@@ -76,7 +78,7 @@ export function AgentsSettings({ local, team }: {
       <IconButton icon="again" label="Recheck" busy={recheck.state().busy} onPress={() => void recheck.run(() => Promise.all([local.onRecheck(), local.store.refresh({ check: true })]))} />
     ) : undefined}>
       <ActionError error={recheck.error} />
-      {local ? <Section title="This computer"><AgentRows local={local} rows={rows} /></Section> : null}
+      {local ? <Section title={local.facts.name}><AgentRows local={local} rows={rows} /></Section> : null}
       {local && !local.cover ? <ChatSettings local={local} /> : null}
       {team ? <TeamConnectionsSection team={team} alone={!local} rows={rows} /> : null}
     </Section>
@@ -84,7 +86,7 @@ export function AgentsSettings({ local, team }: {
 }
 
 /** How many agents work at once, what they may do in each other's chats, and when the computer says something. */
-function ChatSettings({ local: { settings, onSetAppSettings } }: { local: ThisComputerAgents }) {
+function ChatSettings({ local: { facts, settings, onSetAppSettings } }: { local: ThisComputerAgents }) {
   return (
     <Section title="Chats">
       <SettingsList>
@@ -92,8 +94,10 @@ function ChatSettings({ local: { settings, onSetAppSettings } }: { local: ThisCo
           <Select label="Agents at once" value={String(settings.concurrentAgents)} onChange={(count) => void onSetAppSettings({ concurrentAgents: Number(count) })}
             options={Array.from({ length: MAX_CONCURRENT_AGENTS }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))} />
         )} />
-        <Row name="Stay awake while agents work" note="Closing the lid can still put a laptop to sleep."
-          steps={<Switch label="Stay awake while agents work" checked={settings.keepAwake !== false} onChange={(keepAwake) => void onSetAppSettings({ keepAwake })} />} />
+        {facts.server ? null : (
+          <Row name="Stay awake while agents work" note="Closing the lid can still put a laptop to sleep."
+            steps={<Switch label="Stay awake while agents work" checked={settings.keepAwake !== false} onChange={(keepAwake) => void onSetAppSettings({ keepAwake })} />} />
+        )}
         <Row name="Agents use other chats" note="An agent can read and ask the other chats of its repository. What it writes there waits for your yes."
           steps={<Switch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />} />
         <Row name="Notifications" note="When an agent needs you or is done, and you look elsewhere."
@@ -247,7 +251,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const steps: SourceSteps = {
     take: (connection, replacing) => store.take(connection, replacing),
     disconnect: (connectionId) => ops.disconnectConnection({ connectionId }),
-    forget: { run: (connectionId) => ops.forgetConnection({ connectionId }), body: 'What it keeps on this computer is removed.' },
+    forget: { run: (connectionId) => ops.forgetConnection({ connectionId }), body: `What it keeps on ${hostWords(local.facts)} is removed.` },
     download: { start: () => downloads.start(agent.id), cancel: () => downloads.cancel(agent.id) },
     signIn: {
       start: (connectionId, method) => ops.startConnectionSignIn({ connectionId, method }),

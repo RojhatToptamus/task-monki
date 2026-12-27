@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Profiler } from 'react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   TASK_STORE_SCHEMA_VERSION,
@@ -17,6 +17,7 @@ import { CLAUDE_AGENT_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfile
 import { localTestPlatform, renderApp, testHost } from '../../testSupport/hostTestKit';
 import { makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
 import type { LocalEngine, Platform } from '../api/platform/platform';
+import { LOCAL_FACTS } from '../api/hostClient';
 import { HostRequestError } from '../api/hostTransports';
 import { App } from './App';
 import { AppProviders } from './AppProviders';
@@ -317,6 +318,59 @@ it('asks before it stops the work of a server\'s older host, and then says how f
   });
   // On the page, and as why New task waits.
   expect((await screen.findAllByText('Installing on my-server, 40%')).length).toBeGreaterThan(1);
+});
+
+it('names a server where it stands for this computer, takes a folder there by its path, and hides what is not there', async () => {
+  const addRepository = vi.fn(async (folder: string) => {
+    if (folder === '~/nothing') throw new Error('This folder does not exist.');
+    return { ...repository, name: 'shop', path: folder };
+  });
+  const native = { chooseRepositoryFolder: vi.fn(async () => undefined), readClipboardImage: async () => undefined };
+  const host = { ...localHost({
+    addRepository, getBoardSnapshot: async () => ({ ...board, repositories: [], tasks: [] }), listConnections: async () => [],
+    getAppSettings: async () => ({ ...DEFAULT_TASK_MANAGER_APP_SETTINGS, firstLaunchSetupCompleted: false })
+  }), native, facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
+  renderApp({ ...localTestPlatform(host), local: { host } });
+
+  expect(await screen.findByRole('heading', { name: 'my-server' })).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add a repository on my-server' }));
+  // A path that is not right stays there to be corrected.
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Path of its folder' }), { target: { value: '~/nothing' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+  expect(await dialog.findByText('This folder does not exist.')).toBeTruthy();
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Path of its folder' }), { target: { value: ' ~/code/shop ' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(addRepository).toHaveBeenLastCalledWith('~/code/shop');
+  expect(native.chooseRepositoryFolder).not.toHaveBeenCalled();
+
+  expect(screen.queryByRole('button', { name: 'Designs' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  expect(await screen.findByRole('button', { name: 'Secrets' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Updates' })).toBeNull();
+  expect(screen.queryByText('This computer')).toBeNull();
+});
+
+it('offers the path of a server\'s worktree, and no program here that would open it', async () => {
+  const executeOpenTargetAction = vi.fn(async () => ({ ok: true, clipboardText: worktree.worktreePath }));
+  const inspectOpenTarget = vi.fn(async () => ({
+    target: { type: 'worktree', taskId: task.id, worktreeId: worktree.id }, displayPath: worktree.worktreePath, exists: true, canOpen: true, canReveal: true, canCopyFileContents: false,
+    preferredAppId: 'default', apps: [{ id: 'default', label: 'Default app' }], terminals: [], revealLabel: 'Reveal in Finder'
+  }));
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  onTestFinished(() => void Reflect.deleteProperty(navigator, 'clipboard'));
+  const host = { ...localHost({ inspectOpenTarget, executeOpenTargetAction }), facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
+  renderApp({ ...localTestPlatform(host), local: { host } });
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  const menu = await menuOf(`Task options for ${task.title}`);
+  await waitFor(() => expect(inspectOpenTarget).toHaveBeenCalled());
+  const names = () => menu.getAllByRole('menuitem').map((item) => item.textContent);
+  await waitFor(() => expect(names()).toContain('Copy path'));
+  expect(names().filter((name) => /^Open|Reveal/u.test(name ?? ''))).toEqual([]);
+  fireEvent.click(menu.getByRole('menuitem', { name: 'Copy path' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(worktree.worktreePath));
 });
 
 /** The app as main.tsx mounts it, with each commit recorded as what it then showed. */

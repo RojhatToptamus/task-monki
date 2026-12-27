@@ -67,7 +67,7 @@ export function FirstLaunchSetup({
   const repository = repositories[0];
 
   return <>
-    <Section title="This computer" steps={(
+    <Section title={agents.facts.name} steps={(
       <IconButton icon="again" label="Recheck" busy={recheck.state().busy} onPress={() => void recheck.run(() => Promise.all([onRefreshExternalTools(), onRefreshAgentRuntimes()]))} />
     )}>
       <SettingsList>

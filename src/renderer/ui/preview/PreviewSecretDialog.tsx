@@ -1,4 +1,5 @@
 import { useHost } from '../hostContext';
+import { hostWords } from '../../api/hostClient';
 import {
   useCallback,
   useEffect,
@@ -241,7 +242,7 @@ export function PreviewSecretDialog({
       <Notice tone="waiting">{status?.warning}</Notice>
       {!status ? <Skeleton><Bone size="medium" /></Skeleton> : locked ? (
         <>
-          <Field label="Password" help={status.state === 'new' ? 'It encrypts your secrets on this computer.' : undefined}>
+          <Field label="Password" help={status.state === 'new' ? `It encrypts your secrets on ${hostWords(host.facts)}.` : undefined}>
             <TextField ref={attachPassword} type="password" required minLength={status.state === 'new' ? 12 : 1} autoComplete={status.state === 'new' ? 'new-password' : 'current-password'} />
           </Field>
           {status.state === 'new' ? (

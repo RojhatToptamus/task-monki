@@ -158,8 +158,8 @@ export interface SettingsViewProps {
  * Agents and Appearance stand on every platform, Repositories where there is This computer or a team, and This
  * computer's other sections where it is.
  */
-export function settingsSections({ local, team, signedIn, memberships = [] }: { local: boolean; team: boolean; signedIn: boolean; memberships?: Parameters<typeof teamSections>[1] | undefined }) {
-  const own: Array<{ id: SettingsSection; label: string }> = APP_SECTIONS.filter((item) => item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && signedIn) || local);
+export function settingsSections({ local, server = false, team, signedIn, memberships = [] }: { local: boolean; server?: boolean; team: boolean; signedIn: boolean; memberships?: Parameters<typeof teamSections>[1] | undefined }) {
+  const own: Array<{ id: SettingsSection; label: string }> = APP_SECTIONS.filter((item) => !(server && item.id === 'updates') && (item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && signedIn) || local));
   const teams: Array<{ id: SettingsSection; label: string }> = team ? teamSections(signedIn, memberships) : [];
   return { own, teams, groups: local ? [own, teams] : [teams, own] };
 }
@@ -176,7 +176,7 @@ export function SettingsView(props: SettingsViewProps) {
   const { local } = props;
   const status = useHubAccount(props.team?.hub)?.status;
   const session = status?.state === 'SIGNED_IN' ? props.team?.session : undefined;
-  const { teams: team, groups } = settingsSections({ local: Boolean(local), team: Boolean(props.team), signedIn: status?.state === 'SIGNED_IN', memberships: props.team?.session?.member?.memberships });
+  const { teams: team, groups } = settingsSections({ local: Boolean(local), server: Boolean(local?.host.facts.server), team: Boolean(props.team), signedIn: status?.state === 'SIGNED_IN', memberships: props.team?.session?.member?.memberships });
   const items = groups.flat();
   const [wanted, setWanted] = useState<SettingsSection>(props.initialSection ?? items[0]!.id);
   const go = (next: SettingsSection) => {
@@ -245,6 +245,7 @@ export function thisComputerAgents(local: LocalSettingsProps): ThisComputerAgent
     store: connectionsStore(local.host),
     downloads: downloadsStore(local.host),
     ops: local.host.ops,
+    facts: local.host.facts,
     onChooseSource: local.onChooseSource,
     ...(local.connectionKeys ? { keys: local.connectionKeys } : {}),
     ...(local.cover ? { cover: local.cover } : {}),
@@ -275,7 +276,7 @@ function RepositoriesPane({ local, session }: { local?: LocalSettingsProps; sess
     return sections ? (
       <Section title="Repositories">
         {sections}
-        <Section title="This computer">{local.cover}</Section>
+        <Section title={local.host.facts.name}>{local.cover}</Section>
       </Section>
     ) : coveredPane('repositories', local.cover);
   }
@@ -285,7 +286,8 @@ function RepositoriesPane({ local, session }: { local?: LocalSettingsProps; sess
         repositories={local.repositories}
         taskCounts={local.taskCounts}
         addingRepository={local.addingRepository}
-        revealLabel={local.revealLabel}
+        name={local.host.facts.name}
+        {...(local.host.facts.server ? {} : { revealLabel: local.revealLabel })}
         onAddRepository={local.onAddRepository}
         onRefreshRepository={local.onRefreshRepository}
         onReconnectRepository={local.onReconnectRepository}

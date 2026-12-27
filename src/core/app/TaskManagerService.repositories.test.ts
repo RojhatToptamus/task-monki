@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { testDirectory } from '../../testSupport/testDirectory';
 import { openScriptedTaskManagerPersistence } from '../../testSupport/taskMonkiScenario';
 import { TaskManagerService } from './TaskManagerService';
@@ -70,6 +70,14 @@ describe('TaskManagerService repository lifecycle', () => {
     const worktree = await prepareTestWorktree(harness.service, task.id);
     expect(worktree.repositoryId).toBe(repository.id);
     expect(worktree.status).toBe('PRESENT');
+  }, 20_000);
+
+  it('takes a folder by its path from the home, as a person types it for a server', async () => {
+    const harness = await createHarness('home');
+    for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, harness.rootDir);
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const repository = await harness.service.addRepository(`~/${path.basename(harness.repositoryPath)}`);
+    expect(repository.path).toBe(await fs.realpath(harness.repositoryPath));
   }, 20_000);
 
   it('adds any Git folder, a checkout of a GitHub repository included, and refuses one that is no repository', async () => {

@@ -10,7 +10,7 @@ import { basename, CopyPath, expected, message, parentPath, PreviewRunReview, se
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { useNotify } from '../NotifyContext';
 import { useHost } from '../hostContext';
-import { serves } from '../../api/hostClient';
+import { hostWords, serves } from '../../api/hostClient';
 import { Card } from '../../parts/Card';
 import { Code } from '../../parts/Code';
 import { Disclosure } from '../../parts/Disclosure';
@@ -155,7 +155,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
                     ? [`${missing ? 'Not found in ' : 'In '}${shortenPath(parentPath(directory))}`, usage]
                     : [...(missing ? ['Not found'] : []), usage]} />}
                   steps={
-                    !connectsFolders ? undefined : missing ? (
+                    !connectsFolders || (missing && facts.server) ? undefined : missing ? (
                       <Button held={held} disabled={busy} onPress={() =>
                           void run(async () => {
                             const selected = await native.chooseRepositoryFolder();
@@ -190,7 +190,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
             {storageNeeds ? (
               <Row
                 name="Secrets storage"
-                end={<Text role="note" title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storageNeeds === 'new' ? `Not set up on ${previewSecrets ? 'this computer' : facts.name}` : 'Locked'}{storageUses ? `, needed for ${storageUses}` : ''}</Text>}
+                end={<Text role="note" title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storageNeeds === 'new' ? `Not set up on ${hostWords(facts)}` : 'Locked'}{storageUses ? `, needed for ${storageUses}` : ''}</Text>}
                 steps={previewSecrets ? <Button onPress={() => onSecretReferences([])}>{storageNeeds === 'new' ? 'Set up' : 'Unlock'}</Button> : undefined}
               >
                 {secretReferences?.length === 0 ? secretForm : null}

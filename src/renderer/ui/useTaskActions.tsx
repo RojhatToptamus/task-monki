@@ -428,7 +428,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     client, taskId, detail, writes, agents: localAgents, agentsReading: Boolean(workspace?.agentsReading), refresh, track,
     warm: warmEvery(`${client.facts.hostId}:${taskId}`, () => ops.warmTask({ taskId })),
     openChat: (id) => void effects.current({ kind: 'open', from: { hostId: client.facts.hostId, taskId }, hostId: client.facts.hostId, taskId: id, tab: 'agent' }),
-    ...(worktree?.status === 'PRESENT' ? {
+    ...(worktree?.status === 'PRESENT' && !client.facts.server ? {
       openFile: (file) => void openChatFile(client, { taskId, worktreeId: worktree.id, folder: worktree.worktreePath }, file)
         .catch((caught: unknown) => reportActionError(caught, 'The file could not be opened.'))
     } : {}),

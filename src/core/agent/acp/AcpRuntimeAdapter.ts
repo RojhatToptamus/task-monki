@@ -7999,7 +7999,7 @@ function acpFailureReadiness(
       found ? 'INCOMPATIBLE' : 'NOT_INSTALLED',
       found
         ? `${profile.descriptor.displayName} was found, but its ACP launch contract is incompatible.`
-        : `${profile.descriptor.displayName} was not found on this computer.`,
+        : `${profile.descriptor.displayName} was not found.`,
       {
         checks: {
           discovery: found ? 'FOUND' : 'NOT_FOUND',

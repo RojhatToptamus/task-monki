@@ -64,6 +64,7 @@ import {
   IPC_HOST_PORT_CHANNEL,
   IPC_HOST_STATUS_CHANNEL,
   IPC_SOFTWARE_UPDATE_CHANNEL,
+  IPC_SERVER_SHOWN_CHANNEL,
   IPC_WINDOW_CHROME_CHANNEL,
   type IpcInvokeChannel
 } from '../shared/ipcChannels';
@@ -437,6 +438,7 @@ function installGitHostHandlers(): void {
 function installIpcHandlers(): void {
   installConnectionKeyHandlers();
   installGitHostHandlers();
+  ipcMain.on(IPC_SERVER_SHOWN_CHANNEL, (event: IpcMainEvent) => { event.returnValue = serverLink?.name ?? null; });
   ipcMain.on(IPC_WINDOW_CHROME_CHANNEL, (event: IpcMainEvent) => {
     const window = mainWindow;
     const trustPolicy = rendererTrustPolicy;
@@ -450,6 +452,15 @@ function installIpcHandlers(): void {
     }
     syncWindowChrome(window);
   });
+  // Of this computer, whichever computer the page shows.
+  const appearance = async (op: 'getAppSettings' | 'updateAppSettings', change?: object) => {
+    const { theme, themePreset } = await shellClient.call<TaskManagerAppSettings>(op, change);
+    return { theme, themePreset };
+  };
+  handleTrustedIpc('appearance:read', () => appearance('getAppSettings'));
+  handleTrustedIpc('appearance:write', (_event, change?: { theme?: unknown; themePreset?: unknown }) => appearance('updateAppSettings', {
+    ...(change?.theme === undefined ? {} : { theme: change.theme }), ...(change?.themePreset === undefined ? {} : { themePreset: change.themePreset })
+  }));
   handleTrustedIpc('repository:chooseFolder', () => surfaces.chooseFolder('Choose folder'));
   handleTrustedIpc('softwareUpdate:get', () => requireSoftwareUpdateController().getState());
   handleTrustedIpc('softwareUpdate:check', () =>

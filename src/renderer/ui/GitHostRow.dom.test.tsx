@@ -32,7 +32,7 @@ const repositories: Repository[] = [folder('repo-lab', 'lab', 'https://gitlab.co
 
 function renderRepositories(bridge: GitHostLinksBridge) {
   return render(
-    <GitHostLinksProvider bridge={bridge} openSettings={() => undefined}><RepositorySettings repositories={repositories} taskCounts={new Map([['repo-local', 2]])} addingRepository={false} revealLabel="Show in Finder"
+    <GitHostLinksProvider bridge={bridge} openSettings={() => undefined}><RepositorySettings name="This computer" repositories={repositories} taskCounts={new Map([['repo-local', 2]])} addingRepository={false} revealLabel="Show in Finder"
       onAddRepository={async () => undefined} onRefreshRepository={async () => undefined} onReconnectRepository={async () => undefined}
       onDisconnectRepository={async () => undefined} onRevealRepository={async () => undefined} /></GitHostLinksProvider>
   );

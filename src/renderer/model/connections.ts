@@ -52,7 +52,7 @@ export function sourceName(connection: NamedConnection, agent: DeclaredAgent): s
   switch (wayOf(agent, connection)) {
     case 'PLAN': return `${agent.billing?.plan ?? agent.displayName} plan`;
     case 'KEY': return 'API key';
-    default: return `${agent.displayName} on this computer`;
+    default: return `${agent.displayName} on ${(connection.place?.kind === 'THIS_COMPUTER' && connection.place.server) || 'this computer'}`;
   }
 }
 

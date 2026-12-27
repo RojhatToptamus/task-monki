@@ -11,6 +11,7 @@ import {
   IPC_GIT_HOST_STATUS_CHANNEL,
   IPC_HOST_PORT_CHANNEL,
   IPC_HOST_STATUS_CHANNEL,
+  IPC_SERVER_SHOWN_CHANNEL,
   IPC_SOFTWARE_UPDATE_CHANNEL,
   IPC_WINDOW_CHROME_CHANNEL,
   type IpcInvokeChannel
@@ -49,7 +50,16 @@ ipcRenderer.on(IPC_HOST_PORT_CHANNEL, (event, { request, lines }: { request: num
   if (port) window.postMessage({ type: IPC_HOST_PORT_CHANNEL, request, lines }, '/', [port]);
 });
 
+// The page's first frame already names it.
+const server = ipcRenderer.sendSync(IPC_SERVER_SHOWN_CHANNEL) as string | null;
+
 const desktop: TaskMonkiDesktopBridge = {
+  ...(server ? {
+    server: {
+      name: server,
+      appearance: { read: () => invokeIpc('appearance:read'), write: (change) => invokeIpc('appearance:write', change) }
+    }
+  } : {}),
   connectHost: (request): Promise<HostStatus> => invokeIpc('host:connect', request),
   onHostStatus: (listener) => {
     const wrapped = (_: Electron.IpcRendererEvent, status: HostStatus) => listener(status);

@@ -22,7 +22,7 @@ const DEFAULT_SUMMARIES: Record<AgentRuntimeReadinessStatus, string> = {
   READY: 'Ready',
   DEGRADED: 'Degraded',
   FAILED: 'Unavailable',
-  UNSUPPORTED_SECURITY_POLICY: 'Not supported on this computer',
+  UNSUPPORTED_SECURITY_POLICY: 'Not supported here',
   DISABLED: 'Disabled'
 };
 

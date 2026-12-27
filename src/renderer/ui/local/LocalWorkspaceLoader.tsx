@@ -75,7 +75,7 @@ export function LocalWorkspaceLoader({ children, ...props }: LocalWorkspaceProps
     modalOpen: false,
     busy: false
   });
-  const parts = given?.parts ?? (failure ? standIn(LOAD_FAILED, loadFailed(failure)) : standIn('This computer is starting'));
+  const parts = given?.parts ?? (failure ? standIn(LOAD_FAILED, loadFailed(failure)) : standIn(`${props.local.host.facts.name} is starting`));
   return (
     <>
       {failure ? null : (

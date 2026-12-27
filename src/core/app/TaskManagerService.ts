@@ -177,6 +177,7 @@ import {
   type PromptRefinementRunRequest
 } from '../prompt/PromptRefinementService';
 import { lstat, open as openFile, readFile, realpath } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { commitIdentityEnvironment } from '../git/commitIdentity';
 import { GIT_HOOKS_OFF_ENV, UNTRUSTED_CHECKOUT_GIT_ENV, configureGitExecutablePath, git, gitSucceeds, isGitObjectId, type GitExecutionOptions } from '../git/gitCli';
@@ -7678,7 +7679,8 @@ function worktreeNotReady(worktree: WorktreeRecord): UserFacingError {
 
 /** A folder's preflight, which must find a Git checkout there. */
 async function validFolder(folderPath: string): Promise<RepositoryPreflight> {
-  const preflight = await validateRepositoryPath(folderPath);
+  // A path for a server is typed, as in a shell there.
+  const preflight = await validateRepositoryPath(folderPath.replace(/^~(?=$|\/)/u, os.homedir()));
   requireValidRepository(preflight);
   return preflight;
 }

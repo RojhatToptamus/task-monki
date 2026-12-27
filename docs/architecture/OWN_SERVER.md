@@ -113,6 +113,21 @@ the account's own service manager (`systemd-run --user --scope`). That manager o
 only where the account may linger, so without that the relay answers `ENDS_AT_LOGOUT`, and the page
 names the command, `loginctl enable-linger`. Neither of the two is enough alone.
 
+### What The Page Knows
+
+The page of a server is the same page. Main opens it anew when the person changes the computer, so
+nothing of the other host stays in it. Main tells it the server's name before its first frame
+(`TaskMonkiDesktopBridge.server`). `HostFacts` then has that name and `server`, and each text takes
+the name from there (`hostWords`).
+
+- The person has the same rights on a server as here, so its host is of the kind `local`.
+- The platform leaves out what a server does not have: Designs, keys, Git host links and updates.
+  Nothing opens a file or a folder in a program, because it is not here. A path can be copied.
+- A folder is added by its path. `~` is the home on the server.
+- The appearance is this computer's on every page: main reads and changes it there.
+- Views, the draft of a new chat and its repository belong to one computer. A server's have its name
+  in their key (`keptBy`). A task's drafts are in its host's data.
+
 ### `ssh`
 
 The app runs the person's own `ssh` with the name that they use for the server. Their addresses,

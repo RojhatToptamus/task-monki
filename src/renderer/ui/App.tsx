@@ -726,7 +726,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     // The keys that begin something new make a Design where the Designs show.
     const onDesigns = showsView && view === 'designs';
     const themes: Array<[Appearance['theme'], string]> = [['light', 'Light'], ['dark', 'Dark'], ['device', 'Device']];
-    const settings = settingsSections({ local: Boolean(platform.local), team: shared.teamOffered, signedIn: Boolean(session), memberships: session?.member?.memberships });
+    const settings = settingsSections({ local: Boolean(platform.local), server: Boolean(platform.local?.host.facts.server), team: shared.teamOffered, signedIn: Boolean(session), memberships: session?.member?.memberships });
     return [
       { key: 'new', steps: [
         ...(newTaskClosed && !newTaskWait ? [] : [{ id: 'new-task', label: 'New task', ...(newTaskWait ? { held: newTaskWait } : {}), run: openNewTask }]),

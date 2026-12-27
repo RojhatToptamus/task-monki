@@ -69,6 +69,10 @@ export class ServerLink {
     this.current = { state: 'starting', server: options.name };
   }
 
+  get name(): string {
+    return this.options.name;
+  }
+
   status(): HostStatus {
     return this.current;
   }

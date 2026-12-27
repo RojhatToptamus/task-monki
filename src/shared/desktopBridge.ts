@@ -1,7 +1,10 @@
+import type { TaskManagerAppSettings } from './agent';
 import type { ClipboardAttachmentImage } from './attachments';
 import type { GitHostLinkStatus } from './gitHost';
 import type { HostStatus } from './host/desktopHost';
 import type { RemoteProvider } from './remoteWork';
+
+type Appearance = Pick<TaskManagerAppSettings, 'theme' | 'themePreset'>;
 
 /**
  * This computer's Git host links: main holds them and lends their tokens per operation to the host.
@@ -22,6 +25,13 @@ export interface GitHostLinksBridge {
  * that need the person's own machine. Every host operation travels on the port.
  */
 export interface TaskMonkiDesktopBridge {
+  /** The server whose host this page shows, instead of this computer's. */
+  server?: {
+    /** As the person's `ssh` knows it. */
+    name: string;
+    /** This computer's appearance, which every page has. */
+    appearance: { read(): Promise<Appearance>; write(change: Partial<Appearance>): Promise<Appearance> };
+  };
   /**
    * Asks main for a port to This computer's host. Once the host is ready, the port arrives as a window
    * message carrying `request`, so the page takes only the port it asked for.

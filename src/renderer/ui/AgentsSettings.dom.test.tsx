@@ -1,3 +1,4 @@
+import { LOCAL_FACTS } from '../api/hostClient';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ANTIGRAVITY_ACP_PROFILE, OPENCODE_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
@@ -102,7 +103,7 @@ function thisComputer(initial: ConnectionSummary[], chosen: Record<string, strin
   });
   const onRecheck = vi.fn(async () => undefined);
   const local = (extra: { keys?: typeof keys; runtimes?: AgentRuntimeState[]; settings?: Partial<TaskManagerAppSettings> } = {}) => ({
-    store, ops, downloads, onChooseSource, onSetAppSettings, onRecheck, runtimes: extra.runtimes ?? RUNTIMES, runtimesLoading: false,
+    facts: LOCAL_FACTS, store, ops, downloads, onChooseSource, onSetAppSettings, onRecheck, runtimes: extra.runtimes ?? RUNTIMES, runtimesLoading: false,
     settings: { ...settings, ...extra.settings },
     ...(extra.keys ? { keys: extra.keys } : {})
   });

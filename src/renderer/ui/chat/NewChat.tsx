@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isWorkRepository, type AgentExecutionSettings, type Repository } from '../../../shared/contracts';
-import type { HostClient } from '../../api/hostClient';
+import { keptBy, type HostClient } from '../../api/hostClient';
 import { ableSettings, agentsThat, chosenSettings } from '../../model/chat/chatAgents';
 import { Menu, StillChip } from '../../parts/Menu';
 import { Text } from '../../parts/Text';
@@ -30,13 +30,15 @@ export function NewChat({ client, repositories, agents: everyAgent, agentsReadin
   defaultSettings: AgentExecutionSettings & { runtimeId: string };
   onStarted(taskId: string): void;
 }) {
-  const { ops, native } = client;
+  const { ops, native, facts } = client;
+  const lastRepository = keptBy(LAST_REPOSITORY, facts);
+  const draft = keptBy(DRAFT, facts);
   const available = (repositories ?? []).filter((repository) => repository.status === 'AVAILABLE' && isWorkRepository(repository));
-  const [chosen, setChosen] = useState(() => stored(LAST_REPOSITORY));
+  const [chosen, setChosen] = useState(() => stored(lastRepository));
   const repository = available.find((candidate) => candidate.id === chosen) ?? available[0];
   const [choice, setChoice] = useState<AgentExecutionSettings>();
   const desk = useWritingDesk();
-  const place = desk.place(DRAFT).follow({ text: stored(DRAFT) ?? '', keep: ({ text }) => keep(DRAFT, text) });
+  const place = desk.place(DRAFT).follow({ text: stored(draft) ?? '', keep: ({ text }) => keep(draft, text) });
   const starts = useLeaving(place).sending.length > 0;
   /** The person still looks at the new chat: a late start takes nobody out of another one. */
   const here = useRef(false);
@@ -73,7 +75,7 @@ export function NewChat({ client, repositories, agents: everyAgent, agentsReadin
         <Menu look="chip" selection="single" align="start" label={`Repository: ${repository.name}`} trigger={repository.name}
           items={available.map((candidate) => ({ id: candidate.id, label: candidate.name, pressed: candidate.id === repository.id, onSelect: () => {
             setChosen(candidate.id);
-            keep(LAST_REPOSITORY, candidate.id);
+            keep(lastRepository, candidate.id);
           } }))} />
       ) : <StillChip>{repository.name}</StillChip>}
       onSend={async (message) => {

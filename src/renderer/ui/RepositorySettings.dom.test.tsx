@@ -11,7 +11,7 @@ function show(ignored: string[], worktreeSetup?: LocalWorktreeSetup) {
   const repository = { id: 'repository-1', kind: 'FOLDER', name: 'storefront', path: '/code/storefront', status: 'AVAILABLE', remotes: [], ...(worktreeSetup ? { worktreeSetup } : {}) } as unknown as Repository;
   const saveWorktreeSetup = vi.fn(async () => repository);
   renderWithHost(testHost({ listSetupFiles: async () => ignored, saveWorktreeSetup }))(
-    <RepositorySettings repositories={[repository]} taskCounts={new Map()} addingRepository={false} revealLabel="Reveal" onAddRepository={nothing}
+    <RepositorySettings name="This computer" repositories={[repository]} taskCounts={new Map()} addingRepository={false} revealLabel="Reveal" onAddRepository={nothing}
       onRefreshRepository={nothing} onReconnectRepository={nothing} onDisconnectRepository={nothing} onRevealRepository={nothing} />
   );
   fireEvent.click(screen.getByRole('button', { name: /^storefront/u }));

@@ -10,7 +10,7 @@ vi.mock('electron', () => ({
   contextBridge: {
     exposeInMainWorld: (key: string, api: unknown) => electron.exposed.set(key, api)
   },
-  ipcRenderer: { invoke: electron.invoke, on: vi.fn(), off: vi.fn(), send: vi.fn() }
+  ipcRenderer: { invoke: electron.invoke, on: vi.fn(), off: vi.fn(), send: vi.fn(), sendSync: vi.fn(() => null) }
 }));
 
 import './preload';

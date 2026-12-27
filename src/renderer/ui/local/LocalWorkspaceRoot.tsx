@@ -47,6 +47,7 @@ import { type NotificationTone } from '../../parts/Toast';
 import type { LocalDesigns } from '../DesignsPage';
 import type { FoundThing } from '../Find';
 import { engineView, useEngineStatus, type EngineView } from '../EngineStatus';
+import { FolderDialog, type FolderQuestion } from './FolderDialog';
 import { localNewTaskWait } from '../../model/localEngine';
 import { HostContext } from '../hostContext';
 import type { LocalColumnProps } from '../MainColumn';
@@ -229,6 +230,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   // Each time This computer's host starts again, or after calls it never answered, it is read afresh.
   const [hostReads, setHostReads] = useState(0);
   const [isAddingRepository, setIsAddingRepository] = useState(false);
+  /** A server's folders cannot be chosen here, so its path is typed. */
+  const [folderAsked, setFolderAsked] = useState<FolderQuestion>();
   const [repositoryDisconnect, setRepositoryDisconnect] = useState<{ repository: Repository; impact: RepositoryImpact }>();
   const [appSettings, setAppSettings] = useState<TaskManagerAppSettings>(DEFAULT_TASK_MANAGER_APP_SETTINGS);
   const [softwareUpdateState, setSoftwareUpdateState] = useState<SoftwareUpdateState>(unavailableSoftwareUpdateState);
@@ -684,19 +687,22 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   /** Adds a Git folder the person chooses by hand. */
   const addRepository = useCallback(async () => {
     setError(undefined);
+    const add = async (folder: string) => {
+      const repository = await ops.addRepository(folder);
+      await refresh();
+      notify(`Added ${repository.name}.`, 'success');
+    };
+    if (host.facts.server) return setFolderAsked({ title: `Add a repository on ${host.facts.name}`, step: 'Add', busy: 'Adding…', take: add });
     setIsAddingRepository(true);
     try {
       const selectedPath = await hostNative.chooseRepositoryFolder();
-      if (!selectedPath) return;
-      const repository = await ops.addRepository(selectedPath);
-      await refresh();
-      notify(`Added ${repository.name}.`, 'success');
+      if (selectedPath) await add(selectedPath);
     } catch (caught) {
       reportActionError(caught, 'Could not add the folder.');
     } finally {
       setIsAddingRepository(false);
     }
-  }, [hostNative, notify, ops, refresh, reportActionError]);
+  }, [host.facts, hostNative, notify, ops, refresh, reportActionError]);
   const refreshRepository = useCallback(async (repositoryId: string) => {
     setError(undefined);
     try {
@@ -709,16 +715,19 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   }, [notify, ops, refresh, reportActionError]);
   const reconnectRepository = useCallback(async (repositoryId: string) => {
     setError(undefined);
-    try {
-      const selectedPath = await hostNative.chooseRepositoryFolder();
-      if (!selectedPath) return;
-      const repository = await ops.reconnectRepository({ repositoryId, path: selectedPath });
+    const reconnect = async (folder: string) => {
+      const repository = await ops.reconnectRepository({ repositoryId, path: folder });
       await refresh();
       notify(`${repository.name} reconnected.`, 'success');
+    };
+    if (host.facts.server) return setFolderAsked({ title: `Reconnect a repository on ${host.facts.name}`, step: 'Reconnect', busy: 'Reconnecting…', take: reconnect });
+    try {
+      const selectedPath = await hostNative.chooseRepositoryFolder();
+      if (selectedPath) await reconnect(selectedPath);
     } catch (caught) {
       reportActionError(caught, 'Could not reconnect repository.');
     }
-  }, [hostNative, notify, ops, refresh, reportActionError]);
+  }, [host.facts, hostNative, notify, ops, refresh, reportActionError]);
   const requestRepositoryDisconnect = useCallback(async (repositoryId: string) => {
     setError(undefined);
     try {
@@ -767,7 +776,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     const { view, openTask } = navRef.current.now();
     if (view === 'designs' && !openTask) void openDesigns();
   }, [engineAnswers, openDesigns, takeDesignsRequest]);
-  const modalOpen = Boolean(boardDeletion.open || repositoryDisconnect || designs.externalLinkRequest);
+  const modalOpen = Boolean(boardDeletion.open || repositoryDisconnect || folderAsked || designs.externalLinkRequest);
   const workspace: LocalWorkspace = {
     host,
     settings: appSettings,
@@ -1037,6 +1046,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     overlays: (
       <>
         <Presence>{boardDeletion.dialog(nav.root)}</Presence>
+        <Presence>{folderAsked ? <FolderDialog question={folderAsked} onClose={() => setFolderAsked(undefined)} /> : null}</Presence>
         <Presence>{repositoryDisconnect ? (
           <RepositoryDisconnectModal
             repository={repositoryDisconnect.repository}

@@ -1,4 +1,4 @@
-import { createHostClient } from '../hostClient';
+import { createHostClient, keptBy } from '../hostClient';
 import { createMessagePortHostTransport } from '../hostTransports';
 import { LOCAL_PREFERENCES_KEY, storedPreferencesCache } from './preferencesCache';
 import { hostStores } from './hostStore';
@@ -24,14 +24,17 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
   };
   // Main opens a link the trusted page asks for in the system browser; its clipboard reader serves runner tasks too.
   const native: NativeAdapters = { openExternal: (url) => void win.open(url, '_blank', 'noopener,noreferrer'), readClipboardImage: machine.readClipboardImage };
-  const { host, views, preferences } = hostStores(createHostClient(transport, machine, { previewSecrets: true }), storedPreferencesCache(win, LOCAL_PREFERENCES_KEY));
+  const { server } = desktop;
+  // A server's views are its own. The appearance is this computer's on every page.
+  const raw = createHostClient(transport, machine, { previewSecrets: true, server: server?.name });
+  const { host, views, preferences } = hostStores(raw, storedPreferencesCache(win, keptBy(LOCAL_PREFERENCES_KEY, raw.facts)), server?.appearance);
   // The diagnostic handle on This computer's host, which checks drive.
   win.taskMonkiHost = host.ops;
   return {
     local: {
       host,
       // A Design is made on the canvas, which main has only where it can keep the page apart.
-      ...(canvas ? { designs: true } : {}),
+      ...(canvas && !server ? { designs: true } : {}),
       engine: {
         status: () => transport.status(),
         onStatus: (listener) => transport.onStatus(listener),
@@ -40,9 +43,9 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
         revealData: () => desktop.revealData()
       },
       // Keys go to main's own keychain, never to a host operation; where main keeps them.
-      ...(desktop.connectionKeys ? { connectionKeys: desktop.connectionKeys } : {}),
+      ...(desktop.connectionKeys && !server ? { connectionKeys: desktop.connectionKeys } : {}),
       // Git host links stay in main; the page starts and ends them.
-      ...(desktop.gitHosts ? { gitHosts: desktop.gitHosts } : {})
+      ...(desktop.gitHosts && !server ? { gitHosts: desktop.gitHosts } : {})
     },
     // This build offers no team.
     hub: noHubAccount(),

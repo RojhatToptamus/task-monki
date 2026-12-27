@@ -325,7 +325,7 @@ export function DeleteTaskModal({
 
 /** What goes with the worktrees of deleted tasks. Files that are in no commit are named before the person decides. */
 export function folderGoes(folders: number, ignoredFiles: readonly string[]): string {
-  return `${folders === 1 ? 'Its folder is' : 'Their folders are'} removed from this computer${ignoredFiles.length ? `, with ${ignoredFilesNamed(ignoredFiles)}` : ''}.`;
+  return `${folders === 1 ? 'Its folder is' : 'Their folders are'} removed${ignoredFiles.length ? `, with ${ignoredFilesNamed(ignoredFiles)}` : ''}.`;
 }
 
 /** The worktree a task's deletion can also remove, with what blocks that; none where the task has no worktree of its own on disk. */
