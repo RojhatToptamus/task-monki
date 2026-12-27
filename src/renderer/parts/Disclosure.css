@@ -31,6 +31,11 @@
 .p-openline { display: flex; align-items: center; gap: 6px; width: fit-content; min-width: 0; max-width: calc(100% + 12px); min-height: var(--h-icon); margin: -4px -6px; padding: 0 6px; border-radius: var(--r-xs); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); text-align: start; }
 @media (hover: hover) { button.p-openline:hover { background-color: var(--hover); color: var(--text); } button.p-openline:hover > svg { color: inherit; } }
 button.p-openline:active { background-image: linear-gradient(var(--press), var(--press)); }
+.p-openline[data-live] { position: relative; }
+.p-openline__press { position: absolute; inset: 0; border-radius: inherit; background: none; }
+/* Its ground is the line's own, under the words. */
+@media (hover: hover) { .p-openline:has(> .p-openline__press:hover) { background-color: var(--hover); } .p-openline__press:hover + svg { color: inherit; } }
+.p-openline:has(> .p-openline__press:active) { background-image: linear-gradient(var(--press), var(--press)); }
 /* The chevron ends the line by its drawing. */
 .p-openline > .p-disclosure__chevron:last-child { margin-inline-end: -5px; }
 .p-openline[data-live] { color: var(--text); }
