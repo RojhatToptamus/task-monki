@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { terminalsOf, type TerminalApp } from './terminals';
 import { spawnPortable } from '../process/portableChildProcess';
 import type {
   ExecuteOpenTargetActionRequest,
@@ -13,6 +14,7 @@ import type {
   OpenTargetActionResult,
   OpenTargetAppId,
   OpenTargetDetectedApp,
+  OpenTargetEditorId,
   OpenTargetInspection,
   OpenTargetRef,
   ReadWorktreeFileRequest,
@@ -27,7 +29,7 @@ const MAX_COPY_FILE_BYTES = 512 * 1024;
 const DEFAULT_APP_ID: OpenTargetAppId = 'default';
 
 interface OpenAppDefinition {
-  id: Exclude<OpenTargetAppId, 'default'>;
+  id: OpenTargetEditorId;
   label: string;
   commandNames: string[];
   knownLocations(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): KnownOpenAppLocation[];
@@ -40,6 +42,11 @@ interface KnownOpenAppLocation {
 
 interface DetectedOpenApp {
   definition: OpenAppDefinition;
+  executable: string;
+}
+
+interface DetectedTerminal {
+  app: TerminalApp;
   executable: string;
 }
 
@@ -86,6 +93,7 @@ const APP_DETECTION_TTL_MS = 60_000;
 
 export class OpenTargetService {
   private detection?: { at: number; apps: Promise<OpenTargetDetectedApp[]> };
+  private terminalDetection?: { at: number; terminals: Promise<DetectedTerminal[]> };
   private readonly pathApi: typeof path.posix | typeof path.win32;
 
   constructor(private readonly host: OpenTargetHost = createNodeOpenTargetHost()) {
@@ -102,7 +110,7 @@ export class OpenTargetService {
       apps.find((app) => app.id !== DEFAULT_APP_ID)?.id ?? DEFAULT_APP_ID;
     const copyReadiness = await this.canCopyFileContents(resolved);
     const canReveal = await this.canReveal(resolved);
-    const canOpenTerminal = await this.canOpenTerminal(resolved);
+    const terminals = await this.directoryForTerminal(resolved) ? await this.detectTerminals() : [];
 
     return {
       target: {
@@ -110,11 +118,11 @@ export class OpenTargetService {
         kind: resolved.kind
       },
       apps,
+      terminals: terminals.map(({ app }) => ({ id: app.id, label: app.label })),
       preferredAppId,
       revealLabel: revealLabel(this.host.platform),
       canOpen: resolved.exists,
       canReveal,
-      canOpenTerminal,
       canCopyFileContents: copyReadiness.ok,
       copyFileContentsDisabledReason: copyReadiness.reason,
       disabledReason: resolved.exists ? undefined : 'Path is missing.'
@@ -136,7 +144,7 @@ export class OpenTargetService {
           await this.reveal(resolved);
           return { ok: true };
         case 'openTerminal':
-          await this.openTerminal(resolved);
+          await this.openTerminal(resolved, input.appId);
           return { ok: true };
         case 'open':
           await this.openWithApp(resolved, input.appId);
@@ -495,47 +503,41 @@ export class OpenTargetService {
     );
   }
 
-  private async canOpenTerminal(target: ResolvedOpenTarget): Promise<boolean> {
-    return Boolean(await this.terminalLaunchSpec(target));
-  }
-
-  private async openTerminal(target: ResolvedOpenTarget): Promise<void> {
-    const spec = await this.terminalLaunchSpec(target);
-    if (!spec) {
-      throw new UserFacingError('No supported terminal launcher is available.');
-    }
-    await this.host.launchExecutable(spec.executable, spec.argv, spec.cwd);
-  }
-
-  private async terminalLaunchSpec(
-    target: ResolvedOpenTarget
-  ): Promise<{ executable: string; argv: string[]; cwd?: string } | undefined> {
+  /** Opens the terminal that was chosen, or the first one, in the target's folder. */
+  private async openTerminal(target: ResolvedOpenTarget, appId: OpenTargetAppId | undefined): Promise<void> {
     const directory = await this.directoryForTerminal(target);
-    if (!directory) {
-      return undefined;
+    if (!directory) throw new UserFacingError('Path is missing.');
+    const terminals = await this.detectTerminals();
+    const chosen = appId ? terminals.find(({ app }) => app.id === appId) : terminals[0];
+    if (!chosen) throw new UserFacingError(appId ? 'This terminal is not installed any more.' : 'No terminal was found.');
+    const { executable, argv } = chosen.app.launch(chosen.executable, directory);
+    // The folder is an argument or the folder that the program starts in, never a part of a command line.
+    await this.host.launchExecutable(executable, argv, directory);
+  }
+
+  private detectTerminals(): Promise<DetectedTerminal[]> {
+    const now = Date.now();
+    if (!this.terminalDetection || now - this.terminalDetection.at >= APP_DETECTION_TTL_MS) {
+      const terminals = this.findTerminals();
+      this.terminalDetection = { at: now, terminals };
+      terminals.catch(() => { this.terminalDetection = undefined; });
     }
-    switch (this.host.platform) {
-      case 'darwin':
-        return { executable: 'open', argv: ['-a', 'Terminal', directory] };
-      case 'win32': {
-        const wt = await resolveExecutableFromPath(['wt'], this.host);
-        return wt ? { executable: wt, argv: ['-d', directory] } : undefined;
-      }
-      case 'linux': {
-        const gnome = await resolveExecutableFromPath(['gnome-terminal'], this.host);
-        if (gnome) {
-          return { executable: gnome, argv: ['--working-directory', directory] };
-        }
-        const konsole = await resolveExecutableFromPath(['konsole'], this.host);
-        if (konsole) {
-          return { executable: konsole, argv: ['--workdir', directory] };
-        }
-        const fallback = await resolveExecutableFromPath(['x-terminal-emulator'], this.host);
-        return fallback ? { executable: fallback, argv: [], cwd: directory } : undefined;
-      }
-      default:
-        return undefined;
-    }
+    return this.terminalDetection.terminals;
+  }
+
+  private async findTerminals(): Promise<DetectedTerminal[]> {
+    const found = (await Promise.all(terminalsOf(this.host.platform).map(async (app) => {
+      const executable = await this.firstInstalled(app.locations(os.homedir(), this.host.env)) ??
+        (app.commandNames.length ? await resolveExecutableFromPath(app.commandNames, this.host) : undefined);
+      return executable ? [{ app, executable }] : [];
+    }))).flat();
+    // The system's own name for its terminal says nothing where the terminal itself was found.
+    return found.length > 1 ? found.filter(({ app }) => app.id !== 'default-terminal') : found;
+  }
+
+  private async firstInstalled(locations: readonly string[]): Promise<string | undefined> {
+    for (const location of locations) if (await this.host.access(location, true)) return location;
+    return undefined;
   }
 
   private async directoryForTerminal(target: ResolvedOpenTarget): Promise<string | undefined> {
@@ -811,11 +813,19 @@ const APP_DEFINITIONS: OpenAppDefinition[] = [
       target.line && target.kind !== 'directory'
         ? ['-l', String(target.line), target.path]
         : [target.path]
+  },
+  {
+    id: 'zed',
+    label: 'Zed',
+    // On Linux a `zed` on the PATH can be the event daemon of ZFS, so only its other name counts there.
+    commandNames: process.platform === 'linux' ? ['zeditor'] : ['zed'],
+    knownLocations: (platform, env) => knownEditorLocations('zed', platform, env),
+    buildArgs: (target) => [targetWithLineSuffix(target)]
   }
 ];
 
 async function resolveExecutableFromPath(
-  commandNames: string[],
+  commandNames: readonly string[],
   host: OpenTargetHost
 ): Promise<string | undefined> {
   const hostPath = platformPath(host.platform);
@@ -845,7 +855,7 @@ function candidateExecutableNames(commandName: string, host: OpenTargetHost): st
 }
 
 function knownEditorLocations(
-  appId: Exclude<OpenTargetAppId, 'default' | 'xcode'>,
+  appId: Exclude<OpenTargetEditorId, 'xcode'>,
   platform: NodeJS.Platform,
   env: NodeJS.ProcessEnv
 ): KnownOpenAppLocation[] {
@@ -859,7 +869,8 @@ function knownEditorLocations(
       cursor: 'Cursor.app',
       windsurf: 'Windsurf.app',
       sublime: 'Sublime Text.app',
-      'intellij-idea': 'IntelliJ IDEA.app'
+      'intellij-idea': 'IntelliJ IDEA.app',
+      zed: 'Zed.app'
     };
     const appName = appNames[appId];
     return applications.map((base) => {
@@ -878,7 +889,7 @@ function knownEditorLocations(
 }
 
 function macExecutableFor(
-  appId: Exclude<OpenTargetAppId, 'default' | 'xcode'>
+  appId: Exclude<OpenTargetEditorId, 'xcode'>
 ): string {
   switch (appId) {
     case 'vscode':
@@ -893,11 +904,13 @@ function macExecutableFor(
       return 'Contents/SharedSupport/bin/subl';
     case 'intellij-idea':
       return 'Contents/MacOS/idea';
+    case 'zed':
+      return 'Contents/MacOS/cli';
   }
 }
 
 function windowsEditorLocations(
-  appId: Exclude<OpenTargetAppId, 'default' | 'xcode'>,
+  appId: Exclude<OpenTargetEditorId, 'xcode'>,
   env: NodeJS.ProcessEnv
 ): KnownOpenAppLocation[] {
   const winPath = path.win32;
@@ -966,15 +979,19 @@ function windowsEditorLocations(
           )
         }
       ];
+    case 'zed':
+      return [{ executable: winPath.join(localAppData, 'Programs', 'Zed', 'bin', 'zed.exe') }];
   }
 }
 
 function linuxEditorLocations(
-  appId: Exclude<OpenTargetAppId, 'default' | 'xcode'>
+  appId: Exclude<OpenTargetEditorId, 'xcode'>
 ): KnownOpenAppLocation[] {
   switch (appId) {
     case 'windsurf':
       return [{ executable: '~/.codeium/windsurf/bin/windsurf' }];
+    case 'zed':
+      return [{ executable: '~/.local/bin/zed' }];
     default:
       return [];
   }

@@ -3,46 +3,31 @@ import type { OpenTargetInspection } from '../../shared/contracts';
 import { buildOpenTargetMenuModel } from './openTargetMenu';
 
 describe('buildOpenTargetMenuModel', () => {
-  it('opens in the preferred IDE and lists it first, as the default, in Open with', () => {
-    const model = buildOpenTargetMenuModel(
-      inspection({
-        preferredAppId: 'cursor',
-        targetType: 'worktree',
-        apps: ['cursor', 'vscode', 'default']
-      })
-    );
-
-    expect(model.primary).toMatchObject({
-      label: 'Open',
-      meta: 'Cursor',
-      action: 'open',
-      appId: 'cursor'
-    });
-    expect(model.openWith.map((item) => item.label)).toEqual(['Cursor', 'VS Code', 'Terminal']);
-    expect(model.openWith[0]).toMatchObject({ meta: 'Default', appId: 'cursor' });
-    expect(model.openWith.find((item) => item.id === 'openWith:terminal')).toMatchObject({
-      action: 'openTerminal'
-    });
-    expect(model.utilities.map((item) => item.label)).not.toContain('Open in Terminal');
-    expect(model.utilities.map((item) => item.label)).not.toContain('Copy file contents');
+  it('opens in the first editor and lists the terminals after the editors, past a line', () => {
+    const model = buildOpenTargetMenuModel(inspection({ targetType: 'worktree', apps: ['cursor', 'vscode', 'default'], terminals: ['terminal', 'ghostty'] }));
+    expect(model.primary).toMatchObject({ label: 'Open', meta: 'Cursor', action: 'open', appId: 'cursor' });
+    expect(model.openWith.map(({ label, action, meta, separated }) => [label, action, meta, separated])).toEqual([
+      ['Cursor', 'open', 'Default', undefined], ['VS Code', 'open', undefined, undefined],
+      ['Terminal', 'openTerminal', undefined, true], ['Ghostty', 'openTerminal', undefined, undefined]
+    ]);
   });
 
-  it('falls back to the system default app when no IDE is detected', () => {
-    const model = buildOpenTargetMenuModel(
-      inspection({
-        preferredAppId: 'default',
-        targetType: 'worktree',
-        apps: ['default']
-      })
-    );
+  it('puts the app that was used last first, a terminal too, and passes one that is not installed any more', () => {
+    const input = inspection({ targetType: 'worktree', apps: ['cursor', 'vscode', 'default'], terminals: ['terminal', 'ghostty'] });
+    const model = buildOpenTargetMenuModel(input, ['iterm', 'ghostty', 'vscode']);
+    expect(model.primary).toMatchObject({ meta: 'Ghostty', action: 'openTerminal', appId: 'ghostty' });
+    expect(model.openWith.map(({ label }) => label)).toEqual(['Ghostty', 'Cursor', 'VS Code', 'Terminal']);
+    // A file opens in no terminal: the editor that was used last leads there.
+    const file = buildOpenTargetMenuModel({ ...input, target: { type: 'worktreeFile', kind: 'file' } }, ['ghostty', 'vscode']);
+    expect(file.primary).toMatchObject({ meta: 'VS Code', appId: 'vscode' });
+    expect(file.openWith.map(({ label }) => label)).toEqual(['VS Code', 'Cursor']);
+  });
 
-    expect(model.primary).toMatchObject({
-      label: 'Open',
-      action: 'open',
-      appId: 'default'
-    });
+  it('falls back to the system default app when nothing is installed', () => {
+    const model = buildOpenTargetMenuModel(inspection({ preferredAppId: 'default', targetType: 'worktree', apps: ['default'], terminals: [] }));
+    expect(model.primary).toMatchObject({ label: 'Open', action: 'open', appId: 'default' });
     expect(model.primary.meta).toBeUndefined();
-    expect(model.openWith.map((item) => item.label)).toEqual(['Terminal']);
+    expect(model.openWith).toEqual([]);
   });
 
   it('keeps copy file contents disabled with the core-provided reason', () => {
@@ -64,6 +49,7 @@ function inspection(input: {
   preferredAppId?: OpenTargetInspection['preferredAppId'];
   targetType?: OpenTargetInspection['target']['type'];
   apps?: Array<'cursor' | 'vscode' | 'default'>;
+  terminals?: Array<'terminal' | 'ghostty'>;
   canCopyFileContents?: boolean;
   copyFileContentsDisabledReason?: string;
 } = {}): OpenTargetInspection {
@@ -80,7 +66,7 @@ function inspection(input: {
     revealLabel: 'Reveal in Finder',
     canOpen: true,
     canReveal: true,
-    canOpenTerminal: true,
+    terminals: (input.terminals ?? []).map((id) => ({ id, label: id === 'terminal' ? 'Terminal' : 'Ghostty' })),
     canCopyFileContents: input.canCopyFileContents ?? true,
     copyFileContentsDisabledReason: input.copyFileContentsDisabledReason
   };

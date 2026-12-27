@@ -276,6 +276,14 @@ Screens should prioritize:
 Provider telemetry is useful, but it should not visually dominate pending user
 decisions or verified local evidence.
 
+## Opening files elsewhere
+
+The menu of a task opens its folder in an editor or a terminal that is installed, copies its
+path, or shows it in the file manager. **Open** uses the app that the person used last on this
+computer, and **Open with** lists it first, then the editors and the terminals. A file opens
+in the editor that was used last. A path is always an argument of the program or the folder
+that it starts in, never a part of a command line.
+
 ## Issues and pull requests
 
 The task composer's source switch offers New work, Issue, Pull request (Merge

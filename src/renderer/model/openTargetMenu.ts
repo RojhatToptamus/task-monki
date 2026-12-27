@@ -1,7 +1,6 @@
 import type {
   OpenTargetAction,
   OpenTargetAppId,
-  OpenTargetDetectedApp,
   OpenTargetInspection
 } from '../../shared/contracts';
 
@@ -12,6 +11,8 @@ export interface OpenTargetMenuItem {
   appId?: OpenTargetAppId;
   /** A short muted value on the item's line: the app Open uses, or Default in Open with. */
   meta?: string;
+  /** Another kind of app begins with it. */
+  separated?: boolean;
   disabled?: boolean;
   disabledReason?: string;
 }
@@ -19,51 +20,46 @@ export interface OpenTargetMenuItem {
 export interface OpenTargetMenuModel {
   /** Open, in the preferred app (named beside it) or the system's default app. */
   primary: OpenTargetMenuItem;
-  /** Every app that can open the target, the preferred one first, then the terminal. */
+  /** Every app that can open the target: the preferred one, the other editors, then the other terminals. */
   openWith: OpenTargetMenuItem[];
   utilities: OpenTargetMenuItem[];
 }
 
-/** Finder's grammar: Open uses the preferred app; Open with lists the alternatives. */
+/**
+ * Finder's grammar: Open uses the preferred app; Open with lists the editors, then the terminals. The app that was used
+ * last (`used`, the newest first) is the preferred one and leads the list, whichever of the two it is.
+ */
 export function buildOpenTargetMenuModel(
-  inspection: OpenTargetInspection
+  inspection: OpenTargetInspection,
+  used: readonly OpenTargetAppId[] = []
 ): OpenTargetMenuModel {
-  const preferredApp = appById(inspection.apps, inspection.preferredAppId);
-  const preferredIde = preferredApp && preferredApp.id !== 'default' ? preferredApp : undefined;
+  const inFolder = inspection.target.type === 'repository' || inspection.target.type === 'worktree';
+  const editors = inspection.apps.filter((app) => app.id !== 'default').map((app) => ({ app, action: 'open' as const }));
+  const terminals = inFolder ? inspection.terminals.map((app) => ({ app, action: 'openTerminal' as const })) : [];
+  const offered = [...editors, ...terminals];
+  const byId = (id: OpenTargetAppId) => offered.find(({ app }) => app.id === id);
+  const preferred = used.map(byId).find(Boolean) ?? byId(inspection.preferredAppId);
   const openState = { disabled: !inspection.canOpen, disabledReason: inspection.disabledReason };
   const primary: OpenTargetMenuItem = {
     id: 'open',
     label: 'Open',
-    meta: preferredIde?.label,
-    action: 'open',
-    appId: preferredIde?.id ?? 'default',
+    meta: preferred?.app.label,
+    action: preferred?.action ?? 'open',
+    appId: preferred?.app.id ?? 'default',
     ...openState
   };
 
-  const apps = inspection.apps.filter((app) => app.id !== 'default');
-  const openWith: OpenTargetMenuItem[] = [
-    ...(preferredIde ? [preferredIde] : []),
-    ...apps.filter((app) => app.id !== preferredIde?.id)
-  ].map((app) => ({
+  const rest = offered.filter((candidate) => candidate !== preferred);
+  const openWith: OpenTargetMenuItem[] = [...(preferred ? [preferred] : []), ...rest].map(({ app, action }) => ({
     id: `openWith:${app.id}`,
     label: app.label,
-    meta: app.id === preferredIde?.id ? 'Default' : undefined,
-    action: 'open' as const,
+    meta: app === preferred?.app ? 'Default' : undefined,
+    action,
     appId: app.id,
+    // A line parts the terminals from the editors.
+    ...(action === 'openTerminal' && app !== preferred?.app && rest.find((candidate) => candidate.action === 'openTerminal')?.app === app ? { separated: true } : {}),
     ...openState
   }));
-
-  if (inspection.target.type === 'repository' || inspection.target.type === 'worktree') {
-    openWith.push({
-      id: 'openWith:terminal',
-      label: 'Terminal',
-      action: 'openTerminal',
-      disabled: !inspection.canOpenTerminal,
-      disabledReason: inspection.canOpenTerminal
-        ? undefined
-        : 'No supported terminal launcher was found.'
-    });
-  }
 
   const utilities: OpenTargetMenuItem[] = [
     {
@@ -94,11 +90,4 @@ export function buildOpenTargetMenuModel(
   );
 
   return { primary, openWith, utilities };
-}
-
-function appById(
-  apps: OpenTargetDetectedApp[],
-  appId: OpenTargetAppId
-): OpenTargetDetectedApp | undefined {
-  return apps.find((app) => app.id === appId);
 }
