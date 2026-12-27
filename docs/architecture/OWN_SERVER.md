@@ -38,7 +38,7 @@ its relay says the reason. The relay waits for at most 2 minutes.
 
 ## End
 
-`stop` and `SIGTERM` close the socket and shut the host down as a quit of the desktop app does. After 60
+`stop`, `SIGTERM` and the removal of its data folder close the socket and shut the host down as a quit of the desktop app does. After 60
 seconds (`HOST_STOP_BUDGET_MS`) the process ends itself.
 
 ## The Fixed Lines

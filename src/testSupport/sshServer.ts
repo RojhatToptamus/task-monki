@@ -4,10 +4,19 @@ import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import readline from 'node:readline';
+import { afterThisRun } from './afterThisRun';
 
 /** The system's SSH server program; undefined where a test cannot start one. */
 export const SSHD = process.platform === 'win32' ? undefined
   : ['/usr/sbin/sshd', '/usr/bin/sshd'].find((candidate) => spawnSync(candidate, ['-?']).error === undefined);
+
+/** A folder for the server's side of a test, which goes with the run. It is not in the system's temporary folder: a socket's path is at most 103 bytes long on macOS. */
+export async function makeServerFolder(name: string): Promise<string> {
+  const folder = await fs.realpath(await fs.mkdtemp(`/tmp/${name}-`));
+  // The host in it writes until it sees that the folder is gone.
+  afterThisRun('rm -rf "$0"; sleep 3; rm -rf "$0"', folder);
+  return folder;
+}
 
 export interface SshServer {
   port: number;
@@ -37,6 +46,7 @@ export async function startSshServer(root: string, command?: string): Promise<Ss
     'PidFile none', 'StrictModes no', 'UsePAM no', 'PasswordAuthentication no', ...(command ? [`ForceCommand ${command}`] : []), ''
   ].join('\n'));
   const server = spawn(SSHD!, ['-D', '-e', '-f', file('sshd_config')], { stdio: ['ignore', 'ignore', 'pipe'] });
+  afterThisRun('kill -9 "$0"', String(server.pid));
   for await (const line of readline.createInterface({ input: server.stderr })) if (line.includes('listening on')) break;
   server.stderr.resume();
   const children = (pid: number): number[] => (spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout.match(/\d+/gu) ?? []).map(Number)
