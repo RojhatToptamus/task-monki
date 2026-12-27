@@ -180,6 +180,9 @@ Another model of the same agent goes on in the same session.
 The agent's own report of its edits is only a trigger to count again. The turn's
 last row shows the count and opens the diff.
 
+Where an agent says that it moved a command to the background, and the command still runs
+as the turn ends, the turn says **Left a command running**. Nothing reports when it ends.
+
 A message carries its own files, of any kind (`docs/architecture/ATTACHMENT_LIFECYCLE.md`).
 A session that starts with the chat's story also gets the files of the earlier messages
 but no pictures, up to the limit of one message.

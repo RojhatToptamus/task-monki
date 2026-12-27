@@ -639,6 +639,20 @@ input.on('line', (line) => {
       finish(message.id, 'end_turn');
       return;
     }
+    // As OpenCode, a command of ten seconds that goes on by itself: the turn ends at once, or after the command with [agent-test:awaits-command].
+    if (prompt.includes('[agent-test:leaves-command]') || prompt.includes('[agent-test:awaits-command]')) {
+      const waits = prompt.includes('[agent-test:awaits-command]');
+      const command = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, ' + (waits ? 200 : 10000) + ')'], { stdio: 'ignore' });
+      command.unref();
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'deterministic-command', title: 'sleep 10', kind: 'execute', status: 'in_progress', rawInput: { command: 'sleep 10', background: true } });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'deterministic-command', status: 'completed', rawOutput: { metadata: { status: 'running', pid: command.pid } } });
+      const end = () => {
+        update(sessionId, { sessionUpdate: 'agent_message_chunk', messageId: 'deterministic-command-message', content: { type: 'text', text: 'Started.' } });
+        finish(message.id, 'end_turn');
+      };
+      if (waits) command.on('exit', end); else end();
+      return;
+    }
     // An agent that ends its turn, and then starts one of its own that writes a file unless it is cancelled.
     if (prompt.includes('[agent-test:own-turn]')) {
       finish(message.id, 'end_turn');

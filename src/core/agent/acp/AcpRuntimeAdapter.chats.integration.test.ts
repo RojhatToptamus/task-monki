@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LEFT_RUNNING } from '../../../shared/agent';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
 import { turnFailure } from '../../../shared/turnFailure';
 import { sendTurn, settledMessage } from '../../../testSupport/chatTurn';
@@ -11,7 +12,7 @@ import { systemConnectionId } from '../../../shared/connections';
 import { openTestPersistence, taskManagerPersistenceOptions } from '../../../testSupport/persistenceFixture';
 import { TaskManagerService } from '../../app/TaskManagerService';
 import { AppEventBus } from '../../runner/AppEventBus';
-import { CLAUDE_AGENT_ACP_PROFILE, GROK_ACP_PROFILE, type AcpRuntimeProfile } from './AcpRuntimeProfiles';
+import { CLAUDE_AGENT_ACP_PROFILE, GROK_ACP_PROFILE, OPENCODE_ACP_PROFILE, type AcpRuntimeProfile } from './AcpRuntimeProfiles';
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -237,6 +238,17 @@ describe('a chat with an ACP agent', () => {
     await s.service.updateChat({ taskId: s.task.id, goesOn: true });
     expect((await s.detail()).chats[0]!.goesOn).toEqual({ at: failure!.until, runId: run.id });
     expect((await s.service.listChats({}))[0]).toMatchObject({ state: 'WAITING' });
+  }, TIMEOUT);
+
+  // No message says when such a command ends, so its process is asked as the turn ends.
+  it('knows a command that goes on after its turn from one that ended in it', async () => {
+    const s = await chatHost({ backgroundCommand: OPENCODE_ACP_PROFILE.backgroundCommand });
+    const left = async (text: string) => {
+      const run = await s.ended((await s.turn(text)).id);
+      return (await s.detail()).agentItems.filter((item) => item.runId === run.id && item.type === 'COMMAND_EXECUTION').map((item) => (item.payload as Record<string, unknown>)[LEFT_RUNNING]);
+    };
+    expect(await left('[agent-test:leaves-command] Build it.')).toEqual([true]);
+    expect(await left('[agent-test:awaits-command] Build it, and wait.')).toEqual([undefined]);
   }, TIMEOUT);
 
   // Such a chat can read in the person's own folder, and nothing compares it afterwards.

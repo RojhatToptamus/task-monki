@@ -223,7 +223,8 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
       : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
   const planned = last && onGoOnLater && plan?.runId === run.id ? plan : undefined;
   const mark = working ? undefined : turnMark?.(run.id);
-  if (!working && !words && !answer && !changes && !mark) return null;
+  const left = turn.leftRunning ? turn.leftRunning === 1 ? 'Left a command running' : `Left ${turn.leftRunning} commands running` : undefined;
+  if (!working && !words && !answer && !changes && !mark && !left) return null;
   const addsAnswer = !working && answer && answerStep ? answerStep(answer) : null;
   return (
     <LastRow last={last}
@@ -232,9 +233,10 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
           : planned ? <><Text block tone="quiet" live="now">{goingOnWords(planned, { time })}</Text><Button onPress={() => onGoOnLater!(false)}>Cancel</Button></>
             : words ? <><Failed live={last}>{words.words}</Failed>{later ? <Button onPress={() => onGoOnLater!(true)}>{`Go on at ${time(later)}`}</Button> : null}{step && last ? <Button onPress={step.act}>{step.label}</Button> : null}</> : null}
       acts={answer && !working ? <IconButton copies={answer} label="Copy the answer" /> : null}
-      end={addsAnswer || mark || changes ? <>
+      end={addsAnswer || mark || changes || left ? <>
         {addsAnswer}
         {mark?.row}
+        {left ? <Text role="note">{left}</Text> : null}
         {changes ? (
           <OpenLine open={shown === 'files'} controls={filesId} onPress={(event) => held(event.currentTarget, () => toggle('files'))} end={<DiffStat additions={changes.additions} deletions={changes.deletions} />}
             label={`${pluralize(changes.files, 'file')} changed, ${changes.additions} lines added, ${changes.deletions} removed`}>{pluralize(changes.files, 'file')}</OpenLine>

@@ -129,6 +129,8 @@ export interface AcpRuntimeProfile {
   shortensMemory?(call: Pick<AcpToolCallUpdate, '_meta'>): boolean;
   /** The model that a pool of its `quota/status` counts alone, by a word of its name; none where it counts all. */
   quotaModel?(pool: { poolId: string; label: string }): string | undefined;
+  /** The process of a command that a finished call left running in the background, whose end no message says; none for any other call. */
+  backgroundCommand?(call: { rawOutput?: unknown }): { pid: number } | undefined;
   /** A prompt that starts with one of its slash commands ends its turn before the command's work: each is sent as plain words. */
   slashCommandsOutliveTurn?: true;
   /** For an agent with its own login alone: its command that ends with 0 where the person is signed in, and the one that signs in. */
@@ -580,6 +582,10 @@ export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
   // where the person's own OpenCode follows it too.
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
   slashCommandsOutliveTurn: true,
+  backgroundCommand: ({ rawOutput }) => {
+    const { status, pid } = (rawOutput as { metadata?: { status?: unknown; pid?: unknown } } | undefined)?.metadata ?? {};
+    return status === 'running' && Number.isSafeInteger(pid) && (pid as number) > 1 ? { pid: pid as number } : undefined;
+  },
   environmentPolicy: {
     contractId: 'task-monki/opencode-environment@v2',
     // Not `OPENCODE_CONFIG_CONTENT`, which Task Monki sets.
