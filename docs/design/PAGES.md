@@ -9,7 +9,8 @@ step does.
 **The card of a task** has one order: the repository, only when the list has more than one; the state, only
 when the lane does not say it; the title; one quiet line for a copy of another task or for the findings of a
 review; then the pull request with its number. The progress of its checks shows only when the state does not
-say it. The whole card opens the task.
+say it. The whole card opens the task. While its name is changed, a field with the same words
+stands exactly on it, there and in the title of the page, and nothing around it moves.
 
 **The Inbox** has one row for each task that waits for the person: the kind of the decision, the title, why
 it waits, one recorded fact, and its age. A plain question about a command can be answered in the row.

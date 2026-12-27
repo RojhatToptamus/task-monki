@@ -720,6 +720,14 @@ Done:
 - Show final evidence and completion route.
 - Avoid active agent controls unless the task is explicitly reopened.
 
+## Rename
+
+**Rename** in the menu of a task, on its card and on its page, and a double press on the
+title of the page change the name of the task where it stands. Enter and leaving the
+field keep the new name, and Escape the old one. The task's branch, its commits and an
+open pull request keep the names that they have. Nothing but the person changes the name
+of a task. A runner's task cannot be renamed.
+
 ## Archive and delete
 
 Task menus expose both archive and delete.

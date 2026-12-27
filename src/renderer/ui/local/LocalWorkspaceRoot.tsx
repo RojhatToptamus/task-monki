@@ -904,7 +904,11 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       ...(engineScreen ? {} : {
         onRespondToInteraction: respondToInteraction,
         onArchive: (taskId: string) => void transitionTask(taskId, 'ARCHIVED'),
-        onRequestDelete: (taskId: string) => void boardDeletion.request(taskId)
+        onRequestDelete: (taskId: string) => void boardDeletion.request(taskId),
+        onRename: async (taskId: string, title: string) => {
+          await ops.renameTask({ taskId, title }).catch((caught: unknown) => reportActionError(caught, 'Could not rename the task.'));
+          await refresh();
+        }
       }),
       repositorySetupState,
       setup: {

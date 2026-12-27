@@ -2,6 +2,12 @@
 .p-pagehead { position: relative; flex: none; padding: 20px var(--p-gutter-end) 12px var(--p-gutter); }
 .p-pagehead__line { display: flex; align-items: flex-start; gap: 12px; }
 .p-pagehead h1 { min-width: 0; margin: 0; outline: 0; color: var(--text); font-size: var(--t-title); font-weight: var(--w-title); line-height: var(--lh-title); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.p-pagehead__name { min-width: 0; }
+/* A title that is changed keeps its place and its size: the words of the field stand on its words, and more of them make it higher. */
+.p-pagehead__name[data-changes] { display: grid; min-width: min(320px, 100%); }
+.p-pagehead__name[data-changes] > * { grid-area: 1 / 1; }
+.p-pagehead__name[data-changes] > h1 { visibility: hidden; }
+.p-pagehead__field { --p-control-inset: 8px; --p-control-air: 2px; --p-control-line: var(--lh-title); --p-control-font: var(--w-title) var(--t-title)/var(--lh-title) var(--font-ui); --p-control-width: 100%; min-width: 0; margin: -2px -8px; letter-spacing: -0.02em; }
 .p-pagehead__note { margin: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); font-variant-numeric: tabular-nums; }
 .p-pagehead__line > .p-pagehead__note { margin-top: 7px; }
 .p-pagehead__actions { --p-hang: 1; display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }

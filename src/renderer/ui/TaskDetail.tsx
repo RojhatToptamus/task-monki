@@ -197,6 +197,7 @@ import {
   MarkDoneModal
 } from './TaskDetailModals';
 import { useArtifactReading } from './useArtifactReading';
+import { useTaskName } from './useTaskName';
 import { useWalkthrough } from './useWalkthrough';
 import { useReviewChanges } from './useReviewChanges';
 import { useBefore } from './useBefore';
@@ -377,6 +378,8 @@ export interface TaskDetailProps {
   /** This computer's Archive and Delete; a shared task's are by the person's rights (`team`). */
   onArchive?(taskId: string): void;
   onRequestDelete?(taskId: string): void;
+  /** Gives the task another name; absent where it is not this person's to name. */
+  onRename?(taskId: string, title: string): Promise<unknown>;
   /** Which tab shows now. */
   onTab?(tab: DetailTab): void;
   /** Shows another task, such as one that this one conflicts with. */
@@ -748,6 +751,10 @@ export function TaskDetail(props: TaskDetailProps) {
   // view, the title row stands in the window's top bar. The first report after
   // a tab or task opens states where the page already is, so it never animates.
   const headTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const taskName = useTaskName(task?.id ?? '', task?.title ?? '', task && props.onRename, detailRootRef);
+  // It is changed where the person chose it: in the head of the page, or in the top bar.
+  const [namedIn, setNamedIn] = useState<'head' | 'titlebar'>('head');
+  const renameIn = (place: 'head' | 'titlebar'): { onRename?: () => void; field?: ReactNode } => (taskName.onRename ? { onRename: () => { setNamedIn(place); taskName.onRename?.(); }, field: namedIn === place ? taskName.field(place === 'head') : null } : {});
   const setHeadTitle = useCallback((element: HTMLHeadingElement | null) => {
     headTitleRef.current = element;
     if (props.headingRef) props.headingRef.current = element;
@@ -940,6 +947,7 @@ export function TaskDetail(props: TaskDetailProps) {
       openTarget={!checkout || !subject.repositoryId ? undefined
         : worktree ? { type: 'worktree', worktreeId: worktree.id, taskId: subject.id }
           : { type: 'repository', repositoryId: subject.repositoryId }}
+      {...(subject.projection ? { onRename: renameIn(place).onRename } : {})}
       onArchive={props.onArchive}
       onReopen={!team && drive ? (id) => void drive.onReopen(id) : undefined}
       onRequestDelete={props.onRequestDelete}
@@ -2142,7 +2150,7 @@ export function TaskDetail(props: TaskDetailProps) {
       describedBy={place === 'head' && repositoryUnavailable ? repositoryContextId : undefined} onPress={action.onClick}>{action.label}</Button>
   );
   const taskSubject = {
-    id: task.id, title: task.title, archived: task.workflowPhase === 'ARCHIVED', repositoryId: task.repositoryId, projection: task.projection
+    id: task.id, title: taskName.title, archived: task.workflowPhase === 'ARCHIVED', repositoryId: task.repositoryId, projection: task.projection
   };
   const taskAbout = <>
     <TaskStages steps={lifecycle} />
@@ -2247,7 +2255,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // is the one thing that moves: it rises in as the reader scrolls. A tab
   // opening shows it as it is.
   const titlebarRow = props.titlebarSlot ? createPortal(
-    <TitleRow title={task.title} shown={titleInTopBar} moves={readingTab && headScrolledAway.animate}
+    <TitleRow title={taskName.title} {...renameIn('titlebar')} shown={titleInTopBar} moves={readingTab && headScrolledAway.animate}
       {...(readingTab ? { echoes: true } : props.headingRef ? { titleRef: props.headingRef } : {})}
       menu={menu('titlebar', taskSubject)}
       // While its runner is away the title row says so on every tab, in the words under the title.
@@ -2262,7 +2270,7 @@ export function TaskDetail(props: TaskDetailProps) {
   return <>
     {titlebarRow}
     <Page ref={detailRootRef} {...(readingTab ? {
-      titleScrolls: true, title: task.title, titleRef: setHeadTitle, about: taskAbout,
+      titleScrolls: true, title: taskName.title, titleRef: setHeadTitle, ...renameIn('head'), about: taskAbout,
       // The steps of the head are the same on every other tab.
       actions: <>{tab !== 'overview' && drives ? headActions.map((action) => stepButton(action, 'head')) : null}{menu('head', taskSubject)}</>
     } : { fills: true })}

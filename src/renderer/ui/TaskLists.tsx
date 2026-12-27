@@ -43,6 +43,7 @@ import { HostContext } from './hostContext';
 import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import type { HostClient } from '../api/hostClient';
 import { Empty } from '../parts/Empty';
+import { useTaskName } from './useTaskName';
 
 /** A task to open, and where it lives: this computer opens its own page, a runner the hub's view. */
 export interface TaskTarget {
@@ -58,6 +59,7 @@ export interface LocalListActions {
   /** Its menu, while This computer can act on it. */
   onArchive?(id: string): void;
   onRequestDelete?(id: string): void;
+  onRename?(id: string, title: string): Promise<unknown>;
 }
 
 const NO_REPOSITORIES: readonly Repository[] = [];
@@ -227,11 +229,14 @@ export function TaskCard({
   /** This computer's card actions, where the list offers them. */
   local?: Omit<LocalListActions, 'repositories'>;
 }) {
+  const open = useRef<HTMLButtonElement | null>(null);
+  const name = useTaskName(vm.id, vm.title, vm.location === 'RUNNER' ? undefined : actions?.onRename, open);
   const menu = vm.location !== 'RUNNER' && actions?.onArchive && actions.onRequestDelete ? (
     <HostContext.Provider value={actions.host}>
       <TaskActionsMenu
         taskId={vm.id}
-        title={vm.title}
+        title={name.title}
+        onRename={name.onRename}
         archived={vm.archived}
         openTarget={{ type: 'repository', repositoryId: vm.repositoryId }}
         onArchive={actions.onArchive}
@@ -241,10 +246,10 @@ export function TaskCard({
   ) : null;
   const pullRequest = vm.pullRequest;
   return (
-    <Card title={vm.title} label={vm.title} menu={menu}
+    <Card title={name.title} label={name.title} field={name.field(true)} menu={menu}
       place={vm.runner ? <RunnerTag name={vm.runner.name} {...(vm.runner.state ? { state: vm.runner.state } : {})} /> : vm.meta}
       state={vm.showState ? <State tone={vm.stateInFlight && vm.stateTone === 'neutral' ? 'info' : inkOf(vm.stateTone)}>{vm.stateLabel}</State> : null}
-      {...(buttonRef ? { pressRef: buttonRef } : {})} press={{ 'data-task-id': vm.id, tabIndex, onFocus, onKeyDown }}
+      pressRef={(button) => { open.current = button; buttonRef?.(button); }} press={{ 'data-task-id': vm.id, tabIndex, onFocus, onKeyDown }}
       onOpen={(press) => onSelect(vm.id, press)}>
       {vm.lineage ? <Line><Icon name="branch" size={13} /><Text role="note" lines={1}>{vm.lineage}</Text></Line> : null}
       {vm.findings ? <Text role="note">{vm.findings}</Text> : null}

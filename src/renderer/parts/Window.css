@@ -14,6 +14,7 @@
 .p-titlerow { --p-hang: 0; display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: 6px; }
 .p-titlerow > * { flex: none; }
 .p-titlerow > .p-titlerow__name { flex: 0 1 auto; min-width: 0; max-width: 48vw; margin: 0; overflow: hidden; outline: 0; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-ui); text-overflow: ellipsis; white-space: nowrap; }
+.p-titlerow > .p-titlerow__field { --p-control: var(--h-compact); --p-control-inset: 6px; --p-control-corner: var(--r-xs); flex: 0 1 auto; width: min(320px, 48vw); min-width: 0; margin-left: -6px; }
 .p-titlerow__place { margin-left: 8px; }
 .p-titlerow:not([data-shown]) { opacity: 0; transform: translateY(6px); }
 .p-titlerow[data-moves] { transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }

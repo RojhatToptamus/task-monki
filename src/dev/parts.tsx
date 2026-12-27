@@ -171,6 +171,7 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
     <Page title="Round the total" subtitle="storefront" actions={<Button>Open in editor</Button>} tabs={tabs} side={<SideList label="Tasks" title="Tasks">{places('Agents')}</SideList>}
       bar={<><Text role="note">2 files</Text><Line end={<Button>Refresh</Button>} /></>} foot={<Line end={<Button look="main">Request changes</Button>}><Text role="note">1 comment</Text></Line>}>
       <Page label="In another page" tabs={tabs} bar={<Line end={<><Button>Stop</Button><Button look="main">Open app</Button></>}><Text role="name">storefront</Text><State tone="done" live>Ready</State></Line>}><TabPanel id="panel" tab="tab-Overview">{work}</TabPanel></Page>
+      <Page title="A name that is changed" subtitle="storefront" field={<TextField label="Name" value="A name that is changed" onChange={no} />} actions={<Button>Open in editor</Button>} />
     </Page>
   ),
   Pane: () => <Page title="Round the total"><FloatingPane><Pane title="Side chat" steps={<><IconButton icon="expand" label="Expand" /><IconButton icon="close" label="Close" /></>} foot={<Text role="note">Answers do not change the task.</Text>}><Bubble>What is net?</Bubble></Pane></FloatingPane></Page>,
@@ -239,6 +240,7 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
     <Card title="Push failed" note="The remote branch has commits that are not here." steps={[<Button key="pull" look="main">Pull and push</Button>, <Button key="open">Open conversation</Button>]} />
     <Card title="Needs changes" note="Committed, not pushed" steps={[<Button key="ask" look="main" held={HELD}>Request changes</Button>, <Button key="again">Run review again</Button>]}><Text role="note">2 findings</Text></Card>
     <Columns><Card label="Round the total" title="Round the total" onOpen={no}><State tone="waiting">Needs you</State></Card><Card label="Show the tax" title="Show the tax" onOpen={no}><State>Ready</State></Card></Columns><Columns kind="grid">{cards}</Columns>
+    <Columns><Card label="A name that is changed" title="A name that is changed" field={<TextField label="Name" value="A name that is changed" onChange={no} />} onOpen={no}><State>Ready</State></Card></Columns>
     <Card>{settings}</Card>
     <Card waits title="Which receipts change?"><List><Row whole name="Only new ones" note="Old receipts keep their sum" end="⌘1" onPress={no} /><Row whole name="All of them" end="⌘2" onPress={no} /></List></Card>
   </Stack>,

@@ -58,9 +58,13 @@ export function Window(props: {
  * `steps`. One that only `echoes` the title of the page stands there once that one is out of sight, and `moves` as it comes
  * while a person scrolls.
  */
-export function TitleRow({ title, titleRef, echoes, shown = true, moves, menu, place, steps }: {
+export function TitleRow({ title, titleRef, field, onRename, echoes, shown = true, moves, menu, place, steps }: {
   title: string;
   titleRef?: Ref<HTMLHeadingElement>;
+  /** Stands in the place of the title while it is changed. */
+  field?: ReactNode;
+  /** A second press on the title changes it. */
+  onRename?: (() => void) | undefined;
   echoes?: boolean;
   shown?: boolean;
   moves?: boolean;
@@ -70,7 +74,9 @@ export function TitleRow({ title, titleRef, echoes, shown = true, moves, menu, p
 }) {
   return (
     <div className="p-titlerow" data-shown={shown || undefined} data-moves={moves || undefined} inert={shown ? undefined : true} aria-hidden={shown ? undefined : true}>
-      {echoes ? <span className="p-titlerow__name" aria-hidden="true" title={title}>{title}</span> : <h1 ref={titleRef} className="p-titlerow__name" tabIndex={titleRef ? -1 : undefined} title={title}>{title}</h1>}
+      {field ? <div className="p-titlerow__field">{field}</div>
+        : echoes ? <span className="p-titlerow__name" aria-hidden="true" title={title} onDoubleClick={onRename}>{title}</span>
+          : <h1 ref={titleRef} className="p-titlerow__name" tabIndex={titleRef ? -1 : undefined} title={title} onDoubleClick={onRename}>{title}</h1>}
       {menu}
       {place ? <span className="p-titlerow__place">{place}</span> : null}
       {steps}
