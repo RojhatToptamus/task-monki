@@ -4,7 +4,7 @@ import type { AgentExecutionPolicyPreset, AgentExecutionSettings, AgentModel, Ag
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../../shared/connections';
 import { formatReasoningEffort, resolveReasoningEffort, selectModel } from '../agentExecutionSettings';
-import { matchingExecutionPolicyPreset, settingsForExecutionPolicyPreset } from '../agentPermissions';
+import { matchingExecutionPolicyPreset, presetRefusal, settingsForExecutionPolicyPreset } from '../agentPermissions';
 import { connectionRuntimeIds, connectionRuntimeState, modelConnectionId, namedConnection, type ActiveConnections } from '../connections';
 import { runtimeReadinessView } from '../runtimeReadiness';
 
@@ -180,7 +180,7 @@ export function withModel(catalog: AgentCatalog, current: AgentExecutionSettings
   };
   delete next.connectionId;
   if (choice.runtimeId === current.runtimeId) return next;
-  const presets = accessPresets(catalog, choice.runtimeId);
+  const presets = accessPresets(catalog, choice.runtimeId).filter((preset) => !presetRefusal(preset, model));
   // The access that reads the same to the person, whatever each agent calls it.
   const wanted = accessWords(catalog, current);
   // Where the next agent has none of that name, it asks the person.

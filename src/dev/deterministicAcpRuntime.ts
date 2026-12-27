@@ -75,8 +75,9 @@ export function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeP
  * `session/set_mode`; each model's value and name lead with the provider that serves it, one model by two of them;
  * it reads its model list again as the first model is chosen, which takes one away and brings another; and its
  * question's fields are named as OpenCode names them.
+ * `reviews`: it has Claude's `auto` mode, also as a config option. Its quick model lacks it, and accepts edits by itself then.
  */
-export function deterministicAcpSource(ownedRoot: string, providerLogPath: string, options: { openCode?: true } = {}): string {
+export function deterministicAcpSource(ownedRoot: string, providerLogPath: string, options: { openCode?: true; reviews?: true } = {}): string {
   return `
 const fs = require('node:fs');
 const Module = require('node:module');
@@ -87,6 +88,7 @@ const logPath = ${JSON.stringify(providerLogPath)};
 const sessions = new Map();
 // Each model offers its own efforts, as Claude's do: the quick one only low.
 const OPENCODE = ${JSON.stringify(options.openCode === true)};
+const REVIEWS = ${JSON.stringify(options.reviews === true)};
 const EFFORTS = OPENCODE
   ? { 'acme/deterministic': [], 'zenith/deterministic': ['low', 'medium', 'high'], 'acme/retired': [], 'acme/new': [] }
   : { deterministic: ['low', 'medium', 'high'], 'deterministic-quick': ['low'] };
@@ -97,7 +99,8 @@ let listRead = !OPENCODE;
 const modelsNow = () => (!OPENCODE ? MODELS : [...MODELS, listRead ? { value: 'acme/new', name: 'Acme / New' } : { value: 'acme/retired', name: 'Acme / Retired' }]);
 const MODES = OPENCODE
   ? [{ id: 'build', name: 'Build' }, { id: 'plan', name: 'Plan' }, { id: 'task-monki-read-only', name: 'Read-only' }]
-  : [{ id: 'default', name: 'Default' }, { id: 'read-only', name: 'Read-only' }, { id: 'plan', name: 'Plan' }];
+  : [{ id: 'default', name: 'Default' }, { id: 'read-only', name: 'Read-only' }, { id: 'plan', name: 'Plan' },
+    ...(REVIEWS ? [{ id: 'accept-edits', name: 'Accept edits' }, { id: 'auto', name: 'Auto' }] : [])];
 // OpenCode's Preview conversation runs in its plan mode, where it can ask.
 const READ_ONLY_MODES = OPENCODE ? ['task-monki-read-only'] : ['read-only', 'plan'];
 function configOptions(session) {
@@ -118,7 +121,7 @@ function configOptions(session) {
     options: modelsNow()
   },
   ...(effort.options.length > 0 ? [effort] : []),
-  ...(OPENCODE ? [{
+  ...(OPENCODE || REVIEWS ? [{
     id: 'mode',
     name: 'Session Mode',
     category: 'mode',
@@ -420,7 +423,7 @@ log('started', OPENCODE ? { openCodeConfig: process.env.OPENCODE_CONFIG_CONTENT 
 const input = readline.createInterface({ input: process.stdin });
 input.on('line', (line) => {
   const message = JSON.parse(line);
-  log('received', { method: message.method, ...(message.params?._meta ? { meta: message.params._meta } : {}) });
+  log('received', { method: message.method, ...(message.params?._meta ? { meta: message.params._meta } : {}), ...(message.params?.configId === 'mode' ? { mode: message.params.value } : {}) });
   if (message.method === undefined && pendingPermissions.has(message.id)) {
     // The person's answer to [agent-test:approval]: write the file only when allowed.
     const pending = pendingPermissions.get(message.id);
@@ -550,6 +553,7 @@ input.on('line', (line) => {
       session.model = message.params.value;
       if (!EFFORTS[session.model].includes(session.effort)) session.effort = EFFORTS[session.model][0] ?? 'medium';
     } else session[option.id] = message.params.value;
+    if (session.mode === 'auto' && session.model === 'deterministic-quick') session.mode = 'accept-edits';
     saveSession(message.params.sessionId);
     send({ jsonrpc: '2.0', id: message.id, result: { configOptions: configOptions(session) } });
     return;

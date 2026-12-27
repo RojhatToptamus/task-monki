@@ -69,6 +69,11 @@ export interface AcpRuntimeProfile {
    * access policy decides each answer, so it needs each question.
    */
   askingModeId?: string;
+  /**
+   * The session mode in which a second model of the agent judges each action, offered as **Approve for me**. What
+   * it does not decide, the agent still asks the person. A model or an account can lack it.
+   */
+  reviewingModeId?: string;
   /** Access policies Task Monki can enforce for this provider's ACP requests. */
   approvalPolicies?: readonly AcpApprovalPolicy[];
   /**
@@ -200,6 +205,9 @@ export interface AcpImageInputSupport {
 }
 
 export type AcpApprovalPolicy = 'on-request' | 'auto-accept-edits' | 'never';
+
+/** The preset of a profile's `reviewingModeId`. */
+export const ACP_REVIEWED_PRESET_ID = 'approve-for-me';
 
 const OWN_LOGIN_ONLY: AgentRuntimeDescriptor['ways'] = [{ kind: 'system', way: 'OWN_LOGIN' }];
 
@@ -415,6 +423,7 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   },
   // Without a `defaultMode` of the person's own, a new session starts in `auto`, where Claude decides.
   askingModeId: 'default',
+  reviewingModeId: 'auto',
   defaultModelProvider: 'anthropic',
   defaultModel: 'default',
   approvalPolicies: ['on-request', 'never'],
@@ -708,6 +717,16 @@ export function acpCapabilities(
   const readOnlyPolicy = dedicatedProcessQualified
     ? configuredReadOnlyPolicy
     : undefined;
+  const reviewed = profile.reviewingModeId === undefined ? [] : [{
+    id: ACP_REVIEWED_PRESET_ID,
+    label: 'Approve for me',
+    description: 'A second model checks what it does.',
+    sandbox: 'DANGER_FULL_ACCESS' as const,
+    approvalPolicy: 'on-request',
+    approvalsReviewer: 'auto_review' as const,
+    repositoryMutation: 'ALLOW' as const,
+    networkAccess: 'REQUIRED' as const
+  }];
   // From the least that it may do to the most.
   const executionPresets = [
     ...(readOnlyPolicy?.kind === 'SESSION_MODE'
@@ -724,7 +743,9 @@ export function acpCapabilities(
           }
         ]
       : []),
-    ...normalExecutionPresets
+    ...normalExecutionPresets.filter((preset) => preset.approvalPolicy !== 'never'),
+    ...reviewed,
+    ...normalExecutionPresets.filter((preset) => preset.approvalPolicy === 'never')
   ];
   const readOnlyCapability = readOnlyPolicy
     ? {

@@ -5,6 +5,7 @@ import {
   type AgentApprovalsReviewer,
   type AgentExecutionPolicyPreset,
   type AgentExecutionSettings,
+  type AgentModel,
   type AgentProviderPermissionAction,
   type InteractionRequestRecord
 } from '../../shared/contracts';
@@ -94,6 +95,17 @@ export function offeredPresets(
   selected: AgentExecutionPolicyPreset | undefined
 ): readonly AgentExecutionPolicyPreset[] {
   return presets.filter((preset) => preset.offered !== false || preset === selected);
+}
+
+/** Why the model does not take this access, in one sentence; none where it does, or where nothing is known. `beside`: the access is named right there. */
+export function presetRefusal(
+  preset: Pick<AgentExecutionPolicyPreset, 'id' | 'label'> | undefined,
+  model: Pick<AgentModel, 'displayName' | 'model' | 'unavailablePresetIds'> | undefined,
+  { beside = false } = {}
+): string | undefined {
+  return preset && model?.unavailablePresetIds?.includes(preset.id)
+    ? `${model.displayName || model.model} does not offer ${beside ? 'this' : preset.label}.`
+    : undefined;
 }
 
 /** The settings of a preset. An agent that works without the internet asks when it needs it. */

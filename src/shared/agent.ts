@@ -890,6 +890,8 @@ export interface AgentModel {
   inputModalities: string[];
   /** Input/output context capacity, only when explicitly reported by the runtime catalog. */
   contextWindowTokens?: number;
+  /** The access presets of its agent, by their ids, that this model does not offer. None are known where it is absent. */
+  unavailablePresetIds?: string[];
   /** Provider-owned model support for the full Design workflow. */
   designSupport?: AgentCapability;
   isDefault: boolean;
