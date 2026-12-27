@@ -122,10 +122,13 @@ empty link, registration, index or branch, or a commit without content. It recor
 - The commit is the branch's, if Git can read it with all that it added. Such a branch never moves back. Otherwise it is the newest
   whole commit that the branch's log, or the worktree's own, names after the recorded one, and otherwise the
   recorded one.
-- An empty branch file is removed first, because Git refuses every step on it. Empty objects are removed too: Git
-  takes one for the object that it names, and would build the next commit on it.
+- An empty branch file and the lock of the branch are removed first, because Git refuses every step on them.
+  Nobody works on the task's own branch while its folder is gone or damaged. The same holds where the cut came
+  before the folder, and the worktree is made anew. The locks of the registration go for that reason too.
+- Empty objects are removed: Git takes one for the object that it names, and would build the next commit on it.
 - The link and the three files of the registration are written where they are empty. An index that is empty or names lost
-  objects is built from the commit.
+  objects is built from the commit. Without an index, Git never ended the making of the worktree, and its
+  lock (`locked`) goes too.
 - Every file of the folder with content stays, tracked or not. A tracked file that is empty there and not in the
   commit comes back, and with a lost index also one that is not there.
 

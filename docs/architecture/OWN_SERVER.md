@@ -174,12 +174,17 @@ and `data`. The installation needs no other rights and no program of the server 
    native library for the server's processor. It downloads those two once and compares them with the
    hashes in `programs.json`.
 3. Main sends the archive over `ssh` and removes it here. The server unpacks it into a folder of
-   another name and renames that folder. So a version is there whole or not at all, also after a
-   broken line, a full disk or two apps at once.
+   another name, puts it on the disk (`sync -f`) and renames that folder. So a version is there whole
+   or not at all, also after a broken line, a full disk, a power cut or two apps at once.
 4. A host of an older version ends once it has no work, and the new one takes its place on the same
    data. While it works, the app waits and asks again every 30 seconds. The person can stop that work
    (`restartHost({ stopWork: true })`). A newer host stays, and the app asks to be updated.
 5. When the host of the new version answers, its relay removes the folders of older versions.
+6. A program that is there but damaged is installed once more by itself. It is damaged where `ssh`
+   reached the server and the relay ended without its line (any exit code but `ssh`'s 255), or where
+   the relay says `DAMAGED`: the host's program ended by itself without a reason of its own. The new
+   folder takes the place of the damaged one whole. `data` is not touched, and a host that still runs
+   goes on. If the new program ends in the same way, the state is `INSTALL`, with its last words.
 
 An update that changes the stored data follows `PERSISTENCE_ARCHITECTURE.md`, as on this computer.
 

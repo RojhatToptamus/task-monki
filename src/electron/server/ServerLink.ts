@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import type { HostStatus, ServerFailure, ServerSystem } from '../../shared/host/desktopHost';
 import { LINE_WINDOW_BYTES, lineStream, STREAM_WINDOW_BYTES } from '../../shared/host/lineStream';
 import { isOlder } from '../../shared/version';
-import { installCommand, relayCommand, serverSystem, uninstallCommand } from './commands';
+import { installCommand, relayCommand, serverSystem, systemCommand, uninstallCommand } from './commands';
 import { forwardPort } from './ports';
 import { joinedLine, readAnswer, runSsh, type SshRun } from './ssh';
 
@@ -35,6 +35,8 @@ const PAUSES_MS = [0, 1_000, 2_000, 5_000, 10_000, 30_000];
 const STEADY_MS = 30_000;
 const WAKE_ANSWER_MS = 3_000;
 const FIRST_ANSWER_MS = 15_000;
+/** A command that said its last word ends by itself, and its exit code says how. */
+const END_MS = 2_000;
 /** No server answered for so long: the page says so, and the tries go on. */
 const AWAY_MS = 30_000;
 /** An older host that works is asked again so often. */
@@ -187,17 +189,34 @@ export class ServerLink {
     const answer = await readAnswer(run);
     if (answer) this.answered();
     if (answer?.version === version && answer.failed === undefined && !this.closed) this.carry(run);
-    else run.process.kill();
+    else await end(run);
     const failure = await run.ended;
     if (this.closed) return;
+    // `ssh` reached the server, and the program there ended without a word of its own.
+    const { exitCode } = run.process;
+    const damaged = answer ? answer.failed === 'DAMAGED' : exitCode !== null && exitCode !== 255;
+    if (damaged) return this.mend(run, answer);
     if (answer?.system !== undefined && !this.did.has('install')) await this.install(answer);
     else if (answer?.failed === 'OTHER_VERSION' && !this.did.has('replace')) await this.replace(String(answer.version));
     else if (answer?.failed === 'ENDS_AT_LOGOUT') this.stop('LOGOUT');
     else this.lost(run, answer && answer.version !== version ? 'HOST' : failure, answer);
   }
 
+  /** The program there is damaged: it is installed once more, and what it says after that is the person's to read. */
+  private async mend(run: SshRun, answer: Record<string, unknown> = {}): Promise<void> {
+    this.answered();
+    if (this.did.has('install')) return this.lost(run, 'INSTALL', answer);
+    const asked = this.run = runSsh(this.options.name, systemCommand());
+    const system = await readAnswer(asked);
+    asked.process.stdout.resume();
+    const failure = await asked.ended;
+    if (this.closed) return;
+    if (system) await this.install(system, true);
+    else this.lost(asked, failure ?? (asked.process.exitCode === 255 || asked.process.exitCode === null ? undefined : 'INSTALL'));
+  }
+
   /** Sends this version's program and unpacks it beside the others: its folder appears by a rename, whole or not at all. */
-  private async install(answer: Record<string, unknown>): Promise<void> {
+  private async install(answer: Record<string, unknown>, replaces = false): Promise<void> {
     const { name, version, buildProgram } = this.options;
     const system = serverSystem(answer);
     if (!system) return this.stop('SYSTEM', `${String(answer.system)} ${String(answer.glibc)}`);
@@ -209,7 +228,7 @@ export class ServerLink {
     try {
       if (this.closed) return;
       const { size } = await fs.stat(archive);
-      const run = this.run = runSsh(name, installCommand(version));
+      const run = this.run = runSsh(name, installCommand(version, replaces));
       let sent = 0;
       const count = new Transform({
         transform: (chunk: Buffer, _encoding, next) => {
@@ -325,6 +344,12 @@ export class ServerLink {
     this.current = status;
     this.options.onStatus(status);
   }
+}
+
+/** Ends a command that said nothing more. Its own end comes first, where its output is over. */
+async function end({ process: child, ended }: SshRun): Promise<void> {
+  if (child.stdout.readableEnded) await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, END_MS))]);
+  child.kill();
 }
 
 function percent(sent: number, size: number): number {

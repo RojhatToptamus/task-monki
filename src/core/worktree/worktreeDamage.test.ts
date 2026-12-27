@@ -63,6 +63,9 @@ describe('a worktree after a power cut', () => {
     await empty(path.join(folder, '.git'), branch, `${repository}/.git/logs/refs/heads/${record.branchName}`, path.join(folder, 'src/a'),
       ...['commondir', 'gitdir', 'index', 'ORIG_HEAD', 'logs/HEAD', 'HEAD'].map((name) => path.join(own, name)));
     await fs.writeFile(path.join(own, 'HEAD.lock'), '');
+    await fs.writeFile(path.join(own, 'ORIG_HEAD.lock'), `${record.baseSha}\n`);
+    // Git holds it while it makes a worktree, and its removal was not on the disk.
+    await fs.writeFile(path.join(own, 'locked'), '');
     // Nothing repairs it by itself.
     await expect(worktrees.create({ ...record, damaged: true }, repository)).rejects.toThrow(DAMAGED);
 
@@ -71,6 +74,7 @@ describe('a worktree after a power cut', () => {
     expect(git(folder, 'status', '--porcelain').split('\n').map((line) => line.trim())).toEqual(['M src/b', '?? mine']);
     expect(git(folder, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(record.branchName);
     await commit('next');
+    git(folder, 'reset', '-q', '--hard', 'HEAD~1');
   });
 
   it('takes the newest commit that can still be read after the recorded one, and keeps the work of a lost one in the folder', async () => {
@@ -129,6 +133,18 @@ describe('a worktree after a power cut', () => {
     await fs.rm(path.join(folder, '.git'));
     git(folder, 'init', '-q');
     expect(await worktrees.verify(record, repository)).not.toHaveProperty('damaged');
+  });
+
+  it.each(['its branch is empty', 'only the lock of its branch is there'])('is made anew where the cut came before its folder, and %s', async (what) => {
+    await fs.rm(folder, { recursive: true });
+    await empty(...['commondir', 'gitdir', 'HEAD', 'index'].map((name) => path.join(own, name)));
+    // Git had flushed it, and its rename was lost.
+    await fs.writeFile(`${branch}.lock`, `${record.baseSha}\n`);
+    if (what === 'its branch is empty') await empty(branch);
+    else await fs.rm(branch);
+    expect(await worktrees.create(record, repository, { repair: true })).toMatchObject({ status: 'PRESENT', headSha: record.baseSha });
+    expect(git(folder, 'status', '--porcelain')).toBe('');
+    await commit('next');
   });
 
   it('says of a folder that is gone that it is gone', async () => {
