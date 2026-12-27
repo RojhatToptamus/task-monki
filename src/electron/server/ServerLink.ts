@@ -1,13 +1,13 @@
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import http2, { type ClientHttp2Session } from 'node:http2';
-import { Duplex, Transform } from 'node:stream';
+import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { HostStatus, ServerFailure, ServerSystem } from '../../shared/host/desktopHost';
 import { LINE_WINDOW_BYTES, lineStream, STREAM_WINDOW_BYTES } from '../../shared/host/lineStream';
 import { isOlder } from '../../shared/version';
 import { installCommand, relayCommand, serverSystem } from './commands';
-import { readAnswer, runSsh, type SshRun } from './ssh';
+import { joinedLine, readAnswer, runSsh, type SshRun } from './ssh';
 
 /** The parts of Electron's `MessagePortMain` that a page's port needs. */
 export interface PagePort {
@@ -202,11 +202,7 @@ export class ServerLink {
   }
 
   private carry(run: SshRun): void {
-    const { stdout: readable, stdin: writable } = run.process;
-    const line = Duplex.from({ readable, writable } as unknown as Iterable<never>);
-    line.on('error', () => undefined);
-    // The session ends with its line, never before it: Node ends the process when a session is destroyed while bytes wait.
-    void run.ended.then(() => line.destroy());
+    const line = joinedLine(run.process);
     const session = this.session = http2.connect('http://server', {
       createConnection: () => line,
       settings: { enablePush: false, initialWindowSize: STREAM_WINDOW_BYTES }
