@@ -39,6 +39,8 @@ import type { ThreadListParams } from './protocol/generated/v2/ThreadListParams'
 import type { ThreadListResponse } from './protocol/generated/v2/ThreadListResponse';
 import type { ThreadDeleteParams } from './protocol/generated/v2/ThreadDeleteParams';
 import type { ThreadDeleteResponse } from './protocol/generated/v2/ThreadDeleteResponse';
+import type { ThreadCompactStartParams } from './protocol/generated/v2/ThreadCompactStartParams';
+import type { ThreadCompactStartResponse } from './protocol/generated/v2/ThreadCompactStartResponse';
 import type { ThreadForkParams } from './protocol/generated/v2/ThreadForkParams';
 import type { ThreadForkResponse } from './protocol/generated/v2/ThreadForkResponse';
 import type { ThreadResumeParams } from './protocol/generated/v2/ThreadResumeParams';
@@ -80,6 +82,8 @@ interface CodexMethodMap {
   'thread/read': { params: ThreadReadParams; result: ThreadReadResponse };
   'thread/list': { params: ThreadListParams; result: ThreadListResponse };
   'thread/delete': { params: ThreadDeleteParams; result: ThreadDeleteResponse };
+  /** Answers at once. The compaction is a turn of its own, which `turn/started` names. */
+  'thread/compact/start': { params: ThreadCompactStartParams; result: ThreadCompactStartResponse };
   'thread/unsubscribe': {
     params: ThreadUnsubscribeParams;
     result: ThreadUnsubscribeResponse;

@@ -455,6 +455,9 @@ Commands and skills come from the agent's `available_commands_update` and are of
 behind `/`. A main chat's session gets the MCP server `task-monki-chat-tools` while
 the person lets agents use other chats.
 
+Claude reports that it shortened its memory as a tool call of kind `think`. The profile's
+`shortensMemory` names that call, and it is recorded as `CONTEXT_COMPACTION`.
+
 An agent can cancel its own turn after a refused request. Nobody stopped it, so what
 it said is its answer; without a word the turn fails as ended without an answer.
 **End it** in the chat ends the process of the session's lane, and the other turns on

@@ -195,6 +195,12 @@ describe('a chat with an ACP agent', () => {
       expect(models.map((model) => [model.model, model.unavailablePresetIds])).toEqual([['deterministic', undefined], ['deterministic-quick', ['approve-for-me']]]);
     }, TIMEOUT);
   });
+  it('records that Claude shortened its memory as that, and not as a thought', async () => {
+    const s = await chatHost({ shortensMemory: CLAUDE_AGENT_ACP_PROFILE.shortensMemory });
+    await s.ended((await s.turn('[agent-test:answer] Begin.')).id);
+    const run = await s.ended((await s.turn('/compact')).id);
+    expect((await s.detail()).agentItems.filter((item) => item.runId === run.id).map((item) => [item.type, item.status])).toEqual([['CONTEXT_COMPACTION', 'COMPLETED']]);
+  }, TIMEOUT);
 
   it('goes on in the same session with another model, also after a restart, and back', async () => {
     const s = await chatHost();

@@ -5205,6 +5205,45 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
+  it('has Codex shorten its memory in a turn of its own, which ends, is stopped, or is lost with its App Server', async () => {
+    const dir = await testDirectory('task-monki-compaction-');
+    const executable = await writeFakeCodexExecutable(dir, 'live-thread');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, { cwd: dir, executable, requestTimeoutMs: 2_000, restartDelaysMs: [10] });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const first = await orchestrator.startTurn({
+      task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: task.agentSettings
+    });
+    await waitForRunStatus(store, first.id, 'COMPLETED');
+    const compact = async () => orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'FOLLOW_UP', prompt: '/compact', settings: task.agentSettings
+    });
+    const outbound = async () => readOutboundMessages(await fs.readFile((await store.snapshot()).agentServers.at(-1)!.protocolJournalPath, 'utf8'));
+
+    const done = await compact();
+    expect(done).toMatchObject({ sessionId: first.sessionId, providerTurnId: 'turn-compaction-1' });
+    await waitForRunStatus(store, done.id, 'COMPLETED');
+    expect((await store.getAgentItemsForRun(done.id)).map((item) => [item.type, item.status])).toEqual([['CONTEXT_COMPACTION', 'COMPLETED']]);
+    // Codex never got the command as words.
+    expect((await outbound()).filter((message) => message.method === 'turn/start')).toHaveLength(1);
+    expect((await store.getAgentSession(first.sessionId))?.status).toBe('IDLE');
+
+    const stopped = await compact();
+    await waitForRunStatus(store, stopped.id, 'RUNNING');
+    await orchestrator.interruptRun(stopped.id);
+    await waitForRunStatus(store, stopped.id, 'INTERRUPTED');
+
+    await expect(compact()).rejects.toThrow('exited before');
+    await vi.waitFor(async () => {
+      const lost = (await store.snapshot()).runs.find((run) => ![first.id, done.id, stopped.id].includes(run.id))!;
+      expect(lost).toMatchObject({ status: 'FAILED', terminalReason: 'The agent stopped unexpectedly.' });
+    }, { timeout: 5_000, interval: 25 });
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
   it('resumes a thread Codex closed before the next follow-up, though the App Server is the same', async () => {
     const dir = await testDirectory('task-monki-closed-thread-follow-up-');
     const executable = await writeFakeCodexExecutable(dir, 'live-thread');
@@ -7733,6 +7772,7 @@ let currentProfileId = ':workspace';
 let currentProfileNetworkAccess = false;
 const networkProfiles = new Map();
 let networkForkCount = 0;
+let compactions = 0;
 let turnStartAttempts = 0;
 let designBrowserToolRegistered = false;
 const threadResponse = (request = {}) => {
@@ -8317,6 +8357,26 @@ rl.on('line', (line) => {
     case 'turn/steer':
       send({ id: message.id, result: { turnId: 'turn-1' } });
       break;
+    case 'thread/compact/start': {
+      // It answers at once, and then starts a turn. The first one ends, the second runs until stopped, and the third never begins.
+      compactions += 1;
+      const attempt = compactions;
+      send({ id: message.id, result: {} });
+      if (attempt === 3) { setTimeout(() => process.exit(17), 20); return; }
+      const current = { ...turn('inProgress'), id: 'turn-compaction-' + attempt };
+      activeTurnId = current.id;
+      const item = { type: 'contextCompaction', id: 'compaction-' + attempt };
+      const at = { threadId: message.params.threadId, turnId: current.id };
+      setTimeout(() => {
+        send({ method: 'turn/started', params: { threadId: message.params.threadId, turn: current } });
+        send({ method: 'item/started', params: { ...at, startedAtMs: Date.now(), item } });
+        if (attempt === 2) return;
+        send({ method: 'item/completed', params: { ...at, completedAtMs: Date.now(), item } });
+        activeTurnId = undefined;
+        send({ method: 'turn/completed', params: { threadId: message.params.threadId, turn: { ...current, status: 'completed' } } });
+      }, 20);
+      return;
+    }
     case 'review/start':
       send({ id: message.id, result: {
         turn: turn('inProgress'),

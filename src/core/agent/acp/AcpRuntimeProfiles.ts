@@ -125,6 +125,8 @@ export interface AcpRuntimeProfile {
   tasksOnly?: true;
   /** Whether a call with input is `tool` of the MCP server `server`, by the exact names that this agent gives such a call. */
   namesClientTool?(call: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>, server: string, tool: string): boolean;
+  /** Whether a call is the agent shortening its memory of the session, which ACP v1 has no update for. */
+  shortensMemory?(call: Pick<AcpToolCallUpdate, '_meta'>): boolean;
   /** A prompt that starts with one of its slash commands ends its turn before the command's work: each is sent as plain words. */
   slashCommandsOutliveTurn?: true;
   /** For an agent with its own login alone: its command that ends with 0 where the person is signed in, and the one that signs in. */
@@ -393,6 +395,7 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   namesClientTool: ({ title, _meta }, server, tool) =>
     [`mcp__${server}__${tool}`, `${server}: ${tool}`].includes(title?.trim() ?? '') &&
     (_meta?.claudeCode as { toolName?: unknown } | undefined)?.toolName === `mcp__${server}__${tool}`,
+  shortensMemory: ({ _meta }) => (_meta?.claudeCode as { toolName?: unknown } | undefined)?.toolName === 'compact',
   descriptor: descriptor('claude-agent-acp', {
     billing: { provider: 'Anthropic', plan: 'Claude' },
     ways: [
