@@ -120,6 +120,8 @@ function describeCheckoutAttention(
       return { label: 'Worktree setup failed', kind: 'checkout', tone: 'error' };
     case 'MISSING':
     case 'PRUNABLE':
+      // Merged work needs its folder no more.
+      if (isMerged(task.projection)) return undefined;
       // A task worktree and an imported checkout both read as the checkout.
       return { label: 'Checkout missing', kind: 'checkout', tone: 'error' };
   }

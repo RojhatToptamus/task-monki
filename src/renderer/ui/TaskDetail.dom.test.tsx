@@ -227,6 +227,37 @@ describe('imported task actions', () => {
     expect(heading().textContent).toBe('Round the total');
   });
 
+  it('offers to remove a finished task\'s worktree, holds it while changes would be lost, and offers to restore it once it is gone', () => {
+    const props = detailProps();
+    props.onRemoveWorktree = vi.fn();
+    const menu = (change: Partial<PageProps>) => {
+      const view = render(<Page {...props} {...change} />);
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Task options for Test task' }), { key: 'ArrowDown' });
+      return { view, item: (name: string) => within(screen.getByRole('menu')).queryByRole('menuitem', { name: new RegExp(`^${name}`, 'u') }) };
+    };
+    const done = makeTaskRecord({ ...props.task, workflowPhase: 'DONE', projection: { worktree: 'PRESENT', git: 'CLEAN' } });
+    const managed = { ...props.worktree!, ownership: 'MANAGED' as const };
+    const clean = makeGitSnapshotRecord({ status: 'CLEAN' });
+
+    // Work that goes on needs its folder, and the person's own folder is not Task Monki's to remove.
+    for (const change of [{ worktree: managed, gitSnapshot: clean }, { task: done, gitSnapshot: clean }]) {
+      const { view, item } = menu(change);
+      expect(item('Remove worktree')).toBeNull();
+      view.unmount();
+    }
+    const dirty = menu({ task: done, worktree: managed });
+    expect(dirty.item('Remove worktree')?.getAttribute('data-disabled')).toBe('');
+    dirty.view.unmount();
+    const ready = menu({ task: done, worktree: managed, gitSnapshot: clean });
+    fireEvent.click(ready.item('Remove worktree')!);
+    expect(props.onRemoveWorktree).toHaveBeenCalledWith('task-1');
+    ready.view.unmount();
+    const gone = menu({ task: done, worktree: { ...managed, status: 'MISSING' }, gitSnapshot: clean });
+    expect(gone.item('Remove worktree')).toBeNull();
+    fireEvent.click(gone.item('Restore worktree')!);
+    expect(props.onRestoreWorktree).toHaveBeenCalledWith('task-1');
+  });
+
   function reviewNeedsChanges(props: PageProps) {
     props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', projection: {
       ...props.task!.projection,

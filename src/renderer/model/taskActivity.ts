@@ -1110,6 +1110,9 @@ function worktreeVerificationItem(
   payload: Record<string, unknown>
 ): TaskActivityCandidate | undefined {
   const status = stringField(payload, 'status') as WorktreeStatus | undefined;
+  if (stringField(payload, 'removedBy') === 'PERSON') {
+    return item(event, 'workflow', 'User', 'Worktree removed', undefined, 'info');
+  }
   if (status === 'ERROR' || status === 'MISSING') {
     return item(
       event,

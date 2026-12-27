@@ -747,6 +747,21 @@ prepares the worktree, prepares it again, or opens a pull request: such a task
 can be archived before its first turn, also when the preparation failed or was
 interrupted.
 
+**Remove worktree** in the menu of a task that is done, canceled, archived or merged
+removes only the folder on this computer. The task, its chats, its reviews, its commits
+and its branch stay, and its preview stops with its data kept. It asks for no
+confirmation, because **Restore worktree** in the same place, Undo in the toast, or the
+next message brings the folder back at the task's last commit. The task itself stays as
+it was, and its history says that the person removed the worktree. An imported checkout
+is the person's own folder and is never removed.
+
+Nothing goes that a person could miss. Task Monki refuses, with the names, while the
+folder has uncommitted or untracked files, or files that Git ignores. Three kinds of
+ignored files do not hold it, because they can be made again or are kept elsewhere:
+folders of tools such as `node_modules` and `dist`, caches such as `.DS_Store`, and files
+that the repository's own folder has with the same content. Nothing removes a folder by
+itself.
+
 Delete is permanent and applies only to the selected task. It deletes the
 selected task record and Task Monki-owned records scoped to that task: chats and
 their messages, task iterations, runs, domain events, artifacts, provider

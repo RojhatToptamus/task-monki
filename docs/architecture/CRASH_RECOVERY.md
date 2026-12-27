@@ -102,6 +102,11 @@ branch at another commit blocks recreation. Restoration never transfers dirty
 files or silently changes the base. The next message of the task's chat restores a
 missing worktree in the same way before its turn starts.
 
+A folder that the person removed (**Remove worktree**) leaves the same record as a missing
+one, and its history says that the person removed it. An interruption before Git removed the folder
+leaves it present. After that, the next start finds it missing. In both cases nothing but the
+folder is affected.
+
 Existing Design worktrees use ordinary verification before Git evidence refresh.
 Repository Designs keep an accepted Git snapshot reference separately from the
 latest observation. Refresh and restart do not advance that reference. Owned

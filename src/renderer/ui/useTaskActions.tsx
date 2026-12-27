@@ -565,6 +565,13 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     worktreePreparationPending: preparing,
     onPrepareWorktree: prepareWorktree,
     onRestoreWorktree: restoreWorktree,
+    // Chosen in a menu, which closes: its failure has no surface of its own.
+    onRemoveWorktree: (id) => {
+      track(() => ops.removeWorktree({ taskId: id })).then(async () => {
+        notify('Worktree removed.', 'success', { label: 'Undo', onSelect: () => void restoreWorktree(id) });
+        await refresh();
+      }, (caught: unknown) => reportActionError(caught, 'Could not remove the worktree.'));
+    },
     onListExistingWorktrees: ops.listExistingWorktrees,
     onReconnectWorktree: async (id, worktreePath) => {
       await track(() => ops.reconnectWorktree({ taskId: id, worktreePath }));

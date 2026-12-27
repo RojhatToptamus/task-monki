@@ -28,6 +28,7 @@ import type {
   PreviewImportRequest,
   ImportTaskRequest,
   ReconnectWorktreeRequest,
+  RemoveWorktreeRequest,
   UpdateWorktreeComparisonRequest,
   CreateDesignRequest,
   AddDesignReferencesRequest,
@@ -246,7 +247,7 @@ import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
 import { chatTitleFrom, isTurnUnderWay } from '../../shared/chat';
-import { lastCompletedTurn } from '../../shared/finishedWork';
+import { canRemoveWorktree, lastCompletedTurn } from '../../shared/finishedWork';
 import { sameFiles } from '../../shared/gitContent';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
 import { ChatLinks } from '../chat/ChatLinks';
@@ -3360,7 +3361,10 @@ export class TaskManagerService {
     }
     if (existing && input.intent !== 'CREATE') {
       const verified = await this.worktrees.verify(existing, repository.path);
-      const stored = await this.store.updateWorktree(verified, 'WORKTREE_VERIFIED');
+      // A folder known to be gone is not found gone again.
+      const stored = verified.status === 'MISSING' && sameWorktreeObservation(existing, verified)
+        ? existing
+        : await this.store.updateWorktree(verified, 'WORKTREE_VERIFIED');
       if (stored.status === 'PRESENT') {
         await this.refreshEvidenceInternal(
           { taskId: task.id },
@@ -4245,14 +4249,16 @@ export class TaskManagerService {
     return review.beforeGitSnapshotId ? (await this.store.getGitSnapshot(review.taskId, review.beforeGitSnapshotId))?.baseSha : undefined;
   }
 
-  /** A capture of the task with its base, its head and the worktree it was taken in, while that worktree is present. */
+  /** A capture of the task with its base, its head and a folder to read them in: its worktree, or the repository's own once that is gone. */
   private async requireCaptureOfTask(input: ReadTaskCommitsRequest, action: string) {
     const task = await this.requireNormalTask(input.taskId, action);
     const snapshot = typeof input.gitSnapshotId === 'string' ? await this.store.getGitSnapshot(task.id, input.gitSnapshotId) : undefined;
     if (!snapshot) throw new Error('This capture is not part of the task.');
     const worktree = await this.store.getWorktree(snapshot.worktreeId);
-    return worktree?.status === 'PRESENT' && snapshot.baseSha && snapshot.headSha
-      ? { worktreePath: worktree.worktreePath, base: snapshot.baseSha, head: snapshot.headSha }
+    const folder = worktree?.status === 'PRESENT' ? worktree.worktreePath
+      : worktree?.status === 'MISSING' ? (await this.store.getRepository(worktree.repositoryId))?.path : undefined;
+    return folder && snapshot.baseSha && snapshot.headSha
+      ? { worktreePath: folder, base: snapshot.baseSha, head: snapshot.headSha }
       : undefined;
   }
 
@@ -5736,6 +5742,31 @@ export class TaskManagerService {
     const toPhase = phaseArchivedFrom((await this.store.snapshot()).events.filter((event) => event.taskId === task.id));
     if (!toPhase) throw new UserFacingError('Task Monki has no record of where this task was archived from. Create it again instead.');
     return this.transitionTask({ taskId: task.id, toPhase });
+  }
+
+  /**
+   * Gives back the room that a finished task's folder takes. The task, its history, its reviews and its branch stay, and
+   * the folder comes back with Restore worktree or the next message.
+   */
+  async removeWorktree(input: RemoveWorktreeRequest): Promise<WorktreeRecord> {
+    return this.withTaskAction(input.taskId, 'Worktree removal', () =>
+      this.withRuntimeOperation(async () => {
+        const task = await this.requireNormalTask(input.taskId, 'Worktree removal');
+        const blocker = taskDeletionBlocker(task, await this.store.snapshot());
+        if (blocker) throw new UserFacingError(blocker);
+        const worktree = await this.requireWorktree(task);
+        if (!canRemoveWorktree(task, worktree)) throw new UserFacingError('Only the worktree of a finished task can be removed.');
+        const repository = await this.requireAvailableRepository(worktree.repositoryId);
+        // Nothing stops for a removal that is refused, and the record has the last commit, which it is restored from.
+        await this.worktrees.inspectRemoval(worktree, repository.path, { restorable: true });
+        await this.refreshEvidenceInternal({ taskId: task.id }, { persistOnlyIfChanged: true });
+        await this.stopArchivedTaskWork(task, worktree);
+        await this.snapshots.remove(task.id).catch(() => undefined);
+        const stored = await this.store.updateWorktree(await this.worktrees.free(await this.requireWorktree(task), repository.path), 'WORKTREE_VERIFIED', 'PERSON');
+        this.events.emit({ type: 'task.updated', taskId: task.id, payload: await this.requireTask(task.id), at: new Date().toISOString() });
+        return stored;
+      })
+    );
   }
 
   async deleteTask(input: DeleteTaskRequest): Promise<DeleteTaskResult> {

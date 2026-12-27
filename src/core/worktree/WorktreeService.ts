@@ -44,6 +44,24 @@ export function taskWorktreeRoot(): string {
 
 const FOLDER_GONE = 'Its folder was moved or deleted.';
 
+/** Ignored folders and files that a tool makes again. Anything else that Git ignores can be the person's only copy. */
+const MADE_AGAIN = {
+  folder: /^(?:node_modules|bower_components|Pods|DerivedData|dist|build|out|target|coverage|\.?venv|__pycache__|[\w.-]+\.egg-info|\.(?:next|nuxt|output|svelte-kit|astro|angular|turbo|parcel-cache|cache|gradle|dart_tool|build|tox|nyc_output|(?:pytest|mypy|ruff)_cache))$/u,
+  file: /^(?:\.DS_Store|Thumbs\.db|\.eslintcache|.+\.(?:tsbuildinfo|pyc))$/u
+} as const;
+/** The names that a refusal lists; the rest are counted. */
+const NAMED_FILES = 3;
+/** An ignored file up to this size is compared with the repository's own one. */
+const COMPARED_BYTES = 1024 * 1024;
+
+/** What a removal leaves alone beside uncommitted changes. */
+interface RemovalOptions {
+  /** Every file that Git ignores. */
+  preserveIgnored?: boolean;
+  /** Each file that `create` would not bring back and that a person could miss. */
+  restorable?: boolean;
+}
+
 export class WorktreeService {
   private readonly rootDir: string;
 
@@ -185,7 +203,8 @@ export class WorktreeService {
       return {
         ...record,
         status: 'MISSING',
-        error: FOLDER_GONE,
+        // One that was missing already keeps its reason.
+        error: record.status === 'MISSING' && record.error ? record.error : FOLDER_GONE,
         updatedAt: new Date().toISOString(),
         lastVerifiedAt: new Date().toISOString()
       };
@@ -227,7 +246,7 @@ export class WorktreeService {
     };
   }
 
-  async inspectRemoval(record: WorktreeRecord, repositoryPath: string, options: { preserveIgnored?: boolean } = {}): Promise<WorktreeRecord> {
+  async inspectRemoval(record: WorktreeRecord, repositoryPath: string, options: RemovalOptions = {}): Promise<WorktreeRecord> {
     this.assertManaged(record);
     await this.ensureOwnedRoot();
     await this.assertOwnedRecordPath(record);
@@ -261,11 +280,21 @@ export class WorktreeService {
         'The worktree has uncommitted changes. Commit or discard them first.'
       );
     }
+    if (options.restorable) {
+      // `create` brings back exactly what the record names, so nothing else may be lost, and the record has to hold.
+      if (verified.status !== 'PRESENT') throw new UserFacingError(verified.error ?? 'Git could not read the worktree.');
+      const own = await ownIgnoredFiles(record.worktreePath, repositoryPath);
+      if (own.length > 0) {
+        const more = own.length - NAMED_FILES;
+        const names = `${own.slice(0, NAMED_FILES).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+        throw new UserFacingError(`The worktree still has ${names}, which Git ignores. Move or delete ${own.length === 1 ? 'it' : 'them'} first.`);
+      }
+    }
 
     return verified;
   }
 
-  async remove(record: WorktreeRecord, repositoryPath: string, options: { preserveIgnored?: boolean } = {}): Promise<WorktreeRecord> {
+  async remove(record: WorktreeRecord, repositoryPath: string, options: RemovalOptions = {}): Promise<WorktreeRecord> {
     const verified = await this.inspectRemoval(record, repositoryPath, options);
     if (verified.status === 'REMOVED') return verified;
     await git(repositoryPath, ['worktree', 'remove', record.worktreePath], 60_000);
@@ -276,6 +305,15 @@ export class WorktreeService {
       updatedAt: new Date().toISOString(),
       lastVerifiedAt: new Date().toISOString()
     };
+  }
+
+  /**
+   * Removes the folder of finished work and nothing else. Its record is then that of a missing worktree, whose branch
+   * and commit `create` restores it from.
+   */
+  async free(record: WorktreeRecord, repositoryPath: string): Promise<WorktreeRecord> {
+    const removed = await this.remove(record, repositoryPath, { restorable: true });
+    return { ...removed, status: 'MISSING', error: 'You removed its folder.' };
   }
 
   /**
@@ -537,6 +575,31 @@ async function pathExists(filePath: string): Promise<boolean> {
   try {
     await fs.access(filePath);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Files that Git ignores and that a person could miss: no tool makes them again, and the repository's own folder has no same one. */
+async function ownIgnoredFiles(worktreePath: string, repositoryPath: string): Promise<string[]> {
+  const listed = (await git(worktreePath, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory', '-z'])).split('\0').filter(Boolean);
+  const own: string[] = [];
+  for (const entry of listed) {
+    const folder = entry.endsWith('/');
+    const name = path.posix.basename(entry);
+    if ((folder ? MADE_AGAIN.folder : MADE_AGAIN.file).test(name)) continue;
+    if (!folder && await sameFile(path.join(worktreePath, entry), path.join(repositoryPath, entry))) continue;
+    own.push(entry);
+  }
+  return own;
+}
+
+async function sameFile(left: string, right: string): Promise<boolean> {
+  try {
+    const [one, other] = await Promise.all([fs.lstat(left), fs.lstat(right)]);
+    if (!one.isFile() || !other.isFile() || one.size !== other.size || one.size > COMPARED_BYTES) return false;
+    const [ours, theirs] = await Promise.all([fs.readFile(left), fs.readFile(right)]);
+    return ours.equals(theirs);
   } catch {
     return false;
   }

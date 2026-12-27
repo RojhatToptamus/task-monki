@@ -1278,6 +1278,11 @@ export interface ReopenTaskRequest {
   taskId: string;
 }
 
+/** Removes a finished task's folder. The task, its branch and its history stay. */
+export interface RemoveWorktreeRequest {
+  taskId: string;
+}
+
 export interface DeleteTaskRequest {
   taskId: string;
   removeWorktree?: boolean;
