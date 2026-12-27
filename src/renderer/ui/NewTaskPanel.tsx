@@ -359,7 +359,7 @@ export function NewTaskPanel({
   const empty = rowsSettled && teamsSettled && shownRows.length === 0 && !teamLists.error && !runnerSignIn;
   // Why nothing is listed and its one step: on This computer, choosing a folder; else as the hub knows it.
   const emptyNote: { words: string; step?: EmptyStep } | undefined = !empty ? undefined : thisComputer
-    ? { words: 'No repositories' }
+    ? { words: 'No projects' }
     : emptyRepositoriesNote(teamLists.lists ?? [], (organizationId) =>
       hubSession?.member?.memberships.some((membership) => membership.organizationId === organizationId && membership.role !== 'member') ?? false);
   const emptySettings = emptyNote?.step && emptyNote.step.kind !== 'RETRY' ? emptyNote.step : undefined;
@@ -792,7 +792,7 @@ export function NewTaskPanel({
       return;
     }
     if (!row || !localOffered) {
-      setError('Select a repository before creating a task.');
+      setError('Select a project before creating a task.');
       return;
     }
     submittingRef.current = true;
@@ -805,7 +805,7 @@ export function NewTaskPanel({
         created = true;
         return;
       }
-      if (!localRepository) throw new Error('Choose a repository.');
+      if (!localRepository) throw new Error('Choose a project.');
       const repositoryId = localRepository.id;
       // Work opened from a pull request or a checkout keeps the agent settings chosen here, over the defaults.
       const { connectionId: _named, ...defaults } = defaultAgentSettings ?? {};
@@ -993,7 +993,7 @@ export function NewTaskPanel({
       return;
     }
     if (!workRepositoryId) {
-      setError('Select a repository before refining the description.');
+      setError('Select a project before refining the description.');
       return;
     }
     setProposal(undefined);

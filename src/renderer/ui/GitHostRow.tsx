@@ -15,7 +15,7 @@ import { Text } from '../parts/Text';
 import { settingTone } from './settingsList';
 
 /**
- * A Git host's row in Settings › Repositories' Hosts: its name, its state at the right and its one
+ * A Git host's row in Settings › Projects' Hosts: its name, its state at the right and its one
  * step. Main holds the link. The step opens the field for an access token in the row, which goes to
  * main alone. Disconnect deletes the token here, and the host's own page ends it. GitHub CLI's
  * sign-in is the person's to end in a terminal. The line under the row is a polite live region.

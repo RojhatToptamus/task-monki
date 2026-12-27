@@ -677,9 +677,9 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const revealRepository = useCallback(async (repositoryId: string) => {
     try {
       const result = await ops.executeOpenTargetAction({ target: { type: 'repository', repositoryId }, action: 'reveal' });
-      if (!result.ok) notify(result.message ?? 'Could not reveal the repository.', 'error');
+      if (!result.ok) notify(result.message ?? 'Could not reveal the project.', 'error');
     } catch (caught) {
-      reportActionError(caught, 'Could not reveal the repository.');
+      reportActionError(caught, 'Could not reveal the project.');
     }
   }, [notify, ops, reportActionError]);
   /** Adds a Git folder the person chooses by hand. */
@@ -717,7 +717,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       await refresh();
       notify(`${repository.name} refreshed.`, 'success');
     } catch (caught) {
-      reportActionError(caught, 'Could not refresh repository.');
+      reportActionError(caught, 'Could not refresh the project.');
     }
   }, [notify, ops, refresh, reportActionError]);
   const reconnectRepository = useCallback(async (repositoryId: string) => {
@@ -729,7 +729,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       await refresh();
       notify(`${repository.name} reconnected.`, 'success');
     } catch (caught) {
-      reportActionError(caught, 'Could not reconnect repository.');
+      reportActionError(caught, 'Could not reconnect the project.');
     }
   }, [hostNative, notify, ops, refresh, reportActionError]);
   const requestRepositoryDisconnect = useCallback(async (repositoryId: string) => {
@@ -740,7 +740,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       if (!repository) throw new Error('Repository not found.');
       setRepositoryDisconnect({ repository, impact });
     } catch (caught) {
-      reportActionError(caught, 'The repository’s tasks could not be read.');
+      reportActionError(caught, 'The project’s tasks could not be read.');
     }
   }, [ops, reportActionError, snapshot.repositories]);
   // The dialog says why a disconnection failed.

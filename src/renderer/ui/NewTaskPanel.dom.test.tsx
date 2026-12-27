@@ -546,7 +546,7 @@ describe('mounted New task on This computer\'s connections', () => {
     render(panel({ projects }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Build a timer.' } });
     const open = async () => {
-      fireEvent.click(screen.getByRole('combobox', { name: 'Repository' }));
+      fireEvent.click(screen.getByRole('combobox', { name: 'Project' }));
       fireEvent.click(await screen.findByRole('option', { name: 'New project…' }));
       return within(await screen.findByRole('dialog', { name: 'New project' }));
     };
@@ -566,7 +566,7 @@ describe('mounted New task on This computer\'s connections', () => {
     const missing = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, capabilities: codexCapabilities(),
       readiness: createRuntimeReadiness('NOT_INSTALLED', 'codex was not found on PATH.') }, models: [], refreshedAt: '2026-08-27T00:00:00.000Z' };
     render(panel({ repositories: [], runtimes: [missing], onAddRepository }));
-    expect(screen.getByText('No repositories')).toBeTruthy();
+    expect(screen.getByText('No projects')).toBeTruthy();
     expect(screen.queryByText(/not found on PATH/u)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
     expect(onAddRepository).toHaveBeenCalledOnce();

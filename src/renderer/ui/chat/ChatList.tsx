@@ -21,7 +21,7 @@ import type { ListHost, ListSteps, ListWords } from './useListSteps';
 import { Empty } from '../../parts/Empty';
 import { piece, pieces } from '../../parts/piece';
 
-const ORDERS: ReadonlyArray<{ order: ChatOrder; label: string }> = [{ order: 'TIME', label: 'By time' }, { order: 'REPOSITORY', label: 'By repository' }];
+const ORDERS: ReadonlyArray<{ order: ChatOrder; label: string }> = [{ order: 'TIME', label: 'By time' }, { order: 'REPOSITORY', label: 'By project' }];
 /** So far the pointer moves before a press on a pinned row is a drag. */
 const DRAG_FROM = 4;
 

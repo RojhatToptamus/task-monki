@@ -123,8 +123,8 @@ export function BoardEditorModal({
         </Field>
       ) : null}
       {offersRepositories ? (
-        <Field label="Repositories" end={<Narrowed all="All repositories" chosen={repositoryIds.length} disabled={busy} onClear={() => setRepositoryIds([])} />}>
-          <Checkboxes chosen={repositoryIds} finds="Search repositories" disabled={busy} onChange={setRepositoryIds}
+        <Field label="Projects" end={<Narrowed all="All projects" chosen={repositoryIds.length} disabled={busy} onClear={() => setRepositoryIds([])} />}>
+          <Checkboxes chosen={repositoryIds} finds="Search projects" disabled={busy} onChange={setRepositoryIds}
             options={repositories.map((option) => ({ value: option.id, label: option.name, note: option.status === 'AVAILABLE' ? option.displayPath : option.status === 'MISSING' ? 'Missing' : 'Invalid' }))} />
         </Field>
       ) : null}
@@ -280,7 +280,7 @@ export function RepositoryDisconnectModal({
 }) {
   const disconnect = useAction();
   return (
-    <ConfirmDialog title={`Disconnect ${repository.name}?`} confirmLabel="Disconnect repository" busyLabel="Disconnecting…" action={disconnect} held={impact.blockingReason}
+    <ConfirmDialog title={`Disconnect ${repository.name}?`} confirmLabel="Disconnect project" busyLabel="Disconnecting…" action={disconnect} held={impact.blockingReason}
       body={impact.taskCount > 0
         ? `${pluralize(impact.taskCount, 'task')} and all files stay. Agents can work here again once you reconnect it.`
         : 'All files stay.'}

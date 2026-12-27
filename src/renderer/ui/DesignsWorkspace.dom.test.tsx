@@ -346,12 +346,12 @@ describe('mounted Design workspace', () => {
     render(<DesignsWorkspace {...workspaceProps({ hasDesigns: false, selectedDesignId: undefined,
       project: undefined, repositories: [repository], onCreateDesign, onInspectRepository })} />);
     // Blank first; the repositories after it, in the composer's repository chip.
-    const repositoryChip = screen.getByRole('button', { name: 'Repository: Blank' });
+    const repositoryChip = screen.getByRole('button', { name: 'Project: Blank' });
     fireEvent.keyDown(repositoryChip, { key: 'ArrowDown' });
     expect((await screen.findAllByRole('menuitemradio')).map((item) => item.textContent)).toEqual(['Blank', 'Shop']);
     fireEvent.keyDown(screen.getByRole('menuitemradio', { name: 'Shop' }), { key: 'Enter' });
     await waitFor(() => expect(onInspectRepository).toHaveBeenCalledWith(repository.id));
-    expect(await screen.findByRole('button', { name: 'Repository: Shop' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Project: Shop' })).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'New Design' }), { target: { value: 'Refine the product cards.' } });
     await waitFor(() => expect(waits(screen.getByRole('button', { name: 'Send' }))).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));

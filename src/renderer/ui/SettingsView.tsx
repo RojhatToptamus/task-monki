@@ -83,7 +83,7 @@ type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' 
 export type SettingsSection = AppSection | TeamSection;
 
 const APP_SECTIONS: Array<{ id: AppSection; label: string }> = [
-  { id: 'repositories', label: 'Repositories' },
+  { id: 'repositories', label: 'Projects' },
   { id: 'agents', label: 'Agents' },
   { id: 'models', label: 'Models' },
   { id: 'profiles', label: 'Profiles' },
@@ -262,7 +262,7 @@ function coveredPane(section: SettingsSection, cover: ReactNode) {
 }
 
 /**
- * Settings › Repositories: each of the person's teams', then This computer's own where the
+ * Settings › Projects: each of the person's teams', then This computer's own where the
  * platform has it, kept by its engine while that is not ready. The teams' lists are read once,
  * as the pane opens.
  */
@@ -270,10 +270,10 @@ function RepositoriesPane({ local, session }: { local?: LocalSettingsProps; sess
   const memberships = orderedTeams(session?.member?.memberships ?? []);
   const read = useTeamRepositories(session?.client, memberships.map((team) => team.organizationId));
   const sections = session ? <TeamRepositorySections client={session.client} teams={memberships} read={read} /> : undefined;
-  if (!local) return <Section title="Repositories">{sections}</Section>;
+  if (!local) return <Section title="Projects">{sections}</Section>;
   if (local.cover) {
     return sections ? (
-      <Section title="Repositories">
+      <Section title="Projects">
         {sections}
         <Section title="This computer">{local.cover}</Section>
       </Section>

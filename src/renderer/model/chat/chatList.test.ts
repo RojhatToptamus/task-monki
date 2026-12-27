@@ -22,10 +22,10 @@ it('puts those that need the person first, then the pinned ones in their own ord
   expect(shape(chatGroups(rows, { order: 'TIME', open: 'asks', now: NOW }))[0]).toBe('Pinned: asks first second');
 });
 
-it('groups the rest by repository, by name, with those of none last', () => {
+it('groups the rest by project, by name, with those of none last', () => {
   const { repository: _none, ...bare } = row('bare');
   const rows = [bare, row('w', { repository: 'website' }), row('b1'), row('b2')];
-  expect(shape(chatGroups(rows, { order: 'REPOSITORY', now: NOW }))).toEqual(['billing: b1 b2', 'website: w', 'No repository: bare']);
+  expect(shape(chatGroups(rows, { order: 'REPOSITORY', now: NOW }))).toEqual(['billing: b1 b2', 'website: w', 'No project: bare']);
 });
 
 it('keeps every row in its place while the person is on the list, with its new state', () => {

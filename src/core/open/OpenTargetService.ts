@@ -278,7 +278,7 @@ export class OpenTargetService {
       throw new Error('Repository is not recorded by Task Monki.');
     }
     if (repository.status === 'DISCONNECTED') {
-      throw new UserFacingError('Repository is disconnected.');
+      throw new UserFacingError('The project is disconnected.');
     }
     const normalized = this.normalizeLocalPath(repository.path);
     return await this.classifyPath(ref, normalized, normalized);

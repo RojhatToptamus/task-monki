@@ -1212,7 +1212,7 @@ export class SqliteTaskStore {
             path.resolve(repository.path) === path.resolve(preflight.root!)
         )
       ) {
-        throw new UserFacingError('Repository path is already connected to another repository.');
+        throw new UserFacingError('This folder belongs to another project already.');
       }
       const repository: Repository = {
         ...existing,
@@ -2040,7 +2040,7 @@ export class SqliteTaskStore {
       if (input.request.source?.kind === 'EXISTING_REPOSITORY') {
         if (!existingRepository || !isWorkRepository(existingRepository) ||
             existingRepository.status !== 'AVAILABLE' || existingRepository.id !== input.repository.id) {
-          throw new UserFacingError('Select an available registered repository.');
+          throw new UserFacingError('Select an available project.');
         }
         repository = existingRepository;
       } else {
@@ -3854,7 +3854,7 @@ export class SqliteTaskStore {
       throw new Error('Normal task creation requires a registered repository.');
     }
     if (repository.status !== 'AVAILABLE') {
-      throw new UserFacingError('Repository is not available.');
+      throw new UserFacingError('The project is not available.');
     }
 
     if (fork && input.attachmentDraftId) {

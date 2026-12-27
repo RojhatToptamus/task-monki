@@ -556,7 +556,7 @@ export function selectTaskCardRepositoryIdentity(
   const repository = repositories.get(repositoryId);
   return {
     showRepo: showRepositoryForView || repository?.status !== 'AVAILABLE',
-    repositoryName: repository?.name ?? 'Missing repository'
+    repositoryName: repository?.name ?? 'Missing project'
   };
 }
 

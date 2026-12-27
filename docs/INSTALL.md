@@ -77,8 +77,8 @@ If a Linux computer blocks Codex's sandbox, no turn starts, and the agent's row 
 
 You need this only to open pull requests or merge requests and to start tasks from them or from issues. Without it, the task page shows the `git push` command for your branch.
 
-- **GitHub:** install [GitHub CLI](https://cli.github.com) and run `gh auth login`. Task Monki uses that login. You can also paste an access token in **Settings › Repositories**. **Create a token** there opens GitHub's page with the permissions filled in.
-- **GitLab:** paste an access token with the `api` and `write_repository` scopes in **Settings › Repositories**.
+- **GitHub:** install [GitHub CLI](https://cli.github.com) and run `gh auth login`. Task Monki uses that login. You can also paste an access token in **Settings › Projects**. **Create a token** there opens GitHub's page with the permissions filled in.
+- **GitLab:** paste an access token with the `api` and `write_repository` scopes in **Settings › Projects**.
 
 Only github.com and gitlab.com are supported. If a branch goes to a fork or changes Git LFS files, you push it yourself.
 
@@ -104,7 +104,7 @@ If this version cannot read the data of an older one, the app says so and offers
 ## Remove Task Monki
 
 1. Open **Settings › Agents**. Select **Sign out** for each plan and **Remove key** for each API key.
-2. Open **Settings › Repositories**. Select **Disconnect** for each token that you pasted, then revoke it on GitHub or GitLab.
+2. Open **Settings › Projects**. Select **Disconnect** for each token that you pasted, then revoke it on GitHub or GitLab.
 3. Stop each running Preview. If it has a database, choose **Delete data**.
 4. Quit Task Monki and remove the app. On Windows, uninstall it in the system settings.
 5. Before you delete the worktrees, commit the work that you want to keep. Uncommitted changes are lost with the folder.

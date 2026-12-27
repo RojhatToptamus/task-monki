@@ -8,7 +8,7 @@ export type GitHostLinkAction = 'CONNECT' | 'DISCONNECT';
 export type GitHostLine = ReadonlyArray<string | { code: string } | { text: string; url: string }>;
 
 /**
- * What a Git host's row in Settings › Repositories shows of its link: its state at the right in a few
+ * What a Git host's row in Settings › Projects shows of its link: its state at the right in a few
  * words and its ink, the step beside it, and, under the row, the one line a step needs.
  */
 export interface GitHostRowView {

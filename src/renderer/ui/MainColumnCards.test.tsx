@@ -84,13 +84,13 @@ describe('InboxRow', () => {
     const html = renderToStaticMarkup(
       <InboxRow
         item={boardTasks({ local: [attentionTask()] })[0]!}
-        place="Missing repository"
+        place="Missing project"
         onSelect={() => {}}
         onRespondToInteraction={async () => {}}
       />
     );
 
-    expect(html).toContain('Missing repository');
+    expect(html).toContain('Missing project');
   });
 
   it('shows the command beside an inline approval, in the Agent tab order', () => {

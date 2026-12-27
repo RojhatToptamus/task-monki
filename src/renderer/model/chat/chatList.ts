@@ -90,7 +90,6 @@ export interface ChatGroup {
 
 export const NEEDS_YOU = 'Needs you';
 export const PINNED = 'Pinned';
-const NO_REPOSITORY = 'No repository';
 
 /**
  * The list in its groups: those that need the person, the pinned ones in the person's own order, and
@@ -101,7 +100,7 @@ export function chatGroups(rows: readonly ChatRow[], { order, open, now }: { ord
   const needs: ChatRow[] = [];
   const pinned: ChatRow[] = [];
   const rest = new Map<string, ChatRow[]>();
-  const groupOf = order === 'TIME' ? timeGroup(now) : (row: ChatRow) => row.repository ?? NO_REPOSITORY;
+  const groupOf = order === 'TIME' ? timeGroup(now) : (row: ChatRow) => row.repository ?? NO_PROJECT;
   for (const row of rows) {
     if (row.state === 'NEEDS_PERSON' && row.id !== open) needs.push(row);
     else if (row.pinned) pinned.push(row);
@@ -113,7 +112,7 @@ export function chatGroups(rows: readonly ChatRow[], { order, open, now }: { ord
     }
   }
   const others = [...rest].map(([label, members]) => ({ label, rows: members }));
-  const last = ({ label }: ChatGroup) => Number(label === NO_REPOSITORY || label === NO_PROJECT);
+  const last = ({ label }: ChatGroup) => Number(label === NO_PROJECT);
   if (order === 'REPOSITORY') others.sort((left, right) => last(left) - last(right) || left.label.localeCompare(right.label));
   return [
     { label: NEEDS_YOU, rows: needs },

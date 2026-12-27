@@ -94,7 +94,7 @@ function ChatSettings({ local: { settings, onSetAppSettings } }: { local: ThisCo
         )} />
         <Row name="Stay awake while agents work" note="Closing the lid can still put a laptop to sleep."
           steps={<Switch label="Stay awake while agents work" checked={settings.keepAwake !== false} onChange={(keepAwake) => void onSetAppSettings({ keepAwake })} />} />
-        <Row name="Agents use other chats" note="An agent can read and ask the other chats of its repository. What it writes there waits for your yes."
+        <Row name="Agents use other chats" note="An agent can read and ask the other chats of its project. What it writes there waits for your yes."
           steps={<Switch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />} />
         <Row name="Notifications" note="When an agent needs you or is done, and you look elsewhere."
           steps={<Switch label="Notifications" checked={settings.chatNotifications} onChange={(chatNotifications) => void onSetAppSettings({ chatNotifications })} />} />

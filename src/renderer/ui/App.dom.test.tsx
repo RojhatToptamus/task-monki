@@ -152,7 +152,7 @@ it('goes back and forward through the places seen: a page, a task over it, and a
   fireEvent.click(screen.getByRole('button', { name: 'Models' }));
   expect(screen.getByRole('heading', { name: 'Models' })).toBeTruthy();
   fireEvent.click(step('Back'));
-  expect(screen.getByRole('heading', { name: 'Repositories' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Projects' })).toBeTruthy();
   fireEvent.keyDown(document.body, { code: 'BracketLeft', ctrlKey: true });
   expect(await screen.findByRole('region', { name: 'Current step' })).toBeTruthy();
   // It comes back on the tab that showed last.

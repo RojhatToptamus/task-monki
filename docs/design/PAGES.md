@@ -6,7 +6,7 @@ step does.
 
 ## A task in a list
 
-**The card of a task** has one order: the repository, only when the list has more than one; the state, only
+**The card of a task** has one order: the project, only when the list has more than one; the state, only
 when the lane does not say it; the title; one quiet line for a copy of another task or for the findings of a
 review; then the pull request with its number. The progress of its checks shows only when the state does not
 say it. The whole card opens the task. While its name is changed, a field with the same words
@@ -148,7 +148,7 @@ then sends it. Shift+Cmd+F gives a file the whole page.
   one kind fold behind one row. A task opens on its page, or on the page of the chats in its chat. **Find in a chat** (Cmd+F) stands at the top right of the
   chat and says which place of how many it shows.
 - **The groups of a list** are Needs you, Pinned in the person's own order, then the rest by time or by
-  repository. Archived is one row at the foot. Archive takes the row away at once and offers Undo. Delete
+  project. Archived is one row at the foot. Archive takes the row away at once and offers Undo. Delete
   asks first and says what goes and what stays.
 
 ## Designs
@@ -165,11 +165,11 @@ A new Design is one field, as a new chat is. What it starts from is a choice in 
 ## New task
 
 The source is chosen in the place of the title: new work, an issue, a pull request or a checkout. Then come the
-repository, the title, which comes by itself when it stays empty, and the description with the
+project, the title, which comes by itself when it stays empty, and the description with the
 agent's settings. The foot has Cancel, **Create task** and **Start work**, which also sends the first message.
 
-- What the work starts from stands at the end of the repository's name: the branch that is checked out, or another
-  one that the person chooses. A repository with one branch shows none.
+- What the work starts from stands at the end of the project's name: the branch that is checked out, or another
+  one that the person chooses. A project with one branch shows none.
   Its list has what is checked out first, then the default branch, then the newest work. The branches of tasks
   stand last, under **Tasks**, with the task's words and its short id. Every list of bases has this order.
 - Work that already has a task stays in its list with "Has task". Chosen, it asks for nothing more, and the
@@ -194,7 +194,7 @@ agent's settings. The foot has Cancel, **Create task** and **Start work**, which
   opens them in a dialog over the page. It never says who pays. That is said where the account is chosen.
 - A task whose agent is signed out offers to connect it in place of Retry and Continue.
 
-**The first setup** is one column of the same rows: the repository, the agent and Git, then **Finish setup**,
+**The first setup** is one column of the same rows: the project, the agent and Git, then **Finish setup**,
 which only Git can hold.
 
 ## This computer while its host is not ready

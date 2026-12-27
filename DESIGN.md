@@ -610,7 +610,7 @@ because the rail says where the person is.
   away.
 - **Back and Forward stand at one place on every page.** They lead through what the person saw: a page, a
   saved view, a task on the tab that they left, a chat, a Design. One that is gone is skipped.
-- Repositories are managed in Settings. Where one is chosen, a new project can be made, and nothing else.
+- Projects are managed in Settings. Where one is chosen, a new one can be made, and nothing else.
 - An edge between two panels is a handle, also for the keys.
 - **One thing scrolls.** The head and the field for a message stay.
 - **A change of tabs moves nothing around it.**

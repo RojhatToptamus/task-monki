@@ -74,7 +74,7 @@ setup before entering the board and creating tasks; meanwhile New task waits in
 its place and says so. Where the platform has a canvas (macOS), a user can enter Designs
 without a source repository, because standalone Designs use Task Monki-managed storage. Finishing setup
 re-checks Git before the completion flag is saved. GitHub's and GitLab's links are not part of setup: Settings ›
-Repositories connects them, and the steps that need one say when it is missing. A passively discovered on-demand runtime is startable but is not
+Projects connects them, and the steps that need one say when it is missing. A passively discovered on-demand runtime is startable but is not
 labeled Ready until its runtime-owned live check succeeds. Authentication,
 account incompatibility, and protocol failure remain distinct states, each
 said under the model in its own words. New task and a task offer to connect an
@@ -110,7 +110,7 @@ Any folder that is a Git checkout can be added, whatever its remote. The chosen
 repository stays chosen. With nothing to list, New Task says so, with Choose
 folder.
 
-Settings › Repositories holds the GitHub and GitLab rows and one table of the
+Settings › Projects holds the GitHub and GitLab rows and one table of the
 folders. A folder whose remote is on github.com or gitlab.com delivers there
 through the person's link. GitHub's link is the sign-in of GitHub CLI (`gh`) on
 this computer, which counts without a step in Task Monki, or an access token

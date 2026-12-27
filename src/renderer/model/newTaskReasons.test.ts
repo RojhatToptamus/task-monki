@@ -9,7 +9,7 @@ describe('why This computer\'s Create task waits', () => {
     expect(localBlock(text, settled)).toBeUndefined();
     expect(localBlock({ prompt: ' ' }, { ...settled, models: 'loading' })).toBe('Needs a description');
     const held: Array<[Partial<LocalCreationState>, string]> = [
-      [{ repositoryChosen: false }, 'Choose a repository'],
+      [{ repositoryChosen: false }, 'Choose a project'],
       [{ refining: true }, 'Refining…'],
       [{ models: 'loading' }, 'Loading models…'],
       [{ models: 'failed' }, 'Models could not be loaded'],

@@ -634,7 +634,7 @@ binary. Every other program, and what happens without it:
 - An agent, or Design's browser: its download.
 - `bubblewrap` on Linux: the sandbox check above. A run of Claude that only reads also
   needs `socat`, and runs no commands without both.
-- `gh`: optional. A GitHub token can be pasted in Settings › Repositories.
+- `gh`: optional. A GitHub token can be pasted in Settings › Projects.
 - Docker, and a project's own tools such as npm: only a preview whose
   configuration names them. The preview fails with the program and its step.
 - Editors and terminals: offered only where they are found.

@@ -168,7 +168,7 @@ describe('the list of chats', () => {
     show({ listChats: async () => entries.map((one) => ({ ...one, state: 'QUIET' as const })) });
     await waitFor(() => expect(groups()).toHaveLength(1));
     fireEvent.keyDown(list().getByRole('button', { name: 'Group chats' }), { key: 'ArrowDown' });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'By repository' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'By project' }));
     expect(groups()).toEqual(['billing: Round the tax, Lint', 'website: Name the total']);
     fireEvent.click(list().getByRole('button', { name: 'billing' }));
     expect(groups()).toEqual(['billing: ', 'website: Name the total']);

@@ -36,10 +36,10 @@ export function TaskRepositoryField({ rows, teams, rowKey, onRowChange, onNewPro
   const oneTeam = oneTeamRows(rows);
   // While the lists load the field is empty and says nothing: the form's reason says why it waits.
   return (
-    <Field label="Repository" end={base} {...(sharedWith ? { help: <>Shared with {sharedWith}</> } : {})}>
-      <Select label="Repository" value={rowKey ?? ''} fills showsNote finds disabled={disabled || rows.length === 0} onChange={onRowChange}
+    <Field label="Project" end={base} {...(sharedWith ? { help: <>Shared with {sharedWith}</> } : {})}>
+      <Select label="Project" value={rowKey ?? ''} fills showsNote finds disabled={disabled || rows.length === 0} onChange={onRowChange}
         {...(onNewProject ? { step: { label: 'New project…', onPress: onNewProject } } : {})}
-        placeholder={rows.length ? 'Select a repository' : ''}
+        placeholder={rows.length ? 'Select a project' : ''}
         options={rows.map((row) => {
           const folder = row.local?.repository.path;
           const notes = rowNotes(row, { ...(teams ? { teams } : {}), oneTeam });

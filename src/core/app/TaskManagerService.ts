@@ -1519,7 +1519,7 @@ export class TaskManagerService {
   async reconnectRepository(input: ReconnectRepositoryRequest): Promise<Repository> {
     const existing = await this.requireRepository(input.repositoryId);
     if (existing.status === 'AVAILABLE') {
-      throw new UserFacingError('Disconnect the repository before changing its path.');
+      throw new UserFacingError('Disconnect the project before changing its path.');
     }
     const impact = selectRepositoryImpact(await this.store.snapshot(), existing.id);
     if (impact.blockingReason) {
@@ -1533,7 +1533,7 @@ export class TaskManagerService {
   async refreshRepository(repositoryId: string): Promise<Repository> {
     const existing = await this.requireRepository(repositoryId);
     if (existing.status === 'DISCONNECTED') {
-      throw new UserFacingError('Reconnect the repository first.');
+      throw new UserFacingError('Reconnect the project first.');
     }
     const repository = await this.store.recordRepositoryPreflight(
       existing.id,
@@ -6636,7 +6636,7 @@ export class TaskManagerService {
   private async requireAvailableRepository(repositoryId: string): Promise<Repository> {
     const repository = await this.requireRepository(repositoryId);
     if (repository.status !== 'AVAILABLE') {
-      throw new UserFacingError(`Repository ${repository.name} is ${repository.status.toLowerCase()}.`);
+      throw new UserFacingError(`The project ${repository.name} is ${repository.status.toLowerCase()}.`);
     }
     return repository;
   }
