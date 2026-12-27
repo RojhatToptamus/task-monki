@@ -91,6 +91,9 @@ jobs:
           sudo apt-get install --yes --no-install-recommends fish
           npm run test:system
       - run: npm run build
+      - name: Verify the app with the host of a server
+        if: runner.os == 'macOS'
+        run: npm run verify:own-server
       - name: Build unpacked native package
         run: npm exec electron-builder -- --dir --publish never
         env:

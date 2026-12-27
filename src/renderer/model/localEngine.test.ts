@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
-import { engineStopped, engineUpdateStep, localNewTaskWait, type EngineStopped } from './localEngine';
+import type { ServerFailure } from '../../shared/host/desktopHost';
+import { engineStopped, engineUpdateStep, engineWait, localNewTaskWait, type EngineStopped } from './localEngine';
 
 const stopped = (reason: Exclude<EngineStopped['reason'], 'SERVER'>): EngineStopped => ({ state: 'stopped', reason, message: 'm', details: '' });
 
@@ -10,6 +11,23 @@ describe('engineStopped', () => {
       .map((reason) => [reason, engineStopped(stopped(reason)).step]))).toEqual({
       STARTUP: 'restart', CRASHED: 'restart', PROFILE_LOCKED: 'restart', PROFILE_OLDER_VERSION: 'fresh', PROFILE_OTHER_VERSION: 'update', PROFILE_CORRUPT: 'reveal'
     });
+  });
+});
+
+describe('a server', () => {
+  const step = (failure: ServerFailure) => engineStopped({ state: 'stopped', reason: 'SERVER', server: 'my-server', failure, details: '' }).step;
+
+  it('offers a step only where one helps, and the app\'s update where the app is too old', () => {
+    expect((['SIGN_IN', 'KEY_UNKNOWN', 'KEY_CHANGED', 'SSH', 'DOWNLOAD', 'DISK_FULL', 'INSTALL', 'LOGOUT', 'HOST'] as const).map(step)).toEqual(Array(9).fill('again'));
+    expect((['SYSTEM', 'APP_OLDER', 'AWAY', 'WORK'] as const).map(step)).toEqual([undefined, 'update', 'connect', 'stopWork']);
+  });
+
+  it('says what it waits for', () => {
+    const line = (status: Parameters<typeof engineWait>[0]) => engineWait(status).line;
+    expect(line({ state: 'starting', server: 'my-server' })).toBe('Connecting to my-server…');
+    expect(line({ state: 'starting', server: 'my-server', installing: 0 })).toBe('Downloading…');
+    expect(line({ state: 'starting', server: 'my-server', installing: 40 })).toBe('Installing on my-server, 40%');
+    expect(line({ state: 'restarting', server: 'my-server', details: '' })).toBe('Connecting again…');
   });
 });
 

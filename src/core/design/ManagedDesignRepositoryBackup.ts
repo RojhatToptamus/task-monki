@@ -12,7 +12,7 @@ import {
   syncDirectoryIfSupported,
   writePrivateFileAtomically
 } from '../filesystem/secureFilesystem';
-import { git, type GitExecutionOptions } from '../git/gitCli';
+import { git, NO_GIT_SETTINGS_ENV, type GitExecutionOptions } from '../git/gitCli';
 import {
   copyVerifiedPrivateFile,
   inspectPrivateImmutableFile
@@ -629,13 +629,9 @@ async function managedGit(
   argv: string[],
   additional: Pick<GitExecutionOptions, 'stdin'> = {}
 ): Promise<string> {
-  const nullDevice = process.platform === 'win32' ? 'NUL' : os.devNull;
   const options: GitExecutionOptions = {
     timeout: GIT_TIMEOUT_MS,
-    env: {
-      GIT_CONFIG_NOSYSTEM: '1',
-      GIT_CONFIG_GLOBAL: nullDevice
-    },
+    env: NO_GIT_SETTINGS_ENV,
     ...additional
   };
   return git(cwd, argv, options);

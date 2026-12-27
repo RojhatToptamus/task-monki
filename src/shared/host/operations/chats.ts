@@ -125,7 +125,7 @@ export const CHATS_OPERATIONS = {
   listChats: query<{ query?: string }, ChatListEntry[]>({ parse: object('the request'), fromStores: true }),
   /** The person's own order at the top of the list. */
   arrangeChats: command<ArrangeChatsRequest, void>({ parse: object('the request') }),
-  /** Starts a chat about a repository without a task. */
+  /** Starts a chat without a task: about a repository, or without a project. */
   startTalk: command<StartTalkRequest, { taskId: string }>({ parse: object('the request') }),
   /** Gives a chat without a task its own branch and files. */
   makeTalkTask: command<{ taskId: string }, void>({ parse: object('the request') }),

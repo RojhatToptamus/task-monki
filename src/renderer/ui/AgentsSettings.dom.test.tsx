@@ -1,3 +1,4 @@
+import { LOCAL_FACTS } from '../api/hostClient';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ANTIGRAVITY_ACP_PROFILE, OPENCODE_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
@@ -102,7 +103,7 @@ function thisComputer(initial: ConnectionSummary[], chosen: Record<string, strin
   });
   const onRecheck = vi.fn(async () => undefined);
   const local = (extra: { keys?: typeof keys; runtimes?: AgentRuntimeState[]; settings?: Partial<TaskManagerAppSettings> } = {}) => ({
-    store, ops, downloads, onChooseSource, onSetAppSettings, onRecheck, runtimes: extra.runtimes ?? RUNTIMES, runtimesLoading: false,
+    facts: LOCAL_FACTS, store, ops, downloads, onChooseSource, onSetAppSettings, onRecheck, runtimes: extra.runtimes ?? RUNTIMES, runtimesLoading: false,
     settings: { ...settings, ...extra.settings },
     ...(extra.keys ? { keys: extra.keys } : {})
   });
@@ -243,7 +244,7 @@ describe('Settings › Agents', () => {
       settings: { disabledRuntimeIds: ['codex'] } })} />);
     await screen.findByRole('group', { name: 'OpenCode' });
     expect(screen.getAllByRole('group').map((row) => row.getAttribute('aria-label')).filter(Boolean)).toEqual(['Grok', 'Codex', 'OpenCode', 'Antigravity']);
-    expect(rowState('OpenCode')).toBe('OpenCode on this computer');
+    expect(rowState('OpenCode')).toBe('On this computer');
     expect(card('OpenCode').queryByRole('group', { name: /connects$/u })).toBeNull();
     // Signed out, with nothing to choose: the row says what to run.
     expect(rowState('Antigravity')).toBe('Not connected');

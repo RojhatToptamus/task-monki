@@ -90,7 +90,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
       {project.currentWorktree ? (
         <Disclosure label="Workspace details">
           <Group label="Workspace details"><Facts wraps>
-            <Fact label="Repository">{project.repository.name}</Fact>
+            <Fact label="Project">{project.repository.name}</Fact>
             <Fact label="Base"><Text role="code">{project.currentWorktree.baseRef ?? project.currentWorktree.baseSha.slice(0, 8)}</Text></Fact>
             <Fact label="Branch"><Text role="code">{project.currentWorktree.branchName}</Text></Fact>
           </Facts></Group>

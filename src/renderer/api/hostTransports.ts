@@ -4,6 +4,7 @@ import type { GitHostCondition } from '../../shared/gitHost';
 import { decodeBinary, encodeBinary } from '../../shared/host/codec';
 import type { HostStatus } from '../../shared/host/desktopHost';
 import type { HostErrorShape } from '../../shared/host/errors';
+import { HOST_OPERATIONS, type OperationName } from '../../shared/host/operations';
 import type { FromHostFrame } from '../../shared/host/frames';
 import { IPC_HOST_PORT_CHANNEL } from '../../shared/ipcChannels';
 
@@ -55,6 +56,11 @@ export function isHostOffline(error: unknown): boolean {
   return error instanceof HostRequestError && (error.code === 'HOST_OFFLINE' || error.code === 'HOST_STOPPING');
 }
 
+/** A step met a server's broken connection: it says itself whether it was sent, and the page can stand as it was. */
+export function isConnectionLost(error: unknown): boolean {
+  return error instanceof HostRequestError && error.code === 'CONNECTION_LOST';
+}
+
 /**
  * The page reads again: a host started after one stopped, or after calls failed, or a hub's
  * connection came back; or one task, whose events a hub could not relay (`readTaskAgain`).
@@ -68,6 +74,10 @@ export function readTaskAgain(taskId: string): AppUpdateEvent {
   return { ...RECONNECTED, scope: { kind: 'TASK', taskId }, at: new Date().toISOString() };
 }
 
+/** So long a page stands still when a server's connection breaks. A step in that time waits, and is sent once on the next one. */
+const BREAK_MS = 2_000;
+/** So long a change of the computer waits for steps that have no answer yet. */
+const SETTLE_MS = 3_000;
 
 /**
  * This computer's host over a MessagePort: main hands a port to the trusted page once the host is
@@ -79,8 +89,13 @@ export function readTaskAgain(taskId: string): AppUpdateEvent {
 export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, win: Window = window): HostTransport & {
   status(): HostStatus;
   onStatus(listener: (status: HostStatus) => void): () => void;
+  /** Once each step on its way has its answer, or after a moment: a line that closes first would cut it. */
+  settled(): Promise<void>;
 } {
   let status: HostStatus = { state: 'starting' };
+  /** What the page sees of it: a short break of a server's connection stays out of it. */
+  let shown: HostStatus = status;
+  let hold: ReturnType<typeof setTimeout> | undefined;
   // Each push is newer than any answer to a connect asked before it.
   let statusVersion = 0;
   let port: MessagePort | undefined;
@@ -93,8 +108,8 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
   // A call failed for want of a host: the next welcome reads everything again.
   let missed = false;
   let nextId = 0;
-  const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
-  const waiting: Array<{ send(port: MessagePort): void; fail(error: Error): void }> = [];
+  const pending = new Map<number, { op: string; resolve(value: unknown): void; reject(error: Error): void }>();
+  const waiting: Array<{ op: string; send(port: MessagePort): void; fail(error: Error): void }> = [];
   const listeners = new Set<(event: AppUpdateEvent) => void>();
   const statusListeners = new Set<(status: HostStatus) => void>();
 
@@ -102,25 +117,46 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
     missed = true;
     return new HostRequestError(message, 'HOST_OFFLINE', true);
   };
-  const drop = (message: string) => {
+  /** A lost read comes again by itself. A step does not, so it says what became of it. */
+  const lost = (op: string, server: string, sent: boolean) => {
+    const error = offline(`The connection to ${server} broke.`);
+    return HOST_OPERATIONS[op as OperationName]?.kind !== 'command' ? error : new HostRequestError(sent
+      ? `The connection to ${server} broke before it answered. Check whether it went through.`
+      : `There is no connection to ${server}. Nothing was sent.`, 'CONNECTION_LOST', true);
+  };
+  // Without a connection nothing is on its way.
+  const onItsWay = () => [...pending.values(), ...(shown.state === 'ready' ? waiting : [])].some(({ op }) => HOST_OPERATIONS[op as OperationName]?.kind === 'command');
+  const drop = (server: string | undefined) => {
     port?.close();
     port = undefined;
-    for (const waiter of pending.values()) waiter.reject(offline(message));
+    for (const waiter of pending.values()) waiter.reject(server ? lost(waiter.op, server, true) : offline('Task Monki stopped on this computer before it answered.'));
     pending.clear();
+  };
+  const show = () => {
+    clearTimeout(hold);
+    hold = undefined;
+    shown = status;
+    for (const listener of statusListeners) listener(shown);
   };
   const setStatus = (next: HostStatus) => {
     statusVersion += 1;
     status = next;
-    for (const listener of statusListeners) listener(next);
+    const server = next.state === 'ready' ? undefined : 'server' in next ? next.server : undefined;
+    if (server && next.state === 'restarting' && shown.state === 'ready') {
+      hold ??= setTimeout(() => {
+        for (const waiter of waiting.splice(0)) waiter.fail(lost(waiter.op, server, false));
+        show();
+      }, BREAK_MS);
+    } else show();
     if (next.state === 'ready') {
       connect();
       return;
     }
     // A port still on its way belongs to a host that is no longer current.
     asked = undefined;
-    drop('Task Monki stopped on this computer before it answered.');
+    drop(server);
     if (next.state === 'stopped') {
-      for (const waiter of waiting.splice(0)) waiter.fail(offline(next.message));
+      for (const waiter of waiting.splice(0)) waiter.fail(next.reason === 'SERVER' ? lost(waiter.op, next.server, false) : offline(next.message));
     }
   };
   const attach = (next: MessagePort) => {
@@ -161,7 +197,8 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
         // Main posts a port only with a ready answer: none is coming for this request.
         if (asked === request) asked = undefined;
         if (latest) {
-          if (current.state !== status.state) setStatus(current);
+          // The first answer also names the server.
+          if (current.state !== status.state || 'server' in current) setStatus(current);
         } else if (status.state === 'ready') {
           connect();
         }
@@ -192,14 +229,14 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
       return new Promise((resolve, reject) => {
         const send = (target: MessagePort) => {
           const id = ++nextId;
-          pending.set(id, { resolve, reject });
+          pending.set(id, { op, resolve, reject });
           const call = { t: 'call', id, op, input };
           target.postMessage(lines ? JSON.stringify(encodeBinary(call)) : call);
         };
         if (port) send(port);
-        else if (status.state === 'stopped') reject(offline(status.message));
+        else if (status.state === 'stopped') reject(status.reason === 'SERVER' ? lost(op, status.server, false) : offline(status.message));
         else {
-          waiting.push({ send, fail: reject });
+          waiting.push({ op, send, fail: reject });
           connect();
         }
       });
@@ -208,7 +245,10 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    status: () => status,
+    status: () => shown,
+    async settled() {
+      for (const deadline = Date.now() + SETTLE_MS; onItsWay() && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 20));
+    },
     onStatus(listener) {
       statusListeners.add(listener);
       return () => statusListeners.delete(listener);

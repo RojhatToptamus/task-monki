@@ -4,9 +4,8 @@ Date: 2026-12-27
 
 The host (`createHost`) also runs under plain Node on a Linux server, and is reached through
 `ssh`. This document describes that host, its socket, the program that `ssh` runs, and the app's
-connection to it. No screen offers a server yet: only an app that is not packaged opens one, with
-`taskMonkiDesktop.openServer('<name>')`. Startup, recovery and shutdown inside the host are the same as on the
-desktop (`CRASH_RECOVERY.md`).
+connection to it. A person adds a server in Settings, Servers. Startup, recovery and shutdown inside
+the host are the same as on the desktop (`CRASH_RECOVERY.md`).
 
 ## The Parts
 
@@ -71,8 +70,8 @@ login shell can print text before it.
 | `relay.js <data>` | The host's answer to `connect`, or `{"failed":"<reason>"}` |
 | `relay.js <data> version`, `work` or `stop` | The host's answer, or `{"running":false}`. These start no host. `stop` returns when the host has ended |
 
-The reasons are those of the desktop's host, `OTHER_VERSION` with the host's `version`, and
-`NO_ANSWER`. A `message` stands beside a reason where one helps.
+The reasons are those of the desktop's host, `OTHER_VERSION` with the host's `version`,
+`ENDS_AT_LOGOUT` and `NO_ANSWER`. A `message` stands beside a reason where one helps.
 
 ## HTTP/2
 
@@ -104,6 +103,51 @@ stream for each page. Main splits the stream into lines, holds the size limit, a
 line on unread. The page decodes it where it takes its port (`createMessagePortHostTransport`).
 So the words of a server are read in the page's sandbox alone. A server cannot ask main for
 anything.
+
+### A Server That Ends Programs At Logout
+
+systemd can end all programs of a login with it (`KillUserProcesses`), also those in a session of
+their own. The relay reads this setting before it starts a host. The host then starts in a scope of
+the account's own service manager (`systemd-run --user --scope`). That manager outlives the login
+only where the account may linger, so without that the relay answers `ENDS_AT_LOGOUT`, and the page
+names the command, `loginctl enable-linger`. Neither of the two is enough alone.
+
+### Which Computer Shows
+
+Main keeps the servers that the person added, and the one that shows, in `servers.json` of the
+profile (`ServerList`). The app starts on the same computer again. A name must be one that
+`isServerName` takes, also from a file that somebody changed. The page can show only a server that is
+in the list.
+
+A menu in the window's bar names the computer on every page as soon as there is a server, and so does
+the window's title. A change of the computer first writes the drafts that wait for a pause, and then
+waits up to 3 seconds for steps without an answer (`settled`). The line would cut them. If the host
+could not take the drafts, the person decides whether to leave without them. No other place keeps them.
+
+There are two ways to remove a server, both in its row's menu. "Remove from this app" takes it off the
+list, and the page drops what it kept of it. The host goes on. "Delete from server" is only there for
+the server that shows, because its dialog counts what goes (`ServerLink.uninstall`): the app lets go of
+its line, stops the host, and deletes `~/.task-monki/server` with the program and all data. If one of
+these fails, the app connects again. Repositories, branches and the worktrees in
+`~/.task-monki/worktrees` stay.
+
+This computer's host goes on beside a server's. Main asks it for the appearance and for the program
+of a server, and waits while it starts.
+
+### What The Page Knows
+
+The page of a server is the same page. Main opens it anew when the person changes the computer, so
+nothing of the other host stays in it. Main tells it the server's name before its first frame
+(`TaskMonkiDesktopBridge.server`, asked once as the preload runs). `HostFacts` then has that name and `server`, and each text takes
+the name from there (`hostWords`).
+
+- The person has the same rights on a server as here, so its host is of the kind `local`.
+- The platform leaves out what a server does not have: Designs, keys, Git host links and updates.
+  Nothing opens a file or a folder in a program, because it is not here. A path can be copied.
+- A folder is added by its path. `~` is the home on the server.
+- The appearance is this computer's on every page: main reads and changes it there.
+- Views, the draft of a new chat and its repository belong to one computer. A server's have its name
+  in their key (`keptBy`). A task's drafts are in its host's data.
 
 ### `ssh`
 
@@ -144,9 +188,14 @@ An update that changes the stored data follows `PERSISTENCE_ARCHITECTURE.md`, as
 | The first connection | `starting` | `ready` once the host speaks HTTP/2 |
 | An installation | `starting`, `installing` in percent | The first connection again |
 | The line breaks, or the host ends | `restarting` | A new try at once, then after 1, 2, 5, 10 and each 30 seconds. The first pause returns after a line that held for 30 seconds |
+| No server answers for 30 seconds | `stopped`, `AWAY` | The tries go on. "Connect now" makes the next one at once |
+| An older host works | `stopped`, `WORK` | The question again every 30 seconds, then the update |
 | The computer wakes | `ready` | A ping. Without an answer in 3 seconds the line is given up. `ssh` itself needs up to 20 seconds |
-| `WORK`: an older host works | `stopped`, reason `SERVER` | The question again every 30 seconds, then the update |
-| `SIGN_IN`, `KEY_UNKNOWN`, `KEY_CHANGED`, `SSH`, `SYSTEM`, `DOWNLOAD`, `DISK_FULL`, `INSTALL`, `APP_OLDER`, `HOST` | `stopped`, reason `SERVER` | Nothing by itself. The message says the person's step |
+| `SIGN_IN`, `KEY_UNKNOWN`, `KEY_CHANGED`, `SSH`, `SYSTEM`, `DOWNLOAD`, `DISK_FULL`, `INSTALL`, `LOGOUT`, `APP_OLDER`, `HOST` | `stopped` | Nothing by itself. The page says the person's step (`localEngine.ts`) |
+
+The page's transport keeps a break of up to 2 seconds out of the page, which stands as it was. A step
+that the person takes in that time waits and is sent once on the next line. After the 2 seconds it
+fails and says that nothing was sent.
 
 ### Previews And Sign-Ins
 
@@ -160,6 +209,10 @@ its address with `window.open`, and main decides (`setWindowOpenHandler`, `ports
   one port at most. The server names the address, so its word alone opens nothing.
 - That server's page shows. Turning away from it ends the connection and its ports.
 
+`npm run verify:own-server` proves these rules in the built app: it starts a preview on a server of its
+own and presses the app's Open. Both are on one machine, where the preview holds the port already, so
+the page in the browser is a check by hand with a second machine.
+
 This computer then listens on `127.0.0.1` under the same number, because a preview's own links hold
 it. Each connection is a stream of `POST /port/<n>`. The listener closes when the server refuses a
 stream, or when the line ends; the next press opens it again. If another program has the port, the
@@ -171,8 +224,8 @@ cookie that a local preview left there, as two local previews can.
 
 ### An Answer That Was Lost
 
-The app sends no call again by itself. When a line breaks, each open call fails with
-`HOST_OFFLINE`. On the next line the page reads everything again and shows what the server did.
+The app sends no call again by itself. When a line breaks, each open read fails with
+`HOST_OFFLINE`, and each open step with `CONNECTION_LOST` and a sentence that it can have been done. On the next line the page reads everything again and shows what the server did.
 
 - A message and a new task have an id that the page makes. If the person presses the step again, the
   page sends the same id, and the host returns what it stored the first time.

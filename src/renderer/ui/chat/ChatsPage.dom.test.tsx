@@ -9,6 +9,7 @@ import { chatAgents } from '../../../testSupport/chatTestKit';
 import { testHost, type OperationStubs } from '../../../testSupport/hostTestKit';
 import { makeChatMessage, makeChatRecords, makeRunRecord, makeTaskRecord, TEST_NOW } from '../../../testSupport/rendererRecords';
 import type { ChatRecords } from '../../model/chat/chatThread';
+import type { ProjectMaker } from '../NewProjectDialog';
 import { NotifyProvider } from '../NotifyContext';
 import { ChatsPage, type ChatsPlace } from './ChatsPage';
 import { WritingDesk, WritingDeskProvider } from './writing';
@@ -37,11 +38,12 @@ const started = page({
   chatMessages: [makeChatMessage({ chatId: talk.id, taskId: talk.id, runId: 'run-1', text: 'Why a map?' })]
 });
 
-function show(ops: OperationStubs, initial: ChatsPlace = {}) {
+function show(ops: OperationStubs, initial: ChatsPlace = {}, maker: Partial<ProjectMaker> = {}, known = repositories) {
   const host = testHost({ updateChat: vi.fn(async () => undefined), warmTask: vi.fn(async () => undefined), readChatWaits: async () => ({}), ...ops });
   const calls = { onOpenTask: vi.fn(), onFind: vi.fn(), onEffect: vi.fn() };
   const notices: Array<{ message: string; undo?: () => void }> = [];
   const places: ChatsPlace[] = [];
+  const projects: ProjectMaker = { place: async () => '~/code', choose: async () => undefined, create: vi.fn(never), ...maker };
   const desk = new WritingDesk();
   function Page() {
     const [place, setPlace] = useState(initial);
@@ -49,7 +51,7 @@ function show(ops: OperationStubs, initial: ChatsPlace = {}) {
     places.push(place);
     return <NotifyProvider value={(message, _tone, action) => { notices.push({ message, ...(action ? { undo: action.onSelect } : {}) }); }}>
       <header ref={setBar} />
-      <ChatsPage client={host} repositories={repositories} agents={chatAgents()} agentsReading={false} defaultSettings={{ runtimeId: 'codex', model: 'gpt-5.5' }} place={place} onPlace={setPlace}
+      <ChatsPage client={host} repositories={known} projects={projects} agents={chatAgents()} agentsReading={false} defaultSettings={{ runtimeId: 'codex', model: 'gpt-5.5' }} place={place} onPlace={setPlace}
         slot={bar} fallbackFocus={{ current: null }} {...calls} />
     </NotifyProvider>;
   }
@@ -166,7 +168,7 @@ describe('the list of chats', () => {
     show({ listChats: async () => entries.map((one) => ({ ...one, state: 'QUIET' as const })) });
     await waitFor(() => expect(groups()).toHaveLength(1));
     fireEvent.keyDown(list().getByRole('button', { name: 'Group chats' }), { key: 'ArrowDown' });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'By repository' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'By project' }));
     expect(groups()).toEqual(['billing: Round the tax, Lint', 'website: Name the total']);
     fireEvent.click(list().getByRole('button', { name: 'billing' }));
     expect(groups()).toEqual(['billing: ', 'website: Name the total']);
@@ -320,16 +322,47 @@ describe('a new chat', () => {
   const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'New chat' });
   const send = () => act(async () => { fireEvent.keyDown(field(), { key: 'Enter' }); });
 
-  it('is about the chosen repository, and opens with its first message', async () => {
+  it('is about the chosen project, and opens with its first message', async () => {
     const startTalk = vi.fn(async (_input: object) => ({ taskId: talk.id }));
     const { place } = show({ startTalk, getTaskDetail: async () => started });
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Repository: billing' }), { key: 'ArrowDown' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Project: billing' }), { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'website' }));
     fireEvent.change(field(), { target: { value: 'Why a map?' } });
     await send();
     expect(startTalk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repositoryId: 'repository-2', text: 'Why a map?', settings: expect.objectContaining({ runtimeId: 'codex' }) }));
     expect(place()).toEqual({ taskId: talk.id });
     expect(await screen.findByRole('heading', { name: 'Why a map?' })).toBeTruthy();
+  });
+
+  const items = async (name: string) => {
+    fireEvent.keyDown(screen.getByRole('button', { name }), { key: 'ArrowDown' });
+    return [...(await screen.findByRole('menu')).querySelectorAll('[role^=menuitem]')].map((item) => item.textContent);
+  };
+
+  it('can have no project, but only by the person\'s word where there is one', async () => {
+    const startTalk = vi.fn(async (_input: object) => ({ taskId: talk.id }));
+    show({ startTalk, getTaskDetail: async () => started });
+    expect(await items('Project: billing')).toEqual(['billing', 'website', 'No project', 'New project…']);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'No project' }));
+    fireEvent.change(field(), { target: { value: 'A timer for tea?' } });
+    await send();
+    expect(startTalk.mock.calls[0]![0]).not.toHaveProperty('repositoryId');
+    // The next one has the code again.
+    await press(screen.getByRole('button', { name: 'New chat' }));
+    expect(screen.getByRole('button', { name: 'Project: billing' })).toBeTruthy();
+  });
+
+  it('starts without a project where the person has none, and is about a new one as soon as it is made', async () => {
+    const create = vi.fn(async () => repositories[0]!);
+    show({}, {}, { create }, []);
+    expect(await items('Project: No project')).toEqual(['No project', 'New project…']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New project…' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New project' }));
+    expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Create project' }).disabled).toBe(true);
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'tea/timer' } });
+    await press(dialog.getByRole('button', { name: 'Create project' }));
+    expect(create).toHaveBeenCalledExactlyOnceWith('~/code/teatimer', undefined);
+    expect(window.localStorage.getItem('task-monki.new-chat.repository')).toBe('repository-1');
   });
 
   it('keeps its words and its id where it could not start, so the next try makes no second chat', async () => {
@@ -376,6 +409,31 @@ describe('an open chat', () => {
     await press(await screen.findByRole('button', { name: 'Make it a task' }));
     expect(makeTalkTask).toHaveBeenCalledExactlyOnceWith({ taskId: talk.id });
     expect(onEffect).toHaveBeenCalledWith({ kind: 'changed' });
+  });
+
+  it('asks for a project first where it has none, and goes on in it as a task', async () => {
+    const { detail } = started as Extract<TaskDetailPage, { kind: 'FULL' }>;
+    const loose = { ...started, detail: { ...detail, repository: { ...repositories[0]!, id: talk.repositoryId, name: 'No project', noProject: true } } } as TaskDetailPage;
+    const makeTalkTask = vi.fn(async () => undefined);
+    const create = vi.fn<ProjectMaker['create']>().mockRejectedValueOnce(new Error('This folder already exists and has files in it.')).mockResolvedValue(repositories[0]!);
+    const { onEffect } = show({ makeTalkTask, getTaskDetail: async () => loose }, { taskId: talk.id }, { create, choose: async () => '/work' });
+    await press(await screen.findByRole('button', { name: 'Make it a task' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New project' }));
+    const [name, folder] = ['Name', 'Folder'].map((label) => dialog.getByRole<HTMLInputElement>('textbox', { name: label }));
+    expect([name!.value, folder!.value]).toEqual(['why-a-map', '~/code/why-a-map']);
+    fireEvent.change(name!, { target: { value: 'map' } });
+    await press(dialog.getByRole('button', { name: 'Choose' }));
+    expect([name!.value, folder!.value]).toEqual(['map', '/work/map']);
+    fireEvent.change(folder!, { target: { value: '/elsewhere/tree-map' } });
+    expect(name!.value).toBe('tree-map');
+    await press(dialog.getByRole('button', { name: 'Make it a task' }));
+    expect(dialog.getByText('This folder already exists and has files in it.')).toBeTruthy();
+    fireEvent.change(name!, { target: { value: 'map' } });
+    await press(dialog.getByRole('button', { name: 'Make it a task' }));
+    expect(create.mock.calls).toEqual([['/elsewhere/tree-map', talk.id], ['/elsewhere/map', talk.id]]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onEffect).toHaveBeenCalledWith({ kind: 'changed' });
+    expect(makeTalkTask).not.toHaveBeenCalled();
   });
 
   it('has nothing to make a task of before its first message', async () => {

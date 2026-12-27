@@ -32,7 +32,7 @@ const repositories: Repository[] = [folder('repo-lab', 'lab', 'https://gitlab.co
 
 function renderRepositories(bridge: GitHostLinksBridge) {
   return render(
-    <GitHostLinksProvider bridge={bridge} openSettings={() => undefined}><RepositorySettings repositories={repositories} taskCounts={new Map([['repo-local', 2]])} addingRepository={false} revealLabel="Show in Finder"
+    <GitHostLinksProvider bridge={bridge} openSettings={() => undefined}><RepositorySettings name="This computer" repositories={repositories} taskCounts={new Map([['repo-local', 2]])} addingRepository={false} revealLabel="Show in Finder"
       onAddRepository={async () => undefined} onRefreshRepository={async () => undefined} onReconnectRepository={async () => undefined}
       onDisconnectRepository={async () => undefined} onRevealRepository={async () => undefined} /></GitHostLinksProvider>
   );
@@ -43,7 +43,7 @@ const card = (name: string) => screen.getByRole('group', { name });
 const line = (name: string) => within(card(name)).getByRole('status').textContent;
 const state = (name: string) => card(name).querySelector(pieces('state'))?.textContent;
 
-describe('this computer\'s repositories in Settings › Repositories', () => {
+describe('this computer\'s repositories in Settings › Projects', () => {
   it('lists the folders added by hand, whose each is, and opens to its folder and tasks', () => {
     renderRepositories(links('GITLAB', { state: 'disconnected' }).bridge);
     const row = (name: string) => screen.getByRole('group', { name });
@@ -58,7 +58,7 @@ describe('this computer\'s repositories in Settings › Repositories', () => {
   });
 });
 
-describe('the GitLab row in Settings › Repositories', () => {
+describe('the GitLab row in Settings › Projects', () => {
   function gitLab(first: GitHostLinkStatus) {
     const { bridge: lab, push } = links('GITLAB', first);
     renderRepositories(lab);
@@ -148,7 +148,7 @@ describe('the GitLab row in Settings › Repositories', () => {
   });
 });
 
-describe('the GitHub row in Settings › Repositories', () => {
+describe('the GitHub row in Settings › Projects', () => {
   const button = (name: string) => within(card('GitHub')).queryByRole('button', { name });
 
   it('names GitHub CLI\'s command, or its page where it is missing, beside the token\'s field', async () => {

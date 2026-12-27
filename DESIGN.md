@@ -457,7 +457,7 @@ Each corner has one job:
 | Top bar and rail | 44 high; 56 wide |
 | Sheet | 8 from the right and the bottom of the window |
 | Gutter of a page | 32, and 24 in a window under 1280. The room of a scroll bar is part of it |
-| List beside a page | 248, from 200 to 420; in Settings 212 |
+| List beside a page | 248, from 200 to 420; in Settings 212, and 176 in a small window |
 | Panel beside a page | 360, from 320 to 560. The page keeps at least 560, or the panel floats |
 | Dialog | 440 a question, 640 a form, 880 a file, 520 Find |
 | Menu | 240, 288 with choices, 400 for commands and files, and as wide as the field under a field |
@@ -610,7 +610,7 @@ because the rail says where the person is.
   away.
 - **Back and Forward stand at one place on every page.** They lead through what the person saw: a page, a
   saved view, a task on the tab that they left, a chat, a Design. One that is gone is skipped.
-- Repositories are managed in Settings, never where one is chosen.
+- Projects are managed in Settings. Where one is chosen, a new one can be made, and nothing else.
 - An edge between two panels is a handle, also for the keys.
 - **One thing scrolls.** The head and the field for a message stay.
 - **A change of tabs moves nothing around it.**

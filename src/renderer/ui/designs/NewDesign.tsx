@@ -126,7 +126,7 @@ export function NewDesign({ head, local, runners }: {
       const next = await local?.onInspectRepository?.(id);
       if (request === inspectionRequest.current) setInspection(next);
     } catch (caught) {
-      if (request === inspectionRequest.current) setError(failureMessage(caught, 'Could not read the repository.'));
+      if (request === inspectionRequest.current) setError(failureMessage(caught, 'Could not read the project.'));
     } finally {
       if (request === inspectionRequest.current) setInspecting(false);
     }
@@ -186,8 +186,8 @@ export function NewDesign({ head, local, runners }: {
   const reason = submitting ? 'The Design starts' : runner
     ? runnerAwayWords({ ...runner, lastSeenAt: runner.lastSeenAt ?? null }) ?? (teamLists.lists ? none : undefined)
     : (agentsReading ? undefined : runtimeReason ?? (!runtimeId || !model ? 'No agent supports Designs' : undefined))
-      ?? (inspecting ? 'Reading the repository…' : undefined)
-      ?? (repositoryId && !base ? 'The repository has no branch to start from' : undefined);
+      ?? (inspecting ? 'Reading the project…' : undefined)
+      ?? (repositoryId && !base ? 'The project has no branch to start from' : undefined);
 
   const send = async (message: FieldMessage) => {
     setSubmitting(true);
@@ -252,7 +252,7 @@ export function NewDesign({ head, local, runners }: {
   const repositoryName = runner ? teamRow?.repository.name : localOptions.find((option) => option.id === repositoryId)?.name ?? 'Blank';
   const repositoryChip = repositoryItems.length > 1 || (runner && teamRow) ? (
     <Menu look="chip" selection="single" side="top" align="start" disabled={submitting}
-      label={`Repository: ${repositoryName ?? ''}`} trigger={repositoryName}
+      label={`Project: ${repositoryName ?? ''}`} trigger={repositoryName}
       items={repositoryItems} />
   ) : null;
 

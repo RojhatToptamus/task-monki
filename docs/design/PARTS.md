@@ -18,6 +18,7 @@ The app's frame, the same on every platform: the window's top bar with Back, For
 | `back *` | `{ shortcut?: string; disabled: boolean; onClick(): void }` |  |
 | `forward *` | `{ shortcut?: string; disabled: boolean; onClick(): void }` |  |
 | `titlebarSlot` | `Ref<HTMLDivElement>` | Where a page puts what stands in the bar: its `TitleRow`, or the `ListBar` of a page with a list. |
+| `computer` | `ReactNode` | Which computer shows, where there is more than one. It stands in the bar on every page. |
 | `newTask` | `ReactNode` |  |
 | `rail *` | `ReactNode` |  |
 | `railFoot` | `ReactNode` | At the foot of the rail. |
@@ -393,6 +394,7 @@ The one select: a field that shows its value and opens the list of choices. Besi
 | `fills` | `true` | It takes the width of its place, as a field of a form does. |
 | `showsNote` | `true` | The closed control says the option's note too, such as where a folder is. |
 | `finds` | `true` | Its options can be any number, such as the branches of a repository, so a long list gets a search. |
+| `step` | `{ label: string; onPress(): void }` | A step under the options, such as making a new one. |
 | `id` | `string` |  |
 | `describedBy` | `string` |  |
 | `invalid` | `boolean` |  |

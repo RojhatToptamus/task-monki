@@ -30,6 +30,11 @@ export function installCommand(version: string): string {
     `tar xzf - -C "$t" && { mv -T "$t" "$d/${version}" 2>/dev/null || [ -x "$d/${version}/node" ]; }`);
 }
 
+/** Deletes the program with its data. Worktrees stand beside its folder, and the folder around both goes only when it is empty. */
+export function uninstallCommand(): string {
+  return sh(`rm -rf "${FOLDER}" && { rmdir "$HOME/.task-monki" 2>/dev/null; true; }`);
+}
+
 /** The system of a server by what `relayCommand` said of it; undefined where the host does not run. */
 export function serverSystem({ system, glibc }: Record<string, unknown>): ServerSystem | undefined {
   const version = /^glibc (\d+\.\d+)/u.exec(String(glibc))?.[1];

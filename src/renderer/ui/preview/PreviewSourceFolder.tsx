@@ -9,7 +9,7 @@ import { FieldError } from '../../parts/Field';
 
 /** Open a run's source folder on the desktop, or pick the app from the shared open-target menu. */
 export function SourceFolderActions({ source, target }: { source: string; target: OpenTargetRef }) {
-  const { ops } = useHost();
+  const { ops, facts } = useHost();
   const name = repositoryName(source);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string>();
@@ -33,7 +33,7 @@ export function SourceFolderActions({ source, target }: { source: string; target
   return (
     <>
       <FieldError>{error}</FieldError>
-      <Button label={`Open folder ${name}`} state={{ busy: opening, pending: false }} onPress={() => void openFolder()}>Open folder</Button>
+      {facts.server ? null : <Button label={`Open folder ${name}`} state={{ busy: opening, pending: false }} onPress={() => void openFolder()}>Open folder</Button>}
       <Menu
         label={`Folder actions for ${name}`}
         tooltip="Folder actions"

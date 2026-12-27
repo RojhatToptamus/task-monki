@@ -24,7 +24,7 @@ interface OpenSetup {
 }
 
 /**
- * Settings › Repositories for each of the person's teams: the repositories its GitHub
+ * Settings › Projects for each of the person's teams: the repositories its GitHub
  * installation covers that they reach on GitHub, Read only where GitHub lets them not push, Setup
  * where the team saved any, or why there are none. Owners and admins choose them on GitHub's own
  * page for the installation, in a new tab or the system browser; coming back, Task Monki reads that

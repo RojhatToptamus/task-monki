@@ -161,7 +161,7 @@ describe('OpenTargetService', () => {
     const repository = (await context.getRepository('repository-1'))!;
     repository.status = 'DISCONNECTED';
     await expect(service.execute({ action: 'open', target: repositoryTarget }, context))
-      .resolves.toMatchObject({ ok: false, message: 'Repository is disconnected.' });
+      .resolves.toMatchObject({ ok: false, message: 'The project is disconnected.' });
     expect(host.defaults).toEqual([]);
 
     const worktreeTarget = { type: 'worktree' as const, worktreeId: 'worktree-1', taskId: 'task-1' };

@@ -25,6 +25,12 @@ export function getGitExecutablePath(): string {
   return configuredGitExecutable ?? 'git';
 }
 
+/** Git without the person's or the system's settings. Git for Windows cannot open Node's own name of the null device as a file. */
+export const NO_GIT_SETTINGS_ENV: NodeJS.ProcessEnv = {
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : os.devNull
+};
+
 /** No repository hook runs: hooks can live in the checked-out tree (a relative `core.hooksPath`). */
 export const GIT_HOOKS_OFF_ENV: NodeJS.ProcessEnv = {
   GIT_CONFIG_COUNT: '1',

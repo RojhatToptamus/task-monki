@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { AppUpdateEvent } from '../../shared/contracts';
 import type { TaskMonkiDesktopBridge } from '../../shared/desktopBridge';
 import type { HostStatus } from '../../shared/host/desktopHost';
@@ -163,6 +163,81 @@ describe('This computer\'s host over a port', () => {
     expect(second.calls).toEqual([]);
   });
 
+  describe('of a server, whose connection breaks', () => {
+    const BROKEN = { state: 'restarting' as const, server: 'my-server', details: '' };
+    async function connected() {
+      const desktop = fakeDesktop();
+      const transport = createMessagePortHostTransport(desktop.bridge, desktop.window);
+      desktop.setStatus({ state: 'ready' });
+      const first = await desktop.port(0);
+      first.send({ t: 'welcome' });
+      const shown: string[] = [];
+      transport.onStatus((status) => shown.push(status.state));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      onTestFinished(() => void vi.useRealTimers());
+      return { desktop, transport, first, shown };
+    }
+
+    it('lets the page stand through a short break, and sends a step of that time once', async () => {
+      const { desktop, transport, shown } = await connected();
+      desktop.setStatus(BROKEN);
+      const step = transport.call('renameTask', { taskId: 'task-1', title: 'New' });
+      await vi.advanceTimersByTimeAsync(1_900);
+      expect(transport.status()).toEqual({ state: 'ready' });
+      vi.useRealTimers();
+      desktop.setStatus({ state: 'ready' });
+      const second = await desktop.port(1);
+      second.answer((call) => ({ t: 'result', id: call.id, ok: true, value: call.op }));
+      await expect(step).resolves.toBe('renameTask');
+      expect(second.calls).toHaveLength(1);
+      expect(shown).not.toContain('restarting');
+    });
+
+    it('shows a longer one, and says of each step whether it was sent', async () => {
+      const { desktop, transport, first, shown } = await connected();
+      const sent = transport.call('renameTask', { taskId: 'task-1', title: 'New' });
+      const read = transport.call('getBoardSnapshot');
+      await first.received(2);
+      desktop.setStatus(BROKEN);
+      // What the page reads comes again with the next connection, so nobody is told.
+      expect(await Promise.allSettled([sent, read])).toMatchObject([
+        { reason: { code: 'CONNECTION_LOST', message: 'The connection to my-server broke before it answered. Check whether it went through.' } },
+        { reason: { code: 'HOST_OFFLINE' } }
+      ]);
+      const unsent = expect(transport.call('renameTask', { taskId: 'task-1', title: 'New' })).rejects
+        .toMatchObject({ code: 'CONNECTION_LOST', message: 'There is no connection to my-server. Nothing was sent.' });
+      await vi.advanceTimersByTimeAsync(2_000);
+      await unsent;
+      expect(shown).toEqual(['restarting']);
+      vi.useRealTimers();
+      desktop.setStatus({ state: 'ready' });
+      const second = await desktop.port(1);
+      second.send({ t: 'welcome' });
+      expect(second.calls).toEqual([]);
+    });
+  });
+
+  it('waits for the answer of a step before the page goes, and not for one that never comes', async () => {
+    const desktop = fakeDesktop({ state: 'ready' });
+    const transport = createMessagePortHostTransport(desktop.bridge, desktop.window);
+    const host = await desktop.port(0);
+    await transport.settled();
+    void transport.call('getBoardSnapshot');
+    const sent = transport.call('renameTask', { taskId: 'task-1', title: 'New' });
+    await host.received(2);
+    const order: string[] = [];
+    void sent.then(() => order.push('answered'));
+    const settled = transport.settled().then(() => order.push('settled'));
+    host.send({ t: 'result', id: host.calls.find(({ op }) => op === 'renameTask')!.id, ok: true, value: undefined });
+    await settled;
+    expect(order).toEqual(['answered', 'settled']);
+
+    void transport.call('renameTask', { taskId: 'task-1', title: 'Lost' });
+    const before = Date.now();
+    await transport.settled();
+    expect(Date.now() - before).toBeLessThan(5_000);
+  }, 10_000);
+
   it('refuses a port a stopped host left on its way, and asks the next host for its own', async () => {
     const desktop = fakeDesktop({ state: 'ready' });
     desktop.holdPorts();
@@ -263,6 +338,7 @@ function fakeDesktop(initial: HostStatus = { state: 'starting' }) {
       return status;
     },
     onHostStatus: (listener: (next: HostStatus) => void) => (statusListeners.add(listener), () => statusListeners.delete(listener)),
+    servers: { names: [], add: async () => undefined, show: async () => undefined, forget: async () => undefined, delete: async () => undefined },
     restartHost: async () => undefined,
     revealData: async () => undefined,
     native: noNative

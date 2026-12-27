@@ -26,7 +26,7 @@ import type { TaskManagerShellApi } from '../../../shared/shell';
 import type { SoftwareUpdateState } from '../../../shared/softwareUpdate';
 import type { HostStatus } from '../../../shared/host/desktopHost';
 import { connectionsStore } from '../../api/connections';
-import { isHostOffline, isHostReconnected } from '../../api/hostTransports';
+import { isConnectionLost, isHostOffline, isHostReconnected } from '../../api/hostTransports';
 import type { Place } from '../../model/placeHistory';
 import type { LocalPlatform, NativeAdapters } from '../../api/platform/platform';
 import { resolveModelExecutionSettings, selectModel } from '../../model/agentExecutionSettings';
@@ -47,15 +47,18 @@ import { type NotificationTone } from '../../parts/Toast';
 import type { LocalDesigns } from '../DesignsPage';
 import type { FoundThing } from '../Find';
 import { engineView, useEngineStatus, type EngineView } from '../EngineStatus';
+import { FolderDialog, type FolderQuestion } from './FolderDialog';
 import { localNewTaskWait } from '../../model/localEngine';
 import { HostContext } from '../hostContext';
 import type { LocalColumnProps } from '../MainColumn';
 import type { NewTaskLocalProps } from '../NewTaskPanel';
+import type { ProjectMaker } from '../NewProjectDialog';
 import { failureMessage } from '../../model/failureMessage';
 import { failureNotice } from '../failure';
 import { useNotify } from '../NotifyContext';
 import { draftChat, localChatAgents, type KeptWords } from '../chat/chatHostBinding';
 import { keepModelNames } from '../modelNames';
+import { rememberChatProject } from '../chat/NewChat';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
 import { ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
 import { useChatNotices } from '../chat/useChatNotices';
@@ -79,6 +82,9 @@ import { Presence } from '../../parts/presence';
 import { SettingsSkeleton } from '../settingsList';
 
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;
+/** So long a page that goes waits for its last drafts to be written. */
+const KEEP_DRAFTS_MS = 3_000;
+
 const unavailableSoftwareUpdateState: SoftwareUpdateState = {
   status: 'unavailable',
   currentVersion: '',
@@ -159,6 +165,8 @@ export interface LocalParts {
   open?: { chat: ChatsPlace; designId?: string; has(place: Place): boolean; show(place: Place): void };
   /** What Find looks through beside its host, and where a thing that it found opens; absent until its workspace has loaded. */
   find?: { repositories: readonly Repository[]; open(found: FoundThing): void };
+  /** Writes the drafts that still wait for a pause, as the page goes: whether its host has them all. */
+  keepDrafts?(): Promise<boolean>;
   /** Begins a new chat. */
   chats: { begin(): void };
   /** Its Designs, once its workspace has loaded, which the Designs page lists beside runners'. */
@@ -222,12 +230,15 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   // Whether its settings were ever read: until then setup's state is not known, whatever the defaults say.
   const [settingsRead, setSettingsRead] = useState(false);
   // While the engine starts, its reads wait for it and every surface stands as one still read (DESIGN.md 6.6).
-  const engineScreen: Exclude<HostStatus, { state: 'ready' | 'starting' }> | undefined =
-    engineStatus.state === 'ready' || engineStatus.state === 'starting' ? undefined : engineStatus;
+  // A server can need longer, and says what it waits for.
+  const engineScreen: Exclude<HostStatus, { state: 'ready' }> | undefined =
+    engineStatus.state === 'ready' || (engineStatus.state === 'starting' && !engineStatus.server) ? undefined : engineStatus;
   const [error, setError] = useState<string | undefined>();
   // Each time This computer's host starts again, or after calls it never answered, it is read afresh.
   const [hostReads, setHostReads] = useState(0);
   const [isAddingRepository, setIsAddingRepository] = useState(false);
+  /** A server's folders cannot be chosen here, so its path is typed. */
+  const [folderAsked, setFolderAsked] = useState<FolderQuestion>();
   const [repositoryDisconnect, setRepositoryDisconnect] = useState<{ repository: Repository; impact: RepositoryImpact }>();
   const [appSettings, setAppSettings] = useState<TaskManagerAppSettings>(DEFAULT_TASK_MANAGER_APP_SETTINGS);
   const [softwareUpdateState, setSoftwareUpdateState] = useState<SoftwareUpdateState>(unavailableSoftwareUpdateState);
@@ -239,8 +250,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const saveAgentDraftText = useCallback((key: string, { text, references }: KeptWords) => ops.updateChat({ ...draftChat(key), draft: text, draftReferences: references ?? [] }), [ops]);
   const saveReviewDraft = useCallback((taskId: string, draft: TaskReviewDraft) => ops.saveTaskReviewDraft({ taskId, draft }), [ops]);
   // A draft is written once the person pauses, not on every keystroke; sending writes it first.
-  const agentDrafts = useTaskDraftStore(saveAgentDraftText, { delayMs: LOCAL_DRAFT_DELAY_MS });
-  const reviewDrafts = useTaskDraftStore(saveReviewDraft, { delayMs: LOCAL_DRAFT_DELAY_MS });
+  const agentDrafts = useTaskDraftStore(saveAgentDraftText, { delayMs: LOCAL_DRAFT_DELAY_MS, waits: isConnectionLost });
+  const reviewDrafts = useTaskDraftStore(saveReviewDraft, { delayMs: LOCAL_DRAFT_DELAY_MS, waits: isConnectionLost });
   const navRef = useRef(nav);
   navRef.current = nav;
 
@@ -675,27 +686,43 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const revealRepository = useCallback(async (repositoryId: string) => {
     try {
       const result = await ops.executeOpenTargetAction({ target: { type: 'repository', repositoryId }, action: 'reveal' });
-      if (!result.ok) notify(result.message ?? 'Could not reveal the repository.', 'error');
+      if (!result.ok) notify(result.message ?? 'Could not reveal the project.', 'error');
     } catch (caught) {
-      reportActionError(caught, 'Could not reveal the repository.');
+      reportActionError(caught, 'Could not reveal the project.');
     }
   }, [notify, ops, reportActionError]);
   /** Adds a Git folder the person chooses by hand. */
   const addRepository = useCallback(async () => {
     setError(undefined);
+    const add = async (folder: string) => {
+      const repository = await ops.addRepository(folder);
+      await refresh();
+      notify(`Added ${repository.name}.`, 'success');
+    };
+    if (host.facts.server) return setFolderAsked({ title: `Add a project on ${host.facts.name}`, step: 'Add', busy: 'Adding…', take: add });
     setIsAddingRepository(true);
     try {
       const selectedPath = await hostNative.chooseRepositoryFolder();
-      if (!selectedPath) return;
-      const repository = await ops.addRepository(selectedPath);
-      await refresh();
-      notify(`Added ${repository.name}.`, 'success');
+      if (selectedPath) await add(selectedPath);
     } catch (caught) {
       reportActionError(caught, 'Could not add the folder.');
     } finally {
       setIsAddingRepository(false);
     }
-  }, [hostNative, notify, ops, refresh, reportActionError]);
+  }, [host.facts, hostNative, notify, ops, refresh, reportActionError]);
+  const projects = useMemo<ProjectMaker>(() => ({
+    place: () => ops.readProjectPlace(),
+    // The picker shows this computer.
+    ...(host.facts.server ? {} : { choose: () => hostNative.chooseRepositoryFolder() }),
+    create: async (path, taskId) => {
+      const project = await ops.createProject({ path, ...(taskId ? { taskId } : {}) });
+      // The next task and the next chat go there too, unless the person says otherwise.
+      rememberChatProject(project.id, host.facts);
+      void updateAppSettings({ selectedRepositoryId: project.id });
+      await refresh();
+      return project;
+    }
+  }), [host.facts, hostNative, ops, refresh, updateAppSettings]);
   const refreshRepository = useCallback(async (repositoryId: string) => {
     setError(undefined);
     try {
@@ -703,21 +730,24 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       await refresh();
       notify(`${repository.name} refreshed.`, 'success');
     } catch (caught) {
-      reportActionError(caught, 'Could not refresh repository.');
+      reportActionError(caught, 'Could not refresh the project.');
     }
   }, [notify, ops, refresh, reportActionError]);
   const reconnectRepository = useCallback(async (repositoryId: string) => {
     setError(undefined);
-    try {
-      const selectedPath = await hostNative.chooseRepositoryFolder();
-      if (!selectedPath) return;
-      const repository = await ops.reconnectRepository({ repositoryId, path: selectedPath });
+    const reconnect = async (folder: string) => {
+      const repository = await ops.reconnectRepository({ repositoryId, path: folder });
       await refresh();
       notify(`${repository.name} reconnected.`, 'success');
+    };
+    if (host.facts.server) return setFolderAsked({ title: `Reconnect a project on ${host.facts.name}`, step: 'Reconnect', busy: 'Reconnecting…', take: reconnect });
+    try {
+      const selectedPath = await hostNative.chooseRepositoryFolder();
+      if (selectedPath) await reconnect(selectedPath);
     } catch (caught) {
-      reportActionError(caught, 'Could not reconnect repository.');
+      reportActionError(caught, 'Could not reconnect the project.');
     }
-  }, [hostNative, notify, ops, refresh, reportActionError]);
+  }, [host.facts, hostNative, notify, ops, refresh, reportActionError]);
   const requestRepositoryDisconnect = useCallback(async (repositoryId: string) => {
     setError(undefined);
     try {
@@ -726,7 +756,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       if (!repository) throw new Error('Repository not found.');
       setRepositoryDisconnect({ repository, impact });
     } catch (caught) {
-      reportActionError(caught, 'The repository’s tasks could not be read.');
+      reportActionError(caught, 'The project’s tasks could not be read.');
     }
   }, [ops, reportActionError, snapshot.repositories]);
   // The dialog says why a disconnection failed.
@@ -766,7 +796,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     const { view, openTask } = navRef.current.now();
     if (view === 'designs' && !openTask) void openDesigns();
   }, [engineAnswers, openDesigns, takeDesignsRequest]);
-  const modalOpen = Boolean(boardDeletion.open || repositoryDisconnect || designs.externalLinkRequest);
+  const modalOpen = Boolean(boardDeletion.open || repositoryDisconnect || folderAsked || designs.externalLinkRequest);
   const workspace: LocalWorkspace = {
     host,
     settings: appSettings,
@@ -890,7 +920,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
     page: (view, slot) => (view === 'chats' ? (
-      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
+      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} projects={projects} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
           onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={nav.find} slot={slot} fallbackFocus={nav.root}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
@@ -919,6 +949,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         }
       }
     },
+    keepDrafts: async () => (await Promise.all([agentDrafts.flushAll(KEEP_DRAFTS_MS), reviewDrafts.flushAll(KEEP_DRAFTS_MS)])).every(Boolean),
     chats: {
       begin: () => {
         setChatsPlace({});
@@ -1004,6 +1035,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     // New task keeps what the person chose across an engine restart; only creating waits for it.
     ...(canCreateTask ? {
       newTask: {
+        projects,
         onAddRepository: addRepository,
         addingRepository: isAddingRepository,
         agentProfiles: appSettings.agentProfiles,
@@ -1036,6 +1068,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     overlays: (
       <>
         <Presence>{boardDeletion.dialog(nav.root)}</Presence>
+        <Presence>{folderAsked ? <FolderDialog question={folderAsked} onClose={() => setFolderAsked(undefined)} /> : null}</Presence>
         <Presence>{repositoryDisconnect ? (
           <RepositoryDisconnectModal
             repository={repositoryDisconnect.repository}

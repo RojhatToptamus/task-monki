@@ -47,6 +47,7 @@ import { desktopSurfaces } from './desktopSurfaces';
 import { resolveProviderRuntimeCwd } from './providerRuntimeCwd';
 import { ServerLink } from './server/ServerLink';
 import { serverPort } from './server/ports';
+import { ServerList } from './server/serverList';
 import { SleepBlocker } from './sleepBlocker';
 import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlayHeight, smallestWindowSize } from './windowChrome';
 import { shouldCreateWindowOnActivate } from './windowLifecycle';
@@ -64,6 +65,7 @@ import {
   IPC_HOST_PORT_CHANNEL,
   IPC_HOST_STATUS_CHANNEL,
   IPC_SOFTWARE_UPDATE_CHANNEL,
+  IPC_SERVERS_CHANNEL,
   IPC_WINDOW_CHROME_CHANNEL,
   type IpcInvokeChannel
 } from '../shared/ipcChannels';
@@ -82,7 +84,10 @@ let mainWindow: BrowserWindow | undefined;
 let hostSupervisor: HostSupervisor<MessagePortMain> | undefined;
 /** The server whose host the window shows in place of this computer's, which goes on beside it. */
 let serverLink: ServerLink | undefined;
+const servers = new ServerList();
 const shellClient = new HostShellClient();
+/** Calls to this computer's host that wait while it starts. */
+const hostWaits: Array<() => void> = [];
 let designCanvasHost: DesignCanvasHost | undefined;
 /** Connections' keys: kept here, lent to the host for one launch, never to the renderer. */
 let connectionKeys: ConnectionKeyVault | undefined;
@@ -218,7 +223,7 @@ function createWindow(): void {
     ...firstWindowSize(zoomFactor, display.workAreaSize),
     minWidth: smallest.width,
     minHeight: smallest.height,
-    title: 'Task Monki',
+    title: windowTitle(),
     backgroundColor: '#101217',
     // Shown once the page has drawn itself, in the person's own theme.
     show: false,
@@ -241,6 +246,8 @@ function createWindow(): void {
     }
   });
   mainWindow = window;
+  // The page's own title does not know the computer.
+  window.on('page-title-updated', (event) => event.preventDefault());
   if (!HIDDEN_WINDOW) {
     const show = () => { if (!window.isDestroyed() && !window.isVisible()) window.show(); };
     window.once('ready-to-show', show);
@@ -437,6 +444,7 @@ function installGitHostHandlers(): void {
 function installIpcHandlers(): void {
   installConnectionKeyHandlers();
   installGitHostHandlers();
+  ipcMain.on(IPC_SERVERS_CHANNEL, (event: IpcMainEvent) => { event.returnValue = { names: servers.names, ...(servers.shown ? { shown: servers.shown } : {}) }; });
   ipcMain.on(IPC_WINDOW_CHROME_CHANNEL, (event: IpcMainEvent) => {
     const window = mainWindow;
     const trustPolicy = rendererTrustPolicy;
@@ -450,6 +458,15 @@ function installIpcHandlers(): void {
     }
     syncWindowChrome(window);
   });
+  // Of this computer, whichever computer the page shows.
+  const appearance = async (op: 'getAppSettings' | 'updateAppSettings', change?: object) => {
+    const { theme, themePreset } = await callThisComputer<TaskManagerAppSettings>(op, change);
+    return { theme, themePreset };
+  };
+  handleTrustedIpc('appearance:read', () => appearance('getAppSettings'));
+  handleTrustedIpc('appearance:write', (_event, change?: { theme?: unknown; themePreset?: unknown }) => appearance('updateAppSettings', {
+    ...(change?.theme === undefined ? {} : { theme: change.theme }), ...(change?.themePreset === undefined ? {} : { themePreset: change.themePreset })
+  }));
   handleTrustedIpc('repository:chooseFolder', () => surfaces.chooseFolder('Choose folder'));
   handleTrustedIpc('softwareUpdate:get', () => requireSoftwareUpdateController().getState());
   handleTrustedIpc('softwareUpdate:check', () =>
@@ -517,20 +534,47 @@ function installIpcHandlers(): void {
   handleTrustedIpc('host:restart', (_event, options?: { setAsideOlderData?: boolean; stopWork?: boolean }) => (serverLink
     ? serverLink.restart({ stopWork: options?.stopWork === true })
     : hostSupervisor?.restart({ setAsideOlderData: options?.setAsideOlderData === true })));
-  if (!app.isPackaged) handleTrustedIpc('server:open', (_event, name: unknown) => openServer(typeof name === 'string' ? name : undefined));
+  handleTrustedIpc('servers:add', (_event, name: unknown) => servers.add(name).then(showComputer));
+  handleTrustedIpc('servers:show', (_event, name: unknown) => servers.show(name).then(showComputer));
+  handleTrustedIpc('servers:forget', (_event, name: unknown) => servers.forget(name).then(showComputer));
+  handleTrustedIpc('servers:delete', async (_event, name: unknown) => {
+    // Only what the person sees, and so knows what goes.
+    if (!serverLink || serverLink.name !== name) throw new Error('Show this server first.');
+    await serverLink.uninstall();
+    await servers.forget(name);
+    showComputer();
+  });
   // Unreadable data stays as it is: the person moves it aside or sends it (PERSISTENCE_ARCHITECTURE.md).
   handleTrustedIpc('host:revealData', () => surfaces.showItemInFolder(app.getPath('userData')));
   ipcHandlersInstalled = true;
 }
 
-/** Shows the host of a server, or this computer's. The page loads again: nothing of the other host stays in it. */
-function openServer(name: string | undefined): void {
+/** Connects to the server that shows, or to none for this computer. */
+function connectShown(): void {
   serverLink?.close();
+  const { shown: name } = servers;
   serverLink = name === undefined ? undefined : new ServerLink({
-    name, version: app.getVersion(), buildProgram: (system) => shellClient.call<string>('buildServerProgram', system), onStatus: (status) => mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status)
+    name, version: app.getVersion(), buildProgram: (system) => callThisComputer<string>('buildServerProgram', system), onStatus: (status) => mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status)
   });
   serverLink?.restart();
+}
+
+/** The page loads anew: nothing of the other computer stays in it, and it knows the list. */
+function showComputer(): void {
+  if (serverLink?.name !== servers.shown) connectShown();
+  mainWindow?.setTitle(windowTitle());
   mainWindow?.webContents.reload();
+}
+
+/** The system's lists of windows name the computer too. */
+function windowTitle(): string {
+  return servers.shown ? `Task Monki on ${servers.shown}` : 'Task Monki';
+}
+
+/** A call to this computer's host, which can still start while a server's page shows. */
+async function callThisComputer<T>(op: string, input?: unknown): Promise<T> {
+  while (hostSupervisor && ['starting', 'restarting'].includes(hostSupervisor.status().state)) await new Promise<void>((resolve) => hostWaits.push(resolve));
+  return shellClient.call<T>(op, input);
 }
 
 function readClipboardImage(): ClipboardAttachmentImage | undefined {
@@ -763,6 +807,7 @@ function startHost(): HostSupervisor<MessagePortMain> {
     },
     keepAwake: (on) => sleepBlocker.set(on),
     onStatus: (status) => {
+      for (const go of hostWaits.splice(0)) go();
       if (!serverLink) mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status);
       // A canvas route and its lease belong to the host that gave them.
       if (status.state === 'ready') {
@@ -798,7 +843,7 @@ async function verifyHost(): Promise<void> {
   try {
     for (const deadline = Date.now() + 120_000; supervisor.status().state !== 'ready'; await new Promise((resolve) => setTimeout(resolve, 100))) {
       const status = supervisor.status();
-      if (status.state === 'stopped') throw new Error(`${status.reason}: ${status.message}`);
+      if (status.state === 'stopped' && status.reason !== 'SERVER') throw new Error(`${status.reason}: ${status.message}`);
       if (Date.now() > deadline) throw new Error('The host did not start in time.');
     }
     process.stdout.write(`${JSON.stringify({ settings: await shellClient.call('getAppSettings') })}\n`);
@@ -839,9 +884,10 @@ void app.whenReady().then(async () => {
     endpoints: gitHostEndpoints(process.env, app.isPackaged),
     emitStatus: (provider, status) => mainWindow?.webContents.send(IPC_GIT_HOST_STATUS_CHANNEL, provider, status)
   });
-  await Promise.all(Object.values(gitHostLinks).map((link) => link.load()));
+  await Promise.all([servers.load(path.join(app.getPath('userData'), 'servers.json')), ...Object.values(gitHostLinks).map((link) => link.load())]);
   // The host starts before the window, which shows it starting until it is ready.
   hostSupervisor = startHost();
+  connectShown();
   softwareUpdateController = new SoftwareUpdateController(
     autoUpdater,
     app.isPackaged && autoUpdater.isUpdaterActive(),

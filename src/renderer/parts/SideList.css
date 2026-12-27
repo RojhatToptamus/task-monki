@@ -1,6 +1,8 @@
 .p-sidelist { --p-row: var(--h-control); --p-row-inset: 10px; --p-row-line: 0px; --p-row-ink: var(--text-soft); --p-row-gap: 2px; --p-row-held: var(--hover); --p-row-words: 1 1 0; --p-row-most: none; --p-control: var(--h-compact); --p-sign: none; --p-sign-small: block; display: flex; flex: 0 0 212px; flex-direction: column; gap: 12px; min-width: 0; padding: 20px 12px 20px calc(var(--p-gutter) - 10px); overflow-y: auto; scrollbar-width: none; background-color: var(--panel); }
 .p-sidelist[data-wide] { flex-basis: 264px; padding-block: 8px; }
 @container (max-width: 1036px) { .p-sidelist[data-wide] { flex-basis: 224px; } }
+/* In a small window the page beside it needs the room more: its places are short words. */
+@media (max-width: 640px) { .p-sidelist:not([data-wide]) { flex-basis: 176px; } }
 /* Another kind of places stands apart. */
 .p-sidelist > ul + ul { margin-top: 4px; }
 /* Its states are one short word, so there the name gives way. The first thing in it stands on the line of the page: the words of a title, or the ground of a search. */

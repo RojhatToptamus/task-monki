@@ -17,7 +17,7 @@ import {
   isOwnedByCurrentUser,
   syncDirectoryIfSupported
 } from '../filesystem/secureFilesystem';
-import { git, type GitExecutionOptions } from '../git/gitCli';
+import { git, NO_GIT_SETTINGS_ENV, type GitExecutionOptions } from '../git/gitCli';
 import { resolveAgentGitMetadata } from '../git/AgentGitMetadata';
 import { detectOperationInProgress } from '../git/GitSnapshotService';
 import { listGitWorktrees } from '../worktree/WorktreeService';
@@ -1080,12 +1080,10 @@ async function managedGit(
   argv: string[],
   options: GitExecutionOptions = {}
 ): Promise<string> {
-  const nullDevice = process.platform === 'win32' ? 'NUL' : os.devNull;
   return git(cwd, argv, {
     ...options,
     env: {
-      GIT_CONFIG_NOSYSTEM: '1',
-      GIT_CONFIG_GLOBAL: nullDevice,
+      ...NO_GIT_SETTINGS_ENV,
       ...options.env
     }
   });

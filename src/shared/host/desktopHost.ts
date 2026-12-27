@@ -111,8 +111,8 @@ export type HostToMainMessage =
    */
   | { type: 'git-host-refused'; provider: import('../remoteWork').RemoteProvider };
 
-/** Why the app does not go on by itself to reach a server's host: the person's own step comes first. */
-export type ServerFailure = 'SIGN_IN' | 'KEY_UNKNOWN' | 'KEY_CHANGED' | 'SSH' | 'SYSTEM' | 'DOWNLOAD' | 'DISK_FULL' | 'INSTALL' | 'WORK' | 'APP_OLDER' | 'HOST';
+/** Why the app shows no page of a server. At `WORK` and `AWAY` it goes on trying; at the others the person's own step comes first. */
+export type ServerFailure = 'SIGN_IN' | 'KEY_UNKNOWN' | 'KEY_CHANGED' | 'SSH' | 'SYSTEM' | 'DOWNLOAD' | 'DISK_FULL' | 'INSTALL' | 'LOGOUT' | 'WORK' | 'APP_OLDER' | 'AWAY' | 'HOST';
 
 /** The systems of a server that its program exists for. */
 export const SERVER_SYSTEMS = ['linux-x64', 'linux-arm64'] as const;
@@ -120,10 +120,10 @@ export type ServerSystem = (typeof SERVER_SYSTEMS)[number];
 
 /** What the window shows of the host that it is connected to, while that is not simply ready. */
 export type HostStatus =
-  /** A server's, with what to do in one sentence. */
-  | { state: 'stopped'; reason: 'SERVER'; failure: ServerFailure; message: string; details: string }
+  /** `server`: it is a server's, by the name that the person's `ssh` knows. */
+  | { state: 'stopped'; reason: 'SERVER'; server: string; failure: ServerFailure; details: string }
   /** `installing`: a server's program is on its way there, in percent. */
-  | { state: 'starting'; installing?: number }
+  | { state: 'starting'; server?: string; installing?: number }
   | { state: 'ready' }
-  | { state: 'restarting'; details: string }
+  | { state: 'restarting'; server?: string; details: string }
   | { state: 'stopped'; reason: HostFailureReason | 'CRASHED'; message: string; details: string };

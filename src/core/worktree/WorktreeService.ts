@@ -18,6 +18,7 @@ import { resolveAgentGitMetadata } from '../git/AgentGitMetadata';
 import { filesNamed, ignoredFilesNamed } from '../../shared/finishedWork';
 import { uncommittedFiles } from '../git/GitSnapshotService';
 import { WORKTREE_SETUP_LIMITS } from '../../shared/worktreeSetup';
+import { pathWords } from '../../shared/pathWords';
 import { UserFacingError } from '../../shared/userFacingError';
 
 export interface WorktreeSpec {
@@ -84,7 +85,7 @@ export class WorktreeService {
     task: Task,
     base: { baseRef?: string; baseSha: string }
   ): WorktreeSpec {
-    const branchName = `task-monki/task-${task.id.slice(0, 8)}-${branchWords(task.title)}`;
+    const branchName = `task-monki/task-${task.id.slice(0, 8)}-${pathWords(task.title) || 'task'}`;
     return {
       branchName,
       worktreePath: path.join(this.rootDir, task.id),
@@ -565,22 +566,6 @@ function statusForParsedWorktree(parsed: ParsedGitWorktree): WorktreeStatus {
     return 'PRUNABLE';
   }
   return 'PRESENT';
-}
-
-const BRANCH_WORDS_LIMIT = 40;
-
-/** The words of a title as a branch says them: a letter keeps its place without its accent, and no word is cut unless it stands alone. */
-function branchWords(title: string): string {
-  const words = title
-    .toLowerCase()
-    .replace(/ı/gu, 'i')
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  if (words.length <= BRANCH_WORDS_LIMIT) return words || 'task';
-  const cut = words.lastIndexOf('-', BRANCH_WORDS_LIMIT);
-  return words.slice(0, cut > 0 ? cut : BRANCH_WORDS_LIMIT);
 }
 
 async function pathExists(filePath: string): Promise<boolean> {

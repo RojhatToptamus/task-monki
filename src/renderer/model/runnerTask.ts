@@ -65,7 +65,7 @@ export interface RunnerPlace {
  */
 export function runnerTaskBlock(place: RunnerPlace, title: string, prompt: string, options: { promptOptional?: boolean } = {}): string | undefined {
   const { runner } = place;
-  if (!place.repositoryChosen) return 'Choose a repository';
+  if (!place.repositoryChosen) return 'Choose a project';
   if (!runner) return place.runners.length === 0 ? 'No runner' : 'Choose a runner';
   // Away, in the runner's one vocabulary: "build-02 is unreachable", "build-02 is stopped".
   if (runner.state === 'OFFLINE') return `${runner.name} is ${runnerPresenceWord({ ...runner, lastSeenAt: runner.lastSeenAt ?? null }).toLowerCase()}`;

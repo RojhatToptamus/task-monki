@@ -4,6 +4,8 @@
  * hand-off of a port to This computer's host. Every host operation travels on that port.
  */
 export const IPC_INVOKE_CHANNELS = [
+  'appearance:read',
+  'appearance:write',
   'attachment:clipboard:readImage',
   'connectionKeys:available',
   'connectionKeys:save',
@@ -20,7 +22,10 @@ export const IPC_INVOKE_CHANNELS = [
   'host:restart',
   'host:revealData',
   'repository:chooseFolder',
-  'server:open',
+  'servers:add',
+  'servers:delete',
+  'servers:forget',
+  'servers:show',
   'softwareUpdate:check',
   'softwareUpdate:download',
   'softwareUpdate:get',
@@ -35,6 +40,8 @@ export const IPC_SOFTWARE_UPDATE_CHANNEL = 'softwareUpdate:state' as const;
 export const IPC_WINDOW_CHROME_CHANNEL = 'windowChrome:sync' as const;
 /** This computer's host status, pushed as it changes (`HostStatus`). */
 export const IPC_HOST_STATUS_CHANNEL = 'host:status' as const;
+/** Asked once as a page loads: the servers that the person added, and the one that it shows (`shown`), if any. */
+export const IPC_SERVERS_CHANNEL = 'servers:known' as const;
 /** This computer's Git host links, each pushed as it changes (its provider, then its `GitHostLinkStatus`). */
 export const IPC_GIT_HOST_STATUS_CHANNEL = 'gitHost:statusChanged' as const;
 /** A renderer's port to This computer's host, posted to the trusted main frame after `host:connect`. */

@@ -492,7 +492,7 @@ describe('task card view model', () => {
     ).toEqual({ showRepo: true, repositoryName: 'offline-repo' });
     expect(
       selectTaskCardRepositoryIdentity('repository-absent', repositoryNames, false)
-    ).toEqual({ showRepo: true, repositoryName: 'Missing repository' });
+    ).toEqual({ showRepo: true, repositoryName: 'Missing project' });
   });
 
   it('shows Inbox repository identity only when it distinguishes or identifies a missing repository', () => {

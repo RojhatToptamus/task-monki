@@ -16,8 +16,11 @@ const sameBoards = (left: readonly Board[] | undefined, right: readonly Board[])
  * was asked, so an older read never undoes a newer change. No read of the views' own follows a
  * change: the workspace reads its board again after every change to a view and after a restart.
  * `cache` holds the last answers for the next page's first frame, before the host is there to ask.
+ * `appearanceOf` keeps the appearance where that is another computer's.
  */
-export function hostStores(raw: HostClient, cache?: PreferencesCache): { host: HostClient; views: SavedViews; preferences: Preferences } {
+export function hostStores(raw: HostClient, cache?: PreferencesCache, appearanceOf: Pick<Preferences, 'read' | 'write'> = {
+  read: () => raw.ops.getAppSettings(), write: (change) => raw.ops.updateAppSettings(change)
+}): { host: HostClient; views: SavedViews; preferences: Preferences } {
   let issued = 0;
   // Reads asked at or before this one are older than the views' last change.
   let current = 0;
@@ -85,8 +88,8 @@ export function hostStores(raw: HostClient, cache?: PreferencesCache): { host: H
     },
     preferences: {
       known: () => appearance,
-      read: async () => pick(await raw.ops.getAppSettings()),
-      write: async (change) => pick(await raw.ops.updateAppSettings(change)),
+      read: async () => pick(await appearanceOf.read()),
+      write: async (change) => pick(await appearanceOf.write(change)),
       // After a restart, everything is read again.
       onChange: (listener) => raw.onEvent((event) => {
         if (isHostReconnected(event)) listener();

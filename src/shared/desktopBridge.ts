@@ -1,7 +1,10 @@
+import type { TaskManagerAppSettings } from './agent';
 import type { ClipboardAttachmentImage } from './attachments';
 import type { GitHostLinkStatus } from './gitHost';
 import type { HostStatus } from './host/desktopHost';
 import type { RemoteProvider } from './remoteWork';
+
+type Appearance = Pick<TaskManagerAppSettings, 'theme' | 'themePreset'>;
 
 /**
  * This computer's Git host links: main holds them and lends their tokens per operation to the host.
@@ -22,6 +25,25 @@ export interface GitHostLinksBridge {
  * that need the person's own machine. Every host operation travels on the port.
  */
 export interface TaskMonkiDesktopBridge {
+  /** The server whose host this page shows, instead of this computer's. */
+  server?: {
+    /** As the person's `ssh` knows it. */
+    name: string;
+    /** This computer's appearance, which every page has. */
+    appearance: { read(): Promise<Appearance>; write(change: Partial<Appearance>): Promise<Appearance> };
+  };
+  /** The servers that the person added. A change of the computer loads the page anew, so these stay as long as it stands. */
+  servers: {
+    names: readonly string[];
+    /** Keeps a server, by the name that the person's `ssh` knows, and shows it. */
+    add(name: string): Promise<void>;
+    /** Shows a server, or this computer without a name. */
+    show(name?: string): Promise<void>;
+    /** Takes a server off the list. Its host goes on. */
+    forget(name: string): Promise<void>;
+    /** Deletes the host with its data from the server that shows, and takes it off the list. */
+    delete(name: string): Promise<void>;
+  };
   /**
    * Asks main for a port to This computer's host. Once the host is ready, the port arrives as a window
    * message carrying `request`, so the page takes only the port it asked for.
@@ -33,11 +55,6 @@ export interface TaskMonkiDesktopBridge {
   /** `stopWork`: an older host of a server is stopped for the update though it works. */
   restartHost(options?: { setAsideOlderData?: boolean; stopWork?: boolean }): Promise<void>;
   revealData(): Promise<void>;
-  /**
-   * Shows the host of a server, by the name that the person's `ssh` knows, or this computer's again
-   * without one. Only an unpackaged app answers it: no screen offers it yet.
-   */
-  openServer?(name?: string): Promise<void>;
   native: {
     chooseRepositoryFolder(): Promise<string | undefined>;
     readClipboardImage(): Promise<ClipboardAttachmentImage | undefined>;

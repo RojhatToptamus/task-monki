@@ -107,6 +107,7 @@ import {
   type ReviewFindingDecision,
   type ReviewRequestItemDecision,
   type TaskReviewDraft,
+  isListedRepository,
   isWorkRepository
 } from '../../shared/contracts';
 import { parseViewFilter } from '../../shared/personPreferences';
@@ -378,7 +379,7 @@ function validateBoardInput(
   const view = parseViewFilter({ name, color, repositoryIds, workflowPhases, locations });
   const knownRepositoryIds = new Set(
     repositories
-      .filter((repository) => isWorkRepository(repository))
+      .filter((repository) => isListedRepository(repository))
       .map((repository) => repository.id)
   );
   if (view.repositoryIds.some((repositoryId) => !knownRepositoryIds.has(repositoryId))) {
@@ -915,7 +916,7 @@ export class SqliteTaskStore {
     return clone({
       schemaVersion: state.schemaVersion,
       repositories: state.repositories.filter(
-        (repository) => isWorkRepository(repository)
+        (repository) => isListedRepository(repository)
       ),
       boards: state.boards,
       tasks: state.tasks
@@ -1147,7 +1148,8 @@ export class SqliteTaskStore {
     );
   }
 
-  addRepository(preflight: RepositoryPreflight): Promise<Repository> {
+  /** `noProject`: the app's own folder for chats without a project. */
+  addRepository(preflight: RepositoryPreflight, { noProject = false } = {}): Promise<Repository> {
     return this.serializeMutation(async () => {
       if (preflight.status !== 'VALID' || !preflight.root || !preflight.headSha) {
         throw new Error(
@@ -1170,7 +1172,8 @@ export class SqliteTaskStore {
       const repository: Repository = {
         id: randomUUID(),
         kind: 'FOLDER',
-        name: path.basename(repositoryPath) || repositoryPath,
+        name: noProject ? 'No project' : path.basename(repositoryPath) || repositoryPath,
+        ...(noProject ? { noProject: true } : {}),
         path: repositoryPath,
         status: 'AVAILABLE',
         headSha: preflight.headSha,
@@ -1209,7 +1212,7 @@ export class SqliteTaskStore {
             path.resolve(repository.path) === path.resolve(preflight.root!)
         )
       ) {
-        throw new UserFacingError('Repository path is already connected to another repository.');
+        throw new UserFacingError('This folder belongs to another project already.');
       }
       const repository: Repository = {
         ...existing,
@@ -2037,7 +2040,7 @@ export class SqliteTaskStore {
       if (input.request.source?.kind === 'EXISTING_REPOSITORY') {
         if (!existingRepository || !isWorkRepository(existingRepository) ||
             existingRepository.status !== 'AVAILABLE' || existingRepository.id !== input.repository.id) {
-          throw new UserFacingError('Select an available registered repository.');
+          throw new UserFacingError('Select an available project.');
         }
         repository = existingRepository;
       } else {
@@ -2655,11 +2658,14 @@ export class SqliteTaskStore {
     });
   }
 
-  /** A chat without a task becomes one: it leaves the repository's own folder, and its next turn gets a worktree. */
-  async makeTalkTask(taskId: string, input: { title: string; prompt: string }): Promise<void> {
+  /** A chat without a task becomes one: it leaves the repository's own folder, and its next turn gets a worktree. `repositoryId`: the project that it goes to, in the same write. */
+  async makeTalkTask(taskId: string, input: { title: string; prompt: string; repositoryId?: string }): Promise<void> {
     return this.changeTask(taskId, (task) => {
       if (task.kind !== 'TALK') throw new UserFacingError('This chat has a task already.');
+      const repositoryId = input.repositoryId ?? task.repositoryId;
+      if (!isListedRepository(this.state.repositories.find((repository) => repository.id === repositoryId))) throw new UserFacingError('This chat needs a project first.');
       return {
+        repositoryId,
         kind: 'NORMAL', title: input.title, prompt: input.prompt, workflowPhase: 'READY', phaseVersion: task.phaseVersion + 1,
         currentIterationId: undefined, currentWorktreeId: undefined, currentAgentSessionId: undefined, currentRunId: undefined,
         projection: createInitialProjection(new Date().toISOString())
@@ -3844,11 +3850,11 @@ export class SqliteTaskStore {
     if (!repository) {
       throw new Error('Repository not found.');
     }
-    if (!isWorkRepository(repository)) {
+    if (!isWorkRepository(repository) || (repository.noProject && task.kind !== 'TALK')) {
       throw new Error('Normal task creation requires a registered repository.');
     }
     if (repository.status !== 'AVAILABLE') {
-      throw new UserFacingError('Repository is not available.');
+      throw new UserFacingError('The project is not available.');
     }
 
     if (fork && input.attachmentDraftId) {

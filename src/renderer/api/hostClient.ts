@@ -33,6 +33,8 @@ export interface HostFacts {
   /** This computer's is `local`; a runner's, the one its hub knows it by. */
   hostId: string;
   name: string;
+  /** A person's own server: theirs as this computer is, but its files, programs and screen are not here. */
+  server?: true;
   /**
    * Where the host stands: a runner as its hub last heard it. This computer is online here: its
    * engine's own screen says when it is not.
@@ -49,6 +51,16 @@ export interface HostFacts {
 export const LOCAL_FACTS: HostFacts = {
   kind: 'local', hostId: LOCAL_HOST_ID, name: 'This computer', presence: { state: 'ONLINE', lastSeenAt: null }, previewApproval: 'DRIVER'
 };
+
+/** A host in a sentence: "this computer", or the name of a server or a runner. */
+export function hostWords(facts: Pick<HostFacts, 'kind' | 'name' | 'server'>): string {
+  return facts.kind === 'local' && !facts.server ? 'this computer' : facts.name;
+}
+
+/** The key under which the page keeps a value of one computer: a server's are apart from this computer's. */
+export function keptBy(key: string, facts: Pick<HostFacts, 'name' | 'server'>): string {
+  return facts.server ? `${key}@${facts.name}` : key;
+}
 
 /**
  * Whether the host serves `op` to this page: This computer every renderer operation but a runner's own
@@ -91,13 +103,13 @@ export interface HostClient {
   readonly previewSecrets: boolean;
 }
 
-/** This computer, or the development host: every operation a renderer may call, each one call on `transport` by its name, as plain closures. */
-export function createHostClient(transport: HostTransport, native: NativeActions, options: { previewSecrets: boolean }): HostClient {
+/** This computer, a server, or the development host: every operation a renderer may call, each one call on `transport` by its name, as plain closures. */
+export function createHostClient(transport: HostTransport, native: NativeActions, options: { previewSecrets: boolean; server?: string | undefined }): HostClient {
   const ops = Object.fromEntries(
     OPERATION_NAMES.filter((op) => !Object.hasOwn(SHELL_OPERATIONS, op)).map((op) => [op, (input?: unknown) => transport.call(op, input)])
   ) as unknown as ClientOperations;
   return {
-    facts: LOCAL_FACTS,
+    facts: options.server ? { ...LOCAL_FACTS, name: options.server, server: true } : LOCAL_FACTS,
     ops,
     native,
     onEvent: (listener) => transport.onEvent(listener),

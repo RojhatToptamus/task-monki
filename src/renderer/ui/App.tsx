@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type Board, type CreateBoardRequest } from '../../shared/contracts';
 import { unanswered } from '../api/hubHost';
 import { hubStores } from '../api/hubPreferences';
-import type { AppPlace, Appearance, Platform, Preferences, SavedViews } from '../api/platform/platform';
+import { hostWords } from '../api/hostClient';
+import type { AppPlace, Appearance, Platform, Preferences, SavedViews, Servers } from '../api/platform/platform';
 import { engineWait } from '../model/localEngine';
 import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
@@ -41,6 +42,7 @@ import { useInputModality } from './useInputModality';
 import { AgentsDialog } from './AgentsDialog';
 import { thisComputerAgents } from './SettingsView';
 import { OpenConnectionsContext, OpenModelsContext, type OpenConnections } from './useConnections';
+import { ComputerMenu, LeaveWordsDialog, ServersContext } from './servers';
 import { WritingDesk, WritingDeskProvider } from './chat/writing';
 import type { TaskPageEffect, TaskRef } from './useTaskActions';
 import { Presence } from '../parts/presence';
@@ -395,6 +397,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   // With nothing kept from before, whether the lists or this computer's setup comes is not known yet.
   const [neverRead] = useState(() => Boolean(platform.local) && !shared.appearance);
   const localHostId = platform.local?.host.facts.hostId;
+  /** The computer changes though words are not saved on its host: the person decides. */
+  const [losing, setLosing] = useState<{ answer(leaves: boolean): void }>();
 
   // One list: This computer's tasks and, while the team is signed in, its runners'.
   const listedTasks = useMemo(
@@ -615,10 +619,17 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     }
   };
 
-  const backgroundModalOpen = appModalOpen || shared.taskModalOpen;
+  const backgroundModalOpen = appModalOpen || shared.taskModalOpen || Boolean(losing);
   // While This computer's engine is not ready only its parts say so, under their own heads: its
   // tasks' pages, its own pages and settings, and the lists, where the team's tasks stay usable.
   const engine = local?.engine;
+  // The page goes with a change of the computer: drafts that wait for a pause are written first, and
+  // words that its host could not take are lost only if the person says so.
+  const going = (change: Servers['show']): Servers['show'] => async (name) => {
+    const kept = await local?.keepDrafts?.() ?? true;
+    if (kept || await new Promise<boolean>((answer) => setLosing({ answer }))) await change(name);
+  };
+  const servers = platform.servers && { ...platform.servers, add: going((name) => platform.servers!.add(name!)), show: going(platform.servers.show), forget: going((name) => platform.servers!.forget(name!)) };
   // Where This computer keeps the saved views and the appearance (signed out), they are read as they
   // were while its engine is not ready, and changed once it is; the hub's do not wait for it.
   const storesWait = shared.viewsAtHub ? undefined : engine?.content;
@@ -670,8 +681,15 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   );
   const team = shared.teamOffered ? { hub: platform.hub, ...(session ? { session } : {}), focusRequest: shared.settingsRequests } : undefined;
   const localHost = platform.local?.host;
+  const answerLosing = (leaves: boolean) => {
+    losing?.answer(leaves);
+    setLosing(undefined);
+  };
   const overlays = (
     <>
+      <Presence>{losing ? (
+        <LeaveWordsDialog host={platform.local ? hostWords(platform.local.host.facts) : ''} onStay={() => answerLosing(false)} onLeave={() => answerLosing(true)} />
+      ) : null}</Presence>
       <Presence>{shared.finding && localHost && local?.find ? (
         <Find client={localHost} designs={Boolean(platform.local?.designs)} repositories={local.find.repositories} designsFirst={showsView && view === 'designs'}
           steps={findSteps()} onChoose={local.find.open} onClose={() => shared.setFinding(false)} />
@@ -726,7 +744,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     // The keys that begin something new make a Design where the Designs show.
     const onDesigns = showsView && view === 'designs';
     const themes: Array<[Appearance['theme'], string]> = [['light', 'Light'], ['dark', 'Dark'], ['device', 'Device']];
-    const settings = settingsSections({ local: Boolean(platform.local), team: shared.teamOffered, signedIn: Boolean(session), memberships: session?.member?.memberships });
+    const settings = settingsSections({ local: Boolean(platform.local), server: Boolean(platform.local?.host.facts.server), servers: servers !== undefined, team: shared.teamOffered, signedIn: Boolean(session), memberships: session?.member?.memberships });
     return [
       { key: 'new', steps: [
         ...(newTaskClosed && !newTaskWait ? [] : [{ id: 'new-task', label: 'New task', ...(newTaskWait ? { held: newTaskWait } : {}), run: openNewTask }]),
@@ -815,6 +833,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     // A connection that is not connected links to Settings › Agents from the pickers and New task.
     <OpenConnectionsContext.Provider value={openConnections}>
     <OpenModelsContext.Provider value={openModels}>
+    <ServersContext.Provider value={servers}>
     <GitHostLinksProvider {...(platform.local?.gitHosts ? { bridge: platform.local.gitHosts } : {})} openSettings={openRepositories}>
     <Window
       rootRef={refs.appRootRef}
@@ -823,6 +842,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       back={{ shortcut: keysName(BACK_KEYS), disabled: !canGo(-1), onClick: () => go(-1) }}
       forward={{ shortcut: keysName(FORWARD_KEYS), disabled: !canGo(1), onClick: () => go(1) }}
       {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}
+      computer={servers ? <ComputerMenu servers={servers} onSettings={() => openSettingsAt('servers')} /> : null}
       newTask={listPage ? undefined : (
         // The top bar has no filled button where the page has its own main step (DESIGN.md §4).
         <Button ref={refs.newTaskButtonRef} look={newTaskLeads ? 'main' : 'plain'} icon="plus" held={newTaskWait} disabled={newTaskClosed && !newTaskWait} onPress={openNewTask}>New task</Button>
@@ -834,6 +854,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       {page}
     </Window>
     </GitHostLinksProvider>
+    </ServersContext.Provider>
     </OpenModelsContext.Provider>
     </OpenConnectionsContext.Provider>
   );

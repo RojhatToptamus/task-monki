@@ -77,7 +77,7 @@ export function connectionsStore(host: HostClient): ConnectionsStore {
   if (known) return known;
   // A turn that starts or ends changes its connection's turns, which hold its agent on.
   const store = createConnectionsStore(host.ops, (listener) => host.onEvent((event) =>
-    listener(event.type === 'run.started' || event.type === 'run.terminal' ? { ...event, type: 'connection.updated' } : event)));
+    listener(event.type === 'run.started' || event.type === 'run.terminal' ? { ...event, type: 'connection.updated' } : event)), host.facts.server && host.facts.name);
   stores.set(host, store);
   return store;
 }
@@ -89,7 +89,8 @@ export function isConnectionEvent(event: Pick<AppUpdateEvent, 'type'>): boolean 
 
 export function createConnectionsStore(
   ops: Pick<ConnectionOperations, 'listConnections' | 'getConnectionCatalog' | 'getActiveConnections'>,
-  onEvent: (listener: (event: AppUpdateEvent) => void) => () => void
+  onEvent: (listener: (event: AppUpdateEvent) => void) => () => void,
+  server?: string
 ): ConnectionsStore {
   let state: ConnectionsState = {};
   let reading: Promise<void> | undefined;
@@ -101,7 +102,7 @@ export function createConnectionsStore(
   let following: (() => void) | undefined;
   const listeners = new Set<() => void>();
   const set = (next: ConnectionsState) => {
-    state = next;
+    state = server && next.connections ? { ...next, connections: next.connections.map((connection) => ({ ...connection, place: { kind: 'THIS_COMPUTER', server } })) } : next;
     for (const listener of listeners) listener();
   };
   const read = async (check: boolean): Promise<void> => {

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Profiler } from 'react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   TASK_STORE_SCHEMA_VERSION,
@@ -17,6 +17,7 @@ import { CLAUDE_AGENT_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfile
 import { localTestPlatform, renderApp, testHost } from '../../testSupport/hostTestKit';
 import { makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
 import type { LocalEngine, Platform } from '../api/platform/platform';
+import { LOCAL_FACTS } from '../api/hostClient';
 import { HostRequestError } from '../api/hostTransports';
 import { App } from './App';
 import { AppProviders } from './AppProviders';
@@ -30,6 +31,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} }));
 });
 
+const removes = { forget: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) };
 const repository = { id: 'repository-1', kind: 'FOLDER' as const, name: 'billing', path: '/tmp/billing', status: 'AVAILABLE' as const, remotes: [], createdAt: TEST_NOW, updatedAt: TEST_NOW };
 const task = makeTaskRecord({
   id: 'task-1', title: 'Round the tax', repositoryId: repository.id, workflowPhase: 'IN_PROGRESS',
@@ -152,7 +154,7 @@ it('goes back and forward through the places seen: a page, a task over it, and a
   fireEvent.click(screen.getByRole('button', { name: 'Models' }));
   expect(screen.getByRole('heading', { name: 'Models' })).toBeTruthy();
   fireEvent.click(step('Back'));
-  expect(screen.getByRole('heading', { name: 'Repositories' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Projects' })).toBeTruthy();
   fireEvent.keyDown(document.body, { code: 'BracketLeft', ctrlKey: true });
   expect(await screen.findByRole('region', { name: 'Current step' })).toBeTruthy();
   // It comes back on the tab that showed last.
@@ -289,6 +291,182 @@ it('says once that this computer could not start, with the cause in Details, als
   expect(screen.queryByText('Task Monki is stopping.')).toBeNull();
   fireEvent.click(said.getByRole('button', { name: 'Restart' }));
   expect(restart).toHaveBeenCalledOnce();
+});
+
+it('asks before it stops the work of a server\'s older host, and then says how far the update is', async () => {
+  let status: HostStatus = { state: 'stopped', reason: 'SERVER', server: 'my-server', failure: 'WORK', details: '0.7.0' };
+  const heard = new Set<() => void>();
+  const restart = vi.fn(async () => undefined);
+  const engine: LocalEngine = {
+    status: () => status, onStatus: (listener) => { heard.add(() => listener(status)); return () => heard.clear(); },
+    restart, startFresh: async () => undefined, revealData: async () => undefined
+  };
+  const offline = () => vi.fn(async () => { throw new HostRequestError('The connection to my-server broke.', 'HOST_OFFLINE', true); });
+  const platform = localTestPlatform(localHost({ getAppSettings: offline(), getBoardSnapshot: offline(), getAgentRuntimeCatalog: offline(), getExternalToolStatus: offline() }));
+  renderApp({ ...platform, local: { host: platform.local!.host, engine } });
+
+  const block = within(await screen.findByRole('alert'));
+  expect(block.getByRole('heading', { name: 'my-server runs an older version' })).toBeTruthy();
+  fireEvent.click(block.getByRole('button', { name: 'Stop the work and update' }));
+  expect(restart).not.toHaveBeenCalled();
+  const question = within(await screen.findByRole('dialog', { name: 'Stop the work on my-server?' }));
+  fireEvent.click(question.getByRole('button', { name: 'Stop and update' }));
+  expect(restart).toHaveBeenCalledWith({ stopWork: true });
+
+  act(() => {
+    status = { state: 'starting', server: 'my-server', installing: 40 };
+    for (const listener of heard) listener();
+  });
+  // On the page, and as why New task waits.
+  expect((await screen.findAllByText('Installing on my-server, 40%')).length).toBeGreaterThan(1);
+});
+
+it('names a server where it stands for this computer, takes a folder there by its path, and hides what is not there', async () => {
+  const addRepository = vi.fn(async (folder: string) => {
+    if (folder === '~/nothing') throw new Error('This folder does not exist.');
+    return { ...repository, name: 'shop', path: folder };
+  });
+  const native = { chooseRepositoryFolder: vi.fn(async () => undefined), readClipboardImage: async () => undefined };
+  const host = { ...localHost({
+    addRepository, getBoardSnapshot: async () => ({ ...board, repositories: [], tasks: [] }), listConnections: async () => [],
+    getAppSettings: async () => ({ ...DEFAULT_TASK_MANAGER_APP_SETTINGS, firstLaunchSetupCompleted: false })
+  }), native, facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
+  renderApp({ ...localTestPlatform(host), local: { host } });
+
+  expect(await screen.findByRole('heading', { name: 'my-server' })).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add a project on my-server' }));
+  // A path that is not right stays there to be corrected.
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Path of its folder' }), { target: { value: '~/nothing' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+  expect(await dialog.findByText('This folder does not exist.')).toBeTruthy();
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Path of its folder' }), { target: { value: ' ~/code/shop ' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(addRepository).toHaveBeenLastCalledWith('~/code/shop');
+  expect(native.chooseRepositoryFolder).not.toHaveBeenCalled();
+
+  expect(screen.queryByRole('button', { name: 'Designs' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  expect(await screen.findByRole('button', { name: 'Secrets' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Updates' })).toBeNull();
+  expect(screen.queryByText('This computer')).toBeNull();
+});
+
+it('says in the window\'s bar which computer shows, and writes the last words before it changes', async () => {
+  const order: string[] = [];
+  const updateChat = vi.fn(async ({ draft }: { draft?: string }) => { order.push(`kept ${draft}`); });
+  const show = vi.fn(async (name?: string) => { order.push(`shows ${name}`); });
+  const servers = { names: ['my-server'], add: vi.fn(async () => undefined), show, ...removes };
+  const model = {
+    id: 'codex:test-model', runtimeId: 'codex', model: 'test-model', displayName: 'Test model', hidden: false, isDefault: true,
+    supportedReasoningEfforts: ['low'], defaultReasoningEffort: 'low', serviceTiers: [], inputModalities: ['text']
+  };
+  const runtime = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'), capabilities: codexCapabilities() }, models: [model], refreshedAt: TEST_NOW };
+  renderApp({ ...localTestPlatform(localHost({ updateChat, getAgentRuntimeCatalog: async () => ({ runtimes: [runtime], models: [model], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }) })), servers });
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  await screen.findByText('Worktree ready');
+  fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'The last words' } });
+
+  const menu = await menuOf('Computer: This computer');
+  expect(menu.getAllByRole('menuitemradio').map((item) => [item.textContent, item.getAttribute('aria-checked')])).toEqual([['This computer', 'true'], ['my-server', 'false']]);
+  fireEvent.click(menu.getByRole('menuitemradio', { name: 'my-server' }));
+  await waitFor(() => expect(show).toHaveBeenCalledWith('my-server'));
+  expect(order).toEqual(['kept The last words', 'shows my-server']);
+});
+
+it('asks before it leaves words that the server could not take, and stays with them', async () => {
+  const model = {
+    id: 'codex:test-model', runtimeId: 'codex', model: 'test-model', displayName: 'Test model', hidden: false, isDefault: true,
+    supportedReasoningEfforts: ['low'], defaultReasoningEffort: 'low', serviceTiers: [], inputModalities: ['text']
+  };
+  const runtime = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'), capabilities: codexCapabilities() }, models: [model], refreshedAt: TEST_NOW };
+  const updateChat = vi.fn(async () => { throw new HostRequestError('There is no connection to my-server. Nothing was sent.', 'CONNECTION_LOST', true); });
+  const show = vi.fn(async () => undefined);
+  const host = { ...localHost({ updateChat, getAgentRuntimeCatalog: async () => ({ runtimes: [runtime], models: [model], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }) }), facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
+  renderApp({ ...localTestPlatform(host), local: { host }, servers: { names: ['my-server'], shown: 'my-server', add: vi.fn(async () => undefined), show, ...removes } });
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  await screen.findByText('Worktree ready');
+  fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'The last words' } });
+  const leave = async () => {
+    fireEvent.click((await menuOf('Computer: my-server')).getByRole('menuitemradio', { name: 'This computer' }));
+    return within(await screen.findByRole('dialog', { name: 'Leave my-server?' }));
+  };
+  const question = await leave();
+  expect(question.getByText('Your last words are not saved on my-server.')).toBeTruthy();
+  fireEvent.click(question.getByRole('button', { name: 'Stay' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(show).not.toHaveBeenCalled();
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('The last words');
+  fireEvent.click((await leave()).getByRole('button', { name: 'Leave without them' }));
+  await waitFor(() => expect(show).toHaveBeenCalledWith(undefined));
+});
+
+it('says what goes and what stays before it deletes a server\'s host, and deletes only the one that shows', async () => {
+  const talk = (state: string) => ({ taskId: 't', chatId: 'c', title: 'A chat', repositoryId: repository.id, kind: 'TALK', state, unread: false, answered: true, at: TEST_NOW, sides: [] });
+  const remove = vi.fn(async () => { throw new Error('There is no connection to my-server. Nothing was deleted.'); });
+  const forget = vi.fn(async () => undefined);
+  const host = { ...localHost({ listChats: async () => [talk('WORKING'), talk('QUIET'), { ...talk('NEEDS_PERSON'), kind: 'TASK' }] }), facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
+  renderApp({ ...localTestPlatform(host), local: { host }, servers: { names: ['my-server', 'another'], shown: 'my-server', add: vi.fn(async () => undefined), show: vi.fn(async () => undefined), forget, delete: remove } });
+  await screen.findByRole('button', { name: `Open ${task.title}` });
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Servers' }));
+  await screen.findByRole('button', { name: 'Actions for another' });
+  const other = await menuOf('Actions for another');
+  expect(other.getByRole('menuitem', { name: /^Delete from server/u }).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(other.getByRole('menuitem', { name: 'Remove from this app' }));
+  await waitFor(() => expect(forget).toHaveBeenCalledWith('another'));
+
+  fireEvent.click((await menuOf('Actions for my-server')).getByRole('menuitem', { name: 'Delete from server' }));
+  const question = within(await screen.findByRole('dialog', { name: 'Delete Task Monki from my-server?' }));
+  expect(question.getByText('This deletes 1 task and 2 chats, the settings and the agents\' sign-ins there. 2 running turns end.')).toBeTruthy();
+  expect(question.getByText('Repositories stay in their folders with their branches, and worktrees in ~/.task-monki/worktrees.')).toBeTruthy();
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(question.getByRole('button', { name: 'Delete from server' }));
+  // One that fails says so there.
+  expect(await question.findByText('There is no connection to my-server. Nothing was deleted.')).toBeTruthy();
+});
+
+it('has no word of computers until a server is added, says what an agent there reaches, and keeps a wrong name to be corrected', async () => {
+  const add = vi.fn(async (name: string) => { if (name === 'a b') throw new Error('ssh cannot use this name.'); });
+  renderApp({ ...localTestPlatform(localHost()), servers: { names: [], add, show: vi.fn(async () => undefined), ...removes } });
+  await screen.findByRole('button', { name: `Open ${task.title}` });
+  expect(screen.queryByRole('button', { name: /^Computer/u })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Servers' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add server' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add server' }));
+  expect(dialog.getByText('An agent there can reach everything that this account can reach.')).toBeTruthy();
+  const name = dialog.getByRole('textbox', { name: 'SSH host' });
+  fireEvent.change(name, { target: { value: 'a b' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+  expect(await dialog.findByText('ssh cannot use this name.')).toBeTruthy();
+  fireEvent.change(name, { target: { value: 'my-server' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+  await waitFor(() => expect(add).toHaveBeenLastCalledWith('my-server'));
+});
+
+it('offers the path of a server\'s worktree, and no program here that would open it', async () => {
+  const executeOpenTargetAction = vi.fn(async () => ({ ok: true, clipboardText: worktree.worktreePath }));
+  const inspectOpenTarget = vi.fn(async () => ({
+    target: { type: 'worktree', taskId: task.id, worktreeId: worktree.id }, displayPath: worktree.worktreePath, exists: true, canOpen: true, canReveal: true, canCopyFileContents: false,
+    preferredAppId: 'default', apps: [{ id: 'default', label: 'Default app' }], terminals: [], revealLabel: 'Reveal in Finder'
+  }));
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  onTestFinished(() => void Reflect.deleteProperty(navigator, 'clipboard'));
+  const host = { ...localHost({ inspectOpenTarget, executeOpenTargetAction }), facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
+  renderApp({ ...localTestPlatform(host), local: { host } });
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  const menu = await menuOf(`Task options for ${task.title}`);
+  await waitFor(() => expect(inspectOpenTarget).toHaveBeenCalled());
+  const names = () => menu.getAllByRole('menuitem').map((item) => item.textContent);
+  await waitFor(() => expect(names()).toContain('Copy path'));
+  expect(names().filter((name) => /^Open|Reveal/u.test(name ?? ''))).toEqual([]);
+  fireEvent.click(menu.getByRole('menuitem', { name: 'Copy path' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(worktree.worktreePath));
 });
 
 /** The app as main.tsx mounts it, with each commit recorded as what it then showed. */

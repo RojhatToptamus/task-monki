@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ActiveConnections, ConnectionSummary } from '../../shared/connections';
 import type { AppUpdateEvent } from '../../shared/contracts';
+import { sourceName, type DeclaredAgent } from '../model/connections';
 import { connectionsStore, createConnectionsStore } from './connections';
-import type { HostClient } from './hostClient';
+import { LOCAL_FACTS, type HostClient } from './hostClient';
 import { HostRequestError } from './hostTransports';
 
 const KEY: ConnectionSummary = {
@@ -11,6 +12,17 @@ const KEY: ConnectionSummary = {
 };
 
 describe('the connections store', () => {
+  it('gives each connection of a server its place by the server\'s name, also one that a step answered', async () => {
+    const own: ConnectionSummary = { ...KEY, id: 'system:codex', kind: 'system', runtimeId: 'codex', place: { kind: 'THIS_COMPUTER' } };
+    const store = createConnectionsStore({ listConnections: async () => [own], getConnectionCatalog: async () => [], getActiveConnections: async () => ({}) }, () => () => undefined, 'my-server');
+    await store.refresh();
+    const codex = { id: 'codex', displayName: 'Codex', ways: [{ kind: 'chatgpt-plan', way: 'PLAN' }] } as unknown as DeclaredAgent;
+    const names = () => store.state().connections!.map((connection) => sourceName(connection, codex));
+    expect(names()).toEqual(['Codex on my-server']);
+    store.take({ ...own, state: 'expired' });
+    expect(names()).toEqual(['Codex on my-server']);
+  });
+
   it('never lets a read that started before a choice undo it: that read is dropped and the list read again', async () => {
     // The host's answers, in order: the first read is slow and still says the key is chosen.
     const answers: Array<{ resolve(value: ActiveConnections): void }> = [];
@@ -41,7 +53,7 @@ describe('the connections store', () => {
       getConnectionCatalog: vi.fn(async () => []),
       getActiveConnections: vi.fn(async () => ({}))
     };
-    const host = { ops, onEvent: (listener: (event: AppUpdateEvent) => void) => { emit = listener; return () => undefined; } } as unknown as HostClient;
+    const host = { facts: LOCAL_FACTS, ops, onEvent: (listener: (event: AppUpdateEvent) => void) => { emit = listener; return () => undefined; } } as unknown as HostClient;
     const store = connectionsStore(host);
     store.subscribe(() => undefined);
     await store.refresh();

@@ -98,7 +98,7 @@ describe('runtimeReadinessView', () => {
 
     expect(view).toMatchObject({
       canStart: false,
-      label: 'Not supported on this computer',
+      label: 'Not supported here',
       tone: 'error',
       nextAction: 'Review security limits'
     });

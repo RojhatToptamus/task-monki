@@ -19,7 +19,8 @@ import { pluralize } from '../model/formatting';
 
 export interface RepositorySettingsActions {
   addingRepository: boolean;
-  revealLabel: string;
+  /** Absent where its folders are on another computer. */
+  revealLabel?: string;
   /** Adds a folder the person chooses by hand; a failure says so itself. */
   onAddRepository(): Promise<void>;
   onRefreshRepository(repositoryId: string): Promise<void>;
@@ -36,11 +37,12 @@ const CONDITION: Partial<Record<Repository['status'], { label: string; tone?: 'b
 };
 
 /**
- * Settings › Repositories on this computer: each of the person's teams' sections, then the folders
+ * Settings › Projects on this computer: each of the person's teams' sections, then the folders
  * added by hand, one row each, which opens to its folder and tasks. Then the Git hosts, a row each.
  * New task remembers the repository used last, so nothing here chooses a default.
  */
 export function RepositorySettings({
+  name,
   repositories,
   taskCounts,
   teamSections,
@@ -48,7 +50,9 @@ export function RepositorySettings({
   onAddRepository,
   ...actions
 }: RepositorySettingsActions & {
-  /** This computer's records. */
+  /** The computer's. */
+  name: string;
+  /** Its records. */
   repositories: readonly Repository[];
   taskCounts: ReadonlyMap<string, number>;
   /** Each team's section, above This computer's. */
@@ -69,8 +73,8 @@ export function RepositorySettings({
     <Button icon="plus" disabled={addingRepository} onPress={() => void onAddRepository()}>Add folder</Button>
   );
   return (
-    <Section title="Repositories" steps={addFolder}>
-      {teamSections ? <>{teamSections}<Section title="This computer">{own}</Section></> : own}
+    <Section title="Projects" steps={addFolder}>
+      {teamSections ? <>{teamSections}<Section title={name}>{own}</Section></> : own}
       {hosts}
     </Section>
   );
@@ -84,7 +88,7 @@ function rowActions(repository: Repository, actions: RowActions): MenuItem[] {
   return [
     ...(!available ? [{ label: 'Reconnect…', onSelect: () => void actions.onReconnectRepository(repository.id) }] : []),
     ...(repository.status !== 'DISCONNECTED' ? [{ label: 'Check again', onSelect: () => void actions.onRefreshRepository(repository.id) }] : []),
-    ...(available ? [{ label: actions.revealLabel, onSelect: () => void actions.onRevealRepository(repository.id) }] : []),
+    ...(available && actions.revealLabel ? [{ label: actions.revealLabel, onSelect: () => void actions.onRevealRepository(repository.id) }] : []),
     ...(repository.status !== 'DISCONNECTED'
       ? [{ label: 'Disconnect', danger: true, separated: true, onSelect: () => void actions.onDisconnectRepository(repository.id) }]
       : [])
@@ -97,7 +101,7 @@ function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
   taskCounts: ReadonlyMap<string, number>;
 }) {
   const [open, setOpen] = useState<string>();
-  if (rows.length === 0) return <Empty>No repositories</Empty>;
+  if (rows.length === 0) return <Empty>No projects</Empty>;
   return (
     <SettingsList>
       {rows.map((row) => {

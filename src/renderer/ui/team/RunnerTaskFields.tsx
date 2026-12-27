@@ -15,6 +15,8 @@ export interface TaskRepositoryFieldProps {
   teams?: ReadonlyMap<string, string>;
   rowKey: string | undefined;
   onRowChange(rowKey: string): void;
+  /** Makes a project on This computer; absent where the task cannot go there. */
+  onNewProject?: (() => void) | undefined;
   /** The team that will see the task, where it runs on one of the team's runners. */
   sharedWith?: ReactNode;
   /** What new work in it starts from, at the end of its name. */
@@ -30,13 +32,14 @@ export interface TaskRepositoryFieldProps {
  * the rows are not all one team's, or Local only; and Read only where GitHub lets the
  * person not push. Under the list, the team that will see the task, when it runs on a runner.
  */
-export function TaskRepositoryField({ rows, teams, rowKey, onRowChange, sharedWith, base, baseProblem, disabled }: TaskRepositoryFieldProps) {
+export function TaskRepositoryField({ rows, teams, rowKey, onRowChange, onNewProject, sharedWith, base, baseProblem, disabled }: TaskRepositoryFieldProps) {
   const oneTeam = oneTeamRows(rows);
   // While the lists load the field is empty and says nothing: the form's reason says why it waits.
   return (
-    <Field label="Repository" end={base} {...(sharedWith ? { help: <>Shared with {sharedWith}</> } : {})}>
-      <Select label="Repository" value={rowKey ?? ''} fills showsNote finds disabled={disabled || rows.length === 0} onChange={onRowChange}
-        placeholder={rows.length ? 'Select a repository' : ''}
+    <Field label="Project" end={base} {...(sharedWith ? { help: <>Shared with {sharedWith}</> } : {})}>
+      <Select label="Project" value={rowKey ?? ''} fills showsNote finds disabled={disabled || rows.length === 0} onChange={onRowChange}
+        {...(onNewProject ? { step: { label: 'New project…', onPress: onNewProject } } : {})}
+        placeholder={rows.length ? 'Select a project' : ''}
         options={rows.map((row) => {
           const folder = row.local?.repository.path;
           const notes = rowNotes(row, { ...(teams ? { teams } : {}), oneTeam });

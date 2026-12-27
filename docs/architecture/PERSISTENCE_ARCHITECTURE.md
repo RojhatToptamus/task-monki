@@ -106,10 +106,12 @@ For a profile root, current application-owned paths are:
   storage.older-<timestamp>-<id>/
   backups/
     backup-<timestamp>-<id>/
+  no-project/
   review-snapshots/
   connections/
     <connectionId>/
   connection-keys.json
+  servers.json
   programs/
     <name>/<version>/
     .partial/
@@ -124,6 +126,8 @@ worktrees outside this persistence root, in `~/.task-monki/worktrees`
 data is also outside this root.
 
 `review-snapshots` holds the trees of reviews and of turns. Backups leave it out.
+`no-project` is the empty folder of the chats without a project. It is always the same and is
+made again where it is gone, so backups leave it out too.
 A Git snapshot records the id of its files' tree (`treeSha`) to compare by content: a
 commit of the same files is no change (`sameFiles`). Files left out of the commits
 (`leftOut`, an optional field) are not in it. `wholeTreeSha` is the tree with them, and
@@ -140,6 +144,7 @@ Profile backups leave it out, as they leave out everything outside `storage`.
 `connection-keys.json` (0600) is Electron main's: each key connection's key as
 `safeStorage` ciphertext with its last four characters. The host borrows a key for one launch and never stores it.
 The file is not application persistence, and a restore does not touch it.
+`servers.json` is main's too: the names of the person's servers and the one that shows (`OWN_SERVER.md`).
 
 `programs/` holds the downloaded agents and Design's browser, and `.partial` the
 downloads under way (`ProgramDownloads`). Everything in it can be downloaded

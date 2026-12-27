@@ -123,8 +123,8 @@ export function BoardEditorModal({
         </Field>
       ) : null}
       {offersRepositories ? (
-        <Field label="Repositories" end={<Narrowed all="All repositories" chosen={repositoryIds.length} disabled={busy} onClear={() => setRepositoryIds([])} />}>
-          <Checkboxes chosen={repositoryIds} finds="Search repositories" disabled={busy} onChange={setRepositoryIds}
+        <Field label="Projects" end={<Narrowed all="All projects" chosen={repositoryIds.length} disabled={busy} onClear={() => setRepositoryIds([])} />}>
+          <Checkboxes chosen={repositoryIds} finds="Search projects" disabled={busy} onChange={setRepositoryIds}
             options={repositories.map((option) => ({ value: option.id, label: option.name, note: option.status === 'AVAILABLE' ? option.displayPath : option.status === 'MISSING' ? 'Missing' : 'Invalid' }))} />
         </Field>
       ) : null}
@@ -280,7 +280,7 @@ export function RepositoryDisconnectModal({
 }) {
   const disconnect = useAction();
   return (
-    <ConfirmDialog title={`Disconnect ${repository.name}?`} confirmLabel="Disconnect repository" busyLabel="Disconnecting…" action={disconnect} held={impact.blockingReason}
+    <ConfirmDialog title={`Disconnect ${repository.name}?`} confirmLabel="Disconnect project" busyLabel="Disconnecting…" action={disconnect} held={impact.blockingReason}
       body={impact.taskCount > 0
         ? `${pluralize(impact.taskCount, 'task')} and all files stay. Agents can work here again once you reconnect it.`
         : 'All files stay.'}
@@ -325,7 +325,7 @@ export function DeleteTaskModal({
 
 /** What goes with the worktrees of deleted tasks. Files that are in no commit are named before the person decides. */
 export function folderGoes(folders: number, ignoredFiles: readonly string[]): string {
-  return `${folders === 1 ? 'Its folder is' : 'Their folders are'} removed from this computer${ignoredFiles.length ? `, with ${ignoredFilesNamed(ignoredFiles)}` : ''}.`;
+  return `${folders === 1 ? 'Its folder is' : 'Their folders are'} removed${ignoredFiles.length ? `, with ${ignoredFilesNamed(ignoredFiles)}` : ''}.`;
 }
 
 /** The worktree a task's deletion can also remove, with what blocks that; none where the task has no worktree of its own on disk. */

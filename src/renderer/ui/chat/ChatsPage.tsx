@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AgentExecutionSettings, Repository } from '../../../shared/contracts';
 import { taskGoal } from '../../../shared/promptTemplates';
 import type { HostClient } from '../../api/hostClient';
-import { chatRow, keepRows, type ChatRow } from '../../model/chat/chatList';
+import { NO_PROJECT, chatRow, keepRows, type ChatRow } from '../../model/chat/chatList';
 import { taskDetailRecords } from '../../model/taskDetailRecords';
 import { failureMessage } from '../../model/failureMessage';
 import { HostContext } from '../hostContext';
@@ -22,6 +22,7 @@ import type { ChatAgents } from './chatHost';
 import { branchSteps } from './branchStep';
 import { ChatView } from './ChatView';
 import { NewChat } from './NewChat';
+import { NewProjectDialog, type ProjectMaker } from '../NewProjectDialog';
 import { SideChat, sideChatItems, sideChats } from './SideChat';
 import { TaskStart } from './TaskStart';
 import { useChatStep } from './useChatStep';
@@ -57,10 +58,11 @@ export interface ChatsPlace {
  * Every chat of This computer in one place: the list beside the rail, the chat in its sheet and a
  * side chat in a second one. A chat of a task is the same one that the task's page shows.
  */
-export function ChatsPage({ client, repositories, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, slot, fallbackFocus }: {
+export function ChatsPage({ client, repositories, projects, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, slot, fallbackFocus }: {
   client: HostClient;
   /** Undefined until they are read. */
   repositories: readonly Repository[] | undefined;
+  projects: ProjectMaker;
   agents: ChatAgents | undefined;
   agentsReading: boolean;
   defaultSettings: AgentExecutionSettings & { runtimeId: string };
@@ -107,22 +109,23 @@ export function ChatsPage({ client, repositories, agents, agentsReading, default
   return <HostContext.Provider value={client}>
     {frame.list}
     {place.taskId ? (
-      <OpenChat key={place.taskId} client={client} taskId={place.taskId} bar={frame.bar} repositoryName={nameOf} place={place} onPlace={onPlace} layout={layout}
+      <OpenChat key={place.taskId} client={client} taskId={place.taskId} bar={frame.bar} repositoryName={nameOf} projects={projects} place={place} onPlace={onPlace} layout={layout}
         onOpenTask={onOpenTask} onEffect={onEffect} fallbackFocus={fallbackFocus} />
     ) : (
       <Page fills>
         {frame.bar({ name: 'New chat' })}
-        <NewChat client={client} repositories={repositories} agents={agents} agentsReading={agentsReading} defaultSettings={defaultSettings} onStarted={(taskId) => onPlace({ taskId })} />
+        <NewChat client={client} repositories={repositories} projects={projects} agents={agents} agentsReading={agentsReading} defaultSettings={defaultSettings} onStarted={(taskId) => onPlace({ taskId })} />
       </Page>
     )}
   </HostContext.Provider>;
 }
 
-function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout, onOpenTask, onEffect, fallbackFocus }: {
+function OpenChat({ client, taskId, bar, repositoryName, projects, place, onPlace, layout, onOpenTask, onEffect, fallbackFocus }: {
   client: HostClient;
   taskId: string;
   bar: ListFrame['bar'];
   repositoryName(id: string): string | undefined;
+  projects: ProjectMaker;
   place: ChatsPlace;
   onPlace(place: ChatsPlace): void;
   layout: ReturnType<typeof useTaskSidePanelLayout>;
@@ -150,6 +153,13 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
   const sideToggle = useRef<HTMLButtonElement>(null);
   const task = detail?.task;
   const talk = task?.kind === 'TALK';
+  const noProject = detail?.repository?.noProject === true;
+  /** Where the project of this chat would go, while the person is asked for it. */
+  const [making, setMaking] = useState<string>();
+  const became = async () => {
+    await read.refresh();
+    await onEffect({ kind: 'changed' });
+  };
   const started = Boolean(detail?.chatMessages.some((message) => message.chatId === taskId));
   const sides = detail ? sideChats(detail) : [];
   const openSide = (id?: string) => onPlace({ taskId, sideChatId: id ?? crypto.randomUUID() });
@@ -172,7 +182,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
   return <LiveOutputContext.Provider value={read.live}>
     <Page fills busy={!detail && !read.error}>
       {bar({
-        name: task?.title ?? '', ...(task ? { repository: repositoryName(task.repositoryId) ?? '' } : {}),
+        name: task?.title ?? '', ...(task ? { repository: noProject ? NO_PROJECT : repositoryName(task.repositoryId) ?? '' } : {}),
         more: started && task && detail ? [
           { id: 'clear', label: 'Start the next message fresh', onSelect: () => act(chat?.update({ chatId: taskId, fresh: true })) },
           ...branchSteps(task, detail.runs, chat, act).map((item) => ({ ...item, separated: false })),
@@ -182,9 +192,9 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
           {step.error ? <Text role="note" tone="failed" live>{failureMessage(step.error, 'That did not work.')}</Text> : null}
           {talk ? (
             <Button state={step.state('task')} busy="Making a branch…" disabled={!started || Boolean(step.running)} onPress={() => void step.run(async () => {
+              if (noProject) return setMaking(await projects.place());
               await client.ops.makeTalkTask({ taskId });
-              await read.refresh();
-              await onEffect({ kind: 'changed' });
+              await became();
             }, 'task')}>Make it a task</Button>
           ) : <Button onPress={() => onOpenTask(taskId)}>Open task</Button>}
           {started ? (
@@ -202,6 +212,12 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
             }), 'start') }} />} />
       ) : read.error ? <Notice place="page">{read.error}</Notice> : <Skeleton><ChatSkeleton placeholder="Write a message" /></Skeleton>}
       {modal}
+      <Presence>{making !== undefined && task ? (
+        <NewProjectDialog maker={projects} place={making} title={task.title} taskId={taskId} onClose={() => setMaking(undefined)} onMade={() => {
+          setMaking(undefined);
+          void became();
+        }} />
+      ) : null}</Presence>
       <Presence key={String(layout.docked)}>{side && !layout.docked ? <FloatingPane>{side}</FloatingPane> : null}</Presence>
     </Page>
     <Presence key={String(layout.docked)}>{side && layout.docked ? (

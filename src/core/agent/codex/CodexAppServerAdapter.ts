@@ -8503,7 +8503,7 @@ function codexFailureReadiness(error: unknown) {
       status,
       found
         ? 'No installed Codex executable exposes the required App Server contract.'
-        : 'Codex was not found on this computer.',
+        : 'Codex was not found.',
       {
         checks: {
           discovery: found ? 'FOUND' : 'NOT_FOUND',

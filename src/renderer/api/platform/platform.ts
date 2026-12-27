@@ -21,6 +21,8 @@ export interface Platform {
   local?: LocalPlatform;
   /** The person's account with their team's hub. */
   hub: HubAccount;
+  /** The servers that the person added, and a change of the computer that shows. */
+  servers?: Servers;
   /** What the person's own machine does for the page. */
   native: NativeAdapters;
   /** The desktop's window: its chrome and software updates. */
@@ -54,6 +56,21 @@ export interface Platform {
    * identity changed. The browser has none: the hub serves its page.
    */
   runnerIdentities?: RunnerIdentities;
+}
+
+/** A change of the computer loads the page anew. A step that is on its way gets its answer first. */
+export interface Servers {
+  names: readonly string[];
+  /** The one that shows; absent for this computer. */
+  shown?: string;
+  /** Keeps a server, by the name that the person's `ssh` knows, and shows it. */
+  add(name: string): Promise<void>;
+  /** Shows a server, or this computer without a name. */
+  show(name?: string): Promise<void>;
+  /** Takes a server off the list. Its host goes on. */
+  forget(name: string): Promise<void>;
+  /** Deletes the host with its data from the server that shows, and forgets it. */
+  delete(name: string): Promise<void>;
 }
 
 /** Where the person is, as an address names it: the open task, else the view (the board when neither). */
@@ -108,7 +125,8 @@ export type ConnectionKeys = NonNullable<TaskMonkiDesktopBridge['connectionKeys'
 export interface LocalEngine {
   status(): HostStatus;
   onStatus(listener: (status: HostStatus) => void): () => void;
-  restart(): Promise<void>;
+  /** Starts it again, or connects to a server now. `stopWork`: its older host is stopped for the update though it works. */
+  restart(options?: { stopWork?: boolean }): Promise<void>;
   /** Moves the data of an older version aside and starts without it. */
   startFresh(): Promise<void>;
   /** Shows this computer's data folder, for data Task Monki could not read. */

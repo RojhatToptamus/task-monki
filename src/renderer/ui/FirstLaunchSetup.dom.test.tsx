@@ -42,6 +42,7 @@ function setup(overrides: Partial<ComponentProps<typeof FirstLaunchSetup>> = {})
     state: 'needsRepository',
     externalToolStatus: { refreshedAt: '2026-09-02T12:00:00.000Z', tools: { git: tool('git', true, 'git version 2.50.1 (Apple Git-155)') } },
     agents: {
+      facts: host.facts,
       store: connectionsStore(host),
       downloads: downloadsStore(host),
       ops: host.ops,

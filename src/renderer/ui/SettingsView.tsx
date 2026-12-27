@@ -13,6 +13,7 @@ import { PreviewSecretsSettings } from './preview/PreviewSecretsSettings';
 import { AgentProfilesSettings, type AgentProfilesSettingsActions } from './AgentProfilesSettings';
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -61,6 +62,7 @@ import {
   themeTokens,
   type ThemePreset
 } from './theme';
+import { ServersContext, ServersSettings } from './servers';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 import { keptModelNames } from './modelNames';
 import { Picker, PickerControl } from '../parts/picker';
@@ -78,17 +80,18 @@ import { Section } from '../parts/Section';
 import { SideList } from '../parts/SideList';
 import { Text } from '../parts/Text';
 
-type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
+type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'servers' | 'appearance' | 'updates';
 
 export type SettingsSection = AppSection | TeamSection;
 
 const APP_SECTIONS: Array<{ id: AppSection; label: string }> = [
-  { id: 'repositories', label: 'Repositories' },
+  { id: 'repositories', label: 'Projects' },
   { id: 'agents', label: 'Agents' },
   { id: 'models', label: 'Models' },
   { id: 'profiles', label: 'Profiles' },
   { id: 'secrets', label: 'Secrets' },
   { id: 'tools', label: 'Tools' },
+  { id: 'servers', label: 'Servers' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'updates', label: 'Updates' }
 ];
@@ -158,8 +161,8 @@ export interface SettingsViewProps {
  * Agents and Appearance stand on every platform, Repositories where there is This computer or a team, and This
  * computer's other sections where it is.
  */
-export function settingsSections({ local, team, signedIn, memberships = [] }: { local: boolean; team: boolean; signedIn: boolean; memberships?: Parameters<typeof teamSections>[1] | undefined }) {
-  const own: Array<{ id: SettingsSection; label: string }> = APP_SECTIONS.filter((item) => item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && signedIn) || local);
+export function settingsSections({ local, server = false, servers = false, team, signedIn, memberships = [] }: { local: boolean; server?: boolean; servers?: boolean; team: boolean; signedIn: boolean; memberships?: Parameters<typeof teamSections>[1] | undefined }) {
+  const own: Array<{ id: SettingsSection; label: string }> = APP_SECTIONS.filter((item) => (item.id === 'servers' ? servers : !(server && item.id === 'updates') && (item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && signedIn) || local)));
   const teams: Array<{ id: SettingsSection; label: string }> = team ? teamSections(signedIn, memberships) : [];
   return { own, teams, groups: local ? [own, teams] : [teams, own] };
 }
@@ -176,7 +179,7 @@ export function SettingsView(props: SettingsViewProps) {
   const { local } = props;
   const status = useHubAccount(props.team?.hub)?.status;
   const session = status?.state === 'SIGNED_IN' ? props.team?.session : undefined;
-  const { teams: team, groups } = settingsSections({ local: Boolean(local), team: Boolean(props.team), signedIn: status?.state === 'SIGNED_IN', memberships: props.team?.session?.member?.memberships });
+  const { teams: team, groups } = settingsSections({ local: Boolean(local), server: Boolean(local?.host.facts.server), servers: useContext(ServersContext) !== undefined, team: Boolean(props.team), signedIn: status?.state === 'SIGNED_IN', memberships: props.team?.session?.member?.memberships });
   const items = groups.flat();
   const [wanted, setWanted] = useState<SettingsSection>(props.initialSection ?? items[0]!.id);
   const go = (next: SettingsSection) => {
@@ -202,6 +205,7 @@ export function SettingsView(props: SettingsViewProps) {
           {...(props.runnerIdentities ? { identities: props.runnerIdentities } : {})}
         />
       ) : null}
+      {section === 'servers' ? <ServersSettings host={local && !local.cover ? local.host : undefined} /> : null}
       {section === 'appearance' ? (props.appearance.cover ? coveredPane(section, props.appearance.cover) : <AppearanceSettings {...props.appearance} />) : null}
       {local && LOCAL_SECTIONS.has(section) ? (local.cover ? coveredPane(section, local.cover) : (
         <HostContext.Provider value={local.host}>
@@ -245,6 +249,7 @@ export function thisComputerAgents(local: LocalSettingsProps): ThisComputerAgent
     store: connectionsStore(local.host),
     downloads: downloadsStore(local.host),
     ops: local.host.ops,
+    facts: local.host.facts,
     onChooseSource: local.onChooseSource,
     ...(local.connectionKeys ? { keys: local.connectionKeys } : {}),
     ...(local.cover ? { cover: local.cover } : {}),
@@ -262,7 +267,7 @@ function coveredPane(section: SettingsSection, cover: ReactNode) {
 }
 
 /**
- * Settings › Repositories: each of the person's teams', then This computer's own where the
+ * Settings › Projects: each of the person's teams', then This computer's own where the
  * platform has it, kept by its engine while that is not ready. The teams' lists are read once,
  * as the pane opens.
  */
@@ -270,12 +275,12 @@ function RepositoriesPane({ local, session }: { local?: LocalSettingsProps; sess
   const memberships = orderedTeams(session?.member?.memberships ?? []);
   const read = useTeamRepositories(session?.client, memberships.map((team) => team.organizationId));
   const sections = session ? <TeamRepositorySections client={session.client} teams={memberships} read={read} /> : undefined;
-  if (!local) return <Section title="Repositories">{sections}</Section>;
+  if (!local) return <Section title="Projects">{sections}</Section>;
   if (local.cover) {
     return sections ? (
-      <Section title="Repositories">
+      <Section title="Projects">
         {sections}
-        <Section title="This computer">{local.cover}</Section>
+        <Section title={local.host.facts.name}>{local.cover}</Section>
       </Section>
     ) : coveredPane('repositories', local.cover);
   }
@@ -285,7 +290,8 @@ function RepositoriesPane({ local, session }: { local?: LocalSettingsProps; sess
         repositories={local.repositories}
         taskCounts={local.taskCounts}
         addingRepository={local.addingRepository}
-        revealLabel={local.revealLabel}
+        name={local.host.facts.name}
+        {...(local.host.facts.server ? {} : { revealLabel: local.revealLabel })}
         onAddRepository={local.onAddRepository}
         onRefreshRepository={local.onRefreshRepository}
         onReconnectRepository={local.onReconnectRepository}

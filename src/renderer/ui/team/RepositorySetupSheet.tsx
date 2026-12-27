@@ -32,7 +32,7 @@ import { Notice } from '../../parts/Notice';
 import { Empty } from '../../parts/Empty';
 
 /**
- * A team's repository's setup, opened from its row in Settings › Repositories: owners and
+ * A team's repository's setup, opened from its row in Settings › Projects: owners and
  * admins edit the script and the variables, and set, replace and remove its secrets (`canEdit`);
  * every other member reads the script and variables, and the secrets' names. A secret's value is
  * write-only. Setup runs on the team's runners alone, never on a person's own computer. What is

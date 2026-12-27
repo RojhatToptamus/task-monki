@@ -1,4 +1,5 @@
 import { useHost } from '../hostContext';
+import { hostWords } from '../../api/hostClient';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../parts/Button';
 import type { RendererOperations } from '../../../shared/host/operations';
@@ -127,7 +128,7 @@ export function PreviewSecretsSettings() {
       ) : !status ? (
         <SettingsSkeleton />
       ) : status.state !== 'unlocked' ? (
-        <Card label="Secrets" note={status.warning ?? (status.state === 'new' ? 'Keys and passwords for your previews, encrypted on this computer.' : 'Your secrets are locked.')}
+        <Card label="Secrets" note={status.warning ?? (status.state === 'new' ? `Keys and passwords for your previews, encrypted on ${hostWords(host.facts)}.` : 'Your secrets are locked.')}
           steps={(
             <Button ref={primaryAction} look="main" disabled={busy} onPress={() => {
               setError(undefined);

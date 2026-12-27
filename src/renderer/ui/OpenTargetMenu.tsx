@@ -18,7 +18,7 @@ export function useOpenTargetMenuItems(
   active: boolean,
   onError?: (message: string) => void
 ): MenuItem[] {
-  const { ops } = useHost();
+  const { ops, facts } = useHost();
   const targetKey = target ? JSON.stringify(target) : '';
   const [state, setState] = useState<{ key: string; inspection?: OpenTargetInspection; error?: string }>({ key: '' });
   useEffect(() => {
@@ -38,12 +38,14 @@ export function useOpenTargetMenuItems(
       onError?.(openTargetErrorMessage(cause, 'That did not work.')));
   };
   const inspection = state.key === targetKey ? state.inspection : undefined;
+  const copyPath = { id: 'copyPath', label: 'Copy path', onSelect: run({ id: 'copyPath', label: 'Copy path', action: 'copyPath' }) };
+  if (!inspection && facts.server) return [copyPath];
   if (!inspection) {
     const reason = state.key === targetKey ? state.error : undefined;
     return [
       { id: 'open', label: 'Open', disabled: true, disabledReason: reason },
       { id: 'open-with', label: 'Open with', disabled: true, items: [] },
-      { id: 'copyPath', label: 'Copy path', onSelect: run({ id: 'copyPath', label: 'Copy path', action: 'copyPath' }) },
+      copyPath,
       { id: 'reveal', label: revealLabel(), disabled: true }
     ];
   }
@@ -57,6 +59,8 @@ export function useOpenTargetMenuItems(
     disabledReason: item.disabled ? item.disabledReason : undefined,
     onSelect: run(item)
   });
+  // A server's files are on another computer: no program here opens them.
+  if (facts.server) return model.utilities.filter(({ action }) => action !== 'reveal').map(toItem);
   return [
     toItem(model.primary),
     { id: 'open-with', label: 'Open with', disabled: model.openWith.length === 0, items: model.openWith.map(toItem) },

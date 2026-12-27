@@ -359,7 +359,7 @@ export function TaskInbox({
               item={item}
               personId={personId}
               place={item.location === 'LOCAL'
-                ? (showRepository || mixed ? repositoryNames.get(item.task.repositoryId) ?? 'Missing repository' : undefined)
+                ? (showRepository || mixed ? repositoryNames.get(item.task.repositoryId) ?? 'Missing project' : undefined)
                 : runnerTagOf(runnerPlace(item.task, mixed))}
               interaction={item.location === 'LOCAL' ? activeInteractionForTask(interactionRequests, item.id) : undefined}
               onSelect={onSelect}

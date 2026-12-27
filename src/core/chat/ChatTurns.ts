@@ -263,7 +263,8 @@ export class ChatTurns implements ChatTurnPort {
     // A chat without a task only reads; what it may do once it is a task stays the person's choice.
     task = await this.options.store.setTaskAgent(task.id, runtimeId, withoutConnection(talk ? this.settings(task, chat, last, false) : settings));
     const git = await this.options.refreshEvidence(task.id);
-    const chatTools = await this.options.chatTools(runtimeId, talk);
+    const noProject = before.repository?.noProject === true;
+    const chatTools = !noProject && await this.options.chatTools(runtimeId, talk);
     const detail = await this.options.store.getTaskDetail(task.id);
     const session = task.currentAgentSessionId ? detail.agentSessions.find((item) => item.id === task.currentAgentSessionId) : undefined;
     const start = chat.startsFrom;
@@ -303,7 +304,7 @@ export class ChatTurns implements ChatTurnPort {
     const changes = await this.filesBefore(worktree, task.id, message.runId!);
     if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
     const standingRules = talk
-      ? talkStandingRules({ folder: worktree.worktreePath, chatTools })
+      ? talkStandingRules({ folder: worktree.worktreePath, chatTools, noProject })
       : taskStandingRules({ task, worktree, chatTools });
     const run = await this.options.agents.startTurn({
       runId: message.runId!,

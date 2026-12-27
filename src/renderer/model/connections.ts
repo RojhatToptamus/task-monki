@@ -46,13 +46,18 @@ export function isTeamSource(connection: NamedConnection): boolean {
 /** The team's source on a runner, in its agent's choice. */
 const TEAM_SOURCE_NAME = 'Team account';
 
+/** Where the person's own login of an agent is. */
+export function loginPlace({ place }: Pick<NamedConnection, 'place'>): string {
+  return (place?.kind === 'THIS_COMPUTER' && place.server) || 'this computer';
+}
+
 /** A source's name in its agent's choice: "ChatGPT plan", "API key", "Codex on this computer", "Team account". */
 export function sourceName(connection: NamedConnection, agent: DeclaredAgent): string {
   if (isTeamSource(connection)) return TEAM_SOURCE_NAME;
   switch (wayOf(agent, connection)) {
     case 'PLAN': return `${agent.billing?.plan ?? agent.displayName} plan`;
     case 'KEY': return 'API key';
-    default: return `${agent.displayName} on this computer`;
+    default: return `${agent.displayName} on ${loginPlace(connection)}`;
   }
 }
 

@@ -21,6 +21,8 @@ export function Window(props: {
   forward: { shortcut?: string; disabled: boolean; onClick(): void };
   /** Where a page puts what stands in the bar: its `TitleRow`, or the `ListBar` of a page with a list. */
   titlebarSlot?: Ref<HTMLDivElement>;
+  /** Which computer shows, where there is more than one. It stands in the bar on every page. */
+  computer?: ReactNode;
   newTask?: ReactNode;
   rail: ReactNode;
   /** At the foot of the rail. */
@@ -38,6 +40,7 @@ export function Window(props: {
             <IconButton icon="forward" label="Forward" {...(props.forward.shortcut ? { shortcut: props.forward.shortcut } : {})} disabled={props.forward.disabled} onPress={props.forward.onClick} />
           </div>
           {props.titlebarSlot ? <div ref={props.titlebarSlot} className="p-titlebar__slot" /> : <div className="p-titlebar__spacer" />}
+          {props.computer}
           {props.newTask}
         </header>
         <div className="p-canvas__content">

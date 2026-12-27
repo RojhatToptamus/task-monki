@@ -19,7 +19,8 @@ export const CONNECTION_KIND = /^[a-z][a-z0-9-]{0,63}$/u;
 export type ConnectionOwner = { kind: 'HOST_OWNER' } | { kind: 'PERSON'; personId: string } | { kind: 'TEAM' };
 
 /** Where a connection's turns run: This computer, or a runner of the person's team. */
-export type ConnectionPlace = { kind: 'THIS_COMPUTER' } | { kind: 'RUNNER'; hostId: string };
+/** `server`: the host's own computer is a person's server, by the name that the page gives it. The host itself does not know it. */
+export type ConnectionPlace = { kind: 'THIS_COMPUTER'; server?: string } | { kind: 'RUNNER'; hostId: string };
 
 /** One state machine for every connection. */
 export const CONNECTION_STATES = ['disconnected', 'connecting', 'connected', 'expired', 'error', 'revoked'] as const;

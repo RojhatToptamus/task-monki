@@ -18,7 +18,7 @@ export interface LocalCreationState {
 export function localBlock(text: { prompt: string } | undefined, state: LocalCreationState): string | undefined {
   const textReason = text ? taskTextBlock(text.prompt) : undefined;
   if (textReason) return textReason;
-  if (!state.repositoryChosen) return 'Choose a repository';
+  if (!state.repositoryChosen) return 'Choose a project';
   if (state.refining) return 'Refining…';
   if (state.models === 'loading') return 'Loading models…';
   if (state.models === 'failed') return 'Models could not be loaded';

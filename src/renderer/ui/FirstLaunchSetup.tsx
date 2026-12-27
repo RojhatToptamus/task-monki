@@ -67,11 +67,11 @@ export function FirstLaunchSetup({
   const repository = repositories[0];
 
   return <>
-    <Section title="This computer" steps={(
+    <Section title={agents.facts.name} steps={(
       <IconButton icon="again" label="Recheck" busy={recheck.state().busy} onPress={() => void recheck.run(() => Promise.all([onRefreshExternalTools(), onRefreshAgentRuntimes()]))} />
     )}>
       <SettingsList>
-        <Row name="Repository" end={repository ? <Text role="code" tone="quiet" lines={1} title={repository.path}>{abbreviateHomePath(repository.path)}</Text> : <State>No repository</State>}
+        <Row name="Project" end={repository ? <Text role="code" tone="quiet" lines={1} title={repository.path}>{abbreviateHomePath(repository.path)}</Text> : <State>No repository</State>}
           steps={<Button disabled={addingRepository} onPress={() => void onAddRepository()}>Choose folder</Button>} />
         <Row name="Git" end={<Fact id={gitId} fact={gitFact} />}
           steps={git?.install && !checking ? <GitInstall install={git.install} action={installGit} onInstall={onInstallGit} /> : null} />
