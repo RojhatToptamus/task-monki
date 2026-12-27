@@ -250,11 +250,11 @@ export function Failed({ live, children }: { live?: boolean; children: string })
   return <Line><StatusGlyph kind="blocked" /><Text block live={live ? 'now' : undefined}>{children}</Text></Line>;
 }
 
-/** What happens now. It stands last, so a reader at the end stays there as its output opens and is written. */
+/** What happens now. It stands last, so a reader at the end stays there as its output opens and is written. It opens once a command wrote something, and stays open until the person closes it. */
 function WorkingLine({ working, open, controls, onPress }: { working: ChatWorking; open: boolean; controls: string; onPress(): void }) {
   const words = useRef<HTMLSpanElement>(null);
   const clock = useClock(working.since);
-  return <OpenLine live lead={<Mark work={working.state} words={words as RefObject<HTMLElement | null>} />} wordsRef={words} end={clock} open={open} controls={controls} onPress={onPress}>{working.words}</OpenLine>;
+  return <OpenLine live lead={<Mark work={working.state} words={words as RefObject<HTMLElement | null>} />} wordsRef={words} end={clock} open={open} controls={controls} {...(open || working.output?.trim() ? { onPress } : {})}>{working.words}</OpenLine>;
 }
 
 export function AsideNote({ count, version }: { count: number; version: string }) {

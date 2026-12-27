@@ -79,6 +79,8 @@ import type {
   WorktreeRecord,
   RefreshEvidenceRequest,
   CreatePullRequestRequest,
+  PullRequestDescription,
+  ReadPullRequestDescriptionRequest,
   RefreshGitHubRequest,
   RespondToInteractionRequest,
   RestartDesignPreviewRequest,
@@ -126,6 +128,7 @@ import {
   effectiveReviewFindings,
   isImplementationRunMode,
   normalizePullRequestTitle,
+  PULL_REQUEST_DESCRIPTION_MAX_LENGTH,
   GUARDED_TRANSITION_REASON,
   phaseArchivedFrom,
   pullRequestRefreshHold,
@@ -183,6 +186,7 @@ import { GitHubService } from '../github/GitHubService';
 import { publishBranch, pushesLfsFiles, reconcileBranchPublication, type PublishedBranch } from '../remote/BranchPublisher';
 import { deliveryRemote, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
 import { buildPullRequestBody } from '../remote/pullRequestBody';
+import { readPullRequestTemplate } from '../remote/pullRequestTemplate';
 import { GitHubRemoteWork } from '../github/GitHubRemoteWork';
 import { GitLabRemoteWork } from '../gitlab/GitLabRemoteWork';
 import { GitLabService } from '../gitlab/GitLabService';
@@ -247,7 +251,7 @@ import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
 import { chatTitleFrom, isTurnUnderWay } from '../../shared/chat';
-import { canRemoveWorktree, lastCompletedTurn } from '../../shared/finishedWork';
+import { canRemoveWorktree, lastCompletedTurn, summaryTurn } from '../../shared/finishedWork';
 import { sameFiles } from '../../shared/gitContent';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
 import { ChatLinks } from '../chat/ChatLinks';
@@ -5024,6 +5028,34 @@ export class TaskManagerService {
     return stored;
   }
 
+  /** What the description of the task's new pull request begins as, for the person to change. */
+  async readPullRequestDescription(input: ReadPullRequestDescriptionRequest): Promise<PullRequestDescription> {
+    const task = await this.requireTask(input.taskId);
+    this.assertNormalTask(task, 'Delivery');
+    const [worktree, delivery] = await Promise.all([this.requireWorktree(task), this.deliveryFor(task)]);
+    return { description: await this.proposePullRequestDescription(task, worktree, delivery.provider, true) };
+  }
+
+  private async proposePullRequestDescription(task: Task, worktree: WorktreeRecord, provider: RemoteProvider, closeIssue: boolean): Promise<string> {
+    const [detail, template] = await Promise.all([
+      this.store.getTaskDetail(task.id),
+      // A repository whose template cannot be read has the standard text.
+      worktree.baseSha ? readPullRequestTemplate(worktree.worktreePath, worktree.baseSha, provider).catch(() => undefined) : undefined
+    ]);
+    const review = task.projection.agentReview;
+    const turn = summaryTurn(task, chatRuns(detail, task.id));
+    return buildPullRequestBody({
+      issueLine: issueReferenceLine(task, closeIssue),
+      // The agent's answers to a review request are data for the app.
+      agentSummary: turn && parseReviewResponse(await runReplyText(turn, (id) => this.agentRuntimeStore.readArtifact(id)), { items: [] }).prose,
+      worktreePath: worktree.worktreePath,
+      openFindings: review && (review.status === 'PASSED' || review.status === 'NEEDS_CHANGES')
+        ? effectiveReviewFindings(review.result, review.findingDecisions ?? []).filter((finding) => finding.state === 'OPEN').length
+        : undefined,
+      template
+    });
+  }
+
   /**
    * Delivers the task: commits, pushes, and opens a draft pull request or finds the open one.
    */
@@ -5036,6 +5068,9 @@ export class TaskManagerService {
   private async createPullRequestUnlocked(
     input: CreatePullRequestRequest
   ): Promise<PullRequestSnapshotRecord> {
+    if (input.description !== undefined && (typeof input.description !== 'string' || input.description.length > PULL_REQUEST_DESCRIPTION_MAX_LENGTH)) {
+      throw new UserFacingError(`A description has at most ${PULL_REQUEST_DESCRIPTION_MAX_LENGTH.toLocaleString('en')} characters.`);
+    }
     const task = await this.requireTaskWithPostRunEvidence(input.taskId);
     this.assertNormalTask(task, 'Delivery');
     if (task.remoteSource?.kind === 'PULL_REQUEST') return this.pushPullRequestUpdate(task);
@@ -5076,12 +5111,7 @@ export class TaskManagerService {
     assertPublishReady(latestGit, worktree.ownership);
     const title = normalizePullRequestTitle(input.title, task.title);
 
-    const prBodyContent = buildPullRequestBody({
-      task,
-      gitDiffStat: latestGit.diffStat,
-      agentSummary: lastCompletedTurn(task, snapshot.runs.filter((run) => run.taskId === task.id))?.finalMessage,
-      issueLine: issueReferenceLine(task, input.closeIssue !== false)
-    });
+    const prBodyContent = input.description ?? await this.proposePullRequestDescription(task, worktree, delivery.provider, input.closeIssue !== false);
     const bodyArtifact = await this.store.recordPullRequestBodyArtifact(task, prBodyContent);
     // A task opened from an issue opens its pull request in the issue's repository; any other, where
     // its branch was just pushed. Read after the push, which records that repository first.

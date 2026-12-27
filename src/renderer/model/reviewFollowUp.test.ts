@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentReviewFinding } from '../../shared/contracts';
 import { formatCommentLocation } from './formatting';
 import type { DiscussionView } from './pullRequestFeedback';
-import { buildReviewRequestInstruction, buildReviewRequestRecord, planReviewRequest } from './reviewFollowUp';
+import { buildReviewRequestInstruction, buildReviewRequestRecord, planReviewRequest, requestRepeatsTitle } from './reviewFollowUp';
 import type { ReviewFindingView } from './reviewWorkspace';
 
 const finding = (id: string, severity: AgentReviewFinding['severity'], extra: Partial<AgentReviewFinding> = {}): AgentReviewFinding => ({
@@ -127,4 +127,9 @@ describe('planReviewRequest', () => {
     expect(formatCommentLocation({ path: 'a.ts', side: 'OLD', line: 3 })).toBe('a.ts (removed line 3)');
     expect(formatCommentLocation({ path: 'a.ts', side: 'NEW' })).toBe('a.ts (whole file)');
   });
+});
+
+it('sees that a request only repeats its title, which has none of its marks', () => {
+  expect(requestRepeatsTitle({ title: 'Run npm test', prompt: 'Run `npm test`.' })).toBe(true);
+  expect(requestRepeatsTitle({ title: 'Run npm test', prompt: 'Run `npm test` and fix what fails.' })).toBe(false);
 });

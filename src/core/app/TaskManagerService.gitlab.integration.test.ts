@@ -213,8 +213,7 @@ describe('TaskManagerService GitLab work', () => {
     expect(created).toMatchObject({ number: 1, status: 'OPEN_DRAFT', url: 'https://gitlab.com/group/sub/widgets/-/merge_requests/1' });
     const call = (await gitlab.calls()).find((candidate) => candidate.method === 'POST')!;
     expect(call.body).toMatchObject({ title: 'Draft: Fix crash on save', source_branch: worktree.branchName });
-    expect(call.body.description).toMatch(/^## Summary\n\nCloses #3\n\n## Local evidence\n/u);
-    expect(call.body.description).toMatch(/\nCreated with Task Monki\n$/u);
+    expect(call.body.description).toBe('Closes #3\n\nFixed the crash.\n\nCreated with Task Monki');
     expect(await gitlab.refSha('group/sub/widgets', `refs/heads/${worktree.branchName}`))
       .toBe((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim());
   }, 60_000);

@@ -46,6 +46,7 @@ import type {
   BranchPublicationRecord,
   CiRollupRecord,
   ClientTextExcerpt,
+  CreatePullRequestRequest,
   DomainEvent,
   ExistingWorktree,
   Finding,
@@ -197,6 +198,7 @@ import {
   ExistingWorkModal,
   MarkDoneModal
 } from './TaskDetailModals';
+import { forgetPullRequestDraft, keepPullRequestDraft, keptPullRequestDraft, type PullRequestDraft } from './pullRequestDrafts';
 import { useArtifactReading } from './useArtifactReading';
 import { useTaskName } from './useTaskName';
 import { useWalkthrough } from './useWalkthrough';
@@ -257,7 +259,8 @@ export interface TaskDriveActions {
   /** Reopen undoes Archive: the host returns the task to the phase it was archived from. */
   onReopen(taskId: string): Promise<void>;
   /** Creates the pull request under its title, or, without one, pushes the branch's update to it. */
-  onCreatePullRequest(taskId: string, title?: string, baseBranch?: string, closeIssue?: boolean): Promise<void>;
+  /** Creates the draft with `input`, or, without it, pushes the update to the open one. */
+  onCreatePullRequest(taskId: string, input?: Omit<CreatePullRequestRequest, 'taskId'>): Promise<void>;
   /** Reads the pull request again: on this computer from GitHub, for a runner task through its runner. */
   onRefreshGitHub(taskId: string): Promise<void>;
 }
@@ -375,6 +378,8 @@ export interface TaskDetailProps {
   /** Runs the current head's failed checks again where the platform ran them. */
   onRerunPullRequestChecks?(taskId: string): Promise<void>;
   onReadPullRequestCheckLogs?(taskId: string): Promise<PullRequestCheckLog[]>;
+  /** What the new pull request's description begins with; absent where the host writes it itself. */
+  onReadPullRequestDescription?(taskId: string): Promise<string>;
   /** Merges what the worktree lacks into its branch; the files a conflict stops on come back. */
   onMergePullRequestUpdate?(taskId: string, from: 'PULL_REQUEST' | 'BASE'): Promise<PullRequestUpdate>;
   onReadArtifact?(artifactId: string): Promise<string>;
@@ -412,7 +417,7 @@ interface HeadAction {
 
 /** The page's review steps and its delivery steps: each set runs one at a time, named by the control that ran it. */
 type ReviewKey = 'review' | 'request' | 'stop' | 'start' | 'retry' | 'continue' | 'check' | 'checkout' | 'move';
-type DeliveryKey = 'sync' | 'push' | 'pull' | 'base' | 'fix' | 'rerun' | 'ready' | 'commit';
+type DeliveryKey = 'draft' | 'sync' | 'push' | 'pull' | 'base' | 'fix' | 'rerun' | 'ready' | 'commit';
 
 export type { DetailTab };
 
@@ -435,7 +440,8 @@ export function TaskDetail(props: TaskDetailProps) {
   } = props;
   const remoteSource = task ? remoteSourceView(task, props.repository) : undefined;
   const sourceNumber = task?.remoteSource?.number;
-  const { facts } = useHost();
+  const host = useHost();
+  const { facts } = host;
   // The task's checkout and its host's own set-up are the owner's operations: This computer serves
   // them, opening and reconnecting a checkout on the person's own machine; a runner keeps them to itself.
   const checkout = serves(facts, 'inspectOpenTarget');
@@ -529,13 +535,14 @@ export function TaskDetail(props: TaskDetailProps) {
   // change came from the reader scrolling (the only change that animates).
   const [headScrolledAway, setHeadScrolledAway] = useState({ away: false, animate: false });
   const [markDoneModal, setMarkDoneModal] = useState<'clean' | 'issues'>();
-  const [draftPrModalOpen, setDraftPrModalOpen] = useState(false);
   const [mergeModalOpen, setMergeModalOpen] = useState(false);
   const [replyModalOpen, setReplyModalOpen] = useState(false);
   // The end of each failing check's log, read once per head when it is first asked for.
   const [checkLogs, setCheckLogs] = useState<{ attempt: string; status: 'loading' | 'ready' | 'error'; logs: PullRequestCheckLog[] }>();
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
-  const [draftPrTitle, setDraftPrTitle] = useState('');
+  // The task that it is of stands with it: its text can arrive once another task is open.
+  const [draftPrOf, setDraftPrOf] = useState<{ taskId: string; draft: PullRequestDraft }>();
+  const draftPr = draftPrOf && draftPrOf.taskId === task?.id ? draftPrOf.draft : undefined;
   const [loadedReviewOutput, setLoadedReviewOutput] = useState<string>();
   const [reviewOutputLoading, setReviewOutputLoading] = useState(false);
   const [reviewOutputError, setReviewOutputError] = useState<string>();
@@ -599,7 +606,7 @@ export function TaskDetail(props: TaskDetailProps) {
   const [wholeHistory, setWholeHistory] = useState(false);
   const repositoryContextId = useId();
   const taskDetailModalOpen = Boolean(
-    markDoneModal || draftPrModalOpen || mergeModalOpen || replyModalOpen || previewModalOpen || existingWorkModal || deletingTask ||
+    markDoneModal || draftPr || mergeModalOpen || replyModalOpen || previewModalOpen || existingWorkModal || deletingTask ||
     props.modal
   );
   const reviewGate = task ? taskReviewGate(task) : undefined;
@@ -734,7 +741,7 @@ export function TaskDetail(props: TaskDetailProps) {
     setReviewStartPending(false);
     setSideChatId(undefined);
     setAskSubject(undefined);
-    setDraftPrModalOpen(false);
+    setDraftPrOf(undefined);
     setEvidenceGitSnapshotId(undefined);
   }, [task?.id]);
 
@@ -1345,18 +1352,33 @@ export function TaskDetail(props: TaskDetailProps) {
   };
 
   const openDraftPrModal = () => {
-    setDraftPrTitle(normalizePullRequestTitle(undefined, task.title));
-    setDraftPrModalOpen(true);
+    const kept = keptPullRequestDraft(host, task.id);
+    const open = (description?: string) => setDraftPrOf({
+      taskId: task.id,
+      draft: { title: normalizePullRequestTitle(undefined, task.title), baseBranch: '', ...(description === undefined ? {} : { description }), ...kept }
+    });
+    const read = props.onReadPullRequestDescription;
+    if (!read || kept.description !== undefined) open();
+    // The dialog opens with its text, at its size.
+    else void delivery.run(async () => open(await read(task.id)), 'draft');
   };
 
-  const submitDraftPr = async (baseBranch?: string, closeIssue?: boolean) => {
-    const title = draftPrTitle.replace(/\s+/g, ' ').trim();
-    if (!title || prActionState.createOrPushDisabled) {
-      return;
-    }
+  const changeDraftPr = (change: Partial<PullRequestDraft>) => {
+    keepPullRequestDraft(host, task.id, change);
+    setDraftPrOf((shown) => shown && { ...shown, draft: { ...shown.draft, ...change } });
+  };
+
+  const submitDraftPr = async (closeIssue?: boolean) => {
+    if (!draftPr?.title.trim() || prActionState.createOrPushDisabled) return;
     // The dialog says why it failed and keeps its inputs for another try.
-    await drive?.onCreatePullRequest(task.id, normalizePullRequestTitle(title, task.title), baseBranch, closeIssue);
-    setDraftPrModalOpen(false);
+    await drive?.onCreatePullRequest(task.id, {
+      title: normalizePullRequestTitle(draftPr.title, task.title),
+      ...(draftPr.description === undefined ? {} : { description: draftPr.description }),
+      ...(worktree?.ownership === 'EXTERNAL' ? { baseBranch: draftPr.baseBranch.trim() } : {}),
+      ...(closeIssue === undefined ? {} : { closeIssue })
+    });
+    forgetPullRequestDraft(host, task.id);
+    setDraftPrOf(undefined);
   };
 
   const stopReview = (reviewRunId: string) => review.run(async () => {
@@ -1872,6 +1894,7 @@ export function TaskDetail(props: TaskDetailProps) {
       {...(ownPush ? { pushYourself: ownPush } : {})}
       onConnect={gitHostLinks?.openSettings}
       onCreateDraftPr={openDraftPrModal}
+      createState={delivery.state('draft')}
       refreshState={prReadState}
       onRefresh={() => readPullRequest()}
     />
@@ -1914,7 +1937,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // What PR Status would have said, such as a failed push, comes with it.
   const createPrReason = prActionState.createOrPushDisabled ? prActionState.createOrPushReason : undefined;
   const createPrAction: SlotAction | undefined = prPlacement.createWithFinishing
-    ? { label: `Create draft ${prNoun}`, disabled: prActionState.createOrPushDisabled, reason: createPrReason, onClick: openDraftPrModal }
+    ? { label: `Create draft ${prNoun}`, disabled: prActionState.createOrPushDisabled, reason: createPrReason, onClick: openDraftPrModal, state: delivery.state('draft') }
     : undefined;
   // Where the driver decides a runner task's delivery, the branch's commits not by the runner's
   // identity, who asked for the work and that the driver authorizes it are said where it goes out,
@@ -1989,7 +2012,7 @@ export function TaskDetail(props: TaskDetailProps) {
       props.onMergePullRequest && prStatus.canMerge
         ? { action: { label: 'Merge', disabled: Boolean(pause), reason: pause, onClick: () => setMergeModalOpen(true) } } : undefined,
       prStatus.canCreateDraftPr ? { action: { label: `Create draft ${prNoun}`, disabled: prActionState.createOrPushDisabled, reason: createOrPushReason,
-        onClick: openDraftPrModal } } : undefined,
+        onClick: openDraftPrModal, state: delivery.state('draft') } } : undefined,
       // A pull request closed without merge leaves the task's own way out: under a merge policy, archiving.
       prStatus.kind === 'CLOSED_UNMERGED' && props.onArchive ? { action: { label: 'Archive task', onClick: () => props.onArchive?.(task.id) } } : undefined
     ] as Array<DeliveryStep | undefined>).filter((step): step is DeliveryStep => Boolean(step));
@@ -2646,10 +2669,10 @@ export function TaskDetail(props: TaskDetailProps) {
         />
       ) : null}</Presence>
 
-      <Presence>{draftPrModalOpen ? (
+      <Presence>{draftPr ? (
         <CreateDraftPrModal
           noun={prNoun}
-          title={draftPrTitle}
+          draft={draftPr}
           worktree={worktree}
           issueNumber={task.remoteSource?.kind === 'ISSUE'
             ? formatRemoteWorkNumber(task.remoteSource.provider, 'ISSUE', task.remoteSource.number)
@@ -2658,8 +2681,8 @@ export function TaskDetail(props: TaskDetailProps) {
           disabledReason={prActionState.createOrPushReason}
           {...(attributionRows ? { attribution: attributionRows } : {})}
           {...(authorshipNotes?.length ? { notes: authorshipNotes } : {})}
-          onTitleChange={setDraftPrTitle}
-          onCancel={() => setDraftPrModalOpen(false)}
+          onChange={changeDraftPr}
+          onCancel={() => setDraftPrOf(undefined)}
           onSubmit={submitDraftPr}
           fallbackReturnFocusRef={detailRootRef}
         />

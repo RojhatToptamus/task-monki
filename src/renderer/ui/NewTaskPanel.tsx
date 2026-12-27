@@ -67,8 +67,8 @@ import { Empty } from '../parts/Empty';
 import { Line } from '../parts/Line';
 import { LongText } from '../parts/LongText';
 import { Text } from '../parts/Text';
-import { changeWithMotion, type ExpandMotion } from '../parts/expandMotion';
-import { ExpandToggle, isExpandShortcut } from './ExpandToggle';
+import { changeWithMotion } from '../parts/expandMotion';
+import { DIALOG_MOTION, ExpandToggle, isExpandShortcut } from './ExpandToggle';
 import { readNewTaskExpanded, readTaskPlace, writeNewTaskExpanded, writeTaskPlace } from '../model/newTaskLayout';
 import { ModelMenu, type ModelReading } from './ModelMenu';
 import { failureMessage } from '../model/failureMessage';
@@ -124,9 +124,6 @@ export interface NewTaskRunner {
    */
   creation: RunnerTaskCreation;
 }
-
-/** The modal grows to its writing size and back on the drawer curve, its head held at its corner. */
-const PANEL_MOTION: ExpandMotion = { duration: '--motion-slow', easing: '--ease-drawer', scale: true };
 
 export interface NewTaskTextDraft {
   agentProfileId?: string;
@@ -758,7 +755,7 @@ export function NewTaskPanel({
   const changeExpanded = (next: boolean, animate: boolean) => changeWithMotion(animate ? panelRef.current : undefined, () => {
     setExpandedPreference(next);
     writeNewTaskExpanded(next);
-  }, PANEL_MOTION);
+  }, DIALOG_MOTION);
 
   // The fields come once the repositories are known: opened before that, the dialog gave its first
   // control the focus, and the title takes it as the fields appear, unless the person is already

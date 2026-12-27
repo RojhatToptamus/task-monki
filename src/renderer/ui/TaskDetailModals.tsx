@@ -1,5 +1,6 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
+  PULL_REQUEST_DESCRIPTION_MAX_LENGTH,
   PULL_REQUEST_TITLE_MAX_LENGTH,
   type ExistingWorktree,
   type WorktreeRecord
@@ -16,8 +17,12 @@ import { Select } from '../parts/Select';
 import { Notice } from '../parts/Notice';
 import { Fact, Facts } from '../parts/Facts';
 import { Group } from '../parts/Group';
+import { Line } from '../parts/Line';
 import { Stack } from '../parts/Stack';
 import { Text } from '../parts/Text';
+import { changeWithMotion } from '../parts/expandMotion';
+import { DIALOG_MOTION, ExpandToggle, isExpandShortcut } from './ExpandToggle';
+import type { PullRequestDraft } from './pullRequestDrafts';
 
 export function ExistingWorkModal({
   mode, worktree, onListCheckouts, onSubmit, onCancel, fallbackReturnFocusRef
@@ -82,21 +87,21 @@ export function ExistingWorkModal({
 
 export function CreateDraftPrModal({
   noun,
-  title,
+  draft,
   worktree,
   issueNumber,
   disabled,
   disabledReason,
   attribution = [],
   notes = [],
-  onTitleChange,
+  onChange,
   onCancel,
   onSubmit,
   fallbackReturnFocusRef
 }: {
   /** PR on GitHub, MR on GitLab. */
   noun: 'PR' | 'MR';
-  title: string;
+  draft: PullRequestDraft;
   worktree?: WorktreeRecord;
   /** The issue the task was opened from, as the description writes it: `#42`. */
   issueNumber?: string;
@@ -106,43 +111,66 @@ export function CreateDraftPrModal({
   attribution?: ReadonlyArray<{ label: string; value: string }>;
   /** What goes out that the driver did not make, such as another author's commits: read before it is sent. */
   notes?: readonly string[];
-  onTitleChange(value: string): void;
+  onChange(change: Partial<PullRequestDraft>): void;
   onCancel(): void;
-  onSubmit(baseBranch?: string, closeIssue?: boolean): Promise<void>;
+  onSubmit(closeIssue?: boolean): Promise<void>;
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
+  const { title, description, baseBranch } = draft;
   const cleanTitle = title.replace(/\s+/g, ' ').trim();
-  const [baseBranch, setBaseBranch] = useState('');
   const [closeIssue, setCloseIssue] = useState(true);
   const create = useAction();
   const busy = Boolean(create.running);
   const external = worktree?.ownership === 'EXTERNAL';
   const confirmDisabled = disabled || !cleanTitle || (external && !baseBranch.trim());
   const submit = () => {
-    if (!confirmDisabled) void create.run(() => onSubmit(external ? baseBranch.trim() : undefined, issueNumber ? closeIssue : undefined));
+    if (!confirmDisabled) void create.run(() => onSubmit(asksToClose ? closeIssue : undefined));
   };
+  // The description says itself whether it closes the issue; the choice stands only where the host writes it.
+  const asksToClose = Boolean(issueNumber) && description === undefined;
+  const panel = useRef<HTMLElement>(null);
+  const titleField = useRef<HTMLElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const changeExpanded = (next: boolean, animate: boolean) => changeWithMotion(animate ? panel.current : undefined, () => setExpanded(next), DIALOG_MOTION);
 
   return (
-    <Dialog title={`Create draft ${noun}`} step={create} onClose={onCancel} onSubmit={submit} fallbackReturnFocusRef={fallbackReturnFocusRef}
+    <Dialog title={`Create draft ${noun}`} top step={create} onClose={onCancel} onSubmit={submit} fallbackReturnFocusRef={fallbackReturnFocusRef}
+      panelRef={panel} initialFocusRef={titleField} expanded={expanded} onEscape={expanded ? () => changeExpanded(false, false) : onCancel}
+      steps={description === undefined ? null : <ExpandToggle expanded={expanded} onToggle={(animate) => changeExpanded(!expanded, animate)} />}
+      onKeyDown={(event) => {
+        if (description === undefined || !isExpandShortcut(event)) return;
+        event.preventDefault();
+        changeExpanded(!expanded, false);
+      }}
       action={<Button look="main" state={create.state()} busy="Creating…" submits disabled={confirmDisabled}>{`Create draft ${noun}`}</Button>}>
+      {worktree ? (
+        <Line>
+          <Text role="code" tone="soft" lines={1} title={worktree.branchName}>{worktree.branchName}</Text>
+          {external ? null : <Text role="code" tone="soft">{`→ ${worktree.baseRef ?? 'main'}`}</Text>}
+        </Line>
+      ) : null}
       {/* The count matters only near the limit. */}
       <Field label={`${noun} title`} help={cleanTitle.length > PULL_REQUEST_TITLE_MAX_LENGTH * 0.8 ? `${cleanTitle.length} / ${PULL_REQUEST_TITLE_MAX_LENGTH}` : undefined}>
-        <TextField value={title} maxLength={PULL_REQUEST_TITLE_MAX_LENGTH} disabled={busy} onChange={onTitleChange} />
+        <TextField ref={titleField} value={title} maxLength={PULL_REQUEST_TITLE_MAX_LENGTH} disabled={busy} onChange={(value) => onChange({ title: value })} />
       </Field>
 
+      {description === undefined ? null : (
+        <Field label="Description" help={description.length > PULL_REQUEST_DESCRIPTION_MAX_LENGTH * 0.8 ? `${description.length} / ${PULL_REQUEST_DESCRIPTION_MAX_LENGTH}` : undefined}>
+          <TextField lines={10} value={description} maxLength={PULL_REQUEST_DESCRIPTION_MAX_LENGTH} disabled={busy} onChange={(value) => onChange({ description: value })} />
+        </Field>
+      )}
+
       {/* The keyword is all Task Monki writes; the platform closes the issue when the change merges into the default branch. */}
-      {issueNumber ? (
+      {asksToClose ? (
         <Checkbox label={`Add “Closes ${issueNumber}” to the description`} checked={closeIssue} disabled={busy} onChange={setCloseIssue} />
       ) : null}
 
       {external ? (
-        <Field label="Target branch"><TextField value={baseBranch} disabled={busy} placeholder="main" onChange={setBaseBranch} /></Field>
+        <Field label="Target branch"><TextField value={baseBranch} disabled={busy} placeholder="main" onChange={(value) => onChange({ baseBranch: value })} /></Field>
       ) : null}
 
-      {worktree ? (
-        <Group label="Branches"><Facts wraps>
-          <Fact label="From"><Text role="code">{worktree.branchName}</Text></Fact>
-          {external ? null : <Fact label="Into"><Text role="code">{worktree.baseRef ?? 'main'}</Text></Fact>}
+      {attribution.length > 0 ? (
+        <Group label="Who stands behind it"><Facts wraps>
           {attribution.map((row) => <Fact key={row.label} label={row.label}>{row.value}</Fact>)}
         </Facts></Group>
       ) : null}

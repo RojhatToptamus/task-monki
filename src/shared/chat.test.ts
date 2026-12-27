@@ -87,6 +87,16 @@ it('names a chat by its first words', () => {
   expect(chatTitleFrom('> Buckets are per process.')).toBe('Buckets are per process.');
 });
 
+it('names a chat in plain text, without marks of markdown, and leaves alone what only looks like one', () => {
+  expect(chatTitleFrom('First run `npm test` once. Then answer')).toBe('First run npm test once. Then answer');
+  expect(chatTitleFrom('**Fix `npm ci`** as [the *docs*](https://example.com/a_(b)) say')).toBe('Fix npm ci as the docs say');
+  expect(chatTitleFrom('## Round once\n\nThe total')).toBe('Round once The total');
+  // The marks are gone before the name is cut, so none is left open.
+  expect(chatTitleFrom('Move **every single repository** out', 20)).toBe('Move every single…');
+  for (const words of ['Check src/**/*.ts and src/**', 'Rename snake_case in __init__.py', 'Why is 2 * 3 * 4 slow?', 'Read arr[0](x)', '*.ts and *.js', '``']) expect(chatTitleFrom(words)).toBe(words);
+  expect(chatTitleFrom('Keep `*this*` and `[a](b)`')).toBe('Keep *this* and [a](b)');
+});
+
 it('knows another choice of agent, model, effort or access from the one that the turn went out with', () => {
   const access = { sandbox: 'WORKSPACE_WRITE', networkAccess: false, approvalPolicy: 'on-request', approvalsReviewer: 'user' } as const;
   const turn = { mode: 'FOLLOW_UP' as const, requestedSettings: { runtimeId: 'codex', model: 'gpt', reasoningEffort: 'high', ...access } };

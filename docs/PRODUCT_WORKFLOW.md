@@ -326,10 +326,9 @@ A task opened from an issue opens its draft pull request in the issue's
 repository. It pushes through `origin`, else through the remote that is the
 issue's repository; an `origin` that is another repository, such as a
 contributor's fork, is the person's to push.
-Create draft PR offers "Add “Closes #N” to the description", on by default; the
-body then starts `Closes #N`, otherwise `Related to #N`. The platform closes the issue
-when the pull request merges into the default branch; agent completion never
-does.
+The description that Create draft PR proposes starts with `Closes #N`, and the person can
+change it. The platform closes the issue when the pull request merges into the default
+branch; agent completion never does.
 
 For an opened pull request, Refresh records the worktree's evidence first, then
 the platform's reading, and fetches the head it read only when the checkout
@@ -832,7 +831,9 @@ actions should be disabled with a clear reason.
 PR Status is the primary GitHub delivery surface. Task Monki creates or reuses
 one draft PR for the Task Monki-owned branch, then records PR identity, check
 details, GitHub review rollup, merge state, and whether the PR head is fresh
-against the local worktree.
+against the local worktree. Create draft PR shows the title and the description before
+they go out: the repository's template, or what the agent said of its work, for the
+person to change.
 
 Each refresh also reads what reviewers said on the pull request: review
 threads, review summaries, conversation comments and each reviewer's state.
