@@ -8,8 +8,10 @@ is not just an AI chat UI.
 ## Product model
 
 1. User creates a task in one repository with a goal, an agent and a model.
-2. The task's first message prepares an isolated Git worktree from a local base
-   branch.
+2. The task's first message prepares an isolated Git worktree from the branch that is
+   checked out. Another local base can be chosen in New task, which then prepares the
+   worktree at once, or in the task's menu before the first message. A base that moved
+   or went since it was chosen is said, and nothing starts from another one.
 3. The selected coding-agent runtime works in that worktree. The person and the
    agent write in the task's chat.
 4. Task Monki records provider activity, approvals, Git evidence, GitHub

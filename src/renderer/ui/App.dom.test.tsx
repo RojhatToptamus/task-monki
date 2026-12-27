@@ -398,6 +398,50 @@ it('keeps a task New task created on This computer open on its page, though its 
   expect(waits(screen.getByRole('button', { name: 'Back' }))).toBe(false);
 });
 
+it('makes the worktree on the chosen base before the first message, and sends none where that failed', async () => {
+  const created = makeTaskRecord({ id: 'task-new', title: 'Tidy the receipts', repositoryId: repository.id, workflowPhase: 'READY' });
+  const release = { refName: 'refs/heads/release', displayName: 'release', sha: 'b'.repeat(40), current: false };
+  const model = {
+    id: 'codex:test-model', runtimeId: 'codex', model: 'test-model', displayName: 'Test model', hidden: false, isDefault: true,
+    supportedReasoningEfforts: ['low'], defaultReasoningEffort: 'low', serviceTiers: [], inputModalities: ['text']
+  };
+  const runtime = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'), capabilities: codexCapabilities() }, models: [model], refreshedAt: TEST_NOW };
+  const settings = { ...DEFAULT_TASK_MANAGER_APP_SETTINGS, firstLaunchSetupCompleted: true, selectedRepositoryId: repository.id, defaultRuntimeId: 'codex', defaultModel: 'test-model' };
+  const steps: string[] = [];
+  let prepared = () => Promise.resolve<object>({ outcome: 'PREPARED' });
+  const host = localHost({
+    getAgentRuntimeCatalog: async () => ({ runtimes: [runtime], models: [model], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }),
+    getAppSettings: async () => settings, updateAppSettings: async (patch: object) => ({ ...settings, ...patch }),
+    inspectDesignRepository: async () => ({ repository, bases: [{ refName: 'refs/heads/main', displayName: 'main', sha: 'a'.repeat(40), current: true }, release] }),
+    createTask: async () => { steps.push('create'); return created; },
+    prepareWorktree: async (input: { baseRef: string }) => { steps.push(`prepare ${input.baseRef}`); return prepared(); },
+    sendChatMessage: async () => { steps.push('send'); return {}; },
+    getTaskDetail: vi.fn(async () => ({ ...page, detail: { ...page.detail, task: created, chats: [mainChat(created)], worktrees: [] } })),
+    getPreviewRecipeGeneration: async () => ({ taskId: created.id, status: 'EMPTY' })
+  });
+  renderApp(localTestPlatform(host));
+  const start = async () => {
+    const newTask = await screen.findByRole('button', { name: 'New task' });
+    await waitFor(() => expect(waits(newTask)).toBe(false));
+    fireEvent.click(newTask);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Description' }), { target: { value: 'Tidy them.' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Base branch: main' }));
+    fireEvent.click(await screen.findByRole('option', { name: /^release/u }));
+    const button = await screen.findByRole('button', { name: 'Start work in billing' });
+    await waitFor(() => expect(waits(button)).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New task' })).toBeNull());
+  };
+  await start();
+  await waitFor(() => expect(steps).toEqual(['create', 'prepare refs/heads/release', 'send']));
+  // The work never starts from another base than the chosen one.
+  steps.length = 0;
+  prepared = () => Promise.reject(new Error('disk full'));
+  await start();
+  expect(await screen.findByText('disk full')).toBeTruthy();
+  expect(steps).toEqual(['create', 'prepare refs/heads/release']);
+});
+
 // An agent that is off lists no models, here as in the core.
 it('opens New task on Implementation\'s agent while it is off, holding Create with why until an agent that is on is chosen', async () => {
   const claude = CLAUDE_AGENT_ACP_PROFILE.descriptor;

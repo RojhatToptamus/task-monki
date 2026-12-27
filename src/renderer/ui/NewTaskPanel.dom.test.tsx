@@ -75,6 +75,42 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ agentSettings: expect.objectContaining({ model: 'opus', reasoningEffort: 'medium' }) }), { start: false });
   });
 
+  it('starts from the branch that is checked out, or from another that is chosen, and makes nothing on one that moved', async () => {
+    const main = { refName: 'refs/heads/main', displayName: 'main', sha: 'a'.repeat(40), current: true };
+    const release = { refName: 'refs/heads/release', displayName: 'release', sha: 'b'.repeat(40), current: false };
+    const moved = { ...release, sha: 'c'.repeat(40) };
+    let bases = [main, release];
+    const onCreate = vi.fn(async (_input: unknown, _options: { start: boolean; base?: unknown }) => undefined);
+    renderPanel({ onCreate, onListBases: async () => bases });
+    fireEvent.click(await screen.findByRole('button', { name: 'Base branch: main' }));
+    fireEvent.click(await screen.findByRole('option', { name: /^release/u }));
+    expect(await screen.findByRole('button', { name: 'Base branch: release' })).toBeTruthy();
+    bases = [main, moved];
+    const create = screen.getByRole('button', { name: 'Create task in project' });
+    fireEvent.click(create);
+    expect((await screen.findByRole('alert')).textContent).toBe('release moved from bbbbbbbbbbbb to cccccccccccc. Check the new commit, then start again.');
+    expect(onCreate).not.toHaveBeenCalled();
+    await waitFor(() => expect(waits(create)).toBe(false));
+    fireEvent.click(create);
+    await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    expect(onCreate.mock.calls[0]![1]).toEqual({ start: false, base: moved });
+  });
+
+  it('says that a chosen base is gone and goes back to the branch that is checked out', async () => {
+    const main = { refName: 'refs/heads/main', displayName: 'main', sha: 'a'.repeat(40), current: true };
+    let bases = [main, { refName: 'refs/heads/old', displayName: 'old', sha: 'b'.repeat(40), current: false }];
+    const onCreate = vi.fn(async (_input: unknown, _options: { start: boolean; base?: unknown }) => undefined);
+    renderPanel({ onCreate, onListBases: async () => bases });
+    fireEvent.click(await screen.findByRole('button', { name: 'Base branch: main' }));
+    fireEvent.click(await screen.findByRole('option', { name: /^old/u }));
+    bases = [main];
+    fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('old at bbbbbbbbbbbb is no longer available. Choose another base.');
+    // One branch is nothing to choose from.
+    expect(screen.queryByRole('button', { name: /^Base branch/u })).toBeNull();
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
   it('sends the full refinement input and invalidates a proposal when that input changes', async () => {
     const onRefinePrompt = vi.fn(async (_input: RefinePromptInput) => ({
       titleSuggestion: 'Clarify the sync badge',

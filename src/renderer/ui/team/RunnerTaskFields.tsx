@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { repositoryDisplayPath } from '../../model/repositories';
 import { oneTeamRows, placeKey, rowNotes, type RepositoryRow, type TaskPlace } from '../../model/repositoryRows';
 import { runnerAwayWords } from '../../model/team';
-import { Field } from '../../parts/Field';
+import { Field, FieldError } from '../../parts/Field';
 import { Select } from '../../parts/Select';
 
 /** One placeholder for the description a task's agent reads, wherever it is written. */
@@ -17,6 +17,10 @@ export interface TaskRepositoryFieldProps {
   onRowChange(rowKey: string): void;
   /** The team that will see the task, where it runs on one of the team's runners. */
   sharedWith?: ReactNode;
+  /** What new work in it starts from, at the end of its name. */
+  base?: ReactNode;
+  /** What became of that base. */
+  baseProblem?: string | undefined;
   disabled: boolean;
 }
 
@@ -26,11 +30,11 @@ export interface TaskRepositoryFieldProps {
  * the rows are not all one team's, or Local only; and Read only where GitHub lets the
  * person not push. Under the list, the team that will see the task, when it runs on a runner.
  */
-export function TaskRepositoryField({ rows, teams, rowKey, onRowChange, sharedWith, disabled }: TaskRepositoryFieldProps) {
+export function TaskRepositoryField({ rows, teams, rowKey, onRowChange, sharedWith, base, baseProblem, disabled }: TaskRepositoryFieldProps) {
   const oneTeam = oneTeamRows(rows);
   // While the lists load the field is empty and says nothing: the form's reason says why it waits.
   return (
-    <Field label="Repository" {...(sharedWith ? { help: <>Shared with {sharedWith}</> } : {})}>
+    <Field label="Repository" end={base} {...(sharedWith ? { help: <>Shared with {sharedWith}</> } : {})}>
       <Select label="Repository" value={rowKey ?? ''} fills showsNote finds disabled={disabled || rows.length === 0} onChange={onRowChange}
         placeholder={rows.length ? 'Select a repository' : ''}
         options={rows.map((row) => {
@@ -41,6 +45,7 @@ export function TaskRepositoryField({ rows, teams, rowKey, onRowChange, sharedWi
             finds: folder ?? `${row.owner}/${row.name}`
           };
         })} />
+      <FieldError>{baseProblem}</FieldError>
     </Field>
   );
 }
