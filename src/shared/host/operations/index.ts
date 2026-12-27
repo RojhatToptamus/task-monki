@@ -71,11 +71,11 @@ export type PreviewSecretsMethods = {
 export type RendererOperations = Omit<HostOperations, keyof typeof SHELL_OPERATIONS>;
 
 /**
- * What only a team's runner serves: this computer runs no team setup, its keys go through the
+ * What only a team's runner serves: this computer's keys go through the
  * desktop's own bridge, and it has no team's accounts or requests.
  */
 export const RUNNER_ONLY_OPERATIONS = [
-  'setConversationSharing', 'acceptRequest', 'judgeRequest', 'deleteArchivedTask', 'runWorktreeSetup', 'getSealChallenge', 'addConnectionKey',
+  'setConversationSharing', 'acceptRequest', 'judgeRequest', 'deleteArchivedTask', 'getSealChallenge', 'addConnectionKey',
   'listTeamConnections', 'addTeamConnectionKey', 'removeTeamConnectionKey', 'setMembersOwnAccounts', 'readTeamUsage'
 ] as const satisfies readonly OperationName[];
 export function isRunnerOnly(op: OperationName): boolean {

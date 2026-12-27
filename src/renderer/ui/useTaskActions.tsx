@@ -564,6 +564,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     worktreePreparationPending: preparing,
     onPrepareWorktree: prepareWorktree,
     onRestoreWorktree: restoreWorktree,
+    ...(chat?.runSetup ? { onRunWorktreeSetup: (_id, intent) => chat.runSetup!(intent) } : {}),
     // Chosen in a menu, which closes: its failure has no surface of its own.
     onRemoveWorktree: (id) => {
       track(() => ops.removeWorktree({ taskId: id })).then(async () => {

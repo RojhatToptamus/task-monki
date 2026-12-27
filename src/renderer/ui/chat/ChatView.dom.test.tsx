@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mainChat, type ChatPause } from '../../../shared/chat';
-import type { RunRecord } from '../../../shared/contracts';
+import type { RunRecord, WorktreeRecord, WorktreeSetup } from '../../../shared/contracts';
 import { CLAUDE_ID, claudeState, codexState } from '../../../testSupport/agentCatalog';
 import { chatAgents, ChatPageHost, testChatHost, type TestChatHost } from '../../../testSupport/chatTestKit';
 import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
@@ -12,6 +12,7 @@ import type { ChatRecords } from '../../model/chat/chatThread';
 import { ChatView, type ChatViewProps } from './ChatView';
 import type { ChatHost } from './chatHost';
 import { NotifyProvider } from '../NotifyContext';
+import { SETUP_STOPPED } from '../../../shared/worktreeSetup';
 import { pieces } from '../../parts/piece';
 import { waits } from '../../test/rank';
 
@@ -705,4 +706,49 @@ it('names every control and region for a screen reader, in each state of the cha
     expect(within(container).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(expect.arrayContaining(['You', 'Codex']));
     unmount();
   }
+});
+
+describe('the setup of a new worktree', () => {
+  const asked = makeChatMessage({ text: 'Round the total.', state: 'WAITING', held: true });
+  const setUp = (setup: WorktreeSetup, overrides: Partial<ChatRecords> = {}) => makeChatRecords({
+    task: { ...task, currentWorktreeId: 'worktree-1' }, worktrees: [{ id: 'worktree-1', setup } as WorktreeRecord],
+    chats: [{ ...mainChat(task), pause: { cause: 'FAILED', at: task.createdAt } }], chatMessages: [asked], ...overrides
+  });
+
+  it('says that it runs, and opens only once the command wrote something', async () => {
+    const running: WorktreeSetup = { environment: {}, status: 'RUNNING', startedAt: new Date().toISOString() };
+    const starting = { chats: [mainChat(task)], chatMessages: [makeChatMessage({ text: 'Round the total.', state: 'WAITING', runId: 'run-1' })] };
+    const { read } = show(setUp(running, starting));
+    expect(screen.getByText('Setting up the worktree')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Setting up the worktree' })).toBeNull();
+    read(setUp({ ...running, log: 'added 12 packages' }, starting));
+    await click('Setting up the worktree');
+    expect(screen.getByText('added 12 packages')).toBeTruthy();
+  });
+
+  it('asks once what to do after a failure, and offers no Resume that would fail again', async () => {
+    const runSetup = vi.fn(async () => undefined);
+    const { read } = show(setUp({ environment: {}, status: 'FAILED', reason: 'Git does not ignore .env on this branch.' }), { host: { runSetup } });
+    expect(screen.getByText('Git does not ignore .env on this branch.')).toBeTruthy();
+    expect(screen.getByText('After the setup')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    await click('Run setup again');
+    await click('Go on without setup');
+    expect(runSetup.mock.calls).toEqual([['RUN'], ['SKIP']]);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    // What the person stopped is no failure.
+    read(setUp({ environment: {}, status: 'FAILED', reason: SETUP_STOPPED }));
+    expect(screen.getByText(SETUP_STOPPED)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('asks before it runs the code of a pull request, and of no other task', () => {
+    const waits: WorktreeSetup = { environment: {}, status: 'WAITING' };
+    const pull = { ...task, currentWorktreeId: 'worktree-1', remoteSource: { kind: 'PULL_REQUEST', number: 8 } as NonNullable<typeof task.remoteSource> };
+    const { read } = show(setUp(waits, { task: pull }), { host: { runSetup: vi.fn(async () => undefined) } });
+    expect(screen.getByRole('button', { name: 'Run setup' })).toBeTruthy();
+    read(setUp(waits));
+    expect(screen.queryByRole('button', { name: 'Run setup' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  });
 });

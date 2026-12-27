@@ -68,6 +68,8 @@ export interface ChatTurnsOptions {
   agentInstead(runtimeId: string, reads: ReadingChat): Promise<AgentExecutionSettings | undefined>;
   /** Takes the task out of the archive, to the state it was archived from. */
   reopen(task: Task): Promise<Task>;
+  /** Prepares a new worktree as its repository asks, before the first message works in it. */
+  setUpWorktree(taskId: string, stopped: () => boolean): Promise<void>;
   /** The task's worktree, made or restored where it is missing. */
   prepareWorktree(task: Task): Promise<{ iteration: TaskIteration; worktree: WorktreeRecord }>;
   /** The files of a chat without a task: the repository as it is. */
@@ -182,6 +184,7 @@ export class ChatTurns implements ChatTurnPort {
       runtimeId = chosen?.runtimeId ?? known.runtimeId;
       // Outside the task's lock: the program's own start needs the lock that the turn takes next.
       await this.options.awaitProgram(runtimeId, chosen?.connectionId ?? known.agentSettings?.connectionId);
+      if (chat.kind === 'MAIN' && known.kind === 'NORMAL') await this.options.setUpWorktree(chat.taskId, stopped);
       const beyondLimit = this.beyondLimit.has(chat.id);
       const run = await this.options.withTask(chat.taskId, START_LABEL, async () => {
         if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });

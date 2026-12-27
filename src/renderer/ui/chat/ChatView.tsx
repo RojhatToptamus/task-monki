@@ -6,6 +6,8 @@ import { Thread, ThreadBlock } from '../../parts/Thread';
 import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, AgentItemRecord, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
+import { setupNeedsPerson } from '../../../shared/worktreeSetup';
+import { RunningSetup, SetupQuestion } from './WorktreeSetup';
 import { ableSettings, agentName, agentsThat, chosenSettings, withModel, type ModelChoice } from '../../model/chat/chatAgents';
 import { chatThread, contextShare, type ChatBlock, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
 import { pluralize } from '../../model/formatting';
@@ -158,6 +160,9 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const thread = useMemo(() => chatThread(detail, chat, {
     live, takesNextStep, known: known.current, ...(blockerKey ? { blocker: JSON.parse(blockerKey) as ChatBlocker } : {}), ...(hostCauses ? { hostCauses } : {}), ...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {}), ...(chatNames ? { chatNames } : {})
   }), [detail, chat, live, takesNextStep, hostCauses, props.summaryRunIds, blockerKey, chatNames]);
+  const begins = thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom;
+  const setup = chat.kind === 'MAIN' ? detail.worktrees.find((worktree) => worktree.id === task.currentWorktreeId)?.setup : undefined;
+  const asksForSetup = setupNeedsPerson(setup, task) && thread.waiting.length > 0;
   const starts = thread.blocks.some((block) => block.kind === 'message' && block.starting) || thread.waiting.some(({ cause }) => cause.kind === 'CAPACITY');
   useEffect(() => {
     // Only the host sees that the agents of other tasks hold every place.
@@ -452,7 +457,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
             ) : null}
             <ComposerStack waiting={<>
               {back && going?.messageId === back.id ? <GoingBackStrip going={going.preview} restore={revising!.restore} onRestore={(restore) => place.revise({ ...revising!, restore })} />
-                : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} onEdit={edit} chosen={settings.runtimeId} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
+                : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} afterSetup={asksForSetup} onEdit={edit} chosen={settings.runtimeId} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
               {slow && onWay.length ? <KeptMessages kept={onWay} words="Sending" /> : null}
               {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
             </>}>
@@ -475,10 +480,12 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
           {/* It keeps its line while there are earlier messages, so nothing moves as they are read. */}
           {props.earlier ? <Note>{props.earlier.loading ? 'Reading earlier messages' : '\u00a0'}</Note> : null}
           {props.cameFrom && !props.earlier ? <Note step={props.cameFrom.onOpen ? <Link onPress={props.cameFrom.onOpen}>Open</Link> : null}>This chat goes on from an answer in {props.cameFrom.title}</Note> : null}
-          {thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom ? props.empty : null}
+          {begins ? props.empty : null}
           {thread.blocks.map((block, index) => (
             <Block key={block.key} block={block} aside={from >= 0 && index >= from} last={block.key === lastTurnKey} />
           ))}
+          {setup?.status === 'RUNNING' ? <RunningSetup setup={setup} />
+            : asksForSetup && !begins ? <SetupQuestion setup={setup!} {...(writing && host.runSetup ? { onRun: host.runSetup } : {})} /> : null}
         </Thread>
       </MarkdownFiles.Provider>
     </ChatContext.Provider>

@@ -20,7 +20,7 @@ import { Text } from '../../parts/Text';
  * What waits, on one ground with the field: each message under its cause, and beside the cause the
  * one step that ends the wait.
  */
-export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time, onEdit, onSendWith }: {
+export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time, afterSetup, onEdit, onSendWith }: {
   waiting: ReadonlyArray<{ message: ChatMessage; cause: ChatWaitCause }>;
   chatId: string;
   host: ChatHost;
@@ -30,6 +30,8 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time
   /** The agent the next message goes to. */
   chosen: string;
   time(at: string): string;
+  /** The chat asks about the worktree's setup, whose steps let what waits go. */
+  afterSetup?: boolean;
   onEdit(message: ChatMessage): void;
   /** Chooses another agent and lets what waits go to it. */
   onSendWith?(choice: ModelChoice): void;
@@ -39,10 +41,11 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time
   let before = '';
   if (!waiting.length) return null;
   return <List label="Waiting messages">{waiting.map(({ message, cause }) => {
-    const { words, needsPerson } = causeWords(cause, agentName, agent, { time });
+    const setup = afterSetup && cause.kind === 'PAUSED';
+    const { words, needsPerson } = setup ? { words: 'After the setup', needsPerson: false } : causeWords(cause, agentName, agent, { time });
     const first = words !== before;
     before = words;
-    const step = first && writing ? stepFor(cause, { host, chatId, chosen, agentName, ...(onSendWith ? { onSendWith } : {}), act }) : undefined;
+    const step = first && writing && !setup ? stepFor(cause, { host, chatId, chosen, agentName, ...(onSendWith ? { onSendWith } : {}), act }) : undefined;
     const from = message.sender?.title ?? (message.author && !host.mayChange?.(message) ? message.author.displayName : undefined);
     const mine = writing && (host.mayChange?.(message) ?? true);
     return (

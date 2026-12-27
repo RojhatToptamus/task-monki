@@ -145,6 +145,7 @@ export function localChatHost(input: {
       return step(() => ops.removeChat({ taskId, chatId }));
     },
     waits: (chat) => ops.readChatWaits({ ...chat, taskId }),
+    runSetup: async (intent) => { await step(() => ops.runWorktreeSetup({ taskId, intent })); },
     endsWith: (chat) => ops.countChatsEndingWith({ ...chat, taskId }),
     readAttachment: (attachmentId) => ops.readTaskAttachment({ attachmentId }),
     readArtifact: (artifactId) => ops.readArtifact({ taskId, artifactId }),
