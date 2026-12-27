@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import type { PreviewStatus } from 'previewhost';
 import type { ApplicationPreviewSnapshot, PreviewDiagnosis, PreviewProjectFact } from '../../../shared/applicationPreview';
+import { DAMAGED_CHECKOUT_KEEPS, missingCheckout } from '../../model/taskAttention';
 import type { WorktreeRecord } from '../../../shared/contracts';
 import { previewFolderUsage, previewSecretsToResolve, previewStorageToOpen, type PreviewWorktreeAvailability } from '../../model/applicationPreviewPanel';
 import type { PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
@@ -35,11 +36,12 @@ export function PreviewWorktreeBlock({ worktree, availability, titleRef }: { wor
   const commit = (worktree?.headSha ?? worktree?.baseSha)?.slice(0, 7);
   const external = availability.state !== 'absent' && availability.external;
   const failed = availability.state === 'failed';
-  const kind = availability.state === 'absent' ? 'Worktree not prepared' : external ? 'Checkout unavailable' : failed ? 'Worktree setup failed' : 'Checkout missing';
+  const kind = availability.state === 'absent' ? 'Worktree not prepared' : external ? 'Checkout unavailable' : failed ? 'Worktree setup failed' : missingCheckout(availability.damaged);
   const summary = availability.state === 'absent'
     ? 'The preview runs in the task’s own copy of the repository.'
     : external
       ? 'Its folder moved or was deleted. Reconnecting copies and changes nothing.'
+      : availability.damaged ? `${worktree?.error} ${DAMAGED_CHECKOUT_KEEPS}`
       : `${failed && worktree?.error ? `${worktree.error.replace(/\.?$/, '.')} ` : ''}Uncommitted changes${failed ? '' : ', such as a new preview.yaml,'} cannot be restored. Git hooks in this repository can run.`;
   return (
     <Card title={kind} titleRef={titleRef} place={worktree ? `${worktree.branchName}${commit ? ` at ${commit}` : ''}` : undefined} note={summary}>

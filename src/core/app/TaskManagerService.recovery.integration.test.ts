@@ -65,6 +65,36 @@ describe('TaskManagerService crash recovery', () => {
     }
   }, 20_000);
 
+  it('says after a power cut that the folder is there, and makes it whole for the person\'s word or the next message', async () => {
+    const scenario = await createTaskMonkiScenario({ name: 'task-monki-power-cut' });
+    const tasks = [await scenario.createTask(), await scenario.createTask()];
+    const folders: string[] = [];
+    for (const task of tasks) {
+      const { worktreePath, branchName } = await prepareTestWorktree(scenario.service, task.id);
+      folders.push(worktreePath);
+      await fs.writeFile(path.join(worktreePath, 'mine.ts'), 'export {};\n');
+      const link = path.join(worktreePath, '.git');
+      const own = (await fs.readFile(link, 'utf8')).replace('gitdir:', '').trim();
+      for (const file of [link, path.join(own, '../../refs/heads', branchName), ...['gitdir', 'commondir', 'index', 'HEAD'].map((name) => path.join(own, name))]) await fs.writeFile(file, '');
+    }
+    const restarted = await restartScenario(scenario);
+    try {
+      for (const { id } of tasks) {
+        expect(await restarted.store.getCurrentWorktree(id)).toMatchObject({ status: 'MISSING', damaged: true, error: 'Its folder is there, but Git can no longer read it.' });
+        expect((await restarted.store.getTask(id))?.projection).toMatchObject({ worktree: 'MISSING', worktreeDamaged: true });
+      }
+      expect(await restarted.service.prepareWorktree({ taskId: tasks[0]!.id, intent: 'RECOVER' })).toMatchObject({ outcome: 'PREPARED', worktree: { status: 'PRESENT' } });
+      expect((await restarted.store.getTask(tasks[0]!.id))?.projection.worktreeDamaged).toBeUndefined();
+      await sendTurn(restarted.service, { taskId: tasks[1]!.id });
+      for (const folder of folders) {
+        expect(await fs.readFile(path.join(folder, 'mine.ts'), 'utf8')).toBe('export {};\n');
+        expect(await git(folder, ['status', '--porcelain'])).toContain('?? mine.ts');
+      }
+    } finally {
+      await restarted.close();
+    }
+  }, 20_000);
+
   it('keeps a completed review recorded once, with no new Git evidence, across repeated restarts', async () => {
     const scenario = await createTaskMonkiScenario({
       name: 'task-monki-review-restart'

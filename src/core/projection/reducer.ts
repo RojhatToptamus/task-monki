@@ -428,6 +428,8 @@ export function reduceProjection(
       return {
         ...base,
         worktree: isWorktreeProjectionStatus(status) ? status : 'PRESENT',
+        // Absent again with the next look at it.
+        worktreeDamaged: (event.payload as { damaged?: unknown } | undefined)?.damaged === true ? true : undefined,
         health: status === 'ERROR' || status === 'MISSING' ? 'ERROR' : base.health,
         summary:
           event.type === 'WORKTREE_CREATED'

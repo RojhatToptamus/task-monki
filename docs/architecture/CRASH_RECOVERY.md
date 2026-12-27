@@ -102,6 +102,43 @@ branch at another commit blocks recreation. Restoration never transfers dirty
 files or silently changes the base. The next message of the task's chat restores a
 missing worktree in the same way before its turn starts.
 
+### After A Power Cut
+
+A power cut or a reset leaves files that were written in the last half minute with their names and without
+their content. Git flushes few of its own: its link in the worktree (`.git`), the branch, the index, the objects of
+a commit and all files of a checkout can be empty at once.
+
+What Task Monki makes is on the disk before the task goes on (`flushWorktree`): a new or repaired worktree with
+its branch and its checkout, and the folder after a commit or a merge of Task Monki's. On Linux that is one
+`sync -f`, on macOS each file. It takes about 0.1 s for 2,300 files, and work goes on after 10 seconds at the latest.
+Windows has no such step. The commands that write a commit or a reference run with `core.fsync` for
+`loose-object,reference` on every system. Git before 2.36 does not know it. No value of it reaches the `.git` file.
+
+Verification tells a folder that is gone from one that is there and lost what makes it a worktree: a missing or
+empty link, registration, index or branch, or a commit without content. It records the second as `MISSING` with
+`damaged`, and changes nothing. Explicit restoration and the next message of the task's chat repair it
+(`repairWorktree`):
+
+- The commit is the branch's, if Git can read it with all that it added. Such a branch never moves back. Otherwise it is the newest
+  whole commit that the branch's log, or the worktree's own, names after the recorded one, and otherwise the
+  recorded one.
+- An empty branch file and the lock of the branch are removed first, because Git refuses every step on them.
+  Nobody works on the task's own branch while its folder is gone or damaged. The same holds where the cut came
+  before the folder, and the worktree is made anew. The locks of the registration go for that reason too.
+- Empty objects are removed: Git takes one for the object that it names, and would build the next commit on it.
+- The link and the three files of the registration are written where they are empty. An index that is empty or names lost
+  objects is built from the commit. Without an index, Git never ended the making of the worktree, and its
+  lock (`locked`) goes too.
+- Every file of the folder with content stays, tracked or not. A tracked file that is empty there and not in the
+  commit comes back, and with a lost index also one that is not there.
+
+The folder is the agent's to write, so the check and the repair follow no link in it and wait at no pipe. A file is
+written new after what stood at its place is gone. A tracked file does not come back where its folder is a link or
+a file by now.
+
+A branch that is checked out in another folder, and a repository of its own in the folder, refuse the repair. A
+Design keeps its own recovery and is not repaired. What an agent wrote in the last seconds and no commit holds is lost.
+
 A setup of a new worktree (`WorktreeRecord.setup`) that ran as the app went is not run again
 by itself. Startup records it as failed, and the held message waits for the person's word.
 
@@ -146,13 +183,16 @@ by the stored run before any provider starts:
   known.
 
 A message whose delivery is not known is never sent again by itself: the person sends it
-again. **Resume** sends what is held.
+again. **Resume** sends what is held, also before Git has looked at the turn that the start ended.
 
 A turn that ran when its agent's program ended is over once no program can find it
 again. The adapter emits `TURN_LOST_EVENT`, and `AgentOrchestrator` ends the run as
 failed with the reason that the adapter recorded: the agent stopped, or the app closed.
 
 - An ACP turn is lost with its process, and at the next start of the app.
+- A turn that was recorded and never began is still `QUEUED`, which is only so before the first word goes to the
+  agent. No program knows it. Once every runtime reconciled its own, the next start ends it like a lost one, and
+  its message waits, held. A review or a refinement that never began ends as interrupted.
 - For Codex, the next App Server resumes the thread first. It adopts a turn that still
   runs and finalizes one that ended. Every other turn is lost.
 - A turn that no program looked for again stays `RECOVERY_REQUIRED`, and its chat

@@ -122,7 +122,7 @@ function usePreviewReading(taskId: string, enabled: boolean, heard?: TaskPreview
 export function worktreeAvailability(worktree: WorktreeRecord | undefined, pending: boolean): PreviewWorktreeAvailability {
   if (!worktree) return { state: 'absent', pending };
   const external = worktree.ownership === 'EXTERNAL';
-  if (['MISSING', 'PRUNABLE', 'REMOVED'].includes(worktree.status)) return { state: 'missing', external, pending };
+  if (['MISSING', 'PRUNABLE', 'REMOVED'].includes(worktree.status)) return { state: 'missing', external, pending, ...(worktree.damaged ? { damaged: true } : {}) };
   if (worktree.status === 'ERROR') return { state: 'failed', external, pending };
   return { state: 'available' };
 }

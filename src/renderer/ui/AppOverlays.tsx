@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from 'react';
 import { Checkbox, Checkboxes } from '../parts/Checkbox';
+import { DAMAGED_CHECKOUT_KEEPS } from '../model/taskAttention';
 import { TextField } from '../parts/TextField';
 import { Field } from '../parts/Field';
 import { Group } from '../parts/Group';
@@ -251,8 +252,8 @@ export function RecoverWorktreeModal({
       detail={<FactLine facts={[taskTitle, <><Icon name="worktree" size={13} /> {inspection.repositoryName}</>]} />} {...(error ? { step: { error: new Error(error) } } : {})}
       fallbackReturnFocusRef={fallbackReturnFocusRef} returnFocus={returnFocus} initialFocusRef={confirmRef}
       action={<Button ref={confirmRef} look="main" state={{ busy, pending }} busy={busyTitle} submits>{title}</Button>}>
-      <Text block tone="soft">{retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}</Text>
-      <Group label="Worktree"><Facts><Fact label="Commit"><Text role="code" title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>{(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}</Text></Fact></Facts></Group>
+      <Text block tone="soft">{inspection.worktree.damaged ? DAMAGED_CHECKOUT_KEEPS : retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}</Text>
+      <Group label="Worktree"><Facts><Fact label={inspection.worktree.damaged ? 'Recorded commit' : 'Commit'}><Text role="code" title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>{(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}</Text></Fact></Facts></Group>
 
       <Disclosure label="Git details">
         <Group label="Git details"><Facts wraps>
@@ -260,7 +261,7 @@ export function RecoverWorktreeModal({
           <Fact label="Original base"><Text role="code">{`${inspection.worktree.baseRef ?? 'Detached HEAD'} @ ${inspection.worktree.baseSha}`}</Text></Fact>
         </Facts></Group>
       </Disclosure>
-      <Text role="note" block>Git hooks in this repository can run.</Text>
+      {inspection.worktree.damaged ? null : <Text role="note" block>Git hooks in this repository can run.</Text>}
     </Dialog>
   );
 }
@@ -333,7 +334,7 @@ function describeWorktreeRemoval(
   worktree: WorktreeRecord | undefined,
   gitSnapshot: GitSnapshotRecord | undefined
 ): { blocked?: string } | undefined {
-  if (!worktree || worktree.ownership === 'EXTERNAL' || worktree.status === 'MISSING' || worktree.status === 'REMOVED') {
+  if (!worktree || worktree.ownership === 'EXTERNAL' || (worktree.status === 'MISSING' && !worktree.damaged) || worktree.status === 'REMOVED') {
     return undefined;
   }
   if (worktree.status !== 'PRESENT') return { blocked: 'Restore the worktree first.' };

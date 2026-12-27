@@ -249,6 +249,39 @@ describe('a chat after the app was closed', () => {
   }, TIMEOUT);
 });
 
+describe('a turn that was recorded and never began when the app went', () => {
+  it('is over at the next start, and its message goes out once when the person says so', async () => {
+    const s = await scenarios.create({ name: 'chat-never-began' });
+    const task = await s.createTask({ prompt: 'Add a parser.' });
+    let go = () => undefined as void;
+    vi.spyOn(s.agent, 'createSession').mockImplementation(async () => { await new Promise<void>((resolve) => { go = resolve; }); throw new Error('The app went.'); });
+    const sent = await s.service.sendChatMessage({ taskId: task.id, id: randomUUID(), text: 'Add a parser.' });
+    await vi.waitFor(async () => expect((await s.store.getTaskDetail(task.id)).runs).toMatchObject([{ status: 'QUEUED' }]), 10_000);
+
+    // What the disk had at this moment, and nothing that the running app does on its way out.
+    const profile = `${s.persistence.paths.profileRoot}-after`;
+    await fs.cp(s.persistence.paths.profileRoot, profile, { recursive: true, filter: (file) => !file.includes('owner.lock') });
+    go();
+    await s.service.shutdown();
+    await s.persistence.close();
+    const app = await restarted({ ...s, service: { shutdown: async () => undefined } as TaskMonkiScenario['service'], persistence: { close: async () => undefined, paths: { ...s.persistence.paths, profileRoot: profile } } as TaskMonkiScenario['persistence'] });
+    try {
+      const detail = await app.service.getTaskDetail(task.id);
+      expect(detail.runs).toMatchObject([{ status: 'FAILED', terminalReason: 'Task Monki closed during this turn.' }]);
+      expect(detail.chats[0]!.pause).toMatchObject({ cause: 'APP_CLOSED' });
+      expect(detail.chatMessages).toMatchObject([{ id: sent.id, state: 'WAITING', held: true }]);
+      expect(app.agent.startedTurns).toEqual([]);
+
+      // At once, while Git still looks at the folder of the turn that is over.
+      await app.service.resumeChat({ taskId: task.id });
+      expect((await settledMessage(app.service, task.id, sent.id)).state).toBe('READ');
+      expect(app.agent.startedTurns.map((turn) => turn.prompt.split('Add a parser.').length - 1)).toEqual([1]);
+    } finally {
+      await app.close();
+    }
+  }, TIMEOUT);
+});
+
 describe('the agent warmed ahead of a message', () => {
   // The person's next message pays no cold start, and no session loads twice in one process.
   it('is warmed only while no turn runs, and a message sent meanwhile starts after it', async () => {

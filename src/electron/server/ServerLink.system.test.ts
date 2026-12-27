@@ -38,6 +38,8 @@ const archives: string[] = [];
 const olderHosts: net.Server[] = [];
 const homes = new Set<string>();
 const programs: Array<ReturnType<typeof buildServerProgram>> = [];
+/** What is packed for a server in place of the whole program. */
+let packed: string | undefined;
 
 describe.skipIf(!SSHD)('the link to a server', () => {
   beforeAll(async () => {
@@ -52,6 +54,8 @@ describe.skipIf(!SSHD)('the link to a server', () => {
     await fs.writeFile(path.join(root, 'system'), 'Linux x86_64\n');
     await program(path.join(root, 'server-bin/getconf'), 'echo "glibc 2.39"');
     await program(path.join(root, 'server-bin/mv'), '[ "$1" = -T ] && [ ! -e "$3" ] && exec /bin/mv "$2" "$3"');
+    // It says what stood beside the folder as it was flushed.
+    await program(path.join(root, 'server-bin/sync'), `echo "$(basename "$2"): $(ls -A "$2/.." | tr '\\n' ' ')" >> ${root}/synced; exec /bin/sync`);
     server = await startSshServer(root, path.join(root, 'enter'));
     await program(path.join(root, 'bin/ssh'), `exec /usr/bin/ssh -F ${root}/config "$@"`);
     process.env.PATH = `${root}/bin:${systemPath}`;
@@ -246,6 +250,70 @@ describe.skipIf(!SSHD)('the link to a server', () => {
     expect(seen.filter((status) => status.state === 'starting').at(-1)).toEqual({ state: 'starting', server: 'my-server', installing: 100 });
     expect(archives).not.toEqual([]);
     for (const archive of archives) await expect(fs.access(archive)).rejects.toThrow('ENOENT');
+  }, TEST_MS);
+
+  it('has the program on the disk before it takes its place, and the place too', async () => {
+    const folder = path.join(await useHome(path.join(root, 'flushed')), '.task-monki/server');
+    await fs.rm(path.join(root, 'synced'), { force: true });
+    const { last } = open();
+    await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 30_000);
+    const [first, second, ...more] = (await fs.readFile(path.join(root, 'synced'), 'utf8')).trim().split('\n');
+    expect(first).toMatch(/^\.new-\w+: \.new-\w+ ?$/u);
+    expect(second).toMatch(/^server: /u);
+    expect(more).toEqual([]);
+    expect((await fs.readdir(folder)).sort()).toEqual([version, 'data']);
+  }, TEST_MS);
+
+  it.each([
+    ['a part is gone', (app: string) => fs.rm(path.join(app, 'dist-electron/core'), { recursive: true })],
+    ['the relay is empty', (app: string) => fs.writeFile(path.join(app, 'dist-electron/host/server/relay.js'), '')],
+    ['the host is empty, and the relay whole', (app: string) => fs.writeFile(path.join(app, 'dist-electron/host/server/main.js'), '')],
+    ['Node is empty', async (app: string) => { await fs.rm(path.join(app, '../node')); await fs.writeFile(path.join(app, '../node'), '', { mode: 0o755 }); }]
+  ])('installs a damaged program once more by itself, and never touches the data: %s', async (what, damage) => {
+    const { folder, state } = await installed(what);
+    await damage(path.join(folder, version, 'app'));
+    const sent = archives.length;
+    const { link, last, seen } = open();
+    await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 30_000);
+    expect(archives).toHaveLength(sent + 1);
+    expect(seen.some((status) => status.state === 'starting' && status.installing !== undefined)).toBe(true);
+    expect(seen.filter((status) => status.state === 'stopped')).toEqual([]);
+    expect(await openPage(link).call('getAppSettings')).toMatchObject(state);
+    expect((await fs.readdir(folder)).sort()).toEqual([version, 'data']);
+  }, TEST_MS);
+
+  it('mends the program beside a host that runs from it, and leaves that in peace', async () => {
+    const { folder } = await installed('runs', true);
+    const host = () => execFileSync('pgrep', ['-f', `${folder}/.*server/main.js`], { encoding: 'utf8' }).trim();
+    const before = host();
+    await fs.rm(path.join(folder, version, 'app/dist-electron/core'), { recursive: true });
+    const { link, last } = open();
+    await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 30_000);
+    expect(await openPage(link).call('getBoardSnapshot')).toMatchObject({ tasks: [] });
+    expect(host()).toBe(before);
+  }, TEST_MS);
+
+  it('says that it could not be installed, with the program\'s words, where the new one ends in the same way', async () => {
+    const { folder } = await installed('twice');
+    await fs.rm(path.join(folder, version, 'app/dist-electron/core'), { recursive: true });
+    packed = path.join(root, 'broken');
+    await fs.cp(programs[0]!.folder, packed, { recursive: true, verbatimSymlinks: true });
+    await fs.rm(path.join(packed, 'app/dist-electron/core'), { recursive: true });
+    const sent = archives.length;
+    try {
+      const { link, last, seen } = open();
+      await vi.waitFor(() => expect(last()).toMatchObject({ state: 'stopped', failure: 'INSTALL', details: expect.stringContaining('Cannot find module') }), 30_000);
+      expect(archives).toHaveLength(sent + 1);
+      expect(seen.filter((status) => status.state === 'stopped')).toHaveLength(1);
+      // Nothing goes on by itself. The person's press tries it anew, and it helps now.
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(archives).toHaveLength(sent + 1);
+      packed = undefined;
+      link.restart();
+      await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 30_000);
+    } finally {
+      packed = undefined;
+    }
   }, TEST_MS);
 
   it('takes the place of an older host that has no work, and then removes the older program', async () => {
@@ -477,6 +545,18 @@ async function olderHost(folder: string, work: boolean, as = '0.0.1') {
   return { asked };
 }
 
+/** An account with the program installed as a person has it, a setting in its data, and its host stopped unless it `runs`. */
+async function installed(name: string, runs = false) {
+  const folder = path.join(await useHome(path.join(root, name.replaceAll(/\W+/gu, '-'))), '.task-monki/server');
+  const { link, last } = open();
+  await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 30_000);
+  const state = { theme: 'dark' };
+  await openPage(link).call('updateAppSettings', state);
+  link.close();
+  if (!runs) execFileSync(process.execPath, [programs[0]!.relay, path.join(folder, 'data'), 'stop']);
+  return { folder, state };
+}
+
 async function install(as: string): Promise<void> {
   const built = buildServerProgram(as);
   programs.push(built);
@@ -495,7 +575,7 @@ function open(as = version) {
     name: 'my-server', version: as, buildProgram: async () => {
       const archive = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'tm-archive-')), 'server.tgz');
       if (programs.length === 0) programs.push(buildServerProgram());
-      execFileSync('tar', ['czf', archive, '-C', programs[0]!.folder, 'app', 'node']);
+      execFileSync('tar', ['czf', archive, '-C', packed ?? programs[0]!.folder, 'app', 'node']);
       archives.push(archive);
       return archive;
     }, onStatus: (status) => {

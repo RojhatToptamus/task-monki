@@ -5,6 +5,7 @@
 - An account for one agent: Codex, Claude Code, Grok, or Google Antigravity. OpenCode also includes models that need no account.
 - [Git](https://git-scm.com/downloads). If it is missing, the first screen helps you to install it.
 - Optional: a GitHub or GitLab account, to open pull requests or merge requests from Task Monki.
+- Optional: a Linux server that you reach with `ssh`, to [run agents there](#work-on-your-own-server).
 - Optional: [Docker](https://docs.docker.com/get-started/get-docker/), for a Preview that needs PostgreSQL, Redis, or Docker Compose.
 
 ## Install the app
@@ -30,11 +31,11 @@ chmod +x Task-Monki-<version>-linux-x86_64.AppImage
 
 ## First start
 
-The first screen shows your repository, Git, and the agents. Only Git is required to select **Finish setup**. You can add the other two later.
+The first screen shows your project, Git, and the agents. Only Git is required to select **Finish setup**. You can add the other two later.
 
 If Git is missing, its row has one step. On macOS, **Install Git** opens Apple's installer. On Windows and Linux, **Get Git** opens the download page.
 
-Any folder with a Git repository works. Each task gets its own worktree in another folder, and a branch that starts with `task-monki/`. Only a task that you start from **Checkout** works in a folder that you already have.
+Any folder with a Git repository works. If you have none yet, open **Chats**: **New project…** makes a folder for you, and **No project** starts a chat without one. Each task gets its own worktree in another folder, and a branch that starts with `task-monki/`. Only a task that you start from **Checkout** works in a folder that you already have.
 
 Commits carry the name and email address from your Git configuration. If Git has none, Task Monki asks once.
 
@@ -96,9 +97,41 @@ An agent on the server, or another program of that account, can misuse such a st
 
 So read the changes on GitHub before you merge. A server does these things for GitHub only. It does not start tasks from issues or pull requests, and files in Git LFS stay pointers there.
 
+## Work on your own server
+
+You can run the agents on a Linux server of yours, from the same window. The work goes on there when you close the app or your computer.
+
+The server needs:
+
+- Linux on x64 or arm64, with glibc 2.28 or newer. Debian 10 and Ubuntu 20.04 are new enough.
+- Git.
+- An `ssh` connection that asks nothing, so a key and not a password.
+- For a Preview, `lsof`. On Debian and Ubuntu, `sudo apt install lsof` installs it.
+
+To add it:
+
+1. Run `ssh my-server` in a terminal, with the name of your server. It must connect without a question.
+2. Open **Settings › Servers**, select **Add server**, and type the same name.
+3. When the installation is done, add a project and connect an agent, as on your computer. The agent signs in once more, because the server has its own login.
+
+A menu at the top of the window then shows which computer you see, and changes it.
+
+Task Monki installs itself in `~/.task-monki/server` there. It needs no administrator rights and opens no port to the network. An agent on the server can reach everything that this account can reach, so use an account that holds nothing else of value.
+
+A Preview runs on the server and opens in the browser of your computer. Designs, GitLab, and opening files in your editor are not available on a server.
+
+If the connection breaks, the app connects again by itself. If the server restarts, a turn that ran there stops. Task Monki starts again there when you open the app, and you can go on with the task.
+
+To stop using a server, open its menu in **Settings › Servers**:
+
+- **Remove from this app** only takes it off the list. The work there goes on.
+- **Delete from server** deletes Task Monki there, with its tasks, chats, and the logins of its agents. Your projects, their branches, and the worktrees stay.
+
 ## Updates
 
 Task Monki looks for a new release at start and every six hours. It downloads one only when you select **Download**. You can also use **Settings › Updates**. The downloaded update installs when you quit the app, unless you turn off **Install on quit**.
+
+The app also updates your servers. It does that when you open one, as soon as no agent works there.
 
 ## Where your data is
 
@@ -108,6 +141,7 @@ Task Monki looks for a new release at start and every six hours. It downloads on
 | The same on Windows | `%APPDATA%\task-monki Data` |
 | The same on Linux | `~/.config/task-monki Data` |
 | Worktrees of tasks | `.task-monki/worktrees` in your home folder |
+| All of that on your own server | `~/.task-monki/server` and `~/.task-monki/worktrees` there |
 
 API keys and GitHub or GitLab tokens are encrypted with the keychain of your system. An agent can keep its own sign-in in a plain file in the data folder, so do not share that folder. Do not delete single files in it, because the app does not start with a damaged database.
 
@@ -117,13 +151,14 @@ If this version cannot read the data of an older one, the app says so and offers
 
 ## Remove Task Monki
 
-1. Open **Settings › Agents**. Select **Sign out** for each plan and **Remove key** for each API key.
-2. Open **Settings › Projects**. Select **Disconnect** for each token that you pasted, then revoke it on GitHub or GitLab.
-3. Stop each running Preview. If it has a database, choose **Delete data**.
-4. Quit Task Monki and remove the app. On Windows, uninstall it in the system settings.
-5. Before you delete the worktrees, commit the work that you want to keep. Uncommitted changes are lost with the folder.
-6. Delete the data folder and the `.task-monki` folder from the table above. If you used version 0.5.0 or older, also delete the `task-monki` folder.
-7. In each repository, remove Git's entries for the deleted worktrees:
+1. If you added servers, open **Settings › Servers** and choose **Delete from server** for each one.
+2. Open **Settings › Agents**. Select **Sign out** for each plan and **Remove key** for each API key.
+3. Open **Settings › Projects**. Select **Disconnect** for each token that you pasted, then revoke it on GitHub or GitLab.
+4. Stop each running Preview. If it has a database, choose **Delete data**.
+5. Quit Task Monki and remove the app. On Windows, uninstall it in the system settings.
+6. Before you delete the worktrees, commit the work that you want to keep. Uncommitted changes are lost with the folder.
+7. Delete the data folder and the `.task-monki` folder from the table above. If you used version 0.5.0 or older, also delete the `task-monki` folder.
+8. In each repository, remove Git's entries for the deleted worktrees:
 
 ```sh
 git worktree prune
