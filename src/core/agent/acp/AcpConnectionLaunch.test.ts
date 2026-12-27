@@ -262,7 +262,7 @@ describe('the bundled runtime', () => {
       executable: process.execPath,
       bundled: true,
       launchPrefixArgv: [loader, entry, sdk],
-      launchEnvironment: { ELECTRON_RUN_AS_NODE: '1' }
+      launchEnvironment: { ...CLAUDE.environment, ELECTRON_RUN_AS_NODE: '1' }
     });
     expect(profileArgvOfLaunch([loader, entry, sdk])).toEqual([]);
     expect(profileArgvOfLaunch(['--no-auto-update', 'agent', 'stdio'])).toEqual(['--no-auto-update', 'agent', 'stdio']);

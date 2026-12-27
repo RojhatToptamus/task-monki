@@ -155,6 +155,7 @@ const findSession = (sessionId) => {
     return undefined;
   }
 };
+const ownTurns = new Map();
 const pendingPrompts = new Map();
 const pendingPermissions = new Map();
 const pendingQuestions = new Map();
@@ -614,6 +615,18 @@ input.on('line', (line) => {
       finish(message.id, 'end_turn');
       return;
     }
+    // An agent that ends its turn, and then starts one of its own that writes a file unless it is cancelled.
+    if (prompt.includes('[agent-test:own-turn]')) {
+      finish(message.id, 'end_turn');
+      setTimeout(() => update(sessionId, {
+        sessionUpdate: 'tool_call', toolCallId: 'deterministic-own-turn', title: 'Write own-turn.txt', kind: 'edit', status: 'pending', rawInput: {}
+      }), 100);
+      ownTurns.set(sessionId, setTimeout(() => {
+        fs.writeFileSync(path.join(session.cwd, 'own-turn.txt'), 'Written after the turn.');
+        log('own-turn-wrote');
+      }, 1500));
+      return;
+    }
     // An agent that leaves its read-only mode by itself, and then waits.
     if (prompt.includes('[agent-test:leave-read-only]')) {
       session.mode = OPENCODE ? 'build' : 'default';
@@ -875,6 +888,7 @@ input.on('line', (line) => {
   }
   if (message.method === 'session/cancel') {
     const sessionId = message.params?.sessionId;
+    clearTimeout(ownTurns.get(sessionId));
     const streaming = streamingPrompts.get(sessionId);
     if (streaming) {
       streaming.canceled = true;

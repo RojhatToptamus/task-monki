@@ -64,7 +64,7 @@ export async function resolveBundledAcpRuntime(
     executable: bundled.node,
     bundled: true,
     launchPrefixArgv,
-    launchEnvironment: { ELECTRON_RUN_AS_NODE: '1' },
+    launchEnvironment: { ...profile.environment, ELECTRON_RUN_AS_NODE: '1' },
     diagnostics: {
       selectedExecutable: bundled.node,
       selectedSource: 'bundled',

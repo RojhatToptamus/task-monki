@@ -329,6 +329,16 @@ and a turn does not start where that fails. A mode that the person chooses in th
 session's own controls stays, also after a restart. Grok gets the same by
 `--permission-mode default`.
 
+A turn's end is the end of its work. What Claude Code starts in the background would outlive
+the turn, and Claude Code would then start a turn of its own that no prompt asked for. The
+profile's `environment` turns off background commands, background subagents and scheduled
+prompts, and lets a command run for up to an hour in the turn. `claudeCodeOptions` denies
+`Monitor`, `ScheduleWakeup` and `Workflow`, which these switches leave. A server that a
+turn needs is started by the shell (`&`). Something else can still wake the agent, such as
+a hook of the person's own: a tool call that arrives while no turn is open gets
+`session/cancel` at once (`cancelEndsOwnTurn`), which ends that turn before the tool runs.
+Neither reaches a process that a command itself left running.
+
 OpenCode asks for nothing by itself. Task Monki starts it with rules that ask
 (`AcpOpenCodeLaunch.ts`), as `OPENCODE_CONFIG_CONTENT`, which OpenCode reads after
 the person's and the repository's configuration:
@@ -337,6 +347,11 @@ the person's and the repository's configuration:
   and folders outside the worktree. The person's own `deny` rules become
   questions there, and their own default agent is used only where they choose it
   in the session's controls.
+- OpenCode can still move a command to the background: the model asks for it, or the command
+  runs longer than two minutes. No rule or switch turns that off. When the command ends,
+  OpenCode starts a turn of its own, which `session/cancel` does not end. Task Monki answers
+  its permission requests with `cancelled`, so OpenCode's tools change nothing then. The
+  command itself can still change files after the turn's end.
 - Subagents are off. OpenCode runs each in the background and ends the turn
   without waiting for it, so the worktree would change after the turn's end. The
   tools that manage OpenCode itself are off too: other sessions, worktrees and

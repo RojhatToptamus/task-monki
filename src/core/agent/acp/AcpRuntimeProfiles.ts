@@ -112,6 +112,10 @@ export interface AcpRuntimeProfile {
   confirmsSteering?: true;
   /** `session/fork` copies a session into another folder, and its source goes on. */
   copiesSessions?: true;
+  /** What each of its sessions takes in its `_meta.claudeCode.options`. */
+  claudeCodeOptions?: Readonly<Record<string, unknown>>;
+  /** `session/cancel` also ends a turn that the agent started by itself, after the last prompt ended. */
+  cancelEndsOwnTurn?: true;
   /** For tasks alone: neither Design nor the Preview agent runs on it. */
   tasksOnly?: true;
   /** Whether a call with input is `tool` of the MCP server `server`, by the exact names that this agent gives such a call. */
@@ -363,6 +367,20 @@ export const CLAUDE_CODE_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
   claudeCode: true
 };
 
+/**
+ * What Claude Code starts in the background outlives the turn: it ends the turn, and when the work is done it
+ * starts a turn of its own, which could change files while the task says that it is finished. So its tools start
+ * nothing there. A server still runs beside the work, started by the shell itself (`&`).
+ */
+const CLAUDE_CODE_FOREGROUND_ENVIRONMENT = {
+  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+  CLAUDE_CODE_DISABLE_CRON: '1',
+  // Ten minutes by default, after which a command would now be stopped and not go on in the background.
+  BASH_MAX_TIMEOUT_MS: String(60 * 60_000)
+} as const;
+/** The tools that the switches above leave: each returns at once and starts a turn later. */
+const CLAUDE_CODE_BACKGROUND_TOOLS = ['Monitor', 'ScheduleWakeup', 'Workflow'] as const;
+
 export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   namesClientTool: ({ title, _meta }, server, tool) =>
     [`mcp__${server}__${tool}`, `${server}: ${tool}`].includes(title?.trim() ?? '') &&
@@ -379,6 +397,9 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   executableCandidates: ['claude-agent-acp'],
   argv: [],
   versionArgv: ['--version'],
+  environment: CLAUDE_CODE_FOREGROUND_ENVIRONMENT,
+  claudeCodeOptions: { disallowedTools: CLAUDE_CODE_BACKGROUND_TOOLS },
+  cancelEndsOwnTurn: true,
   launchContractProbe: {
     // The bridge has no standalone help mode. Its bridge-specific --cli
     // delegation is the only non-mutating identity probe available before the
