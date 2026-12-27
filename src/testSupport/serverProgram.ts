@@ -4,7 +4,7 @@ import { buildSync } from 'esbuild';
 
 /**
  * The program of a server as it stands there, `node` beside `app`, built from this checkout for one test
- * file. It is inside this checkout's node_modules, so that it finds its packages.
+ * file. Links lead to this checkout's packages, also from where a test unpacks it.
  */
 export function buildServerProgram(version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version as string): { folder: string; relay: string; remove(): void } {
   const cache = path.resolve('node_modules/.cache');
@@ -14,7 +14,7 @@ export function buildServerProgram(version = JSON.parse(fs.readFileSync('package
     .filter((file) => file.endsWith('.json') || (file.endsWith('.ts') && !file.endsWith('.test.ts')));
   buildSync({ entryPoints: files, outdir: path.join(folder, 'app/dist-electron'), outbase: 'src', platform: 'node', format: 'cjs', target: 'node22', loader: { '.json': 'copy' }, logLevel: 'error' });
   fs.writeFileSync(path.join(folder, 'app/package.json'), JSON.stringify({ version }));
-  for (const part of ['src', 'resources']) fs.symlinkSync(path.resolve(part), path.join(folder, 'app', part));
+  for (const part of ['src', 'resources', 'node_modules']) fs.symlinkSync(path.resolve(part), path.join(folder, 'app', part));
   fs.symlinkSync(process.execPath, path.join(folder, 'node'));
   return { folder, relay: path.join(folder, 'app/dist-electron/host/server/relay.js'), remove: () => fs.rmSync(folder, { recursive: true, force: true }) };
 }

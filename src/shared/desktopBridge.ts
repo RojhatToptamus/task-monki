@@ -30,7 +30,8 @@ export interface TaskMonkiDesktopBridge {
   onHostStatus(listener: (status: HostStatus) => void): () => void;
   /** The stopped state's steps: Restart, and Show data folder for data it could not read. */
   /** `setAsideOlderData`: Start fresh, where an older version saved this computer's data. */
-  restartHost(options?: { setAsideOlderData?: boolean }): Promise<void>;
+  /** `stopWork`: an older host of a server is stopped for the update though it works. */
+  restartHost(options?: { setAsideOlderData?: boolean; stopWork?: boolean }): Promise<void>;
   revealData(): Promise<void>;
   /**
    * Shows the host of a server, by the name that the person's `ssh` knows, or this computer's again

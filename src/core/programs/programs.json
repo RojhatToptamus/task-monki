@@ -288,5 +288,53 @@
         "entry": "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
       }
     }
+  },
+  "node-linux-x64": {
+    "version": "24.24.0",
+    "files": {
+      "any": {
+        "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz",
+        "integrity": "sha256-3eEKOp3Es6lC7NCu8yLdntOthp7r55iM+6gQHv1uqTc=",
+        "size": 58536341,
+        "unpackedSize": 207206400,
+        "entry": "bin/node"
+      }
+    }
+  },
+  "koffi-linux-x64": {
+    "version": "3.3.2",
+    "files": {
+      "any": {
+        "url": "https://registry.npmjs.org/@koromix/koffi-linux-x64/-/koffi-linux-x64-3.3.2.tgz",
+        "integrity": "sha512-78qO1oqd9GYfzcKOxIaRiN0KgvzQzgbPfdClf0/jErlWYdxnr8gB4i9KOFvsYMdnc7kTIa/wnubl1lPCiQnqvA==",
+        "size": 602636,
+        "unpackedSize": 2359951,
+        "entry": "package.json"
+      }
+    }
+  },
+  "node-linux-arm64": {
+    "version": "24.24.0",
+    "files": {
+      "any": {
+        "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.gz",
+        "integrity": "sha256-tvZoHjVg5NYf+81mhuJWQGJCdvS2soAVZHu+7g+5pag=",
+        "size": 58151492,
+        "unpackedSize": 203980800,
+        "entry": "bin/node"
+      }
+    }
+  },
+  "koffi-linux-arm64": {
+    "version": "3.3.2",
+    "files": {
+      "any": {
+        "url": "https://registry.npmjs.org/@koromix/koffi-linux-arm64/-/koffi-linux-arm64-3.3.2.tgz",
+        "integrity": "sha512-adabETUHezNDJ6jpqpJV01oJRW8rI4KWH3xV6EpFlIAXCtj6l4aLCbJ6DbGH8fNmsJBLnWiuLkyoNm8zkVotCw==",
+        "size": 603363,
+        "unpackedSize": 2329079,
+        "entry": "package.json"
+      }
+    }
   }
 }

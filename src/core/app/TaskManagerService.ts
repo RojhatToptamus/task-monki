@@ -332,6 +332,8 @@ import {
   findCodexRuntimeAdapter
 } from './AgentRuntimeComposition';
 import { ProgramDownloads } from '../programs/ProgramDownloads';
+import type { ServerProgram } from '../programs/serverProgram';
+import type { ServerSystem } from '../../shared/host/desktopHost';
 import { DESIGN_BROWSER, type ProgramDownloadRequest, type ProgramDownloadStates } from '../../shared/programs';
 import { DesignSourceService } from '../design/DesignSourceService';
 import { DesignUpdateCoordinator } from '../design/DesignUpdateCoordinator';
@@ -446,6 +448,7 @@ export class TaskManagerService {
   private readonly designUpdates?: DesignUpdateCoordinator;
   private readonly designBrowser?: DesignBrowserOwner;
   private readonly downloads?: ProgramDownloads;
+  private readonly serverProgram?: ServerProgram;
   /** Looks for Git while the system's installer is open for it. */
   private gitWatch?: NodeJS.Timeout;
   private readonly clientToolBridge: ClientToolBridge;
@@ -564,6 +567,8 @@ export class TaskManagerService {
       };
       /** Where the agents' programs and Design's browser are downloaded to. Without it, only what this computer has runs. */
       programsRoot?: string;
+      /** Builds the program of a person's own server, where this host's app can install one. */
+      serverProgram?: ServerProgram;
       /** The Claude adapter that ships with the app. */
       claudeAdapter?: BundledClaudeAdapter;
     }
@@ -633,6 +638,7 @@ export class TaskManagerService {
       defaultSettings: () => this.previewAgentDefaultSettings()
     });
     this.reviews = new AgentReviewCoordinator({ store, events });
+    this.serverProgram = options.serverProgram;
     this.downloads = options.programsRoot ? new ProgramDownloads({
       root: options.programsRoot,
       onChange: (id) => this.events.emit({ type: 'download.updated', scope: { kind: 'APP' }, payload: { id }, at: new Date().toISOString() }),
@@ -1535,6 +1541,12 @@ export class TaskManagerService {
     if (!this.downloads?.state(input.id)) return;
     const ended = input.id === DESIGN_BROWSER ? this.downloads.download(input.id) : this.connections.download(input.id);
     void ended.catch(() => undefined);
+  }
+
+  /** The program of a server, as one archive that main sends there and removes. */
+  async buildServerProgram(system: ServerSystem): Promise<string> {
+    if (!this.serverProgram) throw new Error('This host builds no program for a server.');
+    return this.serverProgram.build(system);
   }
 
   async cancelProgramDownload(input: ProgramDownloadRequest): Promise<void> {
@@ -4550,7 +4562,7 @@ export class TaskManagerService {
     clearInterval(this.gitWatch);
     const chatsShutdown = this.chats.close();
     this.turnChanges.close();
-    const downloadsShutdown = this.downloads?.shutdown() ?? Promise.resolve();
+    const downloadsShutdown = Promise.all([this.downloads?.shutdown(), this.serverProgram?.shutdown()]).then(() => undefined);
     const pendingInitialization = this.initWork;
     const pendingTaskActions = [...this.taskActionLocks.values()].map(
       ({ work }) => work

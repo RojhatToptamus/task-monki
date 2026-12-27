@@ -112,13 +112,18 @@ export type HostToMainMessage =
   | { type: 'git-host-refused'; provider: import('../remoteWork').RemoteProvider };
 
 /** Why the app does not go on by itself to reach a server's host: the person's own step comes first. */
-export type ServerFailure = 'SIGN_IN' | 'KEY_UNKNOWN' | 'KEY_CHANGED' | 'SSH' | 'NOT_INSTALLED' | 'OTHER_VERSION' | 'HOST';
+export type ServerFailure = 'SIGN_IN' | 'KEY_UNKNOWN' | 'KEY_CHANGED' | 'SSH' | 'SYSTEM' | 'DOWNLOAD' | 'DISK_FULL' | 'INSTALL' | 'WORK' | 'APP_OLDER' | 'HOST';
+
+/** The systems of a server that its program exists for. */
+export const SERVER_SYSTEMS = ['linux-x64', 'linux-arm64'] as const;
+export type ServerSystem = (typeof SERVER_SYSTEMS)[number];
 
 /** What the window shows of the host that it is connected to, while that is not simply ready. */
 export type HostStatus =
   /** A server's, with what to do in one sentence. */
   | { state: 'stopped'; reason: 'SERVER'; failure: ServerFailure; message: string; details: string }
-  | { state: 'starting' }
+  /** `installing`: a server's program is on its way there, in percent. */
+  | { state: 'starting'; installing?: number }
   | { state: 'ready' }
   | { state: 'restarting'; details: string }
   | { state: 'stopped'; reason: HostFailureReason | 'CRASHED'; message: string; details: string };

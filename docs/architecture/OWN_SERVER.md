@@ -116,14 +116,37 @@ server's name has letters, digits and `. _ @ : -` only, and does not begin with 
 `BatchMode` cannot ask for a password or a second factor. A connection needs a key without a
 question, or an agent that holds the key. `ssh <name>` in a terminal shows whether it works.
 
+### Installation And Update
+
+The program and its data are in `~/.task-monki/server` of the account: a folder for each version,
+and `data`. The installation needs no other rights and no program of the server except `sh`, `tar`,
+`gzip` and GNU `coreutils`. The server needs no way to the internet for it.
+
+1. The app starts the relay of its own version there. Where that version is missing, the server
+   names its system instead. The host runs on Linux with glibc 2.28 or newer, on x64 and arm64.
+2. This computer's host builds the program (`ServerProgram`): the app's own files, and Node and the
+   native library for the server's processor. It downloads those two once and compares them with the
+   hashes in `programs.json`.
+3. Main sends the archive over `ssh` and removes it here. The server unpacks it into a folder of
+   another name and renames that folder. So a version is there whole or not at all, also after a
+   broken line, a full disk or two apps at once.
+4. A host of an older version ends once it has no work, and the new one takes its place on the same
+   data. While it works, the app waits and asks again every 30 seconds. The person can stop that work
+   (`restartHost({ stopWork: true })`). A newer host stays, and the app asks to be updated.
+5. When the host of the new version answers, its relay removes the folders of older versions.
+
+An update that changes the stored data follows `PERSISTENCE_ARCHITECTURE.md`, as on this computer.
+
 ### States
 
 | What happens | State | What follows |
 | --- | --- | --- |
 | The first connection | `starting` | `ready` once the host speaks HTTP/2 |
+| An installation | `starting`, `installing` in percent | The first connection again |
 | The line breaks, or the host ends | `restarting` | A new try at once, then after 1, 2, 5, 10 and each 30 seconds. The first pause returns after a line that held for 30 seconds |
 | The computer wakes | `ready` | A ping. Without an answer in 3 seconds the line is given up. `ssh` itself needs up to 20 seconds |
-| `SIGN_IN`, `KEY_UNKNOWN`, `KEY_CHANGED`, `SSH`, `NOT_INSTALLED`, `OTHER_VERSION`, `HOST` | `stopped`, reason `SERVER` | Nothing by itself. The message says the person's step |
+| `WORK`: an older host works | `stopped`, reason `SERVER` | The question again every 30 seconds, then the update |
+| `SIGN_IN`, `KEY_UNKNOWN`, `KEY_CHANGED`, `SSH`, `SYSTEM`, `DOWNLOAD`, `DISK_FULL`, `INSTALL`, `APP_OLDER`, `HOST` | `stopped`, reason `SERVER` | Nothing by itself. The message says the person's step |
 
 ### An Answer That Was Lost
 

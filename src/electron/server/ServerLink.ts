@@ -1,7 +1,12 @@
+import { createReadStream } from 'node:fs';
+import fs from 'node:fs/promises';
 import http2, { type ClientHttp2Session } from 'node:http2';
-import { Duplex } from 'node:stream';
-import type { HostStatus, ServerFailure } from '../../shared/host/desktopHost';
+import { Duplex, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { HostStatus, ServerFailure, ServerSystem } from '../../shared/host/desktopHost';
 import { LINE_WINDOW_BYTES, lineStream, STREAM_WINDOW_BYTES } from '../../shared/host/lineStream';
+import { isOlder } from '../../shared/version';
+import { installCommand, relayCommand, serverSystem } from './commands';
 import { readAnswer, runSsh, type SshRun } from './ssh';
 
 /** The parts of Electron's `MessagePortMain` that a page's port needs. */
@@ -19,6 +24,8 @@ export interface ServerLinkOptions {
   /** This app's version, whose program runs there. */
   version: string;
   onStatus(status: HostStatus): void;
+  /** Builds this app's program for a server's system, as an archive that the link removes. */
+  buildProgram(system: ServerSystem): Promise<string>;
 }
 
 /** After a break: at once, then with longer pauses, and as long as the person does not turn away. */
@@ -27,6 +34,8 @@ const PAUSES_MS = [0, 1_000, 2_000, 5_000, 10_000, 30_000];
 const STEADY_MS = 30_000;
 const WAKE_ANSWER_MS = 3_000;
 const FIRST_ANSWER_MS = 15_000;
+/** An older host that works is asked again so often. */
+const WORK_AGAIN_MS = 30_000;
 
 /** What the person reads, and does, for each failure. */
 const FAILURES: Record<ServerFailure, (name: string) => string> = {
@@ -34,8 +43,12 @@ const FAILURES: Record<ServerFailure, (name: string) => string> = {
   KEY_UNKNOWN: (name) => `This computer does not know ${name} yet. Run "ssh ${name}" in a terminal once, and compare its key.`,
   KEY_CHANGED: (name) => `${name} has another key than before. Find out why before you connect again.`,
   SSH: () => 'ssh could not start on this computer.',
-  NOT_INSTALLED: (name) => `Task Monki is not installed on ${name}.`,
-  OTHER_VERSION: (name) => `Another version of Task Monki runs on ${name}.`,
+  SYSTEM: (name) => `Task Monki runs on Linux with glibc 2.28 or newer, on x64 and arm64. ${name} is another system.`,
+  DOWNLOAD: () => 'The program for the server could not be downloaded to this computer.',
+  DISK_FULL: (name) => `The disk of ${name} has too little free space.`,
+  INSTALL: (name) => `Task Monki could not be installed on ${name}.`,
+  WORK: (name) => `${name} still works with an older version. It is updated when that work ends.`,
+  APP_OLDER: (name) => `${name} has a newer version of Task Monki. Update this app to use it.`,
   HOST: (name) => `Task Monki could not start on ${name}.`
 };
 
@@ -54,6 +67,9 @@ export class ServerLink {
   private breaks = 0;
   private readyAt = Infinity;
   private closed = false;
+  /** What this link did there since a host last answered. A server that asks for it once more is not believed. */
+  private readonly did = new Set<'install' | 'replace'>();
+  private stopWork = false;
 
   constructor(private readonly options: ServerLinkOptions) {}
 
@@ -61,8 +77,10 @@ export class ServerLink {
     return this.current;
   }
 
-  /** Connects now, from a stop or in the middle of a pause. */
-  restart(): void {
+  /** Connects now, from a stop or in the middle of a pause. `stopWork`: an older host is stopped for the update though it works. */
+  restart({ stopWork = false } = {}): void {
+    // Also while the older host is asked again.
+    this.stopWork ||= stopWork;
     if (this.closed || this.run) return;
     clearTimeout(this.timer);
     this.breaks = 0;
@@ -112,14 +130,75 @@ export class ServerLink {
 
   private async open(): Promise<void> {
     const { name, version } = this.options;
-    const program = `.task-monki/server/${version}`;
-    const run = this.run = runSsh(name, `exec sh -c 'cd "$HOME" && if [ -x "${program}/node" ]; then ` +
-      `exec "${program}/node" "${program}/app/dist-electron/host/server/relay.js" "$HOME/.task-monki/server/data"; fi; printf "\\n%s\\n" "@@task-monki {\\"failed\\":\\"NOT_INSTALLED\\"}"'`);
+    const run = this.run = runSsh(name, relayCommand(version));
     const answer = await readAnswer(run);
-    if (answer?.version === version && !this.closed) this.carry(run);
+    if (answer?.version === version && answer.failed === undefined && !this.closed) this.carry(run);
     else run.process.kill();
     const failure = await run.ended;
-    this.lost(run, answer?.failed === undefined ? failure : answer.failed === 'NOT_INSTALLED' || answer.failed === 'OTHER_VERSION' ? answer.failed : 'HOST', answer);
+    if (this.closed) return;
+    if (answer?.system !== undefined && !this.did.has('install')) await this.install(answer);
+    else if (answer?.failed === 'OTHER_VERSION' && !this.did.has('replace')) await this.replace(String(answer.version));
+    else this.lost(run, answer && answer.version !== version ? 'HOST' : failure, answer);
+  }
+
+  /** Sends this version's program and unpacks it beside the others: its folder appears by a rename, whole or not at all. */
+  private async install(answer: Record<string, unknown>): Promise<void> {
+    const { name, version, buildProgram } = this.options;
+    const system = serverSystem(answer);
+    if (!system) return this.stop('SYSTEM', `${String(answer.system)} ${String(answer.glibc)}`);
+    this.set({ state: 'starting', installing: 0 });
+    const archive = await buildProgram(system).catch((error: unknown) => {
+      this.stop('DOWNLOAD', error instanceof Error ? error.message : String(error));
+    });
+    if (!archive) return;
+    try {
+      if (this.closed) return;
+      const { size } = await fs.stat(archive);
+      const run = this.run = runSsh(name, installCommand(version));
+      let sent = 0;
+      const count = new Transform({
+        transform: (chunk: Buffer, _encoding, next) => {
+          const before = percent(sent, size);
+          sent += chunk.length;
+          if (percent(sent, size) !== before) this.set({ state: 'starting', installing: percent(sent, size) });
+          next(null, chunk);
+        }
+      });
+      await pipeline(createReadStream(archive), count, run.process.stdin).catch(() => run.process.kill());
+      const failure = await run.ended;
+      if (this.closed) return;
+      const { exitCode } = run.process;
+      // A line that broke is tried again. Any other end is the server's word.
+      if (exitCode !== 0) return this.lost(run, failure ?? (exitCode === 255 || exitCode === null ? undefined : /No space left/u.test(run.said()) ? 'DISK_FULL' : 'INSTALL'));
+      this.did.add('install');
+    } finally {
+      await fs.rm(archive, { force: true });
+    }
+    await this.open();
+  }
+
+  /** Another version's host runs there. An older one ends once it has no work, and this version's takes its place. */
+  private async replace(running: string): Promise<void> {
+    if (!isOlder(running, this.options.version)) return this.stop('APP_OLDER', running);
+    const work = (await this.ask('work'))?.work;
+    if (this.closed) return;
+    if (work === true && !this.stopWork) {
+      this.stop('WORK', running);
+      this.timer = setTimeout(() => void this.open(), WORK_AGAIN_MS);
+      return;
+    }
+    // Without an answer the line broke, or the host ended by itself: the next try sees which.
+    if (work === undefined || !(await this.ask('stop'))?.stopping) return this.lost(this.run!, undefined);
+    this.did.add('replace');
+    if (!this.closed) await this.open();
+  }
+
+  private async ask(question: 'work' | 'stop'): Promise<Record<string, unknown> | undefined> {
+    const run = this.run = runSsh(this.options.name, relayCommand(this.options.version, question));
+    const answer = await readAnswer(run);
+    run.process.stdout.resume();
+    await run.ended;
+    return answer;
   }
 
   private carry(run: SshRun): void {
@@ -137,6 +216,7 @@ export class ServerLink {
       clearTimeout(late);
       session.setLocalWindowSize(LINE_WINDOW_BYTES);
       this.readyAt = Date.now();
+      this.settle();
       this.set({ state: 'ready' });
     });
     session.on('error', () => undefined);
@@ -147,6 +227,17 @@ export class ServerLink {
     });
   }
 
+  private settle(): void {
+    this.did.clear();
+    this.stopWork = false;
+  }
+
+  private stop(failure: ServerFailure, details: string): void {
+    this.run = undefined;
+    this.settle();
+    this.set({ state: 'stopped', reason: 'SERVER', failure, message: FAILURES[failure](this.options.name), details });
+  }
+
   /** The line is gone: the person's step where only that helps, and otherwise another try. */
   private lost(run: SshRun, failure: ServerFailure | undefined, answer: Record<string, unknown> = {}): void {
     this.run = this.session = undefined;
@@ -154,17 +245,19 @@ export class ServerLink {
     if (Date.now() - this.readyAt > STEADY_MS) this.breaks = 0;
     this.readyAt = Infinity;
     const details = [answer.failed, answer.message, run.said()].filter(Boolean).join('\n');
-    if (failure) {
-      this.set({ state: 'stopped', reason: 'SERVER', failure, message: FAILURES[failure](this.options.name), details });
-      return;
-    }
+    if (failure) return this.stop(failure, details);
     this.set({ state: 'restarting', details });
     this.timer = setTimeout(() => void this.open(), PAUSES_MS[Math.min(this.breaks, PAUSES_MS.length - 1)]);
     this.breaks += 1;
   }
 
   private set(status: HostStatus): void {
+    if (this.closed) return;
     this.current = status;
     this.options.onStatus(status);
   }
+}
+
+function percent(sent: number, size: number): number {
+  return Math.floor(sent / size * 100);
 }

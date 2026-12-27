@@ -6,6 +6,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ensurePrivateDirectory } from '../../core/filesystem/secureFilesystem';
 import { hostFailureOf, type HostFailureReason } from '../../shared/host/desktopHost';
+import { isOlder } from '../../shared/version';
 import { hostSocketPath, readLine } from './line';
 
 /**
@@ -39,12 +40,24 @@ async function main(): Promise<void> {
   const { socket, answer } = await reachHost(socketPath, version);
   if (answer.version !== version) return fail('OTHER_VERSION', answer);
   await say(answer);
+  void removeOlderPrograms(version).catch(() => undefined);
   // Either side's end is the end of this connection, and only of this one.
   const end = () => process.exit(0);
   socket.on('close', end);
   process.stdin.on('end', end);
   process.stdout.on('error', end);
   process.stdin.pipe(socket).pipe(process.stdout);
+}
+
+/** This version's host answered, so nothing needs the older ones beside its folder. What a lost connection leaves goes with the next. */
+async function removeOlderPrograms(version: string): Promise<void> {
+  const program = path.resolve(__dirname, '../../../..');
+  // Not where the app did not install it, as in a checkout.
+  if (path.basename(program) !== version) return;
+  const programs = path.dirname(program);
+  for (const name of await fs.promises.readdir(programs)) {
+    if (/^\d+\.\d+\.\d+/u.test(name) && isOlder(name, version)) await fs.promises.rm(path.join(programs, name), { recursive: true, force: true });
+  }
 }
 
 /** Connects to the host, starting one where none runs. Of two that start, the one without the profile ends, and its relay goes on here. */
