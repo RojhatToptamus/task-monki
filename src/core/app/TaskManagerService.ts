@@ -4840,7 +4840,8 @@ export class TaskManagerService {
       if (previewRuns.some((run) => ACTIVE_AGENT_RUN_STATUSES.has(run.status))) {
         throw new UserFacingError('Wait for the Preview agent to finish before saving its proposal.');
       }
-      const latest = previewRuns.sort((left, right) => right.startedAt.localeCompare(left.startedAt))[0];
+      // A turn that could not start read no files.
+      const latest = previewRuns.filter((run) => run.providerTurnId).sort((left, right) => right.startedAt.localeCompare(left.startedAt))[0];
       if (latest) await this.agents.assertSideChatFilesUnchanged(latest.id);
       const context = await this.requirePreviewContext(input.taskId);
       const recipePath = await this.previewRecipeGenerator.writeAcceptedRecipe({

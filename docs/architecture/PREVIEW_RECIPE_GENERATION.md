@@ -125,7 +125,8 @@ the draft.
 
 The copy must be unchanged when the agent proposes, when its turn ends, and when the
 person saves. A changed or unverifiable copy refuses the proposal, or fails the turn and
-discards it. This detects persistent changes in the copy; it does not provide filesystem
+discards it. A turn whose agent never got the words read nothing: it keeps its own reason,
+and the proposal stays. This detects persistent changes in the copy; it does not provide filesystem
 confinement or undo external effects. Saving a proposal waits for the active turn to
 finish. The task's agent can change the worktree meanwhile without an effect on the
 proposal: only the configuration file itself is compared before it is replaced.

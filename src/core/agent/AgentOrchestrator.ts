@@ -2897,6 +2897,8 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   async verifySideChatFiles(runId: string): Promise<string | undefined> {
     const run = await this.runtimeStore.getRun(runId);
     if (!run || !isSideChatPurpose(run.purpose) || !isTerminalRuntimeRun(run.status)) return undefined;
+    // The files are recorded right before the agent gets the words. A start that failed earlier read nothing, and its own reason stands.
+    if (run.status !== 'COMPLETED' && !run.repositoryIntegrity) return undefined;
     // The copy that a cut-off turn read goes with the app's close. Its own reason stands.
     if (run.status !== 'COMPLETED' && !await this.sideChatCopyExists(run.sessionId)) return undefined;
     const completedAt = run.endedAt ?? run.lastEventAt ?? run.createdAt;

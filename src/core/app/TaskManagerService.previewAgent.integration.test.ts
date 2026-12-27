@@ -8,7 +8,7 @@ import { git } from '../git/gitCli';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
-import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
+import { sendTurn, settledMessage, sideChatFilesLookedAt } from '../../testSupport/chatTurn';
 
 const scenarioRegistry = new TaskMonkiScenarioRegistry();
 
@@ -287,6 +287,32 @@ describe('TaskManagerService Preview agent', () => {
     expect((await scenario.store.getRun(run.id))?.status).toBe('FAILED');
     expect((await scenario.service.getPreviewRecipeGeneration({ taskId: task.id })).status).toBe('EMPTY');
     expect(await fs.readFile(path.join(worktree.worktreePath, 'server.mjs'), 'utf8')).toBe('// the task\'s agent works on it\n');
+  });
+
+  it('keeps its proposal, and the reason, where a later turn could not start', async () => {
+    const { scenario, task } = await previewScenario('preview-agent-start-failed');
+    const chat = previewChat(scenario, task.id);
+    const run = await chat.turn('Draft a preview configuration.');
+    await bridgeOf(scenario).invoke({ tool: 'propose_preview_configuration', runId: run.id, arguments: { yaml: PROPOSAL_YAML, summary: 'Runs the server.' } });
+    const firstLookedAt = sideChatFilesLookedAt(scenario.service, chat.chatId);
+    await scenario.completeRun(run.id, 'Proposed preview.yaml.');
+    expect(await firstLookedAt).toBeUndefined();
+
+    // The next session does not open, so no agent has the words and nothing was read.
+    await scenario.service.updateChat({ taskId: task.id, chatId: chat.chatId, fresh: true });
+    const createSession = scenario.agent.createSession.bind(scenario.agent);
+    scenario.agent.createSession = async () => { throw new Error('The agent could not open a session.'); };
+    const looked = sideChatFilesLookedAt(scenario.service, chat.chatId);
+    const sent = await chat.send('Explain the readiness check.');
+    expect(await settledMessage(scenario.service, task.id, sent.id)).toMatchObject({ state: 'NOT_SENT', detail: 'The agent could not open a session.' });
+    const failed = (await scenario.store.getTaskDetail(task.id)).runs.find((candidate) => candidate.id !== run.id)!;
+    expect(await looked).toBeUndefined();
+    expect(await scenario.store.getRun(failed.id)).toMatchObject({ status: 'FAILED', terminalReason: 'The agent could not open a session.' });
+    scenario.agent.createSession = createSession;
+
+    const generation = await scenario.service.getPreviewRecipeGeneration({ taskId: task.id });
+    expect(generation.status).toBe('READY');
+    expect(await scenario.service.acceptPreviewRecipeDraft({ taskId: task.id, draftId: generation.draft!.id, yaml: PROPOSAL_YAML })).toEqual({ recipePath: 'preview.yaml' });
   });
 
   it('lets a repository Design without preview.yaml draft and save one through its detached Preview conversation', async () => {

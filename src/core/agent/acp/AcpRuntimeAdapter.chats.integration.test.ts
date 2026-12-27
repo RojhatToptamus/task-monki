@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LEFT_RUNNING } from '../../../shared/agent';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
 import { turnFailure } from '../../../shared/turnFailure';
-import { sendTurn, settledMessage } from '../../../testSupport/chatTurn';
+import { sendTurn, settledMessage, sideChatFilesLookedAt } from '../../../testSupport/chatTurn';
 import { deterministicAcpEnvironment, deterministicAcpRuntimes, type DeterministicAcpEnvironment } from '../../../testSupport/deterministicAcpHost';
 import { deterministicAcpProfile, deterministicAcpSource } from '../../../dev/deterministicAcpRuntime';
 import { systemConnectionId } from '../../../shared/connections';
@@ -287,6 +287,20 @@ describe('a chat with an ACP agent', () => {
     const [resumed, ...more] = await s.received('session/resume');
     expect(resumed!.meta).toMatchObject(contained);
     expect(more).toEqual([]);
+  }, TIMEOUT);
+
+  it('says that the agent needs a sign-in where a side chat\'s session does not open, and keeps its message', async () => {
+    const s = await chatHost();
+    await fs.writeFile(path.join(s.environment.root, 'runtime', 'home', 'agent-test-signed-out'), '');
+    const chatId = randomUUID();
+    const looked = sideChatFilesLookedAt(s.service, chatId);
+    const sent = await s.service.sendSideChatMessage({ taskId: s.task.id, chatId, side: 'SIDE', id: randomUUID(), text: '[agent-test:answer] What is here?' });
+    expect(await settledMessage(s.service, s.task.id, sent.id)).toMatchObject({ state: 'WAITING', held: true });
+    expect(await looked).toBeUndefined();
+    const detail = await s.detail();
+    const { pause } = detail.chats.find((chat) => chat.id === chatId)!;
+    expect(pause).toMatchObject({ cause: 'SIGNED_OUT' });
+    expect(detail.runs.find((run) => run.chatId === chatId)).toMatchObject({ status: 'FAILED', terminalReason: pause!.detail });
   }, TIMEOUT);
 
   it('ends a chat that only reads where its agent leaves the read-only mode, and no turn on a task', async () => {
