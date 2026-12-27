@@ -36,6 +36,7 @@
     "verify:packaged-owned-process": "node scripts/verify-packaged-owned-process.mjs",
     "verify:packaged-preview": "node scripts/verify-packaged-application-preview.mjs",
     "verify:packaged-host": "node scripts/verify-packaged-host.mjs",
+    "verify:own-server": "TASK_MONKI_BUILT_APP=1 vitest run src/electron/server/builtApp.real.test.ts",
     "dev:host": "npm run build:tools && node dist-tools/dev/server.js",
     "dev:seed": "npm run build:tools && node dist-tools/dev/seed.js --reset",
     "test:agent-workflow": "npm run build:tools && node dist-tools/dev/agentTestWorkflow.js",

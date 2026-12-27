@@ -188,6 +188,10 @@ its address with `window.open`, and main decides (`setWindowOpenHandler`, `ports
   one port at most. The server names the address, so its word alone opens nothing.
 - That server's page shows. Turning away from it ends the connection and its ports.
 
+`npm run verify:own-server` proves these rules in the built app: it starts a preview on a server of its
+own and presses the app's Open. Both are on one machine, where the preview holds the port already, so
+the page in the browser is a check by hand with a second machine.
+
 This computer then listens on `127.0.0.1` under the same number, because a preview's own links hold
 it. Each connection is a stream of `POST /port/<n>`. The listener closes when the server refuses a
 stream, or when the line ends; the next press opens it again. If another program has the port, the
