@@ -156,7 +156,8 @@ describe.skipIf(!SSHD)('a host on a server, through ssh', () => {
     const lease = JSON.parse(await fs.readFile(lock, 'utf8')) as { pid: number };
     process.kill(lease.pid, 'SIGKILL');
     await before.closed;
-    await fs.writeFile(lock, JSON.stringify({ ...lease, pid: process.pid }));
+    // The system's first process: it lives, and started at another time than the host. Some systems give that only in seconds.
+    await fs.writeFile(lock, JSON.stringify({ ...lease, pid: 1 }));
 
     const after = await Link.open();
     const { detail } = await after.detail(task);
