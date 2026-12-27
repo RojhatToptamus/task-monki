@@ -5168,7 +5168,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   // Codex can start a turn of its own on `thread/resume` and steer the follow-up into it.
-  it('sends a follow-up on a live thread as turn/start alone, streams it, and stops its own turn', async () => {
+  it('sends a follow-up with another model on a live thread as turn/start alone, streams it, and stops its own turn', async () => {
     const dir = await testDirectory('task-monki-live-thread-follow-up-');
     const executable = await writeFakeCodexExecutable(dir, 'live-thread');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
@@ -5183,7 +5183,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await waitForRunStatus(store, first.id, 'COMPLETED');
 
     const second = await orchestrator.startTurn({
-      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'FOLLOW_UP', prompt: 'Round the total too.', settings: task.agentSettings
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'FOLLOW_UP', prompt: 'Round the total too.', settings: { ...task.agentSettings, model: 'fake-model-2' }
     });
     expect(second.sessionId).toBe(first.sessionId);
     await waitForAgentItem(store, second.id, 'answer-2');
@@ -5197,7 +5197,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const methods = outbound.map((message) => message.method);
     expect(methods).not.toContain('thread/resume');
     expect(methods).not.toContain('thread/goal/set');
-    expect(methods.filter((method) => method === 'turn/start')).toHaveLength(2);
+    expect(outbound.filter((message) => message.method === 'turn/start').map((message) => (message.params as { model: string }).model))
+      .toEqual(['fake-model', 'fake-model-2']);
     expect(
       outbound.filter((message) => message.method === 'turn/interrupt').map((message) => (message.params as { turnId: string }).turnId)
     ).toEqual([running.providerTurnId]);
@@ -8104,9 +8105,9 @@ rl.on('line', (line) => {
       break;
     case 'model/list':
       send({ id: message.id, result: {
-        data: mode === 'empty-models' ? [] : [{
-          id: 'fake-model',
-          model: 'fake-model',
+        data: mode === 'empty-models' ? [] : ['fake-model', ...(mode === 'live-thread' ? ['fake-model-2'] : [])].map((model) => ({
+          id: model,
+          model,
           upgrade: null,
           upgradeInfo: null,
           availabilityNux: null,
@@ -8123,8 +8124,8 @@ rl.on('line', (line) => {
           additionalSpeedTiers: [],
           serviceTiers: [],
           defaultServiceTier: null,
-          isDefault: true
-        }],
+          isDefault: model === 'fake-model'
+        })),
         nextCursor: null
       } });
       break;
