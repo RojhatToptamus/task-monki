@@ -123,7 +123,7 @@ import { reviewChangesSince as reviewChangesSinceFor } from '../model/reviewScop
 import { buildDiscussionViews, buildReplyDrafts, changedPaths, repliedDiscussions, sentDiscussions, unaddressedDiscussions, type DiscussionView } from '../model/pullRequestFeedback';
 import { buildPullRequestRecord, rerunnableCheck, restingFact, type PullRequestRecordCheckRow } from '../model/pullRequestRecord';
 import { baseMovedLine, comingTime, personName } from '../model/formatting';
-import { readingFailure } from '../../shared/turnFailure';
+import { failureWords, readingFailure, turnFailure } from '../../shared/turnFailure';
 import { AskedComments, FailingChecks, PullRequestRecord } from './PullRequestRecord';
 import { PrStatusCard } from './PrStatusCard';
 import { MergePullRequestModal, ReplyToReviewersModal } from './PullRequestDialogs';
@@ -1786,13 +1786,21 @@ export function TaskDetail(props: TaskDetailProps) {
       label: 'Move to review', disabled: moveState.disabled, reason: moveState.disabled ? moveState.title : undefined,
       ...(moveState.state ? { state: moveState.state } : {}), onClick: () => onNextAction('move-to-review')
     }] : [];
+    // The agent is signed out now. Where that also ended the turn, it is the turn's one reason; else it stands at the step.
+    const signedOut = turnRuntime?.preflight.readiness.status === 'AUTHENTICATION_REQUIRED'
+      ? failureWords({ cause: 'SIGNED_OUT' }, turnRuntime.preflight.runtime.displayName, { time: comingTime }).words : undefined;
+    const endedTurn = Boolean(connectAgent && signedOut && run?.runtimeId === turnSettings.runtimeId && turnFailure(run)?.cause === 'SIGNED_OUT');
+    const signIn: SlotAction | undefined = connectAgent && signedOut
+      ? { label: 'Sign in', onClick: connectAgent.onClick, ...(endedTurn ? {} : { note: signedOut }) } : connectAgent;
+    // Continue waits for that step alone, which says so already; it stands beside it only for another reason.
+    const later = signIn && blocked !== runtimeBlockedReason ? [resume] : [];
     return (
       <StepCard
           title={runFailure?.title ?? 'Interrupted'}
-          detail={runFailure?.detail}
-          reported={runFailure?.reportedReason ? { source: runtimeName, text: runFailure.reportedReason } : undefined}
-          primary={connectAgent ?? resume}
-          secondary={[...take, conversationAction, ...(connectAgent ? [resume] : [])]}
+          detail={endedTurn ? `${signedOut}.` : runFailure?.detail}
+          reported={runFailure?.reportedReason && !endedTurn ? { source: runtimeName, text: runFailure.reportedReason } : undefined}
+          primary={signIn ?? resume}
+          secondary={[...take, conversationAction, ...later]}
         />
     );
   };
