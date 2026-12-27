@@ -413,7 +413,8 @@ plan and account hash then, never the account's name, which outlive a later
 sign-out. A
 refinement's answer carries its run's billing too.
 
-Read-only runs keep repository integrity evidence.
+Read-only runs keep repository integrity evidence. A side chat's run has it from the moment
+before its agent gets the words, so a start that failed earlier has none and keeps its reason.
 Design runs keep exact app-owned tool grants.
 Task runs can keep bounded Task projection details.
 
