@@ -1384,6 +1384,10 @@ export class SqliteTaskStore {
     return clone(this.attachmentRecordsForDesignTurn(turn));
   }
 
+  taskAttachmentsFolder(taskId: string): string {
+    return this.attachmentFiles.taskFolder(taskId);
+  }
+
   verifyTaskAttachments(taskId: string, attachmentIds?: readonly string[]): Promise<VerifiedTaskAttachment[]> {
     return this.withOwnedIo(async () => {
       const records = (await this.getTaskAttachments(taskId)).filter((file) => !attachmentIds || attachmentIds.includes(file.id));

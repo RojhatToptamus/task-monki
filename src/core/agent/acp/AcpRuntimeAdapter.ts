@@ -229,6 +229,7 @@ import {
   redactAcpNativeValue,
   sanitizeAcpNativeSession
 } from './AcpNativeRedaction';
+import { joinClaudeCodeOptions } from './ClaudeReadingReach';
 
 /** A provider initialized ACP but violated the negotiated session contract. */
 export class AcpSessionContractError extends Error {
@@ -412,6 +413,8 @@ export interface AcpRuntimeAdapterOptions
   bundled?: BundledAcpRuntime;
   /** The files that the person gave to a task, each by the path of its read-only copy. */
   taskFilePaths?(taskId: string): Promise<readonly string[]>;
+  /** The folder that holds those files and nothing else, also before the first one is there. */
+  taskFilesFolder?(taskId: string): string;
   /** Internal: the connection a connection lane's processes run on. */
   connectionId?: string;
   /** How long a connection's sign-in waits for the person; ten minutes by default. */
@@ -512,6 +515,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private readonly hostSensitiveValues: readonly string[];
   /** The kind of this lane's connection, known once its process was prepared. */
   private connectionKind?: ConnectionKind;
+  /** What the launched process has beside the host's environment: a connection's settings folder. */
+  private launchEnvironment?: Readonly<Record<string, string>>;
   /** Each connection's models, from its own process's last discovery. */
   private readonly connectionModels = new Map<string, AgentModel[]>();
   /** The version of the person's own Claude Code as last read, by its file and that file's time. */
@@ -1521,7 +1526,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       input.worktreePath,
       this.designSessionContextForCreate(input, local),
       input.settings,
-      local.standingRules
+      local.standingRules,
+      undefined,
+      this.taskFilesFolder(local)
     );
     return this.completeCreatedSession(
       local,
@@ -1534,18 +1541,24 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   /**
    * The session's `_meta`: what its connection pins where a repository cannot override it, what its agent's sessions
-   * all take, what a session that only reads leaves out, and its standing rules.
+   * all take, what keeps a session that only reads to its folder, and its standing rules.
    */
-  private sessionMeta(standingRules?: string, settings?: AgentExecutionSettings): { _meta: Record<string, unknown> } | Record<string, never> {
+  private async sessionMeta(cwd: string, given: readonly string[], standingRules?: string, settings?: AgentExecutionSettings): Promise<{ _meta: Record<string, unknown> } | Record<string, never>> {
     const pinned = this.connectionSessionMeta();
     const policy = settings && isAcpReadOnlySettings(settings) ? this.profile.readOnlyTurnPolicy : undefined;
-    const reading = policy?.kind === 'SESSION_MODE' ? policy.claudeCodeOptions : undefined;
-    const options = { ...(pinned?.claudeCode as { options?: object } | undefined)?.options, ...this.profile.claudeCodeOptions, ...reading };
+    const reading = policy?.kind === 'SESSION_MODE' ? await policy.claudeCodeOptions?.({ cwd, given, environment: { ...(this.options.environment ?? process.env), ...this.launchEnvironment } }) : undefined;
+    const options = joinClaudeCodeOptions((pinned?.claudeCode as { options?: Record<string, unknown> } | undefined)?.options, this.profile.claudeCodeOptions, reading);
     const meta = {
       ...pinned, ...(Object.keys(options).length ? { claudeCode: { options } } : {}),
       ...(standingRules ? this.profile.standingRulesMeta?.(standingRules) : {})
     };
     return Object.keys(meta).length ? { _meta: meta } : {};
+  }
+
+  /** What a session of a task can read outside its folder: the files that the person gave to the task, also later ones. */
+  private taskFilesFolder(session: Pick<AgentSessionRecord, 'taskId'>): string[] {
+    const folder = this.options.taskFilesFolder?.(session.taskId);
+    return folder ? [folder] : [];
   }
 
   private connectionSessionMeta(): Record<string, unknown> | undefined {
@@ -1562,6 +1575,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
    */
   private async prepareLaunch(): Promise<AcpLaunchPreparation> {
     const prepared = await this.prepareConnectionLaunch();
+    this.launchEnvironment = prepared.launchEnvironment;
     const policy = this.options.runtimeLane === 'READ_ONLY' ? this.profile.readOnlyTurnPolicy : undefined;
     if (policy?.kind !== 'SESSION_MODE' || !policy.ownProcess) return prepared;
     return { ...prepared, launchEnvironment: { ...prepared.launchEnvironment, ...policy.ownProcess.environment } };
@@ -1623,7 +1637,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     settings?: AgentExecutionSettings,
     standingRules?: string,
     /** The provider's session whose whole memory the new one starts with. */
-    copyOf?: string
+    copyOf?: string,
+    given: readonly string[] = []
   ): Promise<{
     client: AcpRpcClient;
     state: AcpNativeSessionState;
@@ -1631,6 +1646,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }> {
     const method = copyOf ? 'session/fork' : 'session/new';
     const client = await this.ensureClient();
+    const meta = await this.sessionMeta(cwd, given, standingRules, settings);
     const additionalDirectories = this.designAdditionalDirectories(design);
     const mcpServers = design
       ? [await this.prepareDesignMcpServer(design)]
@@ -1645,7 +1661,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           cwd,
           mcpServers,
           ...(additionalDirectories ? { additionalDirectories } : {}),
-          ...this.sessionMeta(standingRules, settings)
+          ...meta
         },
         'The provider may have created a session, but its identity was not confirmed.'
       );
@@ -1852,7 +1868,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       session.worktreePath,
       await this.designSessionContextForAttach(session),
       session.requestedSettings,
-      session.standingRules
+      session.standingRules,
+      this.taskFilesFolder(session)
     );
     const { state, response } = loaded;
     const observedSettings = this.projectObservedSettings(
@@ -1883,7 +1900,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     cwd: string,
     design?: AcpClientToolContext,
     settings?: AgentExecutionSettings,
-    standingRules?: string
+    standingRules?: string,
+    given: readonly string[] = []
   ): Promise<{
     client: AcpRpcClient;
     state: AcpNativeSessionState;
@@ -1903,6 +1921,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         `${this.descriptor.displayName} advertised neither ACP session/resume nor session/load.`
       );
     }
+    const meta = await this.sessionMeta(cwd, given, standingRules, settings);
     const additionalDirectories = this.designAdditionalDirectories(design);
     const mcpServers = design
       ? [await this.prepareDesignMcpServer(design)]
@@ -1918,7 +1937,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           cwd,
           mcpServers,
           ...(additionalDirectories ? { additionalDirectories } : {}),
-          ...this.sessionMeta(standingRules, settings)
+          ...meta
         },
         `The outcome of loading provider session ${providerSessionId} could not be confirmed.`
       );
@@ -2207,7 +2226,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       materialized = await this.materializeRuntimeSession(
         input.session,
         expectedSettings,
-        input.run.id
+        input.run.id,
+        input.attachments.map((attachment) => attachment.path)
       );
     } catch (cause) {
       // No prompt was sent: a provider that refused the session, or a process that never started,
@@ -2360,7 +2380,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private async materializeRuntimeSession(
     initialSession: AgentRuntimeSessionRecord,
     settings: AgentExecutionSettings,
-    runId: string
+    runId: string,
+    given: readonly string[]
   ): Promise<{
     client: AcpRpcClient;
     session: AgentRuntimeSessionRecord;
@@ -2379,7 +2400,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         session.providerSessionId,
         session.executionContext.primaryCwd,
         undefined,
-        settings
+        settings,
+        undefined,
+        given
       );
       client = loaded.client;
       state = loaded.state;
@@ -2392,7 +2415,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       const created = await this.createNativeSession(
         session.executionContext.primaryCwd,
         undefined,
-        settings
+        settings,
+        undefined,
+        undefined,
+        given
       );
       client = created.client;
       state = created.state;
@@ -2545,7 +2571,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           session.worktreePath,
           { localSessionId: session.id, worktreeId: session.worktreeId, toolSet },
           session.requestedSettings,
-          session.standingRules
+          session.standingRules,
+          this.taskFilesFolder(session)
         );
         client = loaded.client;
       }
@@ -2723,7 +2750,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (!last || ACTIVE_RUN_STATUSES.includes(last.status) || (input.throughProviderTurnId && last.providerTurnId !== input.throughProviderTurnId)) {
       throw new Error(`${this.descriptor.displayName} can copy a session only as it is after its last turn.`);
     }
-    const created = await this.createNativeSession(target.worktreePath, undefined, input.settings, target.standingRules, source.providerSessionId);
+    const created = await this.createNativeSession(target.worktreePath, undefined, input.settings, target.standingRules, source.providerSessionId, this.taskFilesFolder(target));
     return this.completeCreatedSession(target, created.state, input.settings, created.client, created.raw);
   }
 

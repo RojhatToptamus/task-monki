@@ -258,19 +258,35 @@ describe('a chat with an ACP agent', () => {
     await s.ended((await s.ask(randomUUID(), '[agent-test:answer] What is here?')).id);
     await s.ended((await s.turn('[agent-test:answer] Work on it.')).id);
     const disallowedTools = ['Monitor', 'ScheduleWakeup', 'Workflow'];
-    expect((await s.received('session/new')).map((entry) => entry.meta)).toEqual([
-      { claudeCode: { options: { disallowedTools, settingSources: ['user'] } } }, { claudeCode: { options: { disallowedTools } } }
-    ]);
+    const [reading, working] = (await s.received('session/new')).map((entry) => entry.meta);
+    expect(reading).toMatchObject({ claudeCode: { options: { disallowedTools: expect.arrayContaining(disallowedTools), settingSources: ['user'] } } });
+    expect(working).toEqual({ claudeCode: { options: { disallowedTools } } });
   }, TIMEOUT);
 
-  it('loads nothing of a repository\'s Claude settings where it only reads, and points once to the instructions that this leaves out', async () => {
-    const s = await chatHost({ readOnlyTurnPolicy: { ...CLAUDE_AGENT_ACP_PROFILE.readOnlyTurnPolicy as Extract<AcpRuntimeProfile['readOnlyTurnPolicy'], { kind: 'SESSION_MODE' }>, modeId: 'read-only' } });
+  it('keeps a session that only reads to its folder and the task\'s files, without a repository\'s Claude settings, and points once to the instructions that this leaves out', async () => {
+    const profile = { readOnlyTurnPolicy: { ...CLAUDE_AGENT_ACP_PROFILE.readOnlyTurnPolicy as Extract<AcpRuntimeProfile['readOnlyTurnPolicy'], { kind: 'SESSION_MODE' }>, modeId: 'read-only' } };
+    const s = await chatHost(profile);
     const chat = randomUUID();
     for (const text of ['[agent-test:answer] What is here?', '[agent-test:answer] And why?']) await s.ended((await s.ask(chat, text)).id);
     await s.ended((await s.turn('[agent-test:answer] Work on it.')).id);
-    expect((await s.received('session/new')).map((entry) => entry.meta)).toEqual([{ claudeCode: { options: { settingSources: ['user'] } } }, undefined]);
+    const [reading, working] = (await s.received('session/new')).map((entry) => entry.meta);
+    const contained = { claudeCode: { options: {
+      settingSources: ['user'],
+      settings: { permissions: { blockReadsOutsideWorkingDirectories: true, blockReadsExemptPaths: [expect.stringMatching(new RegExp(`[\\\\/]attachments[\\\\/]tasks[\\\\/]${s.task.id}$`, 'u'))] } }
+    } } };
+    expect(reading).toMatchObject(contained);
+    expect(working).toBeUndefined();
     const blocks = (await s.prompts()).map((prompt) => prompt!.filter((block) => block.includes('did not load')).length);
     expect(blocks).toEqual([1, 0, 0]);
+    // Claude keeps none of these options with a session, so one that opens again after a start takes them again.
+    await s.close();
+    const again = await openHost(s.environment, profile);
+    cleanups.push(again.close);
+    const sent = await again.service.sendSideChatMessage({ taskId: s.task.id, chatId: chat, side: 'SIDE', id: randomUUID(), text: '[agent-test:answer] And now?' });
+    await settledMessage(again.service, s.task.id, sent.id);
+    const [resumed, ...more] = await s.received('session/resume');
+    expect(resumed!.meta).toMatchObject(contained);
+    expect(more).toEqual([]);
   }, TIMEOUT);
 
   it('ends a chat that only reads where its agent leaves the read-only mode, and no turn on a task', async () => {
