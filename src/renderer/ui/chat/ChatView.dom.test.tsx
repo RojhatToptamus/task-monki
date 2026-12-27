@@ -407,6 +407,8 @@ describe('the page keys in the field', () => {
     field().setSelectionRange(4, 4);
     expect(fireEvent.keyDown(field(), { key: 'PageUp' })).toBe(false);
     expect(thread.scrollTop).toBeLessThan(600);
+    // A box around the field that is a little higher inside scrolls nothing for it.
+    size(field().parentElement!, 100, 120);
     fireEvent.keyDown(field(), { key: 'PageDown' });
     expect(thread.scrollTop).toBe(1_000);
     expect(document.activeElement).toBe(field());

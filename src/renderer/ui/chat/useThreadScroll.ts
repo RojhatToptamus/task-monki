@@ -22,10 +22,10 @@ export function threadMove(event: ReactKeyboardEvent, scroller: HTMLElement | nu
   const to = moveOf(event, field ? 'field' : target === scroller ? 'thread' : 'inside');
   if (to === undefined) return undefined;
   const up = to === -1 || to === 'start';
-  for (let box: HTMLElement | null = target; box && box !== scroller; box = box.parentElement) {
+  // Around the field nothing scrolls for it. In the thread, any box up to the thread itself can.
+  for (let box: HTMLElement | null = target; box && box !== scroller; box = field ? null : box.parentElement) {
     if (box.scrollHeight <= box.clientHeight + 1 || (!field && !/auto|scroll/u.test(getComputedStyle(box).overflowY))) continue;
     if (up ? box.scrollTop > 0 : box.scrollTop + box.clientHeight < box.scrollHeight - 1) return undefined;
-    if (field) break;
   }
   return to;
 }
