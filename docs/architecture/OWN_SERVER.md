@@ -124,6 +124,13 @@ the window's title. A change of the computer first writes the drafts that wait f
 waits up to 3 seconds for steps without an answer (`settled`). The line would cut them. If the host
 could not take the drafts, the person decides whether to leave without them. No other place keeps them.
 
+There are two ways to remove a server, both in its row's menu. "Remove from this app" takes it off the
+list, and the page drops what it kept of it. The host goes on. "Delete from server" is only there for
+the server that shows, because its dialog counts what goes (`ServerLink.uninstall`): the app lets go of
+its line, stops the host, and deletes `~/.task-monki/server` with the program and all data. If one of
+these fails, the app connects again. Repositories, branches and the worktrees in
+`~/.task-monki/worktrees` stay.
+
 This computer's host goes on beside a server's. Main asks it for the appearance and for the program
 of a server, and waits while it starts.
 

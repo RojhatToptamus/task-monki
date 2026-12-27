@@ -40,6 +40,17 @@ export class ServerList {
   async show(name: unknown): Promise<void> {
     if (name !== undefined && !this.kept.some((kept) => kept === name)) throw new Error('This server is not in the list.');
     this.current = name as string | undefined;
-    await writePrivateJson(this.file, { names: this.kept, ...(this.current ? { shown: this.current } : {}) });
+    await this.write();
+  }
+
+  /** Takes a server off the list. If it shows, this computer does from then on. */
+  async forget(name: unknown): Promise<void> {
+    this.kept = this.kept.filter((kept) => kept !== name);
+    if (this.current === name) this.current = undefined;
+    await this.write();
+  }
+
+  private write(): Promise<void> {
+    return writePrivateJson(this.file, { names: this.kept, ...(this.current ? { shown: this.current } : {}) });
   }
 }

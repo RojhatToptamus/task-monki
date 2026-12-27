@@ -21,6 +21,10 @@ it('opens the next start on the computer that showed last', async () => {
   expect([next.names, next.shown]).toEqual([['my-server', 'me@10.0.0.4'], 'my-server']);
   await next.show(undefined);
   expect((await read(file)).shown).toBeUndefined();
+  await next.show('my-server');
+  await next.forget('my-server');
+  const last = await read(file);
+  expect([last.names, last.shown]).toEqual([['me@10.0.0.4'], undefined]);
 });
 
 it('keeps no name that ssh could read as an option, from the page or from a changed file, and shows none that was not added', async () => {

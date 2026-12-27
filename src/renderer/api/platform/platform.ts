@@ -67,6 +67,10 @@ export interface Servers {
   add(name: string): Promise<void>;
   /** Shows a server, or this computer without a name. */
   show(name?: string): Promise<void>;
+  /** Takes a server off the list. Its host goes on. */
+  forget(name: string): Promise<void>;
+  /** Deletes the host with its data from the server that shows, and forgets it. */
+  delete(name: string): Promise<void>;
 }
 
 /** Where the person is, as an address names it: the open task, else the view (the board when neither). */

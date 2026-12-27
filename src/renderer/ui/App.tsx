@@ -629,7 +629,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     const kept = await local?.keepDrafts?.() ?? true;
     if (kept || await new Promise<boolean>((answer) => setLosing({ answer }))) await change(name);
   };
-  const servers = platform.servers && { ...platform.servers, add: going((name) => platform.servers!.add(name!)), show: going(platform.servers.show) };
+  const servers = platform.servers && { ...platform.servers, add: going((name) => platform.servers!.add(name!)), show: going(platform.servers.show), forget: going((name) => platform.servers!.forget(name!)) };
   // Where This computer keeps the saved views and the appearance (signed out), they are read as they
   // were while its engine is not ready, and changed once it is; the hub's do not wait for it.
   const storesWait = shared.viewsAtHub ? undefined : engine?.content;

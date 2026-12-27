@@ -205,7 +205,7 @@ export function SettingsView(props: SettingsViewProps) {
           {...(props.runnerIdentities ? { identities: props.runnerIdentities } : {})}
         />
       ) : null}
-      {section === 'servers' ? <ServersSettings /> : null}
+      {section === 'servers' ? <ServersSettings host={local && !local.cover ? local.host : undefined} /> : null}
       {section === 'appearance' ? (props.appearance.cover ? coveredPane(section, props.appearance.cover) : <AppearanceSettings {...props.appearance} />) : null}
       {local && LOCAL_SECTIONS.has(section) ? (local.cover ? coveredPane(section, local.cover) : (
         <HostContext.Provider value={local.host}>

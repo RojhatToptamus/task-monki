@@ -31,6 +31,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} }));
 });
 
+const removes = { forget: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) };
 const repository = { id: 'repository-1', kind: 'FOLDER' as const, name: 'billing', path: '/tmp/billing', status: 'AVAILABLE' as const, remotes: [], createdAt: TEST_NOW, updatedAt: TEST_NOW };
 const task = makeTaskRecord({
   id: 'task-1', title: 'Round the tax', repositoryId: repository.id, workflowPhase: 'IN_PROGRESS',
@@ -356,7 +357,7 @@ it('says in the window\'s bar which computer shows, and writes the last words be
   const order: string[] = [];
   const updateChat = vi.fn(async ({ draft }: { draft?: string }) => { order.push(`kept ${draft}`); });
   const show = vi.fn(async (name?: string) => { order.push(`shows ${name}`); });
-  const servers = { names: ['my-server'], add: vi.fn(async () => undefined), show };
+  const servers = { names: ['my-server'], add: vi.fn(async () => undefined), show, ...removes };
   const model = {
     id: 'codex:test-model', runtimeId: 'codex', model: 'test-model', displayName: 'Test model', hidden: false, isDefault: true,
     supportedReasoningEfforts: ['low'], defaultReasoningEffort: 'low', serviceTiers: [], inputModalities: ['text']
@@ -384,7 +385,7 @@ it('asks before it leaves words that the server could not take, and stays with t
   const updateChat = vi.fn(async () => { throw new HostRequestError('There is no connection to my-server. Nothing was sent.', 'CONNECTION_LOST', true); });
   const show = vi.fn(async () => undefined);
   const host = { ...localHost({ updateChat, getAgentRuntimeCatalog: async () => ({ runtimes: [runtime], models: [model], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }) }), facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
-  renderApp({ ...localTestPlatform(host), local: { host }, servers: { names: ['my-server'], shown: 'my-server', add: vi.fn(async () => undefined), show } });
+  renderApp({ ...localTestPlatform(host), local: { host }, servers: { names: ['my-server'], shown: 'my-server', add: vi.fn(async () => undefined), show, ...removes } });
   fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
   await screen.findByText('Worktree ready');
   fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
@@ -403,9 +404,34 @@ it('asks before it leaves words that the server could not take, and stays with t
   await waitFor(() => expect(show).toHaveBeenCalledWith(undefined));
 });
 
+it('says what goes and what stays before it deletes a server\'s host, and deletes only the one that shows', async () => {
+  const talk = (state: string) => ({ taskId: 't', chatId: 'c', title: 'A chat', repositoryId: repository.id, kind: 'TALK', state, unread: false, answered: true, at: TEST_NOW, sides: [] });
+  const remove = vi.fn(async () => { throw new Error('There is no connection to my-server. Nothing was deleted.'); });
+  const forget = vi.fn(async () => undefined);
+  const host = { ...localHost({ listChats: async () => [talk('WORKING'), talk('QUIET'), { ...talk('NEEDS_PERSON'), kind: 'TASK' }] }), facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
+  renderApp({ ...localTestPlatform(host), local: { host }, servers: { names: ['my-server', 'another'], shown: 'my-server', add: vi.fn(async () => undefined), show: vi.fn(async () => undefined), forget, delete: remove } });
+  await screen.findByRole('button', { name: `Open ${task.title}` });
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Servers' }));
+  await screen.findByRole('button', { name: 'Actions for another' });
+  const other = await menuOf('Actions for another');
+  expect(other.getByRole('menuitem', { name: /^Delete from server/u }).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(other.getByRole('menuitem', { name: 'Remove from this app' }));
+  await waitFor(() => expect(forget).toHaveBeenCalledWith('another'));
+
+  fireEvent.click((await menuOf('Actions for my-server')).getByRole('menuitem', { name: 'Delete from server' }));
+  const question = within(await screen.findByRole('dialog', { name: 'Delete Task Monki from my-server?' }));
+  expect(question.getByText('This deletes 1 task and 2 chats, the settings and the agents\' sign-ins there. 2 running turns end.')).toBeTruthy();
+  expect(question.getByText('Repositories stay in their folders with their branches, and worktrees in ~/.task-monki/worktrees.')).toBeTruthy();
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(question.getByRole('button', { name: 'Delete from server' }));
+  // One that fails says so there.
+  expect(await question.findByText('There is no connection to my-server. Nothing was deleted.')).toBeTruthy();
+});
+
 it('has no word of computers until a server is added, says what an agent there reaches, and keeps a wrong name to be corrected', async () => {
   const add = vi.fn(async (name: string) => { if (name === 'a b') throw new Error('ssh cannot use this name.'); });
-  renderApp({ ...localTestPlatform(localHost()), servers: { names: [], add, show: vi.fn(async () => undefined) } });
+  renderApp({ ...localTestPlatform(localHost()), servers: { names: [], add, show: vi.fn(async () => undefined), ...removes } });
   await screen.findByRole('button', { name: `Open ${task.title}` });
   expect(screen.queryByRole('button', { name: /^Computer/u })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));

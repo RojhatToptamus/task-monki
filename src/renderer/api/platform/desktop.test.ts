@@ -8,7 +8,7 @@ type DesktopWindow = NonNullable<Parameters<typeof createDesktopPlatform>[0]>;
 function open(server?: TaskMonkiDesktopBridge['server'], kept = new Map<string, string>()) {
   return createDesktopPlatform({
     addEventListener: () => undefined,
-    localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) },
+    localStorage: { get length() { return kept.size; }, key: (index: number) => [...kept.keys()][index] ?? null, getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) },
     designCanvas: {},
     taskMonkiDesktop: {
       ...(server ? { server } : {}),
@@ -42,5 +42,11 @@ describe('the page of a server', () => {
     expect(open({ name: 'my-server', appearance }, kept).views!.known!()?.map(({ name }) => name)).toEqual(['Mine']);
     expect(open({ name: 'another', appearance }, kept).views!.known!()).toBeUndefined();
     expect(open(undefined, kept).views!.known!()).toBeUndefined();
+  });
+
+  it('keeps nothing of a server that is off the list, and all of the others', () => {
+    const kept = new Map([['task-monki.new-chat.draft@me@gone', 'x'], ['task-monki.new-chat.draft@my-server', 'words'], ['task-monki.new-chat.draft', 'here'], ['another@gone', 'not ours']]);
+    open(undefined, kept);
+    expect([...kept.keys()]).toEqual(['task-monki.new-chat.draft@my-server', 'task-monki.new-chat.draft', 'another@gone']);
   });
 });

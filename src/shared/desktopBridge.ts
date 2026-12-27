@@ -39,6 +39,10 @@ export interface TaskMonkiDesktopBridge {
     add(name: string): Promise<void>;
     /** Shows a server, or this computer without a name. */
     show(name?: string): Promise<void>;
+    /** Takes a server off the list. Its host goes on. */
+    forget(name: string): Promise<void>;
+    /** Deletes the host with its data from the server that shows, and takes it off the list. */
+    delete(name: string): Promise<void>;
   };
   /**
    * Asks main for a port to This computer's host. Once the host is ready, the port arrives as a window

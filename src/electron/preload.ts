@@ -60,7 +60,13 @@ const desktop: TaskMonkiDesktopBridge = {
       appearance: { read: () => invokeIpc('appearance:read'), write: (change) => invokeIpc('appearance:write', change) }
     }
   } : {}),
-  servers: { names: known.names, add: (name) => invokeIpc('servers:add', name), show: (name) => invokeIpc('servers:show', name) },
+  servers: {
+    names: known.names,
+    add: (name) => invokeIpc('servers:add', name),
+    show: (name) => invokeIpc('servers:show', name),
+    forget: (name) => invokeIpc('servers:forget', name),
+    delete: (name) => invokeIpc('servers:delete', name)
+  },
   connectHost: (request): Promise<HostStatus> => invokeIpc('host:connect', request),
   onHostStatus: (listener) => {
     const wrapped = (_: Electron.IpcRendererEvent, status: HostStatus) => listener(status);

@@ -26,6 +26,7 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
   const native: NativeAdapters = { openExternal: (url) => void win.open(url, '_blank', 'noopener,noreferrer'), readClipboardImage: machine.readClipboardImage };
   const { server } = desktop;
   // A server's views are its own. The appearance is this computer's on every page.
+  dropForgotten(pageStorage(win), desktop.servers.names);
   const raw = createHostClient(transport, machine, { previewSecrets: true, server: server?.name });
   const { host, views, preferences } = hostStores(raw, storedPreferencesCache(win, keptBy(LOCAL_PREFERENCES_KEY, raw.facts)), server?.appearance);
   // The diagnostic handle on This computer's host, which checks drive.
@@ -51,7 +52,9 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
       names: desktop.servers.names,
       ...(server ? { shown: server.name } : {}),
       add: (name) => transport.settled().then(() => desktop.servers.add(name)),
-      show: (name) => transport.settled().then(() => desktop.servers.show(name))
+      show: (name) => transport.settled().then(() => desktop.servers.show(name)),
+      forget: (name) => transport.settled().then(() => desktop.servers.forget(name)),
+      delete: (name) => desktop.servers.delete(name)
     },
     // This build offers no team.
     hub: noHubAccount(),
@@ -65,6 +68,14 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
     // The trusted page's own profile keeps them, as it keeps the window's layout.
     runnerIdentities: storedRunnerIdentities(pageStorage(win))
   };
+}
+
+/** What the page kept of a server (`keptBy`) goes once that is off the list. */
+function dropForgotten(storage: Storage | undefined, names: readonly string[]): void {
+  for (const key of Array.from({ length: storage?.length ?? 0 }, (_, index) => storage!.key(index)!)) {
+    const at = key.indexOf('@');
+    if (at >= 0 && key.startsWith('task-monki.') && !names.includes(key.slice(at + 1))) storage!.removeItem(key);
+  }
 }
 
 function pageStorage(win: DesktopWindow): Storage | undefined {

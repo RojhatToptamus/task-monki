@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import type { HostStatus, ServerFailure, ServerSystem } from '../../shared/host/desktopHost';
 import { LINE_WINDOW_BYTES, lineStream, STREAM_WINDOW_BYTES } from '../../shared/host/lineStream';
 import { isOlder } from '../../shared/version';
-import { installCommand, relayCommand, serverSystem } from './commands';
+import { installCommand, relayCommand, serverSystem, uninstallCommand } from './commands';
 import { forwardPort } from './ports';
 import { joinedLine, readAnswer, runSsh, type SshRun } from './ssh';
 
@@ -62,6 +62,8 @@ export class ServerLink {
   /** What this link did there since a host last answered. A server that asks for it once more is not believed. */
   private readonly did = new Set<'install' | 'replace'>();
   private stopWork = false;
+  /** Its host is being deleted, so nothing connects to it. */
+  private deleting = false;
   /** The ports of the server that this computer listens for, on this line. */
   private readonly ports = new Map<number, Promise<void>>();
 
@@ -82,7 +84,7 @@ export class ServerLink {
     // Also while the older host is asked again.
     this.stopWork ||= stopWork;
     // A try that no server answered yet is given up for a new one.
-    if (this.closed || (this.run && !this.away)) return;
+    if (this.closed || this.deleting || (this.run && !this.away)) return;
     clearTimeout(this.timer);
     this.answered();
     this.breaks = 0;
@@ -137,6 +139,28 @@ export class ServerLink {
     const { run } = this;
     const late = setTimeout(() => run?.process.kill(), WAKE_ANSWER_MS);
     if (!this.session.ping(() => clearTimeout(late))) clearTimeout(late);
+  }
+
+  /** Stops the host, and deletes the program with its data from the server. A failure leaves the link as it was, connecting again. */
+  async uninstall(): Promise<void> {
+    const { run, options: { name } } = this;
+    this.deleting = true;
+    clearTimeout(this.timer);
+    try {
+      // Its own line goes first: the host's end would call for a new one.
+      run?.process.kill();
+      await run?.ended;
+      if (!await this.ask('stop')) throw new Error(`There is no connection to ${name}. Nothing was deleted.`);
+      const removal = this.run = runSsh(name, uninstallCommand());
+      removal.process.stdout.resume();
+      await removal.ended;
+      if (removal.process.exitCode !== 0) throw new Error(`Task Monki could not be deleted from ${name}. ${removal.said()}`.trim());
+    } catch (error) {
+      this.deleting = false;
+      this.run = undefined;
+      this.restart();
+      throw error;
+    }
   }
 
   /** Ends the connection. The host on the server goes on. */
@@ -282,6 +306,7 @@ export class ServerLink {
     if (this.current.state === 'stopped') this.stopped('AWAY', details);
     else if (this.met) this.set({ state: 'restarting', server: this.options.name, details });
     else this.wait();
+    if (this.deleting) return;
     this.timer = setTimeout(() => void this.open(), PAUSES_MS[Math.min(this.breaks, PAUSES_MS.length - 1)]);
     this.breaks += 1;
   }

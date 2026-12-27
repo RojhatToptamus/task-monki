@@ -536,6 +536,14 @@ function installIpcHandlers(): void {
     : hostSupervisor?.restart({ setAsideOlderData: options?.setAsideOlderData === true })));
   handleTrustedIpc('servers:add', (_event, name: unknown) => servers.add(name).then(showComputer));
   handleTrustedIpc('servers:show', (_event, name: unknown) => servers.show(name).then(showComputer));
+  handleTrustedIpc('servers:forget', (_event, name: unknown) => servers.forget(name).then(showComputer));
+  handleTrustedIpc('servers:delete', async (_event, name: unknown) => {
+    // Only what the person sees, and so knows what goes.
+    if (!serverLink || serverLink.name !== name) throw new Error('Show this server first.');
+    await serverLink.uninstall();
+    await servers.forget(name);
+    showComputer();
+  });
   // Unreadable data stays as it is: the person moves it aside or sends it (PERSISTENCE_ARCHITECTURE.md).
   handleTrustedIpc('host:revealData', () => surfaces.showItemInFolder(app.getPath('userData')));
   ipcHandlersInstalled = true;
@@ -551,9 +559,9 @@ function connectShown(): void {
   serverLink?.restart();
 }
 
-/** The page loads anew: nothing of the other computer stays in it. */
+/** The page loads anew: nothing of the other computer stays in it, and it knows the list. */
 function showComputer(): void {
-  connectShown();
+  if (serverLink?.name !== servers.shown) connectShown();
   mainWindow?.setTitle(windowTitle());
   mainWindow?.webContents.reload();
 }

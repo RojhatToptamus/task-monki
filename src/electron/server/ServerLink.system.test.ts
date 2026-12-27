@@ -180,6 +180,34 @@ describe.skipIf(!SSHD)('the link to a server', () => {
     expect(older.asked.slice(2)).toEqual([`connect ${version}`, 'work', 'stop']);
   }, TEST_MS);
 
+  it('deletes its program and data from a server, and leaves the worktrees beside them', async () => {
+    const account = await useHome(path.join(root, 'leaves'));
+    const folder = path.join(account, '.task-monki');
+    await fs.mkdir(path.join(folder, 'worktrees/a-task'), { recursive: true });
+    const { link, last, states } = open();
+    await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 30_000);
+    await fs.mkdir(path.join(folder, 'server/0.0.1'));
+
+    // What cannot be deleted stays as it was, and the server shows again.
+    await program(path.join(root, 'server-bin/rm'), 'echo "rm: not permitted" >&2; exit 1');
+    try {
+      await expect(link.uninstall()).rejects.toThrow('Task Monki could not be deleted from my-server. rm: not permitted');
+    } finally {
+      await fs.rm(path.join(root, 'server-bin/rm'));
+    }
+    await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 20_000);
+
+    const tries = states().length;
+    await link.uninstall();
+    expect(await fs.readdir(folder)).toEqual(['worktrees']);
+    expect(await fs.readdir(path.join(folder, 'worktrees'))).toEqual(['a-task']);
+    // Nothing connects again and installs it anew.
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(states().length).toBeLessThanOrEqual(tries + 1);
+    expect(await fs.readdir(folder)).toEqual(['worktrees']);
+    homes.delete(account);
+  }, TEST_MS);
+
   it('never replaces a newer host', async () => {
     const folder = path.join(await useHome(path.join(root, 'newer')), '.task-monki/server');
     const newer = await olderHost(folder, false, '99.0.0');
