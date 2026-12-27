@@ -45,7 +45,7 @@ type Framed = Pick<DesignsWorkspaceProps, 'bar' | 'creating' | 'onCreating' | 'h
 
 const WORDS: ListWords = {
   One: 'Design', one: 'Design', many: 'Designs',
-  deleting: (rows) => `${rows.length === 1 ? 'Its' : 'Their'} messages, versions and references are deleted. What a repository holds of ${rows.length === 1 ? 'it' : 'them'} stays. This cannot be undone.`
+  deleting: (rows) => `${rows.length === 1 ? 'Its' : 'Their'} messages, versions and references are deleted. What a project holds of ${rows.length === 1 ? 'it' : 'them'} stays. This cannot be undone.`
 };
 
 /** Directory entries carry no time of their own, and their runner takes only these steps from the list. */

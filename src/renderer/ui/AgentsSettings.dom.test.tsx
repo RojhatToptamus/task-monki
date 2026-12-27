@@ -383,6 +383,10 @@ describe('Settings › Agents', () => {
       step: { kind: 'DEVICE_CODE', url: 'https://auth.openai.com/codex/device', code: 'ABCD1234', expiresAt: '' } } });
     expect(card('Codex').getByText('Enter this code at auth.openai.com/codex/device.')).toBeTruthy();
     expect(card('Codex').getByText('ABCD-1234')).toBeTruthy();
+    // Groups of the provider's own stay: its page asks for what a person reads here.
+    await host.updated({ ...CHATGPT, state: 'connecting', signIn: { id: 's1', startedAt: '',
+      step: { kind: 'DEVICE_CODE', url: 'https://auth.openai.com/codex/device', code: 'PWS1-VA8YY', expiresAt: '' } } });
+    expect(card('Codex').getByText('PWS1-VA8YY')).toBeTruthy();
     expect(card('Codex').getByRole('button', { name: 'Copy code' })).toBeTruthy();
     // The page a code is entered on, opened outside the app as any link is.
     expect(card('Codex').getByRole<HTMLAnchorElement>('link', { name: 'Open page' }).href).toBe('https://auth.openai.com/codex/device');

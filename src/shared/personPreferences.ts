@@ -54,7 +54,7 @@ export function parseViewFilter(value: Record<string, unknown>): CreateBoardRequ
   if (!trimmed) throw new UserFacingError('Board name is required.');
   if (trimmed.length > VIEW_NAME_CHARACTERS || /\p{Cc}/u.test(trimmed)) throw new UserFacingError(`Board name must be at most ${VIEW_NAME_CHARACTERS} characters on one line.`);
   const repositories = [...new Set(repositoryIds)];
-  if (repositories.length > REPOSITORIES_PER_VIEW) throw new UserFacingError(`A board names at most ${REPOSITORIES_PER_VIEW} repositories.`);
+  if (repositories.length > REPOSITORIES_PER_VIEW) throw new UserFacingError(`A board names at most ${REPOSITORIES_PER_VIEW} projects.`);
   if (repositories.some((id) => !id || id.length > REPOSITORY_ID_CHARACTERS || /[\p{Cc}\s]/u.test(id))) throw new Error('Board references an unknown repository.');
   const phases = [...new Set(workflowPhases)];
   if (phases.some((phase) => !PHASES.has(phase))) throw new Error('Board contains an invalid workflow phase.');

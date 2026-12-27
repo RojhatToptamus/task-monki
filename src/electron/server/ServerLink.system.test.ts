@@ -19,7 +19,7 @@ import { IPC_HOST_PORT_CHANNEL } from '../../shared/ipcChannels';
 import { createFakeGitHub } from '../../testSupport/fakeGitHub';
 import { lentGitHubCredential, withLentCredential } from '../../testSupport/gitHostLoan';
 import { buildServerProgram } from '../../testSupport/serverProgram';
-import { SSHD, startSshServer, type SshServer } from '../../testSupport/sshServer';
+import { SSHD, makeServerFolder, startSshServer, type SshServer } from '../../testSupport/sshServer';
 import { GitHubSteps } from './gitHubSteps';
 import { ServerLink, type PagePort } from './ServerLink';
 import { isServerName } from './ssh';
@@ -41,10 +41,11 @@ const programs: Array<ReturnType<typeof buildServerProgram>> = [];
 
 describe.skipIf(!SSHD)('the link to a server', () => {
   beforeAll(async () => {
-    root = await fs.realpath(await fs.mkdtemp('/tmp/tm-link-'));
+    root = await makeServerFolder('tm-link');
     home = path.join(root, 'home');
     // The login shell of this server says something first, and its account has a home of its own.
-    await program(path.join(root, 'enter'), `echo Welcome; PATH=${root}/server-bin:$PATH HOME=$(cat ${root}/home-now) exec sh -c "$SSH_ORIGINAL_COMMAND"`);
+    // The PATH is this test's, which has no agent of the person in it.
+    await program(path.join(root, 'enter'), `echo Welcome; PATH="${root}/server-bin:${systemPath}" HOME=$(cat ${root}/home-now) exec sh -c "$SSH_ORIGINAL_COMMAND"`);
     await useHome(home);
     // It is a Linux server by its own words. Its \`mv\` is this system's, which can lack the option of Linux's.
     await program(path.join(root, 'server-bin/uname'), `cat ${root}/system`);

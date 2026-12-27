@@ -70,11 +70,12 @@ export function clockOrDay(value: string, now = new Date()): { text: string; tod
 export { comingTime } from '../../shared/comingTime';
 
 /**
- * A device sign-in's code in groups of four, as people read and compare it: ABCD-EFGH. The hub
- * takes it with or without the dash.
+ * A sign-in's code as people read and type it. One that its provider wrote in groups stays as it is,
+ * because its page can ask for exactly that; one without groups gets some of four: ABCD-EFGH.
  */
 export function groupedCode(code: string): string {
-  return code.replace(/[^0-9A-Za-z]/gu, '').toUpperCase().match(/.{1,4}/gu)?.join('-') ?? '';
+  const written = code.trim();
+  return /^[0-9A-Za-z]+$/u.test(written) ? written.match(/.{1,4}/gu)!.join('-') : written;
 }
 
 /** A commit hash shortened the way Git shows it. */

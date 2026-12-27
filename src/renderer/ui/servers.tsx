@@ -115,7 +115,7 @@ function DeleteServerDialog({ going: { name, tasks, chats, working }, servers, o
   return (
     <ConfirmDialog title={`Delete Task Monki from ${name}?`} action={remove} confirmLabel="Delete from server" busyLabel="Deleting…" onCancel={onClose} onConfirm={() => servers.delete(name)}
       body={`${goes}${ends}`}>
-      <Text role="note">Repositories stay in their folders with their branches, and worktrees in ~/.task-monki/worktrees.</Text>
+      <Text role="note">Projects stay in their folders with their branches, and worktrees in ~/.task-monki/worktrees.</Text>
     </ConfirmDialog>
   );
 }

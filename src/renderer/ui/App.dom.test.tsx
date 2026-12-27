@@ -21,6 +21,8 @@ import { LOCAL_FACTS } from '../api/hostClient';
 import { HostRequestError } from '../api/hostTransports';
 import { App } from './App';
 import { AppProviders } from './AppProviders';
+// The app loads this part by itself, which takes as long as the machine is busy. It is there before a test begins to wait for what it shows.
+import './local/LocalWorkspaceRoot';
 import { pieces } from '../parts/piece';
 import { waits } from '../test/rank';
 
@@ -428,7 +430,7 @@ it('says what goes and what stays before it deletes a server\'s host, and delete
   fireEvent.click(mine.getByRole('menuitem', { name: 'Delete from server' }));
   const question = within(await screen.findByRole('dialog', { name: 'Delete Task Monki from my-server?' }));
   expect(question.getByText('This deletes 1 task and 2 chats, the settings and the agents\' sign-ins there. 2 running turns end.')).toBeTruthy();
-  expect(question.getByText('Repositories stay in their folders with their branches, and worktrees in ~/.task-monki/worktrees.')).toBeTruthy();
+  expect(question.getByText('Projects stay in their folders with their branches, and worktrees in ~/.task-monki/worktrees.')).toBeTruthy();
   expect(remove).not.toHaveBeenCalled();
   fireEvent.click(question.getByRole('button', { name: 'Delete from server' }));
   // One that fails says so there.

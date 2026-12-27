@@ -79,7 +79,7 @@ describe('FirstLaunchSetup', () => {
     expect(props.startConnectionSignIn).toHaveBeenCalledWith({ connectionId: 'conn-chatgpt', method: 'BROWSER' });
     // Git by its version; the repository, none yet, with its one step.
     expect(screen.getByText('2.50.1')).toBeTruthy();
-    expect(screen.getByText('No repository')).toBeTruthy();
+    expect(screen.getByText('Not chosen')).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Choose folder' })));
     expect(props.onAddRepository).toHaveBeenCalledOnce();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Finish setup' })));

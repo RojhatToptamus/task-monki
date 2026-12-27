@@ -422,7 +422,7 @@ function designCreationMetadata(
         (!UUID_FILE_SEGMENT_PATTERN.test(input.source.repositoryId) ||
           !isGitObjectId(input.source.expectedBaseSha) ||
           (input.source.baseRef !== undefined && (typeof input.source.baseRef !== 'string' || !input.source.baseRef.startsWith('refs/heads/'))))))) {
-    throw new TaskCreationRequestError('TASK_CREATION_INVALID_REQUEST', 'Select a valid repository and base.', 400);
+    throw new TaskCreationRequestError('TASK_CREATION_INVALID_REQUEST', 'Select a valid project and base.', 400);
   }
   const brief = input.brief.trim();
   const runtimeId = input.runtimeId;
@@ -1164,7 +1164,7 @@ export class SqliteTaskStore {
       if (existing) {
         if (existing.status === 'DISCONNECTED') {
           throw new UserFacingError(
-            'Repository is disconnected. Reconnect the existing repository instead.'
+            'This project is disconnected. Reconnect it instead.'
           );
         }
         return this.recordRepositoryPreflight(existing.id, preflight);

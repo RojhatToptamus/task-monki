@@ -1088,7 +1088,7 @@ export class TaskManagerService {
               ...worktree,
               status: 'ERROR',
               error:
-                'Task Monki closed before the worktree was ready, and the repository is missing.',
+                'Task Monki closed before the worktree was ready, and the project is missing.',
               updatedAt: new Date().toISOString()
             },
             'WORKTREE_FAILED'

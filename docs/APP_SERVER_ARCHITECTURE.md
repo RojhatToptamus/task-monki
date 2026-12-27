@@ -258,9 +258,9 @@ and before any provider turn ID exists.
 
 Codex keeps a loaded thread's permission scope after provider admission.
 Resuming that thread does not apply a changed network setting under the same profile ID.
-When a turn changes the loaded network scope or its exact attachment scope, Task Monki uses the
-existing native thread-fork operation. The fork keeps the conversation history
-but starts with a new, attested profile for that turn's selected files and network permission.
+When a turn changes the loaded network scope or its exact attachment scope, as a new file in a chat does, Task Monki uses the
+existing native thread-fork operation. A turn without files changes nothing (`readableFiles`). The fork keeps the conversation history
+but starts with a new, attested profile for the files it can read and that turn's network permission.
 Task Monki creates a new local primary session for the forked thread. The old
 local session keeps its immutable provider thread identity. Both sessions stay
 in the same Task conversation lineage.

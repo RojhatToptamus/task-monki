@@ -14,6 +14,7 @@ import { logToFile } from './logFile';
  * The host of a person's own server: `main.js <data folder>`, which the relay starts apart from its
  * connection. It holds the folder's profile until it is stopped or the machine is.
  */
+const FOLDER_LOOK_MS = 5_000;
 const appRoot = path.resolve(__dirname, '../../..');
 const dataRoot = process.argv[2]!;
 const github = new ServerGitHub();
@@ -54,6 +55,8 @@ async function stop(): Promise<void> {
 }
 
 logToFile(path.join(dataRoot, 'host.log'));
+// A host without its folder serves nobody, and no relay finds it to stop it. macOS does not report every removal, so it looks.
+setInterval(() => { if (!fs.existsSync(dataRoot)) void stop(); }, FOLDER_LOOK_MS).unref();
 process.on('SIGTERM', () => void stop());
 process.on('SIGINT', () => void stop());
 start().catch(async (error: unknown) => {
