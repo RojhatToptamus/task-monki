@@ -14,7 +14,7 @@ import {
   spawnOwnedPortable
 } from '../../process/ownedProcess';
 import { unsupportedAgentWords } from '../../../shared/agent';
-import { compareAgentVersions } from '../agentVersion';
+import { compareAgentVersions, isExecutableNotFoundError, VERSION_PROBE_TIMEOUT_MS } from '../agentVersion';
 import { CODEX_RUNTIME_DESCRIPTOR } from './codexCapabilities';
 import { CODEX_ENVIRONMENT_POLICY } from './CodexEnvironmentPolicy';
 import { CODEX_PROTOCOL_RUNTIME_VERSION } from './protocol/metadata';
@@ -77,6 +77,8 @@ export interface CodexRuntimeProbeResult {
   tooNew?: true;
   /** Its version is older than the bindings', the oldest Codex that runs. */
   tooOld?: true;
+  /** No file stands there. */
+  missing?: true;
   detail: string;
 }
 
@@ -117,7 +119,7 @@ export class CodexRuntimeResolutionError extends Error {
   constructor(readonly diagnostics: CodexRuntimeProbeResult[]) {
     const own = diagnostics.find((result) => result.version);
     super(
-      own?.tooOld ? unsupportedAgentWords(CODEX_RUNTIME_DESCRIPTOR.displayName, 'older')
+      own?.tooOld ? unsupportedAgentWords(CODEX_RUNTIME_DESCRIPTOR.displayName, 'older', { version: own.version, oldest: CODEX_PROTOCOL_RUNTIME_VERSION })
         : own?.version && own.tooNew ? codexTooNewMessage(own.version)
           : formatResolutionError(diagnostics)
     );
@@ -223,6 +225,7 @@ export async function probeCodexRuntime(
     return {
       candidate,
       compatible: false,
+      ...(isExecutableNotFoundError(error) ? { missing: true as const } : {}),
       detail: `Could not read Codex version: ${errorMessage(error)}`
     };
   }
@@ -264,7 +267,7 @@ export async function probeCodexVersion(
       environment ?? process.env,
       CODEX_ENVIRONMENT_POLICY.allowedKeys
     ),
-    timeout: 10_000,
+    timeout: VERSION_PROBE_TIMEOUT_MS,
     maxBuffer: 1024 * 1024
   });
   const version = /codex(?:-cli)?\s+(\d+\.\d+\.\d+\S*)/u.exec(stdout)?.[1];

@@ -86,7 +86,8 @@ terminal run marks a stale active step unfinished, stopped, or failed, in words
 on that step only, without changing provider steps. No plan data means no
 synthetic checklist. Agent reviews are not part of a chat; the Overview and the
 Review tab show them. Why a turn failed comes from `src/shared/turnFailure.ts`:
-known causes have Task Monki's words, and any other shows the agent's own.
+known causes have Task Monki's words, and any other shows the agent's own. A run that only
+reads, such as a review, shows no words of the agent's program (`readingFailure`).
 Tool disclosures show bounded command, output, and error excerpts. Full protocol
 payloads and provider diagnostics stay in Debug. A terminal
 run cannot leave a stale item looking active. This changes its presentation,

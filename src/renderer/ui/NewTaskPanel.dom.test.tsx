@@ -20,7 +20,7 @@ import type { HubAccount } from '../api/platform/platform';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import type { HubSession } from './team/useHubSession';
 import { NewTaskPanel } from './NewTaskPanel';
-import { OpenConnectionsContext } from './useConnections';
+import { OpenConnectionsContext, OpenModelsContext } from './useConnections';
 import type { ConnectionSummary } from '../../shared/connections';
 import type { ConnectionModel } from '../../shared/connectionCatalog';
 import { pieces } from '../parts/piece';
@@ -200,8 +200,10 @@ describe('mounted NewTaskPanel prompt refinement', () => {
 
   it('shows a specific degraded reason without presenting an unchanged proposal', async () => {
     const warning =
-      'The refinement model returned a response Task Monki could not validate. The original request was kept unchanged.';
-    renderPanel({
+      'OpenCode reached its limit. Your text is unchanged.';
+    const steps: string[] = [];
+    render(<OpenModelsContext.Provider value={() => steps.push('models')}>{panel({
+      onClose: () => steps.push('closed'),
       onRefinePrompt: async () => ({
         titleSuggestion: 'Sync badge',
         prompt: 'add a sync badge',
@@ -209,7 +211,7 @@ describe('mounted NewTaskPanel prompt refinement', () => {
         evidence: emptyEvidence(),
         warning
       })
-    });
+    })}</OpenModelsContext.Provider>);
 
     fireEvent.click(screen.getByRole('button', { name: 'Refine' }));
 
@@ -217,6 +219,9 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     expect(
       screen.queryByRole('region', { name: 'Refined description' })
     ).toBeNull();
+    // Settings opens in the dialog's place, never behind it.
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a model' }));
+    await waitFor(() => expect(steps).toEqual(['closed', 'models']));
   });
 });
 

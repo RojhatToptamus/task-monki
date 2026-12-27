@@ -12,7 +12,7 @@ import { makeAgentItemRecord, makeChatMessage, makeChatRecords, makeGitSnapshotR
 import type { GitHostLinksBridge } from '../api/platform/platform';
 import { GitHostLinksProvider } from './gitHostLinks';
 import { TaskDetail, type TaskDriveActions } from './TaskDetail';
-import { OpenConnectionsContext } from './useConnections';
+import { OpenConnectionsContext, OpenModelsContext } from './useConnections';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import type { RendererOperations } from '../../shared/host/operations';
 import type { HostFacts } from '../api/hostClient';
@@ -398,6 +398,23 @@ describe('imported task actions', () => {
     props.runs = [makeRunRecord({ id: 'review-1', mode: 'REVIEW', status: 'COMPLETED' })];
     return props;
   }
+
+  it('says once why a review failed, in plain words, and leads to another agent', async () => {
+    const raw = 'Internal error: Free usage limit reached. {"code":-32603}';
+    const props = detailProps();
+    props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', projection: { ...props.task!.projection,
+      agentReview: { status: 'FAILED', runId: 'review-1', summary: raw } } });
+    props.runs = [makeRunRecord({ id: 'review-1', mode: 'REVIEW', status: 'FAILED', terminalReason: raw, finalMessage: raw })];
+    const openModels = vi.fn();
+    const { container } = render(<OpenModelsContext.Provider value={openModels}><Page {...props} /></OpenModelsContext.Provider>);
+    expect(screen.getAllByText('Codex reached its limit')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Run review again' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Use another agent' }));
+    expect(openModels).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+    expect(await screen.findAllByText('Codex reached its limit')).toHaveLength(1);
+    expect(container.textContent).not.toContain('Internal error');
+  });
 
   it('withdraws Request changes once the review it would send goes stale', async () => {
     const props = reviewNeedsChanges(detailProps());

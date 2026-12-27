@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { writeNodeExecutable } from '../../../testSupport/fakeExecutable';
+import programs from '../../programs/programs.json';
 import {
   ANTIGRAVITY_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE,
@@ -158,7 +159,7 @@ describe('ACP runtime resolution', () => {
     );
     await expect(resolveAcpRuntime(on([own]), { ...options, executable: old })).rejects.toMatchObject({
       code: 'RUNTIME_TOO_OLD',
-      message: 'This Grok is older than Task Monki supports. Choose another executable in Settings › Agents.'
+      message: `This Grok is 1.0.46, and Task Monki needs ${programs.grok.version} or newer. Choose another executable in Settings › Agents.`
     });
   });
 

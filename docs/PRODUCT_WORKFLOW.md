@@ -139,7 +139,7 @@ rewrite plus path-free inspection evidence. Core accepts repository paths and
 attachment observations only when they match files that were actually made
 available to that run. Task Monki compares repository state before and after the turn.
 If the repository changes, Task Monki rejects the result and leaves the changes as evidence.
-If refinement cannot be validated, the original request remains unchanged with a visible warning.
+If refinement fails or its answer cannot be validated, the original request remains unchanged. A notice says why in one sentence and leads to the choice of model.
 
 The composer locks refinement inputs while that run is active, cancels the run
 when the panel closes, and accepts a proposal only while its repository, title,

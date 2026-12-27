@@ -168,8 +168,8 @@ describe('PromptRefinementService', () => {
 
     expect(refined.source).toBe('unchanged-fallback');
     expect(refined.prompt).toBe('Keep this exact request.');
-    expect(refined.warning).toContain('kept unchanged');
-    expect(refined.warning).toContain('could not validate');
+    expect(refined.warning).toContain('Your text is unchanged.');
+    expect(refined.warning).toContain('answer could not be used');
     expect(refined.evidence.repositoryFilesInspected).toEqual([]);
   });
 
@@ -450,7 +450,7 @@ describe('PromptRefinementService', () => {
       requestId: 'second',
       repositoryPath,
       input: 'second refinement'
-    }))).warning).toContain('previous refinement process');
+    }))).warning).toContain('could not be stopped');
     expect(launches).toBe(1);
   });
 

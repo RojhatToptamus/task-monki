@@ -59,8 +59,8 @@ export function createRuntimeReadiness(
 }
 
 /** The executable a person named is older than Task Monki runs: found, and nothing starts until they name another. */
-export function tooOldReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeReadiness {
-  const words = unsupportedAgentWords(agent.displayName, 'older');
+export function tooOldReadiness(agent: AgentRuntimeDescriptor, versions: { version?: string | undefined; oldest?: string | undefined } = {}): AgentRuntimeReadiness {
+  const words = unsupportedAgentWords(agent.displayName, 'older', versions);
   return createRuntimeReadiness('INCOMPATIBLE', words, {
     checks: { discovery: 'FOUND', compatibility: 'INCOMPATIBLE', initialization: 'NOT_STARTED' },
     diagnostics: [errorDiagnostic('RUNTIME_TOO_OLD', 'COMPATIBILITY', words)],

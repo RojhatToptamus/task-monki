@@ -46,6 +46,7 @@ export function ReviewPanel({
   onLoadReviewOutput = () => undefined,
   onStopReview,
   showVerdict = true,
+  failure,
   reviewerName = 'Reviewer',
   onOpenReview,
   away
@@ -67,6 +68,8 @@ export function ReviewPanel({
   onStopReview?(reviewRunId: string): void;
   /** False when the Now panel already states this verdict as the task's step. */
   showVerdict?: boolean;
+  /** Why the review failed, in plain words. */
+  failure?: string;
   /** The reviewing runtime's name, so its summary is never read as Task Monki's verdict. */
   reviewerName?: string;
   /** Opens the Review tab, where the findings sit on the code. */
@@ -95,7 +98,8 @@ export function ReviewPanel({
       </Group>
     );
   }
-  const body = reviewBody(reviewGate, reviewRun);
+  // Where the Now panel names the failure, this section does not say it again.
+  const body = effectiveStatus === 'FAILED' && !showVerdict ? undefined : reviewBody(reviewGate, reviewRun, failure);
   const findings = effectiveReviewFindings(reviewGate.result, reviewGate.findingDecisions ?? []);
   return (
     <Group title="Agent review" steps={<>
@@ -110,7 +114,7 @@ export function ReviewPanel({
           <Text role="note">Reviewed {code ? <><ReviewedCodeLabel code={code} />, </> : null}{formatReviewTime(reviewRun?.endedAt ?? reviewGate.updatedAt)}</Text>
         ) : code ? <Text role="note">Will review <ReviewedCodeLabel code={code} /></Text> : null}
         {findings.length > 0 ? <SeverityDistribution findings={findings} earlier={effectiveStatus === 'STALE'} />
-          : reviewRun?.finalMessage || loadedReviewOutput ? (
+          : (reviewRun?.finalMessage && reviewRun.finalMessage !== reviewRun.terminalReason) || loadedReviewOutput ? (
             <RawReviewOutput
               textExcerpt={textExcerpt}
               loadedReviewOutput={loadedReviewOutput}
@@ -223,7 +227,8 @@ function reviewGateUi(
 /** What the review said: the reviewer's own words when it gave them, else Task Monki's account. */
 function reviewBody(
   reviewGate: AgentReviewGateProjection,
-  reviewRun?: RunRecord
+  reviewRun?: RunRecord,
+  failure?: string
 ): { text: string; source: 'reviewer' | 'task-monki' } | undefined {
   const own = (text: string | undefined) => (text ? { text, source: 'task-monki' as const } : undefined);
   if (reviewGate.status === 'STALE') {
@@ -238,10 +243,7 @@ function reviewBody(
       : 'The code changed since this review.');
   }
   if (reviewRun?.status === 'INTERRUPTED') return own('The review was stopped.');
-  if (reviewRun?.terminalReason) {
-    return own(reviewRun.terminalReason);
-  }
-  if (reviewGate.summary) {
+  if (reviewGate.summary && reviewGate.status !== 'FAILED') {
     return { text: reviewGate.summary, source: 'reviewer' };
   }
   switch (reviewGate.status) {
@@ -253,7 +255,7 @@ function reviewBody(
     case 'INCONCLUSIVE':
       return own('The review finished without a clear verdict.');
     case 'FAILED':
-      return own('The review did not complete.');
+      return own(failure ?? 'The review did not complete.');
     case 'CANCELED':
       return own('It stopped before it had a result.');
     case 'RUNNING':

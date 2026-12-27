@@ -236,7 +236,7 @@ describe('TaskManagerService prompt refinement', () => {
       })
     ).resolves.toMatchObject({
       source: 'unchanged-fallback',
-      warning: expect.stringContaining('previous refinement process')
+      warning: expect.stringContaining('could not be stopped')
     });
 
     expect(startRuntimeTurn).toHaveBeenCalledTimes(1);
@@ -300,7 +300,7 @@ describe('TaskManagerService prompt refinement', () => {
       })
     ).resolves.toMatchObject({
       source: 'unchanged-fallback',
-      warning: expect.stringContaining('previous refinement process')
+      warning: expect.stringContaining('could not be stopped')
     });
     expect(scriptedRuntime.adapter.startedRuntimeTurns).toHaveLength(1);
 

@@ -63,6 +63,8 @@ export interface ConnectionAccount {
 export interface OwnLogin {
   found: boolean;
   version?: string;
+  /** The oldest version that runs, where the one found is older. */
+  oldest?: string;
   usable: boolean;
   reason?: 'SIGNED_OUT' | 'TOO_NEW' | 'TOO_OLD' | 'FAILED' | 'NOT_FOUND';
   /** What the person runs in a terminal to sign in, for an agent that signs in nowhere else. */
@@ -70,7 +72,7 @@ export interface OwnLogin {
 }
 
 /** What a runtime found of the person's own install: whether it was found, its version, and how to sign in to it. */
-export type OwnInstall = Pick<OwnLogin, 'found' | 'version' | 'signInCommand'>;
+export type OwnInstall = Pick<OwnLogin, 'found' | 'version' | 'oldest' | 'signInCommand'>;
 
 /** A connection as Settings › Agents and the picker show it. */
 export interface ConnectionSummary {

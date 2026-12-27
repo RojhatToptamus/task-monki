@@ -24,6 +24,13 @@ export type OpenConnections = (runtimeId?: string) => void;
 /** Absent where no agent can be connected: then no such step is offered. */
 export const OpenConnectionsContext = createContext<OpenConnections | undefined>(undefined);
 
+/** Shows where the model of each kind of work is chosen, a review's and Refine's among them. Absent where This computer has no such choice. */
+export const OpenModelsContext = createContext<(() => void) | undefined>(undefined);
+
+export function useOpenModels(): (() => void) | undefined {
+  return useContext(OpenModelsContext);
+}
+
 export function useOpenConnections(): OpenConnections | undefined {
   return useContext(OpenConnectionsContext);
 }

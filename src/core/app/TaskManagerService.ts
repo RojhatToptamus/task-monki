@@ -254,6 +254,7 @@ import { OpenTargetService, type OpenTargetHost } from '../open/OpenTargetServic
 import type { DesignPreviewContext } from '../design/DesignPreviewService';
 import { PreviewRecipeGenerationService } from '../preview/generation/PreviewRecipeGenerationService';
 import { PreviewAgent, resolvePreviewAgentExecution } from '../preview/agent/PreviewAgent';
+import { ReadingRunFailedError } from '../agent/ReadingRunFailedError';
 import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
@@ -3251,9 +3252,7 @@ export class TaskManagerService {
       .waitForRuntimeTurn(runId, input.timeoutMs)
       .then(({ run, output }) => {
         if (run.status !== 'COMPLETED') {
-          throw new UserFacingError(
-            run.terminalReason ?? `${input.label} ended with ${run.status}.`
-          );
+          throw new ReadingRunFailedError(this.runtimeRegistry.require(input.runtimeId).descriptor.displayName, run);
         }
         return {
           output,
