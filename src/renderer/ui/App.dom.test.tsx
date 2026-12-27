@@ -352,6 +352,76 @@ it('names a server where it stands for this computer, takes a folder there by it
   expect(screen.queryByText('This computer')).toBeNull();
 });
 
+it('says in the window\'s bar which computer shows, and writes the last words before it changes', async () => {
+  const order: string[] = [];
+  const updateChat = vi.fn(async ({ draft }: { draft?: string }) => { order.push(`kept ${draft}`); });
+  const show = vi.fn(async (name?: string) => { order.push(`shows ${name}`); });
+  const servers = { names: ['my-server'], add: vi.fn(async () => undefined), show };
+  const model = {
+    id: 'codex:test-model', runtimeId: 'codex', model: 'test-model', displayName: 'Test model', hidden: false, isDefault: true,
+    supportedReasoningEfforts: ['low'], defaultReasoningEffort: 'low', serviceTiers: [], inputModalities: ['text']
+  };
+  const runtime = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'), capabilities: codexCapabilities() }, models: [model], refreshedAt: TEST_NOW };
+  renderApp({ ...localTestPlatform(localHost({ updateChat, getAgentRuntimeCatalog: async () => ({ runtimes: [runtime], models: [model], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }) })), servers });
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  await screen.findByText('Worktree ready');
+  fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'The last words' } });
+
+  const menu = await menuOf('Computer: This computer');
+  expect(menu.getAllByRole('menuitemradio').map((item) => [item.textContent, item.getAttribute('aria-checked')])).toEqual([['This computer', 'true'], ['my-server', 'false']]);
+  fireEvent.click(menu.getByRole('menuitemradio', { name: 'my-server' }));
+  await waitFor(() => expect(show).toHaveBeenCalledWith('my-server'));
+  expect(order).toEqual(['kept The last words', 'shows my-server']);
+});
+
+it('asks before it leaves words that the server could not take, and stays with them', async () => {
+  const model = {
+    id: 'codex:test-model', runtimeId: 'codex', model: 'test-model', displayName: 'Test model', hidden: false, isDefault: true,
+    supportedReasoningEfforts: ['low'], defaultReasoningEffort: 'low', serviceTiers: [], inputModalities: ['text']
+  };
+  const runtime = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'), capabilities: codexCapabilities() }, models: [model], refreshedAt: TEST_NOW };
+  const updateChat = vi.fn(async () => { throw new HostRequestError('There is no connection to my-server. Nothing was sent.', 'CONNECTION_LOST', true); });
+  const show = vi.fn(async () => undefined);
+  const host = { ...localHost({ updateChat, getAgentRuntimeCatalog: async () => ({ runtimes: [runtime], models: [model], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }) }), facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
+  renderApp({ ...localTestPlatform(host), local: { host }, servers: { names: ['my-server'], shown: 'my-server', add: vi.fn(async () => undefined), show } });
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  await screen.findByText('Worktree ready');
+  fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'The last words' } });
+  const leave = async () => {
+    fireEvent.click((await menuOf('Computer: my-server')).getByRole('menuitemradio', { name: 'This computer' }));
+    return within(await screen.findByRole('dialog', { name: 'Leave my-server?' }));
+  };
+  const question = await leave();
+  expect(question.getByText('Your last words are not saved on my-server.')).toBeTruthy();
+  fireEvent.click(question.getByRole('button', { name: 'Stay' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(show).not.toHaveBeenCalled();
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('The last words');
+  fireEvent.click((await leave()).getByRole('button', { name: 'Leave without them' }));
+  await waitFor(() => expect(show).toHaveBeenCalledWith(undefined));
+});
+
+it('has no word of computers until a server is added, says what an agent there reaches, and keeps a wrong name to be corrected', async () => {
+  const add = vi.fn(async (name: string) => { if (name === 'a b') throw new Error('ssh cannot use this name.'); });
+  renderApp({ ...localTestPlatform(localHost()), servers: { names: [], add, show: vi.fn(async () => undefined) } });
+  await screen.findByRole('button', { name: `Open ${task.title}` });
+  expect(screen.queryByRole('button', { name: /^Computer/u })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Servers' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add server' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add server' }));
+  expect(dialog.getByText('An agent there can reach everything that this account can reach.')).toBeTruthy();
+  const name = dialog.getByRole('textbox', { name: 'SSH host' });
+  fireEvent.change(name, { target: { value: 'a b' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+  expect(await dialog.findByText('ssh cannot use this name.')).toBeTruthy();
+  fireEvent.change(name, { target: { value: 'my-server' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+  await waitFor(() => expect(add).toHaveBeenLastCalledWith('my-server'));
+});
+
 it('offers the path of a server\'s worktree, and no program here that would open it', async () => {
   const executeOpenTargetAction = vi.fn(async () => ({ ok: true, clipboardText: worktree.worktreePath }));
   const inspectOpenTarget = vi.fn(async () => ({

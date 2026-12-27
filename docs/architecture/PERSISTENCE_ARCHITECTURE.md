@@ -110,6 +110,7 @@ For a profile root, current application-owned paths are:
   connections/
     <connectionId>/
   connection-keys.json
+  servers.json
   programs/
     <name>/<version>/
     .partial/
@@ -140,6 +141,7 @@ Profile backups leave it out, as they leave out everything outside `storage`.
 `connection-keys.json` (0600) is Electron main's: each key connection's key as
 `safeStorage` ciphertext with its last four characters. The host borrows a key for one launch and never stores it.
 The file is not application persistence, and a restore does not touch it.
+`servers.json` is main's too: the names of the person's servers and the one that shows (`OWN_SERVER.md`).
 
 `programs/` holds the downloaded agents and Design's browser, and `.partial` the
 downloads under way (`ProgramDownloads`). Everything in it can be downloaded

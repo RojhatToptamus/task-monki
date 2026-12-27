@@ -60,7 +60,7 @@ it.skipIf(!process.env.TASK_MONKI_BUILT_APP || !SSHD)('opens an address of a ser
     const page = await openPage(devTools);
 
     await page.until('this computer', ({ host }) => host.getBoardSnapshot().then(({ tasks }) => tasks.length === 0));
-    await page.run(({ desktop }) => desktop.openServer!('my-server'));
+    await page.run(({ desktop }) => desktop.servers.add('my-server'));
     await page.until('the server', ({ desktop, host }) => Boolean(desktop.server) && host.getBoardSnapshot().then(() => true));
     const taskId = await page.run(async ({ host }, folder: string, title: string) => {
       await host.updateAppSettings({ firstLaunchSetupCompleted: true });

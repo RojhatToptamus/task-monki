@@ -141,6 +141,23 @@ export function useTaskDraftStore<T>(write: (taskId: string, value: T) => Promis
     if (pending?.error) throw new Error(pending.error);
   }, [start]);
 
+  /** Starts the write of every draft that waits for a pause. */
+  const startAll = useCallback(() => {
+    for (const [taskId, entry] of writes.current) if (entry.timer) start(taskId, entry);
+  }, [start]);
+
+  /** Writes every draft, as the page goes. Whether all are written, after `ms` at most. */
+  const flushAll = useCallback(async (ms: number): Promise<boolean> => {
+    startAll();
+    let late: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled([...writes.current.values()].map(({ work }) => work)),
+      new Promise((resolve) => { late = setTimeout(resolve, ms); })
+    ]);
+    clearTimeout(late);
+    return [...writes.current.values()].every(({ unsaved, error }) => !unsaved && !error);
+  }, [startAll]);
+
   // The host is back: what waited for it is written.
   useEffect(() => {
     if (held) return;
@@ -153,9 +170,9 @@ export function useTaskDraftStore<T>(write: (taskId: string, value: T) => Promis
     gone.current = false;
     return () => {
       gone.current = true;
-      for (const [taskId, entry] of writes.current) if (entry.timer) start(taskId, entry);
+      startAll();
     };
-  }, [start]);
+  }, [startAll]);
 
-  return { values, errors, save, flush };
+  return { values, errors, save, flush, flushAll };
 }

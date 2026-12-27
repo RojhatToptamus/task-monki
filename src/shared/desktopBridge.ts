@@ -32,6 +32,14 @@ export interface TaskMonkiDesktopBridge {
     /** This computer's appearance, which every page has. */
     appearance: { read(): Promise<Appearance>; write(change: Partial<Appearance>): Promise<Appearance> };
   };
+  /** The servers that the person added. A change of the computer loads the page anew, so these stay as long as it stands. */
+  servers: {
+    names: readonly string[];
+    /** Keeps a server, by the name that the person's `ssh` knows, and shows it. */
+    add(name: string): Promise<void>;
+    /** Shows a server, or this computer without a name. */
+    show(name?: string): Promise<void>;
+  };
   /**
    * Asks main for a port to This computer's host. Once the host is ready, the port arrives as a window
    * message carrying `request`, so the page takes only the port it asked for.
@@ -43,11 +51,6 @@ export interface TaskMonkiDesktopBridge {
   /** `stopWork`: an older host of a server is stopped for the update though it works. */
   restartHost(options?: { setAsideOlderData?: boolean; stopWork?: boolean }): Promise<void>;
   revealData(): Promise<void>;
-  /**
-   * Shows the host of a server, by the name that the person's `ssh` knows, or this computer's again
-   * without one. Only an unpackaged app answers it: no screen offers it yet.
-   */
-  openServer?(name?: string): Promise<void>;
   native: {
     chooseRepositoryFolder(): Promise<string | undefined>;
     readClipboardImage(): Promise<ClipboardAttachmentImage | undefined>;

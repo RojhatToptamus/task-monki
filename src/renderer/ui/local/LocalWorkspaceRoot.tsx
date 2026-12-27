@@ -80,6 +80,9 @@ import { Presence } from '../../parts/presence';
 import { SettingsSkeleton } from '../settingsList';
 
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;
+/** So long a page that goes waits for its last drafts to be written. */
+const KEEP_DRAFTS_MS = 3_000;
+
 const unavailableSoftwareUpdateState: SoftwareUpdateState = {
   status: 'unavailable',
   currentVersion: '',
@@ -160,6 +163,8 @@ export interface LocalParts {
   open?: { chat: ChatsPlace; designId?: string; has(place: Place): boolean; show(place: Place): void };
   /** What Find looks through beside its host, and where a thing that it found opens; absent until its workspace has loaded. */
   find?: { repositories: readonly Repository[]; open(found: FoundThing): void };
+  /** Writes the drafts that still wait for a pause, as the page goes: whether its host has them all. */
+  keepDrafts?(): Promise<boolean>;
   /** Begins a new chat. */
   chats: { begin(): void };
   /** Its Designs, once its workspace has loaded, which the Designs page lists beside runners'. */
@@ -929,6 +934,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         }
       }
     },
+    keepDrafts: async () => (await Promise.all([agentDrafts.flushAll(KEEP_DRAFTS_MS), reviewDrafts.flushAll(KEEP_DRAFTS_MS)])).every(Boolean),
     chats: {
       begin: () => {
         setChatsPlace({});

@@ -18,6 +18,7 @@ The app's frame, the same on every platform: the window's top bar with Back, For
 | `back *` | `{ shortcut?: string; disabled: boolean; onClick(): void }` |  |
 | `forward *` | `{ shortcut?: string; disabled: boolean; onClick(): void }` |  |
 | `titlebarSlot` | `Ref<HTMLDivElement>` | Where a page puts what stands in the bar: its `TitleRow`, or the `ListBar` of a page with a list. |
+| `computer` | `ReactNode` | Which computer shows, where there is more than one. It stands in the bar on every page. |
 | `newTask` | `ReactNode` |  |
 | `rail *` | `ReactNode` |  |
 | `railFoot` | `ReactNode` | At the foot of the rail. |

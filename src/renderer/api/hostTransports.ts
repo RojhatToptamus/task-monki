@@ -76,6 +76,8 @@ export function readTaskAgain(taskId: string): AppUpdateEvent {
 
 /** So long a page stands still when a server's connection breaks. A step in that time waits, and is sent once on the next one. */
 const BREAK_MS = 2_000;
+/** So long a change of the computer waits for steps that have no answer yet. */
+const SETTLE_MS = 3_000;
 
 /**
  * This computer's host over a MessagePort: main hands a port to the trusted page once the host is
@@ -87,6 +89,8 @@ const BREAK_MS = 2_000;
 export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, win: Window = window): HostTransport & {
   status(): HostStatus;
   onStatus(listener: (status: HostStatus) => void): () => void;
+  /** Once each step on its way has its answer, or after a moment: a line that closes first would cut it. */
+  settled(): Promise<void>;
 } {
   let status: HostStatus = { state: 'starting' };
   /** What the page sees of it: a short break of a server's connection stays out of it. */
@@ -120,6 +124,8 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
       ? `The connection to ${server} broke before it answered. Check whether it went through.`
       : `There is no connection to ${server}. Nothing was sent.`, 'CONNECTION_LOST', true);
   };
+  // Without a connection nothing is on its way.
+  const onItsWay = () => [...pending.values(), ...(shown.state === 'ready' ? waiting : [])].some(({ op }) => HOST_OPERATIONS[op as OperationName]?.kind === 'command');
   const drop = (server: string | undefined) => {
     port?.close();
     port = undefined;
@@ -240,6 +246,9 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
       return () => listeners.delete(listener);
     },
     status: () => shown,
+    async settled() {
+      for (const deadline = Date.now() + SETTLE_MS; onItsWay() && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 20));
+    },
     onStatus(listener) {
       statusListeners.add(listener);
       return () => statusListeners.delete(listener);

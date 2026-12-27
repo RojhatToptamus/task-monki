@@ -13,7 +13,7 @@ function open(server?: TaskMonkiDesktopBridge['server'], kept = new Map<string, 
     taskMonkiDesktop: {
       ...(server ? { server } : {}),
       connectHost: () => new Promise(() => undefined), onHostStatus: () => () => undefined,
-      native: {}, connectionKeys: {}, gitHosts: {}
+      native: {}, connectionKeys: {}, gitHosts: {}, servers: { names: ['my-server'] }
     }
   } as unknown as DesktopWindow);
 }

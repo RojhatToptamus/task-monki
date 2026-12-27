@@ -47,6 +47,12 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
       // Git host links stay in main; the page starts and ends them.
       ...(desktop.gitHosts && !server ? { gitHosts: desktop.gitHosts } : {})
     },
+    servers: {
+      names: desktop.servers.names,
+      ...(server ? { shown: server.name } : {}),
+      add: (name) => transport.settled().then(() => desktop.servers.add(name)),
+      show: (name) => transport.settled().then(() => desktop.servers.show(name))
+    },
     // This build offers no team.
     hub: noHubAccount(),
     native,

@@ -4,9 +4,8 @@ Date: 2026-12-27
 
 The host (`createHost`) also runs under plain Node on a Linux server, and is reached through
 `ssh`. This document describes that host, its socket, the program that `ssh` runs, and the app's
-connection to it. No screen offers a server yet: only an app that is not packaged opens one, with
-`taskMonkiDesktop.openServer('<name>')`. Startup, recovery and shutdown inside the host are the same as on the
-desktop (`CRASH_RECOVERY.md`).
+connection to it. A person adds a server in Settings, Servers. Startup, recovery and shutdown inside
+the host are the same as on the desktop (`CRASH_RECOVERY.md`).
 
 ## The Parts
 
@@ -113,11 +112,26 @@ the account's own service manager (`systemd-run --user --scope`). That manager o
 only where the account may linger, so without that the relay answers `ENDS_AT_LOGOUT`, and the page
 names the command, `loginctl enable-linger`. Neither of the two is enough alone.
 
+### Which Computer Shows
+
+Main keeps the servers that the person added, and the one that shows, in `servers.json` of the
+profile (`ServerList`). The app starts on the same computer again. A name must be one that
+`isServerName` takes, also from a file that somebody changed. The page can show only a server that is
+in the list.
+
+A menu in the window's bar names the computer on every page as soon as there is a server, and so does
+the window's title. A change of the computer first writes the drafts that wait for a pause, and then
+waits up to 3 seconds for steps without an answer (`settled`). The line would cut them. If the host
+could not take the drafts, the person decides whether to leave without them. No other place keeps them.
+
+This computer's host goes on beside a server's. Main asks it for the appearance and for the program
+of a server, and waits while it starts.
+
 ### What The Page Knows
 
 The page of a server is the same page. Main opens it anew when the person changes the computer, so
 nothing of the other host stays in it. Main tells it the server's name before its first frame
-(`TaskMonkiDesktopBridge.server`). `HostFacts` then has that name and `server`, and each text takes
+(`TaskMonkiDesktopBridge.server`, asked once as the preload runs). `HostFacts` then has that name and `server`, and each text takes
 the name from there (`hostWords`).
 
 - The person has the same rights on a server as here, so its host is of the kind `local`.

@@ -217,6 +217,27 @@ describe('This computer\'s host over a port', () => {
     });
   });
 
+  it('waits for the answer of a step before the page goes, and not for one that never comes', async () => {
+    const desktop = fakeDesktop({ state: 'ready' });
+    const transport = createMessagePortHostTransport(desktop.bridge, desktop.window);
+    const host = await desktop.port(0);
+    await transport.settled();
+    void transport.call('getBoardSnapshot');
+    const sent = transport.call('renameTask', { taskId: 'task-1', title: 'New' });
+    await host.received(2);
+    const order: string[] = [];
+    void sent.then(() => order.push('answered'));
+    const settled = transport.settled().then(() => order.push('settled'));
+    host.send({ t: 'result', id: host.calls.find(({ op }) => op === 'renameTask')!.id, ok: true, value: undefined });
+    await settled;
+    expect(order).toEqual(['answered', 'settled']);
+
+    void transport.call('renameTask', { taskId: 'task-1', title: 'Lost' });
+    const before = Date.now();
+    await transport.settled();
+    expect(Date.now() - before).toBeLessThan(5_000);
+  }, 10_000);
+
   it('refuses a port a stopped host left on its way, and asks the next host for its own', async () => {
     const desktop = fakeDesktop({ state: 'ready' });
     desktop.holdPorts();
@@ -317,6 +338,7 @@ function fakeDesktop(initial: HostStatus = { state: 'starting' }) {
       return status;
     },
     onHostStatus: (listener: (next: HostStatus) => void) => (statusListeners.add(listener), () => statusListeners.delete(listener)),
+    servers: { names: [], add: async () => undefined, show: async () => undefined },
     restartHost: async () => undefined,
     revealData: async () => undefined,
     native: noNative

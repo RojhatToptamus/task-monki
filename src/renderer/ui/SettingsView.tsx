@@ -13,6 +13,7 @@ import { PreviewSecretsSettings } from './preview/PreviewSecretsSettings';
 import { AgentProfilesSettings, type AgentProfilesSettingsActions } from './AgentProfilesSettings';
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -61,6 +62,7 @@ import {
   themeTokens,
   type ThemePreset
 } from './theme';
+import { ServersContext, ServersSettings } from './servers';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 import { keptModelNames } from './modelNames';
 import { Picker, PickerControl } from '../parts/picker';
@@ -78,7 +80,7 @@ import { Section } from '../parts/Section';
 import { SideList } from '../parts/SideList';
 import { Text } from '../parts/Text';
 
-type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
+type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'servers' | 'appearance' | 'updates';
 
 export type SettingsSection = AppSection | TeamSection;
 
@@ -89,6 +91,7 @@ const APP_SECTIONS: Array<{ id: AppSection; label: string }> = [
   { id: 'profiles', label: 'Profiles' },
   { id: 'secrets', label: 'Secrets' },
   { id: 'tools', label: 'Tools' },
+  { id: 'servers', label: 'Servers' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'updates', label: 'Updates' }
 ];
@@ -158,8 +161,8 @@ export interface SettingsViewProps {
  * Agents and Appearance stand on every platform, Repositories where there is This computer or a team, and This
  * computer's other sections where it is.
  */
-export function settingsSections({ local, server = false, team, signedIn, memberships = [] }: { local: boolean; server?: boolean; team: boolean; signedIn: boolean; memberships?: Parameters<typeof teamSections>[1] | undefined }) {
-  const own: Array<{ id: SettingsSection; label: string }> = APP_SECTIONS.filter((item) => !(server && item.id === 'updates') && (item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && signedIn) || local));
+export function settingsSections({ local, server = false, servers = false, team, signedIn, memberships = [] }: { local: boolean; server?: boolean; servers?: boolean; team: boolean; signedIn: boolean; memberships?: Parameters<typeof teamSections>[1] | undefined }) {
+  const own: Array<{ id: SettingsSection; label: string }> = APP_SECTIONS.filter((item) => (item.id === 'servers' ? servers : !(server && item.id === 'updates') && (item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && signedIn) || local)));
   const teams: Array<{ id: SettingsSection; label: string }> = team ? teamSections(signedIn, memberships) : [];
   return { own, teams, groups: local ? [own, teams] : [teams, own] };
 }
@@ -176,7 +179,7 @@ export function SettingsView(props: SettingsViewProps) {
   const { local } = props;
   const status = useHubAccount(props.team?.hub)?.status;
   const session = status?.state === 'SIGNED_IN' ? props.team?.session : undefined;
-  const { teams: team, groups } = settingsSections({ local: Boolean(local), server: Boolean(local?.host.facts.server), team: Boolean(props.team), signedIn: status?.state === 'SIGNED_IN', memberships: props.team?.session?.member?.memberships });
+  const { teams: team, groups } = settingsSections({ local: Boolean(local), server: Boolean(local?.host.facts.server), servers: useContext(ServersContext) !== undefined, team: Boolean(props.team), signedIn: status?.state === 'SIGNED_IN', memberships: props.team?.session?.member?.memberships });
   const items = groups.flat();
   const [wanted, setWanted] = useState<SettingsSection>(props.initialSection ?? items[0]!.id);
   const go = (next: SettingsSection) => {
@@ -202,6 +205,7 @@ export function SettingsView(props: SettingsViewProps) {
           {...(props.runnerIdentities ? { identities: props.runnerIdentities } : {})}
         />
       ) : null}
+      {section === 'servers' ? <ServersSettings /> : null}
       {section === 'appearance' ? (props.appearance.cover ? coveredPane(section, props.appearance.cover) : <AppearanceSettings {...props.appearance} />) : null}
       {local && LOCAL_SECTIONS.has(section) ? (local.cover ? coveredPane(section, local.cover) : (
         <HostContext.Provider value={local.host}>

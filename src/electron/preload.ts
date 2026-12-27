@@ -11,7 +11,7 @@ import {
   IPC_GIT_HOST_STATUS_CHANNEL,
   IPC_HOST_PORT_CHANNEL,
   IPC_HOST_STATUS_CHANNEL,
-  IPC_SERVER_SHOWN_CHANNEL,
+  IPC_SERVERS_CHANNEL,
   IPC_SOFTWARE_UPDATE_CHANNEL,
   IPC_WINDOW_CHROME_CHANNEL,
   type IpcInvokeChannel
@@ -51,15 +51,16 @@ ipcRenderer.on(IPC_HOST_PORT_CHANNEL, (event, { request, lines }: { request: num
 });
 
 // The page's first frame already names it.
-const server = ipcRenderer.sendSync(IPC_SERVER_SHOWN_CHANNEL) as string | null;
+const known = ipcRenderer.sendSync(IPC_SERVERS_CHANNEL) as { names: string[]; shown?: string };
 
 const desktop: TaskMonkiDesktopBridge = {
-  ...(server ? {
+  ...(known.shown ? {
     server: {
-      name: server,
+      name: known.shown,
       appearance: { read: () => invokeIpc('appearance:read'), write: (change) => invokeIpc('appearance:write', change) }
     }
   } : {}),
+  servers: { names: known.names, add: (name) => invokeIpc('servers:add', name), show: (name) => invokeIpc('servers:show', name) },
   connectHost: (request): Promise<HostStatus> => invokeIpc('host:connect', request),
   onHostStatus: (listener) => {
     const wrapped = (_: Electron.IpcRendererEvent, status: HostStatus) => listener(status);
@@ -68,7 +69,6 @@ const desktop: TaskMonkiDesktopBridge = {
   },
   restartHost: (options) => invokeIpc('host:restart', options),
   revealData: () => invokeIpc('host:revealData'),
-  openServer: (name) => invokeIpc('server:open', name),
   native: {
     chooseRepositoryFolder: (): Promise<string | undefined> => invokeIpc('repository:chooseFolder'),
     readClipboardImage: (): Promise<ClipboardAttachmentImage | undefined> => invokeIpc('attachment:clipboard:readImage')
