@@ -177,7 +177,7 @@ import {
 import { lstat, open as openFile, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { commitIdentityEnvironment } from '../git/commitIdentity';
-import { UNTRUSTED_CHECKOUT_GIT_ENV, configureGitExecutablePath, git, gitSucceeds, isGitObjectId, type GitExecutionOptions } from '../git/gitCli';
+import { GIT_HOOKS_OFF_ENV, UNTRUSTED_CHECKOUT_GIT_ENV, configureGitExecutablePath, git, gitSucceeds, isGitObjectId, type GitExecutionOptions } from '../git/gitCli';
 import { GitIgnoreChecks } from '../git/gitIgnores';
 import { buildDiffEvidence, captureExistingWorkEvidence, inspectExistingWorkSnapshot, inspectGitSnapshot, inspectGitWorkingTreeFingerprint, stillLeftOut, type GitObservation, type PullRequestHead } from '../git/GitSnapshotService';
 import { rawContents, ReviewSnapshotStore, unstage, type ReviewChangeIndex } from '../git/ReviewSnapshotStore';
@@ -253,8 +253,9 @@ import { PreviewAgent, resolvePreviewAgentExecution } from '../preview/agent/Pre
 import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
-import { chatTitleFrom, isTurnUnderWay, waitingInOrder } from '../../shared/chat';
+import { chatTitleFrom, COMPACT_COMMAND, isTurnUnderWay, waitingInOrder } from '../../shared/chat';
 import { canRemoveWorktree, lastCompletedTurn, summaryTurn } from '../../shared/finishedWork';
+import { inspectGitDiffEvidence } from '../../shared/diffEvidence';
 import { sameFiles } from '../../shared/gitContent';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
 import { ChatLinks } from '../chat/ChatLinks';
@@ -286,6 +287,7 @@ import type {
   UpdateChatRequest
 } from '../../shared/chat';
 import { ReadOnlySnapshotService } from '../git/ReadOnlySnapshotService';
+import type { RevertChangeRequest, RevertedChange, UndoRevertRequest } from '../../shared/revert';
 import { latestReviewRequest, parseReviewResponse, type ReadReviewChangesRequest, type ReviewChangesResult, type ReviewRequestRecord, type ReviewResponseAnswer } from '../../shared/reviewRounds';
 import type { ReviewWalkthroughState } from '../../shared/reviewWalkthrough';
 import type {
@@ -407,6 +409,8 @@ const TASK_WARM = 'Agent warm-up';
 const DRAFT_SAVE = 'Design draft save';
 const DRAFT_DELETE = 'Design draft deletion';
 
+const ENDED_PHASES: ReadonlySet<Task['workflowPhase']> = new Set(['DONE', 'CANCELED', 'ARCHIVED']);
+
 export class TaskManagerService {
   private readonly previewOpenHost?: PreviewUrlHost;
   private readonly gitHostAccess?: (op: string, input: unknown, run: () => Promise<unknown>) => Promise<unknown>;
@@ -446,6 +450,8 @@ export class TaskManagerService {
    * none says why. A few at most; one not here (an app restarted mid-review) is read again.
    */
   private readonly reviewIndexes = new Map<string, { base?: string; tree?: string; index: ReviewWalkthroughIndex }>();
+  /** What was reverted last in each task, for its one step back. It ends with the app. */
+  private readonly reverted = new Map<string, { id: string; worktreeId: string; paths: readonly string[]; before: string; after: string }>();
   /** Every message of every chat, from its storage to its agent. */
   private readonly chats: ChatService;
   private readonly chatTurns: ChatTurns;
@@ -3664,8 +3670,14 @@ export class TaskManagerService {
     const chatId = input.chatId ?? input.taskId;
     const [task, chat] = await Promise.all([this.requireTask(input.taskId), this.store.getChat(input.taskId, chatId)]);
     const sessionId = chat?.sessionId ?? task.currentAgentSessionId;
-    const session = sessionId ? (await this.store.getTaskDetail(task.id)).agentSessions.find((candidate) => candidate.id === sessionId) : undefined;
-    const theirs = session ? await this.agents.listCommands(session).catch(() => []) : [];
+    const detail = sessionId ? await this.store.getTaskDetail(task.id) : undefined;
+    const session = detail?.agentSessions.find((candidate) => candidate.id === sessionId);
+    const turns = detail?.runs.filter((run) => run.sessionId === sessionId) ?? [];
+    // Between turns alone, and once there is something to shorten; it reads the same for every agent.
+    const canCompact = turns.some((run) => run.providerTurnId) && !turns.some((run) => isTurnUnderWay(run.status));
+    const theirs = (session ? await this.agents.listCommands(session).catch(() => []) : [])
+      .filter((command) => command.name !== COMPACT_COMMAND || canCompact)
+      .map((command) => (command.name === COMPACT_COMMAND ? { ...command, description: 'Shorten its memory' } : command));
     const own: ChatCommand[] = [
       ...(chatId === input.taskId ? [{ name: 'side', description: 'Side chat', own: true as const }, { name: 'back', description: 'Change an earlier message', own: true as const }] : []),
       { name: 'clear', description: 'Start the next message fresh', own: true }
@@ -4301,6 +4313,96 @@ export class TaskManagerService {
       worktree: worktree?.status === 'PRESENT' ? worktree : undefined,
       recordedTree: gate?.runId === review.id ? gate.reviewedTreeSha : undefined
     };
+  }
+
+  /**
+   * Puts one file, or one change in it, back to what the shown comparison starts from. It acts only on what the person saw:
+   * the file must be as it was in the capture that they read. The change is one of the worktree's as any other from then on,
+   * so the evidence is read again and a review of the code before it is out of date.
+   */
+  revertChange(input: RevertChangeRequest): Promise<RevertedChange> {
+    return this.withTaskAction(input.taskId, 'Reverting a change', async () => {
+      const { task, worktree } = await this.requireOwnFiles(input.taskId);
+      const seen = await this.store.getGitSnapshot(task.id, input.gitSnapshotId);
+      if (!seen?.treeSha || seen.worktreeId !== worktree.id || !seen.baseSha || !seen.headSha) throw new UserFacingError('These changes cannot be reverted any more. Refresh, then try again.');
+      const paths = [input.path, ...(input.previousPath ? [input.previousPath] : [])];
+      if (paths.some((file) => typeof file !== 'string' || !file || file.includes('\0'))) throw new Error('A file of the task is required.');
+      const { headSha, operationInProgress, conflictedCount } = await inspectGitSnapshot(worktree);
+      if (operationInProgress || conflictedCount) throw new UserFacingError('Finish the merge or rebase in Git first.');
+      const now = await this.reviewSnapshots.capture(worktree.worktreePath);
+      const committed = input.comparison.kind === 'uncommitted' || input.change?.uncommitted;
+      const leftOut = paths.some((file) => seen.leftOut?.includes(file));
+      // What changed since a review is compared without the files that the person left out, so the page showed another content.
+      if (leftOut && input.comparison.kind === 'since-review') throw new UserFacingError(`You left ${input.path} out of the commits. Compare all changes to revert it.`);
+      const same = leftOut ? await this.showsAsNow(seen, worktree, input.path) : await this.reviewSnapshots.samePaths(worktree.worktreePath, seen.treeSha, now, paths);
+      if (!same || (committed && headSha !== seen.headSha)) {
+        await this.refreshEvidenceInternal({ taskId: task.id });
+        throw new UserFacingError(`${input.path} changed since you saw it. Look at it again.`);
+      }
+      // A very large new file is in no kept tree, so it could not come back.
+      if (await this.reviewSnapshots.omits(worktree.worktreePath, paths)) throw new UserFacingError(`${input.path} is too large to undo this. Delete it in its folder.`);
+      const from = committed ? seen.headSha : input.comparison.kind === 'since-review' ? await this.reviewedTree(input.taskId, input.comparison.reviewRunId) : seen.baseSha;
+      const after = await this.reviewSnapshots.treeWithout(worktree.worktreePath, now, from, { path: input.path, ...(input.previousPath ? { previousPath: input.previousPath } : {}) }, input.change);
+      await this.putFiles(task.id, worktree, now, after, paths);
+      const id = randomUUID();
+      await this.reviewSnapshots.pinReverted(worktree.worktreePath, task.id, now, after);
+      this.reverted.set(task.id, { id, worktreeId: worktree.id, paths, before: now, after });
+      return { id };
+    });
+  }
+
+  /** Undoes the last `revertChange` of a task, while the files are as it left them. */
+  undoRevert(input: UndoRevertRequest): Promise<void> {
+    return this.withTaskAction(input.taskId, 'Undoing', async () => {
+      const { task, worktree } = await this.requireOwnFiles(input.taskId);
+      const last = this.reverted.get(task.id);
+      if (!last || last.id !== input.id || last.worktreeId !== worktree.id) throw new UserFacingError('This cannot be undone any more.');
+      const now = await this.reviewSnapshots.capture(worktree.worktreePath);
+      if (!await this.reviewSnapshots.samePaths(worktree.worktreePath, last.after, now, last.paths)) throw new UserFacingError(`${last.paths[0]} changed since. It stays as it is.`);
+      await this.putFiles(task.id, worktree, now, await this.reviewSnapshots.treeWithPaths(worktree.worktreePath, now, last.before, last.paths), last.paths);
+      this.reverted.delete(task.id);
+    });
+  }
+
+  /**
+   * Whether a file is still as the diff of a snapshot showed it, by Git's ids and modes. The snapshot's tree holds a file that
+   * the person left out of the commits as the last commit has it, and only the diff shows it as it was.
+   */
+  private async showsAsNow(seen: GitSnapshotRecord, worktree: WorktreeRecord, file: string): Promise<boolean> {
+    if (!seen.diffArtifactId) return false;
+    const facts = (diff: string) => JSON.stringify(inspectGitDiffEvidence(diff).files.find(({ path }) => path === file)?.blocks
+      .map(({ source, lines }) => [source, ...lines.filter(({ kind }) => kind === 'meta').map(({ content }) => content)]));
+    const [shown, now] = [facts(await this.readArtifact({ artifactId: seen.diffArtifactId })), facts(await buildDiffEvidence(worktree))];
+    return shown !== undefined && shown === now;
+  }
+
+  /** The task and its worktree while a person can write into it: Task Monki's own, with no agent at work there and the task not ended. */
+  private async requireOwnFiles(taskId: string): Promise<{ task: Task; worktree: WorktreeRecord }> {
+    const task = await this.requireNormalTask(taskId, 'Reverting a change');
+    if (ENDED_PHASES.has(task.workflowPhase)) throw new UserFacingError('This task has ended.');
+    this.assertNoActiveTaskRun(await this.store.snapshot(), task.id, 'reverting a change');
+    const worktree = await this.requireWorktree(task);
+    if (worktree.ownership !== 'MANAGED') throw new UserFacingError('This checkout is yours. Revert the change there.');
+    if (worktree.status !== 'PRESENT') throw worktreeNotReady(worktree);
+    return { task, worktree };
+  }
+
+  private async reviewedTree(taskId: string, reviewRunId: string): Promise<string> {
+    const { review, worktree, recordedTree } = await this.requireReviewOfTask({ taskId, reviewRunId }, 'Reverting a change');
+    const read = worktree && await this.reviewSnapshots.changesSince(worktree.worktreePath, taskId, review.id, recordedTree);
+    if (read?.status !== 'READY') throw new UserFacingError('The code that the review read was not kept. Compare all changes, then revert it there.');
+    return read.tree;
+  }
+
+  /** Writes `after` in the place of `now` and reads the evidence again. */
+  private async putFiles(taskId: string, worktree: WorktreeRecord, now: string, after: string, paths: readonly string[]): Promise<void> {
+    if (now === after) throw new UserFacingError(`${paths[0]} is as it was already.`);
+    const { kept } = await this.reviewSnapshots.restorePlan(worktree.worktreePath, now, after);
+    // What no version holds is never written over.
+    if (kept.length) throw new UserFacingError(`Something else stands at ${kept[0]} now. Move it, then try again.`);
+    await this.reviewSnapshots.restore(worktree.worktreePath, now, after);
+    await unstage(worktree.worktreePath, paths, { env: GIT_HOOKS_OFF_ENV });
+    await this.refreshEvidenceInternal({ taskId });
   }
 
   decideReviewFinding(input: DecideReviewFindingRequest): Promise<ReviewFindingDecision> {

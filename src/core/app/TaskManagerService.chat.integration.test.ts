@@ -40,6 +40,30 @@ describe('A task’s chat', () => {
     expect(next).toMatchObject({ mode: 'FOLLOW_UP', sessionId: s.run.sessionId, chatId: s.task.id, continuedFromRunId: s.run.id });
   }, TIMEOUT);
 
+  it('offers to shorten the memory between turns, and does it once, however often it is asked meanwhile', async () => {
+    const s = await started();
+    Object.assign(s.agent, { listCommands: async () => [{ name: 'compact', description: 'Free up context by summarizing the conversation so far' }] });
+    const offered = async () => (await s.service.listChatCommands({ taskId: s.task.id })).find((command) => command.name === 'compact');
+    // The first turn still works.
+    expect(await offered()).toBeUndefined();
+    await s.completeRun(s.run.id);
+    expect(await offered()).toEqual({ name: 'compact', description: 'Shorten its memory' });
+
+    // Two presses at once, and one more while it runs.
+    const [first, second] = await Promise.all([s.send('/compact'), s.send('/compact')]);
+    expect(second.id).toBe(first.id);
+    const { runId } = await settledMessage(s.service, s.task.id, first.id);
+    expect((await s.send('/compact')).id).toBe(first.id);
+    expect(await offered()).toBeUndefined();
+    await s.completeRun(runId!);
+    expect((await s.detail()).chatMessages.filter((message) => message.text === '/compact')).toHaveLength(1);
+    expect(s.agent.startedTurns.map((turn) => turn.prompt)).toEqual(['Add a parser.', '/compact']);
+
+    // Later it can be shortened again.
+    const later = await s.send('/compact');
+    expect(later.id).not.toBe(first.id);
+  }, TIMEOUT);
+
   it('counts what each turn changed, and moves the task only when files change', async () => {
     const s = await started();
     await s.change('parser.ts', 'one\ntwo\n');

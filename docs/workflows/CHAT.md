@@ -143,6 +143,12 @@ earlier words.
 The app has commands of its own, which no agent gets: `/side` opens a side chat, `/back`
 puts the last message into the field to go back to it, and `/clear`.
 
+`/compact` is the agent's own: it shortens the agent's memory of the chat, in a turn of its
+own. `/` offers it between turns, once the agent has had one, with the same words for every
+agent. A second `/compact` changes nothing while the first waits or runs
+(`isCompactCommand`). The turn shows **Shortened its memory**, as a turn does in which the
+agent shortened it by itself.
+
 Another model of the same agent goes on in the same session.
 
 ## Files of a turn

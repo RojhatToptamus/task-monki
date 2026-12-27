@@ -195,6 +195,30 @@ describe('a chat with an ACP agent', () => {
       expect(models.map((model) => [model.model, model.unavailablePresetIds])).toEqual([['deterministic', undefined], ['deterministic-quick', ['approve-for-me']]]);
     }, TIMEOUT);
   });
+  it('records that Claude shortened its memory as that, and not as a thought', async () => {
+    const s = await chatHost({ shortensMemory: CLAUDE_AGENT_ACP_PROFILE.shortensMemory });
+    await s.ended((await s.turn('[agent-test:answer] Begin.')).id);
+    const run = await s.ended((await s.turn('/compact')).id);
+    expect((await s.detail()).agentItems.filter((item) => item.runId === run.id).map((item) => [item.type, item.status])).toEqual([['CONTEXT_COMPACTION', 'COMPLETED']]);
+  }, TIMEOUT);
+
+  it('goes on in the same session with another model, also after a restart, and back', async () => {
+    const s = await chatHost();
+    const quick = { ...SETTINGS, model: 'deterministic-quick', reasoningEffort: 'low' };
+    const first = await s.ended((await s.turn('[agent-test:answer] Begin.')).id);
+    const second = await s.ended((await sendTurn(s.service, { taskId: s.task.id, text: '[agent-test:answer] Quicker.', settings: quick })).id);
+    await s.close();
+    const { service, close } = await openHost(s.environment);
+    cleanups.push(close);
+    const third = await sendTurn(service, { taskId: s.task.id, text: '[agent-test:answer] Still quick.' });
+    const run = async (id: string) => (await service.getTaskDetail(s.task.id)).runs.find((candidate) => candidate.id === id)!;
+    await vi.waitFor(async () => expect((await run(third.id)).status).toBe('COMPLETED'), { timeout: 10_000, interval: 25 });
+    const fourth = await sendTurn(service, { taskId: s.task.id, text: '[agent-test:answer] And back.', settings: SETTINGS });
+    await vi.waitFor(async () => expect((await run(fourth.id)).status).toBe('COMPLETED'), { timeout: 10_000, interval: 25 });
+    expect(new Set([first, second, third, fourth].map((turn) => turn.sessionId)).size).toBe(1);
+    expect((await s.log()).filter((entry) => entry.event === 'turn').map((entry) => entry.model))
+      .toEqual(['deterministic', 'deterministic-quick', 'deterministic-quick', 'deterministic']);
+  }, TIMEOUT);
 
   // Such a chat can read in the person's own folder, and nothing compares it afterwards.
   it('starts every session of an agent with what its profile sets, beside what a session that only reads leaves out', async () => {

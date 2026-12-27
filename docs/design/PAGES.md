@@ -84,6 +84,10 @@ shows all of it, in the order that matters. Both draw the code with the same fil
   The file can take the whole page.
 - **A press on a line number** opens a comment, and a drag takes several lines. One comment is written at a
   time. Escape never loses words: it leaves a written comment open, and **C** returns to it.
+- **Revert** puts a file, or one change of it, back to what the shown comparison starts from. The step for the file
+  stands last in its menu. The one for a change stands at the end of the row over it and shows with the pointer or the
+  focus, and a right click on its lines offers it too. The notice of it has **Undo**. While an agent works the menu says
+  so. A commit, an earlier version, a checkout of somebody else and a reader's page have no such step.
 - **Hidden lines** open where they are, 20 at a time or all. They can open only while the checkout has the
   file that the review read. If it does not, the menu says so.
 - **A finding** shows its severity in words, its lines where its place does not say them, and its steps: Add to

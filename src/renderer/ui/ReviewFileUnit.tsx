@@ -7,6 +7,8 @@ import type { OrderedReviewFile } from '../model/reviewOrder';
 import type { ReviewAnchors } from '../model/reviewReading';
 import { buildReviewDiffRows, fileLineAnchor, lineAnchorKey, linePlace, reviewRowRange, selectionRange, type ReviewDiffRow, type ReviewFindingView } from '../model/reviewWorkspace';
 import { Menu, type MenuItem } from '../parts/Menu';
+import { hunkRanges, revertsChanges } from '../model/revert';
+import { Button } from '../parts/Button';
 import { DiffBlock, DiffFile, DiffGap } from '../parts/Diff';
 import { ExpandToggle } from './ExpandToggle';
 import { FileMark, fileStatusLabel } from './FileMark';
@@ -59,6 +61,9 @@ interface ReviewFileUnitProps {
   worktree?: Pick<WorktreeRecord, 'id' | 'taskId'>;
   /** The file's menu offers Ask about it. */
   askable?: boolean;
+  /** It can be put back to what it is compared with, whole or change by change. `revertHeld`: why that waits. */
+  reverts?: boolean;
+  revertHeld?: string;
   /** A new file read as plain code: every line is added, which the head's New says once. */
   plain?: boolean;
   /** These runs, in this order, instead of every block. */
@@ -100,6 +105,8 @@ export function fileUnitProps(model: ReviewModel, entry: OrderedReviewFile) {
     exactChanges: model.exactChanges,
     worktree: props.historical ? undefined : props.worktree,
     askable: Boolean(props.onAskAboutFile) && !props.historical && !model.history,
+    reverts: model.reverts,
+    ...(model.revertHeld ? { revertHeld: model.revertHeld } : {}),
     keepRendered: model.activeFileId === id || model.focusedFile === id || selection?.fileId === id ||
       Boolean(commentDraft && (commentDraft.fileId === id || commentDraft.path === entry.file.path)),
     landed: model.landed?.fileId === id ? model.landed : undefined
@@ -134,6 +141,8 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
       exactChanges={props.exactChanges}
       plain={props.plain}
       landed={props.landed}
+      reverts={Boolean(props.reverts) && !props.plain && revertsChanges(file, block)}
+      held={Boolean(props.revertHeld)}
     />
   );
   const remarks = [
@@ -162,7 +171,7 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
       </>}
       steps={<>
         {viewed === undefined ? null : <CheckSign label="Viewed" shortcut="V" checked={viewed} onChange={() => actions.setFileViewed(file.id, !viewed)} />}
-        <FileMenu file={file} worktree={props.worktree} canComment={props.canComment} askable={Boolean(props.askable)} wholeFile={props.wholeFile} />
+        <FileMenu file={file} worktree={props.worktree} canComment={props.canComment} askable={Boolean(props.askable)} wholeFile={props.wholeFile} reverts={Boolean(props.reverts)} revertHeld={props.revertHeld} />
         {/* The head's Expand and Collapse are the chevron's, so this control names full screen. */}
         {fullScreen === undefined ? null : (
           <ExpandToggle expanded={fullScreen} labels={{ expand: `Show ${file.path} full screen`, collapse: 'Exit full screen' }}
@@ -229,7 +238,7 @@ function estimatedHeight(file: ChangedFile, segments?: readonly ReviewFileSegmen
  * from the view holds their place, unless it holds the composer, the comment
  * being edited, the range chosen in the gutter or the row a move landed on.
  */
-const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, composer, editing, selection, canComment, exactChanges, plain, landed }: {
+const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, composer, editing, selection, canComment, exactChanges, plain, landed, reverts, held }: {
   file: ChangedFile;
   block: Block;
   segment?: ReviewFileSegment;
@@ -241,6 +250,9 @@ const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, com
   exactChanges: boolean;
   plain?: boolean;
   landed?: ReviewLanding;
+  /** Each change offers to be reverted over its lines, or waits (`held`). */
+  reverts: boolean;
+  held: boolean;
 }) {
   const actions = useReviewActions();
   const syntax = useDiffSyntax(file.path, block.lines, file.oldPath);
@@ -256,11 +268,18 @@ const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, com
   const holds = (key: string) => key === composer || key === landed?.row ||
     Boolean(editing && anchors.comments.byLine.get(key)?.some((comment) => comment.id === editing));
   const shown = rows.slice(range.from, range.to + 1);
+  /** The step that reverts the change that a row leads into. */
+  const backOf = (raw: string) => {
+    const hunk = reverts && !held ? hunkRanges(raw) : undefined;
+    return hunk ? <Button label="Revert this change" onPress={() => actions.revert(file.id, block.id, hunk)}>Revert</Button> : null;
+  };
+  // A change at the start of the file has no lines over it, so its row says where it stands.
+  const first = reverts && range.from === 0 && shown[0]?.kind === 'line' ? block.lines.find((line) => line.kind === 'hunk')?.content : undefined;
   const rowAt = (row: ReviewDiffRow, offset: number) => {
     if (row.kind === 'gap') {
-      if (row.hidden === 0 && !row.heading) return null;
+      if (row.hidden === 0 && !row.heading && !(reverts && range.from + offset === 0)) return null;
       // Keyed by the hunk it leads into, so it keeps focus while lines open above it.
-      return <ReviewGap key={`gap-${row.reveal ? row.raw : range.from + offset}`} row={row} onReveal={(from, to) => actions.revealLines(block.id, from, to)} />;
+      return <ReviewGap key={`gap-${row.reveal ? row.raw : range.from + offset}`} row={row} end={backOf(row.raw)} onReveal={(from, to) => actions.revealLines(block.id, from, to)} />;
     }
     const { line, index } = row;
     const key = lineAnchorKey(file.id, block.id, line, index);
@@ -294,7 +313,7 @@ const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, com
   };
   const runs: ReviewDiffRow[][] = [];
   for (let start = 0; start < shown.length; start += RUN_ROWS) runs.push(shown.slice(start, start + RUN_ROWS));
-  return runs.map((run, part) => {
+  const lines = runs.map((run, part) => {
     const keep = run.some((row) => row.kind === 'line' && (isChosen(row.index) ||
       (holding && holds(lineAnchorKey(file.id, block.id, row.line, row.index)))));
     return (
@@ -303,15 +322,18 @@ const ReviewRows = memo(function ReviewRows({ file, block, segment, anchors, com
       </NearBox>
     );
   });
+  return first ? <><DiffGap words="Start of the file" end={backOf(first)} />{lines}</> : lines;
 });
 
-/** A file's "…" menu: comment on the whole file, ask about it, read it whole, then where it opens. */
-function FileMenu({ file, worktree, canComment, askable, wholeFile }: {
+/** A file's "…" menu: comment on the whole file, ask about it, read it whole, then where it opens, and last the step that puts it back. */
+function FileMenu({ file, worktree, canComment, askable, wholeFile, reverts, revertHeld }: {
   file: ChangedFile;
   worktree?: Pick<WorktreeRecord, 'id' | 'taskId'>;
   canComment: boolean;
   askable: boolean;
   wholeFile: WholeFileState;
+  reverts: boolean;
+  revertHeld?: string | undefined;
 }) {
   const actions = useReviewActions();
   const [open, setOpen] = useState(false);
@@ -326,7 +348,8 @@ function FileMenu({ file, worktree, canComment, askable, wholeFile }: {
     ...(canComment ? [{ id: 'comment', label: 'Comment on file', onSelect: () => actions.commentOnFile(file.id) }] : []),
     ...(askable ? [{ id: 'ask', label: 'Ask about this file', onSelect: () => actions.askAboutFile(file.id) }] : []),
     ...(whole ? [whole] : []),
-    ...openTargetItems.map((item, index) => (index === 0 && (canComment || askable || whole) ? { ...item, separated: true } : item))
+    ...openTargetItems.map((item, index) => (index === 0 && (canComment || askable || whole) ? { ...item, separated: true } : item)),
+    ...(reverts ? [{ id: 'revert', label: 'Revert file', separated: true, ...(revertHeld ? { disabled: true, disabledReason: revertHeld } : {}), onSelect: () => actions.revert(file.id) }] : [])
   ];
   if (!items.length) return null;
   return (

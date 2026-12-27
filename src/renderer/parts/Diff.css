@@ -92,6 +92,8 @@
 .p-gap__words { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; height: 100%; padding: 0 12px 0 8px; color: inherit; font: inherit; text-align: start; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 div.p-gap__words { padding-left: var(--p-code); }
 .p-gap__words > code { min-width: 0; overflow: hidden; font-family: var(--font-mono); text-overflow: ellipsis; }
+.p-gap__end { --p-hang: 0; display: flex; flex: none; padding-right: 4px; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
+.p-gap:is(:hover, :focus-within) > .p-gap__end { opacity: 1; }
 @media (hover: hover) { button.p-gap__words:hover { background-color: var(--hover); color: var(--text); } }
 button.p-gap__words:active { background-image: linear-gradient(var(--press), var(--press)); }
 :root[data-input-modality='keyboard'] .p-gap__words:focus { box-shadow: var(--focus-halo-inset); }

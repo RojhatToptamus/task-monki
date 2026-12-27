@@ -631,6 +631,14 @@ input.on('line', (line) => {
       }, 1500));
       return;
     }
+    // Claude shortens its memory in a turn whose only step is this call.
+    if (prompt.includes('/compact')) {
+      const _meta = { claudeCode: { toolName: 'compact' } };
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'deterministic-compaction', title: 'Compact conversation', kind: 'think', status: 'in_progress', _meta });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'deterministic-compaction', status: 'completed', _meta });
+      finish(message.id, 'end_turn');
+      return;
+    }
     // An agent that leaves its read-only mode by itself, and then waits.
     if (prompt.includes('[agent-test:leave-read-only]')) {
       session.mode = OPENCODE ? 'build' : 'default';

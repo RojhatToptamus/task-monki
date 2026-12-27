@@ -314,7 +314,13 @@ is Codex's own.
   finished turn. A side chat, a branch and going back use it. The source thread
   stays loaded and goes on.
 - **Commands.** `/` lists the skills that `skills/list` finds for the session's
-  folder. Codex calls one by its name after a `$`.
+  folder. Codex calls one by its name after a `$`. It also lists `/compact`.
+- **`/compact`.** A message that says only this goes as `thread/compact/start`. Codex answers
+  at once and then starts a turn of its own, which holds one `contextCompaction` item. The
+  adapter takes the thread's next `turn/started` as that turn. From there on Stop, the end
+  and a lost App Server are those of every turn. Without that `turn/started` in time, the
+  outcome is not known, as with a lost `turn/start` answer. A second request would interrupt the first
+  and start over, so the chat sends none while one waits or runs.
 - **Tools.** A main chat gets the tools between chats as dynamic tools while the
   person allows them (`CHAT_CLIENT_TOOLS`). The Preview's chat and Designs get
   their own set. A side chat gets none.

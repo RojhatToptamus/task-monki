@@ -817,6 +817,19 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
         recordRevision: existing.recordRevision + 1,
         updatedAt: this.now()
       };
+      // A chat goes on in its session with another model. Its access stays, and the record of it names the model.
+      const { model } = stored.requestedSettings;
+      if (!changesAccessIdentity && model && model !== existing.requestedSettings.model) {
+        stored.accessEpoch = createAgentSessionAccessEpoch({
+          owner: stored.owner,
+          sessionId: stored.id,
+          epoch: existing.accessEpoch.epoch,
+          runtimeId: stored.runtimeId,
+          model,
+          executionContext: existing.executionContext,
+          createdAt: existing.accessEpoch.createdAt
+        });
+      }
       if (changesAccessIdentity) {
         if (
           stored.accessEpoch.epoch !== existing.accessEpoch.epoch ||

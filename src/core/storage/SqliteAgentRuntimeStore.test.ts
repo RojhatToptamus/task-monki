@@ -956,6 +956,16 @@ describe('SqliteAgentRuntimeStore', () => {
     ).rejects.toThrow('immutable after provider delivery');
   });
 
+  it('lets a session go on with another model, and keeps its access and its number', async () => {
+    const fixture = await storeFixture();
+    const session = await fixture.store.createSession(sessionInput('model-session', taskOwner, 'model-session'));
+    const requestedSettings = { ...session.requestedSettings, model: 'another-model' };
+    const changed = await fixture.store.updateSession(session.id, session.recordRevision, { requestedSettings }, 'model-session-changed');
+    expect(changed.requestedSettings.model).toBe('another-model');
+    expect(changed.executionContext).toEqual(session.executionContext);
+    expect(changed.accessEpoch).toEqual({ ...session.accessEpoch, model: 'another-model', executionProfileHash: expect.not.stringMatching(session.accessEpoch.executionProfileHash) });
+  });
+
   it('records provider-observed subagent runs as acknowledged without scheduler send intent', async () => {
     const fixture = await storeFixture();
     const session = await fixture.store.createSession(

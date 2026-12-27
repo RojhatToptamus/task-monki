@@ -93,6 +93,30 @@ The important product rule is:
   - Primary sessions back implementation and follow-up runs.
   - Review sessions use `role: "REVIEW"` and one ordinary read-only turn.
 
+## Reverting a change
+
+`revertChange` puts one file, or one change of it, back in the task's own worktree
+to what the shown comparison starts from: the task's base, the last commit, or the
+code that a review read. It is a person's step and no agent's work, so it moves no
+phase and starts no run.
+
+- It acts only on what the person saw. The file must be the same as in the tree of
+  the Git snapshot that the page showed (`treeSha`). If it is not, the evidence is
+  read again and nothing is written. A file that the person left out of the commits is
+  compared with the diff of that snapshot instead, because `treeSha` holds it as the
+  last commit has it. It stays left out. Since a review it is refused, because that
+  comparison leaves such a file out.
+- It is refused while an implementation run or a review is active, in a task that has
+  ended, in an external checkout, and during a merge or a rebase. A file that no kept
+  tree holds, such as an ignored one, is never written over. A new file that is too
+  large for a capture is refused, because it could not come back.
+- It never reports success where nothing was written.
+- What was staged of the file is let go, because the commit takes the files as they are.
+- Task Monki reads the Git evidence again afterwards. A review of the code before it
+  becomes `STALE` by the rule for every change.
+- `undoRevert` brings the last one back while its files are as it left them. It ends
+  with the app.
+
 ## State flow
 
 ### Initial implementation

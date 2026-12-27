@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ArtifactDescriptor } from '../../shared/contracts';
 import { inspectGitDiffEvidence, parseGitDiffEvidenceForScope, type DiffEvidenceScope, type GitDiffEvidenceInspection, type DiffFile } from '../model/diffEvidence';
+import { filesThatDiffer } from '../model/revert';
 import { runnerAwayWords } from '../model/team';
 import { useHost } from './hostContext';
 import { useReviewData } from './reviewData';
@@ -63,7 +64,7 @@ export function useDiffArtifact(artifactId: string | undefined, artifacts: reado
   const text = known ?? '';
   const inspection = useMemo(() => (text ? inspectGitDiffEvidence(text) : EMPTY_INSPECTION), [text]);
   const filesByScope = useMemo(() => ({
-    all: inspection.files,
+    all: filesThatDiffer(inspection.files),
     committed: text ? parseGitDiffEvidenceForScope(text, 'committed') : [],
     uncommitted: text ? parseGitDiffEvidenceForScope(text, 'uncommitted') : []
   }), [inspection.files, text]);
