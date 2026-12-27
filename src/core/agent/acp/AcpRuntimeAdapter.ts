@@ -1541,10 +1541,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
    * The session's `_meta`: what its connection pins where a repository cannot override it, what its agent's sessions
    * all take, what keeps a session that only reads to its folder, and its standing rules.
    */
-  private async sessionMeta(cwd: string, given: readonly string[], standingRules?: string, settings?: AgentExecutionSettings): Promise<{ _meta: Record<string, unknown> } | Record<string, never>> {
+  private async sessionMeta(cwd: string, given: readonly string[], toolSet?: ClientToolSet, standingRules?: string, settings?: AgentExecutionSettings): Promise<{ _meta: Record<string, unknown> } | Record<string, never>> {
     const pinned = this.connectionSessionMeta();
     const policy = settings && isAcpReadOnlySettings(settings) ? this.profile.readOnlyTurnPolicy : undefined;
-    const reading = policy?.kind === 'SESSION_MODE' ? await policy.claudeCodeOptions?.({ cwd, given, environment: this.options.environment ?? process.env }) : undefined;
+    const reading = policy?.kind === 'SESSION_MODE' ? await policy.claudeCodeOptions?.({
+      cwd, given, ...(toolSet ? { toolServer: toolSet.mcpServerName } : {}), environment: this.options.environment ?? process.env
+    }) : undefined;
     const options = joinClaudeCodeOptions((pinned?.claudeCode as { options?: Record<string, unknown> } | undefined)?.options, this.profile.claudeCodeOptions, reading);
     const meta = {
       ...pinned, ...(Object.keys(options).length ? { claudeCode: { options } } : {}),
@@ -1643,7 +1645,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }> {
     const method = copyOf ? 'session/fork' : 'session/new';
     const client = await this.ensureClient();
-    const meta = await this.sessionMeta(cwd, given, standingRules, settings);
+    const meta = await this.sessionMeta(cwd, given, design?.toolSet, standingRules, settings);
     const additionalDirectories = this.designAdditionalDirectories(design);
     const mcpServers = design
       ? [await this.prepareDesignMcpServer(design)]
@@ -1918,7 +1920,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         `${this.descriptor.displayName} advertised neither ACP session/resume nor session/load.`
       );
     }
-    const meta = await this.sessionMeta(cwd, given, standingRules, settings);
+    const meta = await this.sessionMeta(cwd, given, design?.toolSet, standingRules, settings);
     const additionalDirectories = this.designAdditionalDirectories(design);
     const mcpServers = design
       ? [await this.prepareDesignMcpServer(design)]
