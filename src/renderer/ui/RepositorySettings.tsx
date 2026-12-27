@@ -13,6 +13,9 @@ import { Section } from '../parts/Section';
 import { State } from '../parts/State';
 import { Text } from '../parts/Text';
 import { SettingsList, settingTone } from './settingsList';
+import { WorktreeSetupDialog } from './WorktreeSetupDialog';
+import { Presence } from '../parts/presence';
+import { pluralize } from '../model/formatting';
 
 export interface RepositorySettingsActions {
   addingRepository: boolean;
@@ -108,9 +111,24 @@ function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
               <Text role="code" tone="quiet" lines={1} title={repository.path}>{abbreviateHomePath(repository.path)}</Text>
               <Text role="note">{tasks === 1 ? '1 task' : `${tasks} tasks`}</Text>
             </Line>
+            {repository.status === 'AVAILABLE' ? <SetupLine repository={repository} /> : null}
           </Row>
         );
       })}
     </SettingsList>
+  );
+}
+
+/** What prepares each new worktree of the repository, and the step that changes it. */
+function SetupLine({ repository }: { repository: Repository }) {
+  const [editing, setEditing] = useState(false);
+  const { files = [], command = '' } = repository.worktreeSetup ?? {};
+  const copies = files.length ? pluralize(files.length, 'file') : undefined;
+  return (
+    <Line end={<Button onPress={() => setEditing(true)}>{copies || command ? 'Edit setup' : 'Add setup'}</Button>}>
+      <Text>New worktrees</Text>
+      <Text role="note" lines={1}>{copies ?? (command ? null : 'Nothing is copied or run')}{copies && command ? ', then ' : null}{command ? <Text role="code">{command}</Text> : null}</Text>
+      <Presence>{editing ? <WorktreeSetupDialog repository={repository} onClose={() => setEditing(false)} /> : null}</Presence>
+    </Line>
   );
 }

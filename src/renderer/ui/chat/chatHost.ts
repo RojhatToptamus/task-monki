@@ -83,6 +83,8 @@ export interface ChatHost {
   openChat?(taskId: string): void;
   update(change: Of<UpdateChatRequest>): Promise<void>;
   removeChat(chatId: string): Promise<void>;
+  /** The person's word on a worktree's setup that waits for it. */
+  runSetup?(intent: 'RUN' | 'SKIP'): Promise<void>;
   /** How many other chats end with the agent of this one. */
   endsWith?(chat: Of<ChatRequest>): Promise<number>;
   /** Why messages wait for something this page cannot see, such as the agents of other tasks. */

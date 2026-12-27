@@ -28,6 +28,8 @@ export function testPreviewHostLaunch(): PreviewHostLaunch {
  */
 export function testServiceExecutables() {
   return {
+    // No test asks the shell of whoever runs it.
+    loginPath: async () => process.env.PATH ?? '',
     worktreeRoot: path.join(os.tmpdir(), 'task-monki-worktrees'),
     previewHost: testPreviewHostLaunch(),
     clientToolMcpExecutablePath: process.execPath,

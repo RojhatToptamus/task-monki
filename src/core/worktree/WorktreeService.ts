@@ -17,6 +17,7 @@ import { git, gitSucceeds } from '../git/gitCli';
 import { resolveAgentGitMetadata } from '../git/AgentGitMetadata';
 import { filesNamed, ignoredFilesNamed } from '../../shared/finishedWork';
 import { uncommittedFiles } from '../git/GitSnapshotService';
+import { WORKTREE_SETUP_LIMITS } from '../../shared/worktreeSetup';
 import { UserFacingError } from '../../shared/userFacingError';
 
 export interface WorktreeSpec {
@@ -51,8 +52,10 @@ const MADE_AGAIN = {
   folder: /^(?:node_modules|bower_components|Pods|DerivedData|dist|build|out|target|coverage|\.?venv|__pycache__|[\w.-]+\.egg-info|\.(?:next|nuxt|output|svelte-kit|astro|angular|turbo|parcel-cache|cache|gradle|dart_tool|build|tox|nyc_output|(?:pytest|mypy|ruff)_cache))$/u,
   file: /^(?:\.DS_Store|Thumbs\.db|\.eslintcache|.+\.(?:tsbuildinfo|pyc))$/u
 } as const;
-/** An ignored file up to this size is compared with the repository's own one. */
-const COMPARED_BYTES = 1024 * 1024;
+/** An ignored file up to this size is compared with the repository's own one, as large as one that a setup copies. */
+const COMPARED_BYTES = WORKTREE_SETUP_LIMITS.fileBytes;
+/** An ignored folder with more files than this is not looked into. */
+const COMPARED_FILES = 50;
 
 /** What a removal leaves alone beside uncommitted changes. */
 interface RemovalOptions {
@@ -589,21 +592,26 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
-/** Files that Git ignores and that a person could miss: no tool makes them again, and the repository's own folder has no same one. */
-async function ownIgnoredFiles(worktreePath: string, repositoryPath: string): Promise<string[]> {
-  const listed = (await git(worktreePath, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory', '-z'])).split('\0').filter(Boolean);
-  const own: string[] = [];
-  for (const entry of listed) {
-    const folder = entry.endsWith('/');
-    const name = path.posix.basename(entry);
-    if ((folder ? MADE_AGAIN.folder : MADE_AGAIN.file).test(name)) continue;
-    if (!folder && await sameFile(path.join(worktreePath, entry), path.join(repositoryPath, entry))) continue;
-    own.push(entry);
-  }
-  return own;
+/** What Git ignores in a folder and no tool makes again, by entry with its files. A folder with too many of them has none here. */
+export async function ignoredFiles(folder: string): Promise<Array<{ entry: string; files?: string[] }>> {
+  const list = async (...more: string[]) => (await git(folder, ['ls-files', '--others', '--ignored', '--exclude-standard', '-z', ...more])).split('\0').filter(Boolean);
+  const own = (await list('--directory', '--no-empty-directory')).filter((entry) => !(entry.endsWith('/') ? MADE_AGAIN.folder : MADE_AGAIN.file).test(path.posix.basename(entry)));
+  return Promise.all(own.map(async (entry) => {
+    const files = entry.endsWith('/') ? await list('--', `:(literal)${entry}`).catch(() => undefined) : [entry];
+    return !files || files.length > COMPARED_FILES ? { entry } : { entry, files };
+  }));
 }
 
-async function sameFile(left: string, right: string): Promise<boolean> {
+/** Files that Git ignores and that a person could miss: no tool makes them again, and the repository's own folder has no same one. */
+async function ownIgnoredFiles(worktreePath: string, repositoryPath: string): Promise<string[]> {
+  const own = await Promise.all((await ignoredFiles(worktreePath)).map(async ({ entry, files }) => {
+    const same = files && (await Promise.all(files.map((file) => sameFile(path.join(worktreePath, file), path.join(repositoryPath, file))))).every(Boolean);
+    return same ? undefined : entry;
+  }));
+  return own.filter((entry) => entry !== undefined);
+}
+
+export async function sameFile(left: string, right: string): Promise<boolean> {
   try {
     const [one, other] = await Promise.all([fs.lstat(left), fs.lstat(right)]);
     if (!one.isFile() || !other.isFile() || one.size !== other.size || one.size > COMPARED_BYTES) return false;

@@ -102,6 +102,9 @@ branch at another commit blocks recreation. Restoration never transfers dirty
 files or silently changes the base. The next message of the task's chat restores a
 missing worktree in the same way before its turn starts.
 
+A setup of a new worktree (`WorktreeRecord.setup`) that ran as the app went is not run again
+by itself. Startup records it as failed, and the held message waits for the person's word.
+
 A folder that the person removed (**Remove worktree**) leaves the same record as a missing
 one, and its history says that the person removed it. An interruption before Git removed the folder
 leaves it present. After that, the next start finds it missing. In both cases nothing but the

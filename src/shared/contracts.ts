@@ -537,6 +537,10 @@ export interface WorktreeRecord {
 export interface WorktreeSetup {
   environment: Record<string, string>;
   status?: WorktreeSetupStatus;
+  /** Why it failed, where the exit code does not say it. */
+  reason?: string;
+  /** The person started it themself. */
+  allowed?: true;
   /** What the script printed, its last part, without credentials; or why it could not run. */
   log?: string;
   exitCode?: number;
@@ -544,7 +548,8 @@ export interface WorktreeSetup {
   endedAt?: string;
 }
 
-export const WORKTREE_SETUP_STATUSES = ['RUNNING', 'SUCCEEDED', 'FAILED', 'SKIPPED'] as const;
+/** `WAITING`: it runs before the next message, or for the code of a pull request once the person starts it. */
+export const WORKTREE_SETUP_STATUSES = ['WAITING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'SKIPPED'] as const;
 export type WorktreeSetupStatus = (typeof WORKTREE_SETUP_STATUSES)[number];
 
 export interface GitSnapshotRecord {
@@ -823,6 +828,16 @@ export interface Repository {
   createdAt: string;
   updatedAt: string;
   checkedAt?: string;
+  /** What prepares each new worktree on this computer, once the person saved it. */
+  worktreeSetup?: LocalWorktreeSetup;
+}
+
+/** What prepares each new worktree of a repository on this computer. Only what the person saved there runs. */
+export interface LocalWorktreeSetup {
+  /** Files of the person's own folder that Git ignores, by their paths in the repository. Only names are kept. */
+  files: string[];
+  /** One line for the system's shell; empty where files alone are copied. */
+  command: string;
 }
 
 /** A Git host's repository as This computer's or a runner's record names it: every step reads its host here. */
