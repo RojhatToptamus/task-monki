@@ -125,6 +125,7 @@ export class ServerLink {
   private carry(run: SshRun): void {
     const { stdout: readable, stdin: writable } = run.process;
     const line = Duplex.from({ readable, writable } as unknown as Iterable<never>);
+    line.on('error', () => undefined);
     // The session ends with its line, never before it: Node ends the process when a session is destroyed while bytes wait.
     void run.ended.then(() => line.destroy());
     const session = this.session = http2.connect('http://server', {
