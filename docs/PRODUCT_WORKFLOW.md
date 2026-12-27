@@ -675,6 +675,8 @@ Review:
 - When the agent review asks for action (needs changes, inconclusive, failed,
   stopped, or stale), finishing holds the Now panel even while a PR is open,
   matching the board card's word for the task.
+  While the PR lacks work, the panel says so too ("Changes not pushed") and offers Push update
+  second, beside the review's step, which stays the main one.
 - Treat Mark done anyway as an explicit owner override when review or Git
   evidence is missing, stale, failed, dirty, unavailable, canceled,
   inconclusive, or unresolved.

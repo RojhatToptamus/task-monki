@@ -16,7 +16,7 @@ import { OpenConnectionsContext } from './useConnections';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import type { RendererOperations } from '../../shared/host/operations';
 import type { HostFacts } from '../api/hostClient';
-import { waits } from '../test/rank';
+import { rankOf, waits } from '../test/rank';
 
 const hostOps = { inspectOpenTarget: vi.fn(() => new Promise(() => undefined)), getApplicationPreview: vi.fn(async () => ({ name: 'fixture', hasConfigurationFile: true })), readArtifact: vi.fn(async () => 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n'), readReviewChanges: vi.fn(async () => ({ status: 'UNAVAILABLE', reason: 'NOT_RECORDED' })), listTaskCommits: vi.fn(async () => ({ status: 'UNAVAILABLE' })) } as unknown as RendererOperations;
 
@@ -343,6 +343,26 @@ describe('imported task actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Push update' }));
     await waitFor(() => expect(props.drive.onCreatePullRequest).toHaveBeenCalledWith('task-1', { committed: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the push in the card while the agent review leads it, second and plain, and lets it go once it is out', async () => {
+    const props = pushable();
+    const implementation = props.runs;
+    reviewNeedsChanges(props);
+    props.runs = [...implementation, ...props.runs];
+    props.task = makeTaskRecord({ ...props.task, projection: { ...props.task!.projection, git: 'DIRTY', githubPullRequest: 'OPEN_READY', githubPullRequestNumber: 82 } });
+    props.drive.onCreatePullRequest = vi.fn(async () => undefined);
+    const view = render(<Page {...props} />);
+    const slot = () => within(screen.getByRole('region', { name: 'Current step' }));
+    expect(slot().getByText('Changes not pushed')).toBeDefined();
+    expect(slot().getAllByRole('button').slice(0, 2).map((button) => [button.textContent, rankOf(button)])).toEqual([['Request changes', 'lead'], ['Push update', 'plain']]);
+    expect(screen.getAllByRole('button', { name: 'Push update' })).toHaveLength(1);
+    fireEvent.click(slot().getByRole('button', { name: 'Push update' }));
+    await waitFor(() => expect(props.drive.onCreatePullRequest).toHaveBeenCalledOnce());
+    view.rerender(<Page {...props} task={makeTaskRecord({ ...props.task, projection: { ...props.task!.projection, git: 'PUSHED' } })}
+      gitSnapshot={makeGitSnapshotRecord({ ...props.gitSnapshot, status: 'PUSHED', unstagedCount: 0, workingDiffFileCount: 0 })} />);
+    expect(screen.queryByRole('button', { name: 'Push update' })).toBeNull();
+    expect(slot().queryByText('Changes not pushed')).toBeNull();
   });
 
   it('says in the pull request dialog what it commits, and commits that with the same press', async () => {

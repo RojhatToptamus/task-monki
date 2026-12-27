@@ -76,6 +76,10 @@ Create draft PR      the PR closed without merge and the branch can be published
 Archive task         the PR closed without merge
 ```
 
+While the agent review holds the Now panel, Push update stands there, second and plain,
+with the reason as the panel's fact, and not in the Delivery section. Each push that went
+out says "Pushed." in a toast.
+
 A base that moved leads over failed checks, as its step does: the headline
 reads Merge blocked and the fact names the base ("Conflicts with main", "Behind
 main"), while Fix checks stays offered after Update with <base>. A fork's pull

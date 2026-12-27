@@ -319,5 +319,8 @@ export const DEV_SEED_SCENARIOS: DevSeedScenarioDefinition[] = [
   ]),
   scenario('task-archived', 'workflow', 'Archived task', 'Task is archived as a terminal workflow state.', [
     'phase:ARCHIVED'
+  ]),
+  scenario('delivery-not-pushed-needs-re-review', 'delivery', 'Not pushed, needs re-review', 'The agent review leads while the pull request lacks work.', [
+    'pr:OPEN', 'git:NOT_PUSHED', 'agent-review:STALE'
   ])
 ];
