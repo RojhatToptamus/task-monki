@@ -46,6 +46,7 @@ import { NativeServices } from './nativeServices';
 import { desktopSurfaces } from './desktopSurfaces';
 import { resolveProviderRuntimeCwd } from './providerRuntimeCwd';
 import { ServerLink } from './server/ServerLink';
+import { serverPort } from './server/ports';
 import { SleepBlocker } from './sleepBlocker';
 import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlayHeight, smallestWindowSize } from './windowChrome';
 import { shouldCreateWindowOnActivate } from './windowLifecycle';
@@ -125,10 +126,14 @@ const surfaces = desktopSurfaces(
       const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
       return result.canceled ? undefined : result.filePaths[0];
     },
-    showErrorBox: (title, content) => dialog.showErrorBox(title, content)
+    // On the window, so that main goes on beside it.
+    showErrorBox: (title, content) => (mainWindow ? void dialog.showMessageBox(mainWindow, { type: 'error', message: title, detail: content }) : dialog.showErrorBox(title, content))
   },
   HIDDEN_WINDOW ? async (line) => console.error(`Hidden window: ${line}`) : undefined
 );
+
+/** How long after a press its page can still open an address of a server, which the server names first. */
+const PRESS_MS = 10_000;
 
 function openExternal(url: string): Promise<void> {
   return surfaces.openExternal(url);
@@ -295,11 +300,22 @@ function hardenRendererWindow(
       event.preventDefault();
     }
   });
+  let pressedAt = 0;
+  window.webContents.on('input-event', (_event, { type }) => {
+    if (type === 'mouseDown' || type === 'rawKeyDown') pressedAt = Date.now();
+  });
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (
-      trustPolicy.isTrustedUrl(window.webContents.getURL()) &&
-      isSafeExternalUrl(url)
-    ) {
+    if (!trustPolicy.isTrustedUrl(window.webContents.getURL())) return { action: 'deny' };
+    const port = serverLink && serverPort(url);
+    if (serverLink && port) {
+      // The server names the address, so one press of the person opens one port at most.
+      if (Date.now() - pressedAt < PRESS_MS) {
+        pressedAt = 0;
+        void serverLink.forward(port).then(() => openExternal(url)).catch((error: unknown) => {
+          surfaces.showError('The page could not be opened', error instanceof Error ? error.message : String(error));
+        });
+      }
+    } else if (isSafeExternalUrl(url)) {
       void openExternal(url).catch((error: unknown) => {
         console.error('Task Monki could not open an external link.', error);
       });

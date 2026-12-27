@@ -355,12 +355,16 @@ describe('ConnectionService', () => {
     // Its own home, private to the person, outside the profile's storage.
     expect(signIn.launch).toEqual({ connectionId: chatgpt.id, kind: 'chatgpt-plan', home: path.join(root, 'connections', chatgpt.id) });
     if (process.platform !== 'win32') expect((await fs.stat(signIn.launch.home!)).mode & 0o777).toBe(0o700);
-    signIn.step({ kind: 'BROWSER', url: 'https://auth.openai.com/oauth?state=1' });
-    signIn.step({ kind: 'BROWSER', url: 'https://auth.openai.com/oauth?state=1' });
-    expect(opened).toEqual(['https://auth.openai.com/oauth?state=1']);
-    expect((await service.get(chatgpt.id)).signIn?.step).toEqual({ kind: 'BROWSER', url: 'https://auth.openai.com/oauth?state=1' });
+    const url = 'https://auth.openai.com/oauth?redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback';
+    expect(service.signInPorts()).toEqual([]);
+    signIn.step({ kind: 'BROWSER', url });
+    signIn.step({ kind: 'BROWSER', url });
+    expect(opened).toEqual([url]);
+    expect((await service.get(chatgpt.id)).signIn?.step).toEqual({ kind: 'BROWSER', url });
+    expect(service.signInPorts()).toEqual([1455]);
     signIn.end({ ok: true, account: { label: 'maya@example.com', plan: 'Plus' }, accountHash: 'hash-maya' });
     await reaches(service, chatgpt.id, 'connected');
+    expect(service.signInPorts()).toEqual([]);
     // The page shows the account, from memory; a run's billing holds the kind and plan alone.
     expect((await service.get(chatgpt.id)).account).toEqual({ label: 'maya@example.com', plan: 'Plus' });
     const admitted = await service.admitTurn({ runtimeId: 'codex', connectionId: chatgpt.id });

@@ -12,14 +12,14 @@ import { createDoor, type DoorOptions } from './door';
 import { hostSocketPath, readLine } from './line';
 
 /** The host's part of a socket: a dispatcher that answers with what it was asked. */
-function fakeHost(overrides: Partial<{ hasWork: () => Promise<boolean>; previewPorts: () => Promise<number[]>; init: () => Promise<void> }> = {}) {
+function fakeHost(overrides: Partial<{ hasWork: () => Promise<boolean>; browserPorts: () => Promise<number[]>; init: () => Promise<void> }> = {}) {
   const events = new AppEventBus();
   const calls: unknown[][] = [];
   const host = {
     events,
     init: overrides.init ?? (async () => undefined),
     dispatcher: { call: async (...call: unknown[]) => { calls.push(call); return { asked: call[0], input: call[1] }; } },
-    service: { hasWork: overrides.hasWork ?? (async () => false), previewPorts: overrides.previewPorts ?? (async () => []) }
+    service: { hasWork: overrides.hasWork ?? (async () => false), browserPorts: overrides.browserPorts ?? (async () => []) }
   } as unknown as DoorOptions['host'];
   return { host, events, calls };
 }
@@ -198,7 +198,7 @@ describePosix('the socket of a host on a server', () => {
     onTestFinished(() => void server.close());
     const { port } = server.address() as net.AddressInfo;
     const ports: number[] = [];
-    const { session } = await connect(await open(fakeHost({ previewPorts: async () => ports }).host));
+    const { session } = await connect(await open(fakeHost({ browserPorts: async () => ports }).host));
     const status = async (target: string) => (await once(request(session, target), 'response'))[0][':status'];
     expect(await status(`/port/${port}`)).toBe(404);
 

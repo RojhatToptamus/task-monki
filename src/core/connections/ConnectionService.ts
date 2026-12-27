@@ -7,6 +7,7 @@ import {
   type ActiveConnections,
   effectiveConnectionId,
   isSystemConnectionId,
+  signInPort,
   storedConnectionId,
   systemConnectionId,
   type ConnectionAccount,
@@ -862,6 +863,11 @@ export class ConnectionService {
     await this.apply(record.id, readiness.canStart ? { type: 'ACCOUNT_READ' }
       : readiness.status === 'AUTHENTICATION_REQUIRED' ? { type: 'SIGNED_OUT' }
         : { type: 'FAILED', code: readiness.diagnostics.some((diagnostic) => diagnostic.code === 'RUNTIME_TOO_OLD') ? 'RUNTIME_TOO_OLD' : 'RUNTIME_UNAVAILABLE' });
+  }
+
+  /** The ports that sign-ins under way wait on for the person's browser. */
+  signInPorts(): number[] {
+    return [...this.signIns.values()].flatMap(({ step }) => (step && signInPort(step.url)) ?? []);
   }
 
   private stepped(signIn: SignInInProgress, step: ConnectionSignInStep): void {

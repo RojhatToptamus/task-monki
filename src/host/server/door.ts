@@ -11,7 +11,7 @@ const MAX_STREAMS = 128;
 
 export interface DoorOptions {
   version: string;
-  host: Pick<Host, 'dispatcher' | 'events' | 'init'> & { service: Pick<Host['service'], 'hasWork' | 'previewPorts'> };
+  host: Pick<Host, 'dispatcher' | 'events' | 'init'> & { service: Pick<Host['service'], 'hasWork' | 'browserPorts'> };
   /** Ends the host, and this process with it. */
   stop(): void;
 }
@@ -62,7 +62,7 @@ export function createDoor({ version, host, stop }: DoorOptions): net.Server {
   }
 }
 
-/** `/host` carries the frames of a window and this host; `/port/<n>` a connection to a running preview. */
+/** `/host` carries the frames of a window and this host; `/port/<n>` a connection to a running preview or a sign-in. */
 async function serveStream(stream: ServerHttp2Stream, path: string, host: DoorOptions['host']): Promise<void> {
   if (path === '/host') {
     stream.respond({ ':status': 200 });
@@ -70,7 +70,7 @@ async function serveStream(stream: ServerHttp2Stream, path: string, host: DoorOp
     return;
   }
   const port = Number(/^\/port\/(\d{1,5})$/u.exec(path)?.[1]);
-  if (!port || !(await host.service.previewPorts()).includes(port)) {
+  if (!port || !(await host.service.browserPorts()).includes(port)) {
     stream.respond({ ':status': 404 }, { endStream: true });
     return;
   }
