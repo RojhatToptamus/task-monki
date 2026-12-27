@@ -65,7 +65,8 @@ if (process.argv.includes('--check')) {
   const programs = [
     ...await Promise.all(['@openai/codex', '@agentclientprotocol/claude-agent-acp', SDK].map(async (name) => [name, lockedVersion(name), (await newest(name)).version])),
     ['Claude Code, stable', current['claude-code'].oldest, claudeCodeStable],
-    ...Object.entries(versions).map(([name, version]) => [name, current[name].version, version])
+    // A server's Node has an entry for each processor, and one version.
+    ...Object.entries(versions).map(([name, version]) => [name, (current[name] ?? current[`${name}-linux-x64`]).version, version])
   ];
   for (const [name, version, latest] of programs) console.log(version === latest ? `${name} ${version}` : `${name} ${version} is behind ${latest}`);
   process.exit(programs.some(([, version, latest]) => version !== latest) ? 1 : 0);
