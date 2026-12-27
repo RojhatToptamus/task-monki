@@ -1184,8 +1184,9 @@ export class TaskManagerService {
       // A push to an opened pull request went to that request's branch, last seen at its recorded head.
       remoteBranch: latestPublication && latestPublication.branchName !== worktree.branchName
         ? latestPublication.branchName : undefined,
-      // Recorded when the push was requested; a later observation could be the push itself.
-      previousRemoteSha: latestPublication?.previousRemoteSha,
+      // Recorded when the push was requested, or by the push before it; a later observation could be the push itself.
+      previousRemoteSha: latestPublication?.previousRemoteSha ??
+        lastPushedHead(snapshot.branchPublications, task.id, latestPublication?.branchName ?? worktree.branchName),
       failureDetail:
         originalBranchPublishFailure(latestPublication) ??
         (!latestPublication
@@ -1212,10 +1213,7 @@ export class TaskManagerService {
       worktree
     );
     if (reconciled?.status === 'AMBIGUOUS') {
-      throw new UserFacingError(
-        reconciled.error ??
-          'It is not clear whether the last push arrived. Check the branch on the remote, then push again.'
-      );
+      throw unclearPush(reconciled);
     }
     return reconciled;
   }
@@ -5360,10 +5358,8 @@ export class TaskManagerService {
     // Where the branch is on the remote by Task Monki's own records: its last push, and its pull request's
     // observed head. Refs in the checkout are not read, since whatever works in it can move them.
     const pullRequest = await this.store.getLatestPullRequest(task.id);
-    const lastPushed = snapshot.branchPublications
-      .filter((record) => record.taskId === task.id && record.branchName === worktree.branchName && record.status === 'PUSHED')
-      .reduce<BranchPublicationRecord | undefined>((latest, record) => !latest || record.updatedAt > latest.updatedAt ? record : latest, undefined);
-    const remoteHeads = [lastPushed?.headSha, pullRequest?.headRefName === worktree.branchName ? pullRequest.headRefOid : undefined];
+    const lastPushed = lastPushedHead(snapshot.branchPublications, task.id, worktree.branchName);
+    const remoteHeads = [lastPushed, pullRequest?.headRefName === worktree.branchName ? pullRequest.headRefOid : undefined];
 
     const landed = await this.personsLfsPush(task, worktree, githubReady, latestGit.headSha, { remoteHeads, remoteUrl });
     if (landed) {
@@ -5387,6 +5383,7 @@ export class TaskManagerService {
       remoteName: githubReady.remoteName,
       remoteUrl,
       ...(pushUrl ? { pushUrl } : {}),
+      previousRemoteSha: lastPushed,
       expectedHeadSha: latestGit.headSha,
       expectedGitCommonDir: latestGit.gitCommonDir,
       refusal: (output) => delivery.pushRefusal?.(output)
@@ -7481,7 +7478,14 @@ function recordedPushUrl(url: string): string {
 
 /** A publication as records keep it and the person reads it: without credentials. */
 /** A publication that failed: its record's words, or Git's behind the failure. A refusal of the loan's token stays one. */
+/** The person reads the first line, and what Git said stands under Details. */
+function unclearPush({ error = 'It is not clear whether the last push arrived. Check the branch on the remote, then push again.' }: BranchPublicationRecord): UserFacingError {
+  const [said, ...output] = error.split('\n');
+  return new UserFacingError(said!, { detail: output.join('\n') });
+}
+
 function publicationFailed(stored: BranchPublicationRecord, { refused, gitOutput }: Pick<PublishedBranch, 'refused' | 'gitOutput'>): Error {
+  if (stored.status === 'AMBIGUOUS') return unclearPush(stored);
   const failed = gitOutput ? new UserFacingError('The push failed.', { detail: stored.error }) : new UserFacingError(stored.error ?? 'The push failed.');
   return refused ? new GitHostTokenRefusedError(failed) : failed;
 }
@@ -7523,6 +7527,13 @@ function sameBranchPublicationObservation(
     Object.entries(observed).filter(([, value]) => value !== undefined)
   );
   return isDeepStrictEqual(storedObservation, normalizedObserved);
+}
+
+/** Where Task Monki's own last push left a branch on its remote. */
+function lastPushedHead(publications: readonly BranchPublicationRecord[], taskId: string, branchName: string): string | undefined {
+  return publications
+    .filter((record) => record.taskId === taskId && record.branchName === branchName && record.status === 'PUSHED')
+    .reduce<BranchPublicationRecord | undefined>((latest, record) => !latest || record.updatedAt > latest.updatedAt ? record : latest, undefined)?.headSha;
 }
 
 function originalBranchPublishFailure(

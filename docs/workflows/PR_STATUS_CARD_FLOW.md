@@ -466,7 +466,8 @@ git ls-remote --heads <remote> refs/heads/<branch>
 ```
 
 An interrupted push is reconciled against that exact remote ref and attempted
-local HEAD. A differing or unreadable ref remains `AMBIGUOUS`. The next explicit
+local HEAD. A ref that still stands at the commit of Task Monki's push before it proves that the push did not
+land, so it is `FAILED` and can go again. Any other differing or unreadable ref remains `AMBIGUOUS`. The next explicit
 delivery action performs the same read-only check before local auto-commit,
 GitHub preflight, or push; it never retries from persisted intent alone.
 Unchanged ambiguous observations reuse the existing publication record.

@@ -631,7 +631,7 @@ function createDraftPrAvailability(
   }
   if (branchPublication?.status === 'AMBIGUOUS') {
     const reason =
-      branchPublication.error ??
+      branchPublication.error?.split('\n')[0] ??
       'It is not clear whether the last push arrived';
     return {
       showAction: true,
@@ -810,7 +810,7 @@ function deriveFreshness(input: {
   );
   // A push that failed or went unconfirmed is named as the board names it, with what the remote said.
   if (branchPublication?.status === 'AMBIGUOUS') {
-    const line = branchPublication.error ?? 'Last push not confirmed';
+    const line = branchPublication.error?.split('\n')[0] ?? 'Last push not confirmed';
     // Without the remote's own words, the title says it all.
     return { kind: 'BRANCH_DIVERGED', line, ...(branchPublication.error ? { fact: line } : {}), headline: 'Push unconfirmed' };
   }

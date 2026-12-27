@@ -53,7 +53,7 @@ export async function publishBranch(input: {
     taskId: input.task.id, iterationId: input.worktree.iterationId, worktreeId: input.worktree.id,
     remoteName, branchName, remoteRef: `${remoteName}/${branchName}`, headSha,
     ...(input.remoteUrl ? { remoteUrl: input.remoteUrl } : {}),
-    ...(input.remoteBranch && input.previousRemoteSha ? { previousRemoteSha: input.previousRemoteSha } : {})
+    ...(input.previousRemoteSha ? { previousRemoteSha: input.previousRemoteSha } : {})
   };
   if (!isGitObjectId(headSha)) return { ...base, status: 'FAILED', error: 'The branch’s last commit could not be read. Refresh, then push again.' };
   if (!external) {
@@ -145,6 +145,7 @@ export async function publishBranch(input: {
       worktree: input.worktree,
       remoteName,
       remoteUrl: input.remoteUrl,
+      previousRemoteSha: input.previousRemoteSha,
       expectedHeadSha: headSha,
       failureDetail: pushError
     }));
@@ -212,7 +213,8 @@ export async function reconcileBranchPublication(input: {
       ...base,
       status: 'AMBIGUOUS',
       error:
-        `It is not clear whether the last push arrived: ${errorMessage(error)}` +
+        // The first line is for the person, and the rest what Git said.
+        `It is not clear whether the last push arrived. Push again to find out.\n${errorMessage(error)}` +
         (input.failureDetail ? ` Original push error: ${input.failureDetail}` : '')
     };
   }
