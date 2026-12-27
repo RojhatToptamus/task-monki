@@ -79,10 +79,13 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     const main = { refName: 'refs/heads/main', displayName: 'main', sha: 'a'.repeat(40), current: true };
     const release = { refName: 'refs/heads/release', displayName: 'release', sha: 'b'.repeat(40), current: false };
     const moved = { ...release, sha: 'c'.repeat(40) };
-    let bases = [main, release];
+    const ofTask = { refName: 'refs/heads/task-monki/task-12345678-round-the-tax', displayName: 'task-monki/task-12345678-round-the-tax', sha: 'd'.repeat(40), current: false, ofTask: true as const };
+    let bases = [main, release, ofTask];
     const onCreate = vi.fn(async (_input: unknown, _options: { start: boolean; base?: unknown }) => undefined);
     renderPanel({ onCreate, onListBases: async () => bases });
     fireEvent.click(await screen.findByRole('button', { name: 'Base branch: main' }));
+    // The branches of other tasks stand apart from the person's own.
+    expect(within(await screen.findByRole('group', { name: 'Tasks' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['round-the-tax12345678']);
     fireEvent.click(await screen.findByRole('option', { name: /^release/u }));
     expect(await screen.findByRole('button', { name: 'Base branch: release' })).toBeTruthy();
     bases = [main, moved];

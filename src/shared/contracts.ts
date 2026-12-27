@@ -1217,6 +1217,8 @@ export interface WorktreeBaseOption {
   displayName: string;
   sha: string;
   current: boolean;
+  /** Task Monki made it for a task. */
+  ofTask?: true;
 }
 
 export interface WorktreePreparationCreateInspection {
@@ -1435,7 +1437,23 @@ export interface TestExternalToolRequest {
   executablePath?: string | null;
 }
 
-export type OpenTargetAppId =
+/** The terminals that can be opened in a folder. `default-terminal` is the one that a Linux system names itself. */
+export type OpenTargetTerminalId =
+  | 'terminal'
+  | 'iterm'
+  | 'ghostty'
+  | 'warp'
+  | 'windows-terminal'
+  | 'gnome-terminal'
+  | 'ptyxis'
+  | 'konsole'
+  | 'xfce-terminal'
+  | 'kitty'
+  | 'alacritty'
+  | 'wezterm'
+  | 'default-terminal';
+
+export type OpenTargetEditorId =
   | 'vscode'
   | 'vscode-insiders'
   | 'cursor'
@@ -1443,7 +1461,9 @@ export type OpenTargetAppId =
   | 'sublime'
   | 'intellij-idea'
   | 'xcode'
-  | 'default';
+  | 'zed';
+
+export type OpenTargetAppId = OpenTargetEditorId | OpenTargetTerminalId | 'default';
 
 export interface OpenTargetDetectedApp {
   id: OpenTargetAppId;
@@ -1485,11 +1505,12 @@ export interface OpenTargetInspection {
     kind: 'file' | 'directory' | 'other' | 'missing';
   };
   apps: OpenTargetDetectedApp[];
+  /** The terminals that are installed, where the target has a folder for them. */
+  terminals: OpenTargetDetectedApp[];
   preferredAppId: OpenTargetAppId;
   revealLabel: string;
   canOpen: boolean;
   canReveal: boolean;
-  canOpenTerminal: boolean;
   canCopyFileContents: boolean;
   copyFileContentsDisabledReason?: string;
   disabledReason?: string;

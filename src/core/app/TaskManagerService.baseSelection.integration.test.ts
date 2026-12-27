@@ -35,6 +35,32 @@ describe('Explicit worktree base selection', () => {
     await expect(fs.readFile(path.join(scenario.repositoryPath, 'README.md'), 'utf8')).resolves.toBe('source edit\n');
   }, 20_000);
 
+  it('offers what is checked out first, then the default branch, then the newest work, and the branches of tasks last', async () => {
+    const scenario = await scenarios.create();
+    const repo = scenario.repositoryPath;
+    const main = (await git(repo, ['branch', '--show-current'])).trim();
+    const order = async () => (await scenario.service.inspectDesignRepository({ repositoryId: scenario.repositoryId })).bases.map((base) => base.displayName);
+    /** A branch whose one commit is from that day. */
+    const branch = async (name: string, day: number) => {
+      const date = `2026-01-${String(day).padStart(2, '0')}T12:00:00Z`;
+      const sha = (await git(repo, ['commit-tree', '-p', main, '-m', name, `${main}^{tree}`], { env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date } })).trim();
+      await git(repo, ['branch', name, sha]);
+    };
+    await branch('fix/2', 9);
+    await branch('fix/14', 3);
+    await branch('task-monki/task-12345678-round-the-total', 28);
+    await git(repo, ['checkout', '-q', 'fix/14']);
+    // Without a default branch that Git knows, the newest work comes next.
+    expect(await order()).toEqual(['fix/14', main, 'fix/2', 'task-monki/task-12345678-round-the-total']);
+    await branch('next', 31);
+    await git(repo, ['update-ref', 'refs/remotes/origin/fix/2', 'fix/2']);
+    await git(repo, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/fix/2']);
+    expect((await order()).slice(0, 2)).toEqual(['fix/14', 'fix/2']);
+    // A task's branch that is checked out is what new work starts from.
+    await git(repo, ['checkout', '-q', 'task-monki/task-12345678-round-the-total']);
+    expect((await order())[0]).toBe('task-monki/task-12345678-round-the-total');
+  }, 20_000);
+
   it('requires a new confirmation when a branch moves and keeps one bound base after repeated or conflicting requests', async () => {
     const scenario = await scenarios.create();
     const task = await scenario.createTask();

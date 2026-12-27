@@ -4,6 +4,7 @@ import { buildOpenTargetMenuModel, type OpenTargetMenuItem } from '../model/open
 import { ContextMenu, type MenuItem } from '../parts/Menu';
 import { useHost } from './hostContext';
 import type { RendererOperations } from '../../shared/host/operations';
+import { rememberOpenApp, usedOpenApps } from './openApps';
 import { failureMessage } from '../model/failureMessage';
 
 /**
@@ -46,11 +47,12 @@ export function useOpenTargetMenuItems(
       { id: 'reveal', label: revealLabel(), disabled: true }
     ];
   }
-  const model = buildOpenTargetMenuModel(inspection);
+  const model = buildOpenTargetMenuModel(inspection, usedOpenApps());
   const toItem = (item: OpenTargetMenuItem): MenuItem => ({
     id: item.id,
     label: item.label,
     meta: item.meta,
+    ...(item.separated ? { separated: true } : {}),
     disabled: item.disabled,
     disabledReason: item.disabled ? item.disabledReason : undefined,
     onSelect: run(item)
@@ -76,6 +78,7 @@ export function OpenTargetContextMenu({ target, position, onClose, onError }: {
 async function executeOpenTargetAction(ops: RendererOperations, target: OpenTargetRef, item: OpenTargetMenuItem): Promise<void> {
   const result = await ops.executeOpenTargetAction({ target, action: item.action, appId: item.appId });
   if (!result.ok) throw new Error(result.message ?? 'That did not work.');
+  if (item.appId) rememberOpenApp(item.appId);
   if (result.clipboardText !== undefined) await writeClipboard(result.clipboardText);
 }
 

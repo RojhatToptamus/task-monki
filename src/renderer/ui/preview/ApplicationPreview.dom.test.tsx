@@ -639,7 +639,7 @@ it('opens the selected source through desktop actions and keeps a failed open re
     target: { type: 'previewSource', kind: 'directory' },
     apps: [{ id: 'vscode', label: 'VS Code' }, { id: 'default', label: 'Default app' }],
     preferredAppId: 'vscode', revealLabel: 'Reveal in Finder',
-    canOpen: true, canReveal: true, canOpenTerminal: false, canCopyFileContents: false
+    canOpen: true, canReveal: true, terminals: [], canCopyFileContents: false
   });
   api.inspectApplicationPreviewConfiguration.mockResolvedValue({ ...inspected, description: { ...inspected.description, spec: {
     name: 'fixture', type: 'environment', primary: 'web', timeoutMs: 1000,

@@ -52,23 +52,35 @@ export function requireValidRepository(preflight: RepositoryPreflight): void {
   throw new UserFacingError('Git could not read this folder as a repository.', { detail: preflight.error });
 }
 
+/** The branches that Task Monki makes for its tasks (`WorktreeService.buildSpecFromBase`). */
+const TASK_BRANCHES = 'refs/heads/task-monki/';
+
+/**
+ * What new work can start from, in the order that a person looks for it: what is checked out, the repository's default
+ * branch, the others by their newest commit, and last the branches of tasks.
+ */
 export async function inspectRepositoryWorktreePreparation(
   repositoryPath: string
 ): Promise<WorktreeBaseOption[]> {
   const preflight = await validateRepositoryPath(repositoryPath);
   requireValidRepository(preflight);
   const root = preflight.root ?? repositoryPath;
-  const [headOutput, currentRef, branchOutput] = await Promise.all([
+  const [headOutput, currentRef, defaultRef, branchOutput] = await Promise.all([
     git(root, ['rev-parse', '--verify', 'HEAD^{commit}']),
     readCurrentBranchRef(root),
+    readDefaultBranchRef(root),
     git(root, [
       'for-each-ref',
+      '--sort=refname',
+      '--sort=-committerdate',
       '--format=%(refname)%00%(refname:short)%00%(objectname)%00%(objecttype)',
       'refs/heads'
     ])
   ]);
   const headSha = requireFullObjectId(headOutput.trim());
   const branchOptions = parseLocalBranchOptions(branchOutput, currentRef);
+  const place = ({ refName, current, ofTask }: WorktreeBaseOption) => (current ? 0 : refName === defaultRef ? 1 : ofTask ? 3 : 2);
+  branchOptions.sort((left, right) => place(left) - place(right));
   const bases = currentRef
     ? branchOptions
     : [
@@ -120,6 +132,15 @@ async function readCurrentBranchRef(repositoryPath: string): Promise<string | un
   }
 }
 
+/** The local branch of the one that a clone began with, where Git knows it. */
+async function readDefaultBranchRef(repositoryPath: string): Promise<string | undefined> {
+  const heads = (await git(repositoryPath, ['for-each-ref', '--format=%(refname)%00%(symref)', 'refs/remotes/*/HEAD'])).split('\n').filter(Boolean)
+    .map((line) => line.split('\0') as [head: string, points: string]);
+  const [head, points] = heads.find(([name]) => name === 'refs/remotes/origin/HEAD') ?? heads[0] ?? [];
+  const remote = head?.slice(0, -'HEAD'.length);
+  return remote && points?.startsWith(remote) ? `refs/heads/${points.slice(remote.length)}` : undefined;
+}
+
 function parseLocalBranchOptions(
   output: string,
   currentRef: string | undefined
@@ -143,11 +164,11 @@ function parseLocalBranchOptions(
           refName,
           displayName,
           sha: requireFullObjectId(rawSha),
-          current: refName === currentRef
+          current: refName === currentRef,
+          ...(refName.startsWith(TASK_BRANCHES) ? { ofTask: true as const } : {})
         }
       ];
-    })
-    .sort((left, right) => left.displayName.localeCompare(right.displayName));
+    });
 }
 
 function requireFullObjectId(value: string): string {

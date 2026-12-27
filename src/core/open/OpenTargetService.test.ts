@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { testDirectory } from '../../testSupport/testDirectory';
-import type { Repository, WorktreeRecord } from '../../shared/contracts';
+import type { OpenTargetAppId, Repository, WorktreeRecord } from '../../shared/contracts';
 import { git } from '../git/gitCli';
 import { GitIgnoreChecks } from '../git/gitIgnores';
 import {
@@ -189,7 +189,7 @@ describe('OpenTargetService', () => {
     await expect(service.inspect({ target }, context)).resolves.toMatchObject({
       canOpen: exists,
       canReveal: true,
-      canOpenTerminal: true
+      terminals: []
     });
     await expect(service.execute({ target, action: 'copyPath' }, context))
       .resolves.toEqual({ ok: true, clipboardText: '/repo' });
@@ -287,34 +287,40 @@ describe('OpenTargetService', () => {
     expect(host.defaults).toEqual(['/repo']);
   });
 
-  it('opens worktrees in Terminal on macOS', async () => {
-    const host = new FakeOpenTargetHost({
-      '/repo': directory(),
-      '/worktree': directory()
-    });
+  const TERMINAL = '/System/Applications/Utilities/Terminal.app';
+  const HOSTILE = '/work/it\'s "my"; $(touch x) `folder`';
+  const inWorktree = (appId?: OpenTargetAppId) => ({ action: 'openTerminal' as const, ...(appId ? { appId } : {}), target: { type: 'worktree' as const, taskId: 'task-1', worktreeId: 'worktree-1' } });
+
+  it('offers the terminals that a Mac has and opens the chosen one in the folder, whatever the folder is called', async () => {
+    const host = new FakeOpenTargetHost({ [TERMINAL]: directory(), '/Applications/Ghostty.app': directory(), '/repo': directory(), [HOSTILE]: directory() });
     const service = new OpenTargetService(host);
-
-    await expect(
-      service.execute(
-        {
-          action: 'openTerminal',
-          target: {
-            type: 'worktree',
-            taskId: 'task-1',
-            worktreeId: 'worktree-1'
-          }
-        },
-        testContext()
-      )
-    ).resolves.toMatchObject({ ok: true });
-
+    const context = testContext({ worktreePath: HOSTILE });
+    const inspection = await service.inspect(inWorktree(), context);
+    expect(inspection.terminals).toEqual([{ id: 'terminal', label: 'Terminal' }, { id: 'ghostty', label: 'Ghostty' }]);
+    await expect(service.execute(inWorktree('ghostty'), context)).resolves.toEqual({ ok: true });
+    await expect(service.execute(inWorktree(), context)).resolves.toEqual({ ok: true });
     expect(host.launched).toEqual([
-      {
-        executable: 'open',
-        argv: ['-a', 'Terminal', '/worktree'],
-        cwd: undefined
-      }
+      { executable: 'open', argv: ['-a', '/Applications/Ghostty.app', HOSTILE], cwd: HOSTILE },
+      { executable: 'open', argv: ['-a', TERMINAL, HOSTILE], cwd: HOSTILE }
     ]);
+    await expect(service.execute(inWorktree('iterm'), context)).resolves.toEqual({ ok: false, message: 'This terminal is not installed any more.' });
+  });
+
+  it('gives each Linux terminal the folder as one argument, and names the system\'s own only where it knows no other', async () => {
+    const folder = { '/repo': directory(), [HOSTILE]: directory() };
+    const known = new FakeOpenTargetHost({ ...folder, '/bin/konsole': executable(), '/bin/kitty': executable(), '/bin/x-terminal-emulator': executable() }, { platform: 'linux' });
+    const service = new OpenTargetService(known);
+    const context = testContext({ worktreePath: HOSTILE });
+    expect((await service.inspect(inWorktree(), context)).terminals.map(({ id }) => id)).toEqual(['konsole', 'kitty']);
+    await service.execute(inWorktree('konsole'), context);
+    await service.execute(inWorktree('kitty'), context);
+    expect(known.launched).toEqual([
+      { executable: '/bin/konsole', argv: ['--workdir', HOSTILE], cwd: HOSTILE },
+      { executable: '/bin/kitty', argv: ['--directory', HOSTILE], cwd: HOSTILE }
+    ]);
+    const other = new FakeOpenTargetHost({ ...folder, '/bin/x-terminal-emulator': executable() }, { platform: 'linux' });
+    await new OpenTargetService(other).execute(inWorktree(), context);
+    expect(other.launched).toEqual([{ executable: '/bin/x-terminal-emulator', argv: [], cwd: HOSTILE }]);
   });
 
   it('detects and opens Windows editors from PATH with PATHEXT', async () => {
@@ -416,7 +422,7 @@ describe('OpenTargetService', () => {
       context
     );
 
-    expect(inspection.canOpenTerminal).toBe(true);
+    expect(inspection.terminals).toEqual([{ id: 'windows-terminal', label: 'Windows Terminal' }]);
     await expect(
       service.execute(
         {
@@ -434,8 +440,9 @@ describe('OpenTargetService', () => {
     expect(host.launched).toEqual([
       {
         executable: 'C:\\Windows\\System32\\wt.EXE',
-        argv: ['-d', 'C:\\worktree'],
-        cwd: undefined
+        // It ends a command at a semicolon, which a folder can have in its name, so it gets none.
+        argv: ['-d', '.'],
+        cwd: 'C:\\worktree'
       }
     ]);
   });
