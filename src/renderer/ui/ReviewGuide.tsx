@@ -90,13 +90,13 @@ function GuideBeforeWalkthrough({ scope }: { scope: GuideScope }) {
   ), [model.ordered]);
   const running = guide.status === 'running';
   return (
-    <Stage id="folders" label="The change by folder" place={guideByline(reviewing?.agent)} title={running ? 'Arrives with the review' : guide.reason ?? 'Not written yet'} words={<>
+    <Stage id="folders" label="The change by folder" place={guideByline(reviewing?.agent)} title={running ? 'Arrives with the review' : props.review?.failure ?? guide.reason ?? 'Not written yet'} words={<>
       {running ? reviewing?.activity ? <Text role="note" lines={1} title={reviewing.activity}>{reviewing.activity}</Text> : null
         // Without files, why: the capture could not be read, or holds none.
         : model.reading ? <Bone size="short" /> : model.ordered.length === 0 && model.emptyText ? <Text tone="soft">{model.emptyText}</Text>
           : <Line><Text tone="soft">{pluralize(model.ordered.length, 'file')} changed</Text><DiffStat additions={totals.additions} deletions={totals.deletions} /></Line>}
       {running ? reviewing?.onStop ? <Steps><Button state={reviewing.stop} onPress={reviewing.onStop}>Stop review</Button></Steps> : null
-        : run ? <Steps><Button look={model.runLeads || !model.footLeads ? 'main' : 'plain'} state={run.state} busy="Starting…" held={run.disabledReason} onPress={run.onRun}>{run.label}</Button></Steps> : null}
+        : run ? <Steps><Button look={model.runLeads || !model.footLeads ? 'main' : 'plain'} state={run.state} busy="Starting…" held={run.disabledReason} onPress={run.onRun}>{run.label}</Button>{props.review?.failureStep ? <Button onPress={props.review.failureStep.onPress}>{props.review.failureStep.label}</Button> : null}</Steps> : null}
     </>}>
       {guide.outside.findings.length || guide.outside.discussions.length ? <DiffFiles numbers={model.gutterWidth}><GeneralBands findings={guide.outside.findings} discussions={guide.outside.discussions} /></DiffFiles> : null}
       {guide.folders.map(({ folder, fileIds }) => (

@@ -317,6 +317,11 @@ Expected UI:
     review again (`canRequestReviewChanges`).
 - `FAILED` or `CANCELED`
   - Prefer re-run or inspect debug details.
+  - A failed review says why in one sentence, read from its run as a chat reads a turn
+    (`readingFailure` in `src/shared/turnFailure.ts`). The Now panel says it where it leads with the
+    review, the Agent review section where it does not, and the Review tab. Where another agent,
+    another model or a sign-in helps, that step stands beside Run review again. An error of the
+    agent's program stays in Debug.
   - Request changes only through open findings, as for an inconclusive review.
 
 ### Finding decisions

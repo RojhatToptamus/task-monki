@@ -157,7 +157,7 @@ function customExecutableWords(own: OwnLogin | undefined): string | undefined {
   switch (own?.reason) {
     case 'NOT_FOUND': return 'Custom executable not found';
     case 'TOO_NEW': return 'Custom executable is newer than Task Monki supports';
-    case 'TOO_OLD': return 'Custom executable is older than Task Monki supports';
+    case 'TOO_OLD': return own.version && own.oldest ? `Custom executable is ${own.version}, needs ${own.oldest} or newer` : 'Custom executable is older than Task Monki supports';
     case 'FAILED': return 'Custom executable could not run';
     default: return undefined;
   }

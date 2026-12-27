@@ -31,6 +31,7 @@ import {
   type CodexExternalToolSettings
 } from './CodexToolConfig';
 import { CODEX_ENVIRONMENT_POLICY } from './CodexEnvironmentPolicy';
+import type { OwnInstall } from '../../../shared/connections';
 import { CODEX_PROTOCOL_RUNTIME_VERSION, CODEX_PROTOCOL_SCHEMA_HASH } from './protocol/metadata';
 import {
   REDACTED_CREDENTIAL,
@@ -154,7 +155,7 @@ export class CodexAppServerSupervisor {
   private shuttingDown = false;
   private lifecycleFailure?: Error;
   private runtimeDiagnostics: CodexRuntimeProbeResult[] = [];
-  private found?: { version?: string };
+  private found?: OwnInstall;
   /** A key read for a start: redacted from every diagnostic and journal of this supervisor. */
   private readonly secretValues: string[] = [];
   private apiKeyLoginFailureReason?: string;
@@ -184,7 +185,7 @@ export class CodexAppServerSupervisor {
    * The Codex on this computer that the last start found, never the downloaded one: the version it
    * runs or refused; none where it found no Codex. Undefined before a start has resolved one.
    */
-  get foundRuntime(): { version?: string } | undefined {
+  get foundRuntime(): OwnInstall | undefined {
     return this.found && { ...this.found };
   }
 
@@ -1035,10 +1036,11 @@ async function terminateAndConfirm(
   );
 }
 
-/** The first Codex on this computer whose version was read. */
-function ownCodex(probes: readonly CodexRuntimeProbeResult[]): { version?: string } {
-  const version = probes.find((probe) => probe.version && probe.candidate.source !== 'download')?.version;
-  return version ? { version } : {};
+/** The first Codex on this computer whose version was read, or the named one that is there and did not say it. */
+function ownCodex(probes: readonly CodexRuntimeProbeResult[]): OwnInstall {
+  const own = probes.find((probe) => probe.version && probe.candidate.source !== 'download');
+  if (!own?.version) return { found: probes.some((probe) => probe.candidate.explicit && !probe.missing) };
+  return { found: true, version: own.version, ...(own.tooOld ? { oldest: CODEX_PROTOCOL_RUNTIME_VERSION } : {}) };
 }
 
 function waitForSpawn(child: ChildProcessWithoutNullStreams): Promise<void> {

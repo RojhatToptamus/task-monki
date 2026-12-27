@@ -510,7 +510,8 @@ describe("Claude connections' processes on This computer", () => {
     const terminal = (runId: string) => waitFor(() => fixture.runtimeTerminals.find((event) => event.runId === runId));
     expect(await terminal(refused)).toMatchObject({ status: 'failed', connectionRefusal: 'SIGN_IN' });
     expect(await terminal(keyRefused)).toMatchObject({ status: 'failed', connectionRefusal: 'KEY' });
-    expect(await terminal(limited)).toMatchObject({ status: 'failed' });
+    // The agent's words and nothing before them, as in a chat.
+    expect(await terminal(limited)).toMatchObject({ status: 'failed', error: expect.not.stringContaining('ACP') });
     expect(await terminal(limited)).not.toHaveProperty('connectionRefusal');
   }, 40_000);
 

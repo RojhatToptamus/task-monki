@@ -524,10 +524,12 @@ oldest Codex that runs. An older one starts no App Server, and a newer one runs
 when it passes the probe. The downloaded Codex takes the place of one that does
 not run. A named one has no such replacement: it is refused with
 `RUNTIME_TOO_OLD` or, where it lacks a method the adapter calls,
-`RUNTIME_TOO_NEW`. Both say to choose another executable in Settings › Agents. Regenerating the bindings is a change of its own.
+`RUNTIME_TOO_NEW`. Both say to choose another executable in Settings › Agents, and one too old
+names its version and the oldest that runs. A named one that is there but does not say its version
+could not run; only a path without a file is not found. Regenerating the bindings is a change of its own.
 
 Automatic discovery does not fail on the first stale binary. Each candidate is
-probed with `--version`, then with an isolated temporary `CODEX_HOME` and
+probed with `--version` (for up to 20 s, `VERSION_PROBE_TIMEOUT_MS`: macOS checks a program for several seconds at its first start), then with an isolated temporary `CODEX_HOME` and
 working directory, `initialize`, and the JSON-RPC methods the adapter needs. The
 probe does not load project instructions or grant access to a user repository. The first compatible
 automatically discovered runtime, in discovery order, is selected; none after it

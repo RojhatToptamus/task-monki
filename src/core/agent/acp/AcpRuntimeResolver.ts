@@ -3,7 +3,7 @@ import type { AgentRuntimeResolutionDiagnostics } from '../../../shared/agent';
 import { redactProcessDiagnostic } from '../../process/ProcessSupervisor';
 import { execFileOwnedPortable } from '../../process/ownedProcess';
 import { sensitiveEnvironmentValues } from '../ProviderEnvironmentPolicy';
-import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from '../agentVersion';
+import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions, isExecutableMissing, VERSION_PROBE_TIMEOUT_MS } from '../agentVersion';
 import programs from '../../programs/programs.json';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
 
@@ -115,13 +115,13 @@ export async function resolveAcpRuntime(
         // Discovery runs before provider identity is proven. Never expose
         // provider credentials, configuration roots, or proxy credentials to
         // an arbitrary candidate executable.
-        { cwd: options.cwd, env: probeEnvironment, timeout: timeoutMs, maxBuffer: MAX_VERSION_OUTPUT_BYTES }
+        { cwd: options.cwd, env: probeEnvironment, timeout: options.probeTimeoutMs ?? VERSION_PROBE_TIMEOUT_MS, maxBuffer: MAX_VERSION_OUTPUT_BYTES }
       );
       foundExecutable = true;
       version = firstLine(redactProbeOutput(profile, environment, stdout)) ??
         firstLine(redactProbeOutput(profile, environment, stderr));
     } catch (cause) {
-      if (!isExecutableNotFoundError(cause)) foundExecutable = true;
+      if (!isExecutableMissing(cause, candidate.executable)) foundExecutable = true;
       probes.push({
         executable: normalizeExecutable(candidate.executable),
         source: candidate.source,
@@ -165,7 +165,7 @@ export async function resolveAcpRuntime(
     const number = acpVersionNumber(version);
     const oldest = profile.program && programs[profile.program].version;
     if (oldest && number && compareAgentVersions(number, oldest) < 0) {
-      if (candidate.explicit || !options.downloadedExecutable) throw new AgentTooOldError(profile.descriptor, number);
+      if (candidate.explicit || !options.downloadedExecutable) throw new AgentTooOldError(profile.descriptor, number, oldest);
       probes.push({ executable, source: candidate.source, explicit: false, compatible: false, version, detail: `It is older than ${oldest}.` });
       continue;
     }
@@ -348,12 +348,6 @@ function boundedProbeDiagnostic(value: string): string {
 
 function errorMessage(value: unknown): string {
   return value instanceof Error ? value.message : String(value);
-}
-
-function isExecutableNotFoundError(value: unknown): boolean {
-  if (!value || typeof value !== 'object' || !('code' in value)) return false;
-  const code = (value as { code?: unknown }).code;
-  return code === 'ENOENT' || code === 'ENOTDIR';
 }
 
 function formatResolutionError(

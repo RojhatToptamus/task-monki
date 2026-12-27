@@ -8,6 +8,7 @@ import {
 } from '../../shared/contracts';
 import { buildPromptRefinementInstruction } from '../../shared/promptTemplates';
 import type { AgentTurnAttachment } from '../agent/AgentAttachmentDelivery';
+import { ReadingRunFailedError } from '../agent/ReadingRunFailedError';
 const MAX_REFINED_PROMPT_CHARS = 60_000;
 const MAX_EVIDENCE_ITEMS = 64;
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,128}$/u;
@@ -415,17 +416,15 @@ function unchangedFallback(
     source: 'unchanged-fallback',
     evidence: emptyEvidence(),
     warning: terminationFenced
-      ? 'Prompt refinement is temporarily unavailable because a previous refinement process could not be stopped. The original request was kept unchanged.'
+      ? 'The last Refine could not be stopped. Restart Task Monki to use it again. Your text is unchanged.'
       : refinementFailureWarning(cause)
   };
 }
 
 function refinementFailureWarning(cause: unknown): string {
-  const unchanged = 'The original request was kept unchanged.';
-  if (cause instanceof PromptRefinementResponseValidationError) {
-    return `The refinement model returned a response Task Monki could not validate. ${unchanged}`;
-  }
-  return `Prompt refinement could not be completed reliably. ${unchanged}`;
+  const why = cause instanceof PromptRefinementResponseValidationError ? 'The model’s answer could not be used'
+    : cause instanceof ReadingRunFailedError ? cause.message : 'Refine did not finish';
+  return `${why}. Your text is unchanged.`;
 }
 
 function emptyEvidence(): PromptRefinementEvidence {

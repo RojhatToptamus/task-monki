@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { IconButton } from './IconButton';
+import { piece } from './piece';
 import { usePresenceProps } from './presence';
 
 /**
@@ -50,7 +51,7 @@ export function Float({ id, label, at, place, title, opener, shown = true, onClo
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [closes, opener]);
-  if (!onClose) return <section className="p-float" data-at={at} role={at === 'top' ? 'search' : undefined} aria-label={label} data-shown={shown} inert={shown ? undefined : true} onKeyDown={keys} {...(place ? { style: place, onPointerDown: keepSelection } : {})}>{children}</section>;
+  if (!onClose) return <section className="p-float" {...(at === 'end' ? piece('chat-end') : {})} data-at={at} role={at === 'top' ? 'search' : undefined} aria-label={label} data-shown={shown} inert={shown ? undefined : true} onKeyDown={keys} {...(place ? { style: place, onPointerDown: keepSelection } : {})}>{children}</section>;
   return (
     <section ref={box} id={id} {...presence} className="p-float" data-at={at} data-titled="" role="dialog" aria-label={label}>
       <header className="p-float__head p-quiet"><h2>{title}</h2><IconButton icon="close" label="Close" onPress={onClose} /></header>

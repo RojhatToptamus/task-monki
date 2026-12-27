@@ -493,7 +493,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
             <Block key={block.key} block={block} aside={from >= 0 && index >= from} last={block.key === lastTurnKey} />
           ))}
           {setup?.status === 'RUNNING' ? <RunningSetup setup={setup} />
-            : asksForSetup && !begins ? <SetupQuestion setup={setup!} {...(writing && host.runSetup ? { onRun: host.runSetup } : {})} /> : null}
+            : asksForSetup && !begins ? <ThreadBlock><SetupQuestion setup={setup!} {...(writing && host.runSetup ? { onRun: host.runSetup } : {})} /></ThreadBlock> : null}
         </Thread>
       </MarkdownFiles.Provider>
     </ChatContext.Provider>

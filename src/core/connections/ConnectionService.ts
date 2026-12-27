@@ -856,7 +856,8 @@ export class ConnectionService {
     const { readiness } = preflight;
     this.ownInstalls.set(record.id, {
       found: readiness.checks.discovery === 'FOUND',
-      ...(preflight.runtimeVersion ? { version: preflight.runtimeVersion } : {})
+      ...(preflight.runtimeVersion ? { version: preflight.runtimeVersion } : {}),
+      ...(preflight.oldestRuntimeVersion ? { oldest: preflight.oldestRuntimeVersion } : {})
     });
     await this.apply(record.id, readiness.canStart ? { type: 'ACCOUNT_READ' }
       : readiness.status === 'AUTHENTICATION_REQUIRED' ? { type: 'SIGNED_OUT' }
@@ -1037,7 +1038,7 @@ export class ConnectionService {
       ...(account ? { account: { ...account, ...(record.planLabel && !account.plan ? { plan: record.planLabel } : {}) } } : {}),
       ...(keyLastFour ? { keyLastFour } : {}),
       ...(record.errorCode && !signIn
-        ? { error: { code: record.errorCode, message: connectionErrorWords(record.errorCode, this.agentOf(record.runtimeId)) } }
+        ? { error: { code: record.errorCode, message: connectionErrorWords(record.errorCode, this.agentOf(record.runtimeId), this.ownInstalls.get(record.id)) } }
         : {}),
       // A Disconnect that did not finish: still `revoked`, and Disconnect is offered again.
       ...(record.state === 'revoked' && !this.changing.has(record.id) && this.disconnectFailures.has(record.id)

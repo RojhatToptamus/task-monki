@@ -116,8 +116,11 @@ export interface AgentRuntimeDescriptor {
   options?: AgentOption[];
 }
 
-/** Why the executable a person named for an agent does not run: any other is replaced by the download. */
-export function unsupportedAgentWords(displayName: string, age: 'older' | 'newer'): string {
+/** Why the executable a person named for an agent does not run: any other is replaced by the download. `versions`: its own, and the oldest that runs. */
+export function unsupportedAgentWords(displayName: string, age: 'older' | 'newer', versions: { version?: string | undefined; oldest?: string | undefined } = {}): string {
+  if (age === 'older' && versions.version && versions.oldest) {
+    return `This ${displayName} is ${versions.version}, and Task Monki needs ${versions.oldest} or newer. Choose another executable in Settings › Agents.`;
+  }
   return `This ${displayName} is ${age} than Task Monki supports. Choose another executable in Settings › Agents.`;
 }
 
@@ -988,6 +991,8 @@ export interface AgentPreflight {
   readiness: AgentRuntimeReadiness;
   capabilities: AgentRuntimeCapabilities;
   runtimeVersion?: string;
+  /** The oldest version that runs, where the one found is older. */
+  oldestRuntimeVersion?: string;
   accountLabel?: string;
 }
 

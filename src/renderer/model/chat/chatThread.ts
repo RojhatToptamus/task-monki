@@ -382,25 +382,3 @@ export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => 
 export function goingOnWords(plan: ChatGoingOn, options: { time(at: string): string }): string {
   return `${plan.tries ? 'Tries again' : 'Goes on'} at ${options.time(plan.at)}`;
 }
-
-/**
- * What stands in a turn's last row when it ended badly, and the one step that helps. `endSaid`: the step beside
- * it names the limit's end. `held`: messages wait behind it, and the line above them has the end and the steps.
- */
-export function failureWords(failure: TurnFailure, agent: string, options: { time(at: string): string; held?: boolean; endSaid?: boolean }): { words: string; step?: 'CONTINUE' | 'SIGN_IN' | 'MODEL' | 'AGENT'; detail?: string } {
-  switch (failure.cause) {
-    case 'STOPPED': return { words: 'Stopped' };
-    case 'LIMIT':
-      if (failure.until && !options.held && !options.endSaid) return { words: `${agent}’s limit ends at ${options.time(failure.until)}`, step: 'AGENT' };
-      return { words: `${agent} reached its limit`, ...(options.held ? {} : { step: 'AGENT' as const }), ...(failure.until ? {} : { detail: failure.detail }) };
-    case 'SIGNED_OUT': return { words: `${agent} is signed out`, step: 'SIGN_IN' };
-    case 'MODEL_NOT_FOUND': return { words: 'This model does not exist any more', step: 'MODEL' };
-    case 'NO_NETWORK': return { words: 'No connection to the internet', step: 'CONTINUE', detail: failure.detail };
-    case 'ENDED_ELSEWHERE': return { words: `${agent} was ended in another chat`, step: 'CONTINUE' };
-    case 'AGENT_CLOSED': return { words: `${agent} stopped unexpectedly`, step: 'CONTINUE', detail: failure.detail };
-    case 'NO_REPLY': return { words: `${agent} ended without an answer`, step: 'CONTINUE' };
-    case 'NO_ANSWER': return { words: `${agent} does not answer. Stop the turn to go on.`, detail: failure.detail };
-    case 'APP_CLOSED': return { words: 'Task Monki closed during this turn', step: 'CONTINUE' };
-    case 'OTHER': return { words: `${agent} failed`, step: 'CONTINUE', detail: failure.detail };
-  }
-}

@@ -1,9 +1,10 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '../../parts/Button';
 import { Float } from '../../parts/Float';
+import { pieces } from '../../parts/piece';
 import { keysName, keysPressed, type Keys } from '../../parts/shortcut';
 import { Tooltip } from '../../parts/Tooltip';
-import { chosenPart } from './chosenPart';
+import { chosenPart, linesOf } from './chosenPart';
 
 const REPLY_KEYS: Keys = { code: 'Digit9', name: '9', shift: true };
 export const REPLY_SHORTCUT = keysName(REPLY_KEYS);
@@ -72,22 +73,31 @@ export function ReplyStep({ scroller, onReply }: { scroller: RefObject<HTMLEleme
 
 function read(view: HTMLElement | null): Shown | undefined {
   const part = chosenPart(view);
-  const lines = part ? [...part.range.getClientRects()].filter((line) => line.width > 0 && line.height > 0) : [];
+  const lines = part ? linesOf(part.range) : [];
   const [first, last] = [lines[0], lines.at(-1)];
   if (!part || !view || !first || !last) return undefined;
   const room = view.getBoundingClientRect();
   const selection = window.getSelection()!;
   const upwards = selection.focusNode === part.range.startContainer && selection.focusOffset === part.range.startOffset;
-  // In a row of a table another cell can reach further than the one where the selection ends.
-  const over = Math.min(...lines.map((line) => line.top)) - STEP.gap - STEP.height;
-  const under = Math.max(...lines.map((line) => line.bottom)) + STEP.gap;
-  const fits = (top: number) => top >= room.top + STEP.gap && top + STEP.height <= room.bottom - STEP.gap;
-  // On the side where the pointer is, or on the other one. Words that fill the view have neither in sight.
-  const top = [upwards ? over : under, upwards ? under : over].find(fits);
-  if (top === undefined) return undefined;
-  const end = top === over ? first.left : last.right;
+  const over = [first.top, Math.min(...lines.map((line) => line.top))].map((edge) => ({ top: edge - STEP.gap - STEP.height, end: first.left }));
+  const under = [last.bottom, Math.max(...lines.map((line) => line.bottom))].map((edge) => ({ top: edge + STEP.gap, end: last.right }));
   const column = part.answer.getBoundingClientRect();
-  const left = Math.max(column.left, Math.min(end - STEP.width / 2, column.right - STEP.width));
+  // The way back to the end stands at the foot of the view while its end is out of sight.
+  const back = view.dataset.atEnd === 'false' ? view.parentElement?.querySelector(pieces('chat-end'))?.getBoundingClientRect() : undefined;
+  const leftOf = ({ top, end }: { top: number; end: number }) => {
+    const left = Math.max(column.left, Math.min(end - STEP.width / 2, column.right - STEP.width));
+    if (!back || !meets(back, left, top, STEP.gap)) return left;
+    return end < (back.left + back.right) / 2 ? back.left - STEP.gap - STEP.width : back.right + STEP.gap;
+  };
+  // On the side where the pointer is, or on the other one, and next to the line where the selection ends. In a row of a table
+  // another cell can reach further than that line. Words that fill the view leave no place.
+  const place = (upwards ? [...over, ...under] : [...under, ...over]).map((spot) => ({ left: leftOf(spot), top: spot.top }))
+    .find(({ left, top }) => top >= room.top && top + STEP.height <= room.bottom && !lines.some((line) => meets(line, left, top)));
+  if (!place) return undefined;
   const page = view.offsetParent?.getBoundingClientRect() ?? room;
-  return { text: part.text, place: { left: left - page.left, top: top - page.top } };
+  return { text: part.text, place: { left: place.left - page.left, top: place.top - page.top } };
 }
+
+/** Whether the step at this place would lie on a box, or nearer to it than `apart`. */
+const meets = (box: DOMRect, left: number, top: number, apart = 0) =>
+  left < box.right + apart && left + STEP.width > box.left - apart && top < box.bottom + apart && top + STEP.height > box.top - apart;

@@ -803,7 +803,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     } catch (cause) {
       if (cause instanceof AgentTooOldError) {
         // Not kept: an update ends it.
-        return structuredClone({ ...this.preflightState, readiness: tooOldReadiness(this.descriptor) });
+        return structuredClone({ ...this.preflightState, runtimeVersion: cause.foundVersion, oldestRuntimeVersion: cause.oldest, readiness: tooOldReadiness(this.descriptor, { version: cause.foundVersion, oldest: cause.oldest }) });
       }
       this.preflightState = {
         runtime: this.descriptor,
@@ -5023,7 +5023,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const noOutput = mapped === 'completed' && output.trim().length === 0;
     const status = noOutput ? 'failed' : mapped;
     const error = noOutput
-      ? `${this.descriptor.displayName} completed the read-only turn without a response.`
+      ? AGENT_ENDED_REASON
       : mapped === 'failed'
         ? `ACP ended the read-only turn with ${prompt.stopReason}.`
         : undefined;
@@ -5043,7 +5043,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     await this.settleRuntimeRun(
       runId,
       'failed',
-      `ACP read-only prompt failed: ${this.redactProviderText(errorMessage(cause))}`,
+      acpFailureWords(cause, this.redactProviderText(errorMessage(cause))),
       undefined,
       this.connectionRefusal(cause)
     );
@@ -7556,7 +7556,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           ...(ownLogin ? { signInCommand: terminalCommand(runtime.executable, ownLogin.signInArgv) } : {})
         };
       } catch (cause) {
-        const version = cause instanceof AgentTooOldError ? cause.foundVersion : cause instanceof AgentNotDownloadedError ? cause.ownVersion : undefined;
+        if (cause instanceof AgentTooOldError) return { found: true, version: cause.foundVersion, oldest: cause.oldest };
+        // A named one that is there and does not run is found.
+        if (this.configuredExecutable && cause instanceof AcpRuntimeResolutionError && cause.code === 'ACP_RUNTIME_INCOMPATIBLE') return { found: true };
+        const version = cause instanceof AgentNotDownloadedError ? cause.ownVersion : undefined;
         return version ? { found: true, version } : { found: false };
       }
     }
