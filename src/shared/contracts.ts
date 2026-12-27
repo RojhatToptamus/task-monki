@@ -136,6 +136,8 @@ export function verifiedChecksMatchMergeHead(evidence: VerifiedChecksEvidence): 
 }
 
 export const PULL_REQUEST_TITLE_MAX_LENGTH = 256;
+/** GitHub takes a description of at most 65,536 characters; ours stay well within it. */
+export const PULL_REQUEST_DESCRIPTION_MAX_LENGTH = 60_000;
 
 export function normalizePullRequestTitle(
   title: string | null | undefined,
@@ -1528,10 +1530,21 @@ export interface PublishBranchRequest {
 export interface CreatePullRequestRequest {
   taskId: string;
   title?: string;
+  /** The description, sent exactly as it is. Without it the host writes the one that it proposes. */
+  description?: string;
   /** Target for a new imported-work PR. An existing PR keeps its own target. */
   baseBranch?: string;
-  /** For a task opened from an issue: close it when the new pull request merges. */
+  /** For a task opened from an issue, where the host writes the description: close it when the new pull request merges. */
   closeIssue?: boolean;
+}
+
+export interface ReadPullRequestDescriptionRequest {
+  taskId: string;
+}
+
+/** What Task Monki proposes for the description of the task's new pull request. */
+export interface PullRequestDescription {
+  description: string;
 }
 
 export interface RefreshGitHubRequest {

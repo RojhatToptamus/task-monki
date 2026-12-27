@@ -1,7 +1,7 @@
 import { command, object, query } from './spec';
 import type { RemoteBranchUpdateInput, RemoteCreatePullRequestInput, RemoteDiscussionInput, RemoteMergeInput, RemoteReplyInput, TaskInput } from './remoteInputs';
 import { pullRequestUpdateResult, replyResult, rerunResult } from './remoteInputs';
-import type { CreateDeliveryCommitRequest, CreatePullRequestRequest, GitSnapshotRecord, PullRequestSnapshotRecord, RefreshEvidenceRequest, RefreshGitHubRequest } from '../../contracts';
+import type { CreateDeliveryCommitRequest, CreatePullRequestRequest, GitSnapshotRecord, PullRequestDescription, PullRequestSnapshotRecord, ReadPullRequestDescriptionRequest, RefreshEvidenceRequest, RefreshGitHubRequest } from '../../contracts';
 import type {
   MarkPullRequestReadyRequest,
   MergePullRequestRequest,
@@ -30,6 +30,8 @@ export const DELIVERY_OPERATIONS = {
     parse: object('the request'),
     remote: { access: 'drive', delivery: 'live' }
   }),
+  /** What the creation dialog begins with. A runner writes its own, with who stands behind it. */
+  readPullRequestDescription: query<ReadPullRequestDescriptionRequest, PullRequestDescription>({ parse: object('the request') }),
   /** Through a hub, as the driver on GitHub, with who requested and authorized it from the hub's word. */
   createPullRequest: command<CreatePullRequestRequest, PullRequestSnapshotRecord, RemoteCreatePullRequestInput>({
     parse: object('the request'),

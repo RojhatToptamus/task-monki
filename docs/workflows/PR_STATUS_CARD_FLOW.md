@@ -11,8 +11,8 @@ pull request exists, `PrStatusCard` (`src/renderer/ui/PrStatusCard.tsx`) offers
 to open one. Both read `buildPrStatusViewModel` and `buildPrStatusActionState`
 in `src/renderer/model/prStatus.ts`. One set of handlers
 (`deliveryActions` in `src/renderer/ui/useTaskActions.tsx`) calls the task's
-host's operations. Every pull request description ends with "Created with Task
-Monki".
+host's operations. Every description that Task Monki proposes ends with "Created with
+Task Monki".
 
 ## Product Contract
 
@@ -470,21 +470,48 @@ A GitHub repository's push and `ls-remote` go to `https://github.com/<owner>/<re
 
 ## Delivery Creation Flow
 
-`Create draft PR` opens a small confirmation dialog before calling
-`TaskManagerService.createPullRequest(...)`. The dialog defaults the PR title
-to the task title and lets the user edit it for the new PR. Imported work also
+`Create draft PR` opens a dialog before calling
+`TaskManagerService.createPullRequest(...)`. It holds the title, which begins as the
+task's title, and the description, which begins as the host proposes it
+(`readPullRequestDescription`, below). Both are the person's to change, and the
+description goes out exactly as it stands there. Imported work also
 requires a target branch, separate from its review comparison. A failed request
-keeps the dialog inputs for retry. `Push update`
+keeps the dialog inputs for retry. A closed dialog keeps each field that the person
+changed until the pull request is created or the app closes. `Push update`
 continues to call the same service path directly. The service path means "make
 GitHub delivery current for this task branch."
 
 ```text
 TaskDetail.onCreateDraftPr
+  -> ops.readPullRequestDescription({ taskId })
   -> CreateDraftPrModal
-  -> ops.createPullRequest({ taskId, title, baseBranch })
+  -> ops.createPullRequest({ taskId, title, description, baseBranch })
   -> TaskManagerService.createPullRequest(...)
   -> createPullRequestUnlocked(...)
 ```
+
+The proposed description (`buildPullRequestBody`) has these parts, and leaves out one
+that has nothing to say:
+
+1. The issue: `Closes #N`.
+2. What changed and why: the final words of the completed turn that changed the most
+   lines, without the answers to a review request. A link to a file becomes the file's
+   name, and the worktree's place on this computer is removed.
+3. **Checks**: how many findings are open in the agent review, only while that review is
+   of the present code. Test results that an agent reports are no check.
+4. The last line, "Created with Task Monki".
+
+If the repository has a template, the template is the text. The summary goes under its
+heading for it, such as Summary or Description, and else over the template. The template
+asks for its own checks, so part 3 is left out. `readPullRequestTemplate` reads it from
+the worktree's recorded base commit, as text of at most 32 KB. On GitHub it is
+`pull_request_template.md` or `.txt` in `.github`, the root or `docs`, in that order and
+in any case. On GitLab it is `.gitlab/merge_request_templates/Default.md`. A template that
+cannot be read gives the standard text.
+
+A description has at most 60,000 characters. The host refuses a longer one before it
+commits or pushes. A runner writes the description itself, so a runner task's dialog
+shows no text.
 
 Backend flow:
 
@@ -503,7 +530,7 @@ Backend flow:
    the exact remote, branch, and HEAD before publishing the branch.
 9. Assert publish readiness with `assertPublishReady`.
 10. Normalize the requested PR title, falling back to the task title.
-11. Write the PR body artifact.
+11. Write the PR body artifact: the person's description, or the proposed one.
 12. Record `PR_CREATE_REQUESTED`.
 13. GitHub's open pull requests of the branch name an existing one, or
     `POST .../pulls` opens a new draft PR with the normalized title.
@@ -567,8 +594,9 @@ A task opened from an issue names the issue's repository explicitly in its
 API calls, and delivers to that repository itself. A loan covers that one
 repository, so a checkout whose `origin` is a fork is refused before anything
 reaches the host, on GitHub and GitLab alike (`FORK`). The
-PR body's Summary starts with `Closes #N`, or `Related to #N` when the person
-turned off "Add “Closes #N” to the description".
+proposed description starts with `Closes #N`, which the person can change there. Where the
+host writes the description, the dialog offers "Add “Closes #N” to the description", and
+without it the description starts with `Related to #N`.
 
 A task opened from a pull request never creates one. Its PR Status reads the
 linked pull request by number. Push update publishes local commits to the pull
@@ -984,11 +1012,12 @@ o No PR
 
 Create draft PR dialog
 PR title: <task title>
+Description: <proposed description>
 [Cancel] [Create draft PR]
 ```
 
 Backend creates a delivery commit, publishes the branch, and creates or finds
-the draft PR. The dialog title is used only if a new PR is created.
+the draft PR. The dialog's title and description are used only if a new PR is created.
 
 ### NO_PR, committed task diff
 
@@ -999,11 +1028,12 @@ o No PR
 
 Create draft PR dialog
 PR title: <task title>
+Description: <proposed description>
 [Cancel] [Create draft PR]
 ```
 
-Backend publishes the branch and creates or finds the draft PR. The dialog
-title is used only if a new PR is created.
+Backend publishes the branch and creates or finds the draft PR. The dialog's
+title and description are used only if a new PR is created.
 
 ### NO_PR, conflicted
 

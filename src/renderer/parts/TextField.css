@@ -1,7 +1,7 @@
 /* Text fields and selects share one body. A place that is a field already gives them no ground (--p-field). */
 .p-textfield,
 .p-select { border: 0; border-radius: var(--p-control-corner); outline: none; background-color: var(--p-field, var(--field)); box-shadow: inset 0 0 0 1px var(--p-field-edge, var(--field-edge)); color: var(--text); font: var(--p-control-font, var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui)); letter-spacing: inherit; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
-.p-textfield { display: block; width: var(--p-control-width, 100%); min-width: 0; height: var(--p-control); padding: 0 var(--p-control-inset); }
+.p-textfield { display: block; width: var(--p-control-width, 100%); min-width: 0; height: var(--p-control); padding: 0 var(--p-control-inset); font-variant-ligatures: none; }
 .p-textfield[data-code] { font-family: var(--font-mono); font-size: var(--t-help); }
 .p-textfield[data-code]::placeholder { font-family: var(--font-ui); font-size: var(--t-body); }
 /* Focus is the shared rule of text entry in foundation.css. */

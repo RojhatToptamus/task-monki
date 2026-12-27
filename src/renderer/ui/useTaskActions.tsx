@@ -580,6 +580,8 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       notify('Saved.', 'success');
     },
     ...delivery.steps,
+    // A runner writes the description itself, with who stands behind it.
+    onReadPullRequestDescription: async () => (await ops.readPullRequestDescription({ taskId })).description,
     // Only an external checkout's page observes it again: This computer's alone.
     onRefreshEvidence: () => delivery.step('refreshEvidence', () => ops.refreshEvidence({ taskId })),
     onReadArtifact: readArtifact,
@@ -715,12 +717,10 @@ function deliveryActions(ops: HostClient['ops'], taskId: string, host: {
       await run('decideReviewRequestItem', () => ops.decideReviewRequestItem({ ...input, taskId }));
       await refresh();
     },
-    onCreatePullRequest: async (_id, title, baseBranch, closeIssue) => {
-      await run('createPullRequest', () => ops.createPullRequest({
-        taskId, ...(title !== undefined ? { title } : {}), ...(baseBranch !== undefined ? { baseBranch } : {}), ...(closeIssue !== undefined ? { closeIssue } : {})
-      }));
+    onCreatePullRequest: async (_id, input) => {
+      await run('createPullRequest', () => ops.createPullRequest({ taskId, ...input }));
       // Only the creation dialog creates a pull request; Push update shows its result in PR Status.
-      if (title !== undefined) notify(`Draft ${remoteWorkNoun(platform(), 'PULL_REQUEST')} created.`, 'success');
+      if (input) notify(`Draft ${remoteWorkNoun(platform(), 'PULL_REQUEST')} created.`, 'success');
       await refresh();
     },
     onRefreshGitHub: () => step('refreshGitHub', () => ops.refreshGitHub({ taskId }))

@@ -1,9 +1,13 @@
 import type { KeyboardEvent } from 'react';
 import { IconButton } from '../parts/IconButton';
+import type { ExpandMotion } from '../parts/expandMotion';
 import { shortcut } from '../parts/shortcut';
 
 /** The expand shortcut as the platform writes it: the same chord enters and leaves. */
 export const EXPAND_SHORTCUT = shortcut('F', { shift: true });
+
+/** A dialog grows to its writing size and back on the drawer curve, its head held at its corner. */
+export const DIALOG_MOTION: ExpandMotion = { duration: '--motion-slow', easing: '--ease-drawer', scale: true };
 
 /** ⇧⌘F (Ctrl+Shift+F): expand or collapse the surface that holds focus. */
 export function isExpandShortcut(event: KeyboardEvent | globalThis.KeyboardEvent): boolean {
