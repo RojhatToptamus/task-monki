@@ -38,6 +38,7 @@ import {
   type ReviewResponseAnswer,
   type TaskReviewDraft
 } from '../../shared/contracts';
+import { canRemoveWorktree } from '../../shared/finishedWork';
 import { reviewTurn } from '../../shared/pullRequestFeedback';
 import { effectiveReviewFindings, effectiveReviewGateStatus, reviewAcceptsDecisions } from '../../shared/agentReviewFindings';
 import type {
@@ -357,6 +358,8 @@ export interface TaskDetailProps {
   onRunWorktreeSetup?(taskId: string, intent: 'RUN' | 'SKIP'): Promise<void>;
   /** Restores a missing managed worktree at its recorded commit without a confirmation dialog; the Preview block carries the consent. */
   onRestoreWorktree?(taskId: string): Promise<void>;
+  /** Removes a finished task's folder; absent where it is not this person's to remove. */
+  onRemoveWorktree?(taskId: string): void;
   worktreePreparationPending?: boolean;
   onListExistingWorktrees?(repositoryId: string): Promise<ExistingWorktree[]>;
   onReconnectWorktree?(taskId: string, worktreePath: string): Promise<void>;
@@ -849,6 +852,18 @@ export function TaskDetail(props: TaskDetailProps) {
       onSelect: () => void props.onPrepareWorktree?.(task.id)
     }];
   };
+  /** The folder of a finished task: it can go while the task stays, and come back. */
+  const folderSteps = (): MenuItem[] => {
+    if (!task || !props.onRemoveWorktree || !worktree) return [];
+    if (worktree.status === 'MISSING') {
+      return [{ id: 'restore-worktree', label: 'Restore worktree', separated: true, ...(props.worktreePreparationPending ? { disabled: true } : {}),
+        onSelect: () => void props.onRestoreWorktree?.(task.id) }];
+    }
+    if (!canRemoveWorktree(task, worktree)) return [];
+    const changed = gitSnapshot && gitSnapshot.stagedCount + gitSnapshot.unstagedCount + gitSnapshot.untrackedCount + gitSnapshot.conflictedCount > 0;
+    return [{ id: 'remove-worktree', label: 'Remove worktree', separated: true, ...(changed ? { disabled: true, disabledReason: 'It has uncommitted changes.' } : {}),
+      onSelect: () => props.onRemoveWorktree?.(task.id) }];
+  };
   /** A shared task's steps in its menu: Archive, or Reopen once archived; Delete and Keep for an admin. */
   const teamSteps = (projection?: Task['projection']): MenuItem[] => {
     if (!team) return [];
@@ -952,14 +967,15 @@ export function TaskDetail(props: TaskDetailProps) {
       title={subject.title}
       archived={subject.archived}
       openTarget={!checkout || !subject.repositoryId ? undefined
-        : worktree ? { type: 'worktree', worktreeId: worktree.id, taskId: subject.id }
+        // Without its folder a task opens where one that was not prepared does.
+        : worktree && worktree.status !== 'MISSING' ? { type: 'worktree', worktreeId: worktree.id, taskId: subject.id }
           : { type: 'repository', repositoryId: subject.repositoryId }}
       {...(subject.projection ? { onRename: renameIn(place).onRename } : {})}
       onArchive={props.onArchive}
       onReopen={!team && drive ? (id) => void drive.onReopen(id) : undefined}
       onRequestDelete={props.onRequestDelete}
       onOpenDebug={readable ? () => setTab('debug') : undefined}
-      steps={[...baseSteps(), ...(task && props.chat ? branchSteps(task, props.runs, props.chat, chatStep) : []), ...teamSteps(subject.projection)]}
+      steps={[...baseSteps(), ...folderSteps(), ...(task && props.chat ? branchSteps(task, props.runs, props.chat, chatStep) : []), ...teamSteps(subject.projection)]}
       align={place === 'head' ? 'end' : 'start'}
     />
   );
@@ -1618,7 +1634,7 @@ export function TaskDetail(props: TaskDetailProps) {
     runInFlight: Boolean(activeImplementationRun) || reviewIsRunning || reviewPending,
     // A runner's driver restores its managed worktree as This computer's owner restores theirs.
     checkoutUnavailable: (checkout || (drives && Boolean(props.onPrepareWorktree) && worktree?.ownership === 'MANAGED'))
-      && Boolean(worktree && ['MISSING', 'PRUNABLE', 'ERROR'].includes(worktree.status)),
+      && Boolean(worktree && (worktree.status === 'ERROR' || (['MISSING', 'PRUNABLE'].includes(worktree.status) && prStatus.kind !== 'MERGED'))),
     deliveryOpen: prStatus.hasPullRequest && prStatus.kind !== 'MERGED' && !reviewLeads,
     finishRelevant:
       Boolean(nextAction.primary) ||

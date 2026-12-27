@@ -1,5 +1,5 @@
 import { isTurnUnderWay } from './chat';
-import { isImplementationRunMode, type RunRecord, type Task } from './contracts';
+import { isImplementationRunMode, type RunRecord, type Task, type WorktreeRecord } from './contracts';
 
 /**
  * The turn whose finished work a task holds: the last completed one of its main chat in this iteration. A later turn
@@ -31,4 +31,11 @@ export function summaryTurn(task: Pick<Task, 'currentIterationId'>, runs: readon
 export function holdsFinishedWork(phase: Task['workflowPhase'], run: Pick<RunRecord, 'mode' | 'status'> | undefined): boolean {
   if (!run || !isImplementationRunMode(run.mode)) return false;
   return run.status === 'COMPLETED' || ((phase === 'REVIEW' || phase === 'IN_REVIEW') && !isTurnUnderWay(run.status));
+}
+
+/** Whether a task's folder can go while the task stays: its work is over, or merged, and the folder is Task Monki's own. */
+export function canRemoveWorktree(task: Pick<Task, 'kind' | 'workflowPhase' | 'projection'>, worktree: Pick<WorktreeRecord, 'ownership' | 'status'> | undefined): boolean {
+  const { merge, githubPullRequest } = task.projection;
+  const over = ['DONE', 'CANCELED', 'ARCHIVED'].includes(task.workflowPhase) || merge === 'MERGED' || githubPullRequest === 'MERGED';
+  return task.kind === 'NORMAL' && over && worktree?.ownership === 'MANAGED' && worktree.status === 'PRESENT';
 }

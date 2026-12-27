@@ -154,9 +154,9 @@ describe('describeTaskAttention', () => {
   });
 
   it('asks nothing of a merged pull request, whatever its last review decision or checks said', () => {
-    // Failed checks left the task's health in error; the merge does not clear it.
+    // Failed checks left the task's health in error; the merge does not clear it. Its folder is needed no more.
     const merged = makeTaskRecord({ workflowPhase: 'IN_PROGRESS', projection: {
-      githubPullRequest: 'MERGED', merge: 'MERGED', reviews: 'CHANGES_REQUESTED', ciChecks: 'FAILING', health: 'ERROR'
+      worktree: 'MISSING', githubPullRequest: 'MERGED', merge: 'MERGED', reviews: 'CHANGES_REQUESTED', ciChecks: 'FAILING', health: 'ERROR'
     } });
     expect(describeTaskAttention(merged)).toBeUndefined();
     // Finishing it by hand is still the person's step.

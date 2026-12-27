@@ -4652,16 +4652,22 @@ export class SqliteTaskStore {
     return { iteration: clone(storedIteration), worktree: clone(worktree) };
   }
 
-  async updateWorktree(worktree: WorktreeRecord, eventType: 'WORKTREE_CREATED' | 'WORKTREE_VERIFIED' | 'WORKTREE_FAILED'): Promise<WorktreeRecord> {
+  /** `removedBy`: the person had the folder removed, which its history says apart from a folder that got lost. */
+  async updateWorktree(
+    worktree: WorktreeRecord,
+    eventType: 'WORKTREE_CREATED' | 'WORKTREE_VERIFIED' | 'WORKTREE_FAILED',
+    removedBy?: 'PERSON'
+  ): Promise<WorktreeRecord> {
     return this.serializeMutation(() =>
-      this.updateWorktreeInternal(worktree, eventType)
+      this.updateWorktreeInternal(worktree, eventType, true, removedBy)
     );
   }
 
   private async updateWorktreeInternal(
     worktree: WorktreeRecord,
     eventType: 'WORKTREE_CREATED' | 'WORKTREE_VERIFIED' | 'WORKTREE_FAILED',
-    persist = true
+    persist = true,
+    removedBy?: 'PERSON'
   ): Promise<WorktreeRecord> {
     await this.init();
     const now = new Date().toISOString();
@@ -4690,7 +4696,8 @@ export class SqliteTaskStore {
           branchName: stored.branchName,
           worktreePath: stored.worktreePath,
           headSha: stored.headSha,
-          error: stored.error
+          error: stored.error,
+          ...(removedBy ? { removedBy } : {})
         }
       }),
       false
