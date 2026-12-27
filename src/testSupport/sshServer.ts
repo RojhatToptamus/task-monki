@@ -48,7 +48,15 @@ export async function startSshServer(root: string, command?: string): Promise<Ss
       ...more, `UserKnownHostsFile ${file('known')}`, ''
     ].join('\n  '),
     signal(signal, connectionsOnly = false) {
-      for (const pid of [...(connectionsOnly ? [] : [server.pid!]), ...children(server.pid!)]) process.kill(pid, signal);
+      if (!connectionsOnly) process.kill(server.pid!, signal);
+      for (const pid of children(server.pid!)) {
+        try {
+          process.kill(pid, signal);
+        } catch (error) {
+          // A connection that was over ended by itself since it was listed.
+          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+        }
+      }
     },
     close: () => void server.kill('SIGKILL')
   };
