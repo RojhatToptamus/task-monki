@@ -1,3 +1,4 @@
+import { pushProblem } from '../../shared/pushProblem';
 import { validateAgentProfile, type CustomAgentProfile } from '../../shared/agentProfiles';
 import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_TOTAL_BYTES } from '../../shared/attachments';
 import { askedFor, isTurnUnderWay, mainChat, type ArrangeChatsRequest, type Chat, type ChatMessage } from '../../shared/chat';
@@ -421,7 +422,7 @@ function designCreationMetadata(
         (!UUID_FILE_SEGMENT_PATTERN.test(input.source.repositoryId) ||
           !isGitObjectId(input.source.expectedBaseSha) ||
           (input.source.baseRef !== undefined && (typeof input.source.baseRef !== 'string' || !input.source.baseRef.startsWith('refs/heads/'))))))) {
-    throw new TaskCreationRequestError('TASK_CREATION_INVALID_REQUEST', 'Select a valid repository and base.', 400);
+    throw new TaskCreationRequestError('TASK_CREATION_INVALID_REQUEST', 'Select a valid project and base.', 400);
   }
   const brief = input.brief.trim();
   const runtimeId = input.runtimeId;
@@ -1163,7 +1164,7 @@ export class SqliteTaskStore {
       if (existing) {
         if (existing.status === 'DISCONNECTED') {
           throw new UserFacingError(
-            'Repository is disconnected. Reconnect the existing repository instead.'
+            'This project is disconnected. Reconnect it instead.'
           );
         }
         return this.recordRepositoryPreflight(existing.id, preflight);
@@ -8198,7 +8199,8 @@ function boardDeliveryFacts(task: Task, state: StoreState): BoardDeliveryFacts |
   const feedback = changes ? latestPullRequestFeedback(state, task.id, number) : undefined;
   const merge = blocked ? state.mergeSnapshots.find((record) => own(record) && record.pullRequestNumber === number) : undefined;
   const reason = merge ? baseMovedReason(merge.raw) : undefined;
-  const pushError = pushFailed ? state.branchPublications.find(own)?.error?.split('\n')[0]?.slice(0, 200) : undefined;
+  const pushed = pushFailed ? state.branchPublications.find(own)?.error : undefined;
+  const pushError = pushed && pushProblem(pushed).said.split('\n')[0]!.slice(0, 200);
   const failed = ci?.checkDetails?.filter((check) => check.status === 'failed') ?? [];
   const turn = feedback ? reviewTurn(feedback) : undefined;
   const facts: BoardDeliveryFacts = {

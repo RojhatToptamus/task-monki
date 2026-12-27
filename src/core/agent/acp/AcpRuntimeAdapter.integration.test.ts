@@ -5410,7 +5410,8 @@ describe('AcpRuntimeAdapter stream safety', () => {
   ])(
     'fences the run after $kind artifact append failure without unbounded retries',
     async ({ kind, expectedAttempts }) => {
-      const harness = await createStreamSafetyHarness(`persistence-${kind}`);
+      // The tries follow each other at once: their pause is no part of what is judged here.
+      const harness = await createStreamSafetyHarness(`persistence-${kind}`, undefined, { outputRetryMs: 10 });
       const appendArtifact = runtimeFixture(harness.store).runtime.appendArtifact.bind(
         runtimeFixture(harness.store).runtime
       );
@@ -5728,7 +5729,7 @@ input.on('line', (line) => {
 `;
 }
 
-async function createStreamSafetyHarness(scenario: string, secret = 'test-stream-secret') {
+async function createStreamSafetyHarness(scenario: string, secret = 'test-stream-secret', options: { outputRetryMs?: number } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), `task-monki-acp-${scenario}-`));
   temporaryDirectories.push(directory);
   const agentScript = path.join(directory, 'stream-agent.cjs');
@@ -5748,6 +5749,7 @@ async function createStreamSafetyHarness(scenario: string, secret = 'test-stream
     cwd: directory,
     environment: { ...process.env, TEST_ACP_API_KEY: secret },
     requestTimeoutMs: 1_000,
+    ...options,
     runtimeResolver: async () => ({
       executable: process.execPath,
       version: process.version,

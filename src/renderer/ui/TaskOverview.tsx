@@ -22,7 +22,7 @@ import { Link } from '../parts/Link';
 import { List } from '../parts/List';
 import { LongText } from '../parts/LongText';
 import { Menu } from '../parts/Menu';
-import { ActionError } from '../parts/Notice';
+import { ActionError, ErrorDetail } from '../parts/Notice';
 import { Prose } from '../parts/Prose';
 import { Quote } from '../parts/Quote';
 import { Row } from '../parts/Row';
@@ -52,6 +52,8 @@ export interface SlotFact {
   text: string;
   /** Only an unresolved fact takes a tone; the rest stay muted. */
   tone?: Tone;
+  /** The words behind it, for the person who wants them. */
+  detail?: string | undefined;
 }
 
 /** One step as its button: with a reason it waits and says why, and without one it holds while another step runs. */
@@ -91,11 +93,12 @@ export function stepsOf({ primary, secondary = [], overrides = [] }: StepChoices
 
 /** The facts a step turns on, as plain words. `live`: they change without the step's doing, so they are read out. */
 export function StepFacts({ facts, label, live }: { facts: readonly SlotFact[]; label?: string; live?: boolean }) {
-  return facts.length ? (
+  return facts.length ? <>
     <Line wraps list {...(label ? { label } : {})}>
       {facts.map((fact) => <Text key={fact.text} role="note" tone={fact.tone === 'info' ? 'soft' : inkOf(fact.tone)} live={live}>{fact.text}</Text>)}
     </Line>
-  ) : null;
+    {facts.map((fact) => (fact.detail ? <ErrorDetail key={fact.text} text={fact.detail} /> : null))}
+  </> : null;
 }
 
 /** Where the page finds the title of the step card, to give it the focus. */

@@ -118,6 +118,7 @@
   },
   "overrides": {
     "@anthropic-ai/claude-agent-sdk": "0.3.358",
+    "semver@7": "7.8.6",
     "tar": "8.0.2"
   }
 }

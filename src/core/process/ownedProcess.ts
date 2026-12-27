@@ -161,6 +161,8 @@ export async function execFileOwnedPortable(
     signal?: AbortSignal;
     /** Written to the process's descriptor 3 (`OwnedSpawnOptions`). */
     descriptor3?: string;
+    /** Hears the error output as it comes, such as Git's progress. */
+    onStderr?: ((text: string) => void) | undefined;
   },
   stdin?: string | Buffer
 ): Promise<{ stdout: string; stderr: string }> {
@@ -223,6 +225,7 @@ export async function execFileOwnedPortable(
   });
   child.stderr.on('data', (chunk: Buffer) => {
     stderrBytes = capture(stderr, chunk, stderrBytes, 'stderr');
+    options.onStderr?.(chunk.toString('latin1'));
   });
 
   const result = new Promise<{ stdout: string; stderr: string }>(

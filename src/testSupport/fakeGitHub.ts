@@ -104,6 +104,8 @@ export interface FakeGitHubState {
   users?: Record<string, FakeGitHubUser>;
   /** Repositories GitHub calls forks, `owner/repo`. */
   forks?: string[];
+  /** Repositories with another name now, by their old one. */
+  moved?: Record<string, string>;
   /** GitHub's id of each hosted repository, `owner/repo`. */
   repositoryIds?: Record<string, number>;
   /** GitHub fails this many GraphQL queries whose text holds `match`, with its own error. */
@@ -304,6 +306,8 @@ export interface FakeGitHub {
   issueToken(login: string, kind?: { classic: string[] } | { fineGrained: NonNullable<FakeGitHubToken['fineGrained']> }): Promise<string>;
   /** Makes GitHub call the repository a fork. */
   setFork(owner: string, repo: string): Promise<void>;
+  /** Gives a repository another name for the API, which redirects from the old one. */
+  move(from: string, to: string): Promise<void>;
   revokeToken(token: string): Promise<void>;
   token(token: string): Promise<FakeGitHubToken | undefined>;
   /**
@@ -400,6 +404,7 @@ export async function createFakeGitHub(rootDir: string): Promise<FakeGitHub> {
       await update((current) => { current.tokens = [...(current.tokens ?? []), { token, user: login, ...(fineGrained ? { fineGrained } : { scopes }) }]; });
       return token;
     },
+    move: (from, to) => update((current) => { current.moved = { ...current.moved, [from]: to }; }),
     setFork: (owner, repo) => update((current) => { current.forks = [...(current.forks ?? []), `${owner}/${repo}`]; }),
     revokeToken: (token) => update((current) => {
       for (const candidate of current.tokens ?? []) if (candidate.token === token) candidate.revoked = true;
@@ -510,6 +515,17 @@ async function serveApi(statePath: string, hostRoot: string, lock: StateLock): P
       state.items.push(item);
       await save(state);
       return answer(201, { number, html_url: fakePulls.itemUrl(item), draft: item.isDraft, head: { ref: branch, sha: headSha }, base: { ref: item.baseRefName } });
+    }
+    // A repository itself, by its name or, as a redirect from an old name says it, by its id.
+    const itself = /^GET \/api\/(?:repos\/([^/]+\/[^/]+)|repositories\/(.+))$/u.exec(route);
+    if (itself) {
+      const token = tokenOf();
+      if (!token) return answer(401, { message: 'Bad credentials' });
+      const name = itself[1] ?? Buffer.from(itself[2]!, 'hex').toString();
+      const moved = state.moved?.[name];
+      if (moved) return answer(301, { message: 'Moved Permanently' }, { location: `http://${request.headers.host}/api/repositories/${Buffer.from(moved).toString('hex')}` });
+      if (!fakeGitHubAccess(state, token, name, 'contents', 'read')) return answer(404, { message: 'Not Found' });
+      return answer(200, { full_name: name, fork: Boolean(state.forks?.includes(name)) });
     }
     // The steps on a pull request, and the reads of a failed job's log.
     const repoRoute = /^(GET|PUT|POST|DELETE) \/api\/repos\/([^/]+)\/([^/]+)\/(.+)$/u.exec(route);

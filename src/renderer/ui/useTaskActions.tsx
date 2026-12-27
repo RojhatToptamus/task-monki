@@ -51,6 +51,7 @@ import { HubSessionContext } from './team/useHubSession';
 import { useRunnerConnections } from './team/hubRunnerConnections';
 import { useLocalWorkspace } from './local/localWorkspace';
 import { useCommitIdentity } from './useCommitIdentity';
+import { useGitHubYes } from './useGitHubYes';
 import { useExternalCheckoutObservation } from './useExternalCheckoutObservation';
 import type { HostTask } from './useHostTask';
 import { useTaskDeletion } from './useTaskDeletion';
@@ -231,16 +232,17 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   });
 
   const commitIdentity = useCommitIdentity(ops);
+  const gitHubYes = useGitHubYes(client);
 
   const task = records?.task;
   const run = records?.run;
   const runs = records?.runs ?? [];
   const worktree = records?.worktree;
-  const modalOpen = Boolean(worktreePreparation || deletion.open || commitIdentity.open);
+  const modalOpen = Boolean(worktreePreparation || deletion.open || commitIdentity.open || gitHubYes.open);
   // A branch the person pushes in a terminal is read again as they come back, as their own checkout is.
   const links = useGitHostLinks();
   const personPushes = Boolean(records && pushYourself({
-    task: records.task, repository: detail?.repository, worktree, gitSnapshot: records.gitSnapshot, check: records.deliveryCheck,
+    server: client.facts.server, task: records.task, repository: detail?.repository, worktree, gitSnapshot: records.gitSnapshot, check: records.deliveryCheck,
     links: links?.statuses, hasPullRequest: Boolean(records.pullRequest)
   })?.command);
   useExternalCheckoutObservation({
@@ -403,7 +405,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       onConfirm={() => void confirmWorktreePreparation()}
       fallbackReturnFocusRef={context.fallbackFocus}
     />
-  ) : commitIdentity.dialog(context.fallbackFocus) ?? deletion.dialog(context.fallbackFocus);
+  ) : commitIdentity.dialog(context.fallbackFocus) ?? gitHubYes.dialog(context.fallbackFocus) ?? deletion.dialog(context.fallbackFocus);
 
   const localCatalog = workspace?.catalog;
   const { connections, connectionCatalogs, activeConnections, discoverModels: discover, usualAgent: usual } = workspace ?? {};
@@ -514,7 +516,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   // What the task's delivery steps report is in its platform's words, as its page reads them.
   const platform = (): RemoteProvider => (task ? deliveryProvider(task, detail?.repository) : 'GITHUB');
   const delivery = deliveryActions(ops, taskId, {
-    run: (_op, work) => track(() => commitIdentity.run(work)), refresh, notify, platform
+    run: (_op, work, byPage) => track(() => (byPage ? work() : gitHubYes.run(() => commitIdentity.run(work)))), refresh, notify, platform, server: client.facts.server
   });
 
   const readArtifact = (artifactId: string) => ops.readArtifact({ artifactId, taskId });
@@ -711,15 +713,18 @@ function runnerActions(
  * computer, and through the hub, where a refusal reads as the runner's words, for a runner task's driver.
  */
 function deliveryActions(ops: HostClient['ops'], taskId: string, host: {
-  run<T>(op: OperationName, work: () => Promise<T>): Promise<T>;
+  /** `byPage`: the page takes it by itself. */
+  run<T>(op: OperationName, work: () => Promise<T>, byPage?: boolean): Promise<T>;
   refresh(): Promise<unknown>;
   notify: ReturnType<typeof useNotify>;
   platform(): RemoteProvider;
+  /** A person's server: only the app speaks to GitHub for it, so what it does not do there is left to GitHub's page. */
+  server?: boolean | undefined;
 }) {
   const { run, refresh, notify, platform } = host;
   /** A step on the pull request, read again after; its failure goes back to the control that took it. */
-  const step = async (op: OperationName, work: () => Promise<unknown>, done?: string) => {
-    await run(op, work);
+  const step = async (op: OperationName, work: () => Promise<unknown>, done?: string, byPage?: boolean) => {
+    await run(op, work, byPage);
     if (done) notify(done, 'success');
     await refresh();
   };
@@ -736,7 +741,7 @@ function deliveryActions(ops: HostClient['ops'], taskId: string, host: {
       else notify(`Draft ${remoteWorkNoun(platform(), 'PULL_REQUEST')} created.`, 'success');
       await refresh();
     },
-    onRefreshGitHub: () => step('refreshGitHub', () => ops.refreshGitHub({ taskId }))
+    onRefreshGitHub: (_id, byPage) => step('refreshGitHub', () => ops.refreshGitHub({ taskId }), undefined, byPage)
   };
   const steps: Pick<TaskDetailProps, 'onCreateDeliveryCommit' | 'onReadPullRequestCheckLogs' | 'onMergePullRequestUpdate' | 'onSyncPullRequest'> = {
     // A commit on the way to another step shows in that step.
@@ -797,5 +802,5 @@ function deliveryActions(ops: HostClient['ops'], taskId: string, host: {
       await refresh();
     }
   };
-  return { drive, steps: { ...steps, ...memberSteps }, step };
+  return { drive, steps: host.server ? steps : { ...steps, ...memberSteps }, step };
 }

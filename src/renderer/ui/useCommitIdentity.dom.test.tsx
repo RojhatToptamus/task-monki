@@ -17,14 +17,15 @@ function Commit({ commit, updateAppSettings }: { commit(): Promise<unknown>; upd
   </>;
 }
 
-it('asks for the name a refused commit needs, keeps it, and commits again; canceled, the step says why', async () => {
+it('asks for the name a refused commit needs, keeps it, and commits again; canceled, the step ends without a word', async () => {
   const commit = vi.fn<() => Promise<unknown>>().mockRejectedValueOnce(refused).mockRejectedValueOnce(refused).mockResolvedValue(undefined);
   const updateAppSettings = vi.fn(async () => undefined as never);
   render(<Commit commit={commit} updateAppSettings={updateAppSettings} />);
 
   fireEvent.click(screen.getByRole('button', { name: 'Commit' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-  expect((await screen.findByRole('alert')).textContent).toBe('Git has no name and email for your commits.');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(updateAppSettings).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('button', { name: 'Commit' }));

@@ -7,6 +7,7 @@ import { codexPermissionProfileConfig, codexRuntimeReadRoots } from '../../core/
 import { AppEventBus } from '../../core/runner/AppEventBus';
 import { testDirectory } from '../../testSupport/testDirectory';
 import { createDoor, type DoorOptions } from './door';
+import { ServerGitHub } from './gitHubSteps';
 import { hostSocketPath } from './line';
 
 /**
@@ -21,7 +22,7 @@ describe.skipIf(!codex || process.platform !== 'linux')('the host\'s socket and 
     const root = await fs.realpath(await testDirectory('tm-real-'));
     const [data, worktree, home] = ['data', 'worktree', 'codex'].map((name) => path.join(root, name)) as [string, string, string];
     for (const folder of [data, worktree, home]) await fs.mkdir(folder, { mode: 0o700 });
-    const door = createDoor({ version: '0.8.0', host: { events: new AppEventBus() } as unknown as DoorOptions['host'], stop: () => undefined });
+    const door = createDoor({ version: '0.8.0', github: new ServerGitHub(), host: { events: new AppEventBus() } as unknown as DoorOptions['host'], stop: () => undefined });
     const socketPath = hostSocketPath(data);
     await once(door.listen(socketPath), 'listening');
     try {

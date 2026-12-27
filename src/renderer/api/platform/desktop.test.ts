@@ -17,19 +17,20 @@ function open(server?: TaskMonkiDesktopBridge['server'], kept = new Map<string, 
     }
   } as unknown as DesktopWindow);
 }
+const gitHub = { begin: vi.fn(async () => 1), end: vi.fn(async () => ({})), allow: vi.fn() };
 const DARK = { theme: 'dark' as const, themePreset: 'night' as never };
 
 describe('the page of a server', () => {
   it('has its name, and offers nothing that only this computer can do', () => {
-    const { local } = open({ name: 'my-server', appearance: { read: vi.fn(), write: vi.fn() } });
+    const { local } = open({ name: 'my-server', appearance: { read: vi.fn(), write: vi.fn() }, gitHub });
     expect(local!.host.facts).toMatchObject({ kind: 'local', name: 'my-server', server: true });
-    expect(Object.keys(local!).sort()).toEqual(['engine', 'host']);
+    expect(Object.keys(local!).sort()).toEqual(['engine', 'gitHosts', 'host']);
     expect(Object.keys(open().local!).sort()).toEqual(['connectionKeys', 'designs', 'engine', 'gitHosts', 'host']);
   });
 
   it('has this computer\'s appearance, and changes it there', async () => {
     const appearance = { read: vi.fn(async () => DARK), write: vi.fn(async () => DARK) };
-    const { preferences } = open({ name: 'my-server', appearance });
+    const { preferences } = open({ name: 'my-server', appearance, gitHub });
     expect(await preferences!.read()).toEqual(DARK);
     await preferences!.write({ theme: 'dark' });
     expect(appearance.write).toHaveBeenCalledWith({ theme: 'dark' });
@@ -39,8 +40,8 @@ describe('the page of a server', () => {
     const view = { id: 'v', name: 'Mine', color: 'NEUTRAL', repositoryIds: [], workflowPhases: [], locations: [], createdAt: '2026-10-31T10:00:00.000Z', updatedAt: '2026-10-31T10:00:00.000Z' };
     const kept = new Map([['task-monki.preferences.this-computer@my-server', JSON.stringify({ appearance: { theme: 'dark', themePreset: 'graphite' }, views: [view], revision: 0 })]]);
     const appearance = { read: vi.fn(), write: vi.fn() };
-    expect(open({ name: 'my-server', appearance }, kept).views!.known!()?.map(({ name }) => name)).toEqual(['Mine']);
-    expect(open({ name: 'another', appearance }, kept).views!.known!()).toBeUndefined();
+    expect(open({ name: 'my-server', appearance, gitHub }, kept).views!.known!()?.map(({ name }) => name)).toEqual(['Mine']);
+    expect(open({ name: 'another', appearance, gitHub }, kept).views!.known!()).toBeUndefined();
     expect(open(undefined, kept).views!.known!()).toBeUndefined();
   });
 

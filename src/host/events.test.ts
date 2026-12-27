@@ -33,6 +33,9 @@ describe('projectAppUpdateEventForClient', () => {
     } as AppUpdateEvent);
     expect(proposal.payload).toBeNull();
 
+    const arriving = { repository: 'dana/shop', percent: 40 };
+    expect(projectAppUpdateEventForClient({ type: 'repository.arriving', scope: { kind: 'APP' }, payload: arriving, at: common.at }).payload).toEqual(arriving);
+
     const design = { revision: 2 };
     expect(
       projectAppUpdateEventForClient({

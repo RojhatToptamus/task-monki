@@ -62,6 +62,7 @@ describe('where a new project goes by itself', () => {
     expect(projectPlace([repository('a', 'Desktop/deep/a')], [], home)).toBe(place('code'));
     expect(projectPlace([repository('none', 'data/no-project', { noProject: true })], [task('none', '3')], home)).toBe(place('code'));
     expect(projectPlace([], [], home)).toBe(place('code'));
+    expect(projectPlace([repository('a', 'a')], [], home)).toBe('~');
   });
 });
 

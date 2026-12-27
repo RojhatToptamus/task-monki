@@ -37,6 +37,7 @@ export function taskDataRefreshPlan(
   }
   if (
     event.type === 'runtime.updated' ||
+    event.type === 'repository.arriving' ||
     event.type === 'preview.recipe-generation.updated' ||
     event.type === 'preview.log.updated'
   ) {

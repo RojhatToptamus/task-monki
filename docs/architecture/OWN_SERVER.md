@@ -38,7 +38,7 @@ its relay says the reason. The relay waits for at most 2 minutes.
 
 ## End
 
-`stop` and `SIGTERM` close the socket and shut the host down as a quit of the desktop app does. After 60
+`stop`, `SIGTERM` and the removal of its data folder close the socket and shut the host down as a quit of the desktop app does. After 60
 seconds (`HOST_STOP_BUDGET_MS`) the process ends itself.
 
 ## The Fixed Lines
@@ -81,6 +81,7 @@ One connection carries all streams, so a large transfer does not hold up a call.
   through the same `serveMessagePort` as a window on the desktop. `codec.ts` carries bytes.
 - `POST /port/<n>` connects to `127.0.0.1:<n>`. It answers 404 unless a preview runs on that
   port, or a sign-in waits there for the person's browser.
+- `POST /step/<operation>/<task>` is a step on GitHub (below). The host keeps the stream for that call.
 - Any other path answers 404.
 
 A stream that breaks the form ends alone: a line that is no JSON, or one longer than the largest
@@ -101,8 +102,8 @@ goes on beside a server's.
 One connection is one `ssh` process with one HTTP/2 connection on its input and output, and one
 stream for each page. Main splits the stream into lines, holds the size limit, and passes each
 line on unread. The page decodes it where it takes its port (`createMessagePortHostTransport`).
-So the words of a server are read in the page's sandbox alone. A server cannot ask main for
-anything.
+So the words of a server are read in the page's sandbox alone. A server can ask main for one thing
+only: GitHub, in a step that the page opened.
 
 ### A Server That Ends Programs At Logout
 
@@ -128,7 +129,7 @@ There are two ways to remove a server, both in its row's menu. "Remove from this
 list, and the page drops what it kept of it. The host goes on. "Delete from server" is only there for
 the server that shows, because its dialog counts what goes (`ServerLink.uninstall`): the app lets go of
 its line, stops the host, and deletes `~/.task-monki/server` with the program and all data. If one of
-these fails, the app connects again. Repositories, branches and the worktrees in
+these fails, the app connects again. Projects, branches and the worktrees in
 `~/.task-monki/worktrees` stay.
 
 This computer's host goes on beside a server's. Main asks it for the appearance and for the program
@@ -142,7 +143,8 @@ nothing of the other host stays in it. Main tells it the server's name before it
 the name from there (`hostWords`).
 
 - The person has the same rights on a server as here, so its host is of the kind `local`.
-- The platform leaves out what a server does not have: Designs, keys, Git host links and updates.
+- The platform leaves out what a server does not have: Designs, keys, GitLab and updates. The GitHub
+  row is this computer's.
   Nothing opens a file or a folder in a program, because it is not here. A path can be copied.
 - A folder is added by its path. `~` is the home on the server.
 - The appearance is this computer's on every page: main reads and changes it there.
@@ -233,6 +235,60 @@ The app sends no call again by itself. When a line breaks, each open read fails 
   setting. The person decides whether to press it again.
 - What the server started for an agent or a Git host follows its own rules (`CRASH_RECOVERY.md`,
   `docs/workflows/CHAT.md`): a message whose delivery is not known stays "Perhaps not received".
+
+## GitHub
+
+A server holds no GitHub access: no token in a file, an argument, an environment or a log. This
+computer lends it a stream for each step, and does itself what the server asks for on that stream.
+
+1. The page tells main which call it makes next (`callWithSteps`). Main opens `/step/<operation>/<task>`
+   and answers. Then the page makes its call, and main closes the stream when the call has its answer.
+2. The host takes the stream for that call (`ServerGitHub`), only one of the connection that the call came
+   on. So with two apps at one server, each lends only to its own calls.
+3. The stream carries HTTP/2 in the other direction. The host asks first whether it can use the
+   repository. Main looks at the person's yes in `servers.json`, one for each repository of a server.
+4. For the length of the call, the shipped Git commands go to an address on `127.0.0.1` with a random
+   pass, which they get as a token on the desktop: on descriptor 3. The pass keeps out other accounts of that
+   machine.
+5. Main makes a request of its own of each one: a fixed address, four of the headers, and the access.
+
+| Operation (`SERVER_STEPS`) | What it may do |
+| --- | --- |
+| `createPullRequest` | Read, push, open the pull request |
+| `refreshGitHub`, `readPullRequestCheckLogs`, `mergePullRequestUpdate` | Read |
+| `inspectDesignRepository`, `inspectWorktreePreparation` | Read the branches for a new task's base. Without access they show what the server holds |
+| `getGitHubRepository` | Read the repository that the person typed, which is their yes to it |
+| All others that need GitHub on the desktop | Not there. The card leads to the pull request on GitHub, and New task has no issues or pull requests |
+
+Main holds these rules, because an agent on the server is a possible attacker:
+
+- A push has one command, for `refs/heads/task-monki/task-<8 characters>-…` of the task in the page's call.
+  Main reads the commands before a byte goes on (`pushedRef`). It refuses a second command, a tag, another
+  branch, a deletion, a signed push, push options and a compressed push. It takes the lines of a shallow
+  repository, and the empty list that Git sends before a push of more than 1 MB. A compressed fetch goes on
+  as it is.
+- Of GitHub's API there are five fixed questions (`stepDelivery`): about the repository, the open pull request of
+  the branch, a new one for the branch, one by its number, and the end of a failed check's log, redacted. This
+  computer's host does them (`answerServerStep`), in the step's repository alone.
+- No redirect is followed. For a repository with another name now, the first question says so and names the
+  command that helps.
+- The stream closes when the page goes, when the person takes the access back, and after 10 minutes at the
+  latest, or 60 for a repository on its way.
+
+What stays possible in a step that runs: to read that repository, to put other content on the branch than the
+page showed, to write the pull request's text, and to name another computer's task with a branch in the same
+repository. `docs/INSTALL.md` tells the person.
+
+If the line breaks in a push, main's request to GitHub ends without its end, so nothing moves there. The host
+records that the push is not clear. The next press reads the branch first
+(`docs/workflows/PR_STATUS_CARD_FLOW.md`). A host that starts has no page, so it leaves interrupted deliveries to
+that press.
+
+Nobody pulls on a server. So a step fetches GitHub's branches into `refs/remotes`, and a new task starts from the
+newer commit there where the folder's own branch is behind it. The folder's branches do not move.
+
+A repository comes into a hidden folder beside its goal and gets its name at the end. So it is there whole or not
+at all, also when the person cancels. Its Git LFS files stay pointers.
 
 ## Limits
 

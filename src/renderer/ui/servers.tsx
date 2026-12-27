@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { HostClient } from '../api/hostClient';
 import type { Servers } from '../api/platform/platform';
 import { failureMessage } from '../model/failureMessage';
@@ -57,6 +57,17 @@ export function ServersSettings({ host }: { host?: HostClient | undefined }) {
   const [adding, setAdding] = useState(false);
   const [going, setGoing] = useState<Going>();
   const show = useAction();
+  const [withGitHub, setWithGitHub] = useState<readonly string[]>([]);
+  useEffect(() => {
+    let live = true;
+    void servers.withGitHub().then((names) => { if (live) setWithGitHub(names); }, () => undefined);
+    return () => { live = false; };
+  }, [servers]);
+  const disallow = async (name: string) => {
+    await servers.disallowGitHub(name);
+    setWithGitHub((names) => names.filter((kept) => kept !== name));
+    notify(`${name} cannot use GitHub any more.`, 'success');
+  };
   const count = async (name: string) => {
     const [{ tasks }, chats] = await Promise.all([host!.ops.getBoardSnapshot(), host!.ops.listChats({})]);
     const works = (chat: { state: string }) => chat.state === 'WORKING' || chat.state === 'NEEDS_PERSON';
@@ -66,6 +77,7 @@ export function ServersSettings({ host }: { host?: HostClient | undefined }) {
     });
   };
   const menu = (name: string): MenuItem[] => [
+    ...(withGitHub.includes(name) ? [{ label: 'Take back GitHub access', onSelect: () => void disallow(name).catch((error: unknown) => notify(failureMessage(error, 'The access could not be taken back.'), 'error')) }] : []),
     { label: 'Remove from this app', onSelect: () => void servers.forget(name).catch((error: unknown) => notify(failureMessage(error, 'The server could not be removed.'), 'error')) },
     {
       label: 'Delete from server', danger: true, separated: true,
@@ -103,7 +115,7 @@ function DeleteServerDialog({ going: { name, tasks, chats, working }, servers, o
   return (
     <ConfirmDialog title={`Delete Task Monki from ${name}?`} action={remove} confirmLabel="Delete from server" busyLabel="Deleting…" onCancel={onClose} onConfirm={() => servers.delete(name)}
       body={`${goes}${ends}`}>
-      <Text role="note">Repositories stay in their folders with their branches, and worktrees in ~/.task-monki/worktrees.</Text>
+      <Text role="note">Projects stay in their folders with their branches, and worktrees in ~/.task-monki/worktrees.</Text>
     </ConfirmDialog>
   );
 }

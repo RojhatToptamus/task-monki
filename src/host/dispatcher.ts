@@ -105,6 +105,10 @@ export class HostDispatcher {
   private async run(op: OperationName, input: unknown): Promise<unknown> {
     if (op === 'resolveDesignCanvasRoute' || op === 'releaseDesignCanvasRoute') return this.shell(op, input);
     if (op === 'buildServerProgram') return this.service.buildServerProgram(input as InputOf<'buildServerProgram'>);
+    if (op === 'answerServerStep') {
+      const answer = () => this.service.answerServerStep(input as InputOf<'answerServerStep'>);
+      return this.gitHostAccess ? this.gitHostAccess(op, input, answer) : answer();
+    }
     if (op === 'getTaskDetail') return this.taskDetail(input as InputOf<'getTaskDetail'>);
     // A Design is read by its id, which the call names in an object.
     if (op === 'getDesign') return this.service.getDesign((input as InputOf<'getDesign'>).designId);

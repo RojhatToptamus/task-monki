@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildSync } from 'esbuild';
+import { afterThisRun } from './afterThisRun';
 
 /**
  * The program of a server as it stands there, `node` beside `app`, built from this checkout for one test
@@ -10,6 +11,8 @@ export function buildServerProgram(version = JSON.parse(fs.readFileSync('package
   const cache = path.resolve('node_modules/.cache');
   fs.mkdirSync(cache, { recursive: true });
   const folder = fs.mkdtempSync(path.join(cache, 'task-monki-server-'));
+  // A host that still runs from it ends within a minute (`makeServerFolder`).
+  afterThisRun('[ -d "$0" ] && sleep 60; rm -rf "$0"', folder);
   const files = ['core', 'host', 'shared'].flatMap((part) => (fs.readdirSync(path.join('src', part), { recursive: true }) as string[]).map((file) => path.join('src', part, file)))
     .filter((file) => file.endsWith('.json') || (file.endsWith('.ts') && !file.endsWith('.test.ts')));
   buildSync({ entryPoints: files, outdir: path.join(folder, 'app/dist-electron'), outbase: 'src', platform: 'node', format: 'cjs', target: 'node22', loader: { '.json': 'copy' }, logLevel: 'error' });

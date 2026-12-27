@@ -207,6 +207,13 @@ The first Design turn selects the references adopted during creation.
 A task records its initial selection when it is created.
 There is no fallback that sends every task file.
 
+What a turn sends and what its agent can read are two things. The commands of a chat
+with Codex can read every file of its task, each granted by itself, up to the newest
+200 (`readableFiles`). So a later message can ask about a file that came with an earlier
+one, also after a restart, in a side chat and in a chat that became a task. An earlier
+file that fails its check is not granted, and stops no turn. A Design's turn reads the
+references that it selected, and a review the files that it was given.
+
 A restricted Codex session binds its first exact file grant before its first
 provider prompt. At that point, the local session has no provider history.
 After materialization, the access identity is immutable. A changed grant uses
@@ -249,7 +256,7 @@ and `managed-path`. Protocol journals remove attachment bytes, data URLs, marked
 Attachment selection authorizes Task Monki to send those files to the selected
 provider. It does not claim to confine that provider process.
 
-Codex restricted profiles grant exact selected files, not their parent
+Codex restricted profiles grant exact files, not their parent
 directory. Codex full access keeps its normal meaning. The user's network and
 external-tool choices also keep their normal meaning.
 

@@ -6,12 +6,12 @@ import { Field } from '../parts/Field';
 import { Button } from '../parts/Button';
 import { Dialog } from '../parts/Dialog';
 import { refusalCode } from './failure';
-import { useAction } from '../parts/useAction';
+import { Canceled, useAction } from '../parts/useAction';
 
 /**
  * Asks who the person's commits name, once, where Git names no one: `run` does a step that may
  * commit, and one the host refuses for that waits for the answer, then runs again. A canceled
- * question gives the step its refusal.
+ * question ends the step without a word.
  */
 export function useCommitIdentity(ops: Pick<RendererOperations, 'updateAppSettings'>) {
   const [asked, setAsked] = useState<{ answer(given: boolean): void }>();
@@ -27,7 +27,7 @@ export function useCommitIdentity(ops: Pick<RendererOperations, 'updateAppSettin
         return await work();
       } catch (caught) {
         if (refusalCode(caught) !== 'COMMIT_IDENTITY_REQUIRED') throw caught;
-        if (!await new Promise<boolean>((answer) => setAsked({ answer }))) throw caught;
+        if (!await new Promise<boolean>((answer) => setAsked({ answer }))) throw new Canceled();
         return work();
       }
     },

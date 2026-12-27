@@ -39,3 +39,25 @@ it('keeps no name that ssh could read as an option, from the page or from a chan
   await fs.writeFile(file, '{');
   expect((await read(file)).names).toEqual([]);
 });
+
+it('keeps the yes to a repository on GitHub for its server alone, until it is taken back or the server is removed', async () => {
+  const file = path.join(await testDirectory('task-monki-servers-'), 'servers.json');
+  const list = await read(file);
+  await list.add('another');
+  await list.allow('Dana/Shop');
+  await list.add('my-server');
+  expect(list.allows('dana/shop')).toBe(false);
+  await list.allow('dana/shop');
+  await list.show(undefined);
+  expect(list.allows('dana/shop')).toBe(false);
+
+  const next = await read(file);
+  expect(next.withGitHub).toEqual(['another', 'my-server']);
+  await next.show('another');
+  expect([next.allows('dana/shop'), next.allows('dana/other')]).toEqual([true, false]);
+  await next.disallow('another');
+  await next.forget('my-server');
+  await next.add('my-server');
+  expect(next.allows('dana/shop')).toBe(false);
+  expect((await read(file)).withGitHub).toEqual([]);
+});

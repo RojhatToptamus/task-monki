@@ -15,7 +15,7 @@ import type { HostOperations, InputOf, OperationName, OutputOf } from '../../sha
 import type { TaskDetailPage } from '../../shared/taskDetailPage';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { buildServerProgram } from '../../testSupport/serverProgram';
-import { SSHD, startSshServer, type SshServer } from '../../testSupport/sshServer';
+import { SSHD, makeServerFolder, startSshServer, type SshServer } from '../../testSupport/sshServer';
 import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
 
 /**
@@ -37,8 +37,7 @@ const links: Link[] = [];
 describe.skipIf(!SSHD)('a host on a server, through ssh', () => {
   beforeAll(async () => {
     program = buildServerProgram();
-    // Not in the system's temporary folder: a socket's path is at most 103 bytes long on macOS.
-    root = await fs.realpath(await fs.mkdtemp('/tmp/tm-ssh-'));
+    root = await makeServerFolder('tm-ssh');
     home = path.join(root, 'home');
     data = path.join(home, 'data');
     await fs.mkdir(home);
@@ -125,6 +124,17 @@ describe.skipIf(!SSHD)('a host on a server, through ssh', () => {
       decision: { interactionType: 'COMMAND_APPROVAL', action: 'ACCEPT', providerOptionId: 'allow' }
     });
     await vi.waitFor(async () => expect((await after.detail(task)).detail.runs.at(-1)!.status).toBe('COMPLETED'), { timeout: 20_000, interval: 100 });
+  }, TEST_MS);
+
+  it('ends with its folder, which nobody else could stop it by any more', async () => {
+    const folder = path.join(home, 'removed');
+    const relay = spawn(process.execPath, [program.relay, folder], { env: { ...process.env, HOME: home }, stdio: ['pipe', 'pipe', 'inherit'] });
+    expect(await relayAnswer(relay)).toHaveProperty('version');
+    const running = () => spawnSync('pgrep', ['-f', `main\\.js ${folder}`], { encoding: 'utf8' }).stdout.trim();
+    expect(running()).not.toBe('');
+    await fs.rm(folder, { recursive: true, maxRetries: 5 });
+    await vi.waitFor(() => expect(running()).toBe(''), { timeout: 30_000, interval: 200 });
+    await expect(fs.stat(folder)).rejects.toMatchObject({ code: 'ENOENT' });
   }, TEST_MS);
 
   // Previewhost asks lsof who listens.
@@ -280,8 +290,9 @@ class Link {
   }
 }
 
+/** The PATH is this test's: the one of an SSH login has the person's own agents in it. */
 function relayCommand(question = ''): string {
-  return `echo Welcome; env HOME=${home} TASK_MONKI_OPENCODE_BIN=opencode ${process.execPath} ${program.relay} ${data} ${question}`;
+  return `echo Welcome; env HOME=${home} PATH="${process.env.PATH}" TASK_MONKI_OPENCODE_BIN=opencode ${process.execPath} ${program.relay} ${data} ${question}`;
 }
 
 function remote(command: string): ChildProcess {

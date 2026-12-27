@@ -51,7 +51,7 @@ export class DesktopGitHostLender implements GitHostLender<DesktopLoanRequest, D
       throw new GitHostConditionError(answer.refusal, { provider, owner: repository.owner, repository: repository.name });
     }
     // The checkout's own https addresses first: where its remote is https, Git goes where it always did.
-    const own = await httpsRepositoryAddresses(request.repositoryPath, provider, repository);
+    const own = request.repositoryPath ? await httpsRepositoryAddresses(request.repositoryPath, provider, repository) : [];
     const credential = LOAN_CREDENTIAL[provider]({
       token: answer.loan.token, repository, urls: [...new Set([...own, ...answer.loan.urls])],
       ...(answer.loan.login ? { login: answer.loan.login } : {})
@@ -68,6 +68,8 @@ export class DesktopGitHostLender implements GitHostLender<DesktopLoanRequest, D
 /** The step of each operation that reaches a Git host. */
 export const GIT_HOST_STEPS: Readonly<Partial<Record<OperationName, GitHostOperation>>> = {
   listRemoteWork: 'LIST',
+  getGitHubRepository: 'FETCH',
+  answerServerStep: 'DELIVER',
   createTask: 'ISSUE',
   openPullRequest: 'PULL_REQUEST',
   syncPullRequest: 'PULL_REQUEST',
@@ -90,17 +92,22 @@ export const GIT_HOST_STEPS: Readonly<Partial<Record<OperationName, GitHostOpera
 /** The steps that act as the person: they stop when nothing is lent. */
 const ACTS_AS_PERSON: ReadonlySet<GitHostOperation> = new Set(['DELIVER', 'READY', 'REPLY', 'RESOLVE', 'MERGE', 'RERUN']);
 
+const actsAsPerson = (op: string) => ACTS_AS_PERSON.has(GIT_HOST_STEPS[op as OperationName]!);
+
 /**
  * Runs each of this computer's calls that reaches a Git host in a loan of its own: for the call's
  * Git host repository (`gitHostTarget`) and the operation its step is. Creating a task borrows only
  * for an issue, and recovering a worktree never. A step that acts as the person stops when nothing
  * is lent, with the condition's words; a read goes ahead without a loan, offline too, and fails only
  * if it reaches the host, with that condition's words. A call that reaches no Git host repository
- * borrows nothing.
+ * borrows nothing. `steps`: the calls that borrow; `stops`: those that do not go ahead without a loan.
  */
-export function desktopGitHostAccess(service: Pick<TaskManagerService, 'gitHostTarget'>, lender: DesktopGitHostLender): GitHostAccess {
+export function desktopGitHostAccess(
+  service: Pick<TaskManagerService, 'gitHostTarget'>, lender: GitHostLender<DesktopLoanRequest, DesktopLoan>,
+  { steps = GIT_HOST_STEPS, stops = actsAsPerson }: { steps?: typeof GIT_HOST_STEPS; stops?(op: string): boolean } = {}
+): GitHostAccess {
   return async (op, input, run) => {
-    const operation = GIT_HOST_STEPS[op as OperationName];
+    const operation = steps[op as OperationName];
     if (!operation || !borrows(op, input)) return run();
     const target = await service.gitHostTarget((input ?? {}) as Parameters<TaskManagerService['gitHostTarget']>[0]);
     if (!target) return run();
@@ -117,7 +124,7 @@ export function desktopGitHostAccess(service: Pick<TaskManagerService, 'gitHostT
         throw new GitHostConditionError(error.refused.condition, { provider, owner: repository.owner, repository: repository.name });
       }
       if (!(error instanceof LoanRefused)) throw error;
-      if (ACTS_AS_PERSON.has(operation)) throw error.cause;
+      if (stops(op)) throw error.cause;
       // A read goes ahead without one; a call in it that needs a token says why none was lent.
       return withoutGitHostLoan(error.cause instanceof GitHostConditionError ? error.cause.condition : 'UNAVAILABLE', run);
     }

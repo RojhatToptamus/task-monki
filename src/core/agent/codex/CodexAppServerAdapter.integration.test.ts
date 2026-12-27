@@ -5359,6 +5359,60 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
+  it('lets a turn without files read those of an earlier message, in the same thread, after a restart and in a side chat', async () => {
+    const dir = await fs.realpath(await testDirectory('task-monki-task-files-'));
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const executable = await writeFakeCodexExecutable(dir, 'live-thread');
+    const copyPath = path.join(dir, 'copy');
+    const start = async () => {
+      const orchestrator = createAgentOrchestrator(store, events, createCodexAdapter(store, events, { cwd: dir, executable, requestTimeoutMs: 2_000, restartDelaysMs: [] }),
+        { ownsReadOnlySnapshot: (folder) => folder === copyPath });
+      await orchestrator.initialize();
+      return orchestrator;
+    };
+    let orchestrator = await start();
+    const { task, iteration, worktree } = await createTaskContext(store, dir, { withTextAttachment: true });
+    await git((await store.getRepository(worktree.repositoryId))!.path, ['worktree', 'add', '-q', '--detach', copyPath, 'HEAD']);
+    const settings = { ...task.agentSettings, networkAccess: false };
+    const send = async (mode: 'IMPLEMENTATION' | 'FOLLOW_UP', until: 'COMPLETED' | 'RUNNING') => {
+      const runId = randomUUID();
+      // The first message has the file, the others have none.
+      await store.updateChat(task.id, task.id, ({ messages }) => {
+        const now = new Date().toISOString();
+        messages.push({
+          id: randomUUID(), chatId: task.id, taskId: task.id, order: messages.length + 1, text: 'Go on.', delivery: 'NEXT_STEP', state: 'READ', runId,
+          createdAt: now, updatedAt: now, ...(mode === 'IMPLEMENTATION' ? { attachmentIds: task.initialAttachmentIds! } : {})
+        });
+      });
+      const run = await orchestrator.startTurn({
+        runId, task: (await store.getTask(task.id))!, iteration, worktree, mode, chatId: task.id, prompt: 'Go on.', settings
+      });
+      return waitForRunStatus(store, run.id, until);
+    };
+    const first = await send('IMPLEMENTATION', 'COMPLETED');
+    const second = await send('FOLLOW_UP', 'RUNNING');
+    expect(second.sessionId).toBe(first.sessionId);
+    await orchestrator.interruptRun(second.id);
+    await waitForRunStatus(store, second.id, 'INTERRUPTED');
+    await orchestrator.shutdown();
+    orchestrator = await start();
+    expect((await send('FOLLOW_UP', 'COMPLETED')).sessionId).toBe(first.sessionId);
+    await orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'SIDE_QUESTION', role: 'SIDE', copyPath, chatId: randomUUID(), createSessionId: randomUUID(),
+      prompt: 'Why?', settings: { ...settings, sandbox: 'READ_ONLY' }, copyOf: { sessionId: first.sessionId, throughRunId: first.id, withoutCopy: vi.fn() }
+    });
+
+    const opened = (await Promise.all((await store.snapshot()).agentServers.map((server) => fs.readFile(server.protocolJournalPath, 'utf8'))))
+      .flatMap(readOutboundMessages).filter((message) => /^thread\/(?:start|fork|resume)$/u.test(message.method ?? ''));
+    expect(opened.map((message) => message.method).sort()).toEqual(['thread/fork', 'thread/resume', 'thread/start']);
+    const granted = opened.map(({ params }) => (params as { config: { default_permissions: string } }).config.default_permissions.replace(/^task_monki_[0-9a-f-]{36}/u, ''));
+    // The profile's name ends with what it can read beside the worktree.
+    expect(new Set(granted).size).toBe(1);
+    expect(granted[0]).toMatch(/^_[0-9a-f]{16}$/u);
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
   it('says that a message which joined a turn was read once Codex records it, and not the one that opened it', async () => {
     const dir = await testDirectory('task-monki-message-read-');
     const store = await openCodexTaskStore(path.join(dir, 'store'));

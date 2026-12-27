@@ -19,6 +19,8 @@ import type { ConversationRecords } from '../../shared/contracts';
 import type { DesignProjectDetail } from '../model/designs';
 import { Menu } from '../parts/Menu';
 import { DesignsWorkspace, type DesignsWorkspaceProps } from './DesignsWorkspace';
+// The app loads this part by itself, which takes as long as the machine is busy. It is there before a test begins to wait for what it shows.
+import './local/LocalWorkspaceRoot';
 import { localTestPlatform, mockOperations, renderApp, renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import { makeChatMessage, makeInteractionRequest, makeQuestionRequest, makeRunRecord } from '../../testSupport/rendererRecords';
 import { pieces } from '../parts/piece';

@@ -466,7 +466,8 @@ git ls-remote --heads <remote> refs/heads/<branch>
 ```
 
 An interrupted push is reconciled against that exact remote ref and attempted
-local HEAD. A differing or unreadable ref remains `AMBIGUOUS`. The next explicit
+local HEAD. A ref that still stands at the commit of Task Monki's push before it proves that the push did not
+land, so it is `FAILED` and can go again. Any other differing or unreadable ref remains `AMBIGUOUS`. The next explicit
 delivery action performs the same read-only check before local auto-commit,
 GitHub preflight, or push; it never retries from persisted intent alone.
 Unchanged ambiguous observations reuse the existing publication record.
@@ -1096,7 +1097,8 @@ Pushing
 ```text
 PR Status
 o No PR
-Last push failed: <stored publication error>
+Last push failed. Push again, or see what Git said.
+> Details
 [Create draft PR]
 ```
 
@@ -1155,12 +1157,16 @@ own") and a fork.
 PR Status                         Jul 2, 10:56
 o Push failed
 #82 Refresh auth token
-<stored publication error>
+Push again, or see what Git said.
+> Details
 [Push update]
 ```
 
-A push whose result is not known reads "Push unconfirmed", with the stored
-error when there is one, until a reading of the remote settles it.
+The record keeps what Git printed, and `pushProblem` reads it for every surface: one sentence with what helps,
+and Git's words for Details alone. A stored sentence of Task Monki's own stands as it is. The card says a failure
+once: the button that pushed does not repeat it, and only a dialog without that title says "The push failed."
+A push whose result is not known reads "Push unconfirmed" and "Push again to find out.", until a reading of the
+remote settles it.
 
 ### BRANCH_DIVERGED, local and PR both changed
 

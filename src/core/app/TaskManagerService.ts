@@ -102,6 +102,9 @@ import type {
   UpdateAgentNativeSessionRequest,
   UpdateAgentNativeSessionResult,
   UpdateBoardRequest,
+  GetGitHubRepositoryRequest,
+  RepositoryArriving,
+  WorktreeBaseOption,
   ExternalToolStatusReport,
   TestExternalToolRequest,
   ExternalToolProbeResult,
@@ -190,6 +193,7 @@ import { isTaskCommit, listTaskCommits, readTaskCommitDiff } from '../git/TaskCo
 import type { ReadTaskCommitDiffRequest, ReadTaskCommitsRequest, TaskCommitDiffResult, TaskCommitsResult } from '../../shared/taskCommits';
 import { currentGitHostCredential, GitHostTokenRefusedError } from '../githost/GitHostLender';
 import { GitHubService } from '../github/GitHubService';
+import { stepDelivery } from '../github/stepDelivery';
 import { publishBranch, pushesLfsFiles, reconcileBranchPublication, type PublishedBranch } from '../remote/BranchPublisher';
 import { deliveryRemote, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
 import { buildPullRequestBody } from '../remote/pullRequestBody';
@@ -234,6 +238,7 @@ import { listSetupFiles, setUpWorktree } from '../worktree/worktreeSetup';
 import { inspectExistingWorktree, listGitWorktrees, worktreeProblem, WorktreeService } from '../worktree/WorktreeService';
 import { inspectImportPreview } from '../git/ImportPreview';
 import { keepNoProjectFolder, makeProjectFolder, projectPlace } from '../repository/ProjectFolder';
+import { checkOutGitHubRepository } from '../repository/GitHubCheckout';
 import { inspectRepositoryWorktreePreparation, requireValidRepository, validateRepositoryPath } from '../repository/RepositoryPreflight';
 import { selectRepositoryImpact } from '../repository/repositoryImpact';
 import { AppEventBus } from '../runner/AppEventBus';
@@ -338,7 +343,7 @@ import {
 } from './AgentRuntimeComposition';
 import { ProgramDownloads } from '../programs/ProgramDownloads';
 import type { ServerProgram } from '../programs/serverProgram';
-import type { ServerSystem } from '../../shared/host/desktopHost';
+import type { ServerStepDelivery, ServerSystem } from '../../shared/host/desktopHost';
 import { DESIGN_BROWSER, type ProgramDownloadRequest, type ProgramDownloadStates } from '../../shared/programs';
 import { DesignSourceService } from '../design/DesignSourceService';
 import { DesignUpdateCoordinator } from '../design/DesignUpdateCoordinator';
@@ -373,6 +378,7 @@ import {
   type SubmitConnectionCodeRequest
 } from '../../shared/connections';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
+import { pushFailure, pushProblem } from '../../shared/pushProblem';
 import { UserFacingError } from '../../shared/userFacingError';
 import { HostError } from '../../shared/host/errors';
 
@@ -411,6 +417,7 @@ async function settleOwnedWork(
 
 /** The Git host repository a call on this computer reaches, for its loan, and the checkout it runs in. */
 export interface GitHostTarget {
+  /** Empty where the call makes the folder. */
   repositoryPath: string;
   provider: RemoteProvider;
   repository: { owner: string; name: string };
@@ -427,6 +434,7 @@ const ENDED_PHASES: ReadonlySet<Task['workflowPhase']> = new Set(['DONE', 'CANCE
 export class TaskManagerService {
   private readonly previewOpenHost?: PreviewUrlHost;
   private readonly gitHostAccess?: (op: string, input: unknown, run: () => Promise<unknown>) => Promise<unknown>;
+  private readonly stepDelivery: PullRequestDelivery | undefined;
   readonly events: AppEventBus;
   private readonly agents: AgentOrchestrator;
   private readonly promptRefiner: PromptRefinementService;
@@ -540,6 +548,12 @@ export class TaskManagerService {
        * interrupted delivery on GitHub as a refresh does. Unset where the host lends none.
        */
       gitHostAccess?: (op: string, input: unknown, run: () => Promise<unknown>) => Promise<unknown>;
+      /**
+       * GitHub's delivery on a person's server, where access comes only with a step of a page. Recovery then
+       * leaves an interrupted delivery to the next step, and a new task starts from the base on GitHub, which
+       * nobody pulls there.
+       */
+      stepDelivery?: PullRequestDelivery;
       previewOpenHost?: PreviewUrlHost;
       previewEnabled?: boolean;
       allowAgentNetworkAccess?: boolean;
@@ -604,6 +618,7 @@ export class TaskManagerService {
     this.openTargets = new OpenTargetService(options.openTargetHost);
     this.previewOpenHost = options.previewOpenHost;
     this.gitHostAccess = options.gitHostAccess;
+    this.stepDelivery = options.stepDelivery;
     const previewRoot = path.join(options.previewRoot ?? process.env.TASK_MANAGER_PREVIEW_ROOT ?? path.join(store.getStorageRoot(), 'previews'), 'previewhost');
     this.applications = new ApplicationPreviewService({
       root: previewRoot,
@@ -867,7 +882,7 @@ export class TaskManagerService {
       });
     }
     // Each platform's delivery and remote work call its API with the token each operation borrows.
-    this.delivery = { GITHUB: new GitHubService(), GITLAB: new GitLabService() };
+    this.delivery = { GITHUB: this.stepDelivery ?? new GitHubService(), GITLAB: new GitLabService() };
     this.remoteWork = new RemoteWorkService({ GITHUB: new GitHubRemoteWork(), GITLAB: new GitLabRemoteWork() });
     this.disposeAgentEventListener = this.events.on((event) => {
       if (event.type === 'run.activity' && event.runId) this.turnChanges.touched(event.runId);
@@ -1073,7 +1088,7 @@ export class TaskManagerService {
               ...worktree,
               status: 'ERROR',
               error:
-                'Task Monki closed before the worktree was ready, and the repository is missing.',
+                'Task Monki closed before the worktree was ready, and the project is missing.',
               updatedAt: new Date().toISOString()
             },
             'WORKTREE_FAILED'
@@ -1128,6 +1143,7 @@ export class TaskManagerService {
       } catch {
         continue;
       }
+      if (this.stepDelivery) continue;
       // What an interrupted delivery left is read on GitHub with the access a refresh borrows here.
       const asRefresh = <T>(work: () => Promise<T>) => (this.gitHostAccess ? this.gitHostAccess('refreshGitHub', { taskId: task.id }, work) as Promise<T> : work());
       await asRefresh(() => this.reconcilePendingBranchPublication(task, storedWorktree)).catch(
@@ -1184,8 +1200,9 @@ export class TaskManagerService {
       // A push to an opened pull request went to that request's branch, last seen at its recorded head.
       remoteBranch: latestPublication && latestPublication.branchName !== worktree.branchName
         ? latestPublication.branchName : undefined,
-      // Recorded when the push was requested; a later observation could be the push itself.
-      previousRemoteSha: latestPublication?.previousRemoteSha,
+      // Recorded when the push was requested, or by the push before it; a later observation could be the push itself.
+      previousRemoteSha: latestPublication?.previousRemoteSha ??
+        lastPushedHead(snapshot.branchPublications, task.id, latestPublication?.branchName ?? worktree.branchName),
       failureDetail:
         originalBranchPublishFailure(latestPublication) ??
         (!latestPublication
@@ -1212,10 +1229,7 @@ export class TaskManagerService {
       worktree
     );
     if (reconciled?.status === 'AMBIGUOUS') {
-      throw new UserFacingError(
-        reconciled.error ??
-          'It is not clear whether the last push arrived. Check the branch on the remote, then push again.'
-      );
+      throw publicationFailed(reconciled);
     }
     return reconciled;
   }
@@ -1493,6 +1507,16 @@ export class TaskManagerService {
     });
   }
 
+  getGitHubRepository(input: GetGitHubRepositoryRequest): Promise<Repository> {
+    return this.withControlAction(async () => {
+      const repository = gitHubName(input.repository).join('/');
+      const { repositories, tasks } = await this.store.snapshot();
+      return this.addRepository(await checkOutGitHubRepository(repository, projectPlace(repositories, tasks), (percent) => this.events.emit({
+        type: 'repository.arriving', scope: { kind: 'APP' }, payload: { repository, percent } satisfies RepositoryArriving, at: new Date().toISOString()
+      })));
+    });
+  }
+
   /** The empty folder of the chats without a project, whole, and its record. */
   private async noProject(): Promise<Repository> {
     await keepNoProjectFolder(this.noProjectRoot);
@@ -1580,6 +1604,12 @@ export class TaskManagerService {
     if (!this.downloads?.state(input.id)) return;
     const ended = input.id === DESIGN_BROWSER ? this.downloads.download(input.id) : this.connections.download(input.id);
     void ended.catch(() => undefined);
+  }
+
+  /** Does on GitHub what a person's server asks for in a step of its page, in the loan for its repository. */
+  answerServerStep({ repository, branches, method, ask }: ServerStepDelivery): Promise<unknown> {
+    const [owner, name] = gitHubName(repository);
+    return stepDelivery({ owner, name }, branches)(method, ask);
   }
 
   /** The program of a server, as one archive that main sends there and removes. */
@@ -2317,7 +2347,7 @@ export class TaskManagerService {
     const landed = await this.personsLfsPush(task, worktree, preflight, latestGit.headSha, { remoteHeads: [previousHead], remoteBranch: source.pullRequest.headRefName });
     if (!landed) await this.store.recordBranchPublishRequested(
       task, worktree, remote.remoteName, latestGit.headSha, undefined, source.pullRequest.headRefName, previousHead);
-    const { refused, gitOutput, ...publication } = landed ? { ...landed, refused: undefined, gitOutput: undefined } : await publishBranch({
+    const { refused, ...publication } = landed ? { ...landed, refused: undefined } : await publishBranch({
       task,
       worktree,
       remoteName: remote.remoteName,
@@ -2328,7 +2358,7 @@ export class TaskManagerService {
     });
     const stored = await this.store.recordBranchPublication(recordablePublication(publication));
     this.emitGitHubUpdate(task.id, worktree, stored);
-    if (stored.status !== 'PUSHED') throw publicationFailed(stored, { refused, gitOutput });
+    if (stored.status !== 'PUSHED') throw publicationFailed(stored, refused);
     const recorded = await this.store.getLatestPullRequest(task.id);
     const read = await this.readAfterPush(task, worktree, recorded, async () => this.recordLinkedPullRequestStatus(await this.requireTask(task.id), stored.headSha, delivery));
     await this.refreshEvidenceInternal({ taskId: task.id });
@@ -2573,7 +2603,18 @@ export class TaskManagerService {
   async inspectDesignRepository(input: InspectDesignRepositoryRequest): Promise<DesignRepositoryInspection> {
     const repository = await this.requireAvailableRepository(input.repositoryId);
     if (!isWorkRepository(repository)) throw new Error('Select a registered repository.');
-    return { repository, bases: await inspectRepositoryWorktreePreparation(repository.path) };
+    return { repository, bases: await this.basesOf(repository) };
+  }
+
+  /**
+   * What a new task can start from. Nobody pulls on a person's server, so there a step of the page fetches the
+   * Git host's branches first, and a base that is behind its own there starts from the commit there.
+   */
+  private async basesOf(repository: Repository): Promise<WorktreeBaseOption[]> {
+    if (this.stepDelivery && currentGitHostCredential()) await fetchHostBranches(repository.path).catch(() => undefined);
+    const bases = await inspectRepositoryWorktreePreparation(repository.path);
+    if (this.stepDelivery) await takeHostTips(repository.path, bases);
+    return bases;
   }
 
   async updateDesignPreviewTarget(input: UpdateDesignPreviewTargetRequest): Promise<DesignDetailSnapshot> {
@@ -3422,7 +3463,13 @@ export class TaskManagerService {
     query?: string;
     issue?: RemoteWorkRef;
     pullRequest?: RemoteWorkRef;
+    /** One on GitHub by its name, where the call is about no folder yet. */
+    repository?: string;
   }): Promise<GitHostTarget | undefined> {
+    if (input.repository) {
+      const [owner, name] = gitHubName(input.repository);
+      return { repositoryPath: '', provider: 'GITHUB', repository: { owner, name } };
+    }
     const task = input.taskId ? await this.store.getTask(input.taskId) : undefined;
     const repositoryId = task?.repositoryId ?? input.repositoryId;
     if (!repositoryId) return undefined;
@@ -3506,7 +3553,7 @@ export class TaskManagerService {
     task: Task,
     repository: Repository
   ): Promise<WorktreePreparationCreateInspection> {
-    const bases = await inspectRepositoryWorktreePreparation(repository.path);
+    const bases = await this.basesOf(repository);
     return {
       mode: 'CREATE',
       taskId: task.id,
@@ -5360,10 +5407,8 @@ export class TaskManagerService {
     // Where the branch is on the remote by Task Monki's own records: its last push, and its pull request's
     // observed head. Refs in the checkout are not read, since whatever works in it can move them.
     const pullRequest = await this.store.getLatestPullRequest(task.id);
-    const lastPushed = snapshot.branchPublications
-      .filter((record) => record.taskId === task.id && record.branchName === worktree.branchName && record.status === 'PUSHED')
-      .reduce<BranchPublicationRecord | undefined>((latest, record) => !latest || record.updatedAt > latest.updatedAt ? record : latest, undefined);
-    const remoteHeads = [lastPushed?.headSha, pullRequest?.headRefName === worktree.branchName ? pullRequest.headRefOid : undefined];
+    const lastPushed = lastPushedHead(snapshot.branchPublications, task.id, worktree.branchName);
+    const remoteHeads = [lastPushed, pullRequest?.headRefName === worktree.branchName ? pullRequest.headRefOid : undefined];
 
     const landed = await this.personsLfsPush(task, worktree, githubReady, latestGit.headSha, { remoteHeads, remoteUrl });
     if (landed) {
@@ -5381,19 +5426,20 @@ export class TaskManagerService {
       latestGit.headSha,
       remoteUrl && recordedPushUrl(remoteUrl)
     );
-    const { refused, gitOutput, ...publication } = await publishBranch({
+    const { refused, ...publication } = await publishBranch({
       task,
       worktree,
       remoteName: githubReady.remoteName,
       remoteUrl,
       ...(pushUrl ? { pushUrl } : {}),
+      previousRemoteSha: lastPushed,
       expectedHeadSha: latestGit.headSha,
       expectedGitCommonDir: latestGit.gitCommonDir,
       refusal: (output) => delivery.pushRefusal?.(output)
     });
     const stored = await this.store.recordBranchPublication(recordablePublication(publication));
     this.emitGitHubUpdate(task.id, worktree, stored);
-    if (stored.status !== 'PUSHED') throw publicationFailed(stored, { refused, gitOutput });
+    if (stored.status !== 'PUSHED') throw publicationFailed(stored, refused);
     await this.refreshEvidenceInternal({ taskId: task.id });
     return stored;
   }
@@ -7479,13 +7525,14 @@ function recordedPushUrl(url: string): string {
   return url.replace(/^(https?:\/\/)[^/?#]*@/iu, '$1');
 }
 
-/** A publication as records keep it and the person reads it: without credentials. */
-/** A publication that failed: its record's words, or Git's behind the failure. A refusal of the loan's token stays one. */
-function publicationFailed(stored: BranchPublicationRecord, { refused, gitOutput }: Pick<PublishedBranch, 'refused' | 'gitOutput'>): Error {
-  const failed = gitOutput ? new UserFacingError('The push failed.', { detail: stored.error }) : new UserFacingError(stored.error ?? 'The push failed.');
+/** A publication that failed or is not clear: one sentence, with Git's words behind it. A refusal of the loan's token stays one. */
+function publicationFailed({ error }: BranchPublicationRecord, refused?: GitHostTokenRefusedError): Error {
+  const problem = pushProblem(error ?? 'The push failed.');
+  const failed = new UserFacingError(pushFailure(problem), { detail: problem.output });
   return refused ? new GitHostTokenRefusedError(failed) : failed;
 }
 
+/** A publication as records keep it and the person reads it: without credentials. */
 function recordablePublication<T extends { remoteUrl?: string; error?: string }>(publication: T): T {
   return {
     ...publication,
@@ -7523,6 +7570,13 @@ function sameBranchPublicationObservation(
     Object.entries(observed).filter(([, value]) => value !== undefined)
   );
   return isDeepStrictEqual(storedObservation, normalizedObserved);
+}
+
+/** Where Task Monki's own last push left a branch on its remote. */
+function lastPushedHead(publications: readonly BranchPublicationRecord[], taskId: string, branchName: string): string | undefined {
+  return publications
+    .filter((record) => record.taskId === taskId && record.branchName === branchName && record.status === 'PUSHED')
+    .reduce<BranchPublicationRecord | undefined>((latest, record) => !latest || record.updatedAt > latest.updatedAt ? record : latest, undefined)?.headSha;
 }
 
 function originalBranchPublishFailure(
@@ -7590,12 +7644,38 @@ function updateBaseTip(event: DomainEvent | undefined, worktreeId: string): { sh
   return typeof sha === 'string' && isGitObjectId(sha) && typeof ref === 'string' ? { sha, ref } : undefined;
 }
 
+/** A repository's owner and name on GitHub, as the person writes them. */
+function gitHubName(given: unknown): [owner: string, name: string] {
+  const [, owner, name] = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/(?!\.{1,2}$)([A-Za-z0-9._-]{1,100})$/u.exec(String(given)) ?? [];
+  if (!owner || !name) throw new UserFacingError('Write it as owner/name.');
+  return [owner, name];
+}
+
 /** A branch's commit on the remote, as the remote reports it now. */
 async function remoteBranchTip(repositoryPath: string, remote: RemoteRepositoryOption, branch: string): Promise<string | undefined> {
   const url = await remoteFetchUrl(repositoryPath, remote);
   const sha = (await git(repositoryPath, ['ls-remote', '--', url, `refs/heads/${branch}`], { timeout: 60_000, env: { GIT_TERMINAL_PROMPT: '0' } }))
     .split(/\s+/u)[0];
   return isGitObjectId(sha) ? sha : undefined;
+}
+
+/** Brings the branches of the folder's Git host as it knows them (`refs/remotes`) up to date. None of the folder's own moves. */
+async function fetchHostBranches(repositoryPath: string): Promise<void> {
+  const remote = folderRemote(await listCheckoutRemoteRepositories(repositoryPath));
+  if (remote) await fetchRemoteObjects(repositoryPath, remote, [`+refs/heads/*:refs/remotes/${remote.remoteName}/*`]);
+}
+
+/** Gives each base that is behind its branch on the Git host, as last fetched, the commit there. One with commits of its own stays. */
+async function takeHostTips(repositoryPath: string, bases: WorktreeBaseOption[]): Promise<void> {
+  const remote = folderRemote(await listCheckoutRemoteRepositories(repositoryPath));
+  if (!remote) return;
+  const prefix = `refs/remotes/${remote.remoteName}/`;
+  const tips = new Map((await git(repositoryPath, ['for-each-ref', '--format=%(refname) %(objectname)', prefix])).split('\n')
+    .map((line) => [`refs/heads/${line.split(' ')[0]!.slice(prefix.length)}`, line.split(' ')[1]!]));
+  for (const base of bases) {
+    const tip = base.refName && tips.get(base.refName);
+    if (tip && tip !== base.sha && await isAncestor(repositoryPath, base.sha, tip)) base.sha = tip;
+  }
 }
 
 /** A branch's commit on the remote, fetched as objects only when the checkout lacks it. */

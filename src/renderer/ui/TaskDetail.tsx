@@ -97,7 +97,9 @@ import { useChatStep } from './chat/useChatStep';
 import { PointedContext } from './TaskRequests';
 import { withPointedElement } from '../../shared/pointedInstruction';
 import { ActionError } from '../parts/Notice';
-import { useAction, type ActionState } from '../parts/useAction';
+import { Canceled, useAction, type ActionState } from '../parts/useAction';
+import { isConnectionLost } from '../api/hostTransports';
+import { pushFailure } from '../../shared/pushProblem';
 import { ReviewWorkspace } from './ReviewWorkspace';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
@@ -269,7 +271,8 @@ export interface TaskDriveActions {
   /** Creates the draft with `input`, or, without it, pushes the update to the open one. */
   onCreatePullRequest(taskId: string, input?: Omit<CreatePullRequestRequest, 'taskId'>): Promise<void>;
   /** Reads the pull request again: on this computer from GitHub, for a runner task through its runner. */
-  onRefreshGitHub(taskId: string): Promise<void>;
+  /** `byPage`: the page reads by itself, so nobody is asked for anything. */
+  onRefreshGitHub(taskId: string, byPage?: boolean): Promise<void>;
 }
 
 export interface TaskDetailProps {
@@ -693,7 +696,7 @@ export function TaskDetail(props: TaskDetailProps) {
     : undefined;
   const gitHostLinks = useGitHostLinks();
   const ownPush = checkout && task && desktopPrStatus
-    ? pushYourself({ task, repository: props.repository, worktree, gitSnapshot, check: props.deliveryCheck, links: gitHostLinks?.statuses, hasPullRequest: desktopPrStatus.hasPullRequest })
+    ? pushYourself({ server: facts.server, task, repository: props.repository, worktree, gitSnapshot, check: props.deliveryCheck, links: gitHostLinks?.statuses, hasPullRequest: desktopPrStatus.hasPullRequest })
     : undefined;
   // A branch the person pushes themselves is neither pushed nor opened from here: the reason stands
   // in place of what the branch waits on, and where there is no host, only the push is left to show.
@@ -891,7 +894,7 @@ export function TaskDetail(props: TaskDetailProps) {
       id: 'left-out', label: 'Commit left-out files', separated: true, ...(held ? { disabled: true, disabledReason: held } : {}),
       onSelect: () => void props.onReadPendingCommit?.(task.id).then(
         (pending) => { if (pending) setCommitOf({ taskId: task.id, before: 'commit', pending }); },
-        (caught: unknown) => notify(failureNotice(caught, 'The files could not be read.').message, 'error')
+        (caught: unknown) => { if (!(caught instanceof Canceled)) notify(failureNotice(caught, 'The files could not be read.').message, 'error'); }
       )
     }];
   };
@@ -1348,7 +1351,11 @@ export function TaskDetail(props: TaskDetailProps) {
       const logs = await props.onReadPullRequestCheckLogs?.(task.id) ?? [];
       setCheckLogs({ attempt, status: 'ready', logs });
       return logs;
-    } catch {
+    } catch (error) {
+      if (error instanceof Canceled) {
+        setCheckLogs(undefined);
+        throw error;
+      }
       setCheckLogs({ attempt, status: 'error', logs: [] });
       return [];
     }
@@ -1957,7 +1964,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
   const readPullRequest = (byPage = false) => {
     setReadByPage(byPage);
-    void prRead.run(async () => { await drive?.onRefreshGitHub(task.id); });
+    void prRead.run(async () => { await drive?.onRefreshGitHub(task.id, byPage); });
   };
   const { error: prReadError, ...prReadRunning } = prRead.state();
   const prReadState: ActionState = { ...prReadRunning, ...(prReadError && !readByPage ? { error: prReadError } : {}) };
@@ -1975,7 +1982,7 @@ export function TaskDetail(props: TaskDetailProps) {
       {...(ownPush ? { pushYourself: ownPush } : {})}
       onConnect={gitHostLinks?.openSettings}
       onCreateDraftPr={openDraftPrModal}
-      createState={delivery.state('draft')}
+      createState={pushState('draft')}
       refreshState={prReadState}
       onRefresh={() => readPullRequest()}
     />
@@ -2020,8 +2027,21 @@ export function TaskDetail(props: TaskDetailProps) {
   // with the other finishing actions instead of in a PR section of its own.
   // What PR Status would have said, such as a failed push, comes with it.
   const createPrReason = prActionState.createOrPushDisabled ? prActionState.createOrPushReason : undefined;
+  /** A fact with what Git said behind it, where it is about a push. A title that says the push failed is not said again. */
+  const pushSaid = (text: string, tone: SlotFact['tone'], title: string): SlotFact => {
+    const { push } = prStatus;
+    if (!push || !text.endsWith(push.said)) return { text, tone };
+    return { text: title.startsWith('Push ') ? push.said : text, tone, detail: push.output };
+  };
+  /** A push's control: its failure is the card's fact once the record holds it, and stands once. */
+  const pushState = (step: 'push' | 'draft'): ActionState => {
+    const { error, ...state } = delivery.state(step);
+    const { push } = prStatus;
+    const said = error && push && (error.message === pushFailure(push) || (push.unclear && isConnectionLost(error)));
+    return error && !said ? { ...state, error } : state;
+  };
   const createPrAction: SlotAction | undefined = prPlacement.createWithFinishing
-    ? { label: `Create draft ${prNoun}`, disabled: prActionState.createOrPushDisabled, reason: createPrReason, onClick: openDraftPrModal, state: delivery.state('draft') }
+    ? { label: `Create draft ${prNoun}`, disabled: prActionState.createOrPushDisabled, reason: createPrReason, onClick: openDraftPrModal, state: pushState('draft') }
     : undefined;
   // Where the driver decides a runner task's delivery, the branch's commits not by the runner's
   // identity, who asked for the work and that the driver authorizes it are said where it goes out,
@@ -2032,7 +2052,7 @@ export function TaskDetail(props: TaskDetailProps) {
     ? [
         ...[prStatus.freshnessLine, prStatus.leadLine, prStatus.guidanceLine]
           .filter((line): line is string => Boolean(line) && line !== createPrReason)
-          .map((text) => ({ text, tone: 'action' as const }))
+          .map((text) => pushSaid(text, 'action', headerState.label))
       ]
     : [];
 
@@ -2056,7 +2076,7 @@ export function TaskDetail(props: TaskDetailProps) {
     ? prStatus.freshnessLine ?? prStatus.headline : prStatus.headline;
   const pushUpdate: SlotAction = {
     label: 'Push update', disabled: prActionState.createOrPushDisabled, reason: prActionState.createOrPushDisabled ? prActionState.createOrPushReason : undefined,
-    onClick: () => seeCommitFirst('push'), state: delivery.state('push')
+    onClick: () => seeCommitFirst('push'), state: pushState('push')
   };
   // The step the pull request needs: its one fact, and the actions that take it,
   // lead first. The record beside it holds the rest. Read once per render by the
@@ -2105,18 +2125,18 @@ export function TaskDetail(props: TaskDetailProps) {
       props.onMergePullRequest && prStatus.canMerge
         ? { action: { label: 'Merge', disabled: Boolean(pause), reason: pause, onClick: () => setMergeModalOpen(true) } } : undefined,
       prStatus.canCreateDraftPr ? { action: { label: `Create draft ${prNoun}`, disabled: prActionState.createOrPushDisabled, reason: createOrPushReason,
-        onClick: openDraftPrModal, state: delivery.state('draft') } } : undefined,
+        onClick: openDraftPrModal, state: pushState('draft') } } : undefined,
       // A pull request closed without merge leaves the task's own way out: under a merge policy, archiving.
       prStatus.kind === 'CLOSED_UNMERGED' && props.onArchive ? { action: { label: 'Archive task', onClick: () => props.onArchive?.(task.id) } } : undefined
     ] as Array<DeliveryStep | undefined>).filter((step): step is DeliveryStep => Boolean(step));
-    const actions = steps.map((step) => step.action);
     const lead = steps[0];
-    // A driver whose host takes no step on the pull request as them takes it on the platform: the fact says where.
+    // A driver whose host takes no step on the pull request as them takes it on the platform, where this leads.
     const onPlatform = !drives ? undefined
       : prStatus.canMerge && !props.onMergePullRequest ? `Merge on ${remoteProviderName(provider)}`
         : prStatus.canMarkReady && !props.onMarkPullRequestReady ? `Mark as ready on ${remoteProviderName(provider)}` : undefined;
+    const actions: SlotAction[] = !lead && onPlatform && pullRequest?.url ? [{ label: onPlatform, href: pullRequest.url, onClick: () => undefined }] : steps.map((step) => step.action);
     // With no step to take, the fact is whose turn it is, such as the reviewers'.
-    const leadFact = lead ? lead.fact : onPlatform ?? prStatus.fact;
+    const leadFact = lead ? lead.fact : actions.length ? undefined : onPlatform ?? prStatus.fact;
     // A reason the actions state beside themselves is not also the fact above them.
     const fact = leadFact && !actions.some((action) => action.disabled && action.reason === leadFact) ? leadFact : undefined;
     // A fact takes the state's tone only while the step is the person's to take.
@@ -2134,13 +2154,13 @@ export function TaskDetail(props: TaskDetailProps) {
     const { actions, failing, fact, tone, comments } = deliveryChoices;
     // Where nothing can be done here, the card says what the pull request waits for, and where to read it.
     const rests = !fact && !actions.length && !failing.length && !comments.length ? resting(title) : undefined;
-    const facts = fact ? [{ text: fact, tone }] : rests?.facts ?? [];
+    const facts = fact ? [pushSaid(fact, tone, title)] : rests?.facts ?? [];
     return (
       <StepCard title={title} facts={facts} primary={actions[0]} secondary={rests?.steps ?? actions.slice(1)}>
           {failing.length > 0 ? (
             // An open log was its attempt's failure; a new head's or a re-run's checks start closed.
             <FailingChecks key={failedChecksAttempt} rows={failing} logs={checkLogs?.attempt === failedChecksAttempt ? checkLogs : undefined}
-              onLoadLogs={() => void loadCheckLogs()} />
+              onLoadLogs={() => void loadCheckLogs().catch(() => undefined)} />
           ) : null}
           {comments.length > 0 ? <AskedComments discussions={comments} onShow={revealDiscussion} /> : null}
           {ownPush?.command ? <Code copies={ownPush.command}>{ownPush.command}</Code> : null}
@@ -2157,7 +2177,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const tone = prStatus.tone === 'error' || prStatus.tone === 'action' || prStatus.tone === 'info' ? prStatus.tone : undefined;
     return (
       <StepSection title="Delivery" label="Delivery state" primary={actions[0]} secondary={actions.slice(1)}
-        facts={[...(pushBesideReview ? [] : [{ text: prStatus.headline, ...(tone ? { tone } : {}) }]), ...(fact && fact !== prStatus.headline ? [{ text: fact }] : [])]} />
+        facts={[...(pushBesideReview ? [] : [{ text: prStatus.headline, ...(tone ? { tone } : {}) }]), ...(fact && fact !== prStatus.headline ? [pushSaid(fact, undefined, prStatus.headline)] : [])]} />
     );
   };
 
@@ -2199,7 +2219,7 @@ export function TaskDetail(props: TaskDetailProps) {
       requirements={unchanged ? [] : finishFacts}
       showReviewFact={!hasHistoricalReviewContext && offersMarkDoneAnyway}
       {...(reviewLeadsCard && reviewFailure ? { reason: reviewFailure.words } : {})}
-      extraFacts={pushBesideReview ? [{ text: pushFact, tone: 'action' }] : createPrFacts}
+      extraFacts={pushBesideReview ? [pushSaid(pushFact, 'action', headerState.label)] : createPrFacts}
       besidePrimary={[...(reviewLeadsCard && reviewFailureStep ? [reviewFailureStep] : []), ...(pushBesideReview ? [pushUpdate] : [])]}
       onAction={onNextAction}
       actionState={nextActionState}

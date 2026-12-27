@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
-import http2, { type ClientHttp2Session } from 'node:http2';
+import http2, { type ClientHttp2Session, type ClientHttp2Stream } from 'node:http2';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { HostStatus, ServerFailure, ServerSystem } from '../../shared/host/desktopHost';
@@ -128,6 +128,15 @@ export class ServerLink {
       drop();
       throw error;
     });
+  }
+
+  /** Opens the stream of a step on GitHub, which the host takes for the page's next call; undefined where there is no connection. */
+  async step(path: string): Promise<ClientHttp2Stream | undefined> {
+    if (!this.session || this.current.state !== 'ready') return undefined;
+    const stream = this.session.request({ ':method': 'POST', ':path': path });
+    stream.on('error', () => undefined);
+    const status = await new Promise((resolve) => stream.once('response', (headers) => resolve(headers[':status'])).once('close', () => resolve(undefined)));
+    return status === 200 ? stream : undefined;
   }
 
   /** The computer woke: a line that does not answer is given up now, not when `ssh` finds out. */

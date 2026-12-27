@@ -19,6 +19,7 @@ import {
   type TaskReviewDraft,
   type UpdateAppSettingsRequest,
   type WorkflowPhase,
+  type RepositoryArriving,
   type WorktreeBaseOption
 } from '../../../shared/contracts';
 import type { DesignCanvasApi } from '../../../shared/designCanvas';
@@ -699,7 +700,23 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       await refresh();
       notify(`Added ${repository.name}.`, 'success');
     };
-    if (host.facts.server) return setFolderAsked({ title: `Add a project on ${host.facts.name}`, step: 'Add', busy: 'Adding…', take: add });
+    if (host.facts.server) {
+      const get: FolderQuestion['get'] = async (repository, { signal, onPercent }) => {
+        const stop = host.onEvent(({ type, payload }) => {
+          const arriving = type === 'repository.arriving' ? payload as RepositoryArriving : undefined;
+          if (arriving?.repository === repository) onPercent(arriving.percent);
+        });
+        try {
+          const added = await ops.getGitHubRepository({ repository }, { signal });
+          await refresh();
+          notify(`Added ${added.name}.`, 'success');
+        } finally {
+          stop();
+        }
+      };
+      const place = await ops.readProjectPlace().catch(() => '~/code');
+      return setFolderAsked({ title: `Add a project on ${host.facts.name}`, step: 'Add', busy: 'Adding…', take: add, get, place });
+    }
     setIsAddingRepository(true);
     try {
       const selectedPath = await hostNative.chooseRepositoryFolder();
@@ -1036,6 +1053,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     ...(canCreateTask ? {
       newTask: {
         projects,
+        server: host.facts.server,
         onAddRepository: addRepository,
         addingRepository: isAddingRepository,
         agentProfiles: appSettings.agentProfiles,
@@ -1053,7 +1071,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         onListBases: listBases,
         ...(engineScreen ? {} : { onCreate: createTask, onImport: importTask, onOpenPullRequest: openPullRequest }),
         onPreviewImport: ops.previewImport,
-        onListRemoteWork: ops.listRemoteWork,
+        ...(host.facts.server ? {} : { onListRemoteWork: ops.listRemoteWork }),
         onListExistingWorktrees: ops.listExistingWorktrees,
         onOpenExistingTask: async (taskId) => { nav.showTask(taskId); },
         onRefinePrompt: refinePrompt,

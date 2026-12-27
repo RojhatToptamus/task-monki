@@ -76,7 +76,7 @@ function loanConnection(urls: readonly string[]): Array<[string, string]> {
     ['credential.useHttpPath', 'true'],
     ['credential.helper', helper],
     ...urls.flatMap((url): Array<[string, string]> => {
-      const proxy = ownProxy(new URL(url).protocol);
+      const proxy = ownProxy(new URL(url));
       return [
         [`http.${url}.sslVerify`, 'true'],
         [`http.${url}.proxy`, proxy],
@@ -90,8 +90,9 @@ function loanConnection(urls: readonly string[]): Array<[string, string]> {
   ];
 }
 
-/** The proxy Git would take from Task Monki's own environment for a `protocol` address, or none (an empty value). */
-function ownProxy(protocol: string): string {
+/** The proxy Git would take from Task Monki's own environment for an address, or none (an empty value): never for one of this machine. */
+function ownProxy({ protocol, hostname }: URL): string {
+  if (hostname === '127.0.0.1') return '';
   const env = process.env;
   const named = protocol === 'https:' ? env.https_proxy || env.HTTPS_PROXY : env.http_proxy;
   return named || env.all_proxy || env.ALL_PROXY || '';

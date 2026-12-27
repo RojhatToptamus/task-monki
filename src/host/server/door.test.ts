@@ -9,6 +9,7 @@ import { AppEventBus } from '../../core/runner/AppEventBus';
 import type { AppUpdateEvent } from '../../shared/contracts';
 import { testDirectory } from '../../testSupport/testDirectory';
 import { createDoor, type DoorOptions } from './door';
+import { ServerGitHub } from './gitHubSteps';
 import { hostSocketPath, readLine } from './line';
 
 /** The host's part of a socket: a dispatcher that answers with what it was asked. */
@@ -26,7 +27,7 @@ function fakeHost(overrides: Partial<{ hasWork: () => Promise<boolean>; browserP
 
 async function open(host: DoorOptions['host'], stop = () => undefined as void): Promise<string> {
   const socketPath = hostSocketPath(await testDirectory('tm-door-'));
-  const door = createDoor({ version: '0.8.0', host, stop });
+  const door = createDoor({ version: '0.8.0', github: new ServerGitHub(), host, stop });
   const sockets = new Set<net.Socket>();
   door.on('connection', (socket) => sockets.add(socket));
   await once(door.listen(socketPath), 'listening');

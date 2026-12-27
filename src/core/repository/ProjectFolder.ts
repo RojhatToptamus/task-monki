@@ -87,10 +87,11 @@ function within(folder: string, candidate: string): boolean {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
-function shortened(folder: string, home: string): string {
-  return within(home, folder) && folder !== home ? `~${path.sep}${path.relative(home, folder)}` : folder;
+export function shortened(folder: string, home: string): string {
+  if (!within(home, folder)) return folder;
+  return folder === home ? '~' : `~${path.sep}${path.relative(home, folder)}`;
 }
 
-function expanded(folder: string, home: string): string {
-  return /^~[/\\]/u.test(folder) ? path.join(home, folder.slice(2)) : folder;
+export function expanded(folder: string, home: string): string {
+  return /^~(?:[/\\]|$)/u.test(folder) ? path.join(home, folder.slice(2)) : folder;
 }

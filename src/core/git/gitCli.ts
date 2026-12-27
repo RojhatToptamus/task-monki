@@ -15,6 +15,8 @@ export interface GitExecutionOptions {
   timeout?: number;
   env?: NodeJS.ProcessEnv;
   stdin?: string | Buffer;
+  /** Hears the error output of a command that reaches a remote as it comes. */
+  onStderr?(text: string): void;
 }
 
 export function configureGitExecutablePath(executable: string | undefined): void {
@@ -97,6 +99,7 @@ async function executeGit(
     cwd,
     timeout: options.timeout,
     maxBuffer: 20 * 1024 * 1024,
+    onStderr: options.onStderr,
     // Observation must not refresh the user's index. Required mutation locks
     // remain enabled for explicit Git writes.
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...options.env }
