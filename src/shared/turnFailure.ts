@@ -51,7 +51,8 @@ const CLOSED = /(?:process|program|server|agent) (?:exited|ended|closed|stopped|
 /** Undefined for a turn that ended well or still works. */
 export function turnFailure(run: Pick<RunRecord, 'status' | 'terminalReason' | 'recoveryState'>): TurnFailure | undefined {
   if (!['FAILED', 'INTERRUPTED', 'LOST', 'RECOVERY_REQUIRED'].includes(run.status)) return undefined;
-  const detail = run.terminalReason?.trim() || undefined;
+  const said = run.terminalReason?.trim() || undefined;
+  const detail = said?.replace(LIMIT_END, '') || undefined;
   if (detail === APP_CLOSED_REASON) return { cause: 'APP_CLOSED' };
   if (detail === AGENT_CLOSED_REASON) return { cause: 'AGENT_CLOSED' };
   if (detail === ENDED_ELSEWHERE_REASON) return { cause: 'ENDED_ELSEWHERE' };
@@ -59,12 +60,21 @@ export function turnFailure(run: Pick<RunRecord, 'status' | 'terminalReason' | '
   if (run.status === 'INTERRUPTED') return { cause: 'STOPPED' };
   const words = { ...(detail ? { detail } : {}) };
   if (run.status === 'RECOVERY_REQUIRED') return { cause: 'NO_ANSWER', ...words };
-  if (detail && LIMIT.test(detail)) return { cause: 'LIMIT', ...words, ...limitEnd(detail) };
+  if (said && detail && LIMIT.test(detail)) return { cause: 'LIMIT', ...words, ...limitEnd(said) };
   if (detail && MODEL.test(detail)) return { cause: 'MODEL_NOT_FOUND', ...words };
   if (detail && SIGNED_OUT.test(detail)) return { cause: 'SIGNED_OUT', ...words };
   if (detail && NETWORK.test(detail)) return { cause: 'NO_NETWORK', ...words };
   if (run.status === 'LOST' || (detail && CLOSED.test(detail))) return { cause: 'AGENT_CLOSED', ...words };
   return { cause: 'OTHER', ...words };
+}
+
+/** What `withLimitEnd` adds. */
+const LIMIT_END = / \(until \d{4}-\d{2}-\d{2}T[\d:.]+Z\)$/u;
+
+/** The words of a turn that a limit stopped, with the limit's end, which the agent named beside them. */
+export function withLimitEnd(words: string, until: string): string {
+  const time = Date.parse(until);
+  return Number.isFinite(time) ? `${words}${LIMIT.test(words) ? '' : ' Usage limit reached.'} (until ${new Date(time).toISOString()})` : words;
 }
 
 /** The end of a limit as a time, from a Unix time or a timestamp in the words. A clock time without a day stays words. */

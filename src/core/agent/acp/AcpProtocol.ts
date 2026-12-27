@@ -108,6 +108,8 @@ export interface AcpAgentCapabilities {
   mcpCapabilities?: AcpMcpCapabilities;
   sessionCapabilities?: AcpSessionCapabilities;
   auth?: Record<string, unknown>;
+  /** The agent answers `quota/status` and sends `quota/status_update`. Not stable. */
+  quota?: unknown;
   _meta?: Record<string, unknown> | null;
 }
 

@@ -76,8 +76,9 @@ export function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeP
  * it reads its model list again as the first model is chosen, which takes one away and brings another; and its
  * question's fields are named as OpenCode names them.
  * `reviews`: it has Claude's `auto` mode, also as a config option. Its quick model lacks it, and accepts edits by itself then.
+ * `quota`: it reports how much of its limits is used, as Claude does: this many percent of a window that ends in half an hour.
  */
-export function deterministicAcpSource(ownedRoot: string, providerLogPath: string, options: { openCode?: true; reviews?: true } = {}): string {
+export function deterministicAcpSource(ownedRoot: string, providerLogPath: string, options: { openCode?: true; reviews?: true; quota?: number } = {}): string {
   return `
 const fs = require('node:fs');
 const Module = require('node:module');
@@ -89,6 +90,10 @@ const sessions = new Map();
 // Each model offers its own efforts, as Claude's do: the quick one only low.
 const OPENCODE = ${JSON.stringify(options.openCode === true)};
 const REVIEWS = ${JSON.stringify(options.reviews === true)};
+const QUOTA = ${JSON.stringify(options.quota ?? null)};
+const windowEnd = new Date(Date.now() + 30 * 60_000).toISOString();
+const quota = () => ({ pools: [{ poolId: 'plan', label: 'Plan usage', state: 'available', meters: [
+  { meterId: 'five_hour', label: '5-hour limit', usedPercent: QUOTA, window: 'PT5H', resetsAt: windowEnd, status: 'warning' }] }] });
 const EFFORTS = OPENCODE
   ? { 'acme/deterministic': [], 'zenith/deterministic': ['low', 'medium', 'high'], 'acme/retired': [], 'acme/new': [] }
   : { deterministic: ['low', 'medium', 'high'], 'deterministic-quick': ['low'] };
@@ -484,6 +489,7 @@ input.on('line', (line) => {
           } }
         }] : [],
         agentCapabilities: {
+          ...(QUOTA === null ? {} : { quota: {} }),
           // A message's text files reach it as embedded resources, which it reads past.
           promptCapabilities: { embeddedContext: true },
           sessionCapabilities: { resume: {}, close: {}, fork: {} }
@@ -571,6 +577,10 @@ input.on('line', (line) => {
     }
     return;
   }
+  if (message.method === 'quota/status' && QUOTA !== null) {
+    send({ jsonrpc: '2.0', id: message.id, result: quota() });
+    return;
+  }
   if (message.method === 'session/close') {
     // Closing frees the session here; as a provider's, its stored history stays to resume.
     sessions.delete(message.params?.sessionId);
@@ -598,6 +608,16 @@ input.on('line', (line) => {
     // Either in any mode, so a read-only turn can meet one too.
     if (prompt.includes('[agent-test:auth-refused]')) {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Authentication required' } });
+      return;
+    }
+    // A limit that names its end, in so many seconds: [agent-test:limit-for:90].
+    const limitFor = /\\[agent-test:limit-for:(\\d+)\\]/u.exec(prompt);
+    if (limitFor) {
+      send({ jsonrpc: '2.0', id: message.id, error: {
+        code: -32003,
+        message: "You've hit your session limit.",
+        data: { poolId: 'plan', meterId: 'five_hour', resetsAt: new Date(Date.now() + Number(limitFor[1]) * 1000).toISOString(), errorKind: 'rate_limit' }
+      } });
       return;
     }
     if (prompt.includes('[agent-test:usage-limit]')) {

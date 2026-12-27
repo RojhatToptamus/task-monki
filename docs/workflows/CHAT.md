@@ -76,6 +76,10 @@ the agent confirms such a message. Otherwise it opens the next turn. A message
 with files, with a subject, with a review request, from another chat, or with a
 command that starts with `/`, always opens a turn.
 
+When the chosen agent's limit is nearly used up, one sentence stands under the field: how much
+is left, and until when. It shows from 90% (`USAGE_SHOWN_FROM`): a tenth of the shortest window
+is about one long turn. Below that, and for an agent that does not say, nothing shows.
+
 The choice of agent, model, effort and access belongs to the chat, and the next turn
 that starts takes it. A running turn keeps what it started with. While the choice
 differs from that (`choiceMoved`), new words wait for the end of the turn.
@@ -97,6 +101,25 @@ signed out, and **Send with** another ready agent while a limit lasts. In every 
 case it is **Resume**. What the person writes after a Stop or a failure goes out at once,
 before the held ones. A Stop belongs to the turn that it ends, however long the agent
 takes. Archiving a task holds what waits in all its chats.
+
+### Going on when a limit ends
+
+Where the agent says when its limit ends, **Go on at 16:00** stands beside the other steps:
+on the held messages, or on the stopped turn where nothing waits. This choice is the
+person's step, taken ahead. The person makes it each time, and **Cancel** takes it back
+(`Chat.goesOn`, `updateChat` with `goesOn`).
+
+- At that time the held messages go out, or the word **Continue** where nothing is held. Both
+  happen once: the plan and the message change in one transaction.
+- Whatever the person does in the chat before ends the plan: a message, Resume, Stop,
+  another turn, or archiving the task. If the last turn is not the stopped one any more,
+  nothing goes out.
+- If the limit still holds, the chat tries again after 5, 15 and 45 minutes, or when the agent
+  says that the limit ends. A limit that ends more than two hours later is another one. Then, and
+  after the last try, the chat stays as the limit left it. Another failure ends the plan.
+- The plan is stored with the chat, so it survives a restart. While there is a plan, the host
+  compares the clock every 20 seconds. So a chat whose time passed while the computer slept
+  or the app was closed goes on soon after. Nothing keeps the computer awake for it.
 
 An agent that does not stop can be ended with its program. One program can run several
 chats, so the button names how many others end with it (`countChatsEndingWith`). The host

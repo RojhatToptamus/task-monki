@@ -23,7 +23,7 @@
 .p-composer[data-line] > .p-composer__toolbar { flex: none; max-width: 70%; }
 .p-composer__toolbar > button { flex-shrink: 0; }
 .p-composer__toolbar > .p-composer__hint + * { margin-left: 4px; }
-.p-composer__note { margin: 0; padding: 0 16px 12px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.p-composer__note { margin: 0; padding: 0 var(--p-composer-inset, 16px) 12px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 
 /* A menu of suggestions stands clear of the whole field, wide enough for the whole name of a command or a file. */
 .p-composer__over.p-composer__over { position: absolute; z-index: var(--layer-menu); bottom: calc(100% + 6px); left: 0; width: min(400px, 100%); max-height: min(420px, var(--p-over, 100vh)); }

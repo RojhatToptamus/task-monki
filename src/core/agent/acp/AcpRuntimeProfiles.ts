@@ -127,6 +127,8 @@ export interface AcpRuntimeProfile {
   namesClientTool?(call: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>, server: string, tool: string): boolean;
   /** Whether a call is the agent shortening its memory of the session, which ACP v1 has no update for. */
   shortensMemory?(call: Pick<AcpToolCallUpdate, '_meta'>): boolean;
+  /** The model that a pool of its `quota/status` counts alone, by a word of its name; none where it counts all. */
+  quotaModel?(pool: { poolId: string; label: string }): string | undefined;
   /** A prompt that starts with one of its slash commands ends its turn before the command's work: each is sent as plain words. */
   slashCommandsOutliveTurn?: true;
   /** For an agent with its own login alone: its command that ends with 0 where the person is signed in, and the one that signs in. */
@@ -396,6 +398,8 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
     [`mcp__${server}__${tool}`, `${server}: ${tool}`].includes(title?.trim() ?? '') &&
     (_meta?.claudeCode as { toolName?: unknown } | undefined)?.toolName === `mcp__${server}__${tool}`,
   shortensMemory: ({ _meta }) => (_meta?.claudeCode as { toolName?: unknown } | undefined)?.toolName === 'compact',
+  // "Opus weekly": a week's limit of one model, beside the plan's own.
+  quotaModel: ({ poolId, label }) => (poolId.startsWith('seven_day_') ? label.replace(/ weekly$/u, '') : undefined),
   descriptor: descriptor('claude-agent-acp', {
     billing: { provider: 'Anthropic', plan: 'Claude' },
     ways: [

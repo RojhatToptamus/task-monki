@@ -142,6 +142,8 @@ import {
   type PreparedAcpAttachmentDelivery
 } from './AcpAttachmentDelivery';
 import type { AcpNativeSessionState } from './AcpNativeSession';
+import { acpFailureWords, acpUsageWindows } from './AcpQuota';
+import type { AgentUsageWindow } from '../../../shared/usageLimits';
 import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from '../agentVersion';
 import type { ProgramName } from '../../programs/ProgramDownloads';
 import { ConnectionProcesses, MAX_CONNECTION_PROCESSES, type ConnectionProcessLane } from '../connectionProcesses';
@@ -252,6 +254,8 @@ const ACTIVE_RUN_STATUSES: RunRecord['status'][] = [
   'RECOVERY_REQUIRED'
 ];
 const INTERRUPT_COMPLETION_TIMEOUT_MS = 15_000;
+/** The models wait for this read, so it may take no longer than a person looks at a menu that loads. */
+const QUOTA_READ_TIMEOUT_MS = 3_000;
 /** Streamed text reaches the page about four times a second; a failed append waits longer. */
 const STREAM_OUTPUT_FLUSH_INTERVAL_MS = 250;
 const STREAM_OUTPUT_RETRY_INTERVAL_MS = 1_000;
@@ -461,6 +465,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private boundClientGeneration = 0;
   private startupDispatch?: BufferedAcpStartupDispatch;
   private initializeResponse?: AcpInitializeResponse;
+  /** What each connection's account has used of its limits, at the root for all its lanes. */
+  private readonly usage = new Map<string, readonly AgentUsageWindow[]>();
   /** `effortsProbed`: each model's efforts were read in the discovery session, so a missing one is known. */
   private sessionModelCatalog?: { models: AcpDiscoveredModel[]; currentValue: string; effortsProbed?: true };
   private sessionModelDiscovery?: Promise<void>;
@@ -960,6 +966,20 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     }
   }
 
+  usageWindows(connectionId: string): readonly AgentUsageWindow[] | undefined {
+    return this.runtimeRoot().usage.get(connectionId);
+  }
+
+  private takeQuota(value: unknown): void {
+    this.runtimeRoot().usage.set(this.options.connectionId ?? systemConnectionId(this.descriptor.id), acpUsageWindows(value, this.profile));
+  }
+
+  /** The agent reads its quota through a session, so it is asked while one is open. Without an answer nothing is known. */
+  private async readQuota(client: AcpRpcClient): Promise<void> {
+    if (!isRecord(this.initializeResponse?.agentCapabilities.quota)) return;
+    await client.request('quota/status', {}, { timeoutMs: QUOTA_READ_TIMEOUT_MS }).then(({ result }) => this.takeQuota(result), () => undefined);
+  }
+
   private async discoverSessionModels(): Promise<void> {
     if (!this.initialized) await this.initialize();
     const client = await this.ensureClient();
@@ -1011,6 +1031,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           `${this.descriptor.displayName} model catalog contained a value matching a runtime credential.`
         );
       }
+      await this.readQuota(client);
       await this.requestBoundedMutation(
         client,
         'session/close',
@@ -4240,6 +4261,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   ): Promise<void> {
     if (!this.isCurrentClientEvent(client, generation, raw)) return;
     if (method !== 'session/update') {
+      if (method === 'quota/status_update') this.takeQuota(params);
       await this.recordExtensionTelemetry(method, params, raw);
       return;
     }
@@ -6135,7 +6157,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     providerTerminalRawMessage?: AgentProtocolMessageReference,
     connectionRefusal?: AgentConnectionRefusalReason
   ): Promise<string | undefined> {
-    const failureMessage = this.redactProviderText(errorMessage(cause));
+    const failureMessage = acpFailureWords(cause, this.redactProviderText(errorMessage(cause)));
     await this.flushRunContent(run.id, true);
     await this.staleRunInteractions(run, failureMessage);
     if (cause instanceof AcpAmbiguousMutationError) {

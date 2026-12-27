@@ -2,10 +2,12 @@ import { AGENT_NAMES, isAgentId } from '../../../shared/agent';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import type { AgentExecutionPolicyPreset, AgentExecutionSettings, AgentModel, AgentRuntimeState } from '../../../shared/contracts';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
-import type { ConnectionSummary } from '../../../shared/connections';
+import { systemConnectionId, type ConnectionSummary } from '../../../shared/connections';
+import { nearUsageLimit } from '../../../shared/usageLimits';
 import { formatReasoningEffort, resolveReasoningEffort, selectModel } from '../agentExecutionSettings';
 import { matchingExecutionPolicyPreset, presetRefusal, settingsForExecutionPolicyPreset } from '../agentPermissions';
 import { connectionRuntimeIds, connectionRuntimeState, modelConnectionId, namedConnection, type ActiveConnections } from '../connections';
+import { comingTime } from '../formatting';
 import { runtimeReadinessView } from '../runtimeReadiness';
 
 /** The agents and models a message can go to. */
@@ -108,6 +110,23 @@ export function modelGroups(catalog: AgentCatalog, limits: ModelLimits = {}): Mo
     }
     return [...listed.values()];
   });
+}
+
+/**
+ * Said beside the choice of agent and model where the account's limit is nearly used up; nothing while there is
+ * enough, and nothing for an agent that does not say.
+ */
+export function usageWords(catalog: AgentCatalog, settings: AgentExecutionSettings, now = Date.now()): string | undefined {
+  const { runtimeId } = settings;
+  if (!runtimeId) return undefined;
+  const connection = namedConnection(catalog.connections, runtimeId, settings.connectionId, catalog.activeConnections ?? {});
+  const id = connection?.id ?? systemConnectionId(runtimeId);
+  const model = findModel(catalog, settings);
+  const near = nearUsageLimit(catalog.connectionCatalogs?.find((item) => item.connectionId === id)?.usage, model ? modelLabel(model).label : settings.model, now);
+  if (!near) return undefined;
+  const whose = near.model ?? agentName(catalog, runtimeId);
+  const time = comingTime(near.resetsAt, now);
+  return near.usedPercent >= 100 ? `${whose}’s limit ends at ${time}.` : `${whose} has ${Math.max(1, Math.round(100 - near.usedPercent))}% of its limit left until ${time}.`;
 }
 
 /** Whether an agent can take work now. */

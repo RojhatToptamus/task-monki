@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, use
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
-import { accessOf, findModel, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
+import { accessOf, findModel, usageWords, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
 import { presetRefusal, settingsForExecutionPolicyPreset } from '../../model/agentPermissions';
 import { AccessMenu } from '../AccessMenu';
 import { Menu, StillChip, type MenuItem } from '../../parts/Menu';
@@ -67,6 +67,8 @@ export interface ChatFieldProps {
   top?: ReactNode;
   /** Opens a place to choose files from in place of the file dialog. */
   onAdd?: { label: string; onOpen(): void };
+  /** The chat says above that the limit is used up, so the field does not say it again. */
+  saysLimit?: boolean;
   /** False where files come by paste and drop alone. */
   offersFiles?: boolean;
   autoFocus?: boolean;
@@ -186,7 +188,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
             });
           }} />
       ) : null}
-      top={props.top} error={problem} errorId={errorId} note={props.away && has ? props.away : refusal ?? null}
+      top={props.top} error={problem} errorId={errorId} note={props.away && has ? props.away : refusal ?? (catalog && !props.saysLimit && props.picksAgent !== false ? usageWords(catalog, settings) : undefined) ?? null}
       toolbarStart={<>
         {props.before}
         {host.agentsReading && props.picksAgent !== false ? <StillChip><Bone size="short" /></StillChip> : null}

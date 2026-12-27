@@ -30,6 +30,23 @@ export interface ChatPause {
   at: string;
 }
 
+/**
+ * The person let a chat go on by itself once its agent's limit ends. It is their step, taken ahead: it sends once,
+ * and whatever they do in the chat before that ends it.
+ */
+export interface ChatGoingOn {
+  at: string;
+  /** The turn that the limit stopped; once it went on, the turn that it began. */
+  runId: string;
+  /** It went on, and `runId` shows whether the limit still held. */
+  began?: true;
+  /** How often the limit still held. */
+  tries?: number;
+}
+
+/** What a chat says to go on where nothing waits in it. */
+export const GO_ON_WORDS = 'Continue';
+
 /** Where the memory of a chat's next session begins. */
 export interface ChatStart {
   /** The chat whose words it goes on from: this one, or the one it was branched from. */
@@ -85,6 +102,7 @@ export interface Chat {
   /** The chat whose agent asks this copy. */
   askedBy?: ChatSender;
   pause?: ChatPause;
+  goesOn?: ChatGoingOn;
   draft?: string;
   /** What the unsent words point at. */
   draftReferences?: ChatReference[];
@@ -393,6 +411,8 @@ export interface UpdateChatRequest extends ChatRequest {
   read?: boolean;
   /** The next turn starts with an empty memory. */
   fresh?: boolean;
+  /** Whether the chat goes on by itself when the limit ends that stopped its last turn. */
+  goesOn?: boolean;
 }
 
 /** What going back to before a message would change. */

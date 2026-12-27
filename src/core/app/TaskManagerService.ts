@@ -1578,6 +1578,11 @@ export class TaskManagerService {
     return this.connections.setActiveSource(input?.runtimeId, input?.connectionId);
   }
 
+  private usageOf(runtimeId: AgentRuntimeId, connectionId: string): Pick<ConnectionCatalog, 'usage'> {
+    const windows = this.runtimeRegistry.has(runtimeId) ? this.runtimeRegistry.require(runtimeId).usageWindows?.(connectionId) : undefined;
+    return windows?.length ? { usage: [...windows] } : {};
+  }
+
   /**
    * The picker's models, by connection, each with whether a turn can start on it now: a
    * managed connection's from its own state, kept from its last start and never read by starting
@@ -1598,6 +1603,7 @@ export class TaskManagerService {
         return {
           ...(kept.get(summary.id) ?? { connectionId: summary.id, runtimeId: summary.runtimeId, models: [] }),
           state: summary.state,
+          ...this.usageOf(summary.runtimeId, summary.id),
           ...readiness
         };
       });
@@ -1613,6 +1619,7 @@ export class TaskManagerService {
         runtimeId,
         models: runtime.models.map((model) => ({ ...model, connectionId })),
         refreshedAt: runtime.refreshedAt,
+        ...this.usageOf(runtimeId, connectionId),
         state: own?.state ?? (readiness.canStart ? 'connected' : 'disconnected'),
         startable: readiness.canStart || waits,
         ...(readiness.canStart || waits ? {} : { unavailableReason: readiness.detail ?? readiness.summary })

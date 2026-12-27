@@ -373,6 +373,17 @@ they began and ended (`providerStartedAt`, `providerCompletedAt`), and the live 
 carry the same start (`begunAt`), so a page shows them where they were said among the
 turn's steps. Live words without a start stand last.
 
+### Usage limits
+
+`usageWindows` of an adapter gives the time windows in which a connection's account can use only
+so much, as the agent reported them last. It asks nothing and starts nothing. The values stay in
+memory, and `getConnectionCatalog` carries them. The page reads that again when a turn starts
+or ends. An adapter whose agent reports nothing has no `usageWindows` values, and the
+screens show nothing. Task Monki never reads an agent's stored sign-in for this.
+
+When a limit stops a turn and the agent names its end, the adapter adds it to the turn's
+reason (`withLimitEnd`), and `turnFailure` reads it.
+
 ### Session record
 
 A session record includes its exact owner, immutable runtime ID,

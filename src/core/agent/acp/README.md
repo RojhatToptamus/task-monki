@@ -458,6 +458,11 @@ the person lets agents use other chats.
 Claude reports that it shortened its memory as a tool call of kind `think`. The profile's
 `shortensMemory` names that call, and it is recorded as `CONTEXT_COMPACTION`.
 
+An agent that announces `quota` is asked `quota/status` while the session that reads its
+models is open, and its `quota/status_update` counts from then on (`AcpQuota.ts`). The methods
+are not stable, so an answer of another shape counts as nothing known. The error `-32003`
+can name when the limit ends. Claude announces it. OpenCode, Grok and Antigravity do not.
+
 An agent can cancel its own turn after a refused request. Nobody stopped it, so what
 it said is its answer; without a word the turn fails as ended without an answer.
 **End it** in the chat ends the process of the session's lane, and the other turns on

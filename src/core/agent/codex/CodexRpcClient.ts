@@ -41,6 +41,8 @@ import type { ThreadDeleteParams } from './protocol/generated/v2/ThreadDeletePar
 import type { ThreadDeleteResponse } from './protocol/generated/v2/ThreadDeleteResponse';
 import type { ThreadCompactStartParams } from './protocol/generated/v2/ThreadCompactStartParams';
 import type { ThreadCompactStartResponse } from './protocol/generated/v2/ThreadCompactStartResponse';
+import type { GetAccountRateLimitsParams } from './protocol/generated/v2/GetAccountRateLimitsParams';
+import type { GetAccountRateLimitsResponse } from './protocol/generated/v2/GetAccountRateLimitsResponse';
 import type { ThreadForkParams } from './protocol/generated/v2/ThreadForkParams';
 import type { ThreadForkResponse } from './protocol/generated/v2/ThreadForkResponse';
 import type { ThreadResumeParams } from './protocol/generated/v2/ThreadResumeParams';
@@ -69,6 +71,8 @@ interface CodexMethodMap {
   /** A connection's sign-in. An `apiKey` login's key is one of the client's sensitive values. */
   'account/login/start': { params: LoginAccountParams; result: LoginAccountResponse };
   'account/login/cancel': { params: CancelLoginAccountParams; result: CancelLoginAccountResponse };
+  /** Asks the service, on the account that Codex is signed in with. */
+  'account/rateLimits/read': { params: GetAccountRateLimitsParams; result: GetAccountRateLimitsResponse };
   'account/logout': { params: undefined; result: LogoutAccountResponse };
   'model/list': { params: ModelListParams; result: ModelListResponse };
   'skills/list': { params: SkillsListParams; result: SkillsListResponse };
