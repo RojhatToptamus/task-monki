@@ -44,6 +44,7 @@ import { createUpdateRefreshScheduler, taskDataRefreshPlan, type UpdateRefreshSc
 import { DesignExternalLinkModal, RepositoryDisconnectModal } from '../AppOverlays';
 import { type NotificationTone } from '../../parts/Toast';
 import type { LocalDesigns } from '../DesignsPage';
+import type { FoundThing } from '../Find';
 import { engineView, useEngineStatus, type EngineView } from '../EngineStatus';
 import { localNewTaskWait } from '../../model/localEngine';
 import { HostContext } from '../hostContext';
@@ -55,7 +56,6 @@ import { useNotify } from '../NotifyContext';
 import { draftChat, localChatAgents, type KeptWords } from '../chat/chatHostBinding';
 import { keepModelNames } from '../modelNames';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
-import { ChatJump } from '../chat/ChatJump';
 import { ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
 import { useChatNotices } from '../chat/useChatNotices';
 import { previewProposalActions, usePreviewProposal } from '../usePreviewProposal';
@@ -128,6 +128,8 @@ export interface LocalNavigation {
   /** A task of This computer's is gone: its page closes. */
   forgetTask(taskId: string): void;
   showView(view: AppView): void;
+  /** Opens Find. */
+  find(): void;
   /** Back to the lists with no task open, New task closed and no place to go back to. */
   reset(): void;
 }
@@ -153,8 +155,10 @@ export interface LocalParts {
   page(view: Exclude<LocalView, 'designs'>, slot?: HTMLElement | null): ReactNode;
   /** The chat and the Design that its own pages have open, and the way back to one of them (`Place`), while it is still there. */
   open?: { chat: ChatsPlace; designId?: string; has(place: Place): boolean; show(place: Place): void };
-  /** Finds a chat, and begins a new one. */
-  chats: { find(): void; begin(): void };
+  /** What Find looks through beside its host, and where a thing that it found opens; absent until its workspace has loaded. */
+  find?: { repositories: readonly Repository[]; open(found: FoundThing): void };
+  /** Begins a new chat. */
+  chats: { begin(): void };
   /** Its Designs, once its workspace has loaded, which the Designs page lists beside runners'. */
   designs?: LocalDesigns;
   /** Its part of the lists and Settings, once its workspace has loaded. */
@@ -587,7 +591,6 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const [chatsPlace, setChatsPlace] = useState<ChatsPlace>({});
   const chatsPlaceRef = useRef(chatsPlace);
   chatsPlaceRef.current = chatsPlace;
-  const [findingChat, setFindingChat] = useState(false);
   useChatNotices({ client: host, enabled: appSettings.chatNotifications, watching: () => {
     const { view, openTask } = navRef.current.now();
     return openTask ? openTask.taskId : view === 'chats' ? chatsPlaceRef.current.taskId : undefined;
@@ -775,7 +778,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     loading: designs.loading,
     error: designs.error,
     desktopCanvasAvailable: Boolean(canvas),
-    canvasOccluded: modalOpen || findingChat,
+    canvasOccluded: modalOpen,
     onCreateDesign: designs.createDesign,
     onSubmitRefinement: designs.submitDesignRefinement,
     onStageAttachmentBatch: ops.stageTaskAttachmentBatch,
@@ -861,7 +864,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     </>,
     page: (view, slot) => (view === 'chats' ? (
       <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
-          onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={() => setFindingChat(true)} slot={slot} fallbackFocus={nav.root}
+          onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={nav.find} slot={slot} fallbackFocus={nav.root}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
             else if (effect.kind === 'closed') setChatsPlace({});
@@ -876,8 +879,20 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         if (designId && designId !== designs.selectedDesignId) void designs.loadDesign(designId, { select: true, showLoading: true });
       }
     },
+    find: {
+      repositories: snapshot.repositories,
+      open: ({ kind, id, words }) => {
+        if (kind === 'DESIGN') {
+          nav.showView('designs');
+          void designs.loadDesign(id, { select: true, showLoading: true });
+        } else if (kind === 'TASK' && nav.now().view !== 'chats') nav.showTask(id, words ? { tab: 'agent' } : {});
+        else {
+          setChatsPlace({ taskId: id });
+          nav.showView('chats');
+        }
+      }
+    },
     chats: {
-      find: () => setFindingChat(true),
       begin: () => {
         setChatsPlace({});
         nav.showView('chats');
@@ -892,7 +907,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         ...(designs.listed.error ? { error: designs.listed.error } : {}),
         repositoryName: (id) => snapshot.repositories.find((repository) => repository.id === id)?.name,
         open: (designId) => void designs.loadDesign(designId, { select: true, showLoading: true }),
-        find: () => setFindingChat(true),
+        find: nav.find,
         refresh: designs.refreshDesignList
       }
     },
@@ -991,17 +1006,6 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     } : {}),
     overlays: (
       <>
-        <Presence>{findingChat ? (
-          <ChatJump client={host} designs={Boolean(local.designs)} repositories={snapshot.repositories} designsFirst={nav.now().view === 'designs'} onClose={() => setFindingChat(false)} onChoose={(id, kind) => {
-            if (kind === 'DESIGN') {
-              nav.showView('designs');
-              void designs.loadDesign(id, { select: true, showLoading: true });
-              return;
-            }
-            setChatsPlace({ taskId: id });
-            nav.showView('chats');
-          }} />
-        ) : null}</Presence>
         <Presence>{boardDeletion.dialog(nav.root)}</Presence>
         <Presence>{repositoryDisconnect ? (
           <RepositoryDisconnectModal

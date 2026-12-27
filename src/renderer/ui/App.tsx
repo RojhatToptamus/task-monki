@@ -24,7 +24,10 @@ import { Page } from '../parts/Page';
 import { Skeleton } from '../parts/Skeleton';
 import { keysName, keysPressed, type Keys } from '../parts/shortcut';
 import { useNotify } from './NotifyContext';
-import type { SettingsSection } from './SettingsView';
+import { settingsSections, type SettingsSection } from './SettingsView';
+import { Find } from './Find';
+import type { FindStep, FindStepGroup } from './findSteps';
+import { LIST_KEYS, writeInNew } from './chat/listFrame';
 import { GitHostLinksProvider } from './gitHostLinks';
 import type { DetailTab } from './TaskDetail';
 import type { TaskTarget } from './TaskLists';
@@ -153,6 +156,8 @@ export function App({ platform }: { platform: Platform }) {
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [newTaskTextDraft, setNewTaskTextDraft] = useState<NewTaskTextDraft>(NO_DRAFT);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [creatingDesign, setCreatingDesign] = useState(false);
   // Settings opens at a section on request (New task's Go to Settings opens the team's first: Team
   // to sign in, Account to link GitHub); each request also asks the section's next step for the focus.
   const [settingsRequests, setSettingsRequests] = useState(platform.initialSettings ? 1 : 0);
@@ -258,6 +263,7 @@ export function App({ platform }: { platform: Platform }) {
       if (isTasksView(next)) lastTasksViewRef.current = { view: next };
       setView(next);
       setShown(undefined);
+      setCreatingDesign(false);
       if (next !== 'settings') {
         setPreviewThemePreset(null);
         setSettingsSection(undefined);
@@ -280,8 +286,10 @@ export function App({ platform }: { platform: Platform }) {
         setShown((task) => (task?.hostId === localHostId && task?.taskId === taskId ? undefined : task));
       },
       showView,
+      find: () => setFinding(true),
       reset: () => {
         setShown(undefined);
+        setFinding(false);
         setHistory(NO_PLACES);
         setNewTaskOpen(false);
       }
@@ -291,10 +299,10 @@ export function App({ platform }: { platform: Platform }) {
   });
   const { showTask, showView, showTab, navigation } = moves;
   const shared: AppViewShared = {
-    platform, view, shown, history, settingsSection, selectedBoardId, views, viewsAtHub: Boolean(signedInStores), boards, reloadViews, boardEditor, newTaskOpen, newTaskTextDraft, taskModalOpen,
+    platform, view, shown, history, settingsSection, selectedBoardId, views, viewsAtHub: Boolean(signedInStores), boards, reloadViews, boardEditor, newTaskOpen, newTaskTextDraft, taskModalOpen, finding, creatingDesign,
     settingsRequests, appearance, session, teamOffered: offersTeam(hub, account), runnerCreation,
     refs: { newTaskButtonRef, appRootRef, taskNavigationReturnFocusRef, taskNavigationReturnIdRef, lastTasksViewRef },
-    setShown, setHistory, setSettingsSection, setSelectedBoardId, setView, setBoardEditor, setNewTaskOpen, setNewTaskTextDraft, setTaskModalOpen,
+    setShown, setHistory, setSettingsSection, setSelectedBoardId, setView, setBoardEditor, setNewTaskOpen, setNewTaskTextDraft, setTaskModalOpen, setFinding, setCreatingDesign,
     setSettingsRequests, setPreviewThemePreset, changeAppearance, showTask, showView, showTab
   };
   const frame = (local?: LocalParts) => <AppView shared={shared} local={local} />;
@@ -339,6 +347,10 @@ interface AppViewShared {
   newTaskOpen: boolean;
   newTaskTextDraft: NewTaskTextDraft;
   taskModalOpen: boolean;
+  /** Find lies over the page. */
+  finding: boolean;
+  /** The page of the Designs shows the field of a new one. */
+  creatingDesign: boolean;
   /** How often a link or a step opened Settings at a page of it. */
   settingsRequests: number;
   appearance?: Appearance;
@@ -361,6 +373,8 @@ interface AppViewShared {
   setNewTaskOpen(open: boolean): void;
   setNewTaskTextDraft(draft: NewTaskTextDraft): void;
   setTaskModalOpen(open: boolean): void;
+  setFinding(open: boolean): void;
+  setCreatingDesign(creating: boolean): void;
   setSettingsRequests(update: (current: number) => number): void;
   setPreviewThemePreset(preset: ThemePreset | null): void;
   changeAppearance(change: Partial<Appearance>): Promise<void>;
@@ -378,7 +392,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const [taskTitlebarSlot, setTaskTitlebarSlot] = useState<HTMLDivElement | null>(null);
   const taskDetailHeadingRef = useRef<HTMLHeadingElement>(null);
   const newTaskReturnFocusRef = useRef<HTMLElement | null>(null);
-  const appModalOpenRef = useRef(false);
   // With nothing kept from before, whether the lists or this computer's setup comes is not known yet.
   const [neverRead] = useState(() => Boolean(platform.local) && !shared.appearance);
   const localHostId = platform.local?.host.facts.hostId;
@@ -426,6 +439,10 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     localCanCreate: Boolean(local?.newTask?.onCreate),
     teamCanCreate: Boolean(session?.runners.length)
   });
+
+  const newTaskClosed = newTaskOffer === 'closed';
+  // Waiting, New task keeps its place and says why on hover and focus (DESIGN.md 6.1).
+  const newTaskWait = newTaskClosed ? local?.newTaskWait : undefined;
 
   const selectTask = (target: TaskTarget, trigger?: HTMLElement) => {
     refs.taskNavigationReturnFocusRef.current =
@@ -504,7 +521,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     // What had the focus went with its page.
     else window.requestAnimationFrame(() => { if (document.activeElement === document.body) refs.appRootRef.current?.focus({ preventScroll: true }); });
   };
-  const keysBlocked = appModalOpenRef.current || shared.taskModalOpen;
+  const appModalOpen = Boolean(local?.modalOpen || shared.boardEditor || agentsShown);
+  const keysBlocked = appModalOpen || shared.newTaskOpen || shared.taskModalOpen;
   useEffect(() => {
     if (keysBlocked) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -519,7 +537,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   });
 
   // Cmd+K finds a chat and Cmd+N begins one, from everywhere but a dialog and a page whose own list does it.
-  const chats = appModalOpenRef.current || !local || (!shown && (view === 'chats' || view === 'designs')) ? undefined : local.chats;
+  const chats = appModalOpen || shared.newTaskOpen || !local || (!shown && (view === 'chats' || view === 'designs')) ? undefined : local.chats;
   useEffect(() => {
     if (!chats) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -527,8 +545,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       const key = event.key.toLowerCase();
       if (key !== 'k' && key !== 'n') return;
       event.preventDefault();
-      if (key === 'k') chats.find();
-      else chats.begin();
+      shared.setFinding(key === 'k');
+      if (key === 'n') chats.begin();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -596,8 +614,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     }
   };
 
-  const appModalOpen = Boolean(local?.modalOpen || shared.boardEditor || agentsShown);
-  appModalOpenRef.current = appModalOpen || shared.newTaskOpen;
   const backgroundModalOpen = appModalOpen || shared.taskModalOpen;
   // While This computer's engine is not ready only its parts say so, under their own heads: its
   // tasks' pages, its own pages and settings, and the lists, where the team's tasks stay usable.
@@ -652,8 +668,13 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     </>
   );
   const team = shared.teamOffered ? { hub: platform.hub, ...(session ? { session } : {}), focusRequest: shared.settingsRequests } : undefined;
+  const localHost = platform.local?.host;
   const overlays = (
     <>
+      <Presence>{shared.finding && localHost && local?.find ? (
+        <Find client={localHost} designs={Boolean(platform.local?.designs)} repositories={local.find.repositories} designsFirst={showsView && view === 'designs'}
+          steps={findSteps()} onChoose={local.find.open} onClose={() => shared.setFinding(false)} />
+      ) : null}</Presence>
       <Presence>{shared.newTaskOpen ? (
         <NewTaskPanel
           {...(local?.newTask ?? {})}
@@ -692,6 +713,45 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       ) : null}</Presence>
     </>
   );
+  /** What a person can do from Find: the steps of the window, its places and the other themes, each with the keys that do the same. */
+  function findSteps(): FindStepGroup[] {
+    const to = (run: () => void) => () => {
+      run();
+      // What had the focus went with its page.
+      window.requestAnimationFrame(() => { if (document.activeElement === document.body) refs.appRootRef.current?.focus({ preventScroll: true }); });
+    };
+    const page = (item: { label: string }, open: () => void, finds?: string): FindStep => ({ id: `page:${item.label}`, label: item.label, run: to(open), ...(finds ? { finds } : {}) });
+    const newKeys = keysName(LIST_KEYS.begin);
+    // The keys that begin something new make a Design where the Designs show.
+    const onDesigns = showsView && view === 'designs';
+    const themes: Array<[Appearance['theme'], string]> = [['light', 'Light'], ['dark', 'Dark'], ['device', 'Device']];
+    const settings = settingsSections({ local: Boolean(platform.local), team: shared.teamOffered, signedIn: Boolean(session), memberships: session?.member?.memberships });
+    return [
+      { key: 'new', steps: [
+        ...(newTaskClosed && !newTaskWait ? [] : [{ id: 'new-task', label: 'New task', ...(newTaskWait ? { held: newTaskWait } : {}), run: openNewTask }]),
+        ...(local && !engine ? [{ id: 'new-chat', label: 'New chat', ...(onDesigns ? {} : { keys: newKeys }), run: () => { local.chats.begin(); writeInNew(); } }] : []),
+        ...(local?.designs?.workspace.onCreateDesign && platform.local?.designs && !engine ? [{ id: 'new-design', label: 'New Design', ...(onDesigns ? { keys: newKeys } : {}), run: () => {
+          if (!onDesigns) local.rail.showDesigns();
+          shared.setCreatingDesign(true);
+          writeInNew();
+        } }] : [])
+      ] },
+      { key: 'pages', label: 'Go to', steps: [
+        page(RAIL.inbox, () => shared.showView('inbox')),
+        page(RAIL.tasks, showTasks, 'board'),
+        ...(local ? [page(RAIL.chats, () => shared.showView('chats'))] : []),
+        ...(offersDesigns ? [page(RAIL.designs, local ? local.rail.showDesigns : () => shared.showView('designs'))] : []),
+        ...(local ? [page(RAIL.previews, () => shared.showView('previews'))] : [])
+      ] },
+      { key: 'settings', label: 'Settings', steps: settings.groups.flat().map(({ id, label }) => ({
+        id: `settings:${id}`, label, run: to(() => openSettingsAt(id)),
+        // The mode in use is no step of its own, but its name still leads somewhere.
+        ...(id === 'appearance' ? { finds: 'theme mode light dark device' } : {})
+      })) },
+      ...(shared.appearance && !storesWait ? [{ key: 'appearance', label: 'Mode', steps: themes.filter(([theme]) => theme !== shared.appearance?.theme).map(([theme, label]): FindStep => (
+        { id: `theme:${theme}`, label, stays: true, finds: 'theme appearance', run: () => void shared.changeAppearance({ theme }) })) }] : [])
+    ];
+  }
   const page = openTask ? (
     localTask && engine ? ownPage(listedTasks.find((item) => item.id === openTask.taskId)?.task.title ?? 'Task', engine.content) : (
       <TaskPage key={`${openTask.hostId}:${openTask.taskId}`} hostId={openTask.hostId} taskId={openTask.taskId} onEffect={onTaskEffect}
@@ -710,8 +770,10 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       {...(session ? { session } : {})}
       {...(platform.designFrames ? { frames: platform.designFrames } : {})}
       openLink={(url) => platform.native.openExternal?.(url)}
+      creating={shared.creatingDesign}
+      onCreating={shared.setCreatingDesign}
       slot={taskTitlebarSlot}
-      covered={Boolean(shared.boardEditor) || shared.taskModalOpen || shared.newTaskOpen || Boolean(local?.modalOpen)}
+      covered={Boolean(shared.boardEditor) || shared.taskModalOpen || shared.newTaskOpen || shared.finding || Boolean(local?.modalOpen)}
       fallbackFocusRef={refs.appRootRef}
     />
   ) : isLocalView(view) && local && engine ? (
@@ -748,9 +810,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       onSetUpTeam={(organizationId) => openSettingsAt(`team:${organizationId}`)}
     />
   );
-  const newTaskClosed = newTaskOffer === 'closed';
-  // Waiting, New task keeps its place and says why on hover and focus (DESIGN.md 6.1).
-  const newTaskWait = newTaskClosed ? local?.newTaskWait : undefined;
   return (
     // A connection that is not connected links to Settings › Agents from the pickers and New task.
     <OpenConnectionsContext.Provider value={openConnections}>

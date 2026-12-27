@@ -320,7 +320,7 @@ it('names no Designs where nothing can show them', async () => {
   await screen.findByRole('button', { name: `Open ${task.title}` });
   expect(screen.queryByRole('button', { name: 'Designs' })).toBeNull();
   fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
-  expect(await screen.findByRole('combobox', { name: 'Find a chat or a task' })).toBeTruthy();
+  expect(await screen.findByRole('combobox', { name: 'Find a task, a chat or a page' })).toBeTruthy();
 });
 
 it('opens Designs asked for while This computer\'s engine is stopped the one way, once the engine is back', async () => {
@@ -444,4 +444,25 @@ it('says in the Inbox that nothing waits', async () => {
   renderApp(localTestPlatform(localHost({ getBoardSnapshot: async () => ({ ...board, tasks: [] }) })));
   fireEvent.click(await screen.findByRole('button', { name: 'Inbox' }));
   expect(await screen.findByText('Nothing is waiting on you.')).toBeTruthy();
+});
+
+it('does its steps from Find: a page, a part of Settings and the theme, and opens a task on its own page', async () => {
+  const updateAppSettings = vi.fn(async (change: object) => ({ ...DEFAULT_TASK_MANAGER_APP_SETTINGS, firstLaunchSetupCompleted: true, selectedRepositoryId: repository.id, ...change }));
+  const found = { taskId: task.id, chatId: task.id, title: task.title, repositoryId: repository.id, kind: 'TASK', state: 'QUIET', unread: false, answered: true, at: TEST_NOW, sides: [] };
+  const platform = localTestPlatform(localHost({ updateAppSettings, listChats: async () => [found] }));
+  renderApp(platform);
+  await screen.findByRole('button', { name: `Open ${task.title}` });
+  const find = async (name: string) => {
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Find' })).findByRole('option', { name }));
+  };
+  await find('Models');
+  expect(await screen.findByRole('heading', { name: 'Models' })).toBeTruthy();
+  await find('Inbox');
+  expect(await screen.findByRole('heading', { name: 'Inbox' })).toBeTruthy();
+  await find('Light');
+  await waitFor(() => expect(updateAppSettings).toHaveBeenCalledWith({ theme: 'light' }));
+  fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+  fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Find' })).findByText(task.title));
+  expect(await screen.findByRole('tab', { name: 'Overview', selected: true })).toBeTruthy();
 });

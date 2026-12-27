@@ -60,19 +60,21 @@ type LinkRequest = { designId: string; host: string; url: string };
  * acted on through that runner's client at the hub, by the person's rights, its preview in a
  * sandboxed frame on its preview origin.
  */
-export function DesignsPage({ thisComputer, local, session, frames, openLink, covered, slot, fallbackFocusRef }: {
+export function DesignsPage({ thisComputer, local, session, frames, openLink, creating, onCreating: setCreating, covered, slot, fallbackFocusRef }: {
   /** The page has This computer, whose Designs (`local`) come once its workspace is ready. */
   thisComputer: boolean;
   local?: LocalDesigns;
   session?: HubSession;
   frames?: DesignFrames;
   openLink(url: string): void;
+  /** The field of a new Design shows, which the app's own steps open too. */
+  creating: boolean;
+  onCreating(creating: boolean): void;
   covered: boolean;
   slot?: HTMLElement | null | undefined;
   fallbackFocusRef: RefObject<HTMLElement | null>;
 }) {
   const [runnerDesignId, setRunnerDesignId] = useState<string | undefined>(() => frames?.designId);
-  const [creating, setCreating] = useState(false);
   const [link, setLink] = useState<LinkRequest>();
   // A Design being made, or refused, is never shown in place of the New Design form that sent it,
   // though the directory lists the place the hub reserved for it a moment.

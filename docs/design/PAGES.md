@@ -132,8 +132,11 @@ then sends it. Shift+Cmd+F gives a file the whole page.
 - **A quote** in a person's message, such as an answer of a side chat, stands as a quote. The agent gets the words
   as they were written.
 - **A new chat** is one field in the middle of the sheet, with the repository and the model in its row.
-- **Find** (Cmd+K) is one field over the page, with chats and Designs under it, archived ones too. A row
-  shows the words around the place that was found. **Find in a chat** (Cmd+F) stands at the top right of the
+- **Find** (Cmd+K) is one field over the page. Under it stand tasks, chats and Designs, each under its own name,
+  then the steps of the app: what can be begun, the pages, the parts of Settings and the other themes, each with
+  its keys. Without words the things that changed last lead. With words, what was found stands before the steps
+  that fit, also archived things, and a row shows the words around the place that was found. More than a few of
+  one kind fold behind one row. A task opens on its page, or on the page of the chats in its chat. **Find in a chat** (Cmd+F) stands at the top right of the
   chat and says which place of how many it shows.
 - **The groups of a list** are Needs you, Pinned in the person's own order, then the rest by time or by
   repository. Archived is one row at the foot. Archive takes the row away at once and offers Undo. Delete
