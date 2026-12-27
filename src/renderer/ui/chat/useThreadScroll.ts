@@ -103,7 +103,8 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
       // A page is what can be read of the view: what fades out at its foot, and the line that is half in it, come again.
       const covered = Number.parseFloat(getComputedStyle(view).scrollPaddingBottom) || 0;
       const line = Number.parseFloat(getComputedStyle(content.current ?? view).lineHeight) || 0;
-      view.scrollTop += to * (view.clientHeight - covered - line);
+      // Beside a long message in a small window the view can be lower than both: a page is one line then.
+      view.scrollTop += to * Math.max(line, view.clientHeight - covered - line);
     }
   }, [toEnd]);
 

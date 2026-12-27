@@ -476,6 +476,10 @@ describe('the keys in the thread', () => {
     }
     expect(takes(thread, ' ', { shiftKey: true })).toBe(true);
     expect(thread.scrollTop).toBe(1_000);
+    // A long message in a small window leaves less of the thread than the fade is high. The page still goes the way of the key.
+    Object.defineProperty(thread, 'clientHeight', { value: 68, configurable: true });
+    expect(takes(thread, 'PageUp')).toBe(true);
+    expect(thread.scrollTop).toBe(1_000 - 22);
   });
 
   it('stay with what has them: a button its space bar, and a box its own scroll', () => {
