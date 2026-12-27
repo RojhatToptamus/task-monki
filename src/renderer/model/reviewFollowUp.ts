@@ -14,6 +14,7 @@ import {
   type TaskReviewDraft
 } from '../../shared/contracts';
 import { quotedData } from '../../shared/promptTemplates';
+import { withoutMarks } from '../../shared/quotedText';
 import { formatFindingLocation } from './findings';
 import { formatCommentLocation, humanizeEnum } from './formatting';
 import { discussionAuthor, discussionCommentText, discussionTranscript, formatDiscussionLocation, reviewVerdictWords, type DiscussionView } from './pullRequestFeedback';
@@ -261,7 +262,7 @@ export function reviewRequestInput(input: {
 /** A request that only restates the title adds nothing beneath it. */
 export function requestRepeatsTitle(task: { title: string; prompt: string }): boolean {
   const normalize = (value: string) =>
-    value.replace(/\s+/gu, ' ').trim().replace(/[.!]+$/u, '').toLocaleLowerCase();
+    withoutMarks(value).replace(/\s+/gu, ' ').trim().replace(/[.!]+$/u, '').toLocaleLowerCase();
   const prompt = normalize(task.prompt);
   return !prompt || prompt === normalize(task.title);
 }

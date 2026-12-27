@@ -1,6 +1,6 @@
 import type { AgentCommandApprovalRequest, AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId, InteractionRequestRecord } from './agent';
 import type { PersonActor } from './collab/actor';
-import { ownWords } from './quotedText';
+import { ownWords, withoutMarks } from './quotedText';
 import type { ReviewRequestRecord } from './reviewRounds';
 
 /**
@@ -315,9 +315,9 @@ export function chatWaitCauses(situation: ChatSituation): Map<string, ChatWaitCa
   return causes;
 }
 
-/** A name from the first words that the person wrote, on one line. It ends at a word, except where one word takes most of the room. */
+/** A name from the first words that the person wrote, on one line and without the marks of markdown. It ends at a word, except where one word takes most of the room. */
 export function chatTitleFrom(text: string, limit = 60): string {
-  const line = ownWords(text).replace(/\s+/gu, ' ').trim();
+  const line = withoutMarks(ownWords(text)).replace(/\s+/gu, ' ').trim();
   if (line.length <= limit) return line;
   const word = line.lastIndexOf(' ', limit);
   // Half a sign of two units is no sign.
