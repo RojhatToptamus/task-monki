@@ -187,7 +187,7 @@ describe('imported task actions', () => {
     fireEvent.change(target, { target: { value: 'release/next' } });
     fireEvent.click(submit);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(props.drive.onCreatePullRequest).toHaveBeenLastCalledWith('task-1', props.task!.title, 'release/next', undefined);
+    expect(props.drive.onCreatePullRequest).toHaveBeenLastCalledWith('task-1', { title: props.task!.title, baseBranch: 'release/next' });
     expect(props.onUpdateWorktreeComparison).not.toHaveBeenCalled();
   });
 
@@ -225,6 +225,49 @@ describe('imported task actions', () => {
     expect(heading().textContent).toBe('Another');
     await act(async () => refuse());
     expect(heading().textContent).toBe('Round the total');
+  });
+
+  it('shows the text that goes out, keeps what the person wrote through a close and a failure, and sends that', async () => {
+    const props = detailProps();
+    props.worktree = { ...props.worktree!, ownership: 'MANAGED' };
+    props.task = makeTaskRecord({ ...props.task, projection: { worktree: 'PRESENT', git: 'COMMITTED_UNPUSHED' } });
+    props.gitSnapshot = makeGitSnapshotRecord({ status: 'COMMITTED_UNPUSHED', commitsAheadOfBase: 1, committedDiffFileCount: 1 });
+    props.onReadPullRequestDescription = vi.fn(async () => 'Saves once.\n\nCreated with Task Monki');
+    props.drive.onCreatePullRequest = vi.fn().mockRejectedValueOnce(new Error('GitHub did not answer.')).mockResolvedValue(undefined);
+    render(<Page {...props} />);
+    const open = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create draft PR' }));
+      return within(await screen.findByRole('dialog', { name: 'Create draft PR' }));
+    };
+    let dialog = await open();
+    expect(dialog.getByRole('textbox', { name: 'Description' })).toHaveProperty('value', 'Saves once.\n\nCreated with Task Monki');
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Description' }), { target: { value: 'My own words.' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    dialog = await open();
+    expect(dialog.getByRole('textbox', { name: 'Description' })).toHaveProperty('value', 'My own words.');
+    fireEvent.click(dialog.getByRole('button', { name: 'Create draft PR' }));
+    expect(await dialog.findByRole('alert')).toHaveProperty('textContent', 'GitHub did not answer.');
+    fireEvent.click(dialog.getByRole('button', { name: 'Create draft PR' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(props.drive.onCreatePullRequest).toHaveBeenLastCalledWith('task-1', { title: props.task!.title, description: 'My own words.' });
+
+    // It went out: a next one begins with what is proposed.
+    dialog = await open();
+    expect(dialog.getByRole('textbox', { name: 'Description' })).toHaveProperty('value', 'Saves once.\n\nCreated with Task Monki');
+  });
+
+  it('says why the text could not be read where the step was taken, and opens nothing', async () => {
+    const props = detailProps();
+    props.worktree = { ...props.worktree!, ownership: 'MANAGED' };
+    props.task = makeTaskRecord({ ...props.task, projection: { worktree: 'PRESENT', git: 'COMMITTED_UNPUSHED' } });
+    props.gitSnapshot = makeGitSnapshotRecord({ status: 'COMMITTED_UNPUSHED', commitsAheadOfBase: 1, committedDiffFileCount: 1 });
+    props.onReadPullRequestDescription = vi.fn().mockRejectedValue(new Error('The task has no worktree.'));
+    render(<Page {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft PR' }));
+    expect(await screen.findByText('The task has no worktree.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   function reviewNeedsChanges(props: PageProps) {

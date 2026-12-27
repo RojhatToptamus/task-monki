@@ -24,6 +24,7 @@ export function PrStatusCard({
   pushYourself,
   onConnect,
   onCreateDraftPr,
+  createState,
   refreshState,
   onRefresh
 }: {
@@ -33,6 +34,7 @@ export function PrStatusCard({
   pushYourself?: PushYourself;
   onConnect?(): void;
   onCreateDraftPr(): void;
+  createState?: ActionState;
   refreshState?: ActionState;
   onRefresh(): void;
 }) {
@@ -46,13 +48,13 @@ export function PrStatusCard({
       <PullRequestRefresh updated={view.refreshedLine ? `Updated ${view.refreshedLine}` : undefined} reason={actionState.refreshReason}
         disabled={actionState.refreshDisabled} state={refreshState} noun={remoteWorkNoun(provider, 'PULL_REQUEST')} onRefresh={onRefresh} />
     ) : undefined}>
-      <ActionError error={refreshState?.error} />
+      <ActionError error={refreshState?.error ?? createState?.error} />
       {view.kind !== 'NO_PR' ? <Text tone="quiet">{view.headline}</Text> : null}
       {lead ? <Text role="note">{lead}</Text> : null}
       {pushYourself?.command ? <Code copies={pushYourself.command}>{pushYourself.command}</Code> : null}
       {pushYourself?.connects ? <Steps><Button onPress={onConnect}>{`Connect ${remoteProviderName(pushYourself.connects)}`}</Button></Steps> : null}
       {view.canCreateDraftPr ? (
-        <Steps><Button held={createReason} disabled={actionState.createOrPushDisabled} onPress={onCreateDraftPr}>{`Create draft ${deliveryNoun(provider)}`}</Button></Steps>
+        <Steps><Button state={createState} held={createReason} disabled={actionState.createOrPushDisabled} onPress={onCreateDraftPr}>{`Create draft ${deliveryNoun(provider)}`}</Button></Steps>
       ) : null}
     </Group>
   );

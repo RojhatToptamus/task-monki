@@ -7,7 +7,7 @@
 /* A person writes here all the time, so the keys show no more than the pointer. In a form it is one field among others (place.css). */
 :root[data-input-modality='keyboard'] .p-composer:has(textarea:focus) { box-shadow: inset 0 0 0 1px var(--field-edge-focus), var(--p-composer-halo, 0 0 transparent); }
 /* As high as what is written in it, and what stands under it stays in view in the smallest window. */
-.p-composer.p-composer textarea { display: block; flex: 1 0 auto; width: 100%; min-height: min(calc(var(--p-lines, 1) * var(--p-composer-line, var(--lh-read)) + 12px + var(--p-composer-under, 4px)), max(120px, 45vh - 146px)); max-height: var(--p-lines-max, min(320px, 40vh)); padding: 12px var(--p-composer-inset, 16px) var(--p-composer-under, 4px); resize: none; field-sizing: content; color: var(--text); font: var(--p-composer-font, var(--t-read)/var(--lh-read) var(--font-ui)); }
+.p-composer.p-composer textarea { display: block; flex: 1 0 auto; width: 100%; min-height: min(calc(var(--p-lines, 1) * var(--p-composer-line, var(--lh-read)) + 12px + var(--p-composer-under, 4px)), max(120px, 45vh - 146px)); max-height: var(--p-lines-max, min(320px, 40vh)); padding: 12px var(--p-composer-inset, 16px) var(--p-composer-under, 4px); resize: none; field-sizing: content; color: var(--text); font: var(--p-composer-font, var(--t-read)/var(--lh-read) var(--font-ui)); font-variant-ligatures: none; }
 .p-composer > ul,
 .p-composer__top { padding: 12px var(--p-composer-inset, 16px) 0; }
 

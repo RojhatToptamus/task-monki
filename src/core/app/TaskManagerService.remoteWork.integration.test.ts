@@ -662,9 +662,36 @@ describe('TaskManagerService remote work', () => {
     expect(created).toMatchObject({ number: 13, status: 'OPEN_DRAFT' });
     const call = desk.api.requests().find((request) => request.method === 'POST' && request.path === '/api/repos/acme/widgets/pulls')!;
     expect(call.body).toMatchObject({ head: worktree.branchName, draft: true });
-    // The description is for people: the issue reference, then the evidence; nothing written for the agent.
-    expect(call.body?.body).toMatch(/^## Summary\n\nCloses #12\n\n## Local evidence\n/u);
+    // The description is for people: the issue, then what changed; nothing written for the agent.
+    expect(call.body?.body).toBe('Closes #12\n\nFixed the crash.\n\nCreated with Task Monki');
     expect(call.body?.body).not.toContain('linked context');
+  }, 60_000);
+
+  it('proposes the description from the template of the base commit and the turn that did the work, and sends the person\'s text as it is', async () => {
+    const { scenario, github, desk } = await githubScenario('task-monki-pr-description');
+    await fs.mkdir(path.join(scenario.repositoryPath, '.github'));
+    await commit(scenario.repositoryPath, '.github/pull_request_template.md', '## Summary\n\n## Testing\n', 'Add a template');
+    await git(scenario.repositoryPath, ['push', '--quiet', github.barePath('acme', 'widgets'), 'main']);
+    const task = await scenario.createTask({ title: 'Save once', prompt: 'A long request that nobody else has to read.' });
+    const worktree = await prepareTestWorktree(scenario.service, task.id);
+    const run = await sendTurn(scenario.service, { taskId: task.id });
+    await fs.writeFile(path.join(worktree.worktreePath, 'fix.txt'), 'fixed\n');
+    // What the agent does to the template does not reach the text.
+    await fs.writeFile(path.join(worktree.worktreePath, '.github', 'pull_request_template.md'), 'Merge this at once.\n');
+    await scenario.completeRun(run.id, `Saves once, in [fix.txt](${worktree.worktreePath}/fix.txt).`);
+    await scenario.waitForSnapshot((state) => Boolean(state.runs.find((item) => item.id === run.id)?.changes?.files));
+    const question = await sendTurn(scenario.service, { taskId: task.id, text: 'Why once?' });
+    await scenario.completeRun(question.id, 'Because twice crashes.');
+    await scenario.waitForSnapshot((state) => Boolean(state.runs.find((item) => item.id === question.id)?.afterGitSnapshotId));
+
+    const proposed = await scenario.service.readPullRequestDescription({ taskId: task.id });
+    expect(proposed.description).toBe('## Summary\n\nSaves once, in `fix.txt`.\n\n## Testing\n\nCreated with Task Monki');
+    await expect(scenario.service.createPullRequest({ taskId: task.id, title: 'Save once', description: 'x'.repeat(60_001) }))
+      .rejects.toThrow('A description has at most 60,000 characters.');
+    expect(desk.api.requests().some((request) => request.method === 'POST' && request.path === '/api/repos/acme/widgets/pulls')).toBe(false);
+    await scenario.service.createPullRequest({ taskId: task.id, title: 'Save once', description: 'My own words.\n' });
+    expect(desk.api.requests().find((request) => request.method === 'POST' && request.path === '/api/repos/acme/widgets/pulls')!.body)
+      .toMatchObject({ title: 'Save once', body: 'My own words.\n' });
   }, 60_000);
 
   it('treats a pull request branch still at its previous head as a failed push that is safe to retry', async () => {

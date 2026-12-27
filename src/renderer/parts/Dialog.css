@@ -22,6 +22,9 @@
 .p-dialog__head > h2 { min-width: 0; margin: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .p-dialog__steps { display: flex; flex: none; align-items: center; gap: 2px; margin-block: calc((var(--lh-body) - var(--h-toolbar)) / 2); }
 .p-dialog__body { display: grid; flex: 0 1 auto; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-height: 0; padding: 16px calc(24px - var(--scrollbar)) 0 24px; overflow-y: auto; scrollbar-gutter: stable; color: var(--text-soft); }
+/* With a field for a long text only that field gives way, and its text scrolls. */
+.p-dialog__body:has(textarea) { display: flex; flex-direction: column; }
+.p-dialog__body:has(textarea) > * { flex-shrink: 0; }
 /* What the title does not say belongs to it. */
 .p-dialog__body[data-detail] { padding-top: 8px; }
 /* Where there is more above or under what shows, it fades there, as in a menu. */

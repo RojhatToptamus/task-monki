@@ -76,7 +76,7 @@
 .p-menu__group[data-apart]::before { display: block; height: 1px; margin: 4px -4px; background: var(--hair); content: ''; }
 .p-menu__foot { flex: none; margin: 0; padding: 7px 14px 8px; border-top: 1px solid var(--hair); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 /* The search of a menu: only words, on the edge of the rows' words, and a line under them. */
-.p-menu__search { flex: none; width: 100%; height: var(--h-row); padding: 0 14px; border: 0; border-bottom: 1px solid var(--hair); outline: 0; background: none; color: var(--text); font: inherit; }
+.p-menu__search { flex: none; width: 100%; height: var(--h-row); padding: 0 14px; border: 0; border-bottom: 1px solid var(--hair); outline: 0; background: none; color: var(--text); font: inherit; font-variant-ligatures: none; }
 
 /* A setting that belongs to the choice is one row like the others, and stays in view under the list. */
 .p-menu__step { flex: none; padding: 0 4px 4px; }
