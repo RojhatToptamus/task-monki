@@ -1,4 +1,5 @@
 import { command, id, object, query } from './spec';
+import type { SaveWorktreeSetupRequest } from '../../worktreeSetup';
 import type {
   DisconnectRepositoryRequest, ExistingWorktree, ReconnectRepositoryRequest, Repository, RepositoryImpact
 } from '../../contracts';
@@ -10,5 +11,8 @@ export const REPOSITORIES_OPERATIONS = {
   disconnectRepository: command<DisconnectRepositoryRequest, Repository>({ parse: object('the request') }),
   reconnectRepository: command<ReconnectRepositoryRequest, Repository>({ parse: object('the request') }),
   refreshRepository: command<string, Repository>({ parse: id('the id') }),
+  saveWorktreeSetup: command<SaveWorktreeSetupRequest, Repository>({ parse: object('the request') }),
+  /** The files of its folder that a setup can copy, by name. */
+  listSetupFiles: query<string, string[]>({ parse: id('the id') }),
   listExistingWorktrees: query<string, ExistingWorktree[]>({ parse: id('the id') }),
 } as const;

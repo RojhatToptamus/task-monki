@@ -57,6 +57,11 @@ Refresh can mark a checkout missing or invalid. Disconnect preserves every
 task and evidence record, while repository-dependent actions stay unavailable
 until the same repository ID is reconnected to a valid path.
 
+An open row also holds what prepares each **new worktree** of the repository: files of the
+person's own folder that Git ignores, such as `.env`, and one command, such as `npm ci`. Only
+what the person saved there runs; no file in a repository adds or starts anything. Task Monki
+keeps the names of the files, never what is in them.
+
 On first launch, when no repository has been configured, the main workflow area
 shows setup instead of an empty board. Setup is one list of what this computer
 needs (the repository and Git, then the agents with the rows of Settings › Agents)
@@ -603,6 +608,18 @@ Ready:
   written in the chat's field start the work just as well.
 - The first message prepares the worktree on the default base (the current branch).
   If that branch moves meanwhile, the message is not sent and says so.
+- A new worktree is then prepared as the person set it up for the repository, once, before
+  the message goes out. The chat says "Setting up the worktree" meanwhile, and Stop ends the
+  command with everything that it started. A restored worktree is prepared again. The
+  command finds the programs that the person's terminal finds: Task Monki asks their login
+  shell for its `PATH` once, for at most 10 seconds.
+- A file is copied only where Git ignores it in the worktree too, where nothing of its name
+  stands yet and where its folder really lies inside the worktree. Otherwise the setup stops
+  and names the file.
+- A setup that failed holds the message: **Run setup again** uses what is saved then, and
+  **Go on without setup** sends the message. In a task opened from a pull request nothing is
+  copied or run before the person presses **Run setup**, because a command such as an install
+  runs the code of that pull request.
 - While the task's agent cannot run, the page offers to connect it in place of
   Start work.
 - Choose base… in the task menu opens the base dialog before the worktree exists:
@@ -675,6 +692,8 @@ Review:
 - When the agent review asks for action (needs changes, inconclusive, failed,
   stopped, or stale), finishing holds the Now panel even while a PR is open,
   matching the board card's word for the task.
+  While the PR lacks work, the panel says so too ("Changes not pushed") and offers Push update
+  second, beside the review's step, which stays the main one.
 - Treat Mark done anyway as an explicit owner override when review or Git
   evidence is missing, stale, failed, dirty, unavailable, canceled,
   inconclusive, or unresolved.
@@ -851,6 +870,9 @@ change the message and leave a file out. The rules are the same wherever a commi
   until the person puts it back in. It holds no step and is in no count. Only a
   removal of the worktree is refused while it is there. **Commit left-out files** in the task's
   menu shows it again.
+- A file that was left out and that no commit has is no part of the change. The Diff shows
+  it last, under **Left out**, without a Viewed box and outside the count of files, and the
+  Guide leaves it out. The Overview counts the other files and names it under them.
 - Finishing a merge asks nothing. It takes Git's message and every file but those that
   were left out before.
 - On a runner nothing is shown first, and a commit holds every file.

@@ -75,6 +75,8 @@ export interface ScenarioOptions {
   allowAgentNetworkAccess?: boolean;
   /** The host's own log. */
   log?: (message: string) => void;
+  /** The PATH of the person's terminal. */
+  loginPath?: () => Promise<string>;
   /** Told when the computer has to stay awake, and when it can sleep. */
   keepAwake?: (on: boolean) => void;
   /** This computer's connections: managed connections' homes below the scenario's root. */
@@ -357,6 +359,7 @@ export async function createTaskMonkiScenario(
       previewEnabled: options.previewEnabled,
       previewRoot,
       ...(options.log ? { log: options.log } : {}),
+      ...(options.loginPath ? { loginPath: options.loginPath } : {}),
       ...(options.keepAwake ? { keepAwake: options.keepAwake } : {}),
       ...(options.connections ? { connections: { root: path.join(rootDir, 'profile', 'connections'), ...options.connections } } : {}),
       allowCandidateDesignModels: options.allowCandidateDesignModels,

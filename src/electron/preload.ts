@@ -44,9 +44,9 @@ function getWindowChromePlatform(): WindowChromePlatform {
 
 // This computer's host: main posts a port here after `host:connect`, and the page gets it from
 // the window itself. A port cannot cross the context bridge; the page takes it only from this window.
-ipcRenderer.on(IPC_HOST_PORT_CHANNEL, (event, request: unknown) => {
+ipcRenderer.on(IPC_HOST_PORT_CHANNEL, (event, { request, lines }: { request: number; lines: boolean }) => {
   const [port] = event.ports;
-  if (port && Number.isSafeInteger(request)) window.postMessage({ type: IPC_HOST_PORT_CHANNEL, request }, '/', [port]);
+  if (port) window.postMessage({ type: IPC_HOST_PORT_CHANNEL, request, lines }, '/', [port]);
 });
 
 const desktop: TaskMonkiDesktopBridge = {
@@ -58,6 +58,7 @@ const desktop: TaskMonkiDesktopBridge = {
   },
   restartHost: (options) => invokeIpc('host:restart', options),
   revealData: () => invokeIpc('host:revealData'),
+  openServer: (name) => invokeIpc('server:open', name),
   native: {
     chooseRepositoryFolder: (): Promise<string | undefined> => invokeIpc('repository:chooseFolder'),
     readClipboardImage: (): Promise<ClipboardAttachmentImage | undefined> => invokeIpc('attachment:clipboard:readImage')

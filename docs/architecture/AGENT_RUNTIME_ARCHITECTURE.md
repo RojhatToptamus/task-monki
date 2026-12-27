@@ -561,7 +561,8 @@ The desktop app puts the folders CLIs usually live in ahead of the PATH it was
 given, since an app opened from Finder or the Dock gets launchd's minimal one:
 on macOS the user's own (`~/.local/bin`, `~/.opencode/bin`, nvm's), then the
 system's common folders. The user's are those of the `HOME` the app was given, as every
-program it runs sees it, never the account's home from Electron.
+program it runs sees it, never the account's home from Electron. The command of a
+worktree's setup alone gets the PATH of the person's login shell (`loginShellPath`).
 
 ### Downloads
 

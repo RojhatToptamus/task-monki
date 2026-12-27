@@ -30,6 +30,8 @@ import type {
   ImportTaskRequest,
   ReconnectWorktreeRequest,
   RemoveWorktreeRequest,
+  RunWorktreeSetupRequest,
+  WorktreeSetup,
   UpdateWorktreeComparisonRequest,
   CreateDesignRequest,
   AddDesignReferencesRequest,
@@ -225,6 +227,8 @@ import {
   type TaskRemoteSource
 } from '../../shared/remoteWork';
 import { startsFromExistingWork, taskGoal } from '../../shared/promptTemplates';
+import { loginShellPath } from '../process/loginShellPath';
+import { listSetupFiles, setUpWorktree } from '../worktree/worktreeSetup';
 import { inspectExistingWorktree, listGitWorktrees, worktreeProblem, WorktreeService } from '../worktree/WorktreeService';
 import { inspectImportPreview } from '../git/ImportPreview';
 import { inspectRepositoryWorktreePreparation, requireValidRepository, validateRepositoryPath } from '../repository/RepositoryPreflight';
@@ -256,10 +260,11 @@ import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
 import { chatTitleFrom, COMPACT_COMMAND, isTurnUnderWay, waitingInOrder } from '../../shared/chat';
 import { canRemoveWorktree, lastCompletedTurn, summaryTurn } from '../../shared/finishedWork';
 import { inspectGitDiffEvidence } from '../../shared/diffEvidence';
+import { SETUP_STOPPED, setsUpWorktrees, setupNeedsPerson, worktreeSetupProblem, type SaveWorktreeSetupRequest } from '../../shared/worktreeSetup';
 import { sameFiles } from '../../shared/gitContent';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
 import { ChatLinks } from '../chat/ChatLinks';
-import { ChatService, type ChatMessageOrigin } from '../chat/ChatService';
+import { ChatService, ChatStartDeferred, type ChatMessageOrigin } from '../chat/ChatService';
 import { CHAT_TOOL_DEFINITIONS } from '../chat/ChatToolContract';
 import { ChatVersions } from '../chat/ChatVersions';
 import { chatRuns } from '../chat/chatConversation';
@@ -368,6 +373,7 @@ import { HostError } from '../../shared/host/errors';
 type ReviewWalkthroughIndex = { status: 'READY'; files: Extract<ReviewChangeIndex, { status: 'READY' }>['files'] } | Extract<ReviewWalkthroughState, { status: 'UNAVAILABLE' }>;
 /** Reviews whose index is kept at once; more run together only past this many. */
 const MAX_KEPT_REVIEW_INDEXES = 8;
+const SETUP_CLOSED = 'Task Monki was closed during the setup.';
 /** How long going back waits for the stopped turn to end. */
 const CHAT_QUIET_WAIT_MS = 30_000;
 /** Why a task on a Local only folder delivers nothing. */
@@ -422,6 +428,9 @@ export class TaskManagerService {
   private readonly connections: ConnectionService;
   /** Where the host records why its own work stopped. */
   private readonly log?: (message: string) => void;
+  private readonly readLoginPath: () => Promise<string>;
+  /** Read as the first setup needs it, and kept while the app runs. */
+  private loginPath?: Promise<string>;
   /** Connections' work as the service became ready; shutdown waits for it. */
   private connectionStartup: Promise<void> = Promise.resolve();
   /** How often Disconnect has asked each non-task turn to stop, for each ask's own operation id. */
@@ -531,6 +540,8 @@ export class TaskManagerService {
       keepAwake?: (on: boolean) => void;
       /** Where the host records why its own work stopped, such as a Design candidate. */
       log?: (message: string) => void;
+      /** The PATH of the person's terminal, for the command of a worktree's setup. */
+      loginPath?: () => Promise<string>;
       designBrowserRuntime?: DesignBrowserOwner;
       designBrowserScratchRoot?: string;
       designBrowserSocketRoot?: string;
@@ -559,6 +570,7 @@ export class TaskManagerService {
   ) {
     agentCwd = options.agentCwd ?? (agentCwd || process.cwd());
     this.log = options.log;
+    this.readLoginPath = options.loginPath ?? (() => loginShellPath((message, error) => this.log?.(`${message} ${error instanceof Error ? error.message : String(error)}`)));
     this.browserDevAgentBoundary = options.allowAgentNetworkAccess === false;
     this.allowCandidateDesignModels = options.allowCandidateDesignModels === true;
     this.agentProviderStartupDisabledReason =
@@ -751,6 +763,7 @@ export class TaskManagerService {
         return undefined;
       },
       reopen: (task) => this.reopenForMessage(task),
+      setUpWorktree: (taskId, stopped) => this.setUpWorktree(taskId, stopped),
       prepareWorktree: (task) => this.prepareChatWorktree(task),
       prepareRepository: (task) => this.prepareChatRepository(task),
       refreshEvidence: (taskId) => this.refreshEvidenceInternal({ taskId }),
@@ -913,6 +926,7 @@ export class TaskManagerService {
     await this.store.init();
     this.assertInitializing();
     await this.chats.recover();
+    await this.endLostSetups();
     this.assertInitializing();
     await this.reconcileOrphanedTaskRuntime();
     this.assertInitializing();
@@ -3463,7 +3477,7 @@ export class TaskManagerService {
       }
       const created = await this.worktrees.create(worktree, repository.path,
         source?.kind === 'PULL_REQUEST' ? { env: UNTRUSTED_CHECKOUT_GIT_ENV } : {});
-      const stored = await this.store.updateWorktree(created, 'WORKTREE_CREATED');
+      const stored = await this.askForSetup(await this.store.updateWorktree(created, 'WORKTREE_CREATED'), repository);
       await this.refreshEvidenceInternal({ taskId: task.id });
       this.events.emit({
         type: 'worktree.updated',
@@ -3531,7 +3545,7 @@ export class TaskManagerService {
     try {
       const repository = await this.requireAvailableRepository(task.repositoryId);
       const created = await this.worktrees.create(worktree, repository.path);
-      const stored = await this.store.updateWorktree(created, 'WORKTREE_CREATED');
+      const stored = await this.askForSetup(await this.store.updateWorktree(created, 'WORKTREE_CREATED'), repository);
       await this.refreshEvidenceInternal({ taskId: task.id });
       this.events.emit({
         type: 'worktree.updated',
@@ -3813,6 +3827,90 @@ export class TaskManagerService {
     }
     if (result.outcome === 'BASE_CHANGED') throw new UserFacingError('The branch moved while the worktree was made. Send the message again.');
     return this.chatWorkspace(task.id, result.worktree);
+  }
+
+  /** A folder that was just made is prepared before the next message works in it. */
+  private async askForSetup(worktree: WorktreeRecord, repository: Repository): Promise<WorktreeRecord> {
+    if (!worktree.setup && !setsUpWorktrees(repository)) return worktree;
+    return this.store.updateWorktreeSetup(worktree.id, setsUpWorktrees(repository) ? { environment: {}, status: 'WAITING' } : undefined);
+  }
+
+  /**
+   * Prepares a new worktree as the person saved it for its repository, before the first message works in it. What fails,
+   * and the code of a pull request, wait for the person. The agents' programs can change meanwhile.
+   */
+  private async setUpWorktree(taskId: string, stopped: () => boolean): Promise<void> {
+    const known = await this.requireTask(taskId);
+    const has = async () => (await this.store.getCurrentWorktree(taskId))?.setup;
+    if (!setsUpWorktrees(await this.store.getRepository(known.repositoryId)) && !await has()) return;
+    await this.withQueuedTaskAction(taskId, START_LABEL, async () => {
+      const task = await this.requireTask(taskId);
+      const { worktree } = await this.withRuntimeOperation(() => this.prepareChatWorktree(task));
+      const repository = await this.requireAvailableRepository(task.repositoryId);
+      // The person took the setup away since.
+      if (worktree.setup?.status === 'WAITING' && !setsUpWorktrees(repository)) return;
+      if (setupNeedsPerson(worktree.setup, task)) throw new ChatStartDeferred({ cause: 'FAILED', detail: 'The worktree is not set up.' });
+      if (worktree.setup?.status !== 'WAITING') return;
+      const running: WorktreeSetup = { ...worktree.setup, status: 'RUNNING', startedAt: new Date().toISOString() };
+      const tell = async (setup: WorktreeSetup) => this.emitSetup(await this.store.updateWorktreeSetup(worktree.id, setup));
+      await tell(running);
+      const stop = new AbortController();
+      const watch = setInterval(() => { if (stopped() || this.lifecycleState === 'SHUTTING_DOWN') stop.abort(); }, 200);
+      let telling = Promise.resolve();
+      try {
+        const { failed, ...ended } = await setUpWorktree({
+          setup: repository.worktreeSetup!, repositoryPath: repository.path, worktreePath: worktree.worktreePath, signal: stop.signal,
+          loginPath: () => (this.loginPath ??= this.readLoginPath()),
+          onLog: (log) => { telling = telling.then(() => tell({ ...running, log })).catch(() => undefined); }
+        });
+        await telling;
+        const reason = !stop.signal.aborted ? failed : this.lifecycleState === 'SHUTTING_DOWN' ? SETUP_CLOSED : SETUP_STOPPED;
+        await tell({ ...running, ...ended, status: reason ? 'FAILED' : 'SUCCEEDED', ...(reason ? { reason } : {}), endedAt: new Date().toISOString() });
+        if (reason) throw new ChatStartDeferred({ cause: stop.signal.aborted ? 'STOPPED' : 'FAILED', detail: reason });
+      } finally {
+        clearInterval(watch);
+      }
+    });
+  }
+
+  /** The person's word on a setup that waits for it: run it, or work without it. What waited in the chat goes on. */
+  async runWorktreeSetup({ taskId, intent }: RunWorktreeSetupRequest): Promise<WorktreeRecord> {
+    return this.withTaskAction(taskId, 'Worktree setup', async () => {
+      const task = await this.requireNormalTask(taskId, 'Worktree setup');
+      const { id, setup } = await this.requireWorktree(task);
+      if (!setup || !setupNeedsPerson(setup, task)) throw new UserFacingError('The setup does not wait for you.');
+      const { environment } = setup;
+      const stored = await this.store.updateWorktreeSetup(id, intent === 'SKIP' ? { environment, status: 'SKIPPED' } : { environment, status: 'WAITING', allowed: true });
+      this.emitSetup(stored);
+      return stored;
+    }).then(async (stored) => {
+      if (await this.store.getChat(taskId, taskId)) await this.chats.resume({ taskId });
+      return stored;
+    });
+  }
+
+  private emitSetup(worktree: WorktreeRecord): void {
+    this.events.emit({ type: 'worktree.updated', taskId: worktree.taskId, iterationId: worktree.iterationId, worktreeId: worktree.id, payload: worktree, at: new Date().toISOString() });
+  }
+
+  async saveWorktreeSetup({ repositoryId, files, command }: SaveWorktreeSetupRequest): Promise<Repository> {
+    const problem = worktreeSetupProblem({ files, command });
+    if (problem) throw new UserFacingError(problem);
+    if (!isWorkRepository(await this.requireRepository(repositoryId))) throw new Error('A Design has no setup.');
+    const repository = await this.store.saveWorktreeSetup(repositoryId, { files: [...files], command: command.trim() });
+    this.emitRepositoryUpdate(repository);
+    return repository;
+  }
+
+  async listSetupFiles(repositoryId: string): Promise<string[]> {
+    return listSetupFiles((await this.requireAvailableRepository(repositoryId)).path);
+  }
+
+  /** A setup that ran as the app closed did not end: the person decides on it again. */
+  private async endLostSetups(): Promise<void> {
+    for (const { id, setup } of (await this.store.snapshot()).worktrees) {
+      if (setup?.status === 'RUNNING') await this.store.updateWorktreeSetup(id, { ...setup, status: 'FAILED', reason: SETUP_CLOSED, endedAt: new Date().toISOString() });
+    }
   }
 
   /** A chat without a task reads the repository's own folder, whatever branch it is on. */
@@ -4916,11 +5014,11 @@ export class TaskManagerService {
     if (options.persistOnlyIfChanged && latest?.iterationId === storedWorktree.iterationId && sameGitObservation(latest, snapshot)) {
       return latest;
     }
-    const treeSha = await this.readTree(snapshot, latest);
+    const trees = await this.readTrees(snapshot, latest);
     const diffEvidence = external
       ? (await captureExistingWorkEvidence(storedWorktree, snapshot)).diffEvidence
       : await buildDiffEvidence(storedWorktree);
-    const storedSnapshot = await this.store.recordGitSnapshot({ ...snapshot, ...(treeSha ? { treeSha } : {}) }, diffEvidence);
+    const storedSnapshot = await this.store.recordGitSnapshot({ ...snapshot, ...trees }, diffEvidence);
     this.events.emit({
       type: 'git.updated',
       taskId: task.id,
@@ -4933,21 +5031,23 @@ export class TaskManagerService {
   }
 
   /**
-   * The files of a worktree as one tree. Nothing is captured for it unless they moved and are not committed:
-   * the last reading knows them where nothing moved, and the commit where all is committed.
+   * The files of a worktree as one tree, and with those left out as another where there are any. Nothing is captured for
+   * it unless they moved and are not committed: the last reading knows them where nothing moved, and the commit where all
+   * is committed.
    */
-  private async readTree(now: GitObservation & { worktreeId: string; leftOut?: readonly string[] }, latest: GitSnapshotRecord | undefined): Promise<string | undefined> {
+  private async readTrees(now: GitObservation & { worktreeId: string; leftOut?: readonly string[] }, latest: GitSnapshotRecord | undefined): Promise<Pick<GitSnapshotRecord, 'treeSha' | 'wholeTreeSha'>> {
     if (latest?.treeSha && latest.worktreeId === now.worktreeId && latest.headSha === now.headSha && latest.dirtyFingerprint === now.dirtyFingerprint) {
-      return latest.treeSha;
+      return { treeSha: latest.treeSha, ...(latest.wholeTreeSha ? { wholeTreeSha: latest.wholeTreeSha } : {}) };
     }
     const committed = now.stagedCount === 0 && now.unstagedCount === 0 && now.untrackedCount === 0 && now.conflictedCount === 0;
     try {
-      return committed
+      const treeSha = committed
         ? (await git(now.worktreePath, ['rev-parse', '--verify', 'HEAD^{tree}'])).trim()
         : await this.reviewSnapshots.capture(now.worktreePath, { leaveOut: now.leftOut ?? [] });
+      return { treeSha, ...(now.leftOut?.length ? { wholeTreeSha: await this.reviewSnapshots.capture(now.worktreePath) } : {}) };
     } catch {
       // Files that Git cannot put into a tree now, as in a conflict, are compared by their state.
-      return undefined;
+      return {};
     }
   }
 
@@ -7301,6 +7401,7 @@ function sameGitObservation(
     capturedAt: _capturedAt,
     diffArtifactId: _diffArtifactId,
     treeSha: _treeSha,
+    wholeTreeSha: _wholeTreeSha,
     ...storedObservation
   } = stored;
   const normalizedObserved = Object.fromEntries(

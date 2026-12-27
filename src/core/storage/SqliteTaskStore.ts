@@ -60,7 +60,9 @@ import type {
   TaskIteration,
   TaskSnapshot,
   UpdateBoardRequest,
-  WorktreeRecord
+  LocalWorktreeSetup,
+  WorktreeRecord,
+  WorktreeSetup
 } from '../../shared/contracts';
 import { DESIGN_LIMITS, designCanvasRevision, validateDesignPreviewTarget } from '../../shared/design';
 import { startsFromExistingWork } from '../../shared/promptTemplates';
@@ -4671,8 +4673,12 @@ export class SqliteTaskStore {
   ): Promise<WorktreeRecord> {
     await this.init();
     const now = new Date().toISOString();
+    // Its setup is written by itself alone, also while another look at the worktree is under way.
+    const { setup: _seen, ...seen } = worktree;
+    const setup = this.state.worktrees.find((candidate) => candidate.id === worktree.id)?.setup;
     const stored: WorktreeRecord = {
-      ...worktree,
+      ...seen,
+      ...(setup ? { setup } : {}),
       updatedAt: now,
       lastVerifiedAt: eventType === 'WORKTREE_FAILED' ? worktree.lastVerifiedAt : now
     };
@@ -4704,6 +4710,39 @@ export class SqliteTaskStore {
     );
     if (persist) await this.persistSnapshot();
     return clone(stored);
+  }
+
+  /** How a worktree's setup stands; undefined where its repository has none. Its history says its start and its end. */
+  async updateWorktreeSetup(worktreeId: string, setup: WorktreeSetup | undefined): Promise<WorktreeRecord> {
+    return this.serializeMutation(async () => {
+      await this.init();
+      const found = this.state.worktrees.find((candidate) => candidate.id === worktreeId);
+      if (!found) throw new Error('Worktree not found.');
+      const { setup: before, ...rest } = found;
+      const stored: WorktreeRecord = { ...rest, ...(setup ? { setup } : {}) };
+      this.state = { ...this.state, worktrees: this.state.worktrees.map((candidate) => (candidate.id === worktreeId ? stored : candidate)) };
+      const { status } = setup ?? {};
+      if (status && status !== 'WAITING' && status !== before?.status) {
+        await this.appendEvent(createDomainEvent({
+          type: status === 'RUNNING' ? 'WORKTREE_SETUP_STARTED' : 'WORKTREE_SETUP_ENDED',
+          taskId: stored.taskId, iterationId: stored.iterationId, worktreeId, source: status === 'SKIPPED' ? 'ui' : 'git',
+          payload: { status, ...(setup!.exitCode !== undefined ? { exitCode: setup!.exitCode } : {}), ...(setup!.reason ? { reason: setup!.reason } : {}) }
+        }), false);
+      }
+      await this.persistSnapshot();
+      return clone(stored);
+    });
+  }
+
+  saveWorktreeSetup(repositoryId: string, worktreeSetup: LocalWorktreeSetup): Promise<Repository> {
+    return this.serializeMutation(async () => {
+      const existing = this.state.repositories.find((repository) => repository.id === repositoryId);
+      if (!existing) throw new Error('Repository not found.');
+      const repository: Repository = { ...existing, worktreeSetup, updatedAt: new Date().toISOString() };
+      this.state = { ...this.state, repositories: this.state.repositories.map((candidate) => (candidate.id === repositoryId ? repository : candidate)) };
+      await this.persistSnapshot();
+      return clone(repository);
+    });
   }
 
   /**

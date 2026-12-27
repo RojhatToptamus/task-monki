@@ -17,7 +17,7 @@ import type { DiscussionView, ReplyDraft } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
 import { requestItemQuote, reviewBandAnswers, type ReviewBandAnswers, type ReviewHold, type ReviewRoundView } from '../model/reviewRounds';
 import type { ReviewMode } from '../model/reviewNavigation';
-import { orderReviewFiles, type OrderedReviewFile, type ReviewFileOrder } from '../model/reviewOrder';
+import { filesLeftOut, leftOutLast, orderReviewFiles, type OrderedReviewFile, type ReviewFileOrder } from '../model/reviewOrder';
 import { ALL_CHANGES, stepCommit, type ReviewScope } from '../model/reviewScope';
 import {
   readBriefFolded,
@@ -85,6 +85,8 @@ export interface ReviewWorkspaceProps {
   currentDiffArtifactId?: string;
   /** The capture shown, which its commits are read from. */
   gitSnapshotId?: string;
+  /** Paths that the person left out of the commits. */
+  leftOut?: readonly string[];
   reviewedDiffArtifactId?: string;
   /**
    * The review to measure changes from: the current one once it is out of date,
@@ -516,14 +518,23 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   const diffFeedback = useMemo(() => feedbackByFile(files, anchors), [anchors, files]);
 
   const [order, setOrder] = useState<ReviewFileOrder>(readReviewFileOrder);
-  const ordered = useMemo(() => orderReviewFiles(files, diffFeedback.findingsByFile, order), [diffFeedback.findingsByFile, files, order]);
+  // Left out of the commits, a file is no part of the change: it stands last, with no mark of progress, and the Guide has none.
+  const { all: allFiles, committed: committedFiles } = scoped.capture.filesByScope;
+  const leftOut = useMemo(
+    () => filesLeftOut(files, scope.kind === 'all' || scope.kind === 'uncommitted' ? props.leftOut : [], scope.kind === 'all' ? committedFiles : []),
+    [committedFiles, files, props.leftOut, scope.kind]
+  );
+  const ordered = useMemo(() => leftOutLast(orderReviewFiles(files, diffFeedback.findingsByFile, order), leftOut), [diffFeedback.findingsByFile, files, leftOut, order]);
   // Each file's change has one signature per capture; viewed holds while unchanged lines open. Viewed is the
   // change's progress, so a commit's files, which are history, carry none and are never marked.
-  const wholeChange = scoped.capture.filesByScope.all;
+  const wholeChange = useMemo(() => {
+    const out = filesLeftOut(allFiles, props.leftOut, committedFiles);
+    return out.size ? allFiles.filter((file) => !out.has(file)) : allFiles;
+  }, [allFiles, committedFiles, props.leftOut]);
   const wholeSignatures = useMemo(() => fileSignatures(wholeChange), [wholeChange]);
   const signatures = useMemo(
-    () => (history ? NO_SIGNATURES : scoped.files === wholeChange ? wholeSignatures : fileSignatures(scoped.files)),
-    [history, scoped.files, wholeChange, wholeSignatures]
+    () => (history ? NO_SIGNATURES : scoped.files === wholeChange ? wholeSignatures : fileSignatures(leftOut.size ? files.filter((file) => !leftOut.has(file)) : scoped.files)),
+    [files, history, leftOut, scoped.files, wholeChange, wholeSignatures]
   );
   const diffReading = useMemo(
     () => readingOf({ files, ordered, anchors, feedback: diffFeedback, signatures, gutterWidth, foldedByDefault: (entry) => entry.role === 'generated' }),

@@ -87,6 +87,37 @@ describe('TaskManagerService remote work', () => {
     await expect(fs.access(marker)).resolves.toBeUndefined();
   }, 60_000);
 
+  it('copies no file and runs no setup in the code of a pull request before the person starts it, also once it is restored', async () => {
+    const { scenario, github, contributor } = await githubScenario('task-monki-pr-setup');
+    await scenario.commitFile('.gitignore', '.env\n');
+    await git(contributor, ['pull', '-q', scenario.repositoryPath, 'main']);
+    const head = await commit(contributor, 'feature.txt', 'fork change\n', 'Add a fork change');
+    await github.pushRef('acme', 'widgets', contributor, head, 'refs/pull/9/head');
+    await github.setItem({ owner: 'acme', repo: 'widgets', number: 9, kind: 'PULL_REQUEST', title: 'Add a fork change',
+      headRefName: 'main', baseRefName: 'main', headRepository: 'contributor/widgets', isCrossRepository: true });
+    await fs.writeFile(path.join(scenario.repositoryPath, '.env'), 'KEY=mine\n');
+    await scenario.service.saveWorktreeSetup({ repositoryId: scenario.repositoryId, files: ['.env'], command: 'echo ran >> .env' });
+    const task = await scenario.service.openPullRequest({ repositoryId: scenario.repositoryId, pullRequest: pullRequest(9) });
+    const { worktreePath } = await requireWorktree(scenario, task.id);
+    const env = () => fs.readFile(path.join(worktreePath, '.env'), 'utf8').catch(() => undefined);
+    const waits = async (text: string) => {
+      await expect(sendTurn(scenario.service, { taskId: task.id, text })).rejects.toThrow('The worktree is not set up.');
+      expect(await env()).toBeUndefined();
+      expect((await requireWorktree(scenario, task.id)).setup).toEqual({ environment: {}, status: 'WAITING' });
+    };
+    const start = async (turns: number) => {
+      await scenario.service.runWorktreeSetup({ taskId: task.id, intent: 'RUN' });
+      const { runs } = await scenario.waitForSnapshot((state) => state.runs.length === turns);
+      expect(await env()).toBe('KEY=mine\nran\n');
+      return runs.at(-1)!.id;
+    };
+    await waits('Rename it.');
+    await scenario.completeRun(await start(1));
+    await fs.rm(worktreePath, { recursive: true, force: true });
+    await waits('Now the tests.');
+    await start(2);
+  }, 60_000);
+
   it('finishes a pull request opened as a task once it merges on the platform, before any turn', async () => {
     const { scenario, github, contributor } = await githubScenario('task-monki-merged-pr');
     await git(contributor, ['checkout', '-b', 'feature']);

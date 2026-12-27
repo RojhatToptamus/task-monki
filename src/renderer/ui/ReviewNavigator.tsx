@@ -5,6 +5,7 @@ import type { ReviewRequestPlan } from '../model/reviewFollowUp';
 import { matchesFileQuery } from '../model/reviewNavigation';
 import { discussionStateWord } from '../model/reviewRounds';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
+import type { OrderedReviewFile } from '../model/reviewOrder';
 import { ReviewFileRow } from './ReviewFileRow';
 import { Severity, settledLabel } from './Severity';
 import { Link } from '../parts/Link';
@@ -41,10 +42,23 @@ export function ReviewNavigator({ model, state: { rail, query }, onState, filter
   const panelId = useId();
   const openFile = useCallback((fileId: string) => actions.showFile(fileId, { open: true }), [actions]);
   const viewedCount = model.ordered.filter(({ file }) => model.viewedIds.has(file.id)).length;
-  const fileCount = model.ordered.length;
+  const fileCount = model.ordered.filter((entry) => !entry.leftOut).length;
   const feedbackCount = (props.findingsSendable ? props.plan.send.length + props.plan.sent.length + props.plan.suggestions.length : model.openFindings.length) +
     comments.length + model.discussions.filter((discussion) => !discussion.resolved).length;
   const matches = query.trim() ? model.ordered.filter(({ file }) => matchesFileQuery(file.path, query)) : model.ordered;
+  const fileRow = ({ file }: OrderedReviewFile) => (
+    <ReviewFileRow
+      key={file.id}
+      file={file}
+      current={model.activeFileId === file.id}
+      viewed={model.viewedIds.has(file.id)}
+      feedback={notes.get(file.id)?.count ?? 0}
+      blocking={notes.get(file.id)?.blocking ?? false}
+      onSelect={openFile}
+    />
+  );
+  const inChange = matches.filter((entry) => !entry.leftOut);
+  const leftOut = matches.filter((entry) => entry.leftOut);
   return (
     <SideList label={rail === 'files' ? 'Files' : 'Feedback'} wide busy={model.reading} panel={panelId} foot={null} head={<>
       <Segmented label="Show" panel={panelId} fills value={rail} onChange={(next) => onState({ rail: next })} options={[
@@ -72,21 +86,10 @@ export function ReviewNavigator({ model, state: { rail, query }, onState, filter
           onShowComment={actions.showComment}
           onShowDiscussion={actions.showDiscussion}
         />
-      ) : matches.length ? (
-        <List>
-          {matches.map(({ file }) => (
-            <ReviewFileRow
-              key={file.id}
-              file={file}
-              current={model.activeFileId === file.id}
-              viewed={model.viewedIds.has(file.id)}
-              feedback={notes.get(file.id)?.count ?? 0}
-              blocking={notes.get(file.id)?.blocking ?? false}
-              onSelect={openFile}
-            />
-          ))}
-        </List>
-      ) : model.reading ? <Skeleton><RowsSkeleton /></Skeleton> : fileCount ? <Empty size="sm">No files match</Empty> : null}
+      ) : matches.length ? <>
+        {inChange.length ? <List>{inChange.map(fileRow)}</List> : null}
+        {leftOut.length ? <SideGroup name="Left out"><List>{leftOut.map(fileRow)}</List></SideGroup> : null}
+      </> : model.reading ? <Skeleton><RowsSkeleton /></Skeleton> : model.ordered.length ? <Empty size="sm">No files match</Empty> : null}
     </SideList>
   );
 }

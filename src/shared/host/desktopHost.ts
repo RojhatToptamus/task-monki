@@ -111,8 +111,13 @@ export type HostToMainMessage =
    */
   | { type: 'git-host-refused'; provider: import('../remoteWork').RemoteProvider };
 
-/** What the window shows of This computer's host while it is not simply ready. */
+/** Why the app does not go on by itself to reach a server's host: the person's own step comes first. */
+export type ServerFailure = 'SIGN_IN' | 'KEY_UNKNOWN' | 'KEY_CHANGED' | 'SSH' | 'NOT_INSTALLED' | 'OTHER_VERSION' | 'HOST';
+
+/** What the window shows of the host that it is connected to, while that is not simply ready. */
 export type HostStatus =
+  /** A server's, with what to do in one sentence. */
+  | { state: 'stopped'; reason: 'SERVER'; failure: ServerFailure; message: string; details: string }
   | { state: 'starting' }
   | { state: 'ready' }
   | { state: 'restarting'; details: string }

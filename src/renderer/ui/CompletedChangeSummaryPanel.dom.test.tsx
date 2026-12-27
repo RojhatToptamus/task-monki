@@ -61,6 +61,17 @@ describe('CompletedChangeSummaryPanel', () => {
     expect(screen.queryByText('Changed again after this turn')).toBeNull();
   });
 
+  it('counts only what is part of the change, and names what was left out of the commits', async () => {
+    api.readArtifact.mockResolvedValue(diffEvidence().replace('## Committed diff', '## Untouched').replace('## Unstaged diff', '## Other').replace('## Untouched', '## Unstaged diff'));
+    const panel = (leftOut: string[]) => <CompletedChangeSummaryPanel run={runFixture()} artifacts={[artifactFixture()]} gitSnapshots={[gitSnapshotFixture()]} leftOut={leftOut} />;
+    const { rerender } = render(panel(['other.txt']));
+    expect(await screen.findByText('1 file changed')).toBeDefined();
+    expect(screen.queryByText(/left out of the commits/u)).toBeNull();
+    rerender(panel(['src/app.ts']));
+    expect(screen.getByText('src/app.ts is left out of the commits')).toBeDefined();
+    expect(screen.getByText('No file changes')).toBeDefined();
+  });
+
   it('says a run that left the worktree as it found it changed no files, without listing the branch it started on', async () => {
     api.readArtifact.mockResolvedValue(diffEvidence());
     const before = gitSnapshotFixture({ id: 'before', capturedAt: '2026-07-07T10:00:00.000Z', diffArtifactId: undefined });

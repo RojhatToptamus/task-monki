@@ -4,10 +4,10 @@ import { Steps } from '../../parts/steps';
 import { Button } from '../../parts/Button';
 import { Attachments, StoredAttachment } from '../../parts/Attachment';
 import { Bubble } from '../../parts/Bubble';
-import { Code } from '../../parts/Code';
 import { Stack } from '../../parts/Stack';
-import { ActionError, Notice } from '../../parts/Notice';
-import { useAction, type ActionState } from '../../parts/useAction';
+import { ActionError } from '../../parts/Notice';
+import { SetupQuestion } from './WorktreeSetup';
+import type { ActionState } from '../../parts/useAction';
 
 export interface TaskStartAction {
   label: string;
@@ -40,29 +40,10 @@ export function TaskStart({ task, attachments, setup, connect, action, onReadAtt
           {files.map((file) => <StoredAttachment key={file.id} attachment={file} {...(onReadAttachment ? { onRead: () => onReadAttachment(file.id) } : {})} />)}
         </Attachments>
       ) : null}>{task.prompt.trim() || task.title}</Bubble>
-      {setup?.setup.status === 'FAILED' ? <FailedSetup {...setup} /> : null}
+      {setup?.setup.status === 'FAILED' ? <SetupQuestion {...setup} /> : null}
       {connect ? <Steps note={connect.note}><Button look="main" onPress={connect.onClick}>{connect.label}</Button></Steps>
         : action ? <Steps><Button look="main" state={action.state} busy={action.busyLabel} held={action.reason} disabled={action.disabled} onPress={action.onClick}>{action.label}</Button></Steps> : null}
       <ActionError error={action?.state.error} />
-    </Stack>
-  );
-}
-
-/** A worktree's setup that failed holds the first turn: what it printed, running it again, or starting without it. */
-function FailedSetup({ setup, onRun }: { setup: WorktreeSetup; onRun?(intent: 'RUN' | 'SKIP'): Promise<void> }) {
-  const action = useAction<'RUN' | 'SKIP'>();
-  const run = (intent: 'RUN' | 'SKIP') => { if (onRun) void action.run(() => onRun(intent), intent); };
-  return (
-    <Stack gap="items" label="Setup">
-      <Notice>{setup.exitCode !== undefined ? `Setup failed with exit code ${setup.exitCode}.` : 'Setup failed.'}</Notice>
-      {setup.log ? <Code label="Setup output" from="end">{setup.log}</Code> : null}
-      <ActionError error={action.error} />
-      {onRun ? (
-        <Steps>
-          <Button state={action.state('RUN')} busy="Running…" disabled={Boolean(action.running)} onPress={() => run('RUN')}>Run setup again</Button>
-          <Button state={action.state('SKIP')} disabled={Boolean(action.running)} onPress={() => run('SKIP')}>Go on without setup</Button>
-        </Steps>
-      ) : null}
     </Stack>
   );
 }

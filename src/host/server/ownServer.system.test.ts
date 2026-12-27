@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import http2 from 'node:http2';
-import net from 'node:net';
 import path from 'node:path';
 import readline from 'node:readline';
 import { Duplex } from 'node:stream';
@@ -15,6 +14,8 @@ import type { FromHostFrame } from '../../shared/host/frames';
 import type { HostOperations, InputOf, OperationName, OutputOf } from '../../shared/host/operations';
 import type { TaskDetailPage } from '../../shared/taskDetailPage';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
+import { buildServerProgram } from '../../testSupport/serverProgram';
+import { SSHD, startSshServer, type SshServer } from '../../testSupport/sshServer';
 import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
 
 /**
@@ -22,8 +23,6 @@ import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
  * SSH server of this test's own on this machine, and a stand-in for an agent's program. The folders
  * and keys are this test's own.
  */
-const SSHD = ['/usr/sbin/sshd', '/usr/bin/sshd'].find((candidate) => spawnSync(candidate, ['-?']).error === undefined);
-const RELAY = path.resolve('dist-tools/host/server/relay.js');
 const TEST_MS = 60_000;
 /** The delay by which the agent's program knows a turn that goes on only as the test lets it. */
 const PACED_MS = 37;
@@ -31,19 +30,20 @@ const PACED_MS = 37;
 let root: string;
 let home: string;
 let data: string;
-let sshPort: number;
-let sshd: ChildProcess;
+let ssh: SshServer;
+let program: ReturnType<typeof buildServerProgram>;
 const links: Link[] = [];
 
-describe.skipIf(!SSHD || process.platform === 'win32')('a host on a server, through ssh', () => {
+describe.skipIf(!SSHD)('a host on a server, through ssh', () => {
   beforeAll(async () => {
-    execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.tools.json']);
+    program = buildServerProgram();
     // Not in the system's temporary folder: a socket's path is at most 103 bytes long on macOS.
     root = await fs.realpath(await fs.mkdtemp('/tmp/tm-ssh-'));
     home = path.join(root, 'home');
     data = path.join(home, 'data');
     await fs.mkdir(home);
-    await startSshServer();
+    ssh = await startSshServer(root);
+    await fs.writeFile(path.join(root, 'config'), ssh.config('my-server'));
     await writeAgent(path.join(home, 'agents'));
     // The agent is found only as in the person's terminal, whose shell prints a text as well.
     for (const file of ['.bashrc', '.bash_profile', '.zshrc']) {
@@ -65,7 +65,8 @@ describe.skipIf(!SSHD || process.platform === 'win32')('a host on a server, thro
 
   afterAll(async () => {
     await ask('stop').catch(() => undefined);
-    sshd?.kill();
+    ssh?.close();
+    program?.remove();
     await fs.rm(root, { recursive: true, force: true });
   }, TEST_MS);
 
@@ -141,7 +142,7 @@ describe.skipIf(!SSHD || process.platform === 'win32')('a host on a server, thro
     }, { timeout: 20_000, interval: 100 });
 
     expect(await link.get(url)).toContain('the shop');
-    await expect(link.get(new URL(`http://127.0.0.1:${sshPort}/`))).rejects.toThrow('404');
+    await expect(link.get(new URL(`http://127.0.0.1:${ssh.port}/`))).rejects.toThrow('404');
     // A preview that runs loses nothing by a stop: one click starts it again.
     expect(await ask('work')).toEqual({ work: false });
   }, TEST_MS);
@@ -281,15 +282,11 @@ class Link {
 }
 
 function relayCommand(question = ''): string {
-  return `echo Welcome; env HOME=${home} TASK_MONKI_OPENCODE_BIN=opencode ${process.execPath} ${RELAY} ${data} ${question}`;
+  return `echo Welcome; env HOME=${home} TASK_MONKI_OPENCODE_BIN=opencode ${process.execPath} ${program.relay} ${data} ${question}`;
 }
 
 function remote(command: string): ChildProcess {
-  return spawn('ssh', [
-    '-F', '/dev/null', '-T', '-p', String(sshPort), '-i', path.join(root, 'key'),
-    ...['BatchMode=yes', 'IdentitiesOnly=yes', 'IdentityAgent=none', 'StrictHostKeyChecking=accept-new', 'LogLevel=ERROR', `UserKnownHostsFile=${path.join(root, 'known')}`].flatMap((option) => ['-o', option]),
-    '127.0.0.1', command
-  ], { stdio: ['pipe', 'pipe', 'inherit'] });
+  return spawn('ssh', ['-F', path.join(root, 'config'), '-T', '-o', 'BatchMode=yes', 'my-server', command], { stdio: ['pipe', 'pipe', 'inherit'] });
 }
 
 /** The relay's line, wherever it stands. What comes after it stays in the output. */
@@ -317,21 +314,6 @@ async function ask(question: string): Promise<unknown> {
   ssh.stdout!.resume();
   await ended;
   return answer;
-}
-
-async function startSshServer(): Promise<void> {
-  for (const key of ['key', 'host_key']) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', path.join(root, key)]);
-  const free = net.createServer().listen(0, '127.0.0.1');
-  await once(free, 'listening');
-  sshPort = (free.address() as net.AddressInfo).port;
-  await new Promise((resolve) => free.close(resolve));
-  await fs.writeFile(path.join(root, 'sshd_config'), [
-    'ListenAddress 127.0.0.1', `Port ${sshPort}`, `HostKey ${path.join(root, 'host_key')}`, `AuthorizedKeysFile ${path.join(root, 'key.pub')}`,
-    'PidFile none', 'StrictModes no', 'UsePAM no', 'PasswordAuthentication no', ''
-  ].join('\n'));
-  sshd = spawn(SSHD!, ['-D', '-e', '-f', path.join(root, 'sshd_config')], { stdio: ['ignore', 'ignore', 'pipe'] });
-  for await (const line of readline.createInterface({ input: sshd.stderr! })) if (line.includes('listening on')) break;
-  sshd.stderr!.resume();
 }
 
 /** The agent writes so many parts of a paced turn, 16 lines each, and then waits: the first at once, the others as its program counts them. */

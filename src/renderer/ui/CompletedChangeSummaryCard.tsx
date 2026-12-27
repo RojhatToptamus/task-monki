@@ -17,6 +17,8 @@ import { ChangedFiles } from './ChangedFiles';
 import { Bone, Skeleton } from '../parts/Skeleton';
 import { Stack } from '../parts/Stack';
 import { Text } from '../parts/Text';
+import { filesNamed } from '../../shared/finishedWork';
+import { filesLeftOut } from '../model/reviewOrder';
 import { useDiffArtifact } from './useDiffArtifact';
 import { plural, pluralize } from '../model/formatting';
 import { Section } from '../parts/Section';
@@ -27,6 +29,8 @@ interface CompletedChangeSummaryPanelProps {
   run?: RunRecord;
   capturePending?: boolean;
   gitSnapshots: GitSnapshotRecord[];
+  /** Paths that the person left out of the commits. */
+  leftOut?: readonly string[] | undefined;
   artifacts: ArtifactDescriptor[];
   /** Absent where the diff cannot be opened from here. */
   onViewDiff?(snapshotId: string): void;
@@ -54,6 +58,7 @@ export function CompletedChangeSummaryPanel({
   run,
   capturePending = false,
   gitSnapshots,
+  leftOut,
   artifacts,
   onViewDiff
 }: CompletedChangeSummaryPanelProps) {
@@ -67,10 +72,12 @@ export function CompletedChangeSummaryPanel({
   if (snapshot && !diff.missing && !diff.loading && !diff.error) last.current = { runId: run?.id, inspection: diff.inspection };
   const inspection = diff.loading && last.current && last.current.runId === run?.id ? last.current.inspection : diff.loading ? undefined : diff.inspection;
   const loaded = !diff.missing && !diff.error && inspection !== undefined;
-  const summary = useMemo(
-    () => (loaded ? buildCompletedChangeSummary(inspection.files) : undefined),
-    [loaded, inspection]
-  );
+  const committed = diff.filesByScope.committed;
+  const { summary, out } = useMemo(() => {
+    const files = loaded ? inspection.files : [];
+    const out = filesLeftOut(files, leftOut, committed);
+    return { summary: buildCompletedChangeSummary(files.filter((file) => !out.has(file))), out: [...out].map((file) => file.path) };
+  }, [committed, inspection, leftOut, loaded]);
   const completeness = loaded ? inspection.completeness : undefined;
 
   if (!run || run.status !== 'COMPLETED') {
@@ -102,6 +109,7 @@ export function CompletedChangeSummaryPanel({
   return (
     <CompletedChangeSummaryCard
       summary={summary}
+      leftOut={out}
       captureStatus={captureStatus}
       {...(diff.away ? { away: diff.away } : {})}
       snapshot={snapshot}
@@ -114,6 +122,7 @@ export function CompletedChangeSummaryPanel({
 
 export function CompletedChangeSummaryCard({
   summary,
+  leftOut = [],
   captureStatus,
   away,
   snapshot,
@@ -122,6 +131,8 @@ export function CompletedChangeSummaryCard({
   onViewDiff
 }: {
   summary?: CompletedChangeSummary;
+  /** Files of the turn that are no part of the change, because the person left them out of the commits. */
+  leftOut?: readonly string[];
   captureStatus: CaptureStatus;
   /** Why the diff waits: its runner's away words. */
   away?: string;
@@ -134,7 +145,8 @@ export function CompletedChangeSummaryCard({
   if (captureStatus === 'NOT_CAPTURED') return null;
   // A finished run that changed nothing is worth saying, not an empty list.
   if (captureStatus === 'TURN_UNCHANGED') return <Empty>{TURN_UNCHANGED_WORDS}</Empty>;
-  if (captureStatus === 'NO_CHANGES') return <Empty>No file changes</Empty>;
+  const left = leftOut.length ? <Text role="note">{`${filesNamed(leftOut)} ${leftOut.length === 1 ? 'is' : 'are'} left out of the commits`}</Text> : null;
+  if (captureStatus === 'NO_CHANGES') return left ? <Stack gap="items"><Empty>No file changes</Empty>{left}</Stack> : <Empty>No file changes</Empty>;
   if (!summary) return <CaptureStatusMessage status={captureStatus} incomplete={incomplete} away={away} />;
   const note = [historical ? 'Changed again after this turn' : undefined, incomplete ? 'Incomplete' : undefined].filter(Boolean).join(', ');
   return (
@@ -148,6 +160,7 @@ export function CompletedChangeSummaryCard({
       {summary.hiddenFileCount > 0 ? <Disclosure label={`Show ${summary.hiddenFileCount} more ${plural(summary.hiddenFileCount, 'file')}`}>
         <ChangedFiles files={summary.hiddenFiles} />
       </Disclosure> : null}
+      {left}
     </Section>
   );
 }

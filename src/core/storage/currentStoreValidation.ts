@@ -244,7 +244,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
     ], new Set(['diffStat']));
     optionalStrings(snapshot, 'gitSnapshots', [
       'headSha', 'branch', 'baseRef', 'baseSha', 'upstreamRef', 'upstreamSha',
-      'operationInProgress', 'treeSha'
+      'operationInProgress', 'treeSha', 'wholeTreeSha'
     ]);
     uuidFields(snapshot, 'gitSnapshots', ['id', 'taskId', 'iterationId', 'worktreeId']);
     optionalUuidFields(snapshot, 'gitSnapshots', ['diffArtifactId']);

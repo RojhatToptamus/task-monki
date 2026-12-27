@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 import { engineStopped, engineUpdateStep, localNewTaskWait, type EngineStopped } from './localEngine';
 
-const stopped = (reason: EngineStopped['reason']): EngineStopped => ({ state: 'stopped', reason, message: 'm', details: '' });
+const stopped = (reason: Exclude<EngineStopped['reason'], 'SERVER'>): EngineStopped => ({ state: 'stopped', reason, message: 'm', details: '' });
 
 describe('engineStopped', () => {
   it('offers a restart only where a restart can help, and the step that does where it cannot', () => {
