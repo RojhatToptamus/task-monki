@@ -21,16 +21,16 @@ const read = (file: string) => fs.readFile(path.join(folder, file), 'utf8');
 
 beforeEach(async () => {
   const root = await fs.realpath(await testDirectory('task-manager-damage-'));
-  repository = path.join(root, 'shop');
+  repository = path.join(root, 'çalışma', 'shop');
   await fs.mkdir(path.join(repository, 'src'), { recursive: true });
   git(repository, 'init', '-q', '-b', 'main');
   for (const name of ['a', 'b']) await fs.writeFile(path.join(repository, 'src', name), `${name}\n`);
   await fs.writeFile(path.join(repository, 'none'), '');
   git(repository, 'add', '.');
   git(repository, 'commit', '-q', '-m', 'one');
-  worktrees = new WorktreeService(path.join(root, 'worktrees'));
+  worktrees = new WorktreeService(path.join(root, 'görevler'));
   const taskId = '12345678-0000-4000-8000-000000000001';
-  folder = path.join(root, 'worktrees', taskId);
+  folder = path.join(root, 'görevler', taskId);
   record = await worktrees.create({
     id: 'worktree', taskId, iterationId: 'iteration', repositoryId: 'repository', ownership: 'MANAGED', worktreePath: folder, branchName: 'task-monki/task-12345678-work',
     baseSha: git(repository, 'rev-parse', 'HEAD'), status: 'CREATING', createdAt: '', updatedAt: ''
@@ -118,6 +118,48 @@ describe('a worktree after a power cut', () => {
     await fs.rm(own, { recursive: true });
     expect((await repaired()).headSha).toBe(newest);
     expect(git(folder, 'status', '--porcelain')).toBe('');
+  });
+
+  it.skipIf(process.platform === 'win32')('writes to nothing that its folder leads to', async () => {
+    const outside = path.join(repository, '../outside');
+    await fs.mkdir(outside);
+    await fs.writeFile(path.join(outside, 'kept'), 'a key');
+    await empty(path.join(own, 'index'));
+    await fs.rm(path.join(folder, '.git'));
+    await fs.symlink(path.join(outside, 'kept'), path.join(folder, '.git'));
+    await fs.rm(path.join(own, 'HEAD'));
+    await fs.symlink(path.join(outside, 'new'), path.join(own, 'HEAD'));
+    // Both files of `src` are lost in its eyes: one is empty out there, and one is not.
+    await fs.writeFile(path.join(outside, 'a'), '');
+    await fs.rm(path.join(folder, 'src'), { recursive: true });
+    await fs.symlink(outside, path.join(folder, 'src'));
+
+    await repaired();
+    expect((await fs.readdir(outside)).sort()).toEqual(['a', 'kept']);
+    expect([await fs.readFile(path.join(outside, 'kept'), 'utf8'), await fs.readFile(path.join(outside, 'a'), 'utf8')]).toEqual(['a key', '']);
+    expect((await fs.lstat(path.join(folder, '.git'))).isFile()).toBe(true);
+    expect(await fs.readlink(path.join(folder, 'src'))).toBe(outside);
+  });
+
+  it('keeps a file that stands where a folder was, and waits at no pipe', async () => {
+    await fs.rm(path.join(folder, 'src'), { recursive: true });
+    await fs.writeFile(path.join(folder, 'src'), 'work');
+    await empty(path.join(own, 'index'));
+    await fs.rm(path.join(folder, '.git'));
+    if (process.platform !== 'win32') execFileSync('mkfifo', [path.join(folder, '.git')]);
+    await repaired();
+    expect(await read('src')).toBe('work');
+  });
+
+  it('does not take another worktree for its own, whatever its link says', async () => {
+    const other = path.join(repository, '../other');
+    git(repository, 'worktree', 'add', '-q', '-b', 'other', other);
+    const others = path.join(repository, '.git/worktrees/other');
+    await fs.writeFile(path.join(others, 'index.lock'), 'at work');
+    await fs.writeFile(path.join(folder, '.git'), `gitdir: ${others}\n`);
+    await repaired();
+    expect(await fs.readFile(path.join(others, 'index.lock'), 'utf8')).toBe('at work');
+    expect(git(folder, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(record.branchName);
   });
 
   it('leaves alone what is not its own', async () => {

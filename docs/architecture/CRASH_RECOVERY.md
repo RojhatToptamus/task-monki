@@ -132,6 +132,10 @@ empty link, registration, index or branch, or a commit without content. It recor
 - Every file of the folder with content stays, tracked or not. A tracked file that is empty there and not in the
   commit comes back, and with a lost index also one that is not there.
 
+The folder is the agent's to write, so the check and the repair follow no link in it and wait at no pipe. A file is
+written new after what stood at its place is gone. A tracked file does not come back where its folder is a link or
+a file by now.
+
 A branch that is checked out in another folder, and a repository of its own in the folder, refuse the repair. A
 Design keeps its own recovery and is not repaired. What an agent wrote in the last seconds and no commit holds is lost.
 
@@ -179,13 +183,16 @@ by the stored run before any provider starts:
   known.
 
 A message whose delivery is not known is never sent again by itself: the person sends it
-again. **Resume** sends what is held.
+again. **Resume** sends what is held, also before Git has looked at the turn that the start ended.
 
 A turn that ran when its agent's program ended is over once no program can find it
 again. The adapter emits `TURN_LOST_EVENT`, and `AgentOrchestrator` ends the run as
 failed with the reason that the adapter recorded: the agent stopped, or the app closed.
 
 - An ACP turn is lost with its process, and at the next start of the app.
+- A turn that was recorded and never began is still `QUEUED`, which is only so before the first word goes to the
+  agent. No program knows it. Once every runtime reconciled its own, the next start ends it like a lost one, and
+  its message waits, held. A review or a refinement that never began ends as interrupted.
 - For Codex, the next App Server resumes the thread first. It adopts a turn that still
   runs and finalizes one that ended. Every other turn is lost.
 - A turn that no program looked for again stays `RECOVERY_REQUIRED`, and its chat

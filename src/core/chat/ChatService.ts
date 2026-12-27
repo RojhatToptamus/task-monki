@@ -462,7 +462,9 @@ export class ChatService {
       }
       // The person's own Stop held what waited then. What they wrote since goes out, also after a failure.
       const pause = completed || this.stops.has(run.id) ? undefined : this.options.turns.pauseAfter(run);
-      if (pause) hold(current, messages, pause, now, run.endedAt ?? now);
+      // A turn of an earlier start of the app: `recover` held what waited, and the person may have let it go since.
+      const heldAtStart = pause?.cause === 'APP_CLOSED' && run.startedAt < this.since;
+      if (pause && !heldAtStart) hold(current, messages, pause, now, run.endedAt ?? now);
       const plan = current.goesOn;
       if (!plan?.began || plan.runId !== run.id) return undefined;
       const at = pause?.cause === 'LIMIT' ? goingOnAgain(plan, pause, Date.parse(now)) : undefined;

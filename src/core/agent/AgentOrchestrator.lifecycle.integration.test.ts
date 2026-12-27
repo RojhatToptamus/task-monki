@@ -327,7 +327,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   // No screen offers to recover such a turn, and its lease would hold the scheduler's capacity.
-  it('ends a refinement whose process ended at startup, and leaves no record or lease of it', async () => {
+  it.each(['whose process ended', 'that never began'])('ends a refinement %s at startup, and leaves no record or lease of it', async (which) => {
     const dir = await testDirectory('task-monki-refinement-ended-turn-');
     const workspace = path.join(dir, 'workspace');
     await fs.mkdir(workspace);
@@ -345,15 +345,18 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
       owner: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' }, scope: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' },
       runtimeId: 'codex', model: 'test-model', purpose: 'PROMPT_REFINEMENT', generationKey: 'generation-1', executionContext,
       prompt: 'Refine.', priority: 'TASK_FOREGROUND', clientOperationId: 'prepare-1', createdAt: '2026-07-13T00:00:00.000Z' });
-    await before.startPreparedTurnNow(prepared.queueEntry.id, 'start-1');
-    const run = (await runtime.store.getRun(prepared.run.id))!;
-    await runtime.store.updateRun(run.id, run.recordRevision, { status: 'RECOVERY_REQUIRED', recoveryState: 'REQUIRES_USER_ACTION' }, `recovery:${run.id}`);
+    if (which === 'whose process ended') {
+      await before.startPreparedTurnNow(prepared.queueEntry.id, 'start-1');
+      const run = (await runtime.store.getRun(prepared.run.id))!;
+      await runtime.store.updateRun(run.id, run.recordRevision, { status: 'RECOVERY_REQUIRED', recoveryState: 'REQUIRES_USER_ACTION' }, `recovery:${run.id}`);
+    }
     const updateRun = vi.spyOn(runtime.store, 'updateRun');
 
     await new AgentOrchestrator(store, runtime.store, new AppEventBus(), registry).initialize();
 
-    expect(updateRun.mock.calls.map(([, , update]) => update)).toContainEqual(expect.objectContaining({
-      status: 'LOST', terminalReason: 'Task Monki closed before the agent finished.' }));
+    expect(updateRun.mock.calls.map(([, , update]) => update)).toContainEqual(expect.objectContaining(which === 'whose process ended'
+      ? { status: 'LOST', terminalReason: 'Task Monki closed before the agent finished.' }
+      : { status: 'INTERRUPTED', delivery: 'NOT_DELIVERED' }));
     await expect(runtime.store.snapshot()).resolves.toMatchObject({ sessions: [], runs: [], queueEntries: [] });
   });
 
@@ -1143,6 +1146,35 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
       runtimeSnapshot.queueEntries.find((entry) => entry.runId === failedReview.id)
     ).toMatchObject({ status: 'SETTLED' });
     expect(adapter.runtimeReleaseCount).toBe(1);
+  });
+
+  it('ends a review that was recorded and never began when the app went', async () => {
+    const dir = await testDirectory('task-monki-review-never-began-');
+    const repositoryDir = path.join(dir, 'repository');
+    await fs.mkdir(repositoryDir);
+    await initializeRepository(repositoryDir);
+    const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
+    const runtime = bindTaskRuntime(store);
+    const adapter = new Phase4Adapter(runtime.task);
+    const before = new AgentOrchestrator(store, runtime.store, new AppEventBus(), adapter);
+    const task = await store.createTask({
+      title: 'A review', prompt: 'Look at it.', repositoryId: (await addTestRepository(store, repositoryDir)).id, agentSettings: { model: 'test-model' }
+    });
+    const { iteration, worktree } = await store.createIterationAndWorktree({ task, branchName: 'task-monki/review-never-began', worktreePath: repositoryDir, baseSha: 'base' });
+    const implementation = await before.startTurn({ task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: task.agentSettings });
+    await terminal(runtime.task, implementation, 'AGENT_RUN_COMPLETED');
+    vi.spyOn(before, 'startPreparedTurnNow').mockReturnValue(new Promise(() => undefined));
+    void before.startReview({
+      task, iteration, worktree, sourceRun: (await store.getRun(implementation.id))!, target: { type: 'UNCOMMITTED_CHANGES' }, settings: { ...task.agentSettings, sandbox: 'READ_ONLY' }
+    });
+    const review = async () => (await store.snapshot()).runs.find((run) => run.mode === 'REVIEW');
+    await vi.waitFor(async () => expect(await review()).toMatchObject({ status: 'QUEUED' }));
+
+    await new AgentOrchestrator(store, runtime.store, new AppEventBus(), adapter).initialize();
+
+    expect(await review()).toMatchObject({ status: 'INTERRUPTED', terminalReason: 'Task Monki closed during this turn.' });
+    expect((await runtime.store.snapshot()).queueEntries.filter((entry) => ['QUEUED', 'LEASED'].includes(entry.status))).toEqual([]);
+    expect((await store.getTask(task.id))?.projection.agentReview?.status).toBe('CANCELED');
   });
 
   it('keeps one terminal outcome of a review across restarts', async () => {
@@ -2036,7 +2068,7 @@ const { task, iteration, worktree } = await createTaskContext(
     await expect(store.getRun(run.id)).resolves.toMatchObject({ status: 'FAILED' });
   });
 
-  it('terminalizes unsafe persisted runs before browser-dev provider initialization', async () => {
+  it.each(['the browser host', 'the desktop'])('terminalizes unsafe persisted runs before the provider initializes only on the browser host: %s', async (host) => {
     const dir = await testDirectory('task-monki-cold-boundary-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
@@ -2223,21 +2255,17 @@ const { task, iteration, worktree } = await createTaskContext(
       requestRawMessage: rawInteraction
     }, `test-pending-interaction:${pendingApprovalWithSafeSettings.run.id}`);
 
-    const electronAdapter = new Phase4Adapter(runtime.task);
-    const electronOrchestrator = new AgentOrchestrator(
-      store,
-      runtime.store,
-      new AppEventBus(),
-      electronAdapter,
-      {}
-    );
-    await electronOrchestrator.initialize();
-    expect(
-      electronAdapter.runsAtInitialize.filter((run) =>
-        persisted.some((expected) => expected.unsafe && expected.runId === run.id)
-      )
-    ).toHaveLength(persisted.filter((expected) => expected.unsafe).length);
-    await expect(fs.stat(queuedNetwork.deliveryPath!)).resolves.toBeTruthy();
+    if (host === 'the desktop') {
+      const desktopAdapter = new Phase4Adapter(runtime.task);
+      const desktop = new AgentOrchestrator(store, runtime.store, new AppEventBus(), desktopAdapter, {});
+      await desktop.initialize();
+      const seen = desktopAdapter.runsAtInitialize.filter((run) => persisted.some((expected) => expected.unsafe && expected.runId === run.id));
+      expect(seen).toHaveLength(persisted.filter((expected) => expected.unsafe).length);
+      expect(seen.filter((run) => run.status === 'FAILED')).toEqual([]);
+      await expect(fs.stat(queuedNetwork.deliveryPath!)).resolves.toBeTruthy();
+      await desktop.shutdown();
+      return;
+    }
 
     const terminalRunIds: string[] = [];
     const events = new AppEventBus();
@@ -2281,9 +2309,9 @@ const { task, iteration, worktree } = await createTaskContext(
           snapshot.agentSessions.find((session) => session.id === expected.sessionId)?.status
         ).toBe('NOT_LOADED');
       } else {
-        expect(run?.status).toBe('QUEUED');
+        // Safe, but it never began: it ends as any turn that the app left so, and after the provider looked.
+        expect(run).toMatchObject({ status: 'FAILED', terminalReason: 'Task Monki closed during this turn.' });
         expect(statusAtProviderInitialize).toBe('QUEUED');
-        expect(terminalRunIds).not.toContain(expected.runId);
       }
     }
     expect(
@@ -2294,7 +2322,6 @@ const { task, iteration, worktree } = await createTaskContext(
       )
     ).toHaveLength(persisted.filter((expected) => expected.unsafe).length);
     await orchestrator.shutdown();
-    await electronOrchestrator.shutdown();
   }, 20_000);
 
   it('rejects unexpected provider approval acceptance in browser-dev mode', async () => {
