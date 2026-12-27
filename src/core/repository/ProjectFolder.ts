@@ -6,7 +6,7 @@ import { HostError } from '../../shared/host/errors';
 import type { GitIdentity } from '../../shared/taskCommits';
 import { UserFacingError } from '../../shared/userFacingError';
 import { commitIdentityEnvironment } from '../git/commitIdentity';
-import { git } from '../git/gitCli';
+import { git, NO_GIT_SETTINGS_ENV } from '../git/gitCli';
 
 const APP_IDENTITY = {
   GIT_AUTHOR_NAME: 'Task Monki', GIT_AUTHOR_EMAIL: 'task-monki@localhost', GIT_COMMITTER_NAME: 'Task Monki', GIT_COMMITTER_EMAIL: 'task-monki@localhost'
@@ -64,7 +64,7 @@ export async function makeProjectFolder(given: string, kept: GitIdentity | undef
 export async function keepNoProjectFolder(folder: string): Promise<void> {
   const own = { env: {
     ...APP_IDENTITY, GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
-    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull
+    ...NO_GIT_SETTINGS_ENV
   } };
   await fs.mkdir(folder, { recursive: true, mode: 0o700 });
   if (!(await fs.readdir(folder)).includes('.git')) await git(folder, ['init', '--quiet', '--initial-branch', 'main'], own);

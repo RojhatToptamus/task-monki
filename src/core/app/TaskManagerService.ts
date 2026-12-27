@@ -7714,6 +7714,7 @@ function worktreeNotReady(worktree: WorktreeRecord): UserFacingError {
 async function validFolder(folderPath: string): Promise<RepositoryPreflight> {
   // A path for a server is typed, as in a shell there.
   const preflight = await validateRepositoryPath(folderPath.replace(/^~(?=$|\/)/u, os.homedir()));
+  if (preflight.status === 'MISSING') throw new UserFacingError('There is no folder at this path.');
   requireValidRepository(preflight);
   return preflight;
 }
