@@ -730,8 +730,9 @@ function deliveryActions(ops: HostClient['ops'], taskId: string, host: {
     },
     onCreatePullRequest: async (_id, input) => {
       await run('createPullRequest', () => ops.createPullRequest({ taskId, ...input }));
-      // Only the creation dialog creates a pull request; Push update shows its result in PR Status.
-      if (input?.title) notify(`Draft ${remoteWorkNoun(platform(), 'PULL_REQUEST')} created.`, 'success');
+      // Only the creation dialog names a pull request; without a title it is Push update.
+      if (!input?.title) notify('Pushed.', 'success');
+      else notify(`Draft ${remoteWorkNoun(platform(), 'PULL_REQUEST')} created.`, 'success');
       await refresh();
     },
     onRefreshGitHub: () => step('refreshGitHub', () => ops.refreshGitHub({ taskId }))

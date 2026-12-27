@@ -2029,6 +2029,16 @@ export function TaskDetail(props: TaskDetailProps) {
     (choice) => choice?.id === 'mark-done-anyway'
   );
 
+  // The agent review holds the card while the pull request lacks work: the push stands there too, second and plain, as
+  // below the card nobody sees it. The review stays the main step: nobody pushes unread code by habit.
+  const pushBesideReview = drives && decisionOwner === 'finish' && prStatus.hasPullRequest && prStatus.canPushUpdate;
+  // Why the last push did not go stands there too: it has no other place then.
+  const pushFact = prStatus.mergeInProgress || (prStatus.kind === 'LOCAL_NOT_PUSHED' && prStatus.headline !== 'Changes not pushed') || prStatus.kind === 'BRANCH_DIVERGED'
+    ? prStatus.freshnessLine ?? prStatus.headline : prStatus.headline;
+  const pushUpdate: SlotAction = {
+    label: 'Push update', disabled: prActionState.createOrPushDisabled, reason: prActionState.createOrPushDisabled ? prActionState.createOrPushReason : undefined,
+    onClick: () => seeCommitFirst('push'), state: delivery.state('push')
+  };
   // The step the pull request needs: its one fact, and the actions that take it,
   // lead first. The record beside it holds the rest. Read once per render by the
   // Now panel, the Delivery section and the finishing facts.
@@ -2047,8 +2057,7 @@ export function TaskDetail(props: TaskDetailProps) {
       props.onSyncPullRequest && prStatus.canSyncBranch ? { action: { label: 'Sync branch', disabled: prActionState.syncDisabled, reason: prActionState.syncReason,
         ...deliver('sync', async () => { await props.onSyncPullRequest?.(task.id); }) }, fact: prStatus.freshnessFact } : undefined,
       // A merge in progress is what Push update finishes, so it is the fact before the agent's answers.
-      prStatus.canPushUpdate ? { action: { label: 'Push update', disabled: prActionState.createOrPushDisabled, reason: createOrPushReason,
-        onClick: () => seeCommitFirst('push'), state: delivery.state('push') },
+      prStatus.canPushUpdate && !pushBesideReview ? { action: pushUpdate,
         fact: prStatus.mergeInProgress ? prStatus.freshnessFact : unpushedAnswersLine ?? prStatus.freshnessFact } : undefined,
       // Task Monki merges what moved; a conflict is the agent's to resolve, the push is the person's.
       props.onMergePullRequestUpdate && prStatus.canPullChanges
@@ -2129,13 +2138,13 @@ export function TaskDetail(props: TaskDetailProps) {
     const tone = prStatus.tone === 'error' || prStatus.tone === 'action' || prStatus.tone === 'info' ? prStatus.tone : undefined;
     return (
       <StepSection title="Delivery" label="Delivery state" primary={actions[0]} secondary={actions.slice(1)}
-        facts={[{ text: prStatus.headline, ...(tone ? { tone } : {}) }, ...(fact && fact !== prStatus.headline ? [{ text: fact }] : [])]} />
+        facts={[...(pushBesideReview ? [] : [{ text: prStatus.headline, ...(tone ? { tone } : {}) }]), ...(fact && fact !== prStatus.headline ? [{ text: fact }] : [])]} />
     );
   };
 
   // PR Status, when shown, already states merge and check evidence, and the Delivery
   // section, when it renders, what the worktree holds that is not pushed.
-  const deliveryShows = prSectionVisible && prStatus.hasPullRequest && deliveryChoices.actions.some((action) => !action.disabled || action.state?.busy);
+  const deliveryShows = pushBesideReview || prSectionVisible && prStatus.hasPullRequest && deliveryChoices.actions.some((action) => !action.disabled || action.state?.busy);
   const finishFacts = prSectionVisible
     ? finishRequirements.filter((requirement) => requirement.label !== 'Merge' && requirement.label !== 'Checks' &&
       !(deliveryShows && requirement.label === 'Tree'))
@@ -2170,7 +2179,8 @@ export function TaskDetail(props: TaskDetailProps) {
       title={finishTitle}
       requirements={unchanged ? [] : finishFacts}
       showReviewFact={!hasHistoricalReviewContext && offersMarkDoneAnyway}
-      extraFacts={createPrFacts}
+      extraFacts={pushBesideReview ? [{ text: pushFact, tone: 'action' }] : createPrFacts}
+      {...(pushBesideReview ? { second: pushUpdate } : {})}
       onAction={onNextAction}
       actionState={nextActionState}
       extraActions={[importStartAction, createPrAction].filter((action): action is SlotAction => Boolean(action))}
@@ -2833,6 +2843,7 @@ export function NextActionPanel({
   onAction,
   actionState,
   placement = 'slot',
+  second,
   extraActions = [],
   statesFacts = false
 }: {
@@ -2847,6 +2858,8 @@ export function NextActionPanel({
   onAction(id: NextActionId): void;
   actionState(id: NextActionId): { disabled?: boolean; title?: string; state?: ActionState };
   placement?: 'task' | 'slot' | 'section';
+  /** One owned elsewhere that stands next to the main step. */
+  second?: SlotAction;
   /** Steps owned elsewhere that belong beside these, such as starting imported work. */
   extraActions?: SlotAction[];
   /** As a section holding the step the Now panel would, below a Runner task's requests, it states its facts too. */
@@ -2881,6 +2894,7 @@ export function NextActionPanel({
     primary: model.primary ? toAction(model.primary) : undefined,
     // Ways forward first; marking done despite open evidence is the override, under More.
     secondary: [
+      ...(second ? [second] : []),
       ...model.secondaries.filter((choice) => !isMarkDone(choice.id)).map(toAction),
       ...extraActions,
       ...model.secondaries.filter((choice) => choice.id === 'mark-done').map(toAction)

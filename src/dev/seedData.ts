@@ -624,6 +624,7 @@ async function seedScenario(
     case 'delivery-closed-unmerged':
     case 'delivery-stale-evidence':
     case 'delivery-local-not-pushed':
+    case 'delivery-not-pushed-needs-re-review':
     case 'delivery-pr-newer-commits':
     case 'delivery-branch-diverged':
       return { task: (await createDeliveryScenario(ctx, definition)).task };
@@ -1233,11 +1234,12 @@ async function createDeliveryScenario(
   await recordBranchPublication(ctx, state, 'PUSHED', undefined, headSha);
   if (definition.slug !== 'delivery-pr-newer-commits') await recordPushedGitSnapshot(ctx, state, headSha);
 
-  if (definition.slug === 'delivery-local-not-pushed') {
+  if (definition.slug === 'delivery-local-not-pushed' || definition.slug === 'delivery-not-pushed-needs-re-review') {
     await recordPr(ctx, state, { pullRequestStatus: 'OPEN_READY', headSha });
     await writeWorktreeFile(state.worktree, `scenarios/${definition.slug}-local.txt`, 'Local change after PR.\n');
-    await captureGitSnapshot(ctx, state.worktree);
-    return { ...state, task: await requireTask(ctx, task.id) };
+    const changed = { ...state, gitSnapshot: await captureGitSnapshot(ctx, state.worktree), task: await requireTask(ctx, task.id) };
+    return definition.slug === 'delivery-local-not-pushed' ? changed
+      : createReviewScenario(ctx, { ...definition, slug: 'review-stale-after-follow-up' }, changed);
   }
 
   if (definition.slug === 'delivery-pr-newer-commits') {
