@@ -427,6 +427,8 @@ export interface StatusProjection {
   agentRun: AgentRunStatus | 'IDLE';
   repositoryPreflight: RepositoryPreflightStatus;
   worktree: WorktreeStatus;
+  /** `WorktreeRecord.damaged`. */
+  worktreeDamaged?: true | undefined;
   git: GitStatus;
   githubRepository: GitHubRepositoryStatus;
   branchPublication: BranchPublicationStatus;
@@ -523,6 +525,8 @@ export interface WorktreeRecord {
   createdAt: string;
   updatedAt: string;
   lastVerifiedAt?: string;
+  /** While it is `MISSING`: its folder is there, but lost what makes it a worktree, as after a power cut. */
+  damaged?: true;
   /**
    * The repository's setup as this worktree took it when it was prepared, absent where the
    * repository has none: written only by setup itself.
@@ -1042,6 +1046,7 @@ export type BoardStatusProjection = Pick<
   StatusProjection,
   | 'agentRun'
   | 'worktree'
+  | 'worktreeDamaged'
   | 'git'
   | 'githubPullRequest'
   | 'githubPullRequestNumber'

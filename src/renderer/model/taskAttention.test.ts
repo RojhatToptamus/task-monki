@@ -98,6 +98,11 @@ describe('describeTaskAttention', () => {
       workflowPhase: 'READY',
       projection: { ...unlinked, worktree: 'MISSING', summary: 'Worktree verification completed.' }
     }))).toMatchObject({ label: 'Checkout missing' });
+    // Its folder is there, so nothing says that it is not.
+    expect(describeTaskAttention(makeTaskRecord({
+      workflowPhase: 'READY',
+      projection: { ...unlinked, worktree: 'MISSING', worktreeDamaged: true }
+    }))).toMatchObject({ label: 'Checkout damaged' });
     expect(describeTaskAttention(makeTaskRecord({
       workflowPhase: 'READY',
       projection: { ...unlinked, worktree: 'PRESENT', git: 'CONFLICTED' }

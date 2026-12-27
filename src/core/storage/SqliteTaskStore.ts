@@ -4732,6 +4732,7 @@ export class SqliteTaskStore {
           worktreePath: stored.worktreePath,
           headSha: stored.headSha,
           error: stored.error,
+          ...(stored.damaged ? { damaged: true } : {}),
           ...(removedBy ? { removedBy } : {})
         }
       }),
@@ -8232,6 +8233,7 @@ function projectBoardTask(task: Task, state: StoreState): BoardTaskSummary {
     projection: {
       agentRun: task.projection.agentRun,
       worktree: task.projection.worktree,
+      ...(task.projection.worktreeDamaged ? { worktreeDamaged: true as const } : {}),
       git: task.projection.git,
       githubPullRequest: task.projection.githubPullRequest,
       githubPullRequestNumber: task.projection.githubPullRequestNumber,

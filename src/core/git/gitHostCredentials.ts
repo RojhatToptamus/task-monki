@@ -7,6 +7,13 @@ import { currentGitHostCredential } from '../githost/GitHostLender';
 const NO_PROMPT = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' } as const;
 
 /**
+ * What Git leaves to the system unless it is asked: the objects and references that a command writes. Without it a
+ * power cut in the next half minute leaves a branch that names a commit without content. `batch` flushes all
+ * objects of a command at once.
+ */
+const ON_THE_DISK: Array<[string, string]> = [['core.fsync', 'loose-object,reference'], ['core.fsyncMethod', 'batch']];
+
+/**
  * What every Git command Task Monki runs gains, on every host, after the `configCount`
  * configuration entries its environment carries: every credential helper the system, the user or
  * a repository names cleared, and no prompt, so a command outside a loan has no credential at all.
@@ -16,10 +23,10 @@ const NO_PROMPT = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' }
  * commits and merges run the person's hooks.
  */
 export function gitCommandCredentials(
-  input: { configCount: string | undefined; loaned: boolean }
+  input: { configCount: string | undefined; loaned: boolean; writes?: boolean }
 ): { env: NodeJS.ProcessEnv; descriptor3?: string; urls?: readonly string[] } {
   const credential = input.loaned ? currentGitHostCredential() : undefined;
-  const entries: Array<[string, string]> = [['credential.helper', ''], ...(credential ? loanConnection(credential.urls) : [])];
+  const entries: Array<[string, string]> = [['credential.helper', ''], ...(input.writes ? ON_THE_DISK : []), ...(credential ? loanConnection(credential.urls) : [])];
   return {
     env: {
       ...gitConfigEntries(input.configCount, entries),

@@ -89,7 +89,8 @@ async function executeGit(
   // fetch, push or listing gets the loan's token on a pipe, never in its environment.
   const credentials = gitCommandCredentials({
     configCount: options.env?.GIT_CONFIG_COUNT ?? process.env.GIT_CONFIG_COUNT,
-    loaned: LOANED_GIT_COMMANDS.has(gitSubcommand(argv) ?? '')
+    loaned: LOANED_GIT_COMMANDS.has(gitSubcommand(argv) ?? ''),
+    writes: WORK_WRITING_COMMANDS.has(gitSubcommand(argv) ?? '')
   });
   // A worktree's files can lie deeper than Windows' 260 characters.
   if (process.platform === 'win32') argv = ['-c', 'core.longpaths=true', ...argv];
@@ -140,6 +141,9 @@ export async function gitSucceeds(cwd: string, argv: string[], timeout = 15_000)
  * or merge, running filters and drivers a configuration names; Task Monki runs neither in a loan.
  */
 const LOANED_GIT_COMMANDS = new Set(['fetch', 'ls-remote', 'push']);
+
+/** The commands that write a commit or a reference which nothing else has. What a fetch brings can come again. */
+const WORK_WRITING_COMMANDS = new Set(['add', 'commit', 'commit-tree', 'merge', 'update-ref', 'worktree', 'write-tree']);
 
 const MUTATING_GIT_COMMANDS = new Set([
   'add',

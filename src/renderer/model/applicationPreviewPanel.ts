@@ -1,5 +1,6 @@
 import type { PreviewStatus } from 'previewhost';
 import type { ApplicationPreviewSnapshot, PreviewRequirements } from '../../shared/applicationPreview';
+import { missingCheckout } from './taskAttention';
 import type { PreviewApproval } from '../../shared/collab/domain';
 import type { Tone } from './viewTypes';
 import { applicationPreviewStatus } from './applicationPreviewStatus';
@@ -46,7 +47,7 @@ export interface PreviewStatusRowView {
 
 export type PreviewWorktreeAvailability =
   | { state: 'available' }
-  | { state: 'missing' | 'failed'; external: boolean; pending: boolean }
+  | { state: 'missing' | 'failed'; external: boolean; pending: boolean; damaged?: true }
   | { state: 'absent'; pending: boolean };
 
 export interface PreviewStatusRowInput {
@@ -161,7 +162,7 @@ function worktreeRow(worktree: Exclude<PreviewWorktreeAvailability, { state: 'av
   return {
     chip: worktree.pending
       ? { label: absent ? 'Preparing' : 'Restoring', tone: 'info' }
-      : { label: absent ? 'Worktree not prepared' : worktree.state === 'failed' ? 'Worktree setup failed' : 'Checkout missing', tone: 'error' },
+      : { label: absent ? 'Worktree not prepared' : worktree.state === 'failed' ? 'Worktree setup failed' : missingCheckout(worktree.damaged), tone: 'error' },
     primary: {
       action: external ? 'reconnect-checkout' : absent ? 'prepare-worktree' : 'restore-worktree',
       label: external
