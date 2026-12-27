@@ -19,6 +19,7 @@ import { filesNamed, ignoredFilesNamed } from '../../shared/finishedWork';
 import { uncommittedFiles } from '../git/GitSnapshotService';
 import { WORKTREE_SETUP_LIMITS } from '../../shared/worktreeSetup';
 import { pathWords } from '../../shared/pathWords';
+import { flushWorktree, isDamagedWorktree, isWhole, repairWorktree } from './worktreeDamage';
 import { taskBranchPrefix } from '../../shared/taskBranch';
 import { UserFacingError } from '../../shared/userFacingError';
 
@@ -48,6 +49,7 @@ export function taskWorktreeRoot(): string {
 }
 
 const FOLDER_GONE = 'Its folder was moved or deleted.';
+const FOLDER_DAMAGED = 'Its folder is there, but Git can no longer read it.';
 
 /** Ignored folders and files that a tool makes again. Anything else that Git ignores can be the person's only copy. */
 const MADE_AGAIN = {
@@ -97,12 +99,13 @@ export class WorktreeService {
 
   /**
    * `env` applies to the checkout itself. A pull request's code is untrusted,
-   * so its checkout runs with the repository's hooks turned off.
+   * so its checkout runs with the repository's hooks turned off. `repair`: a folder that is there and
+   * lost what makes it a worktree is made whole, on the newest commit that can be read.
    */
   async create(
     record: WorktreeRecord,
     repositoryPath: string,
-    options: { env?: NodeJS.ProcessEnv } = {}
+    options: { env?: NodeJS.ProcessEnv; repair?: boolean } = {}
   ): Promise<WorktreeRecord> {
     requireFullObjectId(record.baseSha, 'recorded base');
     if (record.headSha) requireFullObjectId(record.headSha, 'last verified head');
@@ -112,10 +115,15 @@ export class WorktreeService {
     const expectedHeadSha = record.headSha ?? record.baseSha;
 
     if (await pathExists(record.worktreePath)) {
-      return requireExpectedHead(
-        await this.verify(record, repositoryPath),
-        expectedHeadSha
-      );
+      const found = await this.verify(record, repositoryPath);
+      if (!found.damaged || !options.repair) return requireExpectedHead(found, expectedHeadSha);
+      if ((await listGitWorktrees(repositoryPath)).some((item) => item.branch === record.branchName && !samePath(item.path, record.worktreePath))) {
+        throw new UserFacingError('The task’s branch is checked out in another folder. Switch that folder to another branch, then try again.');
+      }
+      await repairWorktree(record, repositoryPath, options.env);
+      await flushWorktree(record, repositoryPath);
+      const repaired = await this.verify(record, repositoryPath);
+      return requireExpectedHead(repaired, repaired.headSha ?? expectedHeadSha);
     }
 
     if (
@@ -162,13 +170,15 @@ export class WorktreeService {
     }
 
     await enforcePosixMode(record.worktreePath, 0o700);
+    // Nobody works in it before it is on the disk: after a power cut its files would be there, and empty.
+    await flushWorktree(record, repositoryPath);
     return requireExpectedHead(
       await this.verify(record, repositoryPath),
       expectedHeadSha
     );
   }
 
-  async verify(record: WorktreeRecord, repositoryPath: string): Promise<WorktreeRecord> {
+  async verify({ damaged: _before, ...record }: WorktreeRecord, repositoryPath: string): Promise<WorktreeRecord> {
     if (record.ownership === 'EXTERNAL') {
       const now = new Date().toISOString();
       try {
@@ -208,6 +218,9 @@ export class WorktreeService {
       }))
     );
     const match = resolved.find((candidate) => candidate.canonical === expectedPath)?.candidate;
+    const now = new Date().toISOString();
+    const damaged: WorktreeRecord = { ...record, status: 'MISSING', damaged: true, error: FOLDER_DAMAGED, updatedAt: now, lastVerifiedAt: now };
+    if (await isDamagedWorktree(record, repositoryPath)) return damaged;
     if (!match) {
       return {
         ...record,
@@ -238,6 +251,8 @@ export class WorktreeService {
       match.headSha
     ]);
     if (!descendsFromBase) {
+      // A commit that lost its content says the same to Git as one that is not there.
+      if (!match.prunable && !await isWhole(repositoryPath, match.headSha, match.headSha)) return damaged;
       return worktreeVerificationError(
         record,
         'The task’s branch no longer contains the commit it started from.'
@@ -266,6 +281,7 @@ export class WorktreeService {
     }
 
     const verified = await this.verify(record, repositoryPath);
+    if (verified.damaged && options.restorable) throw new UserFacingError(FOLDER_DAMAGED);
     if (verified.status === 'MISSING') {
       return {
         ...verified,

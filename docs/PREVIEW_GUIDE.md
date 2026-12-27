@@ -161,6 +161,9 @@ task, retained run configuration, data, and secrets are kept. An external checko
 uses **Reconnect checkout** instead. The runs list stays readable, and a run in it opens
 the configuration that it started with.
 
+After a power cut the tab can show **Checkout damaged** instead. The folder is there then, and
+**Restore worktree** keeps its files.
+
 Use a failed service or job's **Logs** action to inspect that exact attempt.
 Readiness errors include the probe path, deadline, and last observed response.
 Command failures direct you to project commands and dependencies. Supervisor

@@ -102,6 +102,36 @@ branch at another commit blocks recreation. Restoration never transfers dirty
 files or silently changes the base. The next message of the task's chat restores a
 missing worktree in the same way before its turn starts.
 
+### After A Power Cut
+
+A power cut or a reset leaves files that were written in the last half minute with their names and without
+their content. Git flushes few of its own: its link in the worktree (`.git`), the branch, the index, the objects of
+a commit and all files of a checkout can be empty at once.
+
+What Task Monki makes is on the disk before the task goes on (`flushWorktree`): a new or repaired worktree with
+its branch and its checkout, and the folder after a commit or a merge of Task Monki's. On Linux that is one
+`sync -f`, on macOS each file. It takes about 0.1 s for 2,300 files, and work goes on after 10 seconds at the latest.
+Windows has no such step. The commands that write a commit or a reference run with `core.fsync` for
+`loose-object,reference` on every system. Git before 2.36 does not know it. No value of it reaches the `.git` file.
+
+Verification tells a folder that is gone from one that is there and lost what makes it a worktree: a missing or
+empty link, registration, index or branch, or a commit without content. It records the second as `MISSING` with
+`damaged`, and changes nothing. Explicit restoration and the next message of the task's chat repair it
+(`repairWorktree`):
+
+- The commit is the branch's, if Git can read it with all that it added. Such a branch never moves back. Otherwise it is the newest
+  whole commit that the branch's log, or the worktree's own, names after the recorded one, and otherwise the
+  recorded one.
+- An empty branch file is removed first, because Git refuses every step on it. Empty objects are removed too: Git
+  takes one for the object that it names, and would build the next commit on it.
+- The link and the three files of the registration are written where they are empty. An index that is empty or names lost
+  objects is built from the commit.
+- Every file of the folder with content stays, tracked or not. A tracked file that is empty there and not in the
+  commit comes back, and with a lost index also one that is not there.
+
+A branch that is checked out in another folder, and a repository of its own in the folder, refuse the repair. A
+Design keeps its own recovery and is not repaired. What an agent wrote in the last seconds and no commit holds is lost.
+
 A setup of a new worktree (`WorktreeRecord.setup`) that ran as the app went is not run again
 by itself. Startup records it as failed, and the held message waits for the person's word.
 

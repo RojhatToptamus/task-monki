@@ -236,6 +236,7 @@ import { startsFromExistingWork, taskGoal } from '../../shared/promptTemplates';
 import { loginShellPath } from '../process/loginShellPath';
 import { listSetupFiles, setUpWorktree } from '../worktree/worktreeSetup';
 import { inspectExistingWorktree, listGitWorktrees, worktreeProblem, WorktreeService } from '../worktree/WorktreeService';
+import { flushWorktree } from '../worktree/worktreeDamage';
 import { inspectImportPreview } from '../git/ImportPreview';
 import { keepNoProjectFolder, makeProjectFolder, projectPlace } from '../repository/ProjectFolder';
 import { checkOutGitHubRepository } from '../repository/GitHubCheckout';
@@ -3579,7 +3580,7 @@ export class TaskManagerService {
         }
       }
       const created = await this.worktrees.create(worktree, repository.path,
-        source?.kind === 'PULL_REQUEST' ? { env: UNTRUSTED_CHECKOUT_GIT_ENV } : {});
+        { repair: true, ...(source?.kind === 'PULL_REQUEST' ? { env: UNTRUSTED_CHECKOUT_GIT_ENV } : {}) });
       const stored = await this.askForSetup(await this.store.updateWorktree(created, 'WORKTREE_CREATED'), repository);
       await this.refreshEvidenceInternal({ taskId: task.id });
       this.events.emit({
@@ -5280,6 +5281,8 @@ export class TaskManagerService {
     }
     const indexed = (await git(folder, ['write-tree'], write)).trim();
     await git(folder, ['commit', '-F', '-'], { ...write, stdin: message });
+    // The files too: a commit that holds them beside a folder where a power cut emptied them reads as the person's change.
+    await flushWorktree(worktree, folder);
     if (!merge) {
       const [headSha, treeSha] = (await git(folder, ['rev-parse', 'HEAD', 'HEAD^{tree}'])).trim().split('\n');
       // The committed tree is what was reviewed; edits after the commit change this fingerprint.
@@ -5980,6 +5983,7 @@ export class TaskManagerService {
   ): Promise<string[]> {
     try {
       await git(worktree.worktreePath, ['merge', '--ff', '--no-edit', '-m', message, sha], options);
+      await flushWorktree(worktree, worktree.worktreePath);
       return [];
     } catch (error) {
       const conflicts = await unmergedFiles(worktree.worktreePath);

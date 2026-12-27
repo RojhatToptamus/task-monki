@@ -111,6 +111,14 @@ export function describeTaskAttention(
   return undefined;
 }
 
+/** The title of a checkout that cannot be used: its folder is gone, or `damaged` and there. */
+export function missingCheckout(damaged: boolean | undefined): string {
+  return damaged ? 'Checkout damaged' : 'Checkout missing';
+}
+
+/** What restoring a damaged checkout keeps. */
+export const DAMAGED_CHECKOUT_KEEPS = 'Its files are kept, and empty ones come back from the commit.';
+
 /** Worktree and Git problems belong to the task's checkout, not to GitHub delivery. */
 function describeCheckoutAttention(
   task: TaskAttentionSource
@@ -123,7 +131,7 @@ function describeCheckoutAttention(
       // Merged work needs its folder no more.
       if (isMerged(task.projection)) return undefined;
       // A task worktree and an imported checkout both read as the checkout.
-      return { label: 'Checkout missing', kind: 'checkout', tone: 'error' };
+      return { label: missingCheckout(task.projection.worktreeDamaged), kind: 'checkout', tone: 'error' };
   }
   return undefined;
 }

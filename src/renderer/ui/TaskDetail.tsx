@@ -139,7 +139,7 @@ import {
   type NextActionModel
 } from '../model/nextAction';
 import { selectOverviewDecisionOwner, selectPullRequestPlacement } from '../model/overviewDecision';
-import { describeTaskAttention } from '../model/taskAttention';
+import { describeTaskAttention, missingCheckout } from '../model/taskAttention';
 import {
   canRequestReviewChanges,
   describeReviewGateWord,
@@ -1905,7 +1905,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const blocked = away ?? repositoryBlockedReason ?? reviewActionPauseTitle;
     return (
       <StepCard
-          title={failed ? 'Worktree setup failed' : 'Checkout missing'}
+          title={failed ? 'Worktree setup failed' : missingCheckout(checkout.damaged)}
           detail={checkout.error}
           primary={{
             label: props.worktreePreparationPending ? 'Inspecting base…' : failed ? 'Retry worktree setup' : 'Restore worktree',
