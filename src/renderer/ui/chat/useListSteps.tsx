@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../../parts/Dialog';
 import { folderGoes } from '../AppOverlays';
 import { failureNotice } from '../failure';
 import { useNotify } from '../NotifyContext';
+import { forEach, sayArchived } from '../several';
 import { Presence } from '../../parts/presence';
 import { keysName, keysPressed, type Keys } from '../../parts/shortcut';
 
@@ -103,16 +104,15 @@ export function useListSteps({ rows: read, open, host, words, onAway }: {
     setPatches((known) => new Map([...known, ...next]));
     setMoved((count) => count + 1);
     const ids = [...next.keys()];
-    const results = await Promise.allSettled(ids.map(async (id) => work(id)));
+    const { done, failure } = await forEach(ids, work);
     await latest.current.host.refresh().catch(() => undefined);
     setPatches((known) => new Map([...known].filter(([id]) => !next.has(id))));
     setMoved((count) => count + 1);
-    const failed = results.find((result) => result.status === 'rejected');
-    if (failed) {
-      const { message, action } = failureNotice(failed.reason, fallback);
+    if (failure) {
+      const { message, action } = failureNotice(failure.reason, fallback);
       notify(message, 'error', action);
     }
-    return ids.filter((_id, index) => results[index]!.status === 'fulfilled');
+    return done;
   };
   const each = (list: readonly ChatRow[], patch: Patch) => new Map(list.map((row) => [row.id, patch] as const));
   const named = (list: readonly unknown[]) => (list.length === 1 ? words.One : `${list.length} ${words.many}`);
@@ -136,11 +136,7 @@ export function useListSteps({ rows: read, open, host, words, onAway }: {
     onAway();
     const done = new Set(await change(each(free, null), (id) => latest.current.host.archive(id), `${words.One} was not archived.`));
     const gone = free.filter((row) => done.has(row.id));
-    if (!gone.length) return;
-    const left = list.length - free.length;
-    notify(`${named(gone)} archived.${left ? ` ${left} still ${left === 1 ? 'works' : 'work'}.` : ''}`, 'success', {
-      label: 'Undo', onSelect: () => void restore(gone, shown && done.has(shown) ? shown : undefined)
-    });
+    sayArchived(notify, words, { gone: gone.length, working: list.length - free.length, undo: () => void restore(gone, shown && done.has(shown) ? shown : undefined) });
   };
   /** The question stands with all it says, so what would go is read first. Where it cannot be read, the host names it as it refuses. */
   const ask = async (list: readonly ChatRow[]) => {

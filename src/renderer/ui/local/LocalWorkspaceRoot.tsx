@@ -67,6 +67,7 @@ import { downloadsStore } from '../../api/downloads';
 import type { DetailTab } from '../TaskDetail';
 import { taskGoal } from '../../../shared/promptTemplates';
 import type { TaskRef } from '../useTaskActions';
+import { forEach, sayArchived } from '../several';
 import { useTaskDeletion } from '../useTaskDeletion';
 import { useTaskDraftStore } from '../useTaskDraftStore';
 import { useConnections } from '../useConnections';
@@ -634,6 +635,19 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       reportActionError(caught, 'Could not reopen the task.');
     }
   };
+  /** Several to the archive with one press, as the chat list does it, and back with another. */
+  const archiveAll = async (taskIds: string[], working: number) => {
+    setError(undefined);
+    const { done, failure } = await forEach(taskIds, (taskId) => ops.transitionTask({ taskId, toPhase: 'ARCHIVED' }));
+    await refresh();
+    if (failure) reportActionError(failure.reason, 'A task was not archived.');
+    sayArchived(notify, { One: 'Task', many: 'tasks' }, { gone: done.length, working, undo: () => void reopenAll(done) });
+  };
+  const reopenAll = async (taskIds: string[]) => {
+    const { failure } = await forEach(taskIds, (taskId) => ops.reopenTask({ taskId }));
+    await refresh();
+    if (failure) reportActionError(failure.reason, 'Could not reopen a task.');
+  };
   // Deleting a task from its card; its page deletes it as its own step.
   const boardDeletion = useTaskDeletion(ops, {
     onError: reportActionError,
@@ -932,6 +946,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       ...(engineScreen ? {} : {
         onRespondToInteraction: respondToInteraction,
         onArchive: (taskId: string) => void transitionTask(taskId, 'ARCHIVED'),
+        onArchiveAll: archiveAll,
         onRequestDelete: (taskId: string) => void boardDeletion.request(taskId),
         onRename: async (taskId: string, title: string) => {
           await ops.renameTask({ taskId, title }).catch((caught: unknown) => reportActionError(caught, 'Could not rename the task.'));
