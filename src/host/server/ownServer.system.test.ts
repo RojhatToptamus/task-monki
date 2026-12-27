@@ -5,10 +5,10 @@ import fs from 'node:fs/promises';
 import http2 from 'node:http2';
 import path from 'node:path';
 import readline from 'node:readline';
-import { Duplex } from 'node:stream';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import programs from '../../core/programs/programs.json';
 import { deterministicAcpSource } from '../../dev/deterministicAcpRuntime';
+import { joinedLine } from '../../electron/server/ssh';
 import type { AppUpdateEvent, RunOutputPayload } from '../../shared/contracts';
 import type { FromHostFrame } from '../../shared/host/frames';
 import type { HostOperations, InputOf, OperationName, OutputOf } from '../../shared/host/operations';
@@ -208,9 +208,7 @@ class Link {
     const ssh = remote(within(relayCommand()));
     const answer = await relayAnswer(ssh) as { version: string };
     expect(answer).toEqual({ version: expect.any(String) });
-    const session = http2.connect('http://host', {
-      createConnection: () => Duplex.from({ readable: ssh.stdout!, writable: ssh.stdin! } as unknown as Iterable<never>)
-    });
+    const session = http2.connect('http://host', { createConnection: () => joinedLine({ stdin: ssh.stdin!, stdout: ssh.stdout! }) });
     session.on('error', () => undefined);
     const frames = session.request({ ':method': 'POST', ':path': '/host' });
     frames.on('error', () => undefined);

@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { Duplex } from 'node:stream';
 import type { ServerFailure } from '../../shared/host/desktopHost';
 
 /**
@@ -96,6 +97,28 @@ export async function readAnswer({ process: child }: SshRun): Promise<Record<str
   } finally {
     clearTimeout(late);
   }
+}
+
+/**
+ * The input and output of `ssh` as one line. However it ends, the session on it hears one thing: it is closed.
+ * After an end or an error, Node's session shuts the line down, can still write to it, and that ends this process.
+ * A closed line ends both streams: `ssh` waits for good while its output has no reader.
+ */
+export function joinedLine({ stdin, stdout }: Pick<SshRun['process'], 'stdin' | 'stdout'>): Duplex {
+  const line = new Duplex({
+    read: () => void stdout.resume(),
+    write: (chunk, _encoding, done) => void stdin.write(chunk, (error) => { if (!error) done(); }),
+    final: (done) => void stdin.end(done),
+    destroy: (error, done) => {
+      stdin.destroy();
+      stdout.destroy();
+      done(error);
+    }
+  });
+  const close = () => void line.destroy();
+  stdin.on('error', close);
+  stdout.on('data', (chunk) => { if (!line.push(chunk)) stdout.pause(); }).on('error', close).on('close', close);
+  return line;
 }
 
 /** What the person has to do before `ssh` can connect, from its words; undefined where it can work by itself later. */
