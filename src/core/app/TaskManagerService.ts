@@ -102,6 +102,7 @@ import type {
   UpdateAgentNativeSessionRequest,
   UpdateAgentNativeSessionResult,
   UpdateBoardRequest,
+  WorktreeBaseOption,
   ExternalToolStatusReport,
   TestExternalToolRequest,
   ExternalToolProbeResult,
@@ -190,6 +191,7 @@ import { isTaskCommit, listTaskCommits, readTaskCommitDiff } from '../git/TaskCo
 import type { ReadTaskCommitDiffRequest, ReadTaskCommitsRequest, TaskCommitDiffResult, TaskCommitsResult } from '../../shared/taskCommits';
 import { currentGitHostCredential, GitHostTokenRefusedError } from '../githost/GitHostLender';
 import { GitHubService } from '../github/GitHubService';
+import { stepDelivery } from '../github/stepDelivery';
 import { publishBranch, pushesLfsFiles, reconcileBranchPublication, type PublishedBranch } from '../remote/BranchPublisher';
 import { deliveryRemote, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
 import { buildPullRequestBody } from '../remote/pullRequestBody';
@@ -338,7 +340,7 @@ import {
 } from './AgentRuntimeComposition';
 import { ProgramDownloads } from '../programs/ProgramDownloads';
 import type { ServerProgram } from '../programs/serverProgram';
-import type { ServerSystem } from '../../shared/host/desktopHost';
+import type { ServerStepDelivery, ServerSystem } from '../../shared/host/desktopHost';
 import { DESIGN_BROWSER, type ProgramDownloadRequest, type ProgramDownloadStates } from '../../shared/programs';
 import { DesignSourceService } from '../design/DesignSourceService';
 import { DesignUpdateCoordinator } from '../design/DesignUpdateCoordinator';
@@ -411,6 +413,7 @@ async function settleOwnedWork(
 
 /** The Git host repository a call on this computer reaches, for its loan, and the checkout it runs in. */
 export interface GitHostTarget {
+  /** Empty where the call makes the folder. */
   repositoryPath: string;
   provider: RemoteProvider;
   repository: { owner: string; name: string };
@@ -427,6 +430,7 @@ const ENDED_PHASES: ReadonlySet<Task['workflowPhase']> = new Set(['DONE', 'CANCE
 export class TaskManagerService {
   private readonly previewOpenHost?: PreviewUrlHost;
   private readonly gitHostAccess?: (op: string, input: unknown, run: () => Promise<unknown>) => Promise<unknown>;
+  private readonly stepDelivery: PullRequestDelivery | undefined;
   readonly events: AppEventBus;
   private readonly agents: AgentOrchestrator;
   private readonly promptRefiner: PromptRefinementService;
@@ -540,6 +544,12 @@ export class TaskManagerService {
        * interrupted delivery on GitHub as a refresh does. Unset where the host lends none.
        */
       gitHostAccess?: (op: string, input: unknown, run: () => Promise<unknown>) => Promise<unknown>;
+      /**
+       * GitHub's delivery on a person's server, where access comes only with a step of a page. Recovery then
+       * leaves an interrupted delivery to the next step, and a new task starts from the base on GitHub, which
+       * nobody pulls there.
+       */
+      stepDelivery?: PullRequestDelivery;
       previewOpenHost?: PreviewUrlHost;
       previewEnabled?: boolean;
       allowAgentNetworkAccess?: boolean;
@@ -604,6 +614,7 @@ export class TaskManagerService {
     this.openTargets = new OpenTargetService(options.openTargetHost);
     this.previewOpenHost = options.previewOpenHost;
     this.gitHostAccess = options.gitHostAccess;
+    this.stepDelivery = options.stepDelivery;
     const previewRoot = path.join(options.previewRoot ?? process.env.TASK_MANAGER_PREVIEW_ROOT ?? path.join(store.getStorageRoot(), 'previews'), 'previewhost');
     this.applications = new ApplicationPreviewService({
       root: previewRoot,
@@ -867,7 +878,7 @@ export class TaskManagerService {
       });
     }
     // Each platform's delivery and remote work call its API with the token each operation borrows.
-    this.delivery = { GITHUB: new GitHubService(), GITLAB: new GitLabService() };
+    this.delivery = { GITHUB: this.stepDelivery ?? new GitHubService(), GITLAB: new GitLabService() };
     this.remoteWork = new RemoteWorkService({ GITHUB: new GitHubRemoteWork(), GITLAB: new GitLabRemoteWork() });
     this.disposeAgentEventListener = this.events.on((event) => {
       if (event.type === 'run.activity' && event.runId) this.turnChanges.touched(event.runId);
@@ -1128,6 +1139,7 @@ export class TaskManagerService {
       } catch {
         continue;
       }
+      if (this.stepDelivery) continue;
       // What an interrupted delivery left is read on GitHub with the access a refresh borrows here.
       const asRefresh = <T>(work: () => Promise<T>) => (this.gitHostAccess ? this.gitHostAccess('refreshGitHub', { taskId: task.id }, work) as Promise<T> : work());
       await asRefresh(() => this.reconcilePendingBranchPublication(task, storedWorktree)).catch(
@@ -1581,6 +1593,12 @@ export class TaskManagerService {
   }
 
   /** The program of a server, as one archive that main sends there and removes. */
+  /** Does on GitHub what a person's server asks for in a step of its page, in the loan for its repository. */
+  answerServerStep({ repository, branches, method, ask }: ServerStepDelivery): Promise<unknown> {
+    const [owner, name] = gitHubName(repository);
+    return stepDelivery({ owner, name }, branches)(method, ask);
+  }
+
   async buildServerProgram(system: ServerSystem): Promise<string> {
     if (!this.serverProgram) throw new Error('This host builds no program for a server.');
     return this.serverProgram.build(system);
@@ -2571,7 +2589,18 @@ export class TaskManagerService {
   async inspectDesignRepository(input: InspectDesignRepositoryRequest): Promise<DesignRepositoryInspection> {
     const repository = await this.requireAvailableRepository(input.repositoryId);
     if (!isWorkRepository(repository)) throw new Error('Select a registered repository.');
-    return { repository, bases: await inspectRepositoryWorktreePreparation(repository.path) };
+    return { repository, bases: await this.basesOf(repository) };
+  }
+
+  /**
+   * What a new task can start from. Nobody pulls on a person's server, so there a step of the page fetches the
+   * Git host's branches first, and a base that is behind its own there starts from the commit there.
+   */
+  private async basesOf(repository: Repository): Promise<WorktreeBaseOption[]> {
+    if (this.stepDelivery && currentGitHostCredential()) await fetchHostBranches(repository.path).catch(() => undefined);
+    const bases = await inspectRepositoryWorktreePreparation(repository.path);
+    if (this.stepDelivery) await takeHostTips(repository.path, bases);
+    return bases;
   }
 
   async updateDesignPreviewTarget(input: UpdateDesignPreviewTargetRequest): Promise<DesignDetailSnapshot> {
@@ -3420,7 +3449,13 @@ export class TaskManagerService {
     query?: string;
     issue?: RemoteWorkRef;
     pullRequest?: RemoteWorkRef;
+    /** One on GitHub by its name, where the call is about no folder yet. */
+    repository?: string;
   }): Promise<GitHostTarget | undefined> {
+    if (input.repository) {
+      const [owner, name] = gitHubName(input.repository);
+      return { repositoryPath: '', provider: 'GITHUB', repository: { owner, name } };
+    }
     const task = input.taskId ? await this.store.getTask(input.taskId) : undefined;
     const repositoryId = task?.repositoryId ?? input.repositoryId;
     if (!repositoryId) return undefined;
@@ -3504,7 +3539,7 @@ export class TaskManagerService {
     task: Task,
     repository: Repository
   ): Promise<WorktreePreparationCreateInspection> {
-    const bases = await inspectRepositoryWorktreePreparation(repository.path);
+    const bases = await this.basesOf(repository);
     return {
       mode: 'CREATE',
       taskId: task.id,
@@ -7601,12 +7636,38 @@ function updateBaseTip(event: DomainEvent | undefined, worktreeId: string): { sh
   return typeof sha === 'string' && isGitObjectId(sha) && typeof ref === 'string' ? { sha, ref } : undefined;
 }
 
+/** A repository's owner and name on GitHub, as the person writes them. */
+function gitHubName(given: unknown): [owner: string, name: string] {
+  const [, owner, name] = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/(?!\.{1,2}$)([A-Za-z0-9._-]{1,100})$/u.exec(String(given)) ?? [];
+  if (!owner || !name) throw new UserFacingError('Write it as owner/name.');
+  return [owner, name];
+}
+
 /** A branch's commit on the remote, as the remote reports it now. */
 async function remoteBranchTip(repositoryPath: string, remote: RemoteRepositoryOption, branch: string): Promise<string | undefined> {
   const url = await remoteFetchUrl(repositoryPath, remote);
   const sha = (await git(repositoryPath, ['ls-remote', '--', url, `refs/heads/${branch}`], { timeout: 60_000, env: { GIT_TERMINAL_PROMPT: '0' } }))
     .split(/\s+/u)[0];
   return isGitObjectId(sha) ? sha : undefined;
+}
+
+/** Brings the branches of the folder's Git host as it knows them (`refs/remotes`) up to date. None of the folder's own moves. */
+async function fetchHostBranches(repositoryPath: string): Promise<void> {
+  const remote = folderRemote(await listCheckoutRemoteRepositories(repositoryPath));
+  if (remote) await fetchRemoteObjects(repositoryPath, remote, [`+refs/heads/*:refs/remotes/${remote.remoteName}/*`]);
+}
+
+/** Gives each base that is behind its branch on the Git host, as last fetched, the commit there. One with commits of its own stays. */
+async function takeHostTips(repositoryPath: string, bases: WorktreeBaseOption[]): Promise<void> {
+  const remote = folderRemote(await listCheckoutRemoteRepositories(repositoryPath));
+  if (!remote) return;
+  const prefix = `refs/remotes/${remote.remoteName}/`;
+  const tips = new Map((await git(repositoryPath, ['for-each-ref', '--format=%(refname) %(objectname)', prefix])).split('\n')
+    .map((line) => [`refs/heads/${line.split(' ')[0]!.slice(prefix.length)}`, line.split(' ')[1]!]));
+  for (const base of bases) {
+    const tip = base.refName && tips.get(base.refName);
+    if (tip && tip !== base.sha && await isAncestor(repositoryPath, base.sha, tip)) base.sha = tip;
+  }
 }
 
 /** A branch's commit on the remote, fetched as objects only when the checkout lacks it. */

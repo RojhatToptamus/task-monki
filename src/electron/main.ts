@@ -47,6 +47,7 @@ import { desktopSurfaces } from './desktopSurfaces';
 import { resolveProviderRuntimeCwd } from './providerRuntimeCwd';
 import { ServerLink } from './server/ServerLink';
 import { serverPort } from './server/ports';
+import { GitHubSteps } from './server/gitHubSteps';
 import { ServerList } from './server/serverList';
 import { SleepBlocker } from './sleepBlocker';
 import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlayHeight, smallestWindowSize } from './windowChrome';
@@ -85,6 +86,14 @@ let hostSupervisor: HostSupervisor<MessagePortMain> | undefined;
 /** The server whose host the window shows in place of this computer's, which goes on beside it. */
 let serverLink: ServerLink | undefined;
 const servers = new ServerList();
+/** What the server that shows can do on GitHub while its page waits for a step. */
+const gitHubSteps = new GitHubSteps({
+  open: async (path) => serverLink?.step(path),
+  github: () => gitHostLinks!.GITHUB,
+  deliver: (step) => callThisComputer('answerServerStep', step),
+  allowed: (repository) => servers.allows(repository),
+  allow: (repository) => servers.allow(repository)
+});
 const shellClient = new HostShellClient();
 /** Calls to this computer's host that wait while it starts. */
 const hostWaits: Array<() => void> = [];
@@ -139,6 +148,7 @@ const surfaces = desktopSurfaces(
 
 /** How long after a press its page can still open an address of a server, which the server names first. */
 const PRESS_MS = 10_000;
+let pressedAt = 0;
 
 function openExternal(url: string): Promise<void> {
   return surfaces.openExternal(url);
@@ -272,6 +282,9 @@ function createWindow(): void {
   }
 
   const createdWindow = mainWindow;
+  // The calls of a page that is gone wait for nothing.
+  createdWindow.webContents.on('did-navigate', () => gitHubSteps.endAll());
+  createdWindow.webContents.on('render-process-gone', () => gitHubSteps.endAll());
   createdWindow.webContents.on('did-finish-load', () => {
     syncWindowChrome(createdWindow);
   });
@@ -307,7 +320,6 @@ function hardenRendererWindow(
       event.preventDefault();
     }
   });
-  let pressedAt = 0;
   window.webContents.on('input-event', (_event, { type }) => {
     if (type === 'mouseDown' || type === 'rawKeyDown') pressedAt = Date.now();
   });
@@ -535,6 +547,17 @@ function installIpcHandlers(): void {
     ? serverLink.restart({ stopWork: options?.stopWork === true })
     : hostSupervisor?.restart({ setAsideOlderData: options?.setAsideOlderData === true })));
   handleTrustedIpc('servers:add', (_event, name: unknown) => servers.add(name).then(showComputer));
+  handleTrustedIpc('gitHubStep:begin', (_event, op: unknown, subject: unknown) => gitHubSteps.begin({ op, subject }));
+  handleTrustedIpc('gitHubStep:end', (_event, step: unknown) => gitHubSteps.end(step));
+  handleTrustedIpc('gitHubStep:allow', (_event, repository: unknown) => {
+    requirePress();
+    return gitHubSteps.allow(repository);
+  });
+  handleTrustedIpc('servers:withGitHub', () => servers.withGitHub);
+  handleTrustedIpc('servers:disallowGitHub', (_event, name: unknown) => {
+    gitHubSteps.endAll();
+    return servers.disallow(name);
+  });
   handleTrustedIpc('servers:show', (_event, name: unknown) => servers.show(name).then(showComputer));
   handleTrustedIpc('servers:forget', (_event, name: unknown) => servers.forget(name).then(showComputer));
   handleTrustedIpc('servers:delete', async (_event, name: unknown) => {
@@ -549,8 +572,13 @@ function installIpcHandlers(): void {
   ipcHandlersInstalled = true;
 }
 
+function requirePress(): void {
+  if (Date.now() - pressedAt > PRESS_MS) throw new Error('Press the button again.');
+}
+
 /** Connects to the server that shows, or to none for this computer. */
 function connectShown(): void {
+  gitHubSteps.endAll();
   serverLink?.close();
   const { shown: name } = servers;
   serverLink = name === undefined ? undefined : new ServerLink({

@@ -92,6 +92,8 @@ const LAYER_RULES = [
 const GIT_HOST_ADAPTERS = ['src/core/github/', 'src/core/gitlab/'];
 const GIT_HOST_LAYER = 'src/core/githost/';
 const GIT_HOST_ADAPTER_IMPORTERS = new Map([
+  // A person's server has GitHub's delivery done by the app.
+  ['src/host/server/gitHubSteps.ts', ['src/core/github/']],
   // The composition root builds each adapter.
   ['src/core/app/TaskManagerService.ts', GIT_HOST_ADAPTERS],
   // The lender of main's links, whose credential each host's adapter checks and names.

@@ -66,6 +66,26 @@ export class GitHubApi {
   }
 
   /**
+   * Whether the repository is a fork, or the name it has now where GitHub sends its old one elsewhere: Git
+   * and every other call go only to the address they were lent for, and would fail there without a word.
+   */
+  async about(repository: GitHubApiRepository): Promise<{ fork: boolean } | { movedTo: string }> {
+    const token = grantedToken(repository);
+    const read = (url: string) => this.request(url, { method: 'GET', headers: this.headers(token, false), redirect: 'manual' });
+    const asked = await read(`${apiUrl}${restPath(repository, '').slice(0, -1)}`);
+    const location = [301, 302, 307, 308].includes(asked.status) ? asked.headers.get('location') : null;
+    const target = location ? new URL(location, apiUrl) : undefined;
+    if (target && target.origin !== new URL(apiUrl).origin) throw new RemoteWorkError('FAILED', 'GitHub redirected to an address Task Monki does not follow.');
+    const response = target ? await read(target.href) : asked;
+    const refused = conditionError(response, repository);
+    if (refused) throw refused;
+    if (response.status === 404) throw new RemoteWorkError('NOT_FOUND', `Your GitHub access does not reach ${repository.owner}/${repository.name}.`);
+    if (!response.ok) throw new RemoteWorkError('FAILED', `GitHub answered ${response.status}.`);
+    const { fork, full_name: name } = JSON.parse(await boundedText(response, 'GitHub')) as { fork?: unknown; full_name?: unknown };
+    return target && typeof name === 'string' ? { movedTo: name } : { fork: fork === true };
+  }
+
+  /**
    * A GraphQL query on the repository: `owner` and `name` are always the repository's own. A
    * number with no issue or pull request answers with its data, the item null, and a check run the
    * token may not read with that check run null.

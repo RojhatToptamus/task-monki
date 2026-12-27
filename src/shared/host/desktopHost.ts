@@ -48,6 +48,16 @@ export interface GitHostLoan {
 /** Why main lent nothing: a condition the person acts on, or the host could not say whose the sign-in is. */
 export type GitHostLoanRefusal = 'NOT_CONNECTED' | 'EXPIRED' | 'UNAVAILABLE';
 
+/** What main asks this computer's host to do on GitHub for a server's step: one method of `stepDelivery`, in one repository. */
+export interface ServerStepDelivery {
+  /** As `owner/name`. */
+  repository: string;
+  /** How the names of the task's branches begin, where the step may open a pull request. */
+  branches?: string;
+  method: unknown;
+  ask?: unknown;
+}
+
 /** Calls the host makes to main for what only the operating system's shell can do. */
 export type NativeCall =
   | { method: 'openPath'; args: [path: string] }

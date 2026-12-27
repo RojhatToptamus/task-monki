@@ -57,7 +57,12 @@ const desktop: TaskMonkiDesktopBridge = {
   ...(known.shown ? {
     server: {
       name: known.shown,
-      appearance: { read: () => invokeIpc('appearance:read'), write: (change) => invokeIpc('appearance:write', change) }
+      appearance: { read: () => invokeIpc('appearance:read'), write: (change) => invokeIpc('appearance:write', change) },
+      gitHub: {
+        begin: (op, subject) => invokeIpc('gitHubStep:begin', op, subject),
+        end: (step, done) => invokeIpc('gitHubStep:end', step, done),
+        allow: (repository) => invokeIpc('gitHubStep:allow', repository)
+      }
     }
   } : {}),
   servers: {
@@ -65,7 +70,9 @@ const desktop: TaskMonkiDesktopBridge = {
     add: (name) => invokeIpc('servers:add', name),
     show: (name) => invokeIpc('servers:show', name),
     forget: (name) => invokeIpc('servers:forget', name),
-    delete: (name) => invokeIpc('servers:delete', name)
+    delete: (name) => invokeIpc('servers:delete', name),
+    withGitHub: () => invokeIpc('servers:withGitHub'),
+    disallowGitHub: (name) => invokeIpc('servers:disallowGitHub', name)
   },
   connectHost: (request): Promise<HostStatus> => invokeIpc('host:connect', request),
   onHostStatus: (listener) => {

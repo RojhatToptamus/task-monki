@@ -31,6 +31,15 @@ export interface TaskMonkiDesktopBridge {
     name: string;
     /** This computer's appearance, which every page has. */
     appearance: { read(): Promise<Appearance>; write(change: Partial<Appearance>): Promise<Appearance> };
+    /** GitHub for this server, which main reaches in its place while a call of the page is under way (`GitHubSteps`). */
+    gitHub: {
+      /** Opens the step of the call that the page makes next: its operation, and its task or the repository that it gets. */
+      begin(op: string, subject: string): Promise<number>;
+      /** Ends it. `done`: the call worked. `wanted`: a repository that the server asked for without the person's yes. */
+      end(step: number, done: boolean): Promise<{ wanted?: string }>;
+      /** The person's yes to a repository on this server. */
+      allow(repository: string): Promise<void>;
+    };
   };
   /** The servers that the person added. A change of the computer loads the page anew, so these stay as long as it stands. */
   servers: {
@@ -43,6 +52,10 @@ export interface TaskMonkiDesktopBridge {
     forget(name: string): Promise<void>;
     /** Deletes the host with its data from the server that shows, and takes it off the list. */
     delete(name: string): Promise<void>;
+    /** The servers that can use a repository on GitHub. */
+    withGitHub(): Promise<readonly string[]>;
+    /** Takes that back for all repositories of a server. */
+    disallowGitHub(name: string): Promise<void>;
   };
   /**
    * Asks main for a port to This computer's host. Once the host is ready, the port arrives as a window

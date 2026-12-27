@@ -4,6 +4,7 @@ import { decodeBinary, encodeBinary } from '../../shared/host/codec';
 import { LINE_WINDOW_BYTES, lineStream, STREAM_WINDOW_BYTES } from '../../shared/host/lineStream';
 import type { Host } from '../composeHost';
 import { serveMessagePort, type HostPort } from '../transports/messagePort';
+import type { ServerGitHub } from './gitHubSteps';
 import { readLine } from './line';
 
 const QUESTION_TIME_MS = 10_000;
@@ -12,6 +13,8 @@ const MAX_STREAMS = 128;
 export interface DoorOptions {
   version: string;
   host: Pick<Host, 'dispatcher' | 'events' | 'init'> & { service: Pick<Host['service'], 'hasWork' | 'browserPorts'> };
+  /** Takes the stream of a step on GitHub, for the call that the page makes next. */
+  github: Pick<ServerGitHub, 'offer' | 'from'>;
   /** Ends the host, and this process with it. */
   stop(): void;
 }
@@ -21,13 +24,13 @@ export interface DoorOptions {
  * understand these four, so they never change (`docs/architecture/OWN_SERVER.md`):
  * `version`, `work`, `stop`, and `connect <version>`, after which the connection is HTTP/2.
  */
-export function createDoor({ version, host, stop }: DoorOptions): net.Server {
+export function createDoor({ version, host, github, stop }: DoorOptions): net.Server {
   const http = http2.createServer({ settings: { enablePush: false, maxConcurrentStreams: MAX_STREAMS, initialWindowSize: STREAM_WINDOW_BYTES } });
   http.on('session', (session) => session.setLocalWindowSize(LINE_WINDOW_BYTES));
   http.on('stream', (stream: ServerHttp2Stream, headers: IncomingHttpHeaders) => {
     // A stream that breaks ends alone.
     stream.on('error', () => undefined);
-    void serveStream(stream, String(headers[':path']), host).catch(() => stream.close());
+    void serveStream(stream, String(headers[':path']), host, github).catch(() => stream.close());
   });
   // So does a connection that says no HTTP/2.
   http.on('sessionError', () => undefined);
@@ -62,11 +65,19 @@ export function createDoor({ version, host, stop }: DoorOptions): net.Server {
   }
 }
 
-/** `/host` carries the frames of a window and this host; `/port/<n>` a connection to a running preview or a sign-in. */
-async function serveStream(stream: ServerHttp2Stream, path: string, host: DoorOptions['host']): Promise<void> {
+/**
+ * `/host` carries the frames of a window and this host; `/port/<n>` a connection to a running preview or a sign-in;
+ * `/step/<operation>/<task>` what this host asks the app for in that step.
+ */
+async function serveStream(stream: ServerHttp2Stream, path: string, host: DoorOptions['host'], github: DoorOptions['github']): Promise<void> {
   if (path === '/host') {
     stream.respond({ ':status': 200 });
-    serveMessagePort(framePort(stream), host, 'remote');
+    serveMessagePort(framePort(stream, (work) => github.from(stream.session, work)), host, 'remote');
+    return;
+  }
+  if (path.startsWith('/step/')) {
+    stream.respond({ ':status': 200 });
+    github.offer(path, stream);
     return;
   }
   const port = Number(/^\/port\/(\d{1,5})$/u.exec(path)?.[1]);
@@ -81,12 +92,13 @@ async function serveStream(stream: ServerHttp2Stream, path: string, host: DoorOp
   stream.pipe(socket).pipe(stream);
 }
 
-/** A window's stream as the port that `serveMessagePort` serves: each frame a line of JSON. */
-function framePort(stream: ServerHttp2Stream): HostPort {
+/** A window's stream as the port that `serveMessagePort` serves: each frame a line of JSON, which is heard in `within`. */
+function framePort(stream: ServerHttp2Stream, within: (work: () => void) => void): HostPort {
   let receive: (event: { data: unknown }) => void = () => undefined;
   const send = lineStream(stream, (line) => {
     try {
-      receive({ data: decodeBinary(JSON.parse(line)) });
+      const data = decodeBinary(JSON.parse(line));
+      within(() => receive({ data }));
     } catch {
       stream.close(http2.constants.NGHTTP2_PROTOCOL_ERROR);
     }

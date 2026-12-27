@@ -338,7 +338,7 @@ function fakeDesktop(initial: HostStatus = { state: 'starting' }) {
       return status;
     },
     onHostStatus: (listener: (next: HostStatus) => void) => (statusListeners.add(listener), () => statusListeners.delete(listener)),
-    servers: { names: [], add: async () => undefined, show: async () => undefined, forget: async () => undefined, delete: async () => undefined },
+    servers: { names: [], add: async () => undefined, show: async () => undefined, forget: async () => undefined, delete: async () => undefined, withGitHub: async () => [], disallowGitHub: async () => undefined },
     restartHost: async () => undefined,
     revealData: async () => undefined,
     native: noNative

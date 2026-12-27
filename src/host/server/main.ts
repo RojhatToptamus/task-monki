@@ -6,6 +6,7 @@ import { HOST_EXIT_CODES, HOST_STOP_BUDGET_MS } from '../../shared/host/desktopH
 import { createHost, hostFailureReason, profileService, type Host } from '../composeHost';
 import { nodeHostExecutables } from '../nodeExecutables';
 import { createDoor } from './door';
+import { ServerGitHub } from './gitHubSteps';
 import { hostSocketPath } from './line';
 import { logToFile } from './logFile';
 
@@ -15,6 +16,7 @@ import { logToFile } from './logFile';
  */
 const appRoot = path.resolve(__dirname, '../../..');
 const dataRoot = process.argv[2]!;
+const github = new ServerGitHub();
 let host: Host | undefined;
 let door: ReturnType<typeof createDoor> | undefined;
 let stopping = false;
@@ -27,13 +29,14 @@ async function start(): Promise<void> {
     appVersion: version,
     defaultRepositoryPath: '',
     executables: nodeHostExecutables(appRoot),
+    gitHostAccess: (service) => github.access(service),
     service: async ({ persistence }) => {
       // Only who holds the profile asks the shell, and before anything looks for a program.
       process.env.PATH = await loginShellPath((message, error) => console.error(message, error));
-      return profileService({ persistence, app, node: process.execPath, agentCwd: os.homedir() });
+      return { ...profileService({ persistence, app, node: process.execPath, agentCwd: os.homedir() }), stepDelivery: github.delivery };
     }
   });
-  door = createDoor({ version, host: opened, stop: () => void stop() });
+  door = createDoor({ version, host: opened, github, stop: () => void stop() });
   // The profile is this process's, so a socket that is there belongs to a host that is gone.
   const socketPath = hostSocketPath(dataRoot);
   fs.rmSync(socketPath, { force: true });

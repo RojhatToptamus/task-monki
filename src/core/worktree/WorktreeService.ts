@@ -19,6 +19,7 @@ import { filesNamed, ignoredFilesNamed } from '../../shared/finishedWork';
 import { uncommittedFiles } from '../git/GitSnapshotService';
 import { WORKTREE_SETUP_LIMITS } from '../../shared/worktreeSetup';
 import { pathWords } from '../../shared/pathWords';
+import { taskBranchPrefix } from '../../shared/taskBranch';
 import { UserFacingError } from '../../shared/userFacingError';
 
 export interface WorktreeSpec {
@@ -85,7 +86,7 @@ export class WorktreeService {
     task: Task,
     base: { baseRef?: string; baseSha: string }
   ): WorktreeSpec {
-    const branchName = `task-monki/task-${task.id.slice(0, 8)}-${pathWords(task.title) || 'task'}`;
+    const branchName = `${taskBranchPrefix(task.id)}${pathWords(task.title) || 'task'}`;
     return {
       branchName,
       worktreePath: path.join(this.rootDir, task.id),
@@ -336,7 +337,7 @@ export class WorktreeService {
    */
   async removeUntouched(record: WorktreeRecord, repositoryPath: string, options: Pick<RemovalOptions, 'leftOut'> = {}): Promise<WorktreeRecord> {
     this.assertManaged(record);
-    if (!record.branchName.startsWith(`task-monki/task-${record.taskId.slice(0, 8)}-`)) {
+    if (!record.branchName.startsWith(taskBranchPrefix(record.taskId))) {
       throw new Error('The task branch does not match its task.');
     }
     const ref = `refs/heads/${record.branchName}`;
@@ -408,8 +409,7 @@ export class WorktreeService {
     record: WorktreeRecord,
     repositoryPath: string
   ): Promise<void> {
-    const taskPrefix = `task-monki/task-${record.taskId.slice(0, 8)}-`;
-    if (!record.branchName.startsWith(taskPrefix)) {
+    if (!record.branchName.startsWith(taskBranchPrefix(record.taskId))) {
       throw new Error('Managed Design branch does not match its task owner.');
     }
     await git(repositoryPath, [
