@@ -292,6 +292,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
   const changed = new Set<string>();
   const searched: string[] = [];
   const ran: string[] = [];
+  let ranFailed = false;
   const declined: string[] = [];
   /** Steps that did not come to their end, each in its own words. */
   const unfinished: string[] = [];
@@ -308,7 +309,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
     for (const leaf of row.children?.length ? row.children : [row]) {
       const object = objectOf(leaf.detail, leaf.detailKind);
       if (leaf.label === 'Declined') { declined.push(object ?? 'a step'); seen('declined'); }
-      else if (leaf.kind === 'command') { ran.push(object ?? 'a command'); seen('ran'); }
+      else if (leaf.kind === 'command') { ran.push(object ?? 'a command'); ranFailed ||= leaf.status === 'failed' && leaf.tone === 'error'; seen('ran'); }
       else if (leaf.status === 'failed' && leaf.doing) { unfinished.push(sentencePart(leaf)); seen('unfinished'); }
       else if (leaf.kind === 'file') { changed.add(leaf.detail ?? leaf.key); if (!options.countedFiles) seen('changed'); }
       else if (leaf.kind === 'context' && leaf.category === 'search') { searched.push(object ?? ''); seen('searched'); }
@@ -334,7 +335,8 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       case 'listed': return `listed ${one(listed, 'folder')}`;
       case 'changed': return `changed ${one(changed, 'file')}`;
       case 'searched': return searched.length === 1 && searched[0] ? `searched for ${searched[0]}` : `searched ${searched.length === 1 ? 'the code' : `${searched.length} times`}`;
-      case 'ran': return `ran ${one(ran, 'command')}`;
+      // Among several it is found at its own line: a search without a result fails too.
+      case 'ran': return `ran ${one(ran, 'command')}${ranFailed && ran.length === 1 ? ', which failed' : ''}`;
       case 'declined': return `declined ${one(declined, 'step')}`;
       case 'unfinished': return unfinished.length === 1 ? unfinished[0]!
         : unfinished.every((words) => words.startsWith('stopped ')) ? `stopped ${unfinished.length} steps` : `${unfinished.length} steps failed`;

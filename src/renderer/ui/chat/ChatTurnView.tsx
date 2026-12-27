@@ -139,8 +139,11 @@ function Steps({ part }: { part: Extract<ChatPart, { kind: 'steps' }> }) {
   const held = useHeld();
   const id = useId();
   const [only, ...others] = part.steps;
-  // One step that has no more to show than its line opens nothing.
-  if (only?.kind === 'tool' && !others.length && !shownOutput(only) && [only.row.label, only.row.detail].filter(Boolean).join(' ') === part.words) return <OpenLine>{part.words}</OpenLine>;
+  // One step is its own line: it opens to what came of it, or not at all where the line says everything.
+  if (only?.kind === 'tool' && !others.length && !only.row.children?.length) {
+    if (shownOutput(only)) return <StepLine step={only} words={part.words} />;
+    if (part.words.includes(only.row.detail ?? '')) return <OpenLine>{part.words}</OpenLine>;
+  }
   return (
     <Stack gap="items">
       <OpenLine open={open} controls={id} onPress={(event) => held(event.currentTarget, () => setOpen(!open))}>{part.words}</OpenLine>
@@ -156,15 +159,17 @@ function shownOutput(step: Extract<SessionStep, { kind: 'tool' }>): string {
   return [long, error?.trim(), output?.trimEnd()].filter(Boolean).join('\n\n');
 }
 
-function StepLine({ step }: { step: SessionStep }) {
+function StepLine({ step, words: said }: { step: SessionStep; words?: string }) {
   const [open, setOpen] = useState(false);
   const held = useHeld();
   const id = useId();
   const detail = step.kind === 'tool' ? step.row.detail?.split('\n')[0] : undefined;
-  const words = step.kind === 'reasoning' ? reasoningLabel(step.seconds, step.active)
-    : [step.row.label, detail].filter(Boolean).join(' ');
+  const words = said ?? (step.kind === 'reasoning' ? reasoningLabel(step.seconds, step.active)
+    : [step.row.label, detail].filter(Boolean).join(' '));
   const output = step.kind === 'tool' ? shownOutput(step) : '';
-  const inner = step.kind === 'reasoning' ? <Prose text={step.text} /> : output ? <Code label="Output">{output}</Code> : undefined;
+  // Programs say last what went wrong.
+  const from = step.kind === 'tool' && step.row.status === 'failed' ? 'end' : 'start';
+  const inner = step.kind === 'reasoning' ? <Prose text={step.text} /> : output ? <Code label="Output" from={from}>{output}</Code> : undefined;
   if (!inner) return <OpenLine>{words}</OpenLine>;
   return (
     <Stack gap="items">
