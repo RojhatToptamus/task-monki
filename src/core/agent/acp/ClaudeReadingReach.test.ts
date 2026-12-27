@@ -44,7 +44,8 @@ describe('claudeReadingOptions', () => {
     expect(managedSettings).toEqual({ sandbox: { allowManagedExcludedCommandsOnly: true } });
     expect(settings.sandbox.filesystem!.allowRead).toEqual(expect.arrayContaining([at('work', 'tree'), at('work', 'repository', '.git')]));
     expect(settings.sandbox.filesystem!.allowRead).not.toContain(at('work', 'repository'));
-    expect(disallowedTools).toBeUndefined();
+    // Its answer would end the turn before the agent said anything.
+    expect(disallowedTools).toEqual(['ExitPlanMode']);
   });
 
   it.each([

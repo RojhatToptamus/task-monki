@@ -15,6 +15,9 @@ export interface ClaudeReadingSession {
 /** What Claude's own settings can keep a session to. `COMMANDS_ASK` is a system without a sandbox where a checkout makes no links. */
 type Containment = 'SANDBOX' | 'COMMANDS_ASK' | 'NO_COMMANDS';
 
+/** Plan mode ends with this question. The app never says yes to it here, and Claude Code ends the turn at a no, without an answer. */
+const LEAVES_READING = ['ExitPlanMode'];
+
 /**
  * The options that keep a session to its folder, its repository's Git data and what the person gave.
  *
@@ -37,7 +40,7 @@ export async function claudeReadingOptions(session: ClaudeReadingSession, contai
   if (contained !== 'SANDBOX') {
     return {
       settingSources,
-      ...(contained === 'NO_COMMANDS' ? { disallowedTools: ['Bash', 'PowerShell'] } : { disallowedTools: ['PowerShell'] }),
+      disallowedTools: [...LEAVES_READING, 'PowerShell', ...(contained === 'NO_COMMANDS' ? ['Bash'] : [])],
       settings: {
         // Where nothing contains a command, Claude does not approve one by itself. The web and its own helpers need that approval too, so they are named.
         useAutoModeDuringPlan: false,
@@ -48,6 +51,7 @@ export async function claudeReadingOptions(session: ClaudeReadingSession, contai
   }
   return {
     settingSources,
+    disallowedTools: LEAVES_READING,
     settings: {
       permissions,
       sandbox: {
