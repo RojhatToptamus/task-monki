@@ -17,7 +17,7 @@ import { pieces } from '../../parts/piece';
 const LIST_FLOATS = 1_000;
 const SLIDE = { duration: '--motion-move', easing: '--ease-in-out' } as const;
 
-const LIST_KEYS = {
+export const LIST_KEYS = {
   begin: { code: 'KeyN', name: 'N' },
   find: { code: 'KeyK', name: 'K' },
   toggle: { code: 'KeyB', name: 'B' },
@@ -25,6 +25,11 @@ const LIST_KEYS = {
   previous: { code: 'BracketLeft', name: '[', shift: true },
   needs: { code: 'KeyA', name: 'A', alt: true }
 } satisfies Record<string, Keys>;
+
+/** Puts the caret into the field of the new chat or the new Design that the page shows. */
+export function writeInNew(): void {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(`main ${pieces('chat-field')} textarea`)?.focus({ preventScroll: true }));
+}
 
 export interface ListFrame {
   /** The list, beside the page or over it. */
@@ -87,7 +92,7 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
   // A new one is a field to write in, also where it shows already.
   const begin = host.begin && (() => {
     host.begin!();
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`main ${pieces('chat-field')} textarea`)?.focus({ preventScroll: true }));
+    writeInNew();
   });
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {

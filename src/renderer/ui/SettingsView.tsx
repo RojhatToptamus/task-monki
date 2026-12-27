@@ -153,6 +153,17 @@ export interface SettingsViewProps {
   notice?: ReactNode;
 }
 
+/**
+ * The places of Settings, in the order of its list: this computer's own and the team's, which comes first in the browser.
+ * Agents and Appearance stand on every platform, Repositories where there is This computer or a team, and This
+ * computer's other sections where it is.
+ */
+export function settingsSections({ local, team, signedIn, memberships = [] }: { local: boolean; team: boolean; signedIn: boolean; memberships?: Parameters<typeof teamSections>[1] | undefined }) {
+  const own: Array<{ id: SettingsSection; label: string }> = APP_SECTIONS.filter((item) => item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && signedIn) || local);
+  const teams: Array<{ id: SettingsSection; label: string }> = team ? teamSections(signedIn, memberships) : [];
+  return { own, teams, groups: local ? [own, teams] : [teams, own] };
+}
+
 const LOCAL_SECTIONS = new Set<SettingsSection>(['models', 'profiles', 'secrets', 'tools', 'updates']);
 
 /**
@@ -164,12 +175,9 @@ const LOCAL_SECTIONS = new Set<SettingsSection>(['models', 'profiles', 'secrets'
 export function SettingsView(props: SettingsViewProps) {
   const { local } = props;
   const status = useHubAccount(props.team?.hub)?.status;
-  const team = props.team ? teamSections(status?.state === 'SIGNED_IN', props.team.session?.member?.memberships ?? []) : [];
   const session = status?.state === 'SIGNED_IN' ? props.team?.session : undefined;
-  // Agents and Appearance on every platform; Repositories where there is This computer or a team;
-  // This computer's other sections where it is.
-  const own = APP_SECTIONS.filter((item) => item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && session) || Boolean(local));
-  const items = local ? [...own, ...team] : [...team, ...own];
+  const { teams: team, groups } = settingsSections({ local: Boolean(local), team: Boolean(props.team), signedIn: status?.state === 'SIGNED_IN', memberships: props.team?.session?.member?.memberships });
+  const items = groups.flat();
   const [wanted, setWanted] = useState<SettingsSection>(props.initialSection ?? items[0]!.id);
   const go = (next: SettingsSection) => {
     setWanted(next);
@@ -177,7 +185,6 @@ export function SettingsView(props: SettingsViewProps) {
   };
   const section = items.some((item) => item.id === wanted) ? wanted : isTeamSection(wanted) && team[0] ? team[0].id : items[0]!.id;
 
-  const groups = local ? [own, team] : [team, own];
   return (
     <Page width="form" notice={props.notice} side={(
       <SideList label="Settings" title="Settings">

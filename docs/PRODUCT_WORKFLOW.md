@@ -27,8 +27,9 @@ Chats without a task are not on the board.
 
 - The Chats page lists every chat of This computer. Chats that wait for the person
   come first, then the others by their last change.
-- Cmd+K finds a chat or a task by its name or by words in it. Cmd+N begins a new
-  chat. Both use Ctrl on other systems.
+- Cmd+K finds a task, a chat or a Design by its name or by words in it, and does the
+  steps of the app with the keyboard. Cmd+N begins a new chat. Both use Ctrl on other
+  systems.
 - Side chat opens on Overview, Agent and Review once the task's work has begun. A
   question can be about a finding, lines, a file, a section of the walkthrough or a
   pull request discussion. An answer reaches the main chat only when the person puts
