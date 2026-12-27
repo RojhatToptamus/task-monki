@@ -37,6 +37,8 @@ export const DESIGN_OPERATIONS = {
    */
   createDesign: command<CreateDesignRequest, DesignDetailSnapshot, RemoteCreateDesignInput>({
     parse: object('the request'),
+    // Its canvas is the desktop's own.
+    needsScreen: () => true,
     remote: { access: 'create', delivery: 'held' }
   }),
   inspectDesignRepository: query<import('../../design').InspectDesignRepositoryRequest, DesignRepositoryInspection>({ parse: object('the request') }),

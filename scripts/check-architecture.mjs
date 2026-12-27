@@ -17,6 +17,8 @@ const APP_ENTRIES = [
   'src/electron/main.ts',
   'src/electron/preload.ts',
   'src/host/desktop/main.ts',
+  'src/host/server/main.ts',
+  'src/host/server/relay.ts',
   'src/renderer/main.tsx',
   'src/core/agent/acp/claude-agent-acp-loader.mjs',
   'src/core/agent/clientTools/client-tool-mcp-server.mjs',

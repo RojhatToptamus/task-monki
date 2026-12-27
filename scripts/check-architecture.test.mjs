@@ -70,6 +70,8 @@ describe('architecture dependency checks', () => {
       'src/electron/main.ts': 'export const main = true;\n',
       'src/electron/preload.ts': 'export const preload = true;\n',
       'src/host/desktop/main.ts': "import { service } from '../../core/app/service';\nexport const host = service;\n",
+      'src/host/server/main.ts': 'export {};\n',
+      'src/host/server/relay.ts': 'export {};\n',
       'src/renderer/main.tsx': 'export const window = true;\n',
       'src/core/agent/acp/claude-agent-acp-loader.mjs': 'export {};\n',
       'src/core/agent/clientTools/client-tool-mcp-server.mjs': 'export {};\n',

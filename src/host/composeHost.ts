@@ -1,9 +1,15 @@
 import path from 'node:path';
 import { TaskManagerService } from '../core/app/TaskManagerService';
+import { resolveClaudeAgentAcpLoaderPath, resolveClaudeAgentAcpPath } from '../core/agent/acp/AcpConnectionLaunch';
+import { resolveDesignSkillPackRoot } from '../core/design/DesignSkillPack';
 import { configureAgentGitHostFolder } from '../core/git/gitHostCredentials';
 import { configureOwnedProcessLauncher } from '../core/process/ownedProcess';
 import { AppEventBus } from '../core/runner/AppEventBus';
 import { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
+import { DatabaseIntegrityError, DatabaseVersionError, SqlitePersistenceError } from '../core/storage/sqlite/SqliteErrors';
+import { StoreOwnedElsewhereError } from '../core/storage/StoreOwnershipLease';
+import { taskWorktreeRoot } from '../core/worktree/WorktreeService';
+import type { HostFailureReason } from '../shared/host/desktopHost';
 import { HostDispatcher, type GitHostAccess } from './dispatcher';
 
 export type ServiceOptions = NonNullable<ConstructorParameters<typeof TaskManagerService>[3]>;
@@ -107,6 +113,42 @@ export async function createHost(config: HostConfig): Promise<Host> {
     await persistence.close().catch(() => undefined);
     throw error;
   }
+}
+
+/**
+ * A person's own service in one profile: what stands beside the database, and the adapter that ships
+ * with the app. `node`: the program that runs it as Node.
+ */
+export function profileService({ persistence, app, node, agentCwd }: {
+  persistence: ApplicationPersistence;
+  app: { isPackaged: boolean; resourcesPath: string; appPath: string };
+  node: string;
+  agentCwd: string;
+}) {
+  const { profileRoot, connectionsRoot } = persistence.paths;
+  return {
+    worktreeRoot: taskWorktreeRoot(),
+    agentCwd,
+    connections: { root: connectionsRoot },
+    programsRoot: path.join(profileRoot, 'programs'),
+    claudeAdapter: { node, loader: resolveClaudeAgentAcpLoaderPath(app), adapterEntry: resolveClaudeAgentAcpPath(app) },
+    log: (message: string) => console.error(message),
+    previewEnabled: true,
+    previewRoot: path.join(profileRoot, 'preview-runtime'),
+    designSkillRoot: resolveDesignSkillPackRoot(app),
+    reviewSnapshotRoot: path.join(profileRoot, 'review-snapshots'),
+    clientToolCredentialRoot: path.join(profileRoot, 'client-tool-credentials')
+  } satisfies ReturnType<HostConfig['service']>;
+}
+
+/** Why a host could not start, from what its start threw. */
+export function hostFailureReason(error: unknown): HostFailureReason {
+  if (error instanceof StoreOwnedElsewhereError) return 'PROFILE_LOCKED';
+  if (error instanceof DatabaseVersionError) return error.actualVersion < error.supportedVersion ? 'PROFILE_OLDER_VERSION' : 'PROFILE_OTHER_VERSION';
+  if (error instanceof DatabaseIntegrityError || (error instanceof SqlitePersistenceError && (error.kind === 'CORRUPT' || error.kind === 'NOT_DATABASE'))) {
+    return 'PROFILE_CORRUPT';
+  }
+  return 'STARTUP';
 }
 
 async function closeHost(dispatcher: HostDispatcher, service: TaskManagerService, persistence: ApplicationPersistence): Promise<void> {

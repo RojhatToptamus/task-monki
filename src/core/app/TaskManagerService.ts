@@ -251,7 +251,7 @@ import { PreviewAgent, resolvePreviewAgentExecution } from '../preview/agent/Pre
 import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
-import { chatTitleFrom, isTurnUnderWay } from '../../shared/chat';
+import { chatTitleFrom, isTurnUnderWay, waitingInOrder } from '../../shared/chat';
 import { canRemoveWorktree, lastCompletedTurn, summaryTurn } from '../../shared/finishedWork';
 import { sameFiles } from '../../shared/gitContent';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
@@ -1604,6 +1604,20 @@ export class TaskManagerService {
    */
   async connectionKeyAdded(connectionId: string): Promise<ConnectionSummary> {
     return this.connections.keyAdded(connectionId);
+  }
+
+  /**
+   * Whether a stop would spoil something: a turn that runs or asks, or a message that would go out by
+   * itself, which is held after a restart. One that is held already loses nothing.
+   */
+  async hasWork(): Promise<boolean> {
+    const [runtime, tasks] = await Promise.all([this.agentRuntimeStore.snapshot(), this.store.snapshot()]);
+    return runtime.runs.some(({ status }) => isTurnUnderWay(status) && status !== 'RECOVERY_REQUIRED') || waitingInOrder(tasks.chatMessages).length > 0;
+  }
+
+  /** The ports of the previews that run on this computer. */
+  previewPorts(): Promise<number[]> {
+    return this.applications.ports();
   }
 
   /** Each connection's turns now, and the unarchived tasks with a session on it. */
