@@ -12,8 +12,10 @@ import type { ChatRecords } from '../../model/chat/chatThread';
 import { ChatView, type ChatViewProps } from './ChatView';
 import type { ChatHost } from './chatHost';
 import { NotifyProvider } from '../NotifyContext';
+import { Dialog } from '../../parts/Dialog';
 import { SETUP_STOPPED } from '../../../shared/worktreeSetup';
 import { pieces } from '../../parts/piece';
+import { TextField } from '../../parts/TextField';
 import { waits } from '../../test/rank';
 
 afterEach(() => vi.useRealTimers());
@@ -408,10 +410,24 @@ describe('the page keys in the field', () => {
     field().setSelectionRange(4, 4);
     expect(fireEvent.keyDown(field(), { key: 'PageUp' })).toBe(false);
     expect(thread.scrollTop).toBeLessThan(600);
+    // A box around the field that is a little higher inside scrolls nothing for it.
+    size(field().parentElement!, 100, 120);
     fireEvent.keyDown(field(), { key: 'PageDown' });
     expect(thread.scrollTop).toBe(1_000);
     expect(document.activeElement).toBe(field());
     expect(field().selectionStart).toBe(4);
+  });
+
+  it('stay in a dialog that the chat opened: neither the page nor the search behind it moves', () => {
+    show(answered(), { above: <Dialog title="Commit" onClose={vi.fn()}><TextField lines={3} label="Description" value="" onChange={vi.fn()} /></Dialog> });
+    const thread = screen.getByRole('region', { name: 'Chat' });
+    size(thread, 500, 3_000);
+    thread.scrollTop = 1_000;
+    const words = screen.getByRole('textbox', { name: 'Description' });
+    expect(fireEvent.keyDown(words, { key: 'PageUp' })).toBe(true);
+    expect(fireEvent.keyDown(words, { key: 'f', metaKey: true })).toBe(true);
+    expect(thread.scrollTop).toBe(1_000);
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
   it('stay with a long message that scrolls that way itself', () => {
@@ -426,6 +442,62 @@ describe('the page keys in the field', () => {
     // At its top there is nothing above it, so the key goes on to the chat.
     fireEvent.keyDown(field(), { key: 'PageUp' });
     expect(thread.scrollTop).toBeLessThan(600);
+  });
+});
+
+describe('the keys in the thread', () => {
+  const open = () => {
+    show(answered());
+    const thread = screen.getByRole('region', { name: 'Chat' });
+    Object.defineProperty(thread, 'clientHeight', { value: 500, configurable: true });
+    Object.defineProperty(thread, 'scrollHeight', { value: 3_000, configurable: true });
+    // As the styles say it: what fades out at the foot, and one line of words.
+    thread.style.setProperty('scroll-padding-bottom', '64px');
+    (thread.firstElementChild as HTMLElement).style.lineHeight = '22px';
+    thread.scrollTop = 1_000;
+    return thread;
+  };
+  /** Whether the app took the key. Else the browser would move by a number of pixels that a growing turn makes wrong. */
+  const takes = (element: HTMLElement, key: string, held = {}) => !fireEvent.keyDown(element, { key, ...held });
+
+  it('lead to its start and its end, not a number of pixels away', () => {
+    const thread = open();
+    expect(takes(thread, 'Home')).toBe(true);
+    expect(thread.scrollTop).toBe(0);
+    expect(takes(thread, 'End')).toBe(true);
+    expect(thread.scrollTop).toBe(3_000);
+  });
+
+  it('turn a page by what could be read of it, so no line is seen only as it fades out', () => {
+    const thread = open();
+    for (const [key, held] of [['PageDown', {}], [' ', {}]] as const) {
+      thread.scrollTop = 1_000;
+      expect(takes(thread, key, held)).toBe(true);
+      expect(thread.scrollTop).toBe(1_000 + 500 - 64 - 22);
+    }
+    expect(takes(thread, ' ', { shiftKey: true })).toBe(true);
+    expect(thread.scrollTop).toBe(1_000);
+    // A long message in a small window leaves less of the thread than the fade is high. The page still goes the way of the key.
+    Object.defineProperty(thread, 'clientHeight', { value: 68, configurable: true });
+    expect(takes(thread, 'PageUp')).toBe(true);
+    expect(thread.scrollTop).toBe(1_000 - 22);
+  });
+
+  it('stay with what has them: a button its space bar, and a box its own scroll', () => {
+    const thread = open();
+    const button = screen.getByRole('button', { name: 'Copy the answer' });
+    expect(takes(button, ' ')).toBe(false);
+    expect(takes(button, 'PageDown')).toBe(true);
+    const box = button.parentElement!;
+    box.style.overflowY = 'auto';
+    Object.defineProperty(box, 'clientHeight', { value: 100, configurable: true });
+    Object.defineProperty(box, 'scrollHeight', { value: 400, configurable: true });
+    expect(takes(button, 'PageDown')).toBe(false);
+    // It has nothing above it, so that way the thread moves.
+    thread.scrollTop = 1_000;
+    expect(takes(button, 'PageUp')).toBe(true);
+    expect(thread.scrollTop).toBeLessThan(1_000);
+    expect(takes(button, 'Home', { ctrlKey: true })).toBe(false);
   });
 });
 

@@ -26,20 +26,11 @@ import { chatReferences } from './chatHostBinding';
 import { questionInField, RequestCard } from './RequestCard';
 import { useLatest } from './useLatest';
 import { useChatStep } from './useChatStep';
-import { useThreadScroll } from './useThreadScroll';
+import { threadMove, useThreadScroll } from './useThreadScroll';
 import { useLeaving, type OutgoingMessage, type Revising } from './writing';
 
 function isFindKey(event: globalThis.KeyboardEvent): boolean {
   return (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';
-}
-
-/** Where the field of a message has nothing to scroll that way itself, its page keys turn the pages of the thread. */
-function turnsPage(event: React.KeyboardEvent): -1 | 1 | undefined {
-  const field = event.target;
-  if (event.defaultPrevented || event.nativeEvent.isComposing || !(field instanceof HTMLTextAreaElement) || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return undefined;
-  if (event.key === 'PageUp') return field.scrollTop > 0 ? undefined : -1;
-  if (event.key === 'PageDown') return field.scrollTop + field.clientHeight < field.scrollHeight - 1 ? undefined : 1;
-  return undefined;
 }
 
 const onVisibility = (changed: () => void) => {
@@ -178,7 +169,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     };
   }, [starts, host, chatId, detail.chatMessages]);
 
-  const { scroller, content, atEnd, toEnd, page, hold } = useThreadScroll({
+  const { scroller, content, atEnd, toEnd, move, hold } = useThreadScroll({
     ...(props.earlier && !props.earlier.loading && !props.earlier.failed ? { onNearTop: props.earlier.onLoad } : {}),
     ...(chat.readAt && !thread.working ? { startAt: firstUnread(thread, chat.readAt) } : {})
   });
@@ -404,10 +395,12 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
 
   const escapeAt = useRef(0);
   const onKeyDown = (event: React.KeyboardEvent) => {
-    const turns = turnsPage(event);
-    if (turns) {
+    // A dialog that something in the chat opened stands over the app, and has its keys for itself.
+    if (!event.currentTarget.contains(event.target as Node)) return;
+    const to = threadMove(event, scroller.current);
+    if (to !== undefined) {
       event.preventDefault();
-      page(turns);
+      move(to);
       return;
     }
     if (isFindKey(event.nativeEvent)) {
