@@ -735,6 +735,13 @@ Archive is a non-destructive workflow transition to `ARCHIVED`. It removes the t
 from active workflow handling but keeps Task Monki records, evidence, worktree
 records, artifacts, provider session references, and links between branched tasks.
 Archive is blocked while the task's own run or provider request is active.
+An archived task leaves the board and the Done tab. One line, **Archived**, at the foot of
+what is done opens to those tasks. A saved view that names the phase Archived shows them
+among the others.
+**Archive all** at the head of the Done column archives the finished tasks on this
+computer that the column shows, from two on, as the chat list does it for several chats: a
+task that an agent works on stays, and one Undo brings all of them back. A runner's task
+is archived on its own page.
 Nothing of an archived task keeps running: its side chats stop, its preview stops
 with its data kept, and its agent's sessions are released.
 Archive asks for no confirmation: its toast offers Undo, and an archived task's

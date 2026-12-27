@@ -1,15 +1,17 @@
 import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import type { AgentInteractionDecision, InteractionRequestRecord, Repository } from '../../shared/contracts';
+import type { AgentInteractionDecision, Board, InteractionRequestRecord, Repository } from '../../shared/contracts';
 import { resolveBoardNavigationTarget } from '../model/boardKeyboardNavigation';
 import { inboxInteractionDecisions } from '../model/inboxDecisions';
 import { type TaskAttentionKind, type TaskAttentionTone } from '../model/taskAttention';
 import {
+  archivable,
   listColumn,
   listedAttention,
   listedCardVM,
   listInbox,
   listMixesLocations,
   listView,
+  partArchived,
   runnerPlace,
   type ListedTask,
   type RunnerPlaceVM
@@ -19,6 +21,7 @@ import {
   selectTaskCardRepositoryIdentity,
   shouldShowInboxRepository,
   tasksSpanMultipleRepositories,
+  type BoardColumnDef,
   type NavView,
   type TaskCardSource,
   type TaskCardVM
@@ -31,6 +34,7 @@ import { pullRequestIcon } from './PullRequestIcon';
 import { State } from '../parts/State';
 import { Card } from '../parts/Card';
 import { Columns } from '../parts/Columns';
+import { Disclosure } from '../parts/Disclosure';
 import { Line } from '../parts/Line';
 import { List } from '../parts/List';
 import { Row } from '../parts/Row';
@@ -58,6 +62,8 @@ export interface LocalListActions {
   repositories: readonly Repository[];
   /** Its menu, while This computer can act on it. */
   onArchive?(id: string): void;
+  /** Several at once, with one step back for all. `working`: those that stay, because an agent works on them. */
+  onArchiveAll?(ids: string[], working: number): Promise<void>;
   onRequestDelete?(id: string): void;
   onRename?(id: string, title: string): Promise<unknown>;
 }
@@ -75,7 +81,8 @@ function repositoryIdentity(item: ListedTask, repositoriesById: ReadonlyMap<stri
 
 /** The board: the four phase lanes, each with the tasks of both locations it holds. */
 export function TaskBoard({
-  items,
+  items: held,
+  board,
   taskTitles,
   whole = true,
   reading = false,
@@ -84,6 +91,8 @@ export function TaskBoard({
   onSelect
 }: {
   items: readonly ListedTask[];
+  /** The saved view that shows. */
+  board?: Board;
   taskTitles: ReadonlyMap<string, string>;
   /** Its tasks are not read yet: each lane holds card bones (DESIGN.md §6.6). */
   reading?: boolean;
@@ -97,9 +106,23 @@ export function TaskBoard({
   const [activeTaskByColumn, setActiveTaskByColumn] = useState<Record<string, string>>({});
   const taskButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const repositoriesById = new Map((local?.repositories ?? NO_REPOSITORIES).map((repository) => [repository.id, repository]));
-  const cardsByColumn = BOARD_COLUMNS.map((column) => listColumn(items, column));
-  const mixed = listMixesLocations(items);
-  const showRepository = spansRepositories(items);
+  // Those on their way to the archive leave at once; one that could not go comes back.
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const { items, archived } = partArchived(held, board);
+  const cardsByColumn = BOARD_COLUMNS.map((column) => listColumn(items.filter((item) => !leaving.has(item.id)), column));
+  const mixed = listMixesLocations(held);
+  const showRepository = spansRepositories(held);
+  const archiveAll = async ({ ids, working }: { ids: string[]; working: number }) => {
+    setLeaving(new Set(ids));
+    await local?.onArchiveAll?.(ids, working);
+    setLeaving(new Set());
+  };
+  const vmOf = (item: ListedTask, column: BoardColumnDef) => listedCardVM(item, {
+    columnKey: column.key,
+    taskTitles,
+    mixed,
+    ...repositoryIdentity(item, repositoriesById, showRepository)
+  });
 
   const moveFocus = (event: ReactKeyboardEvent<HTMLButtonElement>, columnIndex: number, taskIndex: number) => {
     const target = resolveBoardNavigationTarget(
@@ -124,21 +147,18 @@ export function TaskBoard({
         const activeTaskId = cards.some((task) => task.id === activeTaskByColumn[column.key])
           ? activeTaskByColumn[column.key]
           : cards[0]?.id;
+        const finished = archivable(cards);
         return (
-          <Section key={column.key} title={column.label} count={whole ? cards.length : undefined}>
+          <Section key={column.key} title={column.label} count={whole ? cards.length : undefined}
+            steps={column.key === 'done' && local?.onArchiveAll && finished.ids.length > 1 ? <Button look="plain" onPress={() => void archiveAll(finished)}>Archive all</Button> : null}>
             <Stack gap="items">
-              {columnIndex === 0 && whole && items.length === 0 ? empty : null}
+              {columnIndex === 0 && whole && held.length === 0 ? empty : null}
               {/* A column that already holds cards counts them; a skeleton there would read as one more. */}
               {reading && cards.length === 0 ? <CardSkeleton /> : null}
               {cards.map((item, taskIndex) => (
                 <TaskCard
                   key={item.id}
-                  vm={listedCardVM(item, {
-                    columnKey: column.key,
-                    taskTitles,
-                    mixed,
-                    ...repositoryIdentity(item, repositoriesById, showRepository)
-                  })}
+                  vm={vmOf(item, column)}
                   tabIndex={item.id === activeTaskId ? 0 : -1}
                   buttonRef={(button) => {
                     if (button) taskButtonRefs.current.set(item.id, button);
@@ -150,12 +170,27 @@ export function TaskBoard({
                   {...(local ? { local } : {})}
                 />
               ))}
+              {column.key === 'done' && archived.length ? (
+                <ArchivedTasks count={archived.length}>{() => <Stack gap="items">{taskCards(archived, (item) => ({ ...vmOf(item, column), showState: false }), onSelect, local)}</Stack>}</ArchivedTasks>
+              ) : null}
             </Stack>
           </Section>
         );
       })}
     </Columns>
   );
+}
+
+/** What is archived, at the foot of what is done: one quiet line until the person opens it. The cards are drawn only then, and it says for them all that they are archived. */
+function ArchivedTasks({ count, children }: { count: number; children(): ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <Disclosure label="Archived" end={<Text role="note">{count}</Text>} open={open} onToggle={setOpen}>{open ? children() : null}</Disclosure>;
+}
+
+function taskCards(items: readonly ListedTask[], vmOf: (item: ListedTask) => TaskCardVM, onSelect: (target: TaskTarget, trigger?: HTMLElement) => void, local: LocalListActions | undefined) {
+  return items.map((item) => (
+    <TaskCard key={item.id} vm={vmOf(item)} onSelect={(_id, trigger) => onSelect({ id: item.id, hostId: item.hostId, location: item.location }, trigger)} {...(local ? { local } : {})} />
+  ));
 }
 
 /** A card while its task is not read: its title and one fact as bones. */
@@ -181,30 +216,27 @@ export function TaskCardGrid({
   local?: LocalListActions;
   onSelect(target: TaskTarget, trigger?: HTMLElement): void;
 }) {
-  const shown = listView(items, view);
-  const showRepo = spansRepositories(shown);
+  const parted = partArchived(items);
+  const shown = listView(parted.items, view);
+  const archived = view === 'done' ? listView(parted.archived, view) : [];
+  const showRepo = spansRepositories([...shown, ...archived]);
   const repositoriesById = new Map((local?.repositories ?? NO_REPOSITORIES).map((repository) => [repository.id, repository]));
-  const mixed = listMixesLocations(shown);
-  return (
-    reading || shown.length ? (
+  const mixed = listMixesLocations([...shown, ...archived]);
+  const vmOf = (item: ListedTask) => listedCardVM(item, {
+    showReviewCount: view === 'review',
+    taskTitles,
+    columnKey: view === 'active' ? 'progress' : view,
+    mixed,
+    ...repositoryIdentity(item, repositoriesById, showRepo)
+  });
+  return (<>
+    {reading || shown.length ? (
       <Columns kind="grid">
-        {reading ? <><CardSkeleton /><CardSkeleton /></> : shown.map((item) => (
-          <TaskCard
-            key={item.id}
-            vm={listedCardVM(item, {
-              showReviewCount: view === 'review',
-              taskTitles,
-              columnKey: view === 'active' ? 'progress' : view,
-              mixed,
-              ...repositoryIdentity(item, repositoriesById, showRepo)
-            })}
-            onSelect={(_id, trigger) => onSelect({ id: item.id, hostId: item.hostId, location: item.location }, trigger)}
-            {...(local ? { local } : {})}
-          />
-        ))}
+        {reading ? <><CardSkeleton /><CardSkeleton /></> : taskCards(shown, vmOf, onSelect, local)}
       </Columns>
-    ) : whole ? <Empty>Nothing here right now.</Empty> : null
-  );
+    ) : whole ? <Empty>Nothing here right now.</Empty> : null}
+    {archived.length ? <ArchivedTasks count={archived.length}>{() => <Columns kind="grid">{taskCards(archived, (item) => ({ ...vmOf(item), showState: false }), onSelect, local)}</Columns>}</ArchivedTasks> : null}
+  </>);
 }
 
 /**

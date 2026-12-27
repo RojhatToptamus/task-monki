@@ -34,6 +34,7 @@ export interface LocalColumnProps {
   /** Its cards' menus and Inbox answers, while its engine can act on them. */
   onRespondToInteraction?(interaction: InteractionRequestRecord, decision: AgentInteractionDecision): Promise<void>;
   onArchive?(taskId: string): void;
+  onArchiveAll?(taskIds: string[], working: number): Promise<void>;
   onRequestDelete?(taskId: string): void;
   onRename?(taskId: string, title: string): Promise<unknown>;
   repositorySetupState: RepositorySetupState;
@@ -115,6 +116,7 @@ export function MainColumn({
   const cards = local ? {
     host: local.host, repositories: local.repositories,
     ...(local.onArchive && local.onRequestDelete ? { onArchive: local.onArchive, onRequestDelete: local.onRequestDelete } : {}),
+    ...(local.onArchiveAll ? { onArchiveAll: local.onArchiveAll } : {}),
     ...(local.onRename ? { onRename: local.onRename } : {})
   } : undefined;
   const failed = error ? <Notice>{error}</Notice> : null;
@@ -159,7 +161,7 @@ export function MainColumn({
   }
   // The view's own lists; while they are read, the same lists stand as their skeleton (DESIGN.md §6.6).
   const lists = view === 'board' ? (
-    <TaskBoard items={items} taskTitles={taskTitles} whole={whole} reading={reading}
+    <TaskBoard items={items} {...(board ? { board } : {})} taskTitles={taskTitles} whole={whole} reading={reading}
       // A saved view with no task filters them out; only the whole board is a team's first run.
       {...(!board && onSetUpTeam ? { empty: <EmptyBoard {...(team?.session ? { session: team.session } : {})} onSetUp={onSetUpTeam} /> } : {})}
       {...(cards ? { local: cards } : {})} onSelect={onSelect} />

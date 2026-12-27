@@ -11,6 +11,7 @@ import {
   buildTaskCardVM,
   columnTasks,
   computeNavCounts,
+  isTaskWorkInFlight,
   stateRestatesColumn,
   tasksForView,
   type BoardColumnDef,
@@ -73,6 +74,20 @@ export function listColumn(items: readonly ListedTask[], column: BoardColumnDef)
     ...columnTasks(locals(items), column).map((task) => byId.get(task.id)!),
     ...runners(items).filter((item) => column.phases.includes(runnerPhase(item.task)))
   ];
+}
+
+/** What is archived rests beside the lists, and in them only where a saved view asks for it. */
+export function partArchived(items: readonly ListedTask[], board?: Board): { items: ListedTask[]; archived: ListedTask[] } {
+  if (board?.workflowPhases.includes('ARCHIVED')) return { items: [...items], archived: [] };
+  const isArchived = (item: ListedTask) => item.task.workflowPhase === 'ARCHIVED';
+  return { items: items.filter((item) => !isArchived(item)), archived: items.filter(isArchived) };
+}
+
+/** The finished tasks on this computer that go to the archive together, and those of them that an agent still works on, which stay. */
+export function archivable(done: readonly ListedTask[]): { ids: string[]; working: number } {
+  const finished = locals(done).filter((task) => task.workflowPhase !== 'ARCHIVED');
+  const free = finished.filter((task) => !isTaskWorkInFlight(task));
+  return { ids: free.map((task) => task.id), working: finished.length - free.length };
 }
 
 /** Running, In review and Done: a runner task by its phase, as its board column has it. */
