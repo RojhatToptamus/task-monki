@@ -67,6 +67,21 @@ describe('ReviewSnapshotStore', () => {
     expect(diff).not.toContain('staged.js');
   });
 
+  it('sees an edit of the same length made as soon as Git wrote its index', async () => {
+    const { repo, store } = await repository();
+    // Git compares the times of a file by the second. These are set, so that the test does not race with them.
+    await git(repo, ['config', 'core.trustctime', 'false']);
+    const second = new Date('2026-01-01T10:00:00Z');
+    const file = path.join(repo, 'app.js');
+    await fs.utimes(file, second, second);
+    await git(repo, ['add', 'app.js']);
+    await fs.utimes(path.join(repo, '.git', 'index'), second, second);
+    const before = await store.capture(repo);
+    await write(repo, 'app.js', 'export const a = 1;\nexport const b = 3;\n');
+    await fs.utimes(file, second, second);
+    expect(await store.filesBetween(repo, before, await store.capture(repo))).toMatchObject([{ path: 'app.js', additions: 1, deletions: 1 }]);
+  });
+
   it('runs no repository hook, even one the checkout itself carries, while capturing', async () => {
     const { repo, store } = await repository();
     const marker = path.join(path.dirname(repo), 'hook-ran');
