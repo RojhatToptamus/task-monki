@@ -103,7 +103,7 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
       const result = await client.ops.getTaskDetail({ taskId }, { signal: controller.signal });
       if (!fresh()) return;
       // A reader who does not read the repository reads no words of its agent.
-      live.change((output) => (result.kind === 'FULL' ? liveAfterRead(output, result.detail) : NO_LIVE_OUTPUT));
+      live.change((output) => (result.kind === 'FULL' ? liveAfterRead(output, result.detail, result.liveOutput) : NO_LIVE_OUTPUT));
       setUnread(false);
       if (read > outdated.current) outdated.current = 0;
       if (saved.current && read > saved.current.read) saved.current = undefined;

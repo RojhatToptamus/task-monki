@@ -80,7 +80,7 @@ import {
   tooOldReadiness
 } from '../AgentRuntimeReadiness';
 import { agentServersRequiringLossRecovery } from '../AgentRuntimeRecovery';
-import { LiveRunOutput, splitUtf8Text } from '../runOutput';
+import { splitUtf8Text } from '../runOutput';
 import { TurnCapacityError } from '../AgentOrchestrator';
 import {
   MANAGED_ATTACHMENT_PATH,
@@ -524,9 +524,6 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   /** When this lane's provider last sent anything: how long its process has been idle. */
   private providerActivityAt = Date.now();
 
-  /** The turns' streamed words as they pass redaction. */
-  private readonly liveOutput: LiveRunOutput;
-
   constructor(
     private readonly taskRuntime: TaskAgentRuntimeAccess,
     private readonly providerRuntime: AgentRuntimeStore,
@@ -534,7 +531,6 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     readonly profile: AcpRuntimeProfile,
     private readonly options: AcpRuntimeAdapterOptions
   ) {
-    this.liveOutput = new LiveRunOutput(appEvents);
     this.descriptor = profile.descriptor;
     this.hostSensitiveValues = sensitiveEnvironmentValues(
       profile.environmentPolicy,
@@ -3063,7 +3059,6 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   async shutdown(): Promise<void> {
     this.shuttingDown = true;
     const failures: unknown[] = [];
-    this.liveOutput.close();
     const laneFailures: unknown[] = [];
     if (this.readOnlyLane) {
       try {
@@ -5278,7 +5273,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   private async flushRunContent(runId: string, terminal: boolean): Promise<void> {
     if (terminal) await this.flushCredentialCarries(runId);
-    this.liveOutput.flush(runId);
+    this.appEvents.liveOutput.flush(runId);
     await this.flushBufferedStreamOutput(runId);
     await this.materializeBufferedContentParts(runId, undefined, terminal);
     if (!terminal) return;
@@ -5294,6 +5289,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         );
       }
     }
+    this.appEvents.liveOutput.end(runId);
   }
 
   private async flushAllContent(terminal: boolean): Promise<void> {
@@ -5400,7 +5396,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
       if (updateType !== 'user_message_chunk' && byteCount > 0) {
         // Shown as it passes redaction; the output artifact keeps it in batches.
-        this.liveOutput.add(run, { kind: updateType === 'agent_message_chunk' ? 'MESSAGE' : 'OTHER', itemId: messageId, text: segment, begunAt: part.startedAt });
+        this.appEvents.liveOutput.add(run, { kind: updateType === 'agent_message_chunk' ? 'MESSAGE' : 'OTHER', itemId: messageId, text: segment, begunAt: part.startedAt });
         const previousOutput = buffer.output.at(-1);
         if (previousOutput?.messageId === messageId) {
           appendBufferedText(previousOutput.chunks, segment, byteCount);

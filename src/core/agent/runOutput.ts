@@ -1,5 +1,5 @@
-import { RUN_OUTPUT_EVENT_MAX_BYTES, type RunOutputPayload, type RunRecord } from '../../shared/contracts';
-import type { AppEventBus } from '../runner/AppEventBus';
+import { RUN_OUTPUT_EVENT_MAX_BYTES, type AppUpdateEvent, type RunOutputPayload, type RunRecord } from '../../shared/contracts';
+import { withWords, type LiveWords } from '../../shared/liveWords';
 
 /** At most one `run.output` event per run in this time, after the first: a fast stream stays a few events a second. */
 export const LIVE_OUTPUT_INTERVAL_MS = 50;
@@ -11,14 +11,21 @@ type OutputRun = Pick<RunRecord, 'taskId' | 'iterationId' | 'id' | 'worktreeId'>
  * carry them, in order. They are live telemetry: the run's stored items and its output
  * artifact are written apart from them, so no word waits on disk to be shown. A run's first words
  * after a quiet interval go out at once; what follows within `LIVE_OUTPUT_INTERVAL_MS` goes out
- * together at its end. A run's entry ends one quiet interval after its last words.
+ * together at its end.
+ *
+ * It alone holds what a message or a command wrote until its stored item says it (`end`), so a page
+ * that opens in the middle reads it (`soFar`).
  */
 export class LiveRunOutput {
+  /** What waits to go out; a run's entry ends one quiet interval after its last words. */
   private readonly runs = new Map<string, { run: OutputRun; pending: RunOutputPayload[]; timer: NodeJS.Timeout }>();
+  private readonly held = new Map<string, { run: OutputRun; words: LiveWords[] }>();
 
-  constructor(private readonly events: Pick<AppEventBus, 'emit'>, private readonly intervalMs = LIVE_OUTPUT_INTERVAL_MS) {}
+  constructor(private readonly events: { emit(event: AppUpdateEvent): void }) {}
 
-  add(run: OutputRun, payload: RunOutputPayload): void {
+  /** `from` counts for an item's first words alone: how much of its text is stored already. */
+  add(run: OutputRun, added: RunOutputPayload): void {
+    const payload = this.hold(run, added);
     const entry = this.runs.get(run.id);
     if (!entry) {
       this.emit(run, [payload]);
@@ -38,9 +45,33 @@ export class LiveRunOutput {
     entry.pending = [];
   }
 
-  close(): void {
-    for (const entry of this.runs.values()) clearTimeout(entry.timer);
-    this.runs.clear();
+  /** The words of an item, or of all items of a run, that are not stored; they are held no more. */
+  end(runId: string, itemId?: string): LiveWords[] {
+    this.flush(runId);
+    const held = this.held.get(runId);
+    if (!held) return [];
+    const ended = held.words.filter((words) => itemId === undefined || words.itemId === itemId);
+    held.words = held.words.filter((words) => !ended.includes(words));
+    if (held.words.length === 0) this.held.delete(runId);
+    return ended;
+  }
+
+  /** What a task's running turns wrote so far, each item as one event that carries all of it. */
+  soFar(taskId: string): AppUpdateEvent[] {
+    return [...this.held.values()].filter(({ run }) => run.taskId === taskId)
+      .flatMap(({ run, words }) => words.filter(({ text }) => text).map((payload) => outputEvent(run, payload)));
+  }
+
+  /** Keeps a message's words or a command's output, and gives them their place. */
+  private hold(run: OutputRun, added: RunOutputPayload): RunOutputPayload {
+    const { kind, itemId, text, from = 0, begunAt } = added;
+    if (kind === 'OTHER' || !itemId) return added;
+    const held = this.held.get(run.id) ?? { run, words: [] };
+    const known = held.words.find((words) => words.itemId === itemId);
+    const payload = { kind, itemId, text, from: known ? known.from + known.text.length : from, ...(begunAt ? { begunAt } : {}) };
+    held.words = withWords(held.words, payload);
+    this.held.set(run.id, held);
+    return payload;
   }
 
   private expiry(runId: string): NodeJS.Timeout {
@@ -53,21 +84,27 @@ export class LiveRunOutput {
       }
       this.flush(runId);
       entry.timer = this.expiry(runId);
-    }, this.intervalMs);
+    }, LIVE_OUTPUT_INTERVAL_MS);
     timer.unref();
     return timer;
   }
 
   private emit(run: OutputRun, payloads: readonly RunOutputPayload[]): void {
     for (const payload of payloads) {
+      let { from } = payload;
       for (const text of splitUtf8Text(payload.text, RUN_OUTPUT_EVENT_MAX_BYTES)) {
-        this.events.emit({
-          type: 'run.output', taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
-          payload: { ...payload, text }, at: new Date().toISOString()
-        });
+        this.events.emit(outputEvent(run, { ...payload, text, ...(from === undefined ? {} : { from }) }));
+        if (from !== undefined) from += text.length;
       }
     }
   }
+}
+
+function outputEvent(run: OutputRun, payload: RunOutputPayload): AppUpdateEvent {
+  return {
+    type: 'run.output', scope: { kind: 'TASK', taskId: run.taskId }, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+    payload, at: new Date().toISOString()
+  };
 }
 
 /** Text in parts of at most `maxBytes` UTF-8 bytes, never splitting a character. */

@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { AppEventBus } from '../core/runner/AppEventBus';
 import type { TaskManagerService } from '../core/app/TaskManagerService';
 import { HostError } from '../shared/host/errors';
 import { HOST_OPERATIONS, isRunnerOnly, OPERATION_NAMES, PREVIEW_SECRETS_METHODS, SHARED_TASK_OPERATIONS, SHELL_OPERATIONS, type OperationName } from '../shared/host/operations';
+import type { TaskDetailPage } from '../shared/taskDetailPage';
+import { makeAgentItemRecord, makeRunRecord } from '../testSupport/rendererRecords';
 import { HostDispatcher } from './dispatcher';
 
 const taskId = '6b4e5fb8-9fac-4d80-9ec7-cf7c8b9daeb4';
@@ -14,8 +17,9 @@ function recordingService() {
     return method;
   });
   const secrets = new Proxy({}, { get: (_target, method: string) => answer(`previewSecrets.${method}`) });
+  const own: Record<string, unknown> = { previewSecrets: secrets, events: new AppEventBus() };
   const service = new Proxy({}, {
-    get: (_target, method: string) => (method === 'previewSecrets' ? secrets : answer(method))
+    get: (_target, method: string) => own[method] ?? answer(method)
   }) as unknown as TaskManagerService;
   return { service, calls };
 }
@@ -40,6 +44,18 @@ function ready(service: TaskManagerService): HostDispatcher {
   const dispatcher = new HostDispatcher(service);
   dispatcher.ready();
   return dispatcher;
+}
+
+/** A task's detail with these records and no others. */
+function taskDetail(records: object) {
+  const none: never[] = [];
+  return {
+    task: { id: taskId, currentIterationId: 'iteration-1' }, runs: none, chats: none, chatMessages: none, chatDrafts: {}, agentSessions: [{ id: 'session-1' }], agentItems: none,
+    agentPlanRevisions: none, agentUsageSnapshots: none, agentSettingsObservations: none, agentSubagentObservations: none,
+    interactionRequests: none, artifacts: none, gitSnapshots: none, events: none, textExcerpts: none, iterations: none, worktrees: none,
+    githubRepositories: none, branchPublications: none, pullRequests: none, ciRollups: none, reviewRollups: none, mergeSnapshots: none,
+    agentServers: none, previewGenerations: none, attachments: none, ...records
+  };
 }
 
 describe('HostDispatcher', () => {
@@ -112,19 +128,29 @@ describe('HostDispatcher', () => {
 
   it('pages the owner\'s task detail as a hub reader\'s: the newest runs first, and earlier ones before a run', async () => {
     const runs = Array.from({ length: 14 }, (_, index) => String(index).padStart(2, '0')).map((number) => ({ id: `000000${number}-0000-4000-8000-000000000000`, sessionId: 'session-1', startedAt: `2026-10-30T00:00:${number}.000Z` }));
-    const none: never[] = [];
-    const snapshot = {
-      task: { id: taskId, currentIterationId: 'iteration-1' }, runs, chats: none, chatMessages: none, chatDrafts: {}, agentSessions: [{ id: 'session-1' }], agentItems: none,
-      agentPlanRevisions: none, agentUsageSnapshots: none, agentSettingsObservations: none, agentSubagentObservations: none,
-      interactionRequests: none, artifacts: none, gitSnapshots: none, events: none, textExcerpts: none, iterations: none, worktrees: none,
-      githubRepositories: none, branchPublications: none, pullRequests: none, ciRollups: none, reviewRollups: none, mergeSnapshots: none,
-      agentServers: none, previewGenerations: none, attachments: none
-    };
-    const service = { getTaskDetail: vi.fn(async () => snapshot) } as unknown as TaskManagerService;
+    const snapshot = taskDetail({ runs });
+    const service = { events: new AppEventBus(), getTaskDetail: vi.fn(async () => snapshot) } as unknown as TaskManagerService;
     const dispatcher = ready(service);
     const latest = await dispatcher.call('getTaskDetail', { taskId }, 'renderer') as { kind: string; paging: { includedRuns: number; olderBeforeRunId: string | null } };
     expect(latest).toMatchObject({ kind: 'FULL', paging: { totalRuns: 14, includedRuns: 12, olderBeforeRunId: runs[2]!.id } });
     const earlier = await dispatcher.call('getTaskDetail', { taskId, beforeRunId: runs[2]!.id }, 'renderer');
     expect(earlier).toMatchObject({ kind: 'FULL', paging: { includedRuns: 2, olderBeforeRunId: null } });
+  });
+
+  it('gives what a running turn wrote so far with the task, once', async () => {
+    const events = new AppEventBus();
+    const run = makeRunRecord({ id: 'run-1', taskId, status: 'RUNNING' });
+    const snapshot = taskDetail({ runs: [run], agentItems: [makeAgentItemRecord({ runId: run.id, providerItemId: 'msg-1', type: 'AGENT_MESSAGE', status: 'IN_PROGRESS', payload: { text: 'First.' } })] });
+    const dispatcher = ready({ events, getTaskDetail: async () => {
+      // A word that comes while the records are read reaches the client as an event.
+      events.liveOutput.add(run, { kind: 'MESSAGE', itemId: 'msg-2', text: ' is' });
+      return snapshot;
+    } } as unknown as TaskManagerService);
+    events.liveOutput.add(run, { kind: 'MESSAGE', itemId: 'msg-1', text: 'First.' });
+    events.liveOutput.add(run, { kind: 'MESSAGE', itemId: 'msg-2', text: 'It' });
+
+    const { liveOutput } = await dispatcher.call('getTaskDetail', { taskId }, 'renderer') as TaskDetailPage;
+    // The first message stands in its record already.
+    expect(liveOutput).toMatchObject([{ type: 'run.output', runId: 'run-1', payload: { itemId: 'msg-2', text: 'It', from: 0 } }]);
   });
 });

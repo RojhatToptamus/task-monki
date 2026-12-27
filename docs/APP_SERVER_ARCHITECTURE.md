@@ -651,7 +651,7 @@ being stopped, if another connection runs it, or if its thread is not the run's.
 The completed item is the record of the same text and replaces what was shown,
 also after a reconnect in the middle of it. Codex never completes a message that a
 stop, a failure, or a lost connection cut off. Before such a turn ends, the message's
-stored item gets the words that were shown, in one write.
+stored item gets the words that were shown (`LiveRunOutput.end`), in one write.
 
 Inbound notifications follow the same no-resend rule. After the RPC client has
 journaled a notification, the adapter serializes its normalized storage writes

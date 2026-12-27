@@ -1,4 +1,4 @@
-import type { AgentRuntimeState, TaskDetailSnapshot, WorkflowPhase } from './contracts';
+import type { AgentRuntimeState, AppUpdateEvent, TaskDetailSnapshot, WorkflowPhase } from './contracts';
 import type { DeliveryRequesters } from './deliveryAttribution';
 import type { DeliveryAuthorship } from './taskCommits';
 
@@ -21,6 +21,8 @@ export interface TaskDetailPage {
   kind: 'FULL';
   detail: TaskDetailSnapshot;
   paging: TaskDetailPaging;
+  /** The person's own host's, on the latest page: what its running turns wrote so far that no item stores yet, as `run.output` events. */
+  liveOutput?: AppUpdateEvent[];
   /**
    * A runner's, for the driver, on the latest page while the task can still take one, before a
    * session of its own work: the runtimes it may run on, the default first. Their models are the reader's sources'

@@ -127,7 +127,7 @@ it('keeps a turn the same for as long as its own records are, and makes it anew 
   const [old, now] = turns();
   // Another turn's words and records, and a message that waits, are nothing of the old one.
   const [same, written] = turns({ agentItems: [...records.agentItems, command('npm run lint', { runId: 'now' })], chatMessages: [...records.chatMessages, makeChatMessage({ id: 'next', order: 2, state: 'WAITING' })] },
-    new Map([['now', [{ itemId: 'live', text: 'Done', at: at(6), after: 0 }]]]));
+    new Map([['now', [{ kind: 'MESSAGE', itemId: 'live', text: 'Done', at: at(6), from: 0 }]]]));
   expect(same).toBe(old);
   expect(written).not.toBe(now);
   for (const change of [
@@ -160,16 +160,16 @@ describe('what a working turn does now', () => {
   it('keeps what was said before a step before it, while the turn works and once its words are stored', () => {
     const sleep = (status: AgentItemRecord['status']) => command('sleep 12', { createdAt: at(2), status, payload: { command: 'sleep 12' } });
     const parts = (turn: ReturnType<typeof now>) => turn.parts.map((part) => (part.kind === 'message' ? part.text : part.kind === 'steps' ? part.words : part.kind));
-    const before: LiveMessage = { itemId: 'first', text: 'Starting now.', at: at(3), begunAt: at(1), after: 0 };
+    const before: LiveMessage = { kind: 'MESSAGE', itemId: 'first', text: 'Starting now.', at: at(3), begunAt: at(1), from: 0 };
     const running = now('RUNNING', [sleep('IN_PROGRESS')], {}, [before]);
     expect(words(running)).toBe('Running sleep 12');
     expect(parts(running)).toEqual(['Starting now.']);
-    const after: LiveMessage = { itemId: 'second', text: 'It is', at: at(5), begunAt: at(4), after: 0 };
+    const after: LiveMessage = { kind: 'MESSAGE', itemId: 'second', text: 'It is', at: at(5), begunAt: at(4), from: 0 };
     const writing = now('RUNNING', [sleep('COMPLETED')], {}, [before, after]);
     expect(words(writing)).toBe('Writing');
     expect(parts(writing)).toEqual(['Starting now.', 'Ran sleep 12', 'It is']);
     // Words without the time of their start, as another computer sends them, stand last.
-    expect(parts(now('RUNNING', [sleep('COMPLETED')], {}, [{ itemId: 'late', text: 'It is', at: at(1), after: 0 }]))).toEqual(['Ran sleep 12', 'It is']);
+    expect(parts(now('RUNNING', [sleep('COMPLETED')], {}, [{ kind: 'MESSAGE', itemId: 'late', text: 'It is', at: at(1), from: 0 }]))).toEqual(['Ran sleep 12', 'It is']);
     // An agent's words can be stored all at once when its turn ends.
     const stored = (id: string, text: string, begun: number) =>
       makeAgentItemRecord({ id, providerItemId: id, payload: { text }, createdAt: at(9), updatedAt: at(9), providerStartedAt: at(begun), providerCompletedAt: at(begun, 3) });
@@ -185,7 +185,7 @@ describe('what a working turn does now', () => {
     expect(words(now('STARTING', []))).toBe('Starting');
     expect(words(now('RUNNING', []))).toBe('Thinking');
     expect(words(now('RUNNING', [said]))).toBe('Writing');
-    expect(words(now('RUNNING', [], {}, [{ itemId: 'item', text: 'I will', at: at(1), after: 0 }]))).toBe('Writing');
+    expect(words(now('RUNNING', [], {}, [{ kind: 'MESSAGE', itemId: 'item', text: 'I will', at: at(1), from: 0 }]))).toBe('Writing');
     expect(words(now('INTERRUPTING', [said]))).toBe('Stopping');
     expect(now('AWAITING_USER_INPUT', [said], { interactionRequests: [makeQuestionRequest([{ question: 'Which?' }])] }).working).toBeUndefined();
     expect(now('COMPLETED', [said]).working).toBeUndefined();

@@ -1612,6 +1612,8 @@ export interface RunOutputPayload {
   kind: 'MESSAGE' | 'COMMAND' | 'OTHER';
   itemId?: string;
   text: string;
+  /** Where `text` begins in the item's whole text, in characters. Words of a runner come without it, each after the last. */
+  from?: number;
   /** When the item's words began, where nothing of it is stored until later: its place among the turn's steps. */
   begunAt?: string;
 }

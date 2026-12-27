@@ -351,7 +351,18 @@ pass its credential redaction, carry included: a run's first words after a
 quiet interval at once, the rest within 50 ms together (`LiveRunOutput`,
 `src/core/agent/runOutput.ts`). They are live telemetry. A client gets the agent's words (`MESSAGE`) and a
 running command's output (`COMMAND`); who reads a shared task from
-another computer gets the words alone. The run's
+another computer gets the words alone.
+
+`LiveRunOutput` is one for each host, on its event bus. It alone holds what a message or a
+command wrote until the stored item says it, within the limits of `src/shared/liveWords.ts`:
+the newest 256 KiB of a run, and of a command the newest 6,000 characters. Each event says at
+which character of the item it begins (`from`). A read of a task gives the same words so far
+(`TaskDetailPage.liveOutput`), so a page that opens in the middle of a turn, a second client and
+one that lost its connection all show them from the beginning. The page joins a read and the
+events by position (`withWords`), in whatever order they come. Words of a runner come
+without a position and follow what is held.
+
+The run's
 output artifact, which runtime turns read after the turn, is written apart from
 them: an ACP run appends the same redacted text in batches, and a Codex runtime
 turn writes its completed message. Codex keeps no part
