@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { RUNNER_CONNECTION_WORDS, type ConnectionSignInMethod, type ConnectionSummary } from '../../shared/connections';
 import {
   actionLabel,
+  connectionErrorWords,
   connectionLabel,
   disconnectWarning,
   signInMethods,
@@ -74,6 +75,8 @@ export interface SourceSteps {
    * the words its line says.
    */
   saveKey?(connectionId: string, key: string): Promise<ConnectionSummary | void>;
+  /** This place has nowhere safe to keep a key, which the line then says in place of the field. */
+  keepsNoKey?: true;
   /** The facts said beside the key field, until the field has something else to say. */
   keyNote?: readonly string[];
   /** The fact said beside a plan's Sign in, until the line has something else to say: who else can use it. */
@@ -166,6 +169,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
   // A step that would send a secret to where nothing can be sealed now says why in its place.
   const blocked = view.keyField || view.primary === 'SIGN_IN' ? steps.sealBlocked : undefined;
   const keyField = view.keyField && Boolean(saveKey) && !blocked;
+  const keyless = view.keyField && !blocked && steps.keepsNoKey;
   const primary = blocked ? undefined : view.primary;
   // As the step changes, or ends, its next step takes the focus the control that started it gave up.
   const next = useNextStepFocus(stepsRef, `${connection.state}:${step?.kind ?? ''}:${blocked ? 'blocked' : ''}:${keyField ? 'key' : ''}:${pending ? 'busy' : ''}`);
@@ -222,11 +226,12 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
   // own state (connected, the account alone: the row's state names the plan), or the fact beside the field.
   const own = connection.state === 'connected' && connection.account && !download ? [connection.account.label] : view.line;
   const lineText = blocked ? [blocked.line]
+    : keyless ? [connectionErrorWords('KEYCHAIN_UNAVAILABLE', connection, agent)]
     : failure ? [failure]
       : own.length ? own
         : keyField && steps.keyNote ? steps.keyNote
           : primary === 'SIGN_IN' && steps.signInNote ? [steps.signInNote] : [];
-  const tone = blocked ? blocked.tone : failure ? 'blocked' : view.tone;
+  const tone = blocked ? blocked.tone : keyless ? 'waiting' : failure ? 'blocked' : view.tone;
   // The line is a live region: a sign-in finishing in the browser, a code, an error, read out as they come.
   const line = (
     <Text id={lineId} role="note" tone={tone ? settingTone(tone) : 'soft'}>

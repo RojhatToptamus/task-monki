@@ -224,7 +224,8 @@ Every page reads a state from the same selector. If two pages disagree, repair t
   are. One toast shows at a time.
 - **A choice survives** a new reading, a filter and a panel that opens. A list comes back at the place
   where it was scrolled to.
-- **A tooltip is for a name and its keys**, never for something that a decision needs.
+- **A tooltip is for a name and its keys**, never for something that a decision needs. It goes as the pointer
+  leaves its sign.
 - **The arrow is the pointer everywhere.** Text has the text pointer, and a handle has its own.
 - **One main action on a page.**
 

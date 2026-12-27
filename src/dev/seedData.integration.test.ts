@@ -100,11 +100,11 @@ describe('Task Monki development seed data', () => {
       expect(taskForScenario(manifest, snapshot, 'board-backlog').repositoryId).toBe(
         secondaryRepository?.id
       );
-      expect(snapshot.boards.map((board) => board.name)).toEqual([
-        'Review across repositories',
-        'Secondary repository'
-      ]);
-      expect(snapshot.boards.map((board) => board.color)).toEqual(['BLUE', 'VIOLET']);
+      // Views saved in one millisecond have no order of their own.
+      expect(Object.fromEntries(snapshot.boards.map((board) => [board.name, board.color]))).toEqual({
+        'Review across repositories': 'BLUE',
+        'Secondary repository': 'VIOLET'
+      });
       const secondaryBoard = snapshot.boards.find(
         (board) => board.name === 'Secondary repository'
       );

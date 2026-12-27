@@ -141,7 +141,7 @@ export function AgentRows({ local, rows }: { local: ThisComputerAgents; rows: Op
       <SettingsList>
         {runtimes.map((runtime) => (
           <LocalAgentRow key={runtime.preflight.runtime.id} runtime={runtime} download={downloads[runtime.preflight.runtime.id]} connections={connections} active={active} local={local}
-            {...(keys && keychain ? { keys } : {})} rows={rows} onConfirm={setConfirm} onError={setError} />
+            {...(keys && keychain ? { keys } : {})} keepsNoKey={keychain === false} rows={rows} onConfirm={setConfirm} onError={setError} />
         ))}
       </SettingsList>
     ));
@@ -169,13 +169,15 @@ function customExecutableWords(own: OwnLogin | undefined): string | undefined {
  * only where one is found that can run; one not found where Task Monki looks, where nothing else of
  * the agent can run, says so.
  */
-function LocalAgentRow({ runtime, download, connections, active: kept, local, keys, rows, onConfirm, onError }: {
+function LocalAgentRow({ runtime, download, connections, active: kept, local, keys, keepsNoKey, rows, onConfirm, onError }: {
   runtime: AgentRuntimeState;
   download?: ProgramDownload | undefined;
   connections: readonly ConnectionSummary[];
   active: ActiveConnections;
   local: ThisComputerAgents;
   keys?: ConnectionKeys;
+  /** It was asked, and there is no keychain. */
+  keepsNoKey: boolean;
   rows: OpenRow;
   onConfirm(confirmation: Confirmation): void;
   onError(message: string | undefined): void;
@@ -252,7 +254,8 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
       submitCode: (_connectionId, signInId, code) => ops.submitConnectionCode({ signInId, code }),
       cancel: (signInId) => ops.cancelConnectionSignIn({ signInId })
     },
-    ...(keys ? { saveKey: async (connectionId: string, key: string) => { await keys.save({ connectionId, key }); } } : {})
+    ...(keys ? { saveKey: async (connectionId: string, key: string) => { await keys.save({ connectionId, key }); } } : {}),
+    ...(keepsNoKey ? { keepsNoKey } : {})
   };
   const ways = options.length < 2 ? undefined : <SourceWays agent={agent} options={options} chosenId={chosen?.id} onChoose={(connection) => void choose(connection)}
     {...(heldOwn ? { held: { connectionId: systemConnectionId(agent.id), reason: heldOwn.join(' ') } } : {})} />;
