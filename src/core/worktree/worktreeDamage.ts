@@ -68,17 +68,13 @@ export async function isDamagedWorktree(record: WorktreeRecord, repositoryPath: 
  * checkout only files come back that are empty, and with an empty index those that never came.
  */
 export async function repairWorktree(record: WorktreeRecord, repositoryPath: string, env?: NodeJS.ProcessEnv): Promise<void> {
-  const { common, own, link, branch } = await places(record, repositoryPath);
+  const { common, own, link } = await places(record, repositoryPath);
   // Git takes an empty object for one that it has, and would build the next commit on it.
   await removeEmptyObjects(common);
   const commit = await newestCommit(record, repositoryPath, common, own);
   await fs.mkdir(own, { recursive: true });
-  // What Git was writing as the power went holds no lock any more.
-  for (const lock of [`${branch}.lock`, path.join(own, 'HEAD.lock'), path.join(own, 'index.lock')]) {
-    if (await exists(lock) && !await holds(lock)) await fs.rm(lock);
-  }
-  // Git refuses every step on an empty branch, also the one that would write it.
-  if (await exists(branch) && !await holds(branch)) await fs.rm(branch);
+  await freeBranch(record.branchName, repositoryPath);
+  for (const name of await fs.readdir(own)) if (name.endsWith('.lock')) await fs.rm(path.join(own, name));
   const now = await branchCommit(repositoryPath, record.branchName);
   const stands = now && await isWhole(repositoryPath, now, record.baseSha);
   if (!stands || (now !== commit && await isAncestor(repositoryPath, now, commit))) {
@@ -92,6 +88,8 @@ export async function repairWorktree(record: WorktreeRecord, repositoryPath: str
   }
   const index = path.join(own, 'index');
   const lostIndex = !await isIndex(index) || !await gitSucceeds(record.worktreePath, ['ls-files']);
+  // Git locks a worktree while it makes it. Without an index that never ended, so nobody else locked it.
+  if (lostIndex) await fs.rm(path.join(own, 'locked'), { force: true });
   // An index that names a lost object keeps Git from writing it again: the file looks unchanged to it.
   if (lostIndex || (await indexed(record.worktreePath)).some(({ size }) => size === undefined)) {
     await fs.rm(index, { force: true });
@@ -99,6 +97,16 @@ export async function repairWorktree(record: WorktreeRecord, repositoryPath: str
   }
   const lost = await lostFiles(record.worktreePath, lostIndex);
   if (lost.length) await git(record.worktreePath, ['checkout-index', '--force', '-z', '--stdin'], { timeout: 60_000, stdin: lost.map((file) => `${file}\0`).join(''), env: env ?? UNATTENDED_GIT_ENV });
+}
+
+/**
+ * Git refuses every step on a branch whose file a cut left empty, also the one that would write it, and on one
+ * whose lock it left. The lock is the task's own, and nobody works where its folder is gone or damaged.
+ */
+export async function freeBranch(branchName: string, repositoryPath: string): Promise<void> {
+  const branch = path.join(await commonFolder(repositoryPath), 'refs/heads', branchName);
+  await fs.rm(`${branch}.lock`, { force: true });
+  if (await exists(branch) && !await holds(branch)) await fs.rm(branch);
 }
 
 /**
@@ -181,12 +189,16 @@ async function removeEmptyObjects(common: string): Promise<void> {
 }
 
 async function places({ worktreePath, branchName }: Pick<WorktreeRecord, 'worktreePath' | 'branchName'>, repositoryPath: string): Promise<Places> {
-  const common = await fs.realpath(path.resolve(repositoryPath, (await git(repositoryPath, ['rev-parse', '--git-common-dir'])).trim()));
+  const common = await commonFolder(repositoryPath);
   const link = path.join(await fs.realpath(worktreePath), '.git');
   const root = path.join(common, 'worktrees');
   const linked = await linkedFolder(link);
   const known = linked && path.dirname(linked) === root ? linked : await folderNaming(root, link);
   return { common, link, own: known ?? await freeFolder(root, path.basename(worktreePath)), branch: path.join(common, 'refs/heads', branchName) };
+}
+
+async function commonFolder(repositoryPath: string): Promise<string> {
+  return fs.realpath(path.resolve(repositoryPath, (await git(repositoryPath, ['rev-parse', '--git-common-dir'])).trim()));
 }
 
 /** The repository's folder of the worktree whose link is at `link`, where it still names it. */

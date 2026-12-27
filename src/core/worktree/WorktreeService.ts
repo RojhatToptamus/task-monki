@@ -19,7 +19,7 @@ import { filesNamed, ignoredFilesNamed } from '../../shared/finishedWork';
 import { uncommittedFiles } from '../git/GitSnapshotService';
 import { WORKTREE_SETUP_LIMITS } from '../../shared/worktreeSetup';
 import { pathWords } from '../../shared/pathWords';
-import { flushWorktree, isDamagedWorktree, isWhole, repairWorktree } from './worktreeDamage';
+import { flushWorktree, freeBranch, isDamagedWorktree, isWhole, repairWorktree } from './worktreeDamage';
 import { taskBranchPrefix } from '../../shared/taskBranch';
 import { UserFacingError } from '../../shared/userFacingError';
 
@@ -140,6 +140,7 @@ export class WorktreeService {
       );
     }
 
+    if (options.repair) await freeBranch(record.branchName, repositoryPath);
     const branchSha = await resolveLocalBranch(
       repositoryPath,
       `refs/heads/${record.branchName}`
