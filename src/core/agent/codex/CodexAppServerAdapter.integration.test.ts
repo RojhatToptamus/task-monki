@@ -3160,11 +3160,16 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     expect(shown(run.id, 'item-1')).toBe('The first words, then [REDACTED] ');
     const message = async () => (await store.snapshot()).agentItems.find((item) => item.runId === run.id && item.providerItemId === 'item-1');
     expect(await message()).toMatchObject({ payload: { text: '' } });
+    // A page that opens now reads both from their beginning.
+    expect(events.liveOutput.soFar(task.id).map((event) => event.payload)).toEqual([
+      { kind: 'MESSAGE', itemId: 'item-1', text: 'The first words, then [REDACTED] ', from: 0 }, { kind: 'COMMAND', itemId: 'command-1', text: '12 passed\n', from: 0 }
+    ]);
 
     await orchestrator.interruptRun(run.id);
     await waitForRunStatus(store, run.id, 'INTERRUPTED');
     await (adapter as unknown as { inboundQueue: Promise<void> }).inboundQueue;
     expect(shown()).toBe('The first words, then [REDACTED] 12 passed\n');
+    expect(events.liveOutput.soFar(task.id)).toEqual([]);
 
     const snapshot = await store.snapshot();
     const journal = await fs.readFile(snapshot.agentServers[0]!.protocolJournalPath, 'utf8');

@@ -111,15 +111,16 @@ it('shows the agent\'s words in the running turn as they stream, and the stored 
     return { ...result, detail: { ...result.detail, runs: [run], agentItems } };
   };
   const stored = makeAgentItemRecord({ type: 'AGENT_MESSAGE', providerItemId: 'msg-1', status: 'COMPLETED', payload: { text: 'Rounding happens per line.' } });
-  const getTaskDetail = vi.fn().mockResolvedValueOnce(read([])).mockResolvedValue(read([stored]));
+  const said = (from: number, text: string): AppUpdateEvent => ({
+    ...changed('run.output'), runId: run.id, payload: { kind: 'MESSAGE', itemId: 'msg-1', text, from } satisfies RunOutputPayload
+  });
+  // The page opens in the middle of the message: the read says what came before.
+  const getTaskDetail = vi.fn().mockResolvedValueOnce({ ...read([]), liveOutput: [said(0, 'Rounding hap')] }).mockResolvedValue(read([stored]));
   const host = testHost({ getTaskDetail });
   renderWithHost(host)(<Conversation />);
-  await waitFor(() => expect(getTaskDetail).toHaveBeenCalledTimes(1));
-  const said = (text: string): AppUpdateEvent => ({
-    ...changed('run.output'), runId: run.id, payload: { kind: 'MESSAGE', itemId: 'msg-1', text } satisfies RunOutputPayload
-  });
-  act(() => host.emit(said('Rounding happens ')));
-  act(() => host.emit(said('per line.')));
+  await waitFor(() => expect(screen.getByRole('listitem').textContent).toBe('Rounding hap'));
+  act(() => host.emit(said(9, 'happens ')));
+  act(() => host.emit(said(17, 'per line.')));
   // As they arrive, on the next frame, in the agent's message, and without reading the task again.
   await waitFor(() => expect(screen.getByRole('listitem').textContent).toBe('Rounding happens per line.'));
   expect(getTaskDetail).toHaveBeenCalledTimes(1);

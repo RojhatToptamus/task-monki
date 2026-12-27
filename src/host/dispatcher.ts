@@ -2,6 +2,8 @@ import { pageTaskDetail } from '../core/app/TaskDetailPaging';
 import type { TaskManagerService } from '../core/app/TaskManagerService';
 import type { ResolvedPreviewRoute } from '../core/design/DesignPreviewRoute';
 import { ATTACHMENT_MAX_IMAGE_BYTES, type StageTaskAttachmentBatchRequest } from '../shared/attachments';
+import type { RunOutputPayload } from '../shared/contracts';
+import { agentMessageText } from '../shared/liveWords';
 import type { DesignCanvasResolvedRoute } from '../shared/designCanvas';
 import { assertAttachmentBatch, AttachmentOperationGate } from '../shared/host/attachmentLimits';
 import { HostError } from '../shared/host/errors';
@@ -123,8 +125,15 @@ export class HostDispatcher {
 
   /** A page of the task's detail: the newest whole runs within 1 MiB. */
   private async taskDetail(input: InputOf<'getTaskDetail'>): Promise<OutputOf<'getTaskDetail'>> {
+    if (input.beforeRunId) return pageTaskDetail(await this.service.getTaskDetail(input.taskId), { beforeRunId: input.beforeRunId });
+    // Taken before the records: words that a record stores meanwhile stand in both, and never in neither.
+    const written = this.service.events.liveOutput.soFar(input.taskId);
     const snapshot = await this.service.getTaskDetail(input.taskId);
-    return pageTaskDetail(snapshot, input.beforeRunId ? { beforeRunId: input.beforeRunId } : {});
+    const liveOutput = written.filter(({ runId, payload }) => {
+      const { itemId, text } = payload as RunOutputPayload;
+      return agentMessageText(snapshot.agentItems.find((item) => item.runId === runId && item.providerItemId === itemId)) !== text;
+    });
+    return { ...pageTaskDetail(snapshot), liveOutput };
   }
 
   private async shell(op: keyof typeof SHELL_OPERATIONS, input: unknown): Promise<unknown> {

@@ -5358,10 +5358,11 @@ describe('AcpRuntimeAdapter stream safety', () => {
       // The words before the pause reach the page before the words after it: the flush does not wait a second.
       expect(harness.observedEvents.filter((event) => event.type === 'run.output' && event.runId === harness.run.id).map((event) => event.payload)).toEqual([
         { kind: 'OTHER', itemId: 'agent_thought_chunk:paced', text: 'Thinking.', begunAt: expect.any(String) },
-        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: 'Hello', begunAt: stored!.providerStartedAt },
-        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: ' world.', begunAt: stored!.providerStartedAt }
+        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: 'Hello', from: 0, begunAt: stored!.providerStartedAt },
+        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: ' world.', from: 5, begunAt: stored!.providerStartedAt }
       ]);
       expect(stored).toMatchObject({ providerItemId: 'agent_message_chunk:paced', payload: { text: 'Hello world.' } });
+      expect(harness.events.liveOutput.soFar(harness.run.taskId)).toEqual([]);
     } finally {
       await harness.adapter.shutdown();
     }
@@ -5801,7 +5802,7 @@ async function createStreamSafetyHarness(scenario: string, secret = 'test-stream
       attachments: []
     });
   };
-  return { adapter, observedEvents, run, session, start, store };
+  return { adapter, events: appEvents, observedEvents, run, session, start, store };
 }
 
 function oversizedRedactedStartupEventsAgentSource(): string {

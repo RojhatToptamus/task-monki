@@ -1,5 +1,6 @@
 import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord, type ReviewRequestRecord, type ReviewResponseAnswer, type RunRecord, type Task, type InteractionRequestRecord, type DomainEvent } from '../../shared/contracts';
 import type { ChatMessage } from '../../shared/chat';
+import { agentMessageText, type LiveWords } from '../../shared/liveWords';
 import { openSessionPerson, startersOf } from '../../shared/turnOwners';
 import { buildRunActivityProjection } from './runActivity';
 import { buildOverviewRunActivityRows, type OverviewActivityLeaf, type OverviewActivityRow } from './overviewRunActivity';
@@ -21,18 +22,9 @@ export type SessionEntry =
   | { key: string; at: string; kind: 'interaction'; interaction: InteractionRequestRecord }
   | { key: string; at: string; kind: 'plan'; plan: AgentPlanRevisionRecord };
 
-/** Words of one provider item streamed since the last read (`liveOutput`). */
-export interface LiveMessage {
-  /** A command's output; absent on the agent's words. */
-  command?: true;
-  /** The provider item the words belong to: its stored item's `providerItemId`. */
-  itemId: string;
-  text: string;
+/** What one item of a running turn wrote so far, and when the page first had some of it (`liveOutput`). */
+export interface LiveMessage extends LiveWords {
   at: string;
-  /** When the words began, by the clock of the turn's own host: their place among its steps. Without it they stand last. */
-  begunAt?: string;
-  /** How much text the stored item held when these words began; a read of it with other text replaces them. */
-  after: number;
 }
 
 export type SessionTurnState = 'active' | 'completed' | 'stopped' | 'failed' | 'interrupted';
@@ -168,19 +160,13 @@ export function messageStatus(message: Pick<ChatMessage, 'state' | 'joined'>): s
   return message.state === 'NOT_SENT' ? 'Not sent' : message.state === 'NOT_KNOWN' ? 'Perhaps not received' : undefined;
 }
 
-/** An agent message item's text; empty for any other item. */
-export function agentMessageText(item: AgentItemRecord | undefined): string {
-  const text = item?.type === 'AGENT_MESSAGE' ? (item.payload as { text?: unknown } | null)?.text : undefined;
-  return typeof text === 'string' ? text : '';
-}
-
 /**
- * A run's entries in the order observed. Words streamed since the last read (`streamed`) continue the
- * stored message they belong to. Until it is stored they stand where they began, or last where that is not known.
+ * A run's entries in the order observed. The words of a running turn (`streamed`) continue the stored
+ * message they belong to from where they begin. Until it is stored they stand where they began, or last where that is not known.
  * What a running command wrote stands with the command.
  */
 export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined: readonly ChatMessage[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], live: readonly LiveMessage[] = [], chatName?: (chatId: string | undefined) => string | undefined): SessionEntry[] {
-  const streamed = live.filter((message) => !message.command);
+  const streamed = live.filter((message) => message.kind === 'MESSAGE' && message.text);
   const questions = interactions.filter((interaction) => interaction.runId === run.id && interaction.type === 'USER_INPUT');
   const questionItemIds = new Set(questions.flatMap((interaction) => interaction.providerItemId ? [interaction.providerItemId] : []));
   const runItems = items.filter((item) => item.runId === run.id && !questionItemIds.has(item.providerItemId));
@@ -202,7 +188,8 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
         active: active && item.status !== 'COMPLETED', seconds: reasoningSeconds(item) });
     }
     if (item.type !== 'AGENT_MESSAGE') continue;
-    const text = agentMessageText(item) + (streamed.find((message) => message.itemId === item.providerItemId)?.text ?? '');
+    const words = streamed.find((message) => message.itemId === item.providerItemId);
+    const text = words ? agentMessageText(item).slice(0, words.from) + words.text : agentMessageText(item);
     if (!text.trim()) continue;
     entries.push({ key: messageKey(item.providerItemId), at: begunAt(item), kind: 'message', author: 'Agent', text });
   }
@@ -228,7 +215,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
   for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) {
     Object.assign(row, { label: 'Declined', ...retold(row), status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
   }
-  for (const { itemId, text } of live.filter((message) => message.command)) {
+  for (const { itemId, text } of live.filter((message) => message.kind === 'COMMAND')) {
     const item = runItems.find((candidate) => candidate.providerItemId === itemId);
     const row = item && activity.find(({ sourceItemIds, status }) => status === 'active' && sourceItemIds.includes(item.id));
     if (row?.execution) row.execution = { ...row.execution, output: text };

@@ -1,6 +1,7 @@
 import type { ChatCommand } from '../../../shared/chat';
 import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
 import { newestTextPayload } from '../storedMessagePayload';
+import { agentMessageText } from '../../../shared/liveWords';
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -36,7 +37,6 @@ import type { AppEventBus } from '../../runner/AppEventBus';
 import { createDomainEvent } from '../../storage/domainEvent';
 import type { SqliteTaskStore } from '../../storage/SqliteTaskStore';
 import { AgentRuntimeDeliveryError } from '../AgentRuntimeAdapter';
-import { LiveRunOutput } from '../runOutput';
 import { CodexLiveParts, type CodexLiveText } from './liveParts';
 import type {
   AgentConnectionLaunch,
@@ -545,12 +545,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   private clientToolHandler?: CodexClientToolHandler;
   private readonly activeClientToolCalls = new Map<string, string>();
 
-  /** The turns' streamed words as they pass redaction. */
-  private readonly liveOutput: LiveRunOutput;
   /** What the bound connection's items say before they are complete. */
   private liveParts?: CodexLiveParts;
-  /** The words shown of messages that are not complete, by run and item. */
-  private readonly unfinishedWords = new Map<string, Map<string, string>>();
 
   constructor(
     private readonly taskStore: CodexTaskDomainStore,
@@ -561,7 +557,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     lane?: CodexConnectionLane
   ) {
     this.chatTools = options.chatTools;
-    this.liveOutput = new LiveRunOutput(appEvents);
     const {
       restartDelaysMs,
       interruptRequestTimeoutMs,
@@ -2782,7 +2777,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   async shutdown(): Promise<void> {
     if (this.parentLane) {
-      this.liveOutput.close();
       await this.activeSignIn?.cancel();
       return this.shutdownOwnServer();
     }
@@ -3305,10 +3299,10 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       }
       const taskRun = await this.taskRuntime.getRun(run.id);
       if (!taskRun) continue;
-      this.liveOutput.add(taskRun, { kind: item.kind, itemId: item.itemId, text });
-      if (item.kind !== 'MESSAGE') continue;
-      const words = this.unfinishedWords.get(run.id) ?? new Map<string, string>();
-      this.unfinishedWords.set(run.id, words.set(item.itemId, (words.get(item.itemId) ?? '') + text));
+      this.appEvents.liveOutput.add(taskRun, {
+        kind: item.kind, itemId: item.itemId, text,
+        from: agentMessageText(await this.taskRuntime.getAgentItemByProviderId(run.id, item.itemId)).length
+      });
     }
   }
 
@@ -3317,17 +3311,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
    * its stored item gets the words the person read. A completed item that still comes replaces them.
    */
   private async keepUnfinishedWords(runId: string): Promise<void> {
-    const words = this.unfinishedWords.get(runId);
-    if (!words) return;
-    this.unfinishedWords.delete(runId);
-    for (const item of await this.taskRuntime.getAgentItemsForRun(runId)) {
-      const text = words.get(item.providerItemId);
-      if (!text || item.type !== 'AGENT_MESSAGE' || item.status === 'COMPLETED') continue;
+    for (const words of this.appEvents.liveOutput.end(runId)) {
+      const item = await this.taskRuntime.getAgentItemByProviderId(runId, words.itemId);
+      if (item?.type !== 'AGENT_MESSAGE' || item.status === 'COMPLETED') continue;
       const { taskId, iterationId, sessionId, providerItemId, type, status, rawMessage, providerStartedAt } = item;
-      const known = item.payload as { text?: string } | null;
       await this.persistAgentItem({
         taskId, iterationId, runId, sessionId, providerItemId, type, status, rawMessage, providerStartedAt,
-        payload: newestTextPayload({ ...known, text: `${known?.text ?? ''}${text}` })
+        payload: newestTextPayload({ ...(item.payload as object | null), text: agentMessageText(item).slice(0, words.from) + words.text })
       });
     }
   }
@@ -5289,8 +5279,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         ? new Date(completedAtMs).toISOString()
         : undefined
     });
+    if (status !== 'STARTED') this.appEvents.liveOutput.end(run.id, item.id);
     if (safeItem.type === 'agentMessage' && status === 'COMPLETED') {
-      this.unfinishedWords.get(run.id)?.delete(item.id);
       await this.persistRun(run.id, {
         finalMessage: safeItem.text,
         lastEventAt: new Date().toISOString()
@@ -5909,7 +5899,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (releaseCredentialCarry) {
       this.redactOutputCredentialCarry(buffer);
     }
-    this.liveOutput.flush(runId);
+    this.appEvents.liveOutput.flush(runId);
     if (buffer.flushing) {
       await buffer.flushing;
       if (
@@ -6040,7 +6030,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   ): void {
     if (!text) return;
     // Shown as it passes redaction; the output artifact keeps it in batches.
-    this.liveOutput.add(buffer.run, {
+    this.appEvents.liveOutput.add(buffer.run, {
       kind: 'OTHER', ...(source.itemId ? { itemId: source.itemId } : {}), text
     });
     const previous = buffer.groups.at(-1);

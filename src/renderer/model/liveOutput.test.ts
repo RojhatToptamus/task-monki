@@ -39,7 +39,44 @@ describe('live output', () => {
     const run = makeRunRecord({ status: 'RUNNING' });
     const live = withLiveOutput(NO_LIVE_OUTPUT, said('Hello'), undefined);
     const stored = makeAgentItemRecord({ type: 'AGENT_MESSAGE', providerItemId: 'msg-1', payload: { text: 'Hello' } });
-    expect(placeOf({ ...run, status: 'COMPLETED' }, [stored], NO_LIVE_OUTPUT)).toEqual(placeOf(run, [], live));
+    const place = placeOf({ ...run, status: 'COMPLETED' }, [stored], NO_LIVE_OUTPUT);
+    expect(placeOf(run, [], live)).toEqual(place);
+    // Also where a read gave the words, on a page that opened in the middle.
+    expect(placeOf(run, [], liveAfterRead(NO_LIVE_OUTPUT, { runs: [run], agentItems: [] }, [said('Hello')]))).toEqual(place);
+  });
+
+  it('shows each word once, in whatever order a read and the events come', () => {
+    const run = makeRunRecord({ status: 'RUNNING' });
+    const text = 'It is rounded per line.';
+    const part = (from: number, to: number) => output({ kind: 'MESSAGE', itemId: 'msg-1', text: text.slice(from, to), from });
+    const events = [part(0, 3), part(3, 6), part(6, 14), part(14, text.length)];
+    const endOf = (count: number) => events.slice(0, count).reduce((end, event) => end + (event.payload as RunOutputPayload).text.length, 0);
+    for (const stored of ['', 'It is ', 'It is rounded']) {
+      const item = makeAgentItemRecord({ type: 'AGENT_MESSAGE', providerItemId: 'msg-1', status: 'IN_PROGRESS', payload: { text: stored } });
+      const read = { runs: [run], agentItems: [item] };
+      for (let seen = 0; seen <= events.length; seen += 1) for (let upTo = 1; upTo <= text.length; upTo += 1) {
+        // A page that opened in the middle, or whose line was lost, has `seen` of the events when the read comes.
+        for (const missed of [0, seen]) {
+          // The host sent what the page missed before it answered the read, which holds it.
+          if (upTo < endOf(missed)) continue;
+          const before = events.slice(missed, seen).reduce((live, event) => withLiveOutput(live, event, undefined), NO_LIVE_OUTPUT);
+          let live = liveAfterRead(before, read, [part(0, upTo)]);
+          expect(agentWords(run, [item], live)).toEqual([text.slice(0, Math.max(upTo, endOf(seen)))]);
+          // Events that the read held already come after it.
+          for (const event of events.slice(missed)) live = withLiveOutput(live, event, read);
+          expect(agentWords(run, [item], live)).toEqual([text]);
+        }
+      }
+    }
+  });
+
+  it('continues a stored message with words that say no place, as a runner sends them', () => {
+    const run = makeRunRecord({ status: 'RUNNING' });
+    const item = (text: string) => makeAgentItemRecord({ type: 'AGENT_MESSAGE', providerItemId: 'msg-1', status: 'IN_PROGRESS', payload: { text } });
+    const live = withLiveOutput(withLiveOutput(NO_LIVE_OUTPUT, said('is '), { runs: [run], agentItems: [item('It ')] }), said('rounded'), undefined);
+    expect(agentWords(run, [item('It ')], live)).toEqual(['It is rounded']);
+    // A read that stores more says it all.
+    expect(liveAfterRead(live, { runs: [run], agentItems: [item('It is rounded')] }).size).toBe(0);
   });
 
   it('drops a run\'s words when it ends, and holds a bounded tail of a long stream', () => {
@@ -51,9 +88,9 @@ describe('live output', () => {
     // The oldest words leave first: an earlier message, then the start of the latest.
     let long = withLiveOutput(NO_LIVE_OUTPUT, said('Earlier message.', 'msg-0'), undefined);
     for (let index = 0; index < 5; index += 1) long = withLiveOutput(long, said('x'.repeat(64 * 1024)), undefined);
-    const [held, ...more] = withLiveOutput(long, said(' The end.'), undefined).get('run-1')!;
-    expect(more).toEqual([]);
-    expect(held).toMatchObject({ itemId: 'msg-1' });
+    const [earlier, held] = withLiveOutput(long, said(' The end.'), undefined).get('run-1')!;
+    expect(earlier).toMatchObject({ itemId: 'msg-0', text: '' });
+    expect(held).toMatchObject({ itemId: 'msg-1', from: 5 * 64 * 1024 + 9 - AGENT_RUNTIME_LIMITS.maxTelemetryPayloadBytes });
     expect(held!.text).toHaveLength(AGENT_RUNTIME_LIMITS.maxTelemetryPayloadBytes);
     expect(held!.text.endsWith('x The end.')).toBe(true);
   });
