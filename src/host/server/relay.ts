@@ -21,8 +21,11 @@ const LOOK_AGAIN_MS = 100;
 const SYSTEM_TIME_MS = 5_000;
 /** Another process holds the profile: it answers soon, or is about to end. */
 const START_AGAIN_MS = 2_000;
+/** What a program that would not start says last. */
+const LAST_WORDS = 2 * 1024;
 
-type Failure = HostFailureReason | 'OTHER_VERSION' | 'NO_ANSWER' | 'ENDS_AT_LOGOUT';
+/** `DAMAGED`: the host's program ended by itself with no reason of its own, as where files of it are gone or empty. */
+type Failure = HostFailureReason | 'OTHER_VERSION' | 'NO_ANSWER' | 'ENDS_AT_LOGOUT' | 'DAMAGED';
 interface Answer { version?: string }
 
 const dataRoot = path.resolve(process.argv[2]!);
@@ -71,7 +74,8 @@ async function reachHost(socketPath: string, version: string): Promise<{ socket:
     const reached = await ask(socketPath, `connect ${version}`);
     if (reached) return reached;
     if (started && (started.exitCode !== null || started.signalCode)) {
-      const reason = hostFailureOf(started.exitCode) ?? 'STARTUP';
+      const reason = hostFailureOf(started.exitCode) ?? (started.signalCode ? 'STARTUP' : 'DAMAGED');
+      if (reason === 'DAMAGED') return fail(reason, { message: fs.readFileSync(path.join(dataRoot, 'host.log'), 'utf8').slice(-LAST_WORDS) });
       if (reason !== 'PROFILE_LOCKED') return fail(reason);
       started = undefined;
       startAt = Date.now() + START_AGAIN_MS;
