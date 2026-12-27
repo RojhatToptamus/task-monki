@@ -269,6 +269,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
   private initPromise?: Promise<void>;
   private closePromise?: Promise<void>;
   private readonly activeProtocolOperations = new Set<Promise<unknown>>();
+  private readonly runStatusListeners = new Set<(runs: readonly AgentRuntimeRunRecord[]) => void>();
   private readonly now: () => string;
   private readonly createId: () => string;
 
@@ -421,6 +422,12 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
   async snapshot(): Promise<AgentRuntimeStoreState> {
     await this.init();
     return draftOf(this.currentState());
+  }
+
+  onRunStatus(listener: (runs: readonly AgentRuntimeRunRecord[]) => void): () => void {
+    this.runStatusListeners.add(listener);
+    listener(this.committedState.runs);
+    return () => this.runStatusListeners.delete(listener);
   }
 
   async createAgentServer(
@@ -3445,6 +3452,9 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
         transaction.setLocal(this.transactionStateKey, { state: next });
         transaction.afterCommit(() => {
           this.state = next;
+          if (change.runs.removed.length || change.runs.written.some(({ record, before }) => record.status !== before?.status)) {
+            for (const listener of this.runStatusListeners) listener(next.runs);
+          }
         });
         transaction.afterCommitDeferred(() => {
           const cleanup = cleanupPrunedServerJournals(

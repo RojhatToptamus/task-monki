@@ -75,6 +75,8 @@ export interface ScenarioOptions {
   allowAgentNetworkAccess?: boolean;
   /** The host's own log. */
   log?: (message: string) => void;
+  /** Told when the computer has to stay awake, and when it can sleep. */
+  keepAwake?: (on: boolean) => void;
   /** This computer's connections: managed connections' homes below the scenario's root. */
   connections?: { keys?: import('../core/connections/ConnectionService').ConnectionKeyAccess; openSignInPage?: (url: string) => Promise<void> };
   /** This computer's Git host links in Electron main (`serveDesktopGitHub`, `serveDesktopGitLab`): the service borrows from them as the desktop host does. */
@@ -355,6 +357,7 @@ export async function createTaskMonkiScenario(
       previewEnabled: options.previewEnabled,
       previewRoot,
       ...(options.log ? { log: options.log } : {}),
+      ...(options.keepAwake ? { keepAwake: options.keepAwake } : {}),
       ...(options.connections ? { connections: { root: path.join(rootDir, 'profile', 'connections'), ...options.connections } } : {}),
       allowCandidateDesignModels: options.allowCandidateDesignModels,
       ...(options.allowAgentNetworkAccess === undefined ? {} : { allowAgentNetworkAccess: options.allowAgentNetworkAccess }),

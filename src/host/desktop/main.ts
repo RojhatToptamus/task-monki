@@ -131,6 +131,7 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
         // Runs on main's own binary as Node.
         claudeAdapter: { node: executable, loader: resolveClaudeAgentAcpLoaderPath(app), adapterEntry: resolveClaudeAgentAcpPath(app) },
         log: (message) => console.error(message),
+        keepAwake: (on) => parentPort.postMessage({ type: 'keep-awake', on }),
         ...(configuration.agentsDisabledReason
           ? { agentProviderStartupDisabledReason: configuration.agentsDisabledReason, allowAgentNetworkAccess: false }
           : {}),

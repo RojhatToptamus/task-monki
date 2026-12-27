@@ -395,6 +395,11 @@ export interface AgentRuntimeStore extends AgentProviderRuntimeStore {
   init(): Promise<void>;
   close(): Promise<void>;
   snapshot(): Promise<AgentRuntimeStoreState>;
+  /**
+   * Calls `listener` with the stored runs, now and after each write that added a run, removed one
+   * or changed the status of one. The answer ends it.
+   */
+  onRunStatus(listener: (runs: readonly AgentRuntimeRunRecord[]) => void): () => void;
   createSession(input: CreateRuntimeSessionInput): Promise<AgentRuntimeSessionRecord>;
   createRun(input: CreateRuntimeRunInput): Promise<AgentRuntimeRunRecord>;
   createObservedRun(
