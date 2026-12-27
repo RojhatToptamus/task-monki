@@ -67,7 +67,7 @@ function localHost(ops: Record<string, unknown> = {}) {
     getPreviewRecipeGeneration: async () => ({ taskId: task.id, status: 'EMPTY' }),
     inspectOpenTarget: async () => ({
       target: { type: 'worktree', kind: 'directory' }, apps: [], preferredAppId: 'default', revealLabel: 'Reveal in Finder',
-      canOpen: true, canReveal: true, canOpenTerminal: true, canCopyFileContents: false
+      canOpen: true, canReveal: true, terminals: [{ id: 'terminal', label: 'Terminal' }], canCopyFileContents: false
     }),
     ...ops
   });
