@@ -2,7 +2,8 @@ import { COMPACT_COMMAND, isCompactCommand, type ChatCommand } from '../../../sh
 import type { AgentUsageWindow } from '../../../shared/usageLimits';
 import { codexLimitEnd, codexUsageWindows, mergedRateLimits } from './codexUsage';
 import type { RateLimitSnapshot } from './protocol/generated/v2/RateLimitSnapshot';
-import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT, withLimitEnd } from '../../../shared/turnFailure';
+import { CODEX_PROTOCOL_RUNTIME_VERSION } from './protocol/metadata';
+import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT, withLimitEnd } from '../../../shared/turnFailure';
 import { newestTextPayload } from '../storedMessagePayload';
 import { agentMessageText } from '../../../shared/liveWords';
 import { createHash, randomUUID } from 'node:crypto';
@@ -3098,8 +3099,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   /** The person's own Codex, as the system connection's last start found it or refused it. */
   private async readOwnInstall(): Promise<OwnInstall> {
-    const version = this.supervisor.foundRuntime?.version;
-    return version ? { found: true, version } : { found: false };
+    return this.supervisor.foundRuntime ?? { found: false };
   }
 
   /** Starts a ChatGPT sign-in on the connection's own App Server, which keeps it in its home. */
@@ -5233,7 +5233,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
               forcedFailureReason ??
               turn.error?.message ??
               (turn.status === 'completed' && !hasOutput
-                ? 'Codex completed the runtime turn without a response.'
+                ? AGENT_ENDED_REASON
                 : undefined),
             providerTerminalSource: turnCompletedSource(
               run.providerTerminalSource
@@ -8479,8 +8479,8 @@ function isDisposableCodexPurpose(purpose: AgentRuntimeRunRecord['purpose']): bo
 function codexFailureReadiness(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   if (error instanceof CodexRuntimeResolutionError) {
-    if (error.code === 'RUNTIME_TOO_OLD') return tooOldReadiness(CODEX_RUNTIME_DESCRIPTOR);
-    const found = error.foundVersion !== undefined;
+    if (error.code === 'RUNTIME_TOO_OLD') return tooOldReadiness(CODEX_RUNTIME_DESCRIPTOR, { version: error.foundVersion, oldest: CODEX_PROTOCOL_RUNTIME_VERSION });
+    const found = error.foundVersion !== undefined || error.diagnostics.some((probe) => probe.candidate.explicit && !probe.missing);
     const status = found ? 'INCOMPATIBLE' : 'NOT_INSTALLED';
     return createRuntimeReadiness(
       status,

@@ -1,13 +1,21 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { notDownloadedAgentWords, unsupportedAgentWords, type AgentRuntimeDescriptor } from '../../shared/agent';
 import { UserFacingError } from '../../shared/userFacingError';
+
+/**
+ * How long a program may take to say its version. macOS checks a program once, as it first starts: 4.3 to 6.7 s
+ * for the agents' files of 220 to 320 MB on an idle M4 Mac, and 0.1 s at most from then on.
+ */
+export const VERSION_PROBE_TIMEOUT_MS = 20_000;
 
 /** The executable a person named for an agent is older than Task Monki runs. No turn starts on it. */
 export class AgentTooOldError extends UserFacingError {
   override readonly name = 'AgentTooOldError';
   /** A connection's error code. */
   readonly code = 'RUNTIME_TOO_OLD';
-  constructor(agent: AgentRuntimeDescriptor, readonly foundVersion: string) {
-    super(unsupportedAgentWords(agent.displayName, 'older'));
+  constructor(agent: AgentRuntimeDescriptor, readonly foundVersion: string, readonly oldest: string) {
+    super(unsupportedAgentWords(agent.displayName, 'older', { version: foundVersion, oldest }));
   }
 }
 
@@ -34,4 +42,14 @@ function parseVersion(version: string): { numbers: [number, number, number]; pre
   const match = /^(\d+)\.(\d+)\.(\d+)(-)?/u.exec(version);
   if (!match) throw new Error(`"${version}" is not a version.`);
   return { numbers: [Number(match[1]), Number(match[2]), Number(match[3])], prerelease: match[4] !== undefined };
+}
+
+/**
+ * Whether no file stands where a program was looked for. The system gives the same error for one that is there and
+ * cannot start: on Windows a file that is no program, elsewhere a script whose interpreter is missing.
+ */
+export function isExecutableMissing(cause: unknown, executable: string): boolean {
+  if (!cause || typeof cause !== 'object' || !('code' in cause)) return false;
+  const { code } = cause as { code?: unknown };
+  return (code === 'ENOENT' || code === 'ENOTDIR') && !(path.isAbsolute(executable) && existsSync(executable));
 }

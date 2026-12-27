@@ -14,6 +14,7 @@ import {
   type Task,
   type WorktreeStatus,
 } from '../../shared/contracts';
+import { readingFailure } from '../../shared/turnFailure';
 import { hasUncommittedChanges, reviewedCodeText } from './reviewedCode';
 import { listNames, pluralize, shortSha } from './formatting';
 import { deliveryNoun } from './deliveryWords';
@@ -522,9 +523,14 @@ function runFailedItem(
     mode === 'REVIEW' ? 'review' : 'run',
     mode === 'REVIEW' ? 'Reviewer' : 'Agent',
     title,
-    fact(error),
+    fact(mode === 'REVIEW' ? reviewFailureWords(error) : error),
     'error'
   );
+}
+
+/** The cause without a limit's end: a history says what happened, not what comes. */
+function reviewFailureWords(terminalReason: string | undefined): string | undefined {
+  return readingFailure({ status: 'FAILED', recoveryState: 'NONE', ...(terminalReason ? { terminalReason } : {}) }, 'The reviewer', { time: String, held: true })?.words;
 }
 
 function runInterruptedItem(

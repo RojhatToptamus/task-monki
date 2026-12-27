@@ -1,5 +1,5 @@
 import type { ChatCommand } from '../../shared/chat';
-import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, ENDED_ELSEWHERE_REASON, TURN_LOST_EVENT } from '../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, ENDED_ELSEWHERE_REASON, FILES_CHANGED_REASON, FILES_NOT_CHECKED_REASON, TURN_LOST_EVENT } from '../../shared/turnFailure';
 import { HostError } from '../../shared/host/errors';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
@@ -1411,7 +1411,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         status: 'failed',
         error:
           run.repositoryIntegrity.detail ??
-          'Task Monki could not check that the agent only read files.',
+          FILES_NOT_CHECKED_REASON,
         completedAt:
           event.type === 'TERMINAL' ? event.completedAt : event.observedAt
       };
@@ -1448,13 +1448,13 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       if (!run.repositoryIntegrity?.beforeFingerprint || !afterFingerprint) {
         status = 'UNVERIFIABLE';
         failure =
-          'Task Monki could not check that the agent only read files.';
+          FILES_NOT_CHECKED_REASON;
       } else if (
         run.repositoryIntegrity.beforeFingerprint !== afterFingerprint
       ) {
         status = 'CHANGED';
         failure =
-          'Files changed while the agent was only allowed to read. The changes were left in place.';
+          FILES_CHANGED_REASON;
       } else {
         status = 'UNCHANGED';
       }
@@ -2908,7 +2908,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const verified = await this.runtimeStore.getRun(runId);
     if (!verified || verified.repositoryIntegrity?.status === 'UNCHANGED') return undefined;
     const reason = verified.repositoryIntegrity?.detail ??
-      'Task Monki could not check that the agent only read files.';
+      FILES_NOT_CHECKED_REASON;
     // An earlier check can have recorded the violation without failing the run.
     if (verified.status !== 'FAILED') await this.failRuntimeRunAfterIntegrityViolation(verified, reason, completedAt);
     return reason;

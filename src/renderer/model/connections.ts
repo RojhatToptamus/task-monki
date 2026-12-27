@@ -164,14 +164,14 @@ export function addressWords(url: string): string {
 }
 
 /** The plain words for why a source cannot run, each saying what the person can do. */
-export function connectionErrorWords(code: ConnectionErrorCode, connection: NamedConnection, agent: DeclaredAgent): string {
+export function connectionErrorWords(code: ConnectionErrorCode, connection: NamedConnection & Pick<ConnectionSummary, 'own'>, agent: DeclaredAgent): string {
   const plan = `${agent.billing?.plan ?? agent.displayName} plan`;
   switch (code) {
     case 'SIGN_IN_FAILED': return 'Sign-in didn\'t finish. Try again.';
     case 'KEY_REFUSED': return `${agent.billing?.provider ?? agent.displayName} refused this key. Enter a new one.`;
     case 'KEYCHAIN_UNAVAILABLE': return `This computer can't keep keys safely. Use your ${plan} instead.`;
     case 'RUNTIME_TOO_NEW': return unsupportedAgentWords(agent.displayName, 'newer');
-    case 'RUNTIME_TOO_OLD': return unsupportedAgentWords(agent.displayName, 'older');
+    case 'RUNTIME_TOO_OLD': return unsupportedAgentWords(agent.displayName, 'older', connection.own);
     case 'RUNTIME_UNAVAILABLE':
       return connection.kind === 'system' ? `Couldn't start your ${agent.displayName}. Choose another option.`
         : `Couldn't start ${agent.displayName}. Choose another option or reinstall Task Monki.`;

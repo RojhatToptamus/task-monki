@@ -133,7 +133,7 @@ describe('Codex runtime resolution', () => {
       cwd: dir, environment: process.env, pathEntries: [path.dirname(old)], appBundleCandidates: [], extensionRoots: []
     })).rejects.toMatchObject({
       code: 'RUNTIME_TOO_OLD',
-      message: 'This Codex is older than Task Monki supports. Choose another executable in Settings › Agents.',
+      message: `This Codex is ${CODEX_PROTOCOL_RUNTIME_VERSION}-alpha.1, and Task Monki needs ${CODEX_PROTOCOL_RUNTIME_VERSION} or newer. Choose another executable in Settings › Agents.`,
       foundVersion: `${CODEX_PROTOCOL_RUNTIME_VERSION}-alpha.1`
     });
     await expect(fs.readFile(runRecord, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });

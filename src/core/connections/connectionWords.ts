@@ -1,9 +1,9 @@
 import { unsupportedAgentWords, type AgentRuntimeDescriptor, type AgentWay } from '../../shared/agent';
-import type { ConnectionErrorCode } from '../../shared/connections';
+import type { ConnectionErrorCode, OwnInstall } from '../../shared/connections';
 import { downloadWords, type ProgramDownload } from '../../shared/programs';
 
 /** A connection's error, in fixed words. */
-export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<AgentRuntimeDescriptor, 'displayName'>): string {
+export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<AgentRuntimeDescriptor, 'displayName'>, own?: Pick<OwnInstall, 'version' | 'oldest'>): string {
   switch (code) {
     case 'SIGN_IN_FAILED':
       return 'Sign-in did not finish.';
@@ -14,7 +14,7 @@ export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<Agen
     case 'RUNTIME_TOO_NEW':
       return unsupportedAgentWords(agent.displayName, 'newer');
     case 'RUNTIME_TOO_OLD':
-      return unsupportedAgentWords(agent.displayName, 'older');
+      return unsupportedAgentWords(agent.displayName, 'older', own);
     case 'KEYCHAIN_UNAVAILABLE':
       return 'This computer has no keychain to keep the key in.';
   }

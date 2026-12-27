@@ -80,6 +80,9 @@ export interface ReviewWorkspaceProps {
     reviewedTreeSha?: string;
     /** The implementation agent is taking a turn after the review, such as fixing a request. */
     working?: boolean;
+    /** Why the last one failed, and the step that helps beside another review. */
+    failure?: string;
+    failureStep?: { label: string; onPress(): void };
   };
   findings: ReviewFindingView[];
   currentDiffArtifactId?: string;

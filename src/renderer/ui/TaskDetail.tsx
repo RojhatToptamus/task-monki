@@ -1,7 +1,7 @@
 import type { ConnectionSummary } from '../../shared/connections';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
 import { connectionRuntimeState, namedConnection, type ActiveConnections } from '../model/connections';
-import { useOpenConnections } from './useConnections';
+import { useOpenConnections, useOpenModels } from './useConnections';
 import {
   useCallback,
   useEffect,
@@ -122,7 +122,8 @@ import { buildReviewRequestInstruction, buildReviewRequestRecord, planReviewRequ
 import { reviewChangesSince as reviewChangesSinceFor } from '../model/reviewScope';
 import { buildDiscussionViews, buildReplyDrafts, changedPaths, repliedDiscussions, sentDiscussions, unaddressedDiscussions, type DiscussionView } from '../model/pullRequestFeedback';
 import { buildPullRequestRecord, rerunnableCheck, restingFact, type PullRequestRecordCheckRow } from '../model/pullRequestRecord';
-import { baseMovedLine, personName } from '../model/formatting';
+import { baseMovedLine, comingTime, personName } from '../model/formatting';
+import { readingFailure } from '../../shared/turnFailure';
 import { AskedComments, FailingChecks, PullRequestRecord } from './PullRequestRecord';
 import { PrStatusCard } from './PrStatusCard';
 import { MergePullRequestModal, ReplyToReviewersModal } from './PullRequestDialogs';
@@ -515,6 +516,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // Changes when a step elsewhere on the page wants the chat's field.
   const [chatFocus, setChatFocus] = useState(0);
   const openConnections = useOpenConnections();
+  const openModels = useOpenModels();
   const [existingWorkModal, setExistingWorkModal] = useState<'instruction' | 'comparison' | 'reconnect'>();
   // Set by the Overview's Request changes and by Add to request in Ask; the Review tab opens its sheet once.
   const [requestSheetPending, setRequestSheetPending] = useState(false);
@@ -1796,6 +1798,12 @@ export function TaskDetail(props: TaskDetailProps) {
   };
 
   const reviewerName = reviewRun?.runtimeId ? agentName({ runtimes: props.runtimes ?? [] }, reviewRun.runtimeId) : runtimeName;
+  // Why the review failed, and the step that helps beside another review. A runner's agents are its operator's.
+  const reviewFailure = reviewGate.status === 'FAILED' && reviewRun ? readingFailure(reviewRun, reviewerName, { time: comingTime }) : undefined;
+  const reviewFailureStep: SlotAction | undefined = !drives || team ? undefined
+    : reviewFailure?.step === 'SIGN_IN' && openConnections ? { label: 'Sign in', onClick: () => openConnections(reviewRun?.runtimeId) }
+      : (reviewFailure?.step === 'AGENT' || reviewFailure?.step === 'MODEL') && openModels
+        ? { label: reviewFailure.step === 'MODEL' ? 'Choose a model' : 'Use another agent', onClick: openModels } : undefined;
   const runningDecision = () => {
     // A runner that is away is not known to be working: when it was last heard, and what may follow.
     const awayWork = reviewIsRunning ? 'review' as const
@@ -1965,6 +1973,8 @@ export function TaskDetail(props: TaskDetailProps) {
     />
   );
 
+  // The step card names the failed review, so its section does not say it again.
+  const reviewLeadsCard = decisionOwner === 'finish' && headerState.label === reviewWord.label;
   const reviewPanel = (
     <ReviewPanel
       reviewGate={reviewGate}
@@ -1980,7 +1990,8 @@ export function TaskDetail(props: TaskDetailProps) {
       reviewOutputError={reviewOutputError}
       onLoadReviewOutput={() => void loadAvailableReviewOutput()}
       {...(drives ? { onStopReview: (reviewRunId: string) => void stopReview(reviewRunId) } : {})}
-      showVerdict={!(decisionOwner === 'finish' && headerState.label === reviewWord.label)}
+      showVerdict={!reviewLeadsCard}
+      {...(reviewFailure ? { failure: reviewFailure.words } : {})}
       onOpenReview={() => setTab('review')}
       reviewerName={reviewerName}
       // A review under way on a runner that is away is as last read.
@@ -2179,8 +2190,9 @@ export function TaskDetail(props: TaskDetailProps) {
       title={finishTitle}
       requirements={unchanged ? [] : finishFacts}
       showReviewFact={!hasHistoricalReviewContext && offersMarkDoneAnyway}
+      {...(reviewLeadsCard && reviewFailure ? { reason: reviewFailure.words } : {})}
       extraFacts={pushBesideReview ? [{ text: pushFact, tone: 'action' }] : createPrFacts}
-      {...(pushBesideReview ? { second: pushUpdate } : {})}
+      besidePrimary={[...(reviewLeadsCard && reviewFailureStep ? [reviewFailureStep] : []), ...(pushBesideReview ? [pushUpdate] : [])]}
       onAction={onNextAction}
       actionState={nextActionState}
       extraActions={[importStartAction, createPrAction].filter((action): action is SlotAction => Boolean(action))}
@@ -2539,7 +2551,8 @@ export function TaskDetail(props: TaskDetailProps) {
             changesSince={reviewChangesSince}
             review={reviewGate.status === 'NOT_RUN' ? undefined : {
               status: effectiveReviewGateStatus(reviewGate), reviewedAt: reviewRun?.endedAt ?? reviewGate.updatedAt, runId: reviewGate.runId,
-              reviewedTreeSha: reviewGate.reviewedTreeSha, working: Boolean(activeImplementationRun)
+              reviewedTreeSha: reviewGate.reviewedTreeSha, working: Boolean(activeImplementationRun),
+              ...(reviewFailure ? { failure: reviewFailure.words } : {}), ...(reviewFailureStep ? { failureStep: { label: reviewFailureStep.label, onPress: reviewFailureStep.onClick } } : {})
             }}
             walkthrough={reviewGate.walkthrough ? { state: reviewGate.walkthrough, view: walkthroughView, author: reviewerName } : undefined}
             findings={reviewFindingViews}
@@ -2564,7 +2577,8 @@ export function TaskDetail(props: TaskDetailProps) {
             brief={{
               asked: requestRepeatsTitle(task) ? undefined : task.prompt,
               report: resultReport ? { author: runtimeName, text: plainProse(resultReport) } : undefined,
-              reviewer: reviewGate.status !== 'NOT_RUN' ? {
+              // One that failed said nothing.
+              reviewer: reviewGate.status !== 'NOT_RUN' && reviewGate.status !== 'FAILED' ? {
                 author: [reviewerName, reviewRun?.observedSettings?.model ?? reviewRun?.requestedSettings.model].filter((part): part is string => Boolean(part)),
                 summary: reviewGate.result?.summary ?? reviewGate.summary
               } : undefined,
@@ -2839,11 +2853,12 @@ export function NextActionPanel({
   title = model.title,
   requirements,
   showReviewFact = false,
+  reason,
   extraFacts = [],
   onAction,
   actionState,
   placement = 'slot',
-  second,
+  besidePrimary = [],
   extraActions = [],
   statesFacts = false
 }: {
@@ -2853,13 +2868,15 @@ export function NextActionPanel({
   requirements: FinishRequirement[];
   /** State the review requirement too, when no review section on the page does. */
   showReviewFact?: boolean;
+  /** Why the title says what it says: the one fact shown where there is one. */
+  reason?: string;
   /** Facts owned elsewhere that bear on these actions, such as a failed push. */
   extraFacts?: readonly SlotFact[];
   onAction(id: NextActionId): void;
   actionState(id: NextActionId): { disabled?: boolean; title?: string; state?: ActionState };
   placement?: 'task' | 'slot' | 'section';
-  /** One owned elsewhere that stands next to the main step. */
-  second?: SlotAction;
+  /** Steps owned elsewhere that stand next to the main one: another way to its end, or a push that waits too. */
+  besidePrimary?: readonly SlotAction[];
   /** Steps owned elsewhere that belong beside these, such as starting imported work. */
   extraActions?: SlotAction[];
   /** As a section holding the step the Now panel would, below a Runner task's requests, it states its facts too. */
@@ -2881,7 +2898,7 @@ export function NextActionPanel({
   // Run agent review, when it leads, already says there is no review. One line of facts at most:
   // an unresolved one first.
   const statesReview = showReviewFact && model.primary?.id !== 'run-review';
-  const facts = placement === 'section' && !statesFacts ? [] : [
+  const facts: SlotFact[] = reason ? [{ text: reason }] : placement === 'section' && !statesFacts ? [] : [
     ...requirements
       .filter((requirement) => statesReview || requirement.label !== 'Review')
       .map((requirement) => ({
@@ -2894,7 +2911,7 @@ export function NextActionPanel({
     primary: model.primary ? toAction(model.primary) : undefined,
     // Ways forward first; marking done despite open evidence is the override, under More.
     secondary: [
-      ...(second ? [second] : []),
+      ...besidePrimary,
       ...model.secondaries.filter((choice) => !isMarkDone(choice.id)).map(toAction),
       ...extraActions,
       ...model.secondaries.filter((choice) => choice.id === 'mark-done').map(toAction)

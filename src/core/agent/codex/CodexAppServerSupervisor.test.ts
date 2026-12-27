@@ -229,6 +229,25 @@ describe('Codex App Server launch configuration', () => {
     await closeRuntimeStore(store, directory);
   });
 
+  // A program's first start can be slow, and one that said no version in time was called missing.
+  it('knows a named Codex that is there without its version from one that is not', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-named-'));
+    const store = await openRuntimeStore(path.join(directory, 'store'));
+    const [mute, broken] = [path.join(directory, 'codex'), path.join(directory, 'codex-broken')];
+    await fs.writeFile(mute, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    // The system calls this one "not found" too, because its interpreter is.
+    await fs.writeFile(broken, '#!/missing/sh\n', { mode: 0o755 });
+    const found = async (executable: string) => {
+      const supervisor = new CodexAppServerSupervisor(store, { cwd: directory, appVersion: 'test', environment: { PATH: process.env.PATH }, executable });
+      await supervisor.start().catch(() => undefined);
+      return supervisor.foundRuntime;
+    };
+    expect(await found(mute)).toEqual({ found: true });
+    expect(await found(broken)).toEqual({ found: true });
+    expect(await found(path.join(directory, 'missing'))).toEqual({ found: false });
+    await closeRuntimeStore(store, directory);
+  });
+
   // The code tells the connection why no Codex runs, and the type tells readiness whether one was
   // found.
   it('throws the resolver\'s refusal with its code and type, its diagnostics redacted', async () => {
@@ -256,7 +275,7 @@ describe('Codex App Server launch configuration', () => {
     expect(refusal).toBeInstanceOf(CodexRuntimeResolutionError);
     expect(refusal).toMatchObject({ code: 'RUNTIME_TOO_NEW', message: 'Codex 0.200.0 is newer than Task Monki supports (0.180.0).' });
     expect(JSON.stringify((refusal as CodexRuntimeResolutionError).diagnostics)).not.toContain('codex-refusal-secret');
-    expect(supervisor.foundRuntime).toEqual({ version: '0.200.0' });
+    expect(supervisor.foundRuntime).toEqual({ found: true, version: '0.200.0' });
     expect(spawnProcess).not.toHaveBeenCalled();
     await closeRuntimeStore(store, directory);
   });

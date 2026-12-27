@@ -40,7 +40,7 @@ import { applyThemeToRoot, resolveThemePreset, type ThemePreset } from './theme'
 import { useInputModality } from './useInputModality';
 import { AgentsDialog } from './AgentsDialog';
 import { thisComputerAgents } from './SettingsView';
-import { OpenConnectionsContext, type OpenConnections } from './useConnections';
+import { OpenConnectionsContext, OpenModelsContext, type OpenConnections } from './useConnections';
 import { WritingDesk, WritingDeskProvider } from './chat/writing';
 import type { TaskPageEffect, TaskRef } from './useTaskActions';
 import { Presence } from '../parts/presence';
@@ -490,6 +490,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const [agentsShown, setAgentsShown] = useState<{ runtimeId?: string | undefined }>();
   const agentsHere = local?.column ? thisComputerAgents({ ...local.column.settings, host: local.column.host }) : undefined;
   const openConnections: OpenConnections = (runtimeId) => (agentsHere ? setAgentsShown({ runtimeId }) : openSettingsAt('agents'));
+  const openModels = agentsHere ? () => openSettingsAt('models') : undefined;
   const openRepositories = () => openSettingsAt('repositories');
   const openNewTask = () => {
     newTaskReturnFocusRef.current = refs.newTaskButtonRef.current;
@@ -813,6 +814,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   return (
     // A connection that is not connected links to Settings › Agents from the pickers and New task.
     <OpenConnectionsContext.Provider value={openConnections}>
+    <OpenModelsContext.Provider value={openModels}>
     <GitHostLinksProvider {...(platform.local?.gitHosts ? { bridge: platform.local.gitHosts } : {})} openSettings={openRepositories}>
     <Window
       rootRef={refs.appRootRef}
@@ -832,6 +834,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       {page}
     </Window>
     </GitHostLinksProvider>
+    </OpenModelsContext.Provider>
     </OpenConnectionsContext.Provider>
   );
 }

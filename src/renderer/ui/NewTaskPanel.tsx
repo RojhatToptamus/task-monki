@@ -59,7 +59,7 @@ import { runtimeReadinessView } from '../model/runtimeReadiness';
 import { activeSource, connectionRuntimeState, nothingToRun, type ActiveConnections } from '../model/connections';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../shared/connections';
-import { useOpenConnections } from './useConnections';
+import { useOpenConnections, useOpenModels } from './useConnections';
 import {
   defaultPlace, placeKey, repositoryRows, rowPlaces, THIS_COMPUTER_PLACE, type RepositoryRow
 } from '../model/repositoryRows';
@@ -952,6 +952,7 @@ export function NewTaskPanel({
   };
   // The agents open over New task, from the picker or the empty state: what is written here stays.
   const openConnections = useOpenConnections();
+  const openModels = useOpenModels();
 
   // Another repository or place: what was chosen in the last one's lists is not the next one's.
   const forgetChoices = () => {
@@ -1066,6 +1067,9 @@ export function NewTaskPanel({
     refinementWarning?.inputFingerprint === currentRefinementFingerprint
       ? refinementWarning.message
       : undefined;
+
+  // The models are chosen in Settings, which this dialog would hide. It keeps its text as it closes, but no files.
+  const chooseRefineModel = openModels && !onRunner && activeAttachmentItems.length === 0 ? () => { closePanel(); openModels(); } : undefined;
 
   const acceptProposal = () => {
     if (!currentProposal) {
@@ -1405,7 +1409,7 @@ export function NewTaskPanel({
       <Notice tone="waiting">
         {earlierRunnerCreation ? creationUnconfirmed({ retry: false, where: 'the Tasks page', subject: 'Your last team task' }) : null}
       </Notice>
-      <Notice tone="waiting">{source === 'new' ? currentRefinementWarning : null}</Notice>
+      <Notice tone="waiting" action={chooseRefineModel ? <Button onPress={chooseRefineModel}>Choose a model</Button> : null}>{source === 'new' ? currentRefinementWarning : null}</Notice>
       {/* Creating still works; only starting waits for the runtime, so this is a warning. With no agent at all, the footer says it. */}
       {!onRunner && fieldsShown && !noConnection && (source === 'new' || source === 'issue') && selectedRuntime && !selectedRuntimeReadiness.canStart ? (
         <Notice tone="waiting" action={openConnections ? <Button onPress={() => openConnections(runtimeId)}>{`Connect ${selectedRuntime.preflight.runtime.displayName}`}</Button> : null}>

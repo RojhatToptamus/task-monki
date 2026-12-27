@@ -195,6 +195,8 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
         <Page label="Review" fills onKeyDown={onKeyDown} bar={alone ? null : bar} notice={alone ? null : <>
           {/* Running or stopping the review says why it failed under the bar, wherever its control sat. */}
           <ActionError error={run?.state.error ?? props.reviewing?.stop.error} />
+          {/* Before a walkthrough, the Guide says why where the walkthrough would be. */}
+          {review?.failure && !guideHoldsRun ? <Notice tone="waiting" action={review.failureStep ? <Button onPress={review.failureStep.onPress}>{review.failureStep.label}</Button> : null}>{review.failure}</Notice> : null}
           {/* The Guide reads the capture too until a walkthrough brings its own code. */}
           {model.incomplete && (diffMode || !model.guide.model) ? <Notice tone="waiting">Some changes could not be read. Other files may have changed too.</Notice> : null}
         </>} foot={alone || props.historical || props.readOnly ? null : <ReviewOutcome {...outcome} sheetId={sheetId} summaryRef={summaryRef} />}>
