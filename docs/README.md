@@ -48,28 +48,31 @@ behavior and architecture, not private roadmap sequencing.
    - Application-level startup ordering, authoritative recovery sources, what a
      restart does with messages and lost turns, no-replay rules, process
      ownership, and Git/GitHub adoption.
-3. `docs/architecture/AGENT_RUNTIME_ARCHITECTURE.md`
+3. `docs/architecture/OWN_SERVER.md`
+   - The host on a person's own Linux server: its start and end, the lines that never
+     change, and what `ssh` carries.
+4. `docs/architecture/AGENT_RUNTIME_ARCHITECTURE.md`
    - Current multi-runtime registry, durable identity, routing, capability,
      security, recovery, and extension boundaries.
-4. `docs/architecture/PROVIDER_RUNTIME_COMPATIBILITY.md`
+5. `docs/architecture/PROVIDER_RUNTIME_COMPATIBILITY.md`
    - Current support tiers, native and ACP runtime matrix, readiness
      conditions, provider-specific limits, and execution security boundaries.
-5. `docs/architecture/PREVIEW_ARCHITECTURE.md`
+6. `docs/architecture/PREVIEW_ARCHITECTURE.md`
    - Canonical Preview authority, lifecycle, native/Compose runtime, security,
      ownership, storage, shutdown, and recovery architecture.
-6. `docs/architecture/PREVIEW_RECIPE_GENERATION.md`
+7. `docs/architecture/PREVIEW_RECIPE_GENERATION.md`
    - The Preview agent's chat: what is its own, app-owned tools, proposal
      validation, and the exact acceptance boundary.
-7. `docs/APP_SERVER_ARCHITECTURE.md`
+8. `docs/APP_SERVER_ARCHITECTURE.md`
    - Current Codex App Server integration architecture and responsibility
      boundaries.
-8. `docs/architecture/CODEX_PROTOCOL_AND_COUPLING_NOTES.md`
+9. `docs/architecture/CODEX_PROTOCOL_AND_COUPLING_NOTES.md`
    - Protocol compatibility, generated bindings, and provider-coupling rules.
-9. `docs/architecture/ATTACHMENT_LIFECYCLE.md`
+10. `docs/architecture/ATTACHMENT_LIFECYCLE.md`
    - The three kinds of attached file, composer normalization, durable storage
      and retry rules, delivery to each agent, HTTP/Electron trust boundaries, resource limits,
      portability, cleanup, and deletion semantics.
-10. `docs/architecture/MODULE_BOUNDARIES.md`
+11. `docs/architecture/MODULE_BOUNDARIES.md`
    - Current module ownership, dependency direction, test placement, and
      domain-specific verification commands for maintainers and agents.
 

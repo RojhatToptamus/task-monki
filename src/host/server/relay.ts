@@ -1,0 +1,98 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { ensurePrivateDirectory } from '../../core/filesystem/secureFilesystem';
+import { hostFailureOf, type HostFailureReason } from '../../shared/host/desktopHost';
+import { hostSocketPath, readLine } from './line';
+
+/**
+ * What `ssh` runs on a person's own server: `relay.js <data folder> [version | work | stop]`. It
+ * says one line, `@@task-monki ` and JSON, which stands on a line of its own whatever the login shell
+ * printed before. Without a question it starts the host where none runs, and then carries bytes.
+ */
+const START_TIME_MS = 120_000;
+const LOOK_AGAIN_MS = 100;
+/** Another process holds the profile: it answers soon, or is about to end. */
+const START_AGAIN_MS = 2_000;
+
+type Failure = HostFailureReason | 'OTHER_VERSION' | 'NO_ANSWER';
+interface Answer { version?: string }
+
+const dataRoot = path.resolve(process.argv[2]!);
+const question = process.argv[3];
+const deadline = Date.now() + START_TIME_MS;
+
+async function main(): Promise<void> {
+  await ensurePrivateDirectory(dataRoot);
+  const socketPath = hostSocketPath(dataRoot);
+  if (question) {
+    const asked = await ask(socketPath, question);
+    await say(asked?.answer ?? { running: false });
+    // A host that stops closes the connection as it ends.
+    if (asked && !asked.socket.closed) await new Promise((resolve) => asked.socket.resume().once('close', resolve));
+    return;
+  }
+  const { version } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../package.json'), 'utf8')) as { version: string };
+  const { socket, answer } = await reachHost(socketPath, version);
+  if (answer.version !== version) return fail('OTHER_VERSION', answer);
+  await say(answer);
+  // Either side's end is the end of this connection, and only of this one.
+  const end = () => process.exit(0);
+  socket.on('close', end);
+  process.stdin.on('end', end);
+  process.stdout.on('error', end);
+  process.stdin.pipe(socket).pipe(process.stdout);
+}
+
+/** Connects to the host, starting one where none runs. Of two that start, the one without the profile ends, and its relay goes on here. */
+async function reachHost(socketPath: string, version: string): Promise<{ socket: net.Socket; answer: Answer }> {
+  let started: ChildProcess | undefined;
+  let startAt = 0;
+  for (;;) {
+    const reached = await ask(socketPath, `connect ${version}`);
+    if (reached) return reached;
+    if (started && (started.exitCode !== null || started.signalCode)) {
+      const reason = hostFailureOf(started.exitCode) ?? 'STARTUP';
+      if (reason !== 'PROFILE_LOCKED') return fail(reason);
+      started = undefined;
+      startAt = Date.now() + START_AGAIN_MS;
+    }
+    if (Date.now() > deadline) return fail(started ? 'NO_ANSWER' : 'PROFILE_LOCKED');
+    if (!started && Date.now() >= startAt) started = startHost();
+    await sleep(LOOK_AGAIN_MS);
+  }
+}
+
+/** Undefined where no host answers. */
+async function ask(socketPath: string, line: string): Promise<{ socket: net.Socket; answer: Answer } | undefined> {
+  const socket = net.connect(socketPath).on('error', () => undefined);
+  socket.write(`${line}\n`);
+  const answer = await readLine(socket, Math.max(0, deadline - Date.now()));
+  return answer === undefined ? undefined : { socket, answer: JSON.parse(answer) as Answer };
+}
+
+/** The host belongs to no connection: a session of its own, and a file in place of this one's output. */
+function startHost(): ChildProcess {
+  const log = fs.openSync(path.join(dataRoot, 'host.log'), 'a', 0o600);
+  const child = spawn(process.execPath, [path.join(__dirname, 'main.js'), dataRoot], { detached: true, cwd: os.homedir(), stdio: ['ignore', log, log] });
+  fs.closeSync(log);
+  child.unref();
+  return child;
+}
+
+function say(answer: object): Promise<void> {
+  return new Promise((resolve) => process.stdout.write(`\n@@task-monki ${JSON.stringify(answer)}\n`, () => resolve()));
+}
+
+async function fail(failed: Failure, more: object = {}): Promise<never> {
+  await say({ failed, ...more });
+  process.exit(1);
+}
+
+main().then(() => { if (question) process.exit(0); }, async (error: unknown) => {
+  await say({ failed: 'STARTUP', message: error instanceof Error ? error.message : String(error) });
+  process.exit(1);
+});

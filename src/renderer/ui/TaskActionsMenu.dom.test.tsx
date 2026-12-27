@@ -12,11 +12,11 @@ const inspection: OpenTargetInspection = {
   revealLabel: 'Reveal in Finder',
   canOpen: true,
   canReveal: true,
-  canOpenTerminal: true,
+  terminals: [{ id: 'terminal', label: 'Terminal' }],
   canCopyFileContents: false
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); window.localStorage.clear(); });
 
 function renderMenu() {
   const onArchive = vi.fn();
@@ -82,6 +82,10 @@ describe('Task actions menu', () => {
     await waitFor(() => expect(execute).toHaveBeenCalledWith({
       target: { type: 'repository', repositoryId: 'repository-1' }, action: 'open', appId: 'cursor'
     }));
+    // The last choice leads from then on.
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    const again = await within(openMenu(trigger)).findByRole('menuitem', { name: 'Open' });
+    await waitFor(() => expect(again.textContent).toContain('Cursor'));
   });
 
   it('reports a failed action through the app notification', async () => {

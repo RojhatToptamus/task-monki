@@ -267,7 +267,7 @@ describe('the steps on a chat', () => {
     expect(list().getByRole('status').textContent).toBe('3 chosen');
     expect(await menuOf('Lint')).toEqual(['Pin 3 chats', 'Mark 3 chats as unread', 'Archive 3 chats', 'Delete 3 chats…']);
     await choose('Archive 3 chats');
-    await waitFor(() => expect(notices.at(-1)?.message).toBe('2 chats archived. 1 still works.'));
+    await waitFor(() => expect(notices.at(-1)?.message).toBe('2 chats archived. 1 is still running.'));
     expect(groups().join()).toBe('Older: Round the tax, Busy');
   });
 

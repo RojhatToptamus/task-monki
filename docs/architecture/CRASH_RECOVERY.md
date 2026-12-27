@@ -355,6 +355,9 @@ wait as a person's do: nothing in startup recovery calls back into main. Owned c
 that died are stopped by their launchers, and previews by the supervisor's
 parent-death handling, as for a crashed app before.
 
+The same host runs on a person's own server, where a relay starts it and no main process
+watches it (`OWN_SERVER.md`).
+
 ## Shutdown And Limits
 
 Graceful shutdown stops admission first, then joins provider, Preview, local

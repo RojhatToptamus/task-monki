@@ -88,6 +88,21 @@ describe('HostDispatcher', () => {
     await expect(dispatcher.call('getAppSettings', undefined, 'shell')).resolves.toBe('getAppSettings');
   });
 
+  it('refuses a window on another computer what needs the screen of this one, and serves it the rest', async () => {
+    const { service, calls } = recordingService();
+    const dispatcher = ready(service);
+    const open = (action: string) => dispatcher.call('executeOpenTargetAction', { target: { type: 'repository', repositoryId: 'r' }, action }, 'remote');
+    for (const action of ['open', 'reveal', 'openTerminal']) await expect(open(action), action).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(dispatcher.call('createDesign', {}, 'remote')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(calls).toEqual([]);
+
+    await open('copyPath');
+    await open('copyFileContents');
+    await dispatcher.call('getBoardSnapshot', undefined, 'remote');
+    expect(calls.map((call) => call.method)).toEqual(['executeOpenTargetAction', 'executeOpenTargetAction', 'getBoardSnapshot']);
+    await expect(dispatcher.call('releaseDesignCanvasRoute', 'canvas-1', 'remote')).rejects.toMatchObject({ code: 'NOT_AUTHORIZED' });
+  });
+
   it('refuses the calls it holds when the host stops before it recovered', async () => {
     const { service, calls } = recordingService();
     const dispatcher = new HostDispatcher(service);

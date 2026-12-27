@@ -91,7 +91,7 @@ export class HostDispatcher {
     const spec = HOST_OPERATIONS[op] as unknown as OperationSpec<unknown, unknown, unknown>;
     if (inputBytes(raw) > spec.maxInputBytes) throw new HostError('INVALID', `The input of ${op} is too large.`);
     const input = spec.parse(raw);
-    authorize(spec, session);
+    authorize(spec, session, input);
     if (this.state === 'recovering' && !spec.fromStores) await this.recovered;
     this.admit();
     return this.run(op, input);

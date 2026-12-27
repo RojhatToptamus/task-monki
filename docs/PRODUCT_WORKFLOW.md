@@ -276,6 +276,14 @@ Screens should prioritize:
 Provider telemetry is useful, but it should not visually dominate pending user
 decisions or verified local evidence.
 
+## Opening files elsewhere
+
+The menu of a task opens its folder in an editor or a terminal that is installed, copies its
+path, or shows it in the file manager. **Open** uses the app that the person used last on this
+computer, and **Open with** lists it first, then the editors and the terminals. A file opens
+in the editor that was used last. A path is always an argument of the program or the folder
+that it starts in, never a part of a command line.
+
 ## Issues and pull requests
 
 The task composer's source switch offers New work, Issue, Pull request (Merge
@@ -608,8 +616,8 @@ Ready:
 - Before the agent's first turn, Change base… in the task menu opens the same
   base dialog. Choosing another base prepares the worktree again: core removes
   the worktree and its task branch, both still at the old base, and starts a
-  new iteration from the chosen one. Uncommitted files or a commit on the branch
-  refuse it; nothing is discarded. A side chat, review
+  new iteration from the chosen one. Uncommitted files, files that Git ignores (by the
+  rule of **Remove worktree**) or a commit on the branch refuse it; nothing is discarded. A side chat, review
   or preview is not a turn. Once any agent turn ran, the iteration keeps its
   recorded base: another base needs a new task
   (`worktreeBaseChangeBlocker`).
@@ -768,8 +776,9 @@ Nothing goes that a person could miss. Task Monki refuses, with the names, while
 folder has uncommitted or untracked files, or files that Git ignores. Three kinds of
 ignored files do not hold it, because they can be made again or are kept elsewhere:
 folders of tools such as `node_modules` and `dist`, caches such as `.DS_Store`, and files
-that the repository's own folder has with the same content. Nothing removes a folder by
-itself.
+that the repository's own folder has with the same content. If only files that the
+person left out of the commits are in the way, the refusal names those, because no page
+shows them as uncommitted. Nothing removes a folder by itself.
 
 Delete is permanent and applies only to the selected task. It deletes the
 selected task record and Task Monki-owned records scoped to that task: chats and

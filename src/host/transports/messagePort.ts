@@ -20,7 +20,7 @@ const SHELL_EVENTS = new Set<AppUpdateEvent['type']>(['preview.updated', 'task.d
 
 /**
  * Serves one session on one port: its calls run concurrently, each answered once; its events follow
- * the host's bus, a renderer's projected for clients, main's only those its canvas follows. Closing
+ * the host's bus, a window's projected for clients, main's only those its canvas follows. Closing
  * the port ends the session.
  */
 export function serveMessagePort(
@@ -33,7 +33,7 @@ export function serveMessagePort(
     if (open) port.postMessage(frame);
   };
   const unsubscribe = host.events.on((event) => {
-    if (kind === 'renderer') send({ t: 'event', event: projectAppUpdateEventForClient(event) });
+    if (kind !== 'shell') send({ t: 'event', event: projectAppUpdateEventForClient(event) });
     else if (SHELL_EVENTS.has(event.type)) send({ t: 'event', event });
   });
   const close = () => {

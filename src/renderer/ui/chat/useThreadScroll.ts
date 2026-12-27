@@ -4,6 +4,8 @@ import { pieces } from '../../parts/piece';
 /** Within this distance of the end, new words keep the view at the end. */
 const AT_END = 24;
 const REST_SPACE = 12;
+/** So much of the last page stays in view on the next one. */
+const PAGE_KEEPS = 40;
 
 /**
  * The scroll of a thread. It follows new words while the reader is at the end, however fast they come,
@@ -15,6 +17,8 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
   content: RefObject<HTMLDivElement | null>;
   atEnd: boolean;
   toEnd(): void;
+  /** Moves the view by one page, as the keys do in it. */
+  page(direction: -1 | 1): void;
   hold(element: HTMLElement): () => void;
 } {
   const scroller = useRef<HTMLDivElement>(null);
@@ -56,6 +60,11 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
     settled();
     setAtEnd(true);
   }, [settled]);
+
+  const page = useCallback((direction: -1 | 1) => {
+    const view = scroller.current;
+    if (view) view.scrollTop += direction * (view.clientHeight - PAGE_KEEPS);
+  }, []);
 
   useLayoutEffect(() => {
     const view = scroller.current;
@@ -135,5 +144,5 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
       mark();
     };
   }, [mark, settled]);
-  return { scroller, content, atEnd, toEnd, hold };
+  return { scroller, content, atEnd, toEnd, page, hold };
 }
