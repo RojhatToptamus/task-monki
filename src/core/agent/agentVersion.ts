@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { notDownloadedAgentWords, unsupportedAgentWords, type AgentRuntimeDescriptor } from '../../shared/agent';
 import { UserFacingError } from '../../shared/userFacingError';
 
@@ -42,9 +44,12 @@ function parseVersion(version: string): { numbers: [number, number, number]; pre
   return { numbers: [Number(match[1]), Number(match[2]), Number(match[3])], prerelease: match[4] !== undefined };
 }
 
-/** No file stands where a program was looked for. */
-export function isExecutableNotFoundError(value: unknown): boolean {
-  if (!value || typeof value !== 'object' || !('code' in value)) return false;
-  const code = (value as { code?: unknown }).code;
-  return code === 'ENOENT' || code === 'ENOTDIR';
+/**
+ * Whether no file stands where a program was looked for. The system gives the same error for one that is there and
+ * cannot start: on Windows a file that is no program, elsewhere a script whose interpreter is missing.
+ */
+export function isExecutableMissing(cause: unknown, executable: string): boolean {
+  if (!cause || typeof cause !== 'object' || !('code' in cause)) return false;
+  const { code } = cause as { code?: unknown };
+  return (code === 'ENOENT' || code === 'ENOTDIR') && !(path.isAbsolute(executable) && existsSync(executable));
 }

@@ -233,14 +233,17 @@ describe('Codex App Server launch configuration', () => {
   it('knows a named Codex that is there without its version from one that is not', async () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-named-'));
     const store = await openRuntimeStore(path.join(directory, 'store'));
-    const mute = path.join(directory, 'codex');
+    const [mute, broken] = [path.join(directory, 'codex'), path.join(directory, 'codex-broken')];
     await fs.writeFile(mute, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    // The system calls this one "not found" too, because its interpreter is.
+    await fs.writeFile(broken, '#!/missing/sh\n', { mode: 0o755 });
     const found = async (executable: string) => {
       const supervisor = new CodexAppServerSupervisor(store, { cwd: directory, appVersion: 'test', environment: { PATH: process.env.PATH }, executable });
       await supervisor.start().catch(() => undefined);
       return supervisor.foundRuntime;
     };
     expect(await found(mute)).toEqual({ found: true });
+    expect(await found(broken)).toEqual({ found: true });
     expect(await found(path.join(directory, 'missing'))).toEqual({ found: false });
     await closeRuntimeStore(store, directory);
   });

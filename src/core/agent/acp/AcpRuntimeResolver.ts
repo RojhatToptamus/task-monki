@@ -3,7 +3,7 @@ import type { AgentRuntimeResolutionDiagnostics } from '../../../shared/agent';
 import { redactProcessDiagnostic } from '../../process/ProcessSupervisor';
 import { execFileOwnedPortable } from '../../process/ownedProcess';
 import { sensitiveEnvironmentValues } from '../ProviderEnvironmentPolicy';
-import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions, isExecutableNotFoundError, VERSION_PROBE_TIMEOUT_MS } from '../agentVersion';
+import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions, isExecutableMissing, VERSION_PROBE_TIMEOUT_MS } from '../agentVersion';
 import programs from '../../programs/programs.json';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
 
@@ -121,7 +121,7 @@ export async function resolveAcpRuntime(
       version = firstLine(redactProbeOutput(profile, environment, stdout)) ??
         firstLine(redactProbeOutput(profile, environment, stderr));
     } catch (cause) {
-      if (!isExecutableNotFoundError(cause)) foundExecutable = true;
+      if (!isExecutableMissing(cause, candidate.executable)) foundExecutable = true;
       probes.push({
         executable: normalizeExecutable(candidate.executable),
         source: candidate.source,

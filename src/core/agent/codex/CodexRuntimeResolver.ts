@@ -14,7 +14,7 @@ import {
   spawnOwnedPortable
 } from '../../process/ownedProcess';
 import { unsupportedAgentWords } from '../../../shared/agent';
-import { compareAgentVersions, isExecutableNotFoundError, VERSION_PROBE_TIMEOUT_MS } from '../agentVersion';
+import { compareAgentVersions, isExecutableMissing, VERSION_PROBE_TIMEOUT_MS } from '../agentVersion';
 import { CODEX_RUNTIME_DESCRIPTOR } from './codexCapabilities';
 import { CODEX_ENVIRONMENT_POLICY } from './CodexEnvironmentPolicy';
 import { CODEX_PROTOCOL_RUNTIME_VERSION } from './protocol/metadata';
@@ -225,7 +225,7 @@ export async function probeCodexRuntime(
     return {
       candidate,
       compatible: false,
-      ...(isExecutableNotFoundError(error) ? { missing: true as const } : {}),
+      ...(isExecutableMissing(error, candidate.executable) ? { missing: true as const } : {}),
       detail: `Could not read Codex version: ${errorMessage(error)}`
     };
   }
