@@ -98,7 +98,8 @@ export function ChatsPage({ client, repositories, agents, agentsReading, default
       archive: (taskId) => changed(ops.transitionTask({ taskId, toPhase: 'ARCHIVED' })),
       restore: (taskId) => changed(ops.reopenTask({ taskId })),
       // The host refuses to remove a worktree that holds work which no commit has.
-      remove: (taskId, worktree) => changed(ops.deleteTask({ taskId, removeWorktree: worktree })),
+      remove: (taskId, worktree, ignoredFiles) => changed(ops.deleteTask({ taskId, removeWorktree: worktree, ...(worktree ? { ignoredFiles } : {}) })),
+      ignoredFiles: (taskId) => ops.readIgnoredFiles({ taskId }),
       search: async (query) => (await ops.listChats({ query })).map((entry) => entry.taskId),
       refresh
     }

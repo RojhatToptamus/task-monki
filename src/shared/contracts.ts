@@ -1285,9 +1285,15 @@ export interface RemoveWorktreeRequest {
   taskId: string;
 }
 
+export interface ReadIgnoredFilesRequest {
+  taskId: string;
+}
+
 export interface DeleteTaskRequest {
   taskId: string;
   removeWorktree?: boolean;
+  /** The files that Git ignores and that the person saw go with the worktree (`readIgnoredFiles`). Any other one refuses the deletion. */
+  ignoredFiles?: string[];
 }
 
 export interface DeleteTaskResult {

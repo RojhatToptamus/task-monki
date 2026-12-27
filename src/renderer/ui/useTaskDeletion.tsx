@@ -24,15 +24,18 @@ export function useTaskDeletion(ops: RendererOperations, options: {
   track?<T>(work: () => Promise<T>): Promise<T>;
 }) {
   const notify = useNotify();
-  const [candidate, setCandidate] = useState<{ taskId: string; detail?: TaskDetailSnapshot }>();
+  const [candidate, setCandidate] = useState<{ taskId: string; detail?: TaskDetailSnapshot; ignoredFiles?: string[] }>();
   const generation = useRef(0);
+  // Where they cannot be read, the host names them as it refuses.
+  const readIgnored = (taskId: string) => ops.readIgnoredFiles({ taskId }).catch((): string[] => []);
   const request = async (taskId: string) => {
     const current = ++generation.current;
     setCandidate({ taskId });
     try {
       // The newest page holds the worktree and its latest capture, which the dialog reads.
-      const detail = fullDetail(await ops.getTaskDetail({ taskId }));
-      if (current === generation.current) setCandidate({ taskId, detail });
+      const [read, ignoredFiles] = await Promise.all([ops.getTaskDetail({ taskId }), readIgnored(taskId)]);
+      const detail = fullDetail(read);
+      if (current === generation.current) setCandidate({ taskId, detail, ignoredFiles });
     } catch (caught) {
       if (current !== generation.current) return;
       setCandidate(undefined);
@@ -40,8 +43,13 @@ export function useTaskDeletion(ops: RendererOperations, options: {
     }
   };
   const remove = async (taskId: string, removeWorktree: boolean): Promise<DeleteTaskResult> => {
-    const work = () => ops.deleteTask({ taskId, removeWorktree });
-    const deleted = await (options.track ? options.track(work) : work());
+    const work = () => ops.deleteTask({ taskId, removeWorktree, ...(removeWorktree ? { ignoredFiles: candidate?.ignoredFiles ?? [] } : {}) });
+    const deleted = await (options.track ? options.track(work) : work()).catch(async (caught: unknown) => {
+      // One that came meanwhile is named before the next press.
+      const ignoredFiles = await readIgnored(taskId);
+      setCandidate((shown) => shown && { ...shown, ignoredFiles });
+      throw caught;
+    });
     setCandidate(undefined);
     notify(deleted.removedWorktree ? 'Task and worktree deleted.' : 'Task deleted.', 'success');
     await options.onDeleted(taskId);
@@ -57,6 +65,7 @@ export function useTaskDeletion(ops: RendererOperations, options: {
         task={detail.task}
         worktree={selectCurrentWorktree(detail, detail.task)}
         gitSnapshot={selectLatestGitSnapshot(detail, detail.task)}
+        ignoredFiles={candidate?.ignoredFiles ?? []}
         onCancel={() => {
           generation.current += 1;
           setCandidate(undefined);

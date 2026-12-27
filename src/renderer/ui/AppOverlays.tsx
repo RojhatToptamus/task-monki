@@ -24,6 +24,7 @@ import {
   type WorktreePreparationRecoveryInspection,
   type WorktreeRecord
 } from '../../shared/contracts';
+import { ignoredFilesNamed } from '../../shared/finishedWork';
 import type { RepositoryOption } from '../model/repositories';
 import { pluralize } from '../model/formatting';
 import { ConfirmDialog, Dialog } from '../parts/Dialog';
@@ -290,6 +291,7 @@ export function DeleteTaskModal({
   task,
   worktree,
   gitSnapshot,
+  ignoredFiles,
   onCancel,
   onConfirm,
   fallbackReturnFocusRef
@@ -297,6 +299,8 @@ export function DeleteTaskModal({
   task: Task;
   worktree?: WorktreeRecord;
   gitSnapshot?: GitSnapshotRecord;
+  /** What goes with its worktree and is in no commit. */
+  ignoredFiles: readonly string[];
   onCancel(): void;
   onConfirm(removeWorktree: boolean): Promise<DeleteTaskResult>;
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
@@ -311,11 +315,16 @@ export function DeleteTaskModal({
       body={`Deletes its conversation, reviews and attached files. Its ${external ? 'folder, ' : ''}commits and pull request stay, and the agent may keep its own history.`}
       onCancel={onCancel} onConfirm={() => onConfirm(removable && removeWorktree)} fallbackReturnFocusRef={fallbackReturnFocusRef}>
       {worktreeRemoval ? (
-        <Checkbox label="Also delete its worktree" note={worktreeRemoval.blocked ?? 'Its folder is removed from this computer.'}
+        <Checkbox label="Also delete its worktree" note={worktreeRemoval.blocked ?? folderGoes(1, ignoredFiles)}
           checked={removable && removeWorktree} disabled={!removable || Boolean(deletion.running)} onChange={setRemoveWorktree} />
       ) : null}
     </ConfirmDialog>
   );
+}
+
+/** What goes with the worktrees of deleted tasks. Files that are in no commit are named before the person decides. */
+export function folderGoes(folders: number, ignoredFiles: readonly string[]): string {
+  return `${folders === 1 ? 'Its folder is' : 'Their folders are'} removed from this computer${ignoredFiles.length ? `, with ${ignoredFilesNamed(ignoredFiles)}` : ''}.`;
 }
 
 /** The worktree a task's deletion can also remove, with what blocks that; none where the task has no worktree of its own on disk. */
