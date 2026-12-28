@@ -678,22 +678,16 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
   buildExecutionContext(
     input: Parameters<NonNullable<AgentRuntimeAdapter['buildExecutionContext']>>[0]
   ): Promise<AgentExecutionContext> {
-    const managedAttachments = (input.attachments ?? []).map((attachment) => ({
-      attachmentId: attachment.attachmentId,
-      contentSha256: attachment.sha256,
-      byteCount: attachment.byteCount
-    }));
     return Promise.resolve({
       attestation: { status: 'ATTESTED' as const },
       repositoryAccess: 'READ_ONLY' as const,
       primaryCwd: input.primaryCwd,
       readRoots: input.readRoots,
-      managedAttachments,
+      managedAttachments: [],
       permissionProfileHash: createHash('sha256')
         .update(JSON.stringify({
           sessionId: input.sessionId,
-          readRoots: input.readRoots,
-          managedAttachments
+          readRoots: input.readRoots
         }))
         .digest('hex'),
       modelSettings: {

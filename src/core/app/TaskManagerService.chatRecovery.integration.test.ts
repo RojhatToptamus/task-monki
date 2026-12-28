@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SendChatMessageRequest } from '../../shared/chat';
 import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
@@ -61,6 +62,61 @@ describe('the files of a chat’s messages', () => {
     await s.completeRun((await s.settled(queued.id)).runId!);
     await s.settled(after.id);
     expect(s.turns()).toEqual([['Add a parser.'], ['Read the file.', 'queued.txt'], ['And go on.']]);
+  }, TIMEOUT);
+
+  it('leave the disk with the last message that names them, and nothing else does', async () => {
+    const s = await running();
+    const folder = await s.store.taskFilesFolder(s.task.id);
+    const names = async () => {
+      const files = (await s.detail()).attachments;
+      expect((await fs.readdir(folder).catch(() => [])).map((file) => path.parse(file).name).sort()).toEqual(files.map((file) => file.id).sort());
+      return files.map((file) => file.displayName).sort();
+    };
+    const taken = await s.send('Read both.', { delivery: 'AFTER_TURN', attachmentDraftId: await s.files('kept.txt', 'taken back.txt') });
+    const removed = await s.send('And this.', { delivery: 'AFTER_TURN', attachmentDraftId: await s.files('removed.txt') });
+    expect(await names()).toEqual(['kept.txt', 'removed.txt', 'taken back.txt']);
+    await s.service.editChatMessage({ taskId: s.task.id, id: removed.id });
+    await s.service.editChatMessage({ taskId: s.task.id, id: taken.id, text: 'Read it.', attachmentIds: [taken.attachmentIds![0]!] });
+    expect(await names()).toEqual(['kept.txt']);
+
+    const chatId = randomUUID();
+    const asked = await s.service.sendSideChatMessage({ taskId: s.task.id, chatId, side: 'SIDE', id: randomUUID(), text: 'What is in it?', attachmentDraftId: await s.files('aside.txt') });
+    await s.completeRun((await s.settled(asked.id)).runId!);
+    expect(await names()).toEqual(['aside.txt', 'kept.txt']);
+    const unsent = await s.files('unsent.txt');
+    await s.service.updateChat({ taskId: s.task.id, chatId, draft: 'And', draftAttachmentId: unsent });
+    await s.service.removeChat({ taskId: s.task.id, chatId });
+    expect(await names()).toEqual(['kept.txt']);
+    await expect(s.store.listAttachmentDraft(unsent)).rejects.toMatchObject({ code: 'ATTACHMENT_DRAFT_NOT_FOUND' });
+
+    // What the agent got stays, also in an older version of the chat.
+    await s.completeRun(s.run.id);
+    const read = await s.settled(taken.id);
+    await s.completeRun(read.runId!);
+    await s.service.goBackInChat({ taskId: s.task.id, messageId: taken.id, id: randomUUID(), text: 'Without a file.' });
+    expect(await names()).toEqual(['kept.txt']);
+  }, TIMEOUT);
+
+  it('come with a task until its first message has them, which then decides about them', async () => {
+    const s = await scenarios.create({ name: 'chat-files-goal' });
+    const task = await s.service.createTask({
+      title: 'With files', prompt: 'Read them.', repositoryId: s.repositoryId, creationToken: 'chat-recovery-files-0002',
+      agentSettings: { model: 'scenario-model', reasoningEffort: 'low' }, attachmentDraftId: await draftOf(s.service, ['goal.txt', 'wrong.txt'])
+    });
+    const names = async () => (await s.store.getTaskDetail(task.id)).attachments.map((file) => file.displayName);
+    await s.service.updateChat({ taskId: task.id, draft: 'Not sent yet' });
+    // What another chat's agent writes there is not the person's first message, and leaves them where they are.
+    await s.store.updateChat(task.id, task.id, ({ messages }) => {
+      const now = new Date().toISOString();
+      messages.push({ id: randomUUID(), chatId: task.id, taskId: task.id, order: 1, text: 'By the way.', sender: { chatId: randomUUID(), title: 'Other' }, delivery: 'NEXT_STEP', state: 'NOT_SENT', createdAt: now, updatedAt: now });
+    });
+    expect(await names()).toEqual(['goal.txt', 'wrong.txt']);
+    vi.spyOn(s.agent, 'startTurn').mockRejectedValueOnce(new Error('The agent did not start.'));
+    const first = await s.service.sendChatMessage({ taskId: task.id, id: randomUUID(), text: 'Read them.' });
+    expect(await settledMessage(s.service, task.id, first.id)).toMatchObject({ state: 'NOT_SENT', attachmentIds: task.initialAttachmentIds });
+    await s.service.editChatMessage({ taskId: task.id, id: first.id, text: 'Read it.', attachmentIds: [task.initialAttachmentIds![0]!] });
+    expect(await names()).toEqual(['goal.txt']);
+    expect((await s.store.getTask(task.id))!.initialAttachmentIds).toEqual([task.initialAttachmentIds![0]]);
   }, TIMEOUT);
 
   it('are refused past the limit before anything is stored, with the task’s own counted in its first message', async () => {

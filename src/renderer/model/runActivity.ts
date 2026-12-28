@@ -277,7 +277,7 @@ function activityRowsFromItem(item: AgentItemRecord, { cwd, approvedItems, chatN
         const paths = namedPaths(payload);
         const named = paths.length > 0 ? paths : [stringValue(payload.title)?.replace(/^read\s+/iu, '') ?? 'a file'];
         return named.map((path) => {
-          const detail = shortPath(withoutHiddenPath(path), cwd) ?? 'a file';
+          const detail = shortPath(path, cwd) ?? 'a file';
           return rowFromItem(item, { category: 'read', label: 'Read', detail, tone: activityToneForStatus(status, false), status, at, suffix: `read:${normalizeKey(detail)}` });
         });
       }
@@ -483,7 +483,7 @@ function namedPaths(payload: Record<string, unknown>): string[] {
   return unique(paths.filter((path): path is string => Boolean(path)));
 }
 
-/** The words for the way to a file the person attached, which no agent's record keeps. */
+/** Records of 0.7.1 hold a log's words for an attached file. Newer ones hold its name. */
 function withoutHiddenPath(text: string): string {
   return text.replaceAll(ATTACHMENT_PATH_OMITTED, 'an attached file');
 }
@@ -1083,7 +1083,7 @@ function shortPath(
   if (!path) {
     return undefined;
   }
-  const cleaned = path.replace(/^[`'"]+|[`'".,;:]+$/g, '');
+  const cleaned = withoutHiddenPath(path).replace(/^[`'"]+|[`'".,;:]+$/g, '');
   const normalized = cleaned.replace(/\\/g, '/');
   if (portableAbsolutePath(normalized)) {
     const relative = cwd

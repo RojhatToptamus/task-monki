@@ -11,7 +11,7 @@ import {
   type AgentRuntimeId
 } from '../../../shared/agent';
 import type { AcpToolCallUpdate } from './AcpProtocol';
-import { claudeReadingOptions, type ClaudeReadingSession } from './ClaudeReadingReach';
+import { claudeKeepsUnchanged, claudeReadingOptions, type ClaudeReadingSession } from './ClaudeReadingReach';
 import {
   OPENCODE_ASKING_MODE,
   OPENCODE_ENVIRONMENT,
@@ -120,6 +120,8 @@ export interface AcpRuntimeProfile {
   copiesSessions?: true;
   /** What each of its sessions takes in its `_meta.claudeCode.options`. */
   claudeCodeOptions?: Readonly<Record<string, unknown>>;
+  /** What keeps the folders with the person's files unchanged, in the same place. An additional folder is one that Claude may also write in. */
+  claudeCodeGiven?(folders: readonly string[]): Readonly<Record<string, unknown>>;
   /** `session/cancel` also ends a turn that the agent started by itself, after the last prompt ended. */
   cancelEndsOwnTurn?: true;
   /** For tasks alone: neither Design nor the Preview agent runs on it. */
@@ -417,6 +419,7 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   versionArgv: ['--version'],
   environment: CLAUDE_CODE_FOREGROUND_ENVIRONMENT,
   claudeCodeOptions: { disallowedTools: CLAUDE_CODE_BACKGROUND_TOOLS },
+  claudeCodeGiven: claudeKeepsUnchanged,
   cancelEndsOwnTurn: true,
   launchContractProbe: {
     // The bridge has no standalone help mode. Its bridge-specific --cli
@@ -794,7 +797,7 @@ export function acpCapabilities(
       ? { maturity: negotiated?.steering ? 'stable' : 'inferred', detail: 'The agent takes a message at the next step of its turn, and ends the turn only after it answered it.' }
       : { maturity: 'unsupported', detail: `${profile.descriptor.displayName} does not confirm that it reads a message during a turn.` },
     turnInterruption: { maturity: 'stable', detail: 'session/cancel is a stable ACP notification.' },
-    attachmentDelivery: acpAttachmentCapability(profile, negotiated?.prompt),
+    attachmentDelivery: { maturity: 'stable', detail: 'Every file goes by its path, and a picture also as a picture.' },
     extensions: {
       'task-monki.design-instructions': {
         maturity: 'unsupported',
@@ -817,22 +820,6 @@ export function acpCapabilities(
           }
         : {})
     }
-  };
-}
-
-function acpAttachmentCapability(
-  profile: AcpRuntimeProfile,
-  prompt: { image?: boolean; embeddedContext?: boolean } | undefined
-): AgentRuntimeCapabilities['attachmentDelivery'] {
-  if (prompt && prompt.embeddedContext !== true) {
-    return {
-      maturity: 'unsupported',
-      detail: `${profile.descriptor.displayName} did not negotiate ACP embedded context for text attachments.`
-    };
-  }
-  return {
-    maturity: prompt ? 'stable' : 'inferred',
-    detail: 'Verified text files use native ACP embedded resources after capability negotiation.'
   };
 }
 

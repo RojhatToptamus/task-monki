@@ -87,7 +87,7 @@ export function codexCapabilities(input: {
     modelCatalog: stable('Discovered through model/list.'),
     activeTurnSteering: stable('Adds input to the currently active regular turn.'),
     turnInterruption: stable('Interrupts the active turn while preserving its thread.'),
-    attachmentDelivery: stable('Verified local images and text-like managed files use an attested permission profile.'),
+    attachmentDelivery: stable('Every file goes by its path, which the attested permission profile opens for reading, and a picture also as a picture.'),
     extensions: {
       [BROWSER_DEV_ISOLATION_CAPABILITY]: stable(
         'Codex attests the active permission profile, exact workspace roots, and disabled network/tool boundary.'

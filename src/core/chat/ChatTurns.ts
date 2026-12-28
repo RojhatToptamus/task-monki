@@ -28,6 +28,7 @@ import { mergeRunSettings, withoutConnection } from '../app/AgentRunSettingsPoli
 import type { ReadOnlySnapshotService } from '../git/ReadOnlySnapshotService';
 import type { ReviewSnapshotStore } from '../git/ReviewSnapshotStore';
 import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
+import { chatFiles, filesSaid, saidInChat } from './chatFiles';
 import { chatRuns, readChatConversation, readHandoverFacts } from './chatConversation';
 import {
   agentNameOf,
@@ -286,17 +287,19 @@ export class ChatTurns implements ChatTurnPort {
         ...(chatTools ? { chatId: chat.id } : {}), why
       });
       return {
-        prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, handover.text]),
+        prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, handover.text, await files()]),
         handover: { ...(formerRuntimeId !== runtimeId ? { fromRuntimeId: formerRuntimeId } : {}), ...handover.extent }
       };
     };
+    // Named beside the story, which leaves out what is too long: no file of the chat may be lost with it.
+    const files = () => this.files(detail, filesSaid(detail, saidInChat(detail, chat.id, { beforeMessageId: message.id })));
     // A first turn has no story yet, and after /clear the agent gets the facts and no old words.
     const why = WHY[beginning];
     const copyOf = start && source && !chat.fresh ? { sessionId: start.sessionId, throughRunId: start.runId, withoutCopy: () => story(why) } : undefined;
     const opening = goesOn ? { prompt: messageText(words, blocks) }
-      : copyOf ? { prompt: messageText(words, [copyPlace(worktree, beginning), ...blocks]), copyOf }
+      : copyOf ? { prompt: messageText(words, [copyPlace(worktree, beginning), ...blocks, ...(beginning === 'BRANCHED' ? [await files()] : [])]), copyOf }
       : !last && !start ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks]) }
-      : chat.fresh ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, this.factsOnly(task, git)]) }
+      : chat.fresh ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, this.factsOnly(task, git), await files()]) }
       : await story(formerRuntimeId !== runtimeId
         ? `You take over this chat from ${agentNameOf(formerRuntimeId)}.`
         : why);
@@ -361,9 +364,11 @@ export class ChatTurns implements ChatTurnPort {
         task, conversation: joined(mainChat, own),
         why: 'Below is the main chat until now, so you know what the person asks about.'
       });
-      return { prompt: messageText(message.text, [...blocks, handover.text]), handover: handover.extent };
+      return { prompt: messageText(message.text, [...blocks, handover.text, await files()]), handover: handover.extent };
     };
-    const opening = goesOn ? { prompt: plain } : chat.fresh || (!last && !chatRuns(detail, task.id).length) ? { prompt: plain } : undefined;
+    const files = () => this.files(detail, filesSaid(detail, saidInChat(detail, task.id), saidInChat(detail, chat.id, { beforeMessageId: message.id })));
+    const opening = goesOn ? { prompt: plain }
+      : chat.fresh || (!last && !chatRuns(detail, task.id).length) ? { prompt: messageText(message.text, [...blocks, await files()]) } : undefined;
     // Only a finished turn can be copied: what the main agent does right now is not part of its memory yet.
     const through = main ? chatRuns(detail, task.id).filter((run) => run.sessionId === main.id && run.status === 'COMPLETED').at(-1) : undefined;
     const copyOf = !goesOn && !opening && !last && main && through && chat.kind === 'SIDE'
@@ -415,6 +420,12 @@ export class ChatTurns implements ChatTurnPort {
       ...mergeRunSettings({ readOnly, settings: [ofTask, own, defaults, choice].filter(Boolean) as AgentExecutionSettings[] }),
       runtimeId
     };
+  }
+
+  /** The task's own copies of these files, for a session that does not remember them. */
+  private async files(detail: TaskDetailSnapshot, ids: ReadonlySet<string>): Promise<string> {
+    const { store } = this.options;
+    return ids.size ? chatFiles(await store.givenFiles(detail.task.id, ids), await store.taskFilesFolder(detail.task.id)) : '';
   }
 
   /** What a session has to know about its task besides the words. */

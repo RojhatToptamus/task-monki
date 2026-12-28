@@ -82,8 +82,9 @@ export interface AgentAttestedReadRoot {
   /**
    * WORKTREE_SNAPSHOT is a disposable read-only copy of the worktree `entityId`, taken
    * so a read-only turn can read the task while its live checkout keeps changing.
+   * GIVEN_FILES is the folder of the files that the person gave.
    */
-  kind: 'WORKTREE' | 'WORKTREE_SNAPSHOT' | 'REPOSITORY' | 'EMPTY_MANAGED';
+  kind: 'WORKTREE' | 'WORKTREE_SNAPSHOT' | 'REPOSITORY' | 'EMPTY_MANAGED' | 'GIVEN_FILES';
   entityId?: string;
 }
 
@@ -110,6 +111,7 @@ export interface AgentExecutionContext {
   /** Logical repository access requested by the workflow. */
   repositoryAccess: 'READ_ONLY' | 'WRITE';
   readRoots: AgentAttestedReadRoot[];
+  /** Always empty: agents read a folder, and no single files. It stays while 0.7.1 can open the stored data, and goes with the next change of the stored version. */
   managedAttachments: AgentManagedAttachmentAccess[];
   permissionProfileHash: string;
   modelSettings: AgentExecutionSettings;

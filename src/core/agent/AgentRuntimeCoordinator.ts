@@ -24,7 +24,6 @@ export interface BuildAgentRuntimeExecutionContextInput {
   readRoots: AgentAttestedReadRoot[];
   modelSettings: AgentExecutionSettings;
   clientOperationId: string;
-  attachments?: readonly AgentTurnAttachment[];
 }
 
 export interface PrepareAgentRuntimeTurnInput {

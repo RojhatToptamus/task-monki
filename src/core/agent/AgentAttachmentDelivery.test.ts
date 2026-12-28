@@ -8,6 +8,7 @@ import {
   AgentAttachmentDeliveryError,
   assertAgentTurnAttachmentSelection,
   assertModelSupportsAttachments,
+  nameAttachmentPaths,
   toAgentAttachmentSelection,
   toAgentTurnAttachments,
   verifyAgentTurnAttachments,
@@ -15,6 +16,22 @@ import {
 } from './AgentAttachmentDelivery';
 
 describe('agent attachment delivery', () => {
+  it('puts the person\'s name for a file in place of its path, wherever an agent writes one', () => {
+    const id = '1c71092d-b4f5-43d5-8d50-94fdd8345907';
+    const folder = '/Users/a b/Library/Application Support/task-monki/storage/files/task/attachments/tasks/37a01c02-dde2-45dc-b877-715676c1989a';
+    const names = (name?: string) => (text: string) => nameAttachmentPaths(text, (asked) => (asked === id ? name : undefined));
+    const named = names('ölçüm ığ.txt');
+    expect(named(`Read ${folder}/${id}.txt`)).toBe('Read ölçüm ığ.txt');
+    expect(named(`grep -h x "${folder}/${id}.txt" | wc -l`)).toBe('grep -h x "ölçüm ığ.txt" | wc -l');
+    expect(named(`See ${folder}/${id}.txt:12`)).toBe('See ölçüm ığ.txt:12');
+    expect(named(`file://${folder}/${id}.txt`)).toBe('ölçüm ığ.txt');
+    expect(named(`C:\\data\\attachments\\tasks\\1\\${id}.txt`)).toBe('ölçüm ığ.txt');
+    expect(named(`ls "${folder}"`)).toBe('ls "the attached files"');
+    expect(named('Read src/note.txt')).toBe('Read src/note.txt');
+    expect(names()(`Read ${folder}/${id}.txt`)).toBe('Read an attached file');
+    expect(names('a"\nb].txt')(`Read ${folder}/${id}.txt`)).toBe('Read a\' b).txt');
+  });
+
   it('maps verified run copies without exposing their storage key', () => {
     const [mapped] = toAgentTurnAttachments(
       [{

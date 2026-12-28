@@ -601,21 +601,25 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
 
   /**
    * The execution context every read-only lane (agent review and Ask) runs in: the task checkout, or a
-   * read-only snapshot of it, as the only read root. Runtimes receive the checkout with its parent folders
+   * read-only snapshot of it, and the folder with the files that the person gave. Runtimes receive the checkout with its parent folders
    * resolved; the session's Task context keeps the worktree path the task records, which the store requires.
    */
   private async buildReadOnlyCheckoutContext(
     runtimeId: string,
     input: Omit<BuildAgentRuntimeExecutionContextInput, 'primaryCwd' | 'readRoots'> & {
       checkout: { path: string; kind: 'WORKTREE' | 'WORKTREE_SNAPSHOT'; worktreeId: string };
+      files: string;
     }
   ) {
-    const { checkout, ...context } = input;
+    const { checkout, files, ...context } = input;
     const checkoutPath = await canonicalCheckoutPath(checkout.path);
     return this.buildExecutionContext(runtimeId, {
       ...context,
       primaryCwd: checkoutPath,
-      readRoots: [{ canonicalPath: checkoutPath, kind: checkout.kind, entityId: checkout.worktreeId }]
+      readRoots: [
+        { canonicalPath: checkoutPath, kind: checkout.kind, entityId: checkout.worktreeId },
+        { canonicalPath: await realpath(files), kind: 'GIVEN_FILES' }
+      ]
     });
   }
 
@@ -2176,15 +2180,12 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
 
   private async startAdmittedTurn(input: StartOrchestratedTurn, admissions: Array<() => void>): Promise<RunRecord> {
     this.assertProviderStartupAvailable();
-    // An agent that gets the chat's story gets the text files of its earlier messages with it.
-    const attachmentsOf = (withEarlier: boolean) => this.store.getTurnAttachments({
+    const taskAttachments = await this.store.getTurnAttachments({
       taskId: input.task.id,
       mode: input.mode,
       generationKey: input.generationKey,
-      runId: input.runId,
-      withEarlier
+      runId: input.runId
     });
-    let taskAttachments = await attachmentsOf(Boolean(input.handover));
     const taskRuntimeSnapshot = await this.taskRuntime.snapshot();
     const role = input.role ?? 'PRIMARY';
     const byAge = (left: AgentSessionRecord, right: AgentSessionRecord) =>
@@ -2306,7 +2307,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         if (forked) session = forked;
         else {
           ({ prompt, handover } = await input.copyOf.withoutCopy());
-          taskAttachments = await attachmentsOf(true);
         }
       }
     }
@@ -2384,8 +2384,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           worktreePath: folder,
           mode: input.mode,
           instructionProfile: input.instructionProfile,
-          settings,
-          attachments
+          settings
         });
         assertSessionPostcondition(session, localSession, 'Created session');
         await this.assertBrowserDevSessionHistory(session, 'Created session');
@@ -2411,7 +2410,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           input,
           settings,
           attachmentRecords: taskAttachments,
-          withEarlierFiles: () => attachmentsOf(true),
           error,
           billing: admitted.billing
         });
@@ -2451,18 +2449,12 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       'REVIEW'
     );
     if (!reviewSupport.supported) throw new UserFacingError(reviewSupport.reason);
-    const selectedIds = input.sourceRun?.attachmentSelection.map((file) => file.attachmentId) ?? input.task.initialAttachmentIds;
-    if (!selectedIds) throw new Error('Review attachment selection is missing.');
-    const taskAttachments = (await this.store.getTaskAttachments(input.task.id)).filter((file) => selectedIds.includes(file.id));
     const settings = withConnection(await this.validateSettings(
       adapter,
       withConnection({ ...input.settings, runtimeId: reviewRuntimeId }, reviewConnectionId),
-      taskAttachments
+      []
     ), reviewConnectionId);
     await this.assertCapacity();
-    const preflightAttachments = toAgentTurnAttachments(
-      await this.store.verifyTaskAttachments(input.task.id, selectedIds)
-    );
     const reviewSessionId = randomUUID();
     const reviewSessionOperationId =
       `review-session:${input.task.id}:${reviewSessionId}`;
@@ -2479,7 +2471,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       checkout: { path: input.worktree.worktreePath, kind: 'WORKTREE', worktreeId: input.worktree.id },
       modelSettings: settings,
       clientOperationId: reviewSessionOperationId,
-      attachments: preflightAttachments
+      files: await this.store.taskFilesFolder(input.task.id)
     });
     const runId = input.runId ?? randomUUID();
     const prepared = await this.prepareTurn({
@@ -2514,7 +2506,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         eventCount: 0
       },
       taskReviewTarget: input.target,
-      attachmentSelection: toAgentAttachmentSelection(preflightAttachments)
+      attachmentSelection: []
     });
     const reviewedTree = input.reviewedCode?.tree;
     return this.startPreparedTaskReadOnlyTurn(prepared, {
@@ -2535,10 +2527,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
               })
             )
           }
-        : {}),
-      attachments: async () => toAgentTurnAttachments(
-        await this.store.prepareRunAttachments(prepared.run.id, input.task.id)
-      )
+        : {})
     });
   }
 
@@ -2550,7 +2539,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       unconfirmedReason: string;
       /** Task facts recorded with the run's start, before the provider is asked. */
       recordStart?: (run: RunRecord) => Promise<void>;
-      attachments: () => Promise<AgentTurnAttachment[]>;
     }
   ): Promise<RunRecord> {
     const session = await this.taskRuntime.getAgentSession(prepared.session.id);
@@ -2563,11 +2551,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     try {
       // Inside the start, so a fact that cannot be recorded fails the start like its attachments.
       await options.recordStart?.(run);
-      await this.startPreparedTurnNow(
-        prepared.queueEntry.id,
-        options.startOperationId,
-        await options.attachments()
-      );
+      await this.startPreparedTurnNow(prepared.queueEntry.id, options.startOperationId);
       return (await this.taskRuntime.getRun(prepared.run.id)) ?? run;
     } catch (error) {
       await this.runtimeTurnEventQueue;
@@ -3016,8 +3000,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     input: StartOrchestratedTurn;
     settings: AgentExecutionSettings;
     attachmentRecords: readonly TaskAttachmentRecord[];
-    /** The turn's files with the text files of the chat's earlier messages. */
-    withEarlierFiles(): Promise<TaskAttachmentRecord[]>;
     error: AgentProviderSessionMissingError;
     billing: ConnectionBilling;
   }): Promise<RunRecord> {
@@ -3070,7 +3052,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     });
     await this.store.recordAgentSessionCreated(replacementSession);
     const lost = await input.input.afterLoss?.();
-    const attachmentRecords = lost ? await input.withEarlierFiles() : input.attachmentRecords;
 
     const replacementRun = await this.taskRuntime.createTaskRun({
       id: randomUUID(),
@@ -3090,7 +3071,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       continuedFromRunId: input.input.continuedFromRunId,
       instructionProfile: input.input.instructionProfile,
       clientToolGrants: clientToolGrantsForMode(input.input.mode),
-      attachmentSelection: toAgentAttachmentSelectionFromRecords(attachmentRecords),
+      attachmentSelection: toAgentAttachmentSelectionFromRecords(input.attachmentRecords),
       billing: input.billing,
       operationId: `replacement-run:${current.id}`
     });
@@ -3112,8 +3093,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         worktreePath: replacementSession.worktreePath,
         mode: input.input.mode,
         instructionProfile: input.input.instructionProfile,
-        settings: input.settings,
-        attachments: replacementAttachments
+        settings: input.settings
       });
       await this.taskRuntime.updateAgentSession(
         replacementSession.id,

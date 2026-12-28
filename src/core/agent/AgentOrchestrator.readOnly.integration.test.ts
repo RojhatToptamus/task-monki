@@ -522,8 +522,7 @@ async function startReadOnlyTurn(
     primaryCwd: fixture.repositoryPath,
     readRoots: [{ canonicalPath: fixture.repositoryPath, kind: readRootKind }],
     modelSettings: settings,
-    clientOperationId: `read-only:${operation}`,
-    attachments: []
+    clientOperationId: `read-only:${operation}`
   });
   const scope = workflow === 'PROMPT_REFINEMENT'
     ? { kind: workflow, requestId: operation }

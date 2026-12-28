@@ -200,7 +200,6 @@ import {
   type DesignSkillPack
 } from '../../design/DesignSkillPack';
 import {
-  codexExactGrantAttachments,
   prepareCodexAttachmentDelivery
 } from './CodexAttachmentDelivery';
 import { CodexProtocolSanitizer } from './CodexProtocolSanitizer';
@@ -364,12 +363,9 @@ type CodexTaskDomainStore = Pick<
   | 'getWorktree'
   | 'getRepository'
   | 'prepareRunAttachments'
-  | 'getTaskAttachments'
-  | 'verifyTaskAttachments'
+  | 'taskFilesFolder'
+  | 'attachmentName'
 >;
-
-/** A profile names each file, and Codex passes it to every command: a chat with more of them reads the newest. */
-const MAX_GRANTED_FILES = 200;
 
 interface UnmaterializedThreadAttestation {
   providerSessionId: string;
@@ -566,7 +562,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   /** The App Server that was asked for the limits. */
   private rateLimitsReadBy?: CodexRpcClient;
   private readonly pendingRunByProviderThread = new Map<string, string>();
-  private readonly protocolSanitizer = new CodexProtocolSanitizer();
+  private readonly protocolSanitizer = new CodexProtocolSanitizer((id) => this.taskStore.attachmentName(id));
   private clientToolHandler?: CodexClientToolHandler;
   private readonly activeClientToolCalls = new Map<string, string>();
 
@@ -779,6 +775,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   private createSupervisor(): CodexAppServerSupervisor {
     const supervisor = new CodexAppServerSupervisor(this.providerRuntime, {
       ...this.supervisorOptions,
+      attachmentName: (id) => this.taskStore.attachmentName(id),
       toolSettings: this.supervisorOptions.toolSettings
         ? { ...this.supervisorOptions.toolSettings }
         : undefined
@@ -1009,11 +1006,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (lane !== this) return lane.buildExecutionContext(input);
     const primaryCwd = path.resolve(input.primaryCwd);
     await this.ensureClient();
-    const attachments = await verifyAgentTurnAttachments(input.attachments ?? []);
-    const grantAttachments = codexExactGrantAttachments({
-      sandbox: 'restricted',
-      attachments
-    });
     const readRoots = input.readRoots.map((root) => ({
       ...root,
       canonicalPath: path.resolve(root.canonicalPath)
@@ -1024,7 +1016,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         primaryCwd,
         readOnlyRoots: readRoots.map((root) => root.canonicalPath)
       },
-      attachmentPaths: grantAttachments.map((attachment) => attachment.path),
       gitMetadataRoots: await this.readOnlyGitMetadataRoots(readRoots),
       runtimeReadRoots: await this.runtimeReadRoots(),
       reasoningEffort: input.modelSettings.reasoningEffort
@@ -1034,7 +1025,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       primaryCwd,
       repositoryAccess: 'READ_ONLY',
       readRoots,
-      managedAttachments: managedAttachmentAccess(grantAttachments),
+      managedAttachments: [],
       permissionProfileHash: profile.scopeHash,
       modelSettings: {
         ...input.modelSettings,
@@ -1300,7 +1291,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         );
         const attachmentDelivery = prepareCodexAttachmentDelivery({
           prompt: input.prompt,
-          sandbox: 'restricted',
           attachments: await verifyAgentTurnAttachments(input.attachments)
         });
         const profile = await codexReadOnlyScopeProfile({
@@ -1311,7 +1301,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
               (root) => root.canonicalPath
             )
           },
-          attachmentPaths: attachmentDelivery.exactGrantPaths,
           gitMetadataRoots: await this.readOnlyGitMetadataRoots(input.executionContext.readRoots),
           runtimeReadRoots: await this.runtimeReadRoots(),
           reasoningEffort: input.executionContext.modelSettings.reasoningEffort
@@ -1321,13 +1310,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
             'Codex permission profile does not match the attested execution context.'
           );
         }
-        assertManagedAttachmentAccess(
-          input.executionContext.managedAttachments,
-          codexExactGrantAttachments({
-            sandbox: 'restricted',
-            attachments: input.attachments
-          })
-        );
         return { attachmentDelivery, profile };
       } catch (error) {
         throw runtimeDeliveryError(error);
@@ -1587,18 +1569,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (lane !== this) return lane.createSession(input);
     input = { ...input, settings: this.withLaneConnection(input.settings) };
     const session = await this.requireSession(input.localSessionId);
-    const readable = await this.readableFiles(session, input.attachments ?? []);
     if (session.providerSessionId) {
       if (
         !session.materialized ||
         this.unmaterializedThreadAttestations.has(session.id)
       ) {
         return (
-          await this.prepareUnmaterializedThreadForTurn(
-            session,
-            input.settings,
-            readable
-          )
+          await this.prepareUnmaterializedThreadForTurn(session, input.settings)
         ).session;
       }
       return this.attachSession({
@@ -1607,28 +1584,15 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       });
     }
 
-    return this.startUnmaterializedProviderThread(
-      session,
-      input.settings,
-      readable
-    );
+    return this.startUnmaterializedProviderThread(session, input.settings);
   }
 
   private async startUnmaterializedProviderThread(
     session: AgentSessionRecord,
-    settings: AgentExecutionSettings,
-    attachments: readonly AgentTurnAttachment[]
+    settings: AgentExecutionSettings
   ): Promise<AgentSessionRecord> {
     await this.ensureClient();
-    const grantAttachments = codexExactGrantAttachments({
-      sandbox: codexAttachmentSandbox(settings),
-      attachments
-    });
-    const config = await this.permissionProfileConfigForSession(
-      session,
-      settings,
-      grantAttachments.map((attachment) => attachment.path)
-    );
+    const config = await this.permissionProfileConfigForSession(session, settings);
     const expectedProfileId = permissionProfileIdFromConfig(config);
     const dynamicTools = await this.dynamicToolsForSession(session);
     const inboundFailureGeneration =
@@ -1670,12 +1634,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     );
 
     try {
-      await this.persistAttachmentAccessContext(
-        session.id,
-        settings,
-        config,
-        grantAttachments
-      );
+      await this.persistSessionAccess(session.id, settings, config);
       const stored = await this.persistAgentSession(session.id, {
         providerSessionId: response.thread.id,
         providerSessionTreeId: response.thread.sessionId,
@@ -1719,13 +1678,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       );
     }
 
-    const attachments = await this.readableFiles(session, []);
-    const response = await this.resumeSessionWithProfile(
-      session,
-      providerSessionId,
-      session.requestedSettings,
-      attachments
-    );
+    const response = await this.resumeSessionWithProfile(session, providerSessionId, session.requestedSettings);
     const observedSettings = await this.prepareObservedSettings(
       settingsFromThreadResponse(response),
       'Resumed session observed settings'
@@ -1856,17 +1809,14 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         iterationId: session.iterationId,
         worktreeId: session.worktreeId,
         worktreePath: session.worktreePath,
-        settings,
-        attachments: verifiedAttachments
+        settings
       });
     }
 
     const attachmentDelivery = prepareCodexAttachmentDelivery({
       prompt: input.prompt,
-      sandbox: codexAttachmentSandbox(settings),
       attachments: verifiedAttachments
     });
-    const readable = await this.readableFiles(session, verifiedAttachments);
     const requiresFirstTurnFence = !session.materialized;
     let client: CodexRpcClient;
     let serverInstanceId: string;
@@ -1885,7 +1835,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         session,
         loadedThreadId,
         settings,
-        readable,
         { whenNotLoaded: true }
       );
       if (this.boundClient !== client || this.supervisor.currentServer?.id !== server.id) {
@@ -1915,11 +1864,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       providerThreadId = profileResponse?.thread.id ?? loadedThreadId;
       serverInstanceId = server.id;
     } else {
-      const prepared = await this.prepareUnmaterializedThreadForTurn(
-        session,
-        settings,
-        readable
-      );
+      const prepared = await this.prepareUnmaterializedThreadForTurn(session, settings);
       session = prepared.session;
       client = prepared.client;
       serverInstanceId = prepared.serverInstanceId;
@@ -2219,20 +2164,12 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     const source = await this.requireSession(input.sourceSession.localSessionId);
     const target = await this.requireSession(input.localSessionId);
     const client = await this.ensureClient();
-    const grantAttachments = codexExactGrantAttachments({
-      sandbox: codexAttachmentSandbox(input.settings),
-      attachments: await this.readableFiles(target, [])
-    });
     const providerSessionId =
       input.sourceSession.providerSessionId ?? source.providerSessionId;
     if (!providerSessionId) {
       throw new Error('Cannot fork a session without a provider thread id.');
     }
-    const config = await this.permissionProfileConfigForSession(
-      target,
-      input.settings,
-      grantAttachments.map((attachment) => attachment.path)
-    );
+    const config = await this.permissionProfileConfigForSession(target, input.settings);
     const expectedProfileId = permissionProfileIdFromConfig(config);
     const dynamicTools = await this.dynamicToolsForSession(target);
     let response;
@@ -2273,12 +2210,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       'Forked session observed settings'
     );
     try {
-      await this.persistAttachmentAccessContext(
-        target.id,
-        input.settings,
-        config,
-        grantAttachments
-      );
+      await this.persistSessionAccess(target.id, input.settings, config);
       const stored = await this.persistAgentSession(target.id, {
         providerSessionId: response.thread.id,
         providerSessionTreeId: response.thread.sessionId,
@@ -2699,8 +2631,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         const response = await this.resumeSessionWithProfile(
           session,
           session.providerSessionId,
-          session.requestedSettings,
-          await this.readableFiles(session, attachments)
+          session.requestedSettings
         );
         const observedSettings = await this.prepareObservedSettings(
           settingsFromThreadResponse(response),
@@ -3211,8 +3142,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       // one has no thread loaded. No words went out yet: the message is not sent, and never "not known".
       const words = 'Codex did not keep the access that you chose, so Task Monki closed its session before your message went out. Start the app again to go on.';
       this.closedThreads.set(input.providerReference, words);
-      await this.supervisor.terminateUnresponsive(`Codex ${input.operation} returned an unattested permission profile: ${errorMessage(cause)}`);
-      throw new CodexProviderMutationDeliveryError(input.operation, 'NOT_DELIVERED', new UserFacingError(words));
+      const ending = await this.supervisor.terminateUnresponsive(`Codex ${input.operation} returned an unattested permission profile: ${errorMessage(cause)}`)
+        .then(() => undefined, errorMessage);
+      throw new CodexProviderMutationDeliveryError(input.operation, 'NOT_DELIVERED', new UserFacingError(words, ending ? { detail: ending } : {}));
     }
   }
 
@@ -6872,8 +6804,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
    */
   private async prepareUnmaterializedThreadForTurn(
     inputSession: AgentSessionRecord,
-    settings: AgentExecutionSettings,
-    attachments: readonly AgentTurnAttachment[]
+    settings: AgentExecutionSettings
   ): Promise<{
     session: AgentSessionRecord;
     client: CodexRpcClient;
@@ -6883,15 +6814,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     inboundFailureGeneration: number;
   }> {
     let session = inputSession;
-    const grantAttachments = codexExactGrantAttachments({
-      sandbox: codexAttachmentSandbox(settings),
-      attachments
-    });
-    const config = await this.permissionProfileConfigForSession(
-      session,
-      settings,
-      grantAttachments.map((attachment) => attachment.path)
-    );
+    const config = await this.permissionProfileConfigForSession(session, settings);
     const requiredFingerprint = threadStartProfileFingerprint(settings, config);
     let client = await this.ensureClient();
     let server = this.supervisor.currentServer;
@@ -6914,11 +6837,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           'The empty Codex thread belongs to an earlier runtime or permission profile. Start a replacement local session.'
         );
       }
-      session = await this.startUnmaterializedProviderThread(
-        session,
-        settings,
-        attachments
-      );
+      session = await this.startUnmaterializedProviderThread(session, settings);
       client = await this.ensureClient();
       server = this.supervisor.currentServer;
       attestation = this.unmaterializedThreadAttestations.get(session.id);
@@ -7007,30 +6926,23 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     session: AgentSessionRecord,
     providerSessionId: string,
     settings: AgentExecutionSettings,
-    attachments: readonly AgentTurnAttachment[],
     options: { whenNotLoaded: true }
   ): Promise<CodexThreadMutationResponse | undefined>;
   private async resumeSessionWithProfile(
     session: AgentSessionRecord,
     providerSessionId: string,
-    settings: AgentExecutionSettings,
-    attachments: readonly AgentTurnAttachment[]
+    settings: AgentExecutionSettings
   ): Promise<CodexThreadMutationResponse>;
   private async resumeSessionWithProfile(
     session: AgentSessionRecord,
     providerSessionId: string,
     settings: AgentExecutionSettings,
-    attachments: readonly AgentTurnAttachment[],
     options: { whenNotLoaded?: true } = {}
   ): Promise<CodexThreadMutationResponse | undefined> {
     const client = await this.ensureClient();
     const closed = this.closedThreads.get(providerSessionId);
     if (closed) throw new UserFacingError(closed);
-    const config = await this.permissionProfileConfigForSession(
-      session,
-      settings,
-      codexExactGrantAttachments({ sandbox: codexAttachmentSandbox(settings), attachments }).map((attachment) => attachment.path)
-    );
+    const config = await this.permissionProfileConfigForSession(session, settings);
     const expectedProfileId = permissionProfileIdFromConfig(config);
     const active = this.activePermissionProfiles.get(session.id);
     const loaded = active?.providerSessionId === providerSessionId && active.loadedOn !== undefined &&
@@ -7228,8 +7140,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   private async permissionProfileConfigForSession(
     session: AgentSessionRecord,
-    settings: AgentExecutionSettings,
-    attachmentPaths: readonly string[] = []
+    settings: AgentExecutionSettings
   ) {
     const task = await this.taskStore.getTask(session.taskId);
     const designPack =
@@ -7242,8 +7153,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     const permissionProfile = codexPermissionProfileConfig({
       sessionId: session.id,
       settings,
-      worktreePath: session.worktreePath,
-      attachmentPaths
+      worktreePath: session.worktreePath
     });
     if (settings.sandbox === 'DANGER_FULL_ACCESS') {
       return { ...permissionProfile, ...codexAgentGitShellConfig() };
@@ -7275,9 +7185,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       sessionId: session.id,
       settings,
       worktreePath: session.worktreePath,
-      attachmentPaths,
       additionalReadOnlyPaths: [
         metadata.gitCommonDir,
+        await this.taskStore.taskFilesFolder(session.taskId),
         ...(designPack ? [designPack.rootPath] : []),
         ...(await this.runtimeReadRoots())
       ]
@@ -7302,11 +7212,10 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     };
   }
 
-  private async persistAttachmentAccessContext(
+  private async persistSessionAccess(
     sessionId: string,
     settings: AgentExecutionSettings,
-    config: Record<string, JsonValue>,
-    grantAttachments: readonly AgentTurnAttachment[]
+    config: Record<string, JsonValue>
   ): Promise<void> {
     const session = await this.runtimeStore.getSession(sessionId);
     if (!session) {
@@ -7314,7 +7223,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     const executionContext: AgentExecutionContext = {
       ...session.executionContext,
-      managedAttachments: managedAttachmentAccess(grantAttachments),
       permissionProfileHash: codexPermissionProfileHash(config),
       modelSettings: { ...settings, runtimeId: this.descriptor.id },
       externalTools: {
@@ -7336,23 +7244,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       { executionContext, accessEpoch },
       codexRuntimeOperationId('session/attachment-access', session.id, executionContext)
     );
-  }
-
-  /**
-   * The files that a session's commands can read, each by itself. A chat keeps those of every message of its task: a
-   * turn without files takes none away, and Codex can open one that came before. A Design reads the references that
-   * its turn names, and a review what it was given.
-   */
-  private async readableFiles(session: AgentSessionRecord, given: readonly AgentTurnAttachment[]): Promise<AgentTurnAttachment[]> {
-    if (session.role === 'REVIEW' || (await this.taskStore.getTask(session.taskId))?.kind === 'DESIGN') return [...given];
-    const own = new Map(given.map((file) => [file.attachmentId, file]));
-    const files = await Promise.all((await this.taskStore.getTaskAttachments(session.taskId)).slice(-MAX_GRANTED_FILES).map(async ({ id }) => {
-      const file = own.get(id);
-      own.delete(id);
-      // An earlier file that is damaged is not readable, and stops no turn that does not name it.
-      return file ? [file] : toAgentTurnAttachments(await this.taskStore.verifyTaskAttachments(session.taskId, [id]).catch(() => []));
-    }));
-    return [...files.flat(), ...own.values()];
   }
 
   private emitProviderUpdate(): void {
@@ -7961,60 +7852,6 @@ function assertCodexReadOnlyModel(
     observed.modelProvider !== expected.modelProvider
   ) {
     throw new Error('Codex changed the selected model provider for a read-only turn.');
-  }
-}
-
-function codexAttachmentSandbox(
-  settings: AgentExecutionSettings
-): 'restricted' | 'danger-full-access' {
-  return settings.sandbox === 'DANGER_FULL_ACCESS'
-    ? 'danger-full-access'
-    : 'restricted';
-}
-
-function managedAttachmentAccess(
-  attachments: readonly AgentTurnAttachment[]
-): AgentExecutionContext['managedAttachments'] {
-  // The newest, as far as a record holds them.
-  return attachments
-    .slice(-AGENT_RUNTIME_LIMITS.maxManagedAttachments)
-    .map((attachment) => ({
-      attachmentId: attachment.attachmentId,
-      contentSha256: attachment.sha256,
-      byteCount: attachment.byteCount
-    }))
-    .sort((left, right) => left.attachmentId.localeCompare(right.attachmentId));
-}
-
-function sameManagedAttachmentAccess(
-  left: readonly AgentExecutionContext['managedAttachments'][number][],
-  right: readonly AgentExecutionContext['managedAttachments'][number][]
-): boolean {
-  if (left.length !== right.length) return false;
-  const sortedLeft = [...left].sort((a, b) =>
-    a.attachmentId.localeCompare(b.attachmentId)
-  );
-  const sortedRight = [...right].sort((a, b) =>
-    a.attachmentId.localeCompare(b.attachmentId)
-  );
-  return sortedLeft.every((attachment, index) => {
-    const candidate = sortedRight[index];
-    return (
-      candidate?.attachmentId === attachment.attachmentId &&
-      candidate.contentSha256 === attachment.contentSha256 &&
-      candidate.byteCount === attachment.byteCount
-    );
-  });
-}
-
-function assertManagedAttachmentAccess(
-  actual: readonly AgentExecutionContext['managedAttachments'][number][],
-  attachments: readonly AgentTurnAttachment[]
-): void {
-  if (!sameManagedAttachmentAccess(actual, managedAttachmentAccess(attachments))) {
-    throw new Error(
-      'Codex managed attachment access does not match the attested execution context.'
-    );
   }
 }
 

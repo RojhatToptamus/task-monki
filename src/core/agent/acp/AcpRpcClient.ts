@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { Readable, Writable } from 'node:stream';
+import type { AttachmentName } from '../AgentAttachmentDelivery';
 import type { AgentProtocolMessageReference } from '../../../shared/agent';
 import {
   redactCredentialText,
@@ -20,7 +21,6 @@ import {
   type AcpJsonRpcRequest
 } from './AcpProtocol';
 import {
-  journalSafeAcpMessage,
   sanitizeAcpAttachmentContent
 } from './AcpAttachmentDelivery';
 
@@ -114,7 +114,8 @@ export class AcpRpcClient {
     private readonly journal: AcpJournalWriter,
     readonly serverInstanceId: string,
     private readonly requestTimeoutMs = 30_000,
-    private readonly sensitiveValues: readonly string[] = []
+    private readonly sensitiveValues: readonly string[] = [],
+    private readonly attachmentName?: AttachmentName
   ) {
     output.on('data', this.onData);
     output.once('end', this.onEnd);
@@ -317,8 +318,8 @@ export class AcpRpcClient {
     let message: AcpJsonRpcMessage;
     try {
       const decoded = decodeAcpMessage(rawLine);
-      // A question of the agent is judged by the paths that it names. Where it is kept, they are left out.
-      message = sanitizeAcpAttachmentContent(decoded, isRequest(decoded) ? 'KEEP' : 'OMIT');
+      // A question of the agent is judged by the paths that it names. Where it is kept, the files' names stand for them.
+      message = sanitizeAcpAttachmentContent(decoded, isRequest(decoded) ? 'KEEP_PATHS' : this.attachmentName);
     } catch (cause) {
       this.events.emit(
         'strangeMessage',
@@ -328,7 +329,7 @@ export class AcpRpcClient {
       return;
     }
     const safeParsedLine = redactProtocolText(
-      journalSafeInboundMessage(message),
+      journalSafeInboundMessage(message, this.attachmentName),
       this.sensitiveValues
     );
 
@@ -336,7 +337,7 @@ export class AcpRpcClient {
     try {
       raw = await this.appendJournal(
         'INBOUND',
-        journalSafeInboundMessage(message),
+        journalSafeInboundMessage(message, this.attachmentName),
         rpcMetadata(message)
       );
     } catch (cause) {
@@ -435,7 +436,7 @@ export class AcpRpcClient {
       if (Buffer.byteLength(raw, 'utf8') > ACP_MAX_FRAME_BYTES) {
         throw new AcpOutboundMessageTooLargeError();
       }
-      const journalRaw = JSON.stringify(journalSafeAcpMessage(message));
+      const journalRaw = JSON.stringify(sanitizeAcpAttachmentContent(message, this.attachmentName));
       const reference = await this.appendJournal(
         'OUTBOUND',
         journalRaw,
@@ -510,9 +511,9 @@ const ACP_STREAM_CONTENT_FIELDS = new Set([
  * messages, which a record-local exact-value redactor cannot recognize. Keep
  * routing/status fields and remove free-form stream payloads structurally.
  */
-function journalSafeInboundMessage(message: AcpJsonRpcMessage): string {
+function journalSafeInboundMessage(message: AcpJsonRpcMessage, attachmentName?: AttachmentName): string {
   if (!isNotification(message) || message.method !== 'session/update') {
-    return JSON.stringify(journalSafeAcpMessage(message));
+    return JSON.stringify(sanitizeAcpAttachmentContent(message, attachmentName));
   }
   if (!isRecord(message.params)) return JSON.stringify(message);
   const update = message.params.update;

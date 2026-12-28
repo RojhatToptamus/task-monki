@@ -300,7 +300,7 @@ export class TaskStateMapper {
     for (const codec of [...COLLECTIONS].reverse()) {
       deleteRemoved(transaction, codec, records(previous, codec.key), records(next, codec.key));
     }
-    deleteRemovedManagedRecords(transaction, previous, next);
+    this.deleteRemovedManagedRecords(transaction, previous, next);
 
     for (const codec of COLLECTIONS) {
       upsertChanged(transaction, codec, records(previous, codec.key), records(next, codec.key));
@@ -537,6 +537,22 @@ export class TaskStateMapper {
     }
   }
 
+  private deleteRemovedManagedRecords(transaction: AppDatabaseTransaction, previous: PersistedTaskState, next: PersistedTaskState): void {
+    for (const record of listChange(previous.artifacts, next.artifacts).removed) {
+      transaction.run(`DELETE FROM artifacts WHERE id = ? AND domain = 'TASK'`, [record.id]);
+      transaction.run('DELETE FROM managed_files WHERE id = ?', [artifactManagedFileId(record.id)]);
+    }
+    const attachments = listChange(previous.attachments, next.attachments).removed;
+    for (const record of attachments) {
+      transaction.run('DELETE FROM task_attachments WHERE id = ?', [record.id]);
+      transaction.run('DELETE FROM managed_files WHERE id = ?', [attachmentManagedFileId(record.id)]);
+    }
+    // What cannot be deleted now has no name any more, and goes at the next start.
+    if (attachments.length) transaction.afterCommitDeferred(async () => {
+      await Promise.allSettled(attachments.map((record) => this.managedFiles.deleteAfterReferenceCommit(this.storageKeyForAttachment(record))));
+    });
+  }
+
   private storageKeyForAttachment(record: TaskAttachmentRecord): string {
     return `task/attachments/tasks/${record.taskId}/${record.id}${path.extname(record.displayName).toLocaleLowerCase('en-US')}`;
   }
@@ -696,21 +712,6 @@ function verifyBoardAndTaskJoins(reader: SqlReader, state: PersistedTaskState): 
     if (json(alternatives) !== json(task.forkedAlternativeTaskIds)) {
       throw new Error(`Task ${task.id} has inconsistent alternative links.`);
     }
-  }
-}
-
-function deleteRemovedManagedRecords(
-  transaction: AppDatabaseTransaction,
-  previous: PersistedTaskState,
-  next: PersistedTaskState
-): void {
-  for (const record of listChange(previous.artifacts, next.artifacts).removed) {
-    transaction.run(`DELETE FROM artifacts WHERE id = ? AND domain = 'TASK'`, [record.id]);
-    transaction.run('DELETE FROM managed_files WHERE id = ?', [artifactManagedFileId(record.id)]);
-  }
-  for (const record of listChange(previous.attachments, next.attachments).removed) {
-    transaction.run('DELETE FROM task_attachments WHERE id = ?', [record.id]);
-    transaction.run('DELETE FROM managed_files WHERE id = ?', [attachmentManagedFileId(record.id)]);
   }
 }
 

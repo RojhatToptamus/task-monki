@@ -6,7 +6,7 @@ import { execFileOwnedPortable } from '../../process/ownedProcess';
 /** A session of Claude Code that only reads, as its adapter opens it. */
 export interface ClaudeReadingSession {
   cwd: string;
-  /** Files and folders outside `cwd` that the person gave: Claude's reading tools may open them. */
+  /** Folders with files that the person gave. The session opens with them as additional folders, which Claude reads as its own. */
   given: readonly string[];
   /** The MCP server of the app's own tools in this session, where it has any. */
   toolServer?: string;
@@ -32,6 +32,18 @@ The tools of the MCP server ${server} belong to Task Monki, the app that you run
 }
 
 /**
+ * The rule that keeps folders with the person's files as they are, in every access. Claude Code counts an additional
+ * folder as one of its own, so without it an edit there passes in **Approve for me** and in Full access, and `rm` as
+ * well. The rule holds for its tools and for commands that it reads, such as `rm` and `>`. A program that such a
+ * command starts could still write there with the rights of the person, as any program of theirs.
+ */
+export function claudeKeepsUnchanged(folders: readonly string[]): Record<string, unknown> {
+  // Claude Code writes an absolute path with two slashes, and a drive as `/c`.
+  const rooted = (folder: string) => `/${folder.replace(/\\/gu, '/').replace(/^([A-Za-z]):/u, (_, drive: string) => `/${drive.toLowerCase()}`)}`;
+  return folders.length ? { settings: { permissions: { deny: folders.map((folder) => `Edit(${rooted(folder)}/**)`) } } } : {};
+}
+
+/**
  * The options that keep a session to its folder, its repository's Git data and what the person gave.
  *
  * `plan` mode limits writing alone. Two of Claude Code's own settings limit reading: `blockReadsOutsideWorkingDirectories`
@@ -41,10 +53,7 @@ The tools of the MCP server ${server} belong to Task Monki, the app that you run
  */
 export async function claudeReadingOptions(session: ClaudeReadingSession, containment?: Containment): Promise<Record<string, unknown>> {
   const contained = containment ?? await claudeContainment();
-  const permissions = {
-    blockReadsOutsideWorkingDirectories: true,
-    ...(session.given.length ? { blockReadsExemptPaths: session.given } : {})
-  };
+  const permissions = { blockReadsOutsideWorkingDirectories: true };
   // A repository's hooks and MCP servers are commands that start with the session: to review somebody else's branch must not run them.
   const base = { settingSources: ['user'], ...(session.toolServer ? { planModeInstructions: ownToolsInPlanMode(session.toolServer) } : {}) };
   if (contained !== 'SANDBOX') {
@@ -71,8 +80,8 @@ export async function claudeReadingOptions(session: ClaudeReadingSession, contai
         filesystem: {
           // The block closes the home folder to commands, and leaves the folders for temporary files open.
           denyRead: await temporaryFolders(session.environment),
-          allowRead: await neededPaths(session),
-          denyWrite: [session.cwd]
+          allowRead: [...await neededPaths(session), ...session.given],
+          denyWrite: [session.cwd, ...session.given]
         }
       }
     },

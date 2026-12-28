@@ -17,6 +17,7 @@ describe('the rules that Task Monki starts OpenCode with', () => {
     expect(['shell', 'edit', 'external_directory', 'a-server_of-the-person'].map((action) => effect('build', action))).toEqual(['ask', 'ask', 'ask', 'ask']);
     expect(['read', 'glob', 'grep', 'question', 'webfetch'].map((action) => effect('build', action))).toEqual(['allow', 'allow', 'allow', 'allow', 'allow']);
     expect(effect('build', 'read', 'config/.env')).toBe('ask');
+    expect(effect('build', 'edit', '/profile/storage/files/task/attachments/tasks/task-1/file-1.txt')).toBe('deny');
     expect(['subagent', 'execute', 'opencode_session_prompt', 'opencode_worktree_create', 'automation_create', 'machine_copy'].map((action) => effect('build', action)))
       .toEqual(['deny', 'deny', 'deny', 'deny', 'deny', 'deny']);
   });

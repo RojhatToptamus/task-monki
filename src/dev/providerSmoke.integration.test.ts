@@ -645,7 +645,7 @@ class FakeProviderSmokeService implements ProviderSmokeService {
       attachmentSelection,
       attachmentSubmissions: attachmentSelection.map((attachment) => ({
         ...attachment,
-        transport: fakeAttachmentTransport(task.runtimeId, attachment.kind),
+        transport: (attachment.kind === 'image' ? 'native-image' as const : 'managed-path' as const),
         verifiedAt: now,
         correlation: {
           kind: fakeAttachmentCorrelation(task.runtimeId),
@@ -750,17 +750,6 @@ function attachmentSmokeFinalMessage(
     ? '\nThe code is Q7, with a circle, triangle, and square from left to right on a navy background.'
     : '';
   return `TASK_MONKI_PROVIDER_SMOKE_OK${token ? `\n${token}` : ''}${imageDetail}`;
-}
-
-function fakeAttachmentTransport(
-  runtimeId: string,
-  kind: AttachmentKind
-): AttachmentSubmissionRecord['transport'] {
-  if (kind === 'image') return 'native-image';
-  if (runtimeId === 'opencode' || runtimeId === 'claude-agent-acp') {
-    return 'embedded-resource';
-  }
-  return 'managed-path';
 }
 
 function fakeAttachmentCorrelation(

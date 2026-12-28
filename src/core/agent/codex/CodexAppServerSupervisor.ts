@@ -2,6 +2,8 @@ import { EventEmitter } from 'node:events';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import type { AttachmentName } from '../AgentAttachmentDelivery';
+import { CodexProtocolSanitizer } from './CodexProtocolSanitizer';
 import type {
   AgentRuntimeResolutionDiagnostics,
   AgentServerInstance
@@ -70,6 +72,8 @@ export interface CodexAppServerSupervisorOptions {
   cwd: string;
   appVersion: string;
   requestTimeoutMs?: number;
+  /** The person's name for an attached file, which stands in every record in place of its path. */
+  attachmentName?: AttachmentName;
   environment?: NodeJS.ProcessEnv;
   toolSettings?: CodexExternalToolSettings;
   failClosedMcpDiscovery?: boolean;
@@ -516,7 +520,8 @@ export class CodexAppServerSupervisor {
         this.store,
         server.id,
         this.options.requestTimeoutMs,
-        this.sensitiveValues()
+        this.sensitiveValues(),
+        new CodexProtocolSanitizer(this.options.attachmentName)
       );
       this.client = client;
       client.events.on('protocolError', (error) => {

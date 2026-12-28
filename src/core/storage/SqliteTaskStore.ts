@@ -1,5 +1,6 @@
 import { pushProblem } from '../../shared/pushProblem';
 import { validateAgentProfile, type CustomAgentProfile } from '../../shared/agentProfiles';
+import { filesOfTask, filesSaid, saidInChat, type GivenFile } from '../chat/chatFiles';
 import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_TOTAL_BYTES } from '../../shared/attachments';
 import { askedFor, isTurnUnderWay, mainChat, type ArrangeChatsRequest, type Chat, type ChatMessage } from '../../shared/chat';
 import { createHash, randomUUID } from 'node:crypto';
@@ -1356,8 +1357,6 @@ export class SqliteTaskStore {
     mode: AgentRunMode;
     generationKey?: string;
     runId?: string;
-    /** The turn's agent has no memory of the chat: it gets the text files of its earlier messages too, the newest first within the limit. */
-    withEarlier?: boolean;
   }): Promise<TaskAttachmentRecord[]> {
     await this.init();
     const task = this.state.tasks.find((candidate) => candidate.id === input.taskId);
@@ -1369,20 +1368,19 @@ export class SqliteTaskStore {
       if (!task.initialAttachmentIds) throw new Error('Task attachment selection is missing.');
       // A turn that no message opened, such as a review, reads what the task was given.
       const own = message ? message.attachmentIds ?? [] : task.initialAttachmentIds;
-      const earlier = message && input.withEarlier
-        ? this.state.chatMessages.filter((item) => item.chatId === message.chatId && item.order < message.order && !item.setAside)
-          .sort((left, right) => right.order - left.order).flatMap((item) => item.attachmentIds ?? [])
-        : [];
-      // Its model may read no pictures, which would refuse the whole turn.
-      const texts = earlier.filter((id) => !own.includes(id) && records.some((file) => file.id === id && file.kind !== 'image'));
-      const ids = new Set([...own, ...texts.slice(0, Math.max(0, ATTACHMENT_MAX_COUNT - own.length))]);
-      return records.filter((file) => ids.has(file.id));
+      return records.filter((file) => own.includes(file.id));
     }
     if (task.kind !== 'DESIGN' || !input.generationKey) {
       throw new Error('DESIGN attachments require a DesignTurn generation key.');
     }
     const turn = this.requireDesignTurn(task.id, input.generationKey);
     return clone(this.attachmentRecordsForDesignTurn(turn));
+  }
+
+  /** Those that can still be read: a damaged file stops no copy of the others. */
+  private async usableFiles(records: readonly TaskAttachmentRecord[]): Promise<TaskAttachmentRecord[]> {
+    const usable = await Promise.all(records.map((record) => this.attachmentFiles.verifyTask(record.taskId, [record]).then(() => true, () => false)));
+    return records.filter((_, index) => usable[index]);
   }
 
   /** The files of a task or a Design as the page gets them: one that is gone or damaged says so. */
@@ -1393,16 +1391,21 @@ export class SqliteTaskStore {
     }));
   }
 
-  taskAttachmentsFolder(taskId: string): string {
+  /** The person's name for a file. It is asked for each path that a record leaves out, so it waits for nothing. */
+  attachmentName(attachmentId: string): string | undefined {
+    return this.state.attachments.find((file) => file.id === attachmentId)?.displayName;
+  }
+
+  /** The one folder that holds what the person gave to a task, and that its agents may read. */
+  async taskFilesFolder(taskId: string): Promise<string> {
+    await this.init();
     return this.attachmentFiles.taskFolder(taskId);
   }
 
-  verifyTaskAttachments(taskId: string, attachmentIds?: readonly string[]): Promise<VerifiedTaskAttachment[]> {
-    return this.withOwnedIo(async () => {
-      const records = (await this.getTaskAttachments(taskId)).filter((file) => !attachmentIds || attachmentIds.includes(file.id));
-      if (attachmentIds && records.length !== new Set(attachmentIds).size) throw new Error('A selected task attachment is missing.');
-      return records.length === 0 ? [] : this.attachmentFiles.verifyTask(taskId, records);
-    });
+  /** These files of a task, oldest first, as its agents get them named. */
+  async givenFiles(taskId: string, ids: ReadonlySet<string>): Promise<GivenFile[]> {
+    const files = (await this.getTaskAttachments(taskId)).filter((file) => ids.has(file.id));
+    return Promise.all(files.map((file) => this.attachmentFiles.givenFile(file)));
   }
 
   /** Returns verified immutable task-owned files for provider delivery. */
@@ -1423,7 +1426,7 @@ export class SqliteTaskStore {
             )
           : this.state.attachments.filter((attachment) => attachment.taskId === taskId && run.attachmentSelection.some((selected) => selected.attachmentId === attachment.id));
       if (records.length !== run.attachmentSelection.length) throw new Error('A selected run attachment is missing.');
-      const attachments = await this.attachmentFiles.verifyTaskSelection(taskId, records);
+      const attachments = await this.attachmentFiles.verifyTask(taskId, records);
       assertAttachmentsOutsideWorktree(attachments, worktreePath);
       return attachments;
     });
@@ -2383,7 +2386,7 @@ export class SqliteTaskStore {
       const previousState = this.state;
       let attachments: TaskAttachmentRecord[] = [];
       try {
-        attachments = await this.attachmentFiles.copySelectedTaskAttachments(
+        attachments = await this.attachmentFiles.copyTaskAttachments(
           design.id,
           targetId,
           sourceAttachments
@@ -2445,7 +2448,7 @@ export class SqliteTaskStore {
         this.state = previousState;
         if (attachments.length > 0) {
           await this.attachmentFiles
-            .discardTaskFiles(targetId, attachments)
+            .discardTaskFiles(targetId)
             .catch(() => undefined);
         }
         throw error;
@@ -2573,6 +2576,7 @@ export class SqliteTaskStore {
           return known && sameRecord(known, message) ? known : message;
         });
         const now = new Date().toISOString();
+        const { chatMessages: said } = this.state;
         validateChat(chat as unknown as Record<string, unknown>);
         const availableIds = new Set(this.state.attachments.filter((file) => file.taskId === taskId).map((file) => file.id));
         for (const message of messages) {
@@ -2587,6 +2591,7 @@ export class SqliteTaskStore {
           chats: [...this.state.chats.filter((candidate) => candidate.id !== chatId), { ...chat, updatedAt: now }],
           chatMessages: [...this.state.chatMessages.filter((message) => message.chatId !== chatId), ...messages]
         };
+        this.releaseFiles(taskId, said);
         return clone(result);
       });
     });
@@ -2740,13 +2745,51 @@ export class SqliteTaskStore {
       await this.init();
       const known = this.state.chats.find((chat) => chat.id === chatId && chat.taskId === taskId);
       if (when && !(known && when(known, this.state.chatMessages.filter((message) => message.chatId === chatId)))) return;
+      const { chatMessages: said } = this.state;
       this.state = {
         ...this.state,
         chats: this.state.chats.filter((chat) => chat.id !== chatId || chat.taskId !== taskId),
         chatMessages: this.state.chatMessages.filter((message) => message.chatId !== chatId || message.taskId !== taskId)
       };
-      await this.persistSnapshot();
+      if (known) this.releaseFiles(taskId, said);
+      await this.persistWithoutDraftsOf(known ? [known] : []);
     });
+  }
+
+  /** Writes what is left where chats are gone, whose unsent files go with them. */
+  private async persistWithoutDraftsOf(gone: readonly Chat[]): Promise<void> {
+    const draftIds = gone.flatMap((chat) => chat.draftAttachmentId ?? []);
+    if (!draftIds.length) return this.persistSnapshot();
+    await this.database.write(async (transaction) => {
+      await this.persistSnapshot();
+      const storageKeys = deleteUnownedDraftAttachments(transaction, draftIds);
+      transaction.afterCommitDeferred(async () => {
+        await Promise.allSettled(storageKeys.map((storageKey) => this.managedFiles.deleteAfterReferenceCommit(storageKey)));
+      });
+    });
+  }
+
+  /**
+   * Removes the files that a message carried in `before` and that nothing names any more: no message in any state or
+   * version of a chat, no task and no Design. It runs in the write that took the last name away, and it judges no other file.
+   */
+  private releaseFiles(taskId: string, before: readonly ChatMessage[]): void {
+    const carried = (messages: readonly ChatMessage[]) => messages.flatMap((message) => (message.taskId === taskId ? message.attachmentIds ?? [] : []));
+    const { state } = this;
+    const task = state.tasks.find((record) => record.id === taskId)!;
+    const named = new Set([
+      ...carried(state.chatMessages),
+      ...filesOfTask(task, state.chats, state.chatMessages),
+      ...state.designReferences.flatMap((reference) => (reference.designId === taskId ? [reference.attachmentId] : []))
+    ]);
+    const gone = new Set(carried(before).filter((id) => !named.has(id)));
+    if (!gone.size) return;
+    this.state = {
+      ...state,
+      attachments: state.attachments.filter((file) => !gone.has(file.id)),
+      tasks: state.tasks.map((record) => (record === task && task.initialAttachmentIds
+        ? { ...task, initialAttachmentIds: task.initialAttachmentIds.filter((id) => !gone.has(id)) } : record))
+    };
   }
 
   /** The files that wait in each chat's unsent message. */
@@ -3744,24 +3787,14 @@ export class SqliteTaskStore {
           (attachment) => attachment.taskId !== taskId
         )
       };
-      await this.database.write(async (transaction) => {
-        await this.persistSnapshot();
-        const draftIds = previousState.chats.flatMap((chat) =>
-          chat.taskId === taskId && chat.draftAttachmentId ? [chat.draftAttachmentId] : []);
-        if (draftIds.length > 0) {
-          const storageKeys = deleteUnownedDraftAttachments(transaction, draftIds);
-          transaction.afterCommitDeferred(async () => {
-            await Promise.allSettled(storageKeys.map((storageKey) => this.managedFiles.deleteAfterReferenceCommit(storageKey)));
-          });
-        }
-      });
+      await this.persistWithoutDraftsOf(previousState.chats.filter((chat) => chat.taskId === taskId));
     } catch (error) {
       this.state = previousState;
       throw error;
     }
     await this.scheduleBestEffortAfterCommit(async () => {
       await this.attachmentFiles
-        .discardTaskFiles(taskId, attachmentsToDelete)
+        .discardTaskFiles(taskId)
         .catch(() => undefined);
     });
     return clone({ removedManagedRepository });
@@ -3875,7 +3908,7 @@ export class SqliteTaskStore {
         attachmentRecords = await this.attachmentFiles.copyTaskAttachments(
           fork.sourceTaskId,
           task.id,
-          this.state.attachments.filter((attachment) => attachment.taskId === fork.sourceTaskId && sourceRun!.attachmentSelection.some((selected) => selected.attachmentId === attachment.id))
+          await this.usableFiles(filesUntil(this.state, sourceTask!, sourceRun!))
         );
       } else if (input.attachmentDraftId) {
         preparedDraft = await this.attachmentFiles.prepareDraftForTask(
@@ -3985,7 +4018,7 @@ export class SqliteTaskStore {
         }
       } else if (fork && attachmentRecords.length > 0) {
         await this.attachmentFiles
-          .discardTaskFiles(task.id, attachmentRecords)
+          .discardTaskFiles(task.id)
           .catch(() => undefined);
       }
       throw error;
@@ -7546,6 +7579,17 @@ function projectDesignListItem(state: StoreState, task: Task): DesignListItem {
     ...(failed ? { failed: true } : {}),
     ...(chat?.pinned ? { pinned: chat.pinned } : {})
   };
+}
+
+/** What the person had given to a task's chat when this turn ended: nothing that came later, was set aside, or belongs to a side chat. */
+function filesUntil(state: StoreState, task: Task, run: RunRecord): TaskAttachmentRecord[] {
+  const began = new Map(state.runs.filter((item) => item.taskId === task.id).map((item) => [item.id, item.startedAt]));
+  const said = saidInChat(state, task.id).said.filter((message) => {
+    const at = message.runId ? began.get(message.runId) : undefined;
+    return at !== undefined && at <= run.startedAt;
+  });
+  const ids = filesSaid({ task, chats: state.chats, chatMessages: state.chatMessages }, { said, whole: false });
+  return state.attachments.filter((file) => file.taskId === task.id && ids.has(file.id)).sort((left, right) => left.ordinal - right.ordinal);
 }
 
 type ReadDesignMessage = (artifact: ArtifactRecord) => Promise<string>;

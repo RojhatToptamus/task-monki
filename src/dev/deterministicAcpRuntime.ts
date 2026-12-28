@@ -78,7 +78,7 @@ export function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeP
  * `reviews`: it has Claude's `auto` mode, also as a config option. Its quick model lacks it, and accepts edits by itself then.
  * `quota`: it reports how much of its limits is used, as Claude does: this many percent of a window that ends in half an hour.
  */
-export function deterministicAcpSource(ownedRoot: string, providerLogPath: string, options: { openCode?: true; reviews?: true; quota?: number } = {}): string {
+export function deterministicAcpSource(ownedRoot: string, providerLogPath: string, options: { openCode?: true; reviews?: true; quota?: number; folders?: true } = {}): string {
   return `
 const fs = require('node:fs');
 const Module = require('node:module');
@@ -428,7 +428,7 @@ log('started', OPENCODE ? { openCodeConfig: process.env.OPENCODE_CONFIG_CONTENT 
 const input = readline.createInterface({ input: process.stdin });
 input.on('line', (line) => {
   const message = JSON.parse(line);
-  log('received', { method: message.method, ...(message.params?._meta ? { meta: message.params._meta } : {}), ...(message.params?.configId === 'mode' ? { mode: message.params.value } : {}) });
+  log('received', { method: message.method, ...(message.params?._meta ? { meta: message.params._meta } : {}), ...(message.params?.additionalDirectories ? { folders: message.params.additionalDirectories } : {}), ...(message.params?.configId === 'mode' ? { mode: message.params.value } : {}) });
   if (message.method === undefined && pendingPermissions.has(message.id)) {
     // The person's answer to [agent-test:approval]: write the file only when allowed.
     const pending = pendingPermissions.get(message.id);
@@ -490,9 +490,7 @@ input.on('line', (line) => {
         }] : [],
         agentCapabilities: {
           ...(QUOTA === null ? {} : { quota: {} }),
-          // A message's text files reach it as embedded resources, which it reads past.
-          promptCapabilities: { embeddedContext: true },
-          sessionCapabilities: { resume: {}, close: {}, fork: {} }
+          sessionCapabilities: { resume: {}, close: {}, fork: {}${options.folders ? ', additionalDirectories: {}' : ''} }
         },
         _meta: { steering: { supported: true } },
         agentInfo: {

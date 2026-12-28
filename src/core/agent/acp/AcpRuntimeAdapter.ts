@@ -84,6 +84,7 @@ import { splitUtf8Text } from '../runOutput';
 import { TurnCapacityError } from '../AgentOrchestrator';
 import {
   MANAGED_ATTACHMENT_PATH,
+  type AttachmentName,
   assertAgentTurnAttachmentSelection,
   completeAttachmentSubmissions,
   type AgentTurnAttachment
@@ -414,10 +415,10 @@ export interface AcpRuntimeAdapterOptions
    * discovery on PATH.
    */
   bundled?: BundledAcpRuntime;
-  /** The files that the person gave to a task, each by the path of its read-only copy. */
-  taskFilePaths?(taskId: string): Promise<readonly string[]>;
-  /** The folder that holds those files and nothing else, also before the first one is there. */
-  taskFilesFolder?(taskId: string): string;
+  /** The one folder with the files that the person gave to a task. Its sessions may read it, and change nothing in it. */
+  taskFilesFolder?(taskId: string): Promise<string>;
+  /** The person's name for an attached file, which stands in every record in place of its path. */
+  attachmentName?: AttachmentName;
   /** Internal: the connection a connection lane's processes run on. */
   connectionId?: string;
   /** How long a connection's sign-in waits for the person; ten minutes by default. */
@@ -1529,7 +1530,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       input.settings,
       local.standingRules,
       undefined,
-      this.taskFilesFolder(local)
+      await this.taskFilesFolder(local)
     );
     return this.completeCreatedSession(
       local,
@@ -1550,7 +1551,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const reading = policy?.kind === 'SESSION_MODE' ? await policy.claudeCodeOptions?.({
       cwd, given, ...(toolSet ? { toolServer: toolSet.mcpServerName } : {}), environment: this.options.environment ?? process.env
     }) : undefined;
-    const options = joinClaudeCodeOptions((pinned?.claudeCode as { options?: Record<string, unknown> } | undefined)?.options, this.profile.claudeCodeOptions, reading);
+    const options = joinClaudeCodeOptions((pinned?.claudeCode as { options?: Record<string, unknown> } | undefined)?.options, this.profile.claudeCodeOptions, this.profile.claudeCodeGiven?.(given), reading);
     const meta = {
       ...pinned, ...(Object.keys(options).length ? { claudeCode: { options } } : {}),
       ...(standingRules ? this.profile.standingRulesMeta?.(standingRules) : {})
@@ -1559,8 +1560,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   /** What a session of a task can read outside its folder: the files that the person gave to the task, also later ones. */
-  private taskFilesFolder(session: Pick<AgentSessionRecord, 'taskId'>): string[] {
-    const folder = this.options.taskFilesFolder?.(session.taskId);
+  private async taskFilesFolder(session: Pick<AgentSessionRecord, 'taskId'>): Promise<string[]> {
+    const folder = await this.options.taskFilesFolder?.(session.taskId);
     return folder ? [folder] : [];
   }
 
@@ -1649,7 +1650,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const method = copyOf ? 'session/fork' : 'session/new';
     const client = await this.ensureClient();
     const meta = await this.sessionMeta(cwd, given, design?.toolSet, standingRules, settings);
-    const additionalDirectories = this.designAdditionalDirectories(design);
+    const additionalDirectories = this.additionalDirectories(design, given);
     const mcpServers = design
       ? [await this.prepareDesignMcpServer(design)]
       : [];
@@ -1662,7 +1663,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           ...(copyOf ? { sessionId: copyOf } : {}),
           cwd,
           mcpServers,
-          ...(additionalDirectories ? { additionalDirectories } : {}),
+          ...(additionalDirectories.length ? { additionalDirectories } : {}),
           ...meta
         },
         'The provider may have created a session, but its identity was not confirmed.'
@@ -1871,7 +1872,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       await this.designSessionContextForAttach(session),
       session.requestedSettings,
       session.standingRules,
-      this.taskFilesFolder(session)
+      await this.taskFilesFolder(session)
     );
     const { state, response } = loaded;
     const observedSettings = this.projectObservedSettings(
@@ -1924,7 +1925,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       );
     }
     const meta = await this.sessionMeta(cwd, given, design?.toolSet, standingRules, settings);
-    const additionalDirectories = this.designAdditionalDirectories(design);
+    const additionalDirectories = this.additionalDirectories(design, given);
     const mcpServers = design
       ? [await this.prepareDesignMcpServer(design)]
       : [];
@@ -1938,7 +1939,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           sessionId: providerSessionId,
           cwd,
           mcpServers,
-          ...(additionalDirectories ? { additionalDirectories } : {}),
+          ...(additionalDirectories.length ? { additionalDirectories } : {}),
           ...meta
         },
         `The outcome of loading provider session ${providerSessionId} could not be confirmed.`
@@ -2230,7 +2231,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         input.session,
         expectedSettings,
         input.run.id,
-        input.attachments.map((attachment) => attachment.path)
+        input.executionContext.readRoots.flatMap((root) => root.kind === 'GIVEN_FILES' ? [root.canonicalPath] : [])
       );
     } catch (cause) {
       // No prompt was sent: a provider that refused the session, or a process that never started,
@@ -2575,7 +2576,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           { localSessionId: session.id, worktreeId: session.worktreeId, toolSet },
           session.requestedSettings,
           session.standingRules,
-          this.taskFilesFolder(session)
+          await this.taskFilesFolder(session)
         );
         client = loaded.client;
       }
@@ -2753,7 +2754,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (!last || ACTIVE_RUN_STATUSES.includes(last.status) || (input.throughProviderTurnId && last.providerTurnId !== input.throughProviderTurnId)) {
       throw new Error(`${this.descriptor.displayName} can copy a session only as it is after its last turn.`);
     }
-    const created = await this.createNativeSession(target.worktreePath, undefined, input.settings, target.standingRules, source.providerSessionId, this.taskFilesFolder(target));
+    const created = await this.createNativeSession(target.worktreePath, undefined, input.settings, target.standingRules, source.providerSessionId, await this.taskFilesFolder(target));
     return this.completeCreatedSession(target, created.state, input.settings, created.client, created.raw);
   }
 
@@ -3430,6 +3431,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         environment: this.options.environment,
         appVersion: this.options.appVersion,
         requestTimeoutMs: this.options.requestTimeoutMs,
+        attachmentName: this.options.attachmentName,
         launchArgv: processPolicy?.launchArgv,
         startupFailurePattern: processPolicy?.startupFailurePattern,
         prepareLaunch: () => this.prepareLaunch(),
@@ -4497,7 +4499,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const tool = correlatedToolCall
       ? this.activeClientTool(run, correlatedToolCall, server.id)
       : undefined;
-    const trusted = tool ? `Task Monki tool ${tool}` : await this.readsTaskFile(run, toolCall.kind, permission.toolCall) ? 'a file of the task' : undefined;
+    const trusted = tool ? `Task Monki tool ${tool}` : await this.readsGivenFile(run, toolCall.kind, permission.toolCall) ? 'a file of the task' : undefined;
     if (!this.isCurrentClientEvent(client, generation, raw)) return;
     const readAccess = trusted
       ? undefined
@@ -4549,13 +4551,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         ...(readAccess
           ? {
               type: 'PERMISSION_APPROVAL' as const,
-              request: this.redactProviderValue(sanitizeAcpAttachmentContent(readAccess.request)),
+              request: this.redactProviderValue(sanitizeAcpAttachmentContent(readAccess.request, this.options.attachmentName)),
               allowedActions: readAccess.allowedActions,
               policyWarnings: readAccess.warnings
             }
           : {
               type: 'COMMAND_APPROVAL' as const,
-              request: this.redactProviderValue(sanitizeAcpAttachmentContent(materialized.request)),
+              request: this.redactProviderValue(sanitizeAcpAttachmentContent(materialized.request, this.options.attachmentName)),
               allowedActions: materialized.allowedActions,
               policyWarnings: materialized.warnings
             }),
@@ -5824,7 +5826,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         : this.profile.shortensMemory?.(toolCall) ? 'CONTEXT_COMPACTION' : mapAcpToolKind(toolCall.kind),
       status: mapAcpToolStatus(toolCall.status),
       payload: this.boundedItemPayload(
-        this.redactProviderValue(sanitizeAcpAttachmentContent(toolCall))
+        this.redactProviderValue(sanitizeAcpAttachmentContent(toolCall, this.options.attachmentName))
       ),
       rawMessage: raw
     }, acpProtocolOperationId('item/tool-call', raw, run.id, update.toolCallId));
@@ -7214,6 +7216,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     }
   }
 
+  /** The folders beside its own that a session opens with, where its agent announces ACP's field for them. Another agent asks for each file, and `readsGivenFile` answers. */
+  private additionalDirectories(design: AcpClientToolContext | undefined, given: readonly string[]): string[] {
+    const takes = Boolean(this.initializeResponse?.agentCapabilities.sessionCapabilities?.additionalDirectories);
+    return [...(this.designAdditionalDirectories(design) ?? []), ...(takes ? given : [])];
+  }
+
   private designAdditionalDirectories(
     design: AcpClientToolContext | undefined
   ): string[] | undefined {
@@ -7382,12 +7390,15 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       : undefined;
   }
 
-  /** Whether a call reads or searches files that the person gave to this task, and nothing else. */
-  private async readsTaskFile(run: RunRecord, kind: AcpToolCallUpdate['kind'], toolCall: AcpToolCallUpdate): Promise<boolean> {
+  /** Whether a call reads or searches in the folder with the files that the person gave to this task, and nowhere else. */
+  private async readsGivenFile(run: RunRecord, kind: AcpToolCallUpdate['kind'], toolCall: AcpToolCallUpdate): Promise<boolean> {
     const asked = kind === 'read' || kind === 'search' ? pathsFromToolCall(toolCall) : [];
-    if (!asked.some((candidate) => MANAGED_ATTACHMENT_PATH.test(candidate))) return false;
-    const given = await this.options.taskFilePaths?.(run.taskId) ?? [];
-    return asked.every((candidate) => given.includes(path.resolve(candidate)));
+    if (!asked.some((candidate) => MANAGED_ATTACHMENT_PATH.test(`${candidate}${path.sep}`))) return false;
+    const [folder] = await this.taskFilesFolder(run);
+    return folder !== undefined && asked.every((candidate) => {
+      const inside = path.relative(folder, path.resolve(candidate));
+      return !path.isAbsolute(inside) && inside.split(path.sep)[0] !== '..';
+    });
   }
 
   private taskMonkiClientToolName(run: RunRecord, toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>): string | undefined {

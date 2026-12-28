@@ -156,8 +156,7 @@ async function createDualProcessFixture() {
         model: 'default',
         modelProvider: 'test-provider'
       },
-      clientOperationId: `dual-process-context:${sessionId}`,
-      attachments: []
+      clientOperationId: `dual-process-context:${sessionId}`
     });
     const prepared = await runtimeStore.prepareRuntimeTurn({
       session: existingSession ? {
@@ -553,7 +552,8 @@ async function createManagedTextAttachment(input: {
   text: string;
 }): Promise<AgentTurnAttachment> {
   const bytes = Buffer.from(input.text);
-  const filePath = path.join(input.directory, input.displayName);
+  const filePath = path.join(input.directory, 'attachments', 'tasks', 'task', input.displayName);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.writeFile(filePath, bytes, { mode: 0o400 });
   await fs.chmod(filePath, 0o400);
   return {
@@ -962,8 +962,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       primaryCwd: directory,
       readRoots: [{ canonicalPath: directory, kind: 'EMPTY_MANAGED' }],
       modelSettings: settings,
-      clientOperationId: `read-only-context:${sessionId}`,
-      attachments: [attachment]
+      clientOperationId: `read-only-context:${sessionId}`
     });
     const prepared = await fixture.runtimeStore.prepareRuntimeTurn({
       session: {
@@ -1051,7 +1050,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       expect(completed.attachmentSubmissions).toEqual([
         expect.objectContaining({
           attachmentId: attachment.attachmentId,
-          transport: 'embedded-resource',
+          transport: 'managed-path',
           correlation: {
             kind: 'client-request',
             id: completed.providerTurnId?.split(':').at(-1)
@@ -1087,11 +1086,8 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       const submittedPrompt = messages.find(
         (message) => message.method === 'session/prompt'
       );
-      expect(JSON.stringify(submittedPrompt)).toContain('read-only attachment content');
-      expect(JSON.stringify(submittedPrompt)).not.toContain(attachment.path);
-      expect(JSON.stringify(submittedPrompt)).not.toContain(
-        JSON.stringify(attachment.path).slice(1, -1)
-      );
+      expect(JSON.stringify(submittedPrompt)).toContain(JSON.stringify(attachment.path).slice(1, -1));
+      expect(JSON.stringify(submittedPrompt)).not.toContain('read-only attachment content');
 
       const cancellationSessionId = randomUUID();
       const cancellationRunId = randomUUID();
@@ -1106,8 +1102,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         primaryCwd: directory,
         readRoots: [{ canonicalPath: directory, kind: 'EMPTY_MANAGED' }],
         modelSettings: settings,
-        clientOperationId: `read-only-context:${cancellationSessionId}`,
-        attachments: []
+        clientOperationId: `read-only-context:${cancellationSessionId}`
       });
       const cancellationPrepared = await fixture.runtimeStore.prepareRuntimeTurn({
         session: {
@@ -1285,8 +1280,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       primaryCwd: root,
       readRoots: [{ canonicalPath: root, kind: 'EMPTY_MANAGED' }],
       modelSettings: settings,
-      clientOperationId: `read-only-root:${root}`,
-      attachments: []
+      clientOperationId: `read-only-root:${root}`
     });
 
     try {
@@ -1642,7 +1636,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       expect(completedFirst.attachmentSubmissions).toEqual([
         expect.objectContaining({
           attachmentId: attachment.attachmentId,
-          transport: 'embedded-resource',
+          transport: 'managed-path',
           correlation: {
             kind: 'client-request',
             id: completedFirst.providerTurnId?.split(':').at(-1)
@@ -1683,12 +1677,10 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       expect(sessionCreates[0]?.params).not.toHaveProperty('additionalDirectories');
       const prompts = messages.filter((message) => message.method === 'session/prompt');
       expect(prompts).toHaveLength(2);
-      expect(JSON.stringify(prompts[0])).toContain('normal turn attachment content');
-      expect(JSON.stringify(prompts[0])).not.toContain(attachment.path);
-      expect(JSON.stringify(prompts[0])).not.toContain(
-        JSON.stringify(attachment.path).slice(1, -1)
-      );
-      expect(JSON.stringify(prompts[1])).not.toContain('normal turn attachment content');
+      // By its path, which the agent opens when it needs the file: the words of a file stand in no message.
+      expect(JSON.stringify(prompts[0])).toContain(JSON.stringify(attachment.path).slice(1, -1));
+      expect(JSON.stringify(prompts[0])).not.toContain('normal turn attachment content');
+      expect(JSON.stringify(prompts[1])).not.toContain(JSON.stringify(attachment.path).slice(1, -1));
 
       const journals = await Promise.all(
         (await store.snapshot()).agentServers.map((server) =>

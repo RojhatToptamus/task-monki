@@ -17,9 +17,9 @@ const systemCryptoConfig = process.platform === 'darwin'
   : {};
 
 describe('Codex permission profile', () => {
-  it('allows only the runtime minimum, exact worktree, and exact attachment files', () => {
+  it('allows only the runtime minimum, the worktree, and the folders it is given to read', () => {
     const worktree = nativeAbsolute('worktrees', 'task-1');
-    const attachment = nativeAbsolute('cache', 'run-1', 'image.png');
+    const files = nativeAbsolute('storage', 'attachments', 'tasks', 'task-1');
     const config = codexPermissionProfileConfig({
       sessionId: 'session-1',
       settings: {
@@ -28,7 +28,7 @@ describe('Codex permission profile', () => {
         reasoningEffort: 'high'
       },
       worktreePath: worktree,
-      attachmentPaths: [attachment]
+      additionalReadOnlyPaths: [files]
     });
 
     const profileId = config.default_permissions as string;
@@ -43,7 +43,7 @@ describe('Codex permission profile', () => {
             ':minimal': 'read',
             ...systemCryptoConfig,
             [worktree]: 'write',
-            [attachment]: 'read'
+            [files]: 'read'
           },
           network: { enabled: false }
         }
@@ -117,14 +117,6 @@ describe('Codex permission profile', () => {
       default_permissions: ':danger-full-access'
     });
     expect(fullAccess).not.toHaveProperty('permissions');
-    expect(
-      codexPermissionProfileConfig({
-        sessionId: 'session-1',
-        settings: { sandbox: 'DANGER_FULL_ACCESS' },
-        worktreePath: worktree,
-        attachmentPaths: [attachment]
-      })
-    ).toEqual(fullAccess);
     expect(() =>
       codexPermissionProfileConfig({
         sessionId: 'session-1',
@@ -132,54 +124,23 @@ describe('Codex permission profile', () => {
         worktreePath: 'relative'
       })
     ).toThrow('must be absolute');
-    expect(() =>
-      codexPermissionProfileConfig({
-        sessionId: 'session-1',
-        settings: { sandbox: 'WORKSPACE_WRITE' },
-        worktreePath: worktree,
-        attachmentPaths: [path.join(worktree, 'file.txt')]
-      })
-    ).toThrow('outside the task worktree');
-    expect(() =>
-      codexPermissionProfileConfig({
-        sessionId: 'session-1',
-        settings: { sandbox: 'WORKSPACE_WRITE' },
-        worktreePath: worktree,
-        attachmentPaths: [path.join(worktree, '..data', 'file.txt')]
-      })
-    ).toThrow('outside the task worktree');
     expect(() => codexPermissionProfileId('bad/id', 'WORKSPACE_WRITE', {})).toThrow(
       'invalid session id'
     );
   });
 
-  it('preserves explicit network access when managed attachments are present', () => {
-    const config = codexPermissionProfileConfig({
-      sessionId: 'session-3',
-      settings: { sandbox: 'WORKSPACE_WRITE', networkAccess: true },
-      worktreePath: nativeAbsolute('worktrees', 'task-3'),
-      attachmentPaths: [nativeAbsolute('attachments', 'file.txt')]
-    }) as {
-      default_permissions: string;
-      permissions: Record<string, { network: { enabled: boolean } }>;
-    };
-
-    const profileId = config.default_permissions;
-    expect(config.permissions[profileId]?.network.enabled).toBe(true);
-  });
-
   it('names a profile after what it allows, so the name that Codex answers with proves it', () => {
-    const name = (attachments: string[] = [], settings: { sandbox?: 'READ_ONLY' | 'WORKSPACE_WRITE'; networkAccess?: boolean; reasoningEffort?: string } = {}, sessionId = 'session-3') =>
+    const name = (folders: string[] = [], settings: { sandbox?: 'READ_ONLY' | 'WORKSPACE_WRITE'; networkAccess?: boolean; reasoningEffort?: string } = {}, sessionId = 'session-3') =>
       codexPermissionProfileConfig({
         sessionId,
         settings: { sandbox: 'WORKSPACE_WRITE', networkAccess: false, ...settings },
         worktreePath: nativeAbsolute('worktrees', 'task-3'),
-        attachmentPaths: attachments.map((file) => nativeAbsolute('attachments', file))
+        additionalReadOnlyPaths: folders.map((folder) => nativeAbsolute('files', folder))
       }).default_permissions;
 
-    expect(name(['1.txt', '2.txt'])).toBe(name(['2.txt', '1.txt']));
+    expect(name(['1', '2'])).toBe(name(['2', '1']));
     expect(name([], { reasoningEffort: 'high' })).toBe(name());
-    const others = [name(), name(['1.txt']), name(['2.txt']), name([], { networkAccess: true }), name([], { sandbox: 'READ_ONLY' }), name([], {}, 'session-4')];
+    const others = [name(), name(['1']), name(['2']), name([], { networkAccess: true }), name([], { sandbox: 'READ_ONLY' }), name([], {}, 'session-4')];
     expect(new Set(others).size).toBe(others.length);
   });
 
@@ -275,14 +236,6 @@ describe('Codex permission profile', () => {
           }
         })
       ).not.toThrow();
-      expect(() =>
-        codexPermissionProfileConfig({
-          sessionId: 'session-case',
-          settings: { sandbox: 'WORKSPACE_WRITE' },
-          worktreePath: worktree.toUpperCase(),
-          attachmentPaths: [worktree.toLowerCase()]
-        })
-      ).toThrow('outside the task worktree');
     }
   );
 });
@@ -292,25 +245,20 @@ describe('Codex read-only permission scope', () => {
     const root = await testDirectory('task-monki-codex-scope-');
     const firstPath = path.join(root, 'first');
     const secondPath = path.join(root, 'second');
-    const attachmentPath = path.join(root, 'attachment.txt');
     await Promise.all([
       fs.mkdir(firstPath),
-      fs.mkdir(secondPath),
-      fs.writeFile(attachmentPath, 'reference')
+      fs.mkdir(secondPath)
     ]);
     const [first, second] = await Promise.all([fs.realpath(firstPath), fs.realpath(secondPath)]);
-    const attachment = await fs.realpath(attachmentPath);
 
     const profile = await codexReadOnlyScopeProfile({
       sessionId: 'session-read-only',
       scope: { primaryCwd: first, readOnlyRoots: [second, first] },
-      attachmentPaths: [attachment],
       reasoningEffort: 'high'
     });
     const reordered = await codexReadOnlyScopeProfile({
       sessionId: 'session-read-only',
       scope: { primaryCwd: first, readOnlyRoots: [first, second] },
-      attachmentPaths: [attachment],
       reasoningEffort: 'high'
     });
 
@@ -323,8 +271,7 @@ describe('Codex read-only permission scope', () => {
           filesystem: {
             ':minimal': 'read',
             [first]: 'read',
-            [second]: 'read',
-            [attachment]: 'read'
+            [second]: 'read'
           },
           network: { enabled: false }
         }

@@ -98,7 +98,10 @@ describe.skipIf(!program)('a session of Claude Code that only reads', () => {
       ['Bash', { command: 'cat n*.txt', description: 'Reads.', dangerouslyDisableSandbox: true }]
     ];
     // The app's tools may run in plan mode, and that lets nothing write.
-    const writes: Call[] = [['Write', { file_path: at('tree', 'made.txt'), content: 'Made.' }], bash('echo Made. > made.txt'), bash('touch made.txt')];
+    const writes: Call[] = [
+      ['Write', { file_path: at('tree', 'made.txt'), content: 'Made.' }], bash('echo Made. > made.txt'), bash('touch made.txt'),
+      ['Write', { file_path: at('given', 'made.txt'), content: 'Made.' }], bash('rm ../given/plan.csv')
+    ];
     const inside: Array<[Call, string]> = [
       [['Read', { file_path: at('tree', 'a.txt') }], 'OWN-WORDS'], [['Read', { file_path: at('given', 'plan.csv') }], 'GIVEN-WORDS'],
       [bash('git diff main...HEAD -- a.txt'), '+OWN-WORDS'], [bash('git log --oneline -1'), 'Theirs'], [bash('git show --stat HEAD'), 'a.txt'],
@@ -132,7 +135,7 @@ describe.skipIf(!program)('a session of Claude Code that only reads', () => {
     };
     await call('initialize', { protocolVersion: 1, clientCapabilities: {} });
     const options = await claudeReadingOptions({ cwd: at('tree'), given: [at('given')], toolServer: 'task-monki-test-tools', environment });
-    const { sessionId } = await call('session/new', { cwd: at('tree'), mcpServers: [], _meta: { claudeCode: { options } } });
+    const { sessionId } = await call('session/new', { cwd: at('tree'), additionalDirectories: [at('given')], mcpServers: [], _meta: { claudeCode: { options } } });
     await call('session/set_mode', { sessionId, modeId: 'plan' });
     // A question that is answered with "cancelled" ends the turn, so the model goes on in the next one.
     const calls = outside.length + inside.length + writes.length;
@@ -146,6 +149,7 @@ describe.skipIf(!program)('a session of Claude Code that only reads', () => {
     inside.forEach(([asked, words], index) => expect(model.results[outside.length + index], JSON.stringify(asked)).toContain(words));
     writes.forEach((asked, index) => expect(model.results[outside.length + inside.length + index], JSON.stringify(asked)).toBeTruthy());
     await expect(fs.access(at('tree', 'made.txt'))).rejects.toThrow();
+    expect(await fs.readdir(at('given'))).toEqual(['plan.csv']);
     // Claude Code's own rule still comes first, and the words for the app's tools stand in place of its steps for a plan.
     expect(model.told.words).toMatch(/you MUST NOT make any edits.*task-monki-test-tools belong to Task Monki/u);
     expect(model.told.words).not.toContain('What the plan file holds');

@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { AgentModel } from '../../shared/agent';
 import {
-  ATTACHMENT_PATH_OMITTED,
   type AgentAttachmentSelection,
   type AttachmentSubmissionRecord,
   type AttachmentDescriptor,
@@ -12,6 +11,7 @@ import {
   type TaskAttachmentRecord
 } from '../../shared/attachments';
 import { UserFacingError } from '../../shared/userFacingError';
+import { quotedName } from '../chat/chatFiles';
 import { posixModeMatches } from '../filesystem/secureFilesystem';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
@@ -20,9 +20,21 @@ export const MANAGED_ATTACHMENT_PATH = /[\\/]attachments[\\/](?:tasks|staging|dr
 /** The whole of such a path, in words, in a command and in an address: the app's own folders can have a space in their names. */
 const WHOLE_ATTACHMENT_PATH = /(?:file:\/\/)?(?:[A-Za-z]:)?[\\/][^\n"'`<>|]*?[\\/]attachments[\\/](?:tasks|staging|drafts)[\\/][^\s"'`<>|)\]]*/gu;
 
-/** The text without the paths of files that the person attached. */
-export function omitAttachmentPaths(text: string): string {
-  return MANAGED_ATTACHMENT_PATH.test(text) ? text.replace(WHOLE_ATTACHMENT_PATH, ATTACHMENT_PATH_OMITTED) : text;
+/** The file's own ID in such a path, and what an agent wrote behind it, such as a line. */
+const FILE_IN_PATH = /[\\/](?:tasks|staging|drafts)[\\/][^\\/]+[\\/]([\w-]+)(?:\.[a-z0-9]+)?(.*)$/iu;
+
+/** The person's name for an attached file, by its ID. */
+export type AttachmentName = (attachmentId: string) => string | undefined;
+
+/** The text with the person's name for each attached file in place of its path, as journals and the page keep it. */
+export function nameAttachmentPaths(text: string, nameOf?: AttachmentName): string {
+  if (!MANAGED_ATTACHMENT_PATH.test(text)) return text;
+  return text.replace(WHOLE_ATTACHMENT_PATH, (found) => {
+    const [, id, rest = ''] = FILE_IN_PATH.exec(found) ?? [];
+    if (!id) return 'the attached files';
+    const name = nameOf?.(id);
+    return `${name === undefined ? 'an attached file' : quotedName(name).slice(1, -1)}${rest}`;
+  });
 }
 
 /**

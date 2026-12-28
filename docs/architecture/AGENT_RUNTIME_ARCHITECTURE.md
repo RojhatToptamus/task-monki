@@ -482,12 +482,9 @@ The selection includes IDs, media types, sizes, and hashes.
 It contains no local path.
 
 The adapter receives verified `AgentTurnAttachment` values.
-It maps them to its native protocol.
-Supported transports include native image, native file, embedded resource,
-bounded text block, and qualified managed-path delivery.
-
-There is no generic path fallback.
-A provider receives only the files selected for that turn.
+It sends a picture as a native image where the model takes one, and names each file with its path.
+A session can also read the folder with the files of its task, and no other of them.
+`docs/architecture/ATTACHMENT_LIFECYCLE.md` says how each agent gets that grant.
 Old Design references do not enter a later turn automatically.
 
 Submission evidence records the native transport and provider correlation.
@@ -790,7 +787,7 @@ Keep these controls:
 
 Do not require each provider to copy the Codex sandbox.
 Do not confuse provider-native permission rules with OS confinement.
-Do not add a generic attachment directory grant.
+Grant the folder of one task, to read. Never grant the folder above it, which holds the files of every task.
 Do not use provider history deletion as a workflow requirement.
 
 The user selects a local coding agent and a model.

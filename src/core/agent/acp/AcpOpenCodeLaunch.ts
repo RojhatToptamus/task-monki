@@ -16,6 +16,9 @@ interface OpenCodePermissionRule {
 const rules = (effect: OpenCodePermissionRule['effect'], actions: readonly string[]): OpenCodePermissionRule[] =>
   actions.map((action) => ({ action, resource: '*', effect }));
 
+/** Where the app keeps what the person gave. A session opens with its own task's folder as an additional one. */
+const GIVEN_FILES = '*/attachments/tasks/*';
+
 /** Reads inside the worktree. A file that may hold secrets keeps OpenCode's own question. */
 const READS: readonly OpenCodePermissionRule[] = [
   ...rules('allow', ['read', 'glob', 'grep', 'skill']),
@@ -40,12 +43,13 @@ const ASKING_RULES: readonly OpenCodePermissionRule[] = [
   ...rules('ask', ['*']),
   ...READS,
   ...rules('allow', ['question', 'todowrite', 'webfetch', 'websearch']),
-  ...rules('deny', ['subagent', 'execute', 'opencode_*', 'automation*', 'machine*', 'generate_*'])
+  ...rules('deny', ['subagent', 'execute', 'opencode_*', 'automation*', 'machine*', 'generate_*']),
+  // The files that the person gave stay as they are, in every access.
+  { action: 'edit', resource: GIVEN_FILES, effect: 'deny' }
 ];
 
 /**
- * Nothing here asks but for a file that the person gave to the chat, which Task Monki allows: OpenCode ends a turn
- * whose question is declined, and nobody answers one in these turns.
+ * Nothing here asks: OpenCode ends a turn whose question is declined, and nobody answers one in these turns.
  * A chat without a task has Task Monki's tools for other chats; no other of these turns gets one.
  */
 const READ_ONLY_RULES: readonly OpenCodePermissionRule[] = [
@@ -54,8 +58,7 @@ const READ_ONLY_RULES: readonly OpenCodePermissionRule[] = [
   // A file that may hold secrets is read only after a question, and here nobody answers one.
   { action: 'read', resource: '*.env', effect: 'deny' },
   { action: 'read', resource: '*.env.*', effect: 'deny' },
-  { action: 'read', resource: '*.env.example', effect: 'allow' },
-  { action: 'external_directory', resource: '*/attachments/tasks/*', effect: 'ask' }
+  { action: 'read', resource: '*.env.example', effect: 'allow' }
 ];
 
 /** The person can answer in the Preview conversation: a question, a read outside the worktree, and Task Monki's own tools. */

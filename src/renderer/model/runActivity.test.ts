@@ -166,6 +166,10 @@ describe('run activity projection', () => {
     // Codex says what a command reads. It stands for the command where it names all of it, and nobody was asked.
     const looks = { command: 'cat src/a.ts', commandActions: [{ type: 'read', path: 'src/a.ts' }] };
     expect(said([commandItem({ id: 'looks', payload: looks })])).toEqual(['Read src/a.ts']);
+    // An attached file has its name there. A record of 0.7.1 has a log's words in its place.
+    for (const [path, words] of [['ölçüm ığ.txt', 'Read ölçüm ığ.txt'], ['[Task Monki managed attachment path omitted]', 'Read an attached file']] as const) {
+      expect(said([commandItem({ id: 'given', payload: { command: `cat "${path}"`, commandActions: [{ type: 'read', path }] } })])).toEqual([words]);
+    }
     expect(said([commandItem({ id: 'looks', payload: looks })], new Set(['looks']))).toEqual(['Ran cat src/a.ts']);
     expect(said([commandItem({ id: 'more', payload: { command: 'cat src/a.ts && ./send.sh', commandActions: [...looks.commandActions, { type: 'unknown' }] } })]))
       .toEqual(['Ran cat src/a.ts && ./send.sh']);

@@ -198,6 +198,28 @@ export class ManagedFileStore {
     );
   }
 
+  /** Makes a folder, so that a program can be given it before its first file is there. */
+  async makeFolder(key: string): Promise<string> {
+    await this.init();
+    assertStorageKey(key);
+    await this.ensureParent(`${key}/x`);
+    return this.pathFor(key);
+  }
+
+  /** Removes a folder whose owner is gone, with whatever lies in it. Links in it are not followed. */
+  removeFolder(key: string): Promise<void> {
+    return this.enqueue(async () => {
+      await this.init();
+      assertStorageKey(key);
+      await this.waitForDeletionBarriers();
+      const folder = this.pathFor(key);
+      if (!await lstatIfExists(folder)) return;
+      await this.assertSafeAncestors(`${key}/x`);
+      await fs.rm(folder, { recursive: true, force: true });
+      await this.removeEmptyParents(path.dirname(folder));
+    });
+  }
+
   /**
    * Physical deletion is intentionally named for its ordering requirement:
    * callers invoke it only after the authoritative database reference commits.

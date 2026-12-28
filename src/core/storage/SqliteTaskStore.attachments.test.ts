@@ -211,8 +211,8 @@ describe('SqliteTaskStore attachments', () => {
 
     expect(forkFiles).toHaveLength(1);
     expect(forkFiles[0].id).not.toBe(sourceFiles[0].id);
-    const sourcePath = (await store.verifyTaskAttachments(source.id))[0]!.absolutePath;
-    const forkPath = (await store.verifyTaskAttachments(fork.id))[0]!.absolutePath;
+    const sourcePath = (await store.givenFiles(source.id, new Set(source.initialAttachmentIds)))[0]!.path!;
+    const forkPath = (await store.givenFiles(fork.id, new Set(fork.initialAttachmentIds)))[0]!.path!;
     expect(forkPath).not.toBe(sourcePath);
   });
 
@@ -235,8 +235,8 @@ describe('SqliteTaskStore attachments', () => {
       sourceTaskId: source.id,
       sourceRunId: run.id
     });
-    const sourcePath = (await store.verifyTaskAttachments(source.id))[0]!.absolutePath;
-    const forkPath = (await store.verifyTaskAttachments(fork.id))[0]!.absolutePath;
+    const sourcePath = (await store.givenFiles(source.id, new Set(source.initialAttachmentIds)))[0]!.path!;
+    const forkPath = (await store.givenFiles(fork.id, new Set(fork.initialAttachmentIds)))[0]!.path!;
 
     await store.deleteTask(source.id);
     await expect(fs.access(sourcePath)).rejects.toMatchObject({ code: 'ENOENT' });
@@ -283,7 +283,7 @@ describe('SqliteTaskStore attachments', () => {
     await closeStore(store);
     const restarted = await createStore(dir);
     expect((await restarted.getTaskDetail(task.id)).attachments[0]?.fault).toBe('DAMAGED');
-    await expect(restarted.verifyTaskAttachments(task.id)).rejects.toThrow('restart.txt was changed on the disk, so it cannot be used');
+    await expect(restarted.prepareRunAttachments(run.id, task.id)).rejects.toThrow('restart.txt was changed on the disk, so it cannot be used');
   });
 
 });
