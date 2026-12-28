@@ -456,7 +456,7 @@ Each corner has one job:
 | Top bar and rail | 44 high; 56 wide |
 | Sheet | 8 from the right and the bottom of the window |
 | Gutter of a page | 48, and 32 in a window under 1280. The room of a scroll bar is part of it |
-| List beside a page | 248, from 200 to 420; in Settings 232, and 176 in a small window |
+| List beside a page | 288, from 240 to 420; in Settings 232, and 176 in a small window |
 | Panel beside a page | 360, from 320 to 560. The page keeps at least 560, or the panel floats |
 | Dialog | 440 a question, 640 a form, 880 a file, 520 Find |
 | Menu | 256, 288 with choices, 400 for commands and files, and as wide as the field under a field |
