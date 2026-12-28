@@ -161,10 +161,10 @@ describe('CodexRpcClient', () => {
     );
 
     await expect(requestPromise).rejects.toMatchObject({
-      message: 'could not read [Task Monki managed attachment path omitted]',
+      message: 'could not read an attached file',
       data: {
-        path: '[Task Monki managed attachment path omitted]',
-        prompt: 'Read [Task Monki managed attachment path omitted]'
+        path: 'an attached file',
+        prompt: 'Read an attached file'
       }
     });
     const journal = await fs.readFile(server.protocolJournalPath, 'utf8');
@@ -214,7 +214,7 @@ describe('CodexRpcClient', () => {
       }
     });
     const journal = await fs.readFile(server.protocolJournalPath, 'utf8');
-    expect(journal).toContain('managed attachment path omitted');
+    expect(journal).toContain('an attached file');
     expect(journal).not.toContain(managedPath);
     expect(journal).not.toContain(JSON.stringify(managedPath).slice(1, -1));
     client.close();

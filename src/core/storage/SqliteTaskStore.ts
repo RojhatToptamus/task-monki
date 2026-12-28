@@ -1391,6 +1391,11 @@ export class SqliteTaskStore {
     }));
   }
 
+  /** The person's name for a file. It is asked for each path that a record leaves out, so it waits for nothing. */
+  attachmentName(attachmentId: string): string | undefined {
+    return this.state.attachments.find((file) => file.id === attachmentId)?.displayName;
+  }
+
   /** The one folder that holds what the person gave to a task, and that its agents may read. */
   async taskFilesFolder(taskId: string): Promise<string> {
     await this.init();
@@ -1401,14 +1406,6 @@ export class SqliteTaskStore {
   async givenFiles(taskId: string, ids: ReadonlySet<string>): Promise<GivenFile[]> {
     const files = (await this.getTaskAttachments(taskId)).filter((file) => ids.has(file.id));
     return Promise.all(files.map((file) => this.attachmentFiles.givenFile(file)));
-  }
-
-  verifyTaskAttachments(taskId: string, attachmentIds?: readonly string[]): Promise<VerifiedTaskAttachment[]> {
-    return this.withOwnedIo(async () => {
-      const records = (await this.getTaskAttachments(taskId)).filter((file) => !attachmentIds || attachmentIds.includes(file.id));
-      if (attachmentIds && records.length !== new Set(attachmentIds).size) throw new Error('A selected task attachment is missing.');
-      return records.length === 0 ? [] : this.attachmentFiles.verifyTask(taskId, records);
-    });
   }
 
   /** Returns verified immutable task-owned files for provider delivery. */
@@ -1429,7 +1426,7 @@ export class SqliteTaskStore {
             )
           : this.state.attachments.filter((attachment) => attachment.taskId === taskId && run.attachmentSelection.some((selected) => selected.attachmentId === attachment.id));
       if (records.length !== run.attachmentSelection.length) throw new Error('A selected run attachment is missing.');
-      const attachments = await this.attachmentFiles.verifyTaskSelection(taskId, records);
+      const attachments = await this.attachmentFiles.verifyTask(taskId, records);
       assertAttachmentsOutsideWorktree(attachments, worktreePath);
       return attachments;
     });

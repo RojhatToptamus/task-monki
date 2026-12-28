@@ -221,7 +221,7 @@ After admission, it stores matching path-free submission evidence. The evidence
 contains transport, verification time, correlation, and submission time. It
 proves Task Monki's transport action. It does not prove model use.
 
-The transport values are `native-image` and `managed-path`. Runs of earlier versions can hold others. Protocol journals remove attachment bytes, data URLs, and managed paths before durable storage.
+The transport values are `native-image` and `managed-path`. Runs of earlier versions can hold others. Every record of the app, such as a journal, a step in a chat or a question, has the person's name for a file in place of its path (`nameAttachmentPaths`), and holds no bytes and no data URLs.
 
 ## Confidentiality boundary
 

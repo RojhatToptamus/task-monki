@@ -351,10 +351,6 @@ export class SqliteTaskAttachmentStore {
     return this.enqueue(() => this.verifyTaskRecords(records));
   }
 
-  verifyTaskSelection(taskId: string, records: readonly TaskAttachmentRecord[]): Promise<VerifiedTaskAttachment[]> {
-    return this.verifyTask(taskId, records);
-  }
-
   readTask(record: TaskAttachmentRecord): Promise<StoredAttachmentContent> {
     return this.enqueue(async () => content(record, await this.used(record, () => this.managedFiles.read(taskReference(record), record.byteCount))));
   }

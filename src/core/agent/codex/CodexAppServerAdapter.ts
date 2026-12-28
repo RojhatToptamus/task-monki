@@ -364,6 +364,7 @@ type CodexTaskDomainStore = Pick<
   | 'getRepository'
   | 'prepareRunAttachments'
   | 'taskFilesFolder'
+  | 'attachmentName'
 >;
 
 interface UnmaterializedThreadAttestation {
@@ -561,7 +562,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   /** The App Server that was asked for the limits. */
   private rateLimitsReadBy?: CodexRpcClient;
   private readonly pendingRunByProviderThread = new Map<string, string>();
-  private readonly protocolSanitizer = new CodexProtocolSanitizer();
+  private readonly protocolSanitizer = new CodexProtocolSanitizer((id) => this.taskStore.attachmentName(id));
   private clientToolHandler?: CodexClientToolHandler;
   private readonly activeClientToolCalls = new Map<string, string>();
 
@@ -774,6 +775,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   private createSupervisor(): CodexAppServerSupervisor {
     const supervisor = new CodexAppServerSupervisor(this.providerRuntime, {
       ...this.supervisorOptions,
+      attachmentName: (id) => this.taskStore.attachmentName(id),
       toolSettings: this.supervisorOptions.toolSettings
         ? { ...this.supervisorOptions.toolSettings }
         : undefined

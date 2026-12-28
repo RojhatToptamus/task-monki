@@ -2779,13 +2779,9 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       worktreePath: repositoryDir,
       baseSha: 'base'
     });
-    const verifiedAttachments = await store.verifyTaskAttachments(task.id);
-    const canonicalImagePath = verifiedAttachments.find(
-      (attachment) => attachment.record.kind === 'image'
-    )!.absolutePath;
-    const canonicalTextPath = verifiedAttachments.find(
-      (attachment) => attachment.record.kind === 'text'
-    )!.absolutePath;
+    const given = await store.givenFiles(task.id, new Set(task.initialAttachmentIds));
+    const canonicalImagePath = given.find((file) => file.displayName === 'screen.png')!.path!;
+    const canonicalTextPath = given.find((file) => file.displayName === 'reproduction.json')!.path!;
     const terminal = new Promise<void>((resolve) => {
       events.on((event) => {
         if (event.type === 'run.terminal') {
@@ -2950,11 +2946,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     expect(turnInput).toEqual([
       expect.objectContaining({
         type: 'text',
-        text: expect.stringContaining('managed attachment path omitted')
+        text: expect.stringContaining('"screen.png": screen.png')
       }),
       { type: 'localImage', path: deliveryImagePath }
     ]);
-    expect(deliveryImagePath).toContain('managed attachment path omitted');
+    expect(deliveryImagePath).toBe('screen.png');
 
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
@@ -5373,23 +5369,25 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const { task, iteration, worktree } = await createTaskContext(store, dir, { withTextAttachment: true });
     await git((await store.getRepository(worktree.repositoryId))!.path, ['worktree', 'add', '-q', '--detach', copyPath, 'HEAD']);
     const settings = { ...task.agentSettings, networkAccess: false };
-    const send = async (mode: 'IMPLEMENTATION' | 'FOLLOW_UP', until: 'COMPLETED' | 'RUNNING') => {
+    const send = async (mode: 'IMPLEMENTATION' | 'FOLLOW_UP', until: 'COMPLETED' | 'RUNNING', file?: string) => {
       const runId = randomUUID();
-      // The first message has the file, the others have none.
-      await store.updateChat(task.id, task.id, ({ messages }) => {
+      const added = file && (await store.createAttachmentDraft()).id;
+      if (added) await store.stageTaskAttachment({ draftId: added, displayName: file, bytes: Buffer.from(file) });
+      await store.updateChat(task.id, task.id, ({ messages, addedIds }) => {
         const now = new Date().toISOString();
         messages.push({
           id: randomUUID(), chatId: task.id, taskId: task.id, order: messages.length + 1, text: 'Go on.', delivery: 'NEXT_STEP', state: 'READ', runId,
-          createdAt: now, updatedAt: now, ...(mode === 'IMPLEMENTATION' ? { attachmentIds: task.initialAttachmentIds! } : {})
+          createdAt: now, updatedAt: now, ...(mode === 'IMPLEMENTATION' ? { attachmentIds: task.initialAttachmentIds! } : added ? { attachmentIds: addedIds } : {})
         });
-      });
+      }, added ? { attachmentDraftId: added } : {});
       const run = await orchestrator.startTurn({
         runId, task: (await store.getTask(task.id))!, iteration, worktree, mode, chatId: task.id, prompt: 'Go on.', settings
       });
       return waitForRunStatus(store, run.id, until);
     };
     const first = await send('IMPLEMENTATION', 'COMPLETED');
-    const second = await send('FOLLOW_UP', 'RUNNING');
+    // A new file lies in the same folder, so the loaded thread goes on, and with it what still runs in its background.
+    const second = await send('FOLLOW_UP', 'RUNNING', 'later.txt');
     expect(second.sessionId).toBe(first.sessionId);
     await orchestrator.interruptRun(second.id);
     await waitForRunStatus(store, second.id, 'INTERRUPTED');
@@ -5401,13 +5399,14 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       prompt: 'Why?', settings: { ...settings, sandbox: 'READ_ONLY' }, copyOf: { sessionId: first.sessionId, throughRunId: first.id, withoutCopy: vi.fn() }
     });
 
-    const opened = (await Promise.all((await store.snapshot()).agentServers.map((server) => fs.readFile(server.protocolJournalPath, 'utf8'))))
-      .flatMap(readOutboundMessages).filter((message) => /^thread\/(?:start|fork|resume)$/u.test(message.method ?? ''));
+    const outbound = (await Promise.all((await store.snapshot()).agentServers.map((server) => fs.readFile(server.protocolJournalPath, 'utf8')))).flatMap(readOutboundMessages);
+    expect(outbound.filter((message) => message.method === 'thread/unsubscribe')).toEqual([]);
+    const opened = outbound.filter((message) => /^thread\/(?:start|fork|resume)$/u.test(message.method ?? ''));
     expect(opened.map((message) => message.method).sort()).toEqual(['thread/fork', 'thread/resume', 'thread/start']);
     // The journal keeps no path of the app's own folder, so what was opened stands in it without one.
     for (const { params } of opened) {
       const { default_permissions: profile, permissions } = (params as { config: { default_permissions: string; permissions: Record<string, { filesystem: Record<string, string> }> } }).config;
-      expect(Object.entries(permissions[profile]!.filesystem)).toContainEqual(['[Task Monki managed attachment path omitted]', 'read']);
+      expect(Object.entries(permissions[profile]!.filesystem)).toContainEqual(['the attached files', 'read']);
     }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);

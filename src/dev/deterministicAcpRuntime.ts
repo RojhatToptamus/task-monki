@@ -490,8 +490,6 @@ input.on('line', (line) => {
         }] : [],
         agentCapabilities: {
           ...(QUOTA === null ? {} : { quota: {} }),
-          // A message's text files reach it as embedded resources, which it reads past.
-          promptCapabilities: { embeddedContext: true },
           sessionCapabilities: { resume: {}, close: {}, fork: {}${options.folders ? ', additionalDirectories: {}' : ''} }
         },
         _meta: { steering: { supported: true } },

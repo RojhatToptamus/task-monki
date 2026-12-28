@@ -65,6 +65,7 @@ export function createBuiltInAgentRuntimes(
       clientToolBridge: options.clientToolBridge,
       ...(options.chatTools ? { chatTools: options.chatTools } : {}),
       taskFilesFolder: (taskId) => store.taskFilesFolder(taskId),
+      attachmentName: (id) => store.attachmentName(id),
       ...connections
     });
   });

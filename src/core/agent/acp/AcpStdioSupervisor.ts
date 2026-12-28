@@ -1,5 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import type { AttachmentName } from '../AgentAttachmentDelivery';
 import type { AgentServerInstance } from '../../../shared/agent';
 import {
   redactProcessDiagnostic,
@@ -49,6 +50,8 @@ export interface AcpStdioSupervisorOptions {
   appVersion?: string;
   environment?: NodeJS.ProcessEnv;
   requestTimeoutMs?: number;
+  /** The person's name for an attached file, which stands in every record in place of its path. */
+  attachmentName?: AttachmentName;
   spawnProcess?: typeof spawnOwnedPortable;
   shutdownGraceTimeoutMs?: number;
   shutdownKillTimeoutMs?: number;
@@ -420,7 +423,8 @@ export class AcpStdioSupervisor {
           this.store.appendProtocolMessage(server!.id, direction, raw, metadata),
         server.id,
         this.options.requestTimeoutMs,
-        sensitiveValues
+        sensitiveValues,
+        this.options.attachmentName
       );
       this.client = client;
       client.events.on('protocolError', (error) => {

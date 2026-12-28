@@ -3,7 +3,8 @@ import { UserFacingError } from '../../../shared/userFacingError';
 import { attachedFiles } from '../../chat/chatFiles';
 import {
   assertModelSupportsAttachments,
-  omitAttachmentPaths,
+  nameAttachmentPaths,
+  type AttachmentName,
   verifyAgentTurnAttachments,
   type AgentTurnAttachment,
   type AttachmentSubmissionCandidate
@@ -106,8 +107,8 @@ function promptText(profile: AcpRuntimeProfile, prompt: string): string {
 }
 
 /** Removes Task Monki-managed bytes before provider payloads reach journals or events. */
-export function sanitizeAcpAttachmentContent<T>(value: T, paths: 'OMIT' | 'KEEP' = 'OMIT'): T {
-  return sanitizeValue(value, paths === 'OMIT' ? omitAttachmentPaths : (text) => text) as T;
+export function sanitizeAcpAttachmentContent<T>(value: T, nameOf?: AttachmentName | 'KEEP_PATHS'): T {
+  return sanitizeValue(value, nameOf === 'KEEP_PATHS' ? (text) => text : (text) => nameAttachmentPaths(text, nameOf)) as T;
 }
 
 function sanitizeValue(value: unknown, clean: (text: string) => string): unknown {
@@ -146,8 +147,4 @@ function sanitizeValue(value: unknown, clean: (text: string) => string): unknown
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function journalSafeAcpMessage(message: AcpJsonRpcMessage): AcpJsonRpcMessage {
-  return sanitizeAcpAttachmentContent(message);
 }

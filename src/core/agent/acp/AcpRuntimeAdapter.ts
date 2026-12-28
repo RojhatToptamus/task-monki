@@ -84,6 +84,7 @@ import { splitUtf8Text } from '../runOutput';
 import { TurnCapacityError } from '../AgentOrchestrator';
 import {
   MANAGED_ATTACHMENT_PATH,
+  type AttachmentName,
   assertAgentTurnAttachmentSelection,
   completeAttachmentSubmissions,
   type AgentTurnAttachment
@@ -416,6 +417,8 @@ export interface AcpRuntimeAdapterOptions
   bundled?: BundledAcpRuntime;
   /** The one folder with the files that the person gave to a task. Its sessions may read it, and change nothing in it. */
   taskFilesFolder?(taskId: string): Promise<string>;
+  /** The person's name for an attached file, which stands in every record in place of its path. */
+  attachmentName?: AttachmentName;
   /** Internal: the connection a connection lane's processes run on. */
   connectionId?: string;
   /** How long a connection's sign-in waits for the person; ten minutes by default. */
@@ -3428,6 +3431,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         environment: this.options.environment,
         appVersion: this.options.appVersion,
         requestTimeoutMs: this.options.requestTimeoutMs,
+        attachmentName: this.options.attachmentName,
         launchArgv: processPolicy?.launchArgv,
         startupFailurePattern: processPolicy?.startupFailurePattern,
         prepareLaunch: () => this.prepareLaunch(),
@@ -4547,13 +4551,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         ...(readAccess
           ? {
               type: 'PERMISSION_APPROVAL' as const,
-              request: this.redactProviderValue(sanitizeAcpAttachmentContent(readAccess.request)),
+              request: this.redactProviderValue(sanitizeAcpAttachmentContent(readAccess.request, this.options.attachmentName)),
               allowedActions: readAccess.allowedActions,
               policyWarnings: readAccess.warnings
             }
           : {
               type: 'COMMAND_APPROVAL' as const,
-              request: this.redactProviderValue(sanitizeAcpAttachmentContent(materialized.request)),
+              request: this.redactProviderValue(sanitizeAcpAttachmentContent(materialized.request, this.options.attachmentName)),
               allowedActions: materialized.allowedActions,
               policyWarnings: materialized.warnings
             }),
@@ -5822,7 +5826,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         : this.profile.shortensMemory?.(toolCall) ? 'CONTEXT_COMPACTION' : mapAcpToolKind(toolCall.kind),
       status: mapAcpToolStatus(toolCall.status),
       payload: this.boundedItemPayload(
-        this.redactProviderValue(sanitizeAcpAttachmentContent(toolCall))
+        this.redactProviderValue(sanitizeAcpAttachmentContent(toolCall, this.options.attachmentName))
       ),
       rawMessage: raw
     }, acpProtocolOperationId('item/tool-call', raw, run.id, update.toolCallId));

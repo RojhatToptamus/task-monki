@@ -7,7 +7,6 @@ import type { AgentModel } from '../../../shared/agent';
 import type { AgentTurnAttachment } from '../AgentAttachmentDelivery';
 import type { AcpInitializeResponse } from './AcpProtocol';
 import {
-  journalSafeAcpMessage,
   prepareAcpAttachmentDelivery,
   sanitizeAcpAttachmentContent
 } from './AcpAttachmentDelivery';
@@ -29,7 +28,7 @@ afterEach(async () => {
 
 describe('ACP attachment delivery', () => {
   it('removes client-tool MCP credentials and managed paths from protocol journals', () => {
-    const safe = journalSafeAcpMessage({
+    const safe = sanitizeAcpAttachmentContent({
       jsonrpc: '2.0',
       id: 1,
       method: 'session/new',

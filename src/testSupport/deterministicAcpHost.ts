@@ -64,6 +64,7 @@ export async function deterministicAcpRuntimes(
         TEMP: temporaryDir
       },
       taskFilesFolder: (taskId) => persistence.tasks.taskFilesFolder(taskId),
+      attachmentName: (id) => persistence.tasks.attachmentName(id),
       requestTimeoutMs: 5_000,
       interruptCompletionTimeoutMs: 5_000,
       runtimeResolver: async () => ({
