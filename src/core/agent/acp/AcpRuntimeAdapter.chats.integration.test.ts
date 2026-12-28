@@ -272,7 +272,7 @@ describe('a chat with an ACP agent', () => {
     const [reading, working] = (await s.received('session/new')).map((entry) => entry.meta);
     const contained = { claudeCode: { options: {
       settingSources: ['user'],
-      settings: { permissions: { blockReadsOutsideWorkingDirectories: true, blockReadsExemptPaths: [expect.stringMatching(new RegExp(`[\\\\/]attachments[\\\\/]tasks[\\\\/]${s.task.id}$`, 'u'))] } }
+      settings: { permissions: { blockReadsOutsideWorkingDirectories: true } }
     } } };
     expect(reading).toMatchObject(contained);
     expect(working).toBeUndefined();
@@ -287,6 +287,24 @@ describe('a chat with an ACP agent', () => {
     const [resumed, ...more] = await s.received('session/resume');
     expect(resumed!.meta).toMatchObject(contained);
     expect(more).toEqual([]);
+  }, TIMEOUT);
+
+  it('keeps Claude from changing the files that the person gave, in every access and after a restart', async () => {
+    const { claudeCodeGiven } = CLAUDE_AGENT_ACP_PROFILE;
+    const profile = { claudeCodeGiven };
+    const s = await chatHost(profile);
+    const folder = path.join(s.environment.root, 'profile', 'storage', 'files', 'task', 'attachments', 'tasks', s.task.id);
+    const kept = { claudeCode: { options: claudeCodeGiven!([folder]) } };
+    expect(JSON.stringify(kept)).toContain(`${s.task.id}/**`);
+    // The task has no file yet: one that comes later is as safe.
+    await s.ended((await s.turn('[agent-test:answer] Work on it.')).id);
+    await s.ended((await s.ask(randomUUID(), '[agent-test:answer] What is here?')).id);
+    expect((await s.received('session/new')).map((entry) => entry.meta)).toEqual([kept, kept]);
+    await s.close();
+    const again = await openHost(s.environment, profile);
+    cleanups.push(again.close);
+    await sendTurn(again.service, { taskId: s.task.id, text: '[agent-test:answer] Go on.' });
+    expect((await s.received('session/resume')).map((entry) => entry.meta)).toEqual([kept]);
   }, TIMEOUT);
 
   it('says that the agent needs a sign-in where a side chat\'s session does not open, and keeps its message', async () => {

@@ -1,9 +1,7 @@
 import { ATTACHMENT_PATH_OMITTED } from '../../../shared/attachments';
 import { MANAGED_ATTACHMENT_PATH, omitAttachmentPaths } from '../AgentAttachmentDelivery';
 import { DesignToolProtocolSanitizer } from '../journal/AgentProtocolRedaction';
-import { CODEX_ATTACHMENT_PROMPT_MARKER } from './CodexAttachmentDelivery';
 
-const ATTACHMENT_INPUT_OMITTED = '[Task Monki attachment input omitted]';
 const MCP_TRANSPORT_OMITTED = '[Task Monki MCP transport omitted]';
 
 export class CodexProtocolSanitizer {
@@ -14,7 +12,7 @@ export class CodexProtocolSanitizer {
     try {
       return JSON.stringify(this.sanitizeValue(JSON.parse(designSanitized)));
     } catch {
-      return sanitizeString(designSanitized);
+      return omitAttachmentPaths(designSanitized);
     }
   }
 
@@ -25,7 +23,7 @@ export class CodexProtocolSanitizer {
 
 function sanitizeAttachmentValue(value: unknown): unknown {
   if (typeof value === 'string') {
-    return sanitizeString(value);
+    return omitAttachmentPaths(value);
   }
   if (Array.isArray(value)) {
     return value.map((entry) => sanitizeAttachmentValue(entry));
@@ -69,13 +67,4 @@ function sanitizeMcpTransport(value: unknown): unknown {
         : sanitizeAttachmentValue(entry)
     ])
   );
-}
-
-function sanitizeString(value: string): string {
-  const markerIndex = value.indexOf(CODEX_ATTACHMENT_PROMPT_MARKER);
-  const withoutAttachmentInput =
-    markerIndex >= 0
-      ? `${value.slice(0, markerIndex)}\n\n${ATTACHMENT_INPUT_OMITTED}`
-      : value;
-  return omitAttachmentPaths(withoutAttachmentInput);
 }

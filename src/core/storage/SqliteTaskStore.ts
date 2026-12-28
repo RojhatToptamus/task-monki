@@ -1,5 +1,6 @@
 import { pushProblem } from '../../shared/pushProblem';
 import { validateAgentProfile, type CustomAgentProfile } from '../../shared/agentProfiles';
+import { filesSaid, saidInChat, type GivenFile } from '../chat/chatFiles';
 import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_TOTAL_BYTES } from '../../shared/attachments';
 import { askedFor, isTurnUnderWay, mainChat, type ArrangeChatsRequest, type Chat, type ChatMessage } from '../../shared/chat';
 import { createHash, randomUUID } from 'node:crypto';
@@ -1356,8 +1357,6 @@ export class SqliteTaskStore {
     mode: AgentRunMode;
     generationKey?: string;
     runId?: string;
-    /** The turn's agent has no memory of the chat: it gets the text files of its earlier messages too, the newest first within the limit. */
-    withEarlier?: boolean;
   }): Promise<TaskAttachmentRecord[]> {
     await this.init();
     const task = this.state.tasks.find((candidate) => candidate.id === input.taskId);
@@ -1369,20 +1368,19 @@ export class SqliteTaskStore {
       if (!task.initialAttachmentIds) throw new Error('Task attachment selection is missing.');
       // A turn that no message opened, such as a review, reads what the task was given.
       const own = message ? message.attachmentIds ?? [] : task.initialAttachmentIds;
-      const earlier = message && input.withEarlier
-        ? this.state.chatMessages.filter((item) => item.chatId === message.chatId && item.order < message.order && !item.setAside)
-          .sort((left, right) => right.order - left.order).flatMap((item) => item.attachmentIds ?? [])
-        : [];
-      // Its model may read no pictures, which would refuse the whole turn.
-      const texts = earlier.filter((id) => !own.includes(id) && records.some((file) => file.id === id && file.kind !== 'image'));
-      const ids = new Set([...own, ...texts.slice(0, Math.max(0, ATTACHMENT_MAX_COUNT - own.length))]);
-      return records.filter((file) => ids.has(file.id));
+      return records.filter((file) => own.includes(file.id));
     }
     if (task.kind !== 'DESIGN' || !input.generationKey) {
       throw new Error('DESIGN attachments require a DesignTurn generation key.');
     }
     const turn = this.requireDesignTurn(task.id, input.generationKey);
     return clone(this.attachmentRecordsForDesignTurn(turn));
+  }
+
+  /** Those that can still be read: a damaged file stops no copy of the others. */
+  private async usableFiles(records: readonly TaskAttachmentRecord[]): Promise<TaskAttachmentRecord[]> {
+    const usable = await Promise.all(records.map((record) => this.attachmentFiles.verifyTask(record.taskId, [record]).then(() => true, () => false)));
+    return records.filter((_, index) => usable[index]);
   }
 
   /** The files of a task or a Design as the page gets them: one that is gone or damaged says so. */
@@ -1393,8 +1391,16 @@ export class SqliteTaskStore {
     }));
   }
 
-  taskAttachmentsFolder(taskId: string): string {
+  /** The one folder that holds what the person gave to a task, and that its agents may read. */
+  async taskFilesFolder(taskId: string): Promise<string> {
+    await this.init();
     return this.attachmentFiles.taskFolder(taskId);
+  }
+
+  /** These files of a task, oldest first, as its agents get them named. */
+  async givenFiles(taskId: string, ids: ReadonlySet<string>): Promise<GivenFile[]> {
+    const files = (await this.getTaskAttachments(taskId)).filter((file) => ids.has(file.id));
+    return Promise.all(files.map((file) => this.attachmentFiles.givenFile(file)));
   }
 
   verifyTaskAttachments(taskId: string, attachmentIds?: readonly string[]): Promise<VerifiedTaskAttachment[]> {
@@ -2383,7 +2389,7 @@ export class SqliteTaskStore {
       const previousState = this.state;
       let attachments: TaskAttachmentRecord[] = [];
       try {
-        attachments = await this.attachmentFiles.copySelectedTaskAttachments(
+        attachments = await this.attachmentFiles.copyTaskAttachments(
           design.id,
           targetId,
           sourceAttachments
@@ -2445,7 +2451,7 @@ export class SqliteTaskStore {
         this.state = previousState;
         if (attachments.length > 0) {
           await this.attachmentFiles
-            .discardTaskFiles(targetId, attachments)
+            .discardTaskFiles(targetId)
             .catch(() => undefined);
         }
         throw error;
@@ -3761,7 +3767,7 @@ export class SqliteTaskStore {
     }
     await this.scheduleBestEffortAfterCommit(async () => {
       await this.attachmentFiles
-        .discardTaskFiles(taskId, attachmentsToDelete)
+        .discardTaskFiles(taskId)
         .catch(() => undefined);
     });
     return clone({ removedManagedRepository });
@@ -3875,7 +3881,7 @@ export class SqliteTaskStore {
         attachmentRecords = await this.attachmentFiles.copyTaskAttachments(
           fork.sourceTaskId,
           task.id,
-          this.state.attachments.filter((attachment) => attachment.taskId === fork.sourceTaskId && sourceRun!.attachmentSelection.some((selected) => selected.attachmentId === attachment.id))
+          await this.usableFiles(filesUntil(this.state, sourceTask!, sourceRun!))
         );
       } else if (input.attachmentDraftId) {
         preparedDraft = await this.attachmentFiles.prepareDraftForTask(
@@ -3985,7 +3991,7 @@ export class SqliteTaskStore {
         }
       } else if (fork && attachmentRecords.length > 0) {
         await this.attachmentFiles
-          .discardTaskFiles(task.id, attachmentRecords)
+          .discardTaskFiles(task.id)
           .catch(() => undefined);
       }
       throw error;
@@ -7546,6 +7552,17 @@ function projectDesignListItem(state: StoreState, task: Task): DesignListItem {
     ...(failed ? { failed: true } : {}),
     ...(chat?.pinned ? { pinned: chat.pinned } : {})
   };
+}
+
+/** What the person had given to a task's chat when this turn ended: nothing that came later, was set aside, or belongs to a side chat. */
+function filesUntil(state: StoreState, task: Task, run: RunRecord): TaskAttachmentRecord[] {
+  const began = new Map(state.runs.filter((item) => item.taskId === task.id).map((item) => [item.id, item.startedAt]));
+  const said = saidInChat(state, task.id).said.filter((message) => {
+    const at = message.runId ? began.get(message.runId) : undefined;
+    return at !== undefined && at <= run.startedAt;
+  });
+  const ids = filesSaid({ task, chatMessages: state.chatMessages }, { said, whole: false });
+  return state.attachments.filter((file) => file.taskId === task.id && ids.has(file.id)).sort((left, right) => left.ordinal - right.ordinal);
 }
 
 type ReadDesignMessage = (artifact: ArtifactRecord) => Promise<string>;

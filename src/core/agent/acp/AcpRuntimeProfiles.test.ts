@@ -401,21 +401,7 @@ describe('ACP runtime profiles', () => {
       enabled: true,
       mediaTypes: ['image/png', 'image/jpeg', 'image/webp']
     });
-    expect(
-      acpCapabilities(GROK_ACP_PROFILE, {
-        prompt: { embeddedContext: true }
-      }).attachmentDelivery.maturity
-    ).toBe('stable');
-    expect(
-      acpCapabilities(GROK_ACP_PROFILE, {
-        prompt: { embeddedContext: false }
-      }).attachmentDelivery.maturity
-    ).toBe('unsupported');
-    expect(
-      acpCapabilities(CLAUDE_AGENT_ACP_PROFILE, {
-        prompt: { embeddedContext: true }
-      }).attachmentDelivery
-    ).toMatchObject({ maturity: 'stable' });
+    expect(acpCapabilities(GROK_ACP_PROFILE).attachmentDelivery.maturity).toBe('stable');
   });
 
   it('enables Design when the connected ACP path supports images', () => {

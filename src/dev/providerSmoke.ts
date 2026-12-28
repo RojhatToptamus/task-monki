@@ -1121,12 +1121,7 @@ function expectedAttachmentSubmissions(
   const correlationKind = target.runtimeId === 'codex' ? 'provider-turn' : 'client-request';
   return kinds.map((kind) => ({
     correlationKind,
-    transport:
-      kind === 'image'
-        ? 'native-image'
-        : target.runtimeId === 'codex'
-          ? 'managed-path'
-          : 'embedded-resource'
+    transport: kind === 'image' ? 'native-image' : 'managed-path'
   }));
 }
 

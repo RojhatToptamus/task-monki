@@ -4,15 +4,15 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { testDirectory } from '../../../testSupport/testDirectory';
 import { claudeConnectionSessionMeta } from './AcpConnectionLaunch';
-import { claudeReadingOptions, joinClaudeCodeOptions } from './ClaudeReadingReach';
+import { claudeKeepsUnchanged, claudeReadingOptions, joinClaudeCodeOptions } from './ClaudeReadingReach';
 
 interface Options {
   disallowedTools?: string[];
   managedSettings?: { sandbox: Record<string, unknown> };
   settings: {
     useAutoModeDuringPlan?: boolean;
-    permissions: { blockReadsOutsideWorkingDirectories: boolean; blockReadsExemptPaths?: string[] };
-    sandbox: { enabled: boolean; allowUnsandboxedCommands?: boolean; failIfUnavailable?: boolean; filesystem?: { denyRead: string[]; allowRead: string[] } };
+    permissions: { blockReadsOutsideWorkingDirectories: boolean };
+    sandbox: { enabled: boolean; allowUnsandboxedCommands?: boolean; failIfUnavailable?: boolean; filesystem?: { denyRead: string[]; allowRead: string[]; denyWrite: string[] } };
   };
 }
 
@@ -34,11 +34,13 @@ describe('claudeReadingOptions', () => {
   it('keeps the tools and the commands to the folder, with the Git data of a linked worktree and the files that the person gave', async () => {
     const { at, read } = await home();
     const { settings, managedSettings, disallowedTools } = await read('SANDBOX', [at('given')]);
-    expect(settings.permissions).toEqual({ blockReadsOutsideWorkingDirectories: true, blockReadsExemptPaths: [at('given')] });
+    expect(settings.permissions).toEqual({ blockReadsOutsideWorkingDirectories: true });
+    // No command changes the folder that it reads, nor the person's files.
+    expect(settings.sandbox.filesystem!.denyWrite).toEqual([at('work', 'tree'), at('given')]);
     // A sandbox that does not start ends the session, and no command and no setting of the person leaves it.
     expect(settings.sandbox).toMatchObject({ enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false });
     expect(managedSettings).toEqual({ sandbox: { allowManagedExcludedCommandsOnly: true } });
-    expect(settings.sandbox.filesystem!.allowRead).toEqual(expect.arrayContaining([at('work', 'tree'), at('work', 'repository', '.git')]));
+    expect(settings.sandbox.filesystem!.allowRead).toEqual(expect.arrayContaining([at('work', 'tree'), at('work', 'repository', '.git'), at('given')]));
     expect(settings.sandbox.filesystem!.allowRead).not.toContain(at('work', 'repository'));
     // Its answer would end the turn before the agent said anything.
     expect(disallowedTools).toEqual(['ExitPlanMode']);
@@ -69,4 +71,9 @@ it('adds to what a connection pins, and replaces none of it', async () => {
   const joined = joinClaudeCodeOptions(pinned, { disallowedTools: ['Monitor'] }, { ...reading });
   expect(joined).toMatchObject({ settings: { ...pinned.settings, ...reading.settings }, managedSettings: pinned.managedSettings });
   expect(joined.disallowedTools).toEqual(['Monitor', ...reading.disallowedTools!]);
+});
+
+it('keeps the folders with the person\'s files unchanged, written as Claude Code writes an absolute path', () => {
+  expect(claudeKeepsUnchanged(['/Users/a b/files', 'C:\\Users\\a\\files'])).toEqual({ settings: { permissions: { deny: ['Edit(//Users/a b/files/**)', 'Edit(//c/Users/a/files/**)'] } } });
+  expect(claudeKeepsUnchanged([])).toEqual({});
 });

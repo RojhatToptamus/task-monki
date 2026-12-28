@@ -270,8 +270,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
           approvalPolicy: 'NEVER' as const,
           networkAccess: false
         },
-        clientOperationId: `context:${sessionId}`,
-        attachments: []
+        clientOperationId: `context:${sessionId}`
       });
       const prepared = await beforeRestart.prepareTurn({
         sessionId,
@@ -340,7 +339,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     const executionContext = await codex.buildExecutionContext!({ sessionId, primaryCwd: workspace,
       readRoots: [{ canonicalPath: workspace, kind: 'EMPTY_MANAGED' as const }],
       modelSettings: { runtimeId: 'codex', model: 'test-model', sandbox: 'READ_ONLY', approvalPolicy: 'NEVER', networkAccess: false },
-      clientOperationId: `context:${sessionId}`, attachments: [] });
+      clientOperationId: `context:${sessionId}` });
     const prepared = await before.prepareTurn({ sessionId, runId: 'refinement-run',
       owner: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' }, scope: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' },
       runtimeId: 'codex', model: 'test-model', purpose: 'PROMPT_REFINEMENT', generationKey: 'generation-1', executionContext,
@@ -375,7 +374,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
       executionContext: await codex.buildExecutionContext!({ sessionId, primaryCwd: workspace,
         readRoots: [{ canonicalPath: workspace, kind: 'EMPTY_MANAGED' as const }],
         modelSettings: { runtimeId: 'codex', model: 'test-model', reasoningEffort, sandbox: 'READ_ONLY', approvalPolicy: 'NEVER', networkAccess: false },
-        clientOperationId: `context:${sessionId}`, attachments: [] }),
+        clientOperationId: `context:${sessionId}` }),
       prompt: `Turn ${turn}.`, priority: 'TASK_FOREGROUND', clientOperationId: `prepare-${turn}`, createdAt: '2026-07-13T00:00:00.000Z' });
 
     const first = await prepare(1);
@@ -2465,11 +2464,7 @@ class Phase4Adapter implements AgentRuntimeAdapter {
       repositoryAccess: 'READ_ONLY' as const,
       primaryCwd: input.primaryCwd,
       readRoots: input.readRoots,
-      managedAttachments: (input.attachments ?? []).map((attachment) => ({
-        attachmentId: attachment.attachmentId,
-        contentSha256: attachment.sha256,
-        byteCount: attachment.byteCount
-      })),
+      managedAttachments: [],
       permissionProfileHash: 'b'.repeat(64),
       modelSettings: {
         ...input.modelSettings,

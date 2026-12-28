@@ -44,11 +44,6 @@ export interface CreateAgentSession {
   mode?: AgentRunMode;
   instructionProfile?: AgentInstructionProfile;
   settings: AgentExecutionSettings;
-  /**
-   * Storage-verified task attachments used to qualify the initial session.
-   * Each adapter owns any session-scoped access and turn transport.
-   */
-  attachments?: AgentTurnAttachment[];
 }
 
 export interface AgentSessionRef {

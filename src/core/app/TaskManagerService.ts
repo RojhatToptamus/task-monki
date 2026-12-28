@@ -3244,11 +3244,13 @@ export class TaskManagerService {
           {
             canonicalPath: input.primaryCwd,
             kind: input.readRootKind
-          }
+          },
+          // The files of a draft lie in one folder of their own.
+          ...await Promise.all([...new Set(input.attachments.map((file) => path.dirname(file.path)))]
+            .map(async (folder) => ({ canonicalPath: await realpath(folder), kind: 'GIVEN_FILES' as const })))
         ],
         modelSettings: input.settings,
-        clientOperationId: input.operationId,
-        attachments: input.attachments
+        clientOperationId: input.operationId
       }
     );
     const prepared = await this.agents.prepareTurn({
@@ -3687,8 +3689,9 @@ export class TaskManagerService {
       if (input.subject !== undefined) input = { ...input, subject: askSubject(input.subject) };
       const first = (input.chatId ?? task.id) === task.id && (await this.store.listChatMessages(task.id)).every((message) => message.setAside);
       if (first && task.kind === 'NORMAL' && !origin?.sender) {
-        const attachmentIds = input.attachmentIds ?? task.initialAttachmentIds ?? [];
-        input = { ...input, attachmentIds };
+        // A branch has its copies from what was said before it: they are no part of the person's next words.
+        const given = (await this.store.getChat(task.id))?.origin ? [] : task.initialAttachmentIds ?? [];
+        input = { ...input, attachmentIds: input.attachmentIds ?? given };
         await this.keepGoal(task, input.text);
       }
       return this.chats.send(input, origin);

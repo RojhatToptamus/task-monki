@@ -152,8 +152,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           approvalPolicy: 'NEVER',
           approvalsReviewer: 'user'
         },
-        clientOperationId: 'scoped-context-1',
-        attachments: [attachment]
+        clientOperationId: 'scoped-context-1'
       });
       const session = await runtime.createSession({
         id: sessionId,
@@ -603,8 +602,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           primaryCwd: checkout,
           readRoots: [{ canonicalPath: checkout, kind, entityId: worktree.id }],
           modelSettings: settings,
-          clientOperationId: `context-${label}`,
-          attachments: []
+          clientOperationId: `context-${label}`
         });
         const session = await runtime.createSession({
           id: sessionId,
@@ -1072,8 +1070,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           approvalPolicy: 'NEVER',
           approvalsReviewer: 'user'
         },
-        clientOperationId: 'scoped-attachment-preflight-context',
-        attachments: [attachment]
+        clientOperationId: 'scoped-attachment-preflight-context'
       });
       const session = await runtime.createSession({
         id: sessionId,
@@ -2193,7 +2190,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
-  it('opens the same Design thread again where what it reads changes', async () => {
+  it('keeps a Design\'s thread as it is when a later message brings another reference', async () => {
     const dir = await testDirectory('task-monki-design-reference-scope-');
     const executable = await writeFakeCodexExecutable(dir, 'profile-rebind');
     const designSkillRoot = await fs.realpath(path.resolve('resources/design-skills'));
@@ -2258,27 +2255,13 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const outbound = readOutboundMessages(
       await fs.readFile(server.protocolJournalPath, 'utf8')
     );
-    const threadStart = outbound.find((message) => message.method === 'thread/start');
-    const reopened = outbound.find((message) => message.method === 'thread/resume');
-    const firstConfig = (threadStart?.params as { config: unknown }).config as {
-      default_permissions: string;
-    };
-    const laterConfig = (reopened?.params as { config: unknown }).config as typeof firstConfig;
-
-    expect(firstConfig.default_permissions).not.toBe(laterConfig.default_permissions);
-    expect(laterConfig).toMatchObject({ features: { goals: false } });
     expect(laterRun.sessionId).toBe(firstRun.sessionId);
+    // Its folder was open to the thread from the start, so nothing has to be opened again.
+    expect(outbound.filter((message) => ['thread/fork', 'thread/resume', 'thread/unsubscribe'].includes(message.method ?? ''))).toEqual([]);
     expect(JSON.stringify(outbound)).not.toContain(
       `${path.sep}attachments${path.sep}tasks${path.sep}`
     );
     expect(outbound.filter((message) => message.method === 'turn/start')).toHaveLength(2);
-    expect(outbound).toContainEqual(
-      expect.objectContaining({
-        method: 'thread/unsubscribe',
-        params: { threadId: 'thread-1' }
-      })
-    );
-
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
@@ -2967,7 +2950,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     expect(turnInput).toEqual([
       expect.objectContaining({
         type: 'text',
-        text: expect.stringContaining('attachment input omitted')
+        text: expect.stringContaining('managed attachment path omitted')
       }),
       { type: 'localImage', path: deliveryImagePath }
     ]);
@@ -3666,8 +3649,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       iterationId: iteration.id,
       worktreeId: worktree.id,
       worktreePath: worktree.worktreePath,
-      settings: task.agentSettings,
-      attachments: []
+      settings: task.agentSettings
     });
     expect(emptySession).toMatchObject({
       providerSessionId: 'thread-1',
@@ -5375,7 +5357,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
-  it('lets a turn without files read those of an earlier message, in the same thread, after a restart and in a side chat', async () => {
+  it('opens the folder with the task\'s files to every session of its chats: the first, one after a restart, and a side chat', async () => {
     const dir = await fs.realpath(await testDirectory('task-monki-task-files-'));
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -5422,10 +5404,10 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const opened = (await Promise.all((await store.snapshot()).agentServers.map((server) => fs.readFile(server.protocolJournalPath, 'utf8'))))
       .flatMap(readOutboundMessages).filter((message) => /^thread\/(?:start|fork|resume)$/u.test(message.method ?? ''));
     expect(opened.map((message) => message.method).sort()).toEqual(['thread/fork', 'thread/resume', 'thread/start']);
+    // The journal keeps no path of the app's own folder, so what was opened stands in it without one.
     for (const { params } of opened) {
-      const { default_permissions: name, permissions } = (params as { config: { default_permissions: string; permissions: Record<string, { filesystem: Record<string, string> }> } }).config;
-      // The journal names the file, and never its path.
-      expect(Object.entries(permissions[name]!.filesystem)).toContainEqual([expect.stringContaining('managed attachment path omitted'), 'read']);
+      const { default_permissions: profile, permissions } = (params as { config: { default_permissions: string; permissions: Record<string, { filesystem: Record<string, string> }> } }).config;
+      expect(Object.entries(permissions[profile]!.filesystem)).toContainEqual(['[Task Monki managed attachment path omitted]', 'read']);
     }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
@@ -8827,8 +8809,7 @@ rl.on('line', (line) => {
         }
         if (mode === 'permission') {
           const inputText = message.params.input.find((item) => item.type === 'text').text;
-          const manifestLine = inputText.split('\\n').find((line) => line.startsWith('Attachment metadata: '));
-          const metadata = JSON.parse(manifestLine.slice('Attachment metadata: '.length));
+          const attachedPath = /^"[^"]*": ([^\\n\\]]+)/m.exec(inputText)[1];
           send({ method: 'item/permissions/requestApproval', id: 61, params: {
             threadId: 'thread-1',
             turnId: 'turn-1',
@@ -8836,13 +8817,13 @@ rl.on('line', (line) => {
             environmentId: null,
             startedAtMs: Date.now(),
             cwd: message.params.cwd,
-            reason: 'Read ' + metadata.readOnlyPath,
+            reason: 'Read ' + attachedPath,
             permissions: {
               network: null,
               fileSystem: {
-                read: [metadata.readOnlyPath],
+                read: [attachedPath],
                 write: null,
-                entries: [{ path: { type: 'path', path: metadata.readOnlyPath }, access: 'read' }]
+                entries: [{ path: { type: 'path', path: attachedPath }, access: 'read' }]
               }
             }
           } });

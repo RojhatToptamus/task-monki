@@ -8,7 +8,6 @@ import {
   CodexAmbiguousMutationError,
   CodexRpcClient
 } from './CodexRpcClient';
-import { CODEX_ATTACHMENT_PROMPT_MARKER } from './CodexAttachmentDelivery';
 
 describe('CodexRpcClient', () => {
   it('correlates responses and journals both directions', async () => {
@@ -155,7 +154,7 @@ describe('CodexRpcClient', () => {
           message: `could not read ${managedPath}`,
           data: {
             path: managedPath,
-            prompt: `${CODEX_ATTACHMENT_PROMPT_MARKER}private attachment bytes`
+            prompt: `Read ${managedPath}`
           }
         }
       })}\n`
@@ -165,17 +164,16 @@ describe('CodexRpcClient', () => {
       message: 'could not read [Task Monki managed attachment path omitted]',
       data: {
         path: '[Task Monki managed attachment path omitted]',
-        prompt: expect.stringContaining('[Task Monki attachment input omitted]')
+        prompt: 'Read [Task Monki managed attachment path omitted]'
       }
     });
     const journal = await fs.readFile(server.protocolJournalPath, 'utf8');
     expect(journal).not.toContain(managedPath);
     expect(journal).not.toContain(JSON.stringify(managedPath).slice(1, -1));
-    expect(journal).not.toContain('private attachment bytes');
     client.close();
   });
 
-  it('keeps attachment input on the wire but removes its bytes and paths from the journal', async () => {
+  it('keeps attachment input on the wire but removes its paths from the journal', async () => {
     const dir = await testDirectory('task-monki-rpc-attachment-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
@@ -203,7 +201,7 @@ describe('CodexRpcClient', () => {
     const outbound = readLine(input);
 
     await client.respond(41, {
-      prompt: `Inspect.${CODEX_ATTACHMENT_PROMPT_MARKER}private attachment bytes`,
+      prompt: `Inspect. "reference.png": ${managedPath}`,
       image: { type: 'localImage', path: managedPath }
     });
 
@@ -211,13 +209,12 @@ describe('CodexRpcClient', () => {
     expect(JSON.parse(wire)).toMatchObject({
       id: 41,
       result: {
-        prompt: expect.stringContaining('private attachment bytes'),
+        prompt: expect.stringContaining(managedPath),
         image: { type: 'localImage', path: managedPath }
       }
     });
     const journal = await fs.readFile(server.protocolJournalPath, 'utf8');
-    expect(journal).toContain('attachment input omitted');
-    expect(journal).not.toContain('private attachment bytes');
+    expect(journal).toContain('managed attachment path omitted');
     expect(journal).not.toContain(managedPath);
     expect(journal).not.toContain(JSON.stringify(managedPath).slice(1, -1));
     client.close();

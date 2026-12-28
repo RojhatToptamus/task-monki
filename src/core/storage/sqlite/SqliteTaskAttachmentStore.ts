@@ -12,6 +12,7 @@ import {
   type StagedAttachmentRecord,
   type TaskAttachmentRecord
 } from '../../../shared/attachments';
+import type { GivenFile } from '../../chat/chatFiles';
 import { admitAttachment } from '../AttachmentAdmission';
 import {
   AttachmentStoreError,
@@ -311,23 +312,8 @@ export class SqliteTaskAttachmentStore {
     return this.enqueue(() => this.deleteManagedFiles(receipt.publishedStorageKeys));
   }
 
+  /** Copies of these files for another task or Design, which keeps them when their source is deleted. */
   copyTaskAttachments(
-    sourceTaskId: string,
-    targetTaskId: string,
-    sourceRecords: readonly TaskAttachmentRecord[]
-  ): Promise<TaskAttachmentRecord[]> {
-    return this.copyTaskAttachmentSelection(sourceTaskId, targetTaskId, sourceRecords);
-  }
-
-  copySelectedTaskAttachments(
-    sourceTaskId: string,
-    targetTaskId: string,
-    sourceRecords: readonly TaskAttachmentRecord[]
-  ): Promise<TaskAttachmentRecord[]> {
-    return this.copyTaskAttachmentSelection(sourceTaskId, targetTaskId, sourceRecords);
-  }
-
-  private copyTaskAttachmentSelection(
     sourceTaskId: string,
     targetTaskId: string,
     sourceRecords: readonly TaskAttachmentRecord[]
@@ -355,12 +341,9 @@ export class SqliteTaskAttachmentStore {
     });
   }
 
-  discardTaskFiles(taskId: string, records: readonly TaskAttachmentRecord[] = []): Promise<void> {
-    return this.enqueue(() =>
-      this.deleteManagedFiles(
-        records.filter((record) => record.taskId === taskId).map(taskStorageKey)
-      )
-    );
+  /** Removes the folder of a task that is gone or was never made. */
+  discardTaskFiles(taskId: string): Promise<void> {
+    return this.enqueue(() => this.managedFiles.removeFolder(taskStorageFolder(taskId)));
   }
 
   verifyTask(taskId: string, records: readonly TaskAttachmentRecord[]): Promise<VerifiedTaskAttachment[]> {
@@ -456,9 +439,15 @@ export class SqliteTaskAttachmentStore {
     }
   }
 
-  /** Where the files of a task are, and nothing else is. */
-  taskFolder(taskId: string): string {
-    return path.join(this.managedFileRoot, taskStorageFolder(taskId));
+  /** Where the files of a task are, and nothing else is. It is there before the first of them. */
+  taskFolder(taskId: string): Promise<string> {
+    return this.managedFiles.makeFolder(taskStorageFolder(taskId));
+  }
+
+  /** A file by the person's name for it, and where an agent opens it. */
+  async givenFile(record: TaskAttachmentRecord): Promise<GivenFile> {
+    const { displayName } = record;
+    return await this.fault(record) ? { displayName } : { displayName, path: path.join(this.managedFileRoot, taskStorageKey(record)) };
   }
 
   private async verifyTaskRecords(records: readonly TaskAttachmentRecord[]): Promise<VerifiedTaskAttachment[]> {

@@ -87,7 +87,6 @@ function ownProfilePrefix(sessionId: string): string {
 export async function codexReadOnlyScopeProfile(input: {
   sessionId: string;
   scope: CodexReadOnlyExecutionScope;
-  attachmentPaths?: readonly string[];
   gitMetadataRoots?: readonly string[];
   /** `codexRuntimeReadRoots` of the Codex that runs the turn. */
   runtimeReadRoots?: readonly string[];
@@ -116,13 +115,6 @@ export async function codexReadOnlyScopeProfile(input: {
       )
     )
   ).filter((candidate) => !roots.some((root) => isSamePath(candidate, root) || isInside(candidate, root)));
-  const attachmentPaths = uniqueSorted(
-    await Promise.all(
-      (input.attachmentPaths ?? []).map((candidate) =>
-        requireCanonicalFile(candidate, 'managed attachment')
-      )
-    )
-  );
   const runtimeReadRoots = uniqueSorted(
     (input.runtimeReadRoots ?? []).map((candidate) => requireNarrowAbsolute(candidate, 'runtime read root'))
   );
@@ -130,8 +122,7 @@ export async function codexReadOnlyScopeProfile(input: {
     ...Object.entries(RUNTIME_READ_GRANTS).map(([path, access]) => ({ path, access })),
     ...runtimeReadRoots.map((candidate) => ({ path: candidate, access: 'read' as const })),
     ...roots.map((candidate) => ({ path: candidate, access: 'read' as const })),
-    ...gitMetadataRoots.map((candidate) => ({ path: candidate, access: 'read' as const })),
-    ...attachmentPaths.map((candidate) => ({ path: candidate, access: 'read' as const }))
+    ...gitMetadataRoots.map((candidate) => ({ path: candidate, access: 'read' as const }))
   ];
   const encodedPathBytes = filesystemEntries.reduce(
     (total, entry) => total + Buffer.byteLength(entry.path, 'utf8'),
@@ -165,7 +156,6 @@ export async function codexReadOnlyScopeProfile(input: {
   for (const candidate of runtimeReadRoots) filesystem[candidate] = 'read';
   for (const candidate of roots) filesystem[candidate] = 'read';
   for (const candidate of gitMetadataRoots) filesystem[candidate] = 'read';
-  for (const candidate of attachmentPaths) filesystem[candidate] = 'read';
   return {
     profileId,
     scopeHash,
@@ -194,10 +184,8 @@ export function codexPermissionProfileConfig(input: {
   sessionId: string;
   settings: AgentExecutionSettings;
   worktreePath: string;
-  attachmentPaths?: readonly string[];
   additionalReadOnlyPaths?: readonly string[];
 }): Record<string, JsonValue> {
-  const attachmentPaths = input.attachmentPaths ?? [];
   const additionalReadOnlyPaths = input.additionalReadOnlyPaths ?? [];
   const worktreePath = requireAbsolute(input.worktreePath, 'worktree');
   const filesystem: Record<string, 'read' | 'write'> = {
@@ -208,18 +196,6 @@ export function codexPermissionProfileConfig(input: {
     const readOnlyPath = requireNarrowAbsolute(candidate, 'read-only root');
     if (!isSamePath(readOnlyPath, worktreePath)) {
       filesystem[readOnlyPath] = 'read';
-    }
-  }
-  if (input.settings.sandbox !== 'DANGER_FULL_ACCESS') {
-    for (const candidate of attachmentPaths) {
-      const attachmentPath = requireAbsolute(candidate, 'attachment');
-      if (
-        isSamePath(attachmentPath, worktreePath) ||
-        isInside(attachmentPath, worktreePath)
-      ) {
-        throw new Error('Managed attachment paths must stay outside the task worktree.');
-      }
-      filesystem[attachmentPath] = 'read';
     }
   }
 
@@ -368,18 +344,6 @@ async function requireCanonicalDirectory(candidate: string, label: string): Prom
   const stat = await fs.lstat(resolved);
   if (stat.isSymbolicLink() || !stat.isDirectory() || !isSamePath(resolved, canonical)) {
     throw new Error(`Codex ${label} must be an existing canonical directory.`);
-  }
-  return canonical;
-}
-
-async function requireCanonicalFile(candidate: string, label: string): Promise<string> {
-  const resolved = requireNarrowAbsolute(candidate, label);
-  const canonical = await fs.realpath(resolved).catch(() => {
-    throw new Error(`Codex ${label} must be an existing canonical file.`);
-  });
-  const stat = await fs.lstat(resolved);
-  if (stat.isSymbolicLink() || !stat.isFile() || !isSamePath(resolved, canonical)) {
-    throw new Error(`Codex ${label} must be an existing canonical file.`);
   }
   return canonical;
 }

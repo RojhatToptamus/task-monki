@@ -1,7 +1,8 @@
 import type { AgentUserInputRequest } from '../../shared/agent';
-import { isTurnUnderWay } from '../../shared/chat';
+import { isTurnUnderWay, type ChatMessage } from '../../shared/chat';
 import type { RunRecord, TaskDetailSnapshot } from '../../shared/contracts';
 import { HANDOVER_COMMIT_LIMIT, turnAuthor, type HandoverConversation, type HandoverFacts } from './chatPrompts';
+import { quotedName, saidInChat } from './chatFiles';
 import { listTaskCommits } from '../git/TaskCommits';
 import { runReplyText } from '../agent/runReply';
 
@@ -11,19 +12,22 @@ import { runReplyText } from '../agent/runReply';
  * set aside by going back is not part of it.
  */
 export async function readChatConversation(
-  detail: Pick<TaskDetailSnapshot, 'runs' | 'chatMessages' | 'interactionRequests'>,
+  detail: Pick<TaskDetailSnapshot, 'runs' | 'chatMessages' | 'interactionRequests' | 'attachments'>,
   chatId: string,
   readArtifact: (artifactId: string) => Promise<string>,
   /** Only what was said before this message, or until this turn ended. */
   options: { beforeMessageId?: string; throughRunId?: string } = {}
 ): Promise<HandoverConversation> {
-  const own = detail.chatMessages.filter((message) => message.chatId === chatId).sort((left, right) => left.order - right.order);
-  const last = options.throughRunId ? own.reduce((at, message, index) => (message.runId === options.throughRunId ? index + 1 : at), 0) : 0;
-  const end = options.beforeMessageId ? own.findIndex((message) => message.id === options.beforeMessageId) : last || -1;
-  const said = (end < 0 ? own : own.slice(0, end)).filter((message) =>
-    !message.setAside && !message.sender && ['HANDED_OVER', 'READ', 'NOT_KNOWN'].includes(message.state));
+  const { said, whole } = saidInChat(detail, chatId, options);
+  const own = detail.chatMessages.filter((message) => message.chatId === chatId);
+  // By name alone: another chat's agent reads these words too, and could not open a path in them.
+  const names = new Map(detail.attachments.map((file) => [file.id, quotedName(file.displayName)]));
+  const words = (message: ChatMessage) => {
+    const files = (message.attachmentIds ?? []).flatMap((id) => names.get(id) ?? []);
+    return [message.text, files.length ? `(With ${files.join(', ')})` : ''].filter(Boolean).join('\n');
+  };
   const spoken = new Set(own.filter((message) => !message.setAside && message.runId).map((message) => message.runId));
-  const runs = chatRuns(detail, chatId).filter((run) => end < 0 || spoken.has(run.id));
+  const runs = chatRuns(detail, chatId).filter((run) => whole || spoken.has(run.id));
   const runIds = new Set(runs.map((run) => run.id));
   const answersToQuestions = detail.interactionRequests.flatMap((interaction) => {
     if (!runIds.has(interaction.runId) || interaction.type !== 'USER_INPUT' || interaction.decision?.interactionType !== 'USER_INPUT') return [];
@@ -40,7 +44,7 @@ export async function readChatConversation(
     by: turnAuthor(run)
   })));
   return {
-    messages: [...said.map((message) => ({ at: message.createdAt, text: message.text })), ...answersToQuestions]
+    messages: [...said.map((message) => ({ at: message.createdAt, text: words(message) })), ...answersToQuestions]
       .sort((left, right) => left.at.localeCompare(right.at)),
     answers: answers.filter((answer) => answer.text)
   };
