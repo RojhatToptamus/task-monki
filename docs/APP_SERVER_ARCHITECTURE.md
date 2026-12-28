@@ -256,19 +256,24 @@ An empty local Codex session can bind its first exact attachment scope before
 the first provider prompt. The store permits this only before materialization
 and before any provider turn ID exists.
 
-Codex keeps a loaded thread's permission scope after provider admission.
-Resuming that thread does not apply a changed network setting under the same profile ID.
-When a turn changes the loaded network scope or its exact attachment scope, as a new file in a chat does, Task Monki uses the
-existing native thread-fork operation. A turn without files changes nothing (`readableFiles`). The fork keeps the conversation history
-but starts with a new, attested profile for the files it can read and that turn's network permission.
-Task Monki creates a new local primary session for the forked thread. The old
-local session keeps its immutable provider thread identity. Both sessions stay
-in the same Task conversation lineage.
+Codex keeps a loaded thread's permissions. A resume with others can answer with the old ones, without an error.
+The name of a profile holds a hash of what it allows, so each turn asks one question: does the thread run with
+the profile that the turn needs? If not, the adapter lets go of the thread with `thread/unsubscribe`, waits for
+`thread/closed`, and opens the same thread again with `thread/resume`. The chat keeps its session and its memory.
+This covers every change of access, of the network and of the files that a thread can read, also to and from Full access.
+
+- Each thread has `thread_unload_delay_secs = 0`. Codex's own default closes a thread a minute after it was let go.
+- A command that still runs in the background of the thread ends with it. A thread that was copied from it goes on.
+- If the thread does not close in time, the message is not sent and can be sent again. Nothing else ends.
+- If Codex opens the thread with another profile than the one asked for, the message is not sent, that thread stays closed
+  until the app starts again, and the App Server ends. The turns of other chats on it end as lost, and the next turn starts
+  a new one. Only in browser development does an unsafe answer latch the adapter closed.
+
 If the permission scope is unchanged and the thread is loaded on the current App
 Server instance, the next turn sends `turn/start` alone. The adapter
 records which App Server instance attached each thread. A thread is not loaded
 when that instance is gone or replaced, when Codex reports it closed or not
-loaded, or when a fork unsubscribed it. Such a thread is resumed with
+loaded, or when the adapter let go of it. Such a thread is resumed with
 `thread/resume` first.
 
 Full access remains available with or without attachments. It requires the

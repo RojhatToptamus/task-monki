@@ -111,7 +111,7 @@ import {
   assertCodexReadOnlyScopeEvidence,
   codexPermissionProfileConfig,
   codexPermissionProfileHash,
-  codexPermissionProfileId,
+  assertCodexOwnPermissionProfile,
   codexReadOnlyScopeProfile,
   codexReadOnlyScopeProfileId,
   codexRuntimeReadRoots,
@@ -384,7 +384,6 @@ interface InboundNotificationRecoveryTarget {
 }
 
 type CodexThreadMutationResponse = ThreadStartResponse | ThreadResumeResponse;
-type CodexResumedThread = CodexThreadMutationResponse & { taskMonkiProfileOperation: 'RESUME' };
 
 interface CodexThreadTransportInput {
   operation: 'thread/start' | 'thread/resume';
@@ -403,6 +402,8 @@ interface CodexThreadTransportInput {
 
 /** Codex begins to shorten a memory within a second of the request. */
 const COMPACTION_START_TIMEOUT_MS = 30_000;
+/** Codex gives a thread ten seconds to end. */
+const THREAD_CLOSE_LIMIT_MS = 12_000;
 
 interface CodexTurnTransportInput {
   client: CodexRpcClient;
@@ -437,7 +438,7 @@ type CodexProviderTurnTarget =
 
 class CodexProviderMutationDeliveryError extends Error {
   constructor(
-    readonly operation: 'thread/start' | 'thread/resume' | 'thread/compact/start' | 'turn/start',
+    readonly operation: 'thread/start' | 'thread/resume' | 'thread/fork' | 'thread/compact/start' | 'turn/start',
     readonly delivery: 'NOT_DELIVERED' | 'AMBIGUOUS',
     readonly providerCause: unknown
   ) {
@@ -526,16 +527,21 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   /**
    * Each session's thread and permission profile, and the App Server instance the thread is
    * loaded on once Task Monki attached it there. A follow-up on that instance with the same
-   * profile sends `turn/start` alone: `thread/resume` on a live thread is never needed.
+   * profile sends `turn/start` alone: `thread/resume` on a live thread is never needed. One that the
+   * app let go of is closed before anything else, however it was let go.
    */
   private readonly activePermissionProfiles = new Map<
     string,
-    { providerSessionId: string; profileId: string; loadedOn?: string }
+    { providerSessionId: string; profileId: string; loadedOn?: string; letGo?: true }
   >();
   private initialized = false;
   private shuttingDown = false;
   private runtimeConfigRestartPending = false;
   private securityBoundaryViolation?: string;
+  /** Threads that Codex opened with other permissions than asked for, with the person's sentence. They stay closed until the app starts again. */
+  private readonly closedThreads = new Map<string, string>();
+  /** Threads that the app let go of, and who waits for Codex to close them. */
+  private readonly closingThreads = new Map<string, () => void>();
   /** On the runtime's own adapter: Codex's sandbox started on this Linux once. */
   private sandboxStarted = false;
   private inboundMaterializationRecoveryFailure?: string;
@@ -1639,7 +1645,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         developerInstructions: session.standingRules,
         dynamicTools,
         validateResponse: (response) =>
-          this.assertProviderPermissionProfileOrFence({
+          this.assertProviderPermissionsOrEnd({
             sessionId: session.id,
             settings,
             worktreePath: session.worktreePath,
@@ -1713,7 +1719,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       );
     }
 
-    const attachments = await this.attachmentsForStoredAccess(session.id, session.taskId);
+    const attachments = await this.readableFiles(session, []);
     const response = await this.resumeSessionWithProfile(
       session,
       providerSessionId,
@@ -2213,11 +2219,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     const source = await this.requireSession(input.sourceSession.localSessionId);
     const target = await this.requireSession(input.localSessionId);
     const client = await this.ensureClient();
-    const attachments = input.attachments ?? [];
-    const verifiedAttachments = await verifyAgentTurnAttachments(attachments);
     const grantAttachments = codexExactGrantAttachments({
       sandbox: codexAttachmentSandbox(input.settings),
-      attachments: await this.readableFiles(target, verifiedAttachments)
+      attachments: await this.readableFiles(target, [])
     });
     const providerSessionId =
       input.sourceSession.providerSessionId ?? source.providerSessionId;
@@ -2250,7 +2254,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     } catch (error) {
       throw mapMutationError('thread/fork', error);
     }
-    await this.assertProviderPermissionProfileOrFence({
+    await this.assertProviderPermissionsOrEnd({
       sessionId: target.id,
       settings: input.settings,
       worktreePath: target.worktreePath,
@@ -2258,19 +2262,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       operation: 'thread/fork',
       providerReference: response.thread.id,
       response
-    });
-    // The source goes on where the fork is a copy; its own thread stays loaded.
-    if (!input.copy && response.thread.id !== providerSessionId) {
-      await client
-        .requestMutation(
-          'thread/unsubscribe',
-          { threadId: providerSessionId },
-          2_000
-        )
-        .catch(() => undefined);
-      const sourceProfile = this.activePermissionProfiles.get(source.id);
-      if (sourceProfile) this.activePermissionProfiles.set(source.id, { ...sourceProfile, loadedOn: undefined });
-    }
+    }).catch((error: unknown) => { throw taskMutationError(error); });
     this.activePermissionProfiles.set(target.id, {
       providerSessionId: response.thread.id,
       profileId: expectedProfileId,
@@ -2708,8 +2700,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           session,
           session.providerSessionId,
           session.requestedSettings,
-          await this.attachmentsForStoredAccess(session.id, session.taskId),
-          { allowProfileFork: false }
+          await this.readableFiles(session, attachments)
         );
         const observedSettings = await this.prepareObservedSettings(
           settingsFromThreadResponse(response),
@@ -3199,46 +3190,29 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return this.sanitizeProviderSettings(observedSettings);
   }
 
-  private async assertProviderPermissionProfileOrFence(input: {
+  private async assertProviderPermissionsOrEnd(input: {
     sessionId: string;
     settings: AgentExecutionSettings;
     worktreePath: string;
     expectedProfileId: string;
-    operation: string;
+    operation: 'thread/start' | 'thread/resume' | 'thread/fork';
     providerReference: string;
     response: unknown;
   }): Promise<void> {
     try {
       assertProviderPermissionProfile(
-        input.sessionId,
         input.settings,
         input.worktreePath,
         input.expectedProfileId,
         input.response
       );
     } catch (cause) {
-      const reason =
-        cause instanceof Error ? cause.message : String(cause);
-      const fencedReason =
-        `Codex ${input.operation} returned an unattested permission profile: ${reason}`;
-      this.latchSecurityBoundary(fencedReason);
-      let terminationFailure: unknown;
-      try {
-        await this.supervisor.terminateAndFence(fencedReason);
-      } catch (error) {
-        terminationFailure = error;
-      }
-      const detail = terminationFailure
-        ? ` Process termination also failed: ${
-            terminationFailure instanceof Error
-              ? terminationFailure.message
-              : String(terminationFailure)
-          }`
-        : '';
-      throw new AgentMutationAmbiguousError(
-        input.operation,
-        `Codex acknowledged ${input.operation} (${input.providerReference}), but its permission profile could not be attested. The App Server is fenced and the mutation must not be submitted again automatically.${detail}`
-      );
+      // The program holds a thread with rights that nobody gave, so it ends, and the turns of other chats with it. A new
+      // one has no thread loaded. No words went out yet: the message is not sent, and never "not known".
+      const words = 'Codex did not keep the access that you chose, so Task Monki closed its session before your message went out. Start the app again to go on.';
+      this.closedThreads.set(input.providerReference, words);
+      await this.supervisor.terminateUnresponsive(`Codex ${input.operation} returned an unattested permission profile: ${errorMessage(cause)}`);
+      throw new CodexProviderMutationDeliveryError(input.operation, 'NOT_DELIVERED', new UserFacingError(words));
     }
   }
 
@@ -3952,6 +3926,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         return;
       case 'thread/closed': {
         await this.handleThreadClosed(notification.params.threadId);
+        this.closingThreads.get(notification.params.threadId)?.();
         return;
       }
       case 'serverRequest/resolved':
@@ -5566,11 +5541,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           throw new Error('Codex changed the settings for a read-only turn.');
         }
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        this.latchSecurityBoundary(reason);
         await this.failReadOnlyRuntimeTurn(
           runtimeSession,
-          reason,
+          errorMessage(error),
           raw,
           'CODEX_PERMISSION_PROFILE'
         );
@@ -5588,27 +5561,22 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (session) {
       try {
         const activeProfile = this.activePermissionProfiles.get(session.id);
-        const expectedProfileId =
-          activeProfile?.providerSessionId === threadId
-            ? activeProfile.profileId
-            : codexPermissionProfileId(
-                session.id,
-                session.requestedSettings.sandbox
-              );
-        assertCodexActivePermissionProfileId(
-          expectedProfileId,
-          settings.activePermissionProfile
-        );
+        if (activeProfile?.providerSessionId === threadId) {
+          assertCodexActivePermissionProfileId(activeProfile.profileId, settings.activePermissionProfile);
+        } else {
+          assertCodexOwnPermissionProfile(session.id, session.requestedSettings.sandbox, settings.activePermissionProfile);
+        }
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        this.latchSecurityBoundary(reason);
-        await this.supervisor.terminateAndFence(reason);
+        const reason = errorMessage(error);
+        // The other turns of the program end as lost ones, once its exit is handled.
+        await this.supervisor.terminateUnresponsive(reason);
         await this.persistSettingsObservation(session, observed, raw).catch(
           () => undefined
         );
         await this.terminalizeRunsForSecurityBoundary(
           reason,
-          'CODEX_PERMISSION_PROFILE'
+          'CODEX_PERMISSION_PROFILE',
+          session.id
         );
         return;
       }
@@ -5686,7 +5654,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   private async terminalizeRunsForSecurityBoundary(
     reason: string,
-    boundary: 'BROWSER_DEV_LIVE_SETTINGS' | 'CODEX_PERMISSION_PROFILE'
+    boundary: 'BROWSER_DEV_LIVE_SETTINGS' | 'CODEX_PERMISSION_PROFILE',
+    /** Only this session's turn; without it, every turn of the program. */
+    sessionId?: string
   ): Promise<void> {
     const snapshot = await this.taskRuntime.snapshot();
     // The fenced App Server is this connection's; another connection's runs are not its.
@@ -5695,6 +5665,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       if (
         run.runtimeId === this.descriptor.id &&
         ACTIVE_RUN_STATES.includes(run.status) &&
+        (sessionId === undefined || run.sessionId === sessionId) &&
         (await this.ownsSession(run.sessionId))
       ) {
         affectedRuns.push(run);
@@ -5849,7 +5820,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           !isTerminalRunStatus(candidate.status)
       );
     if (source === 'CODEX_PERMISSION_PROFILE') {
-      await this.supervisor.terminateAndFence(reason);
+      await this.supervisor.terminateUnresponsive(reason);
     }
     if (
       !run ||
@@ -7028,8 +6999,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   /**
-   * Attaches the session's thread with its permission profile. With `whenNotLoaded`, a thread this
-   * App Server already loaded with the same profile is left as it is, and the result is undefined.
+   * Opens the session's thread with the permissions that its settings ask for now. A loaded thread keeps those it was
+   * opened with, whatever a resume says: with others, the app lets go of it first, and the same thread opens again with
+   * its whole memory. With `whenNotLoaded`, a loaded one that has them already is left as it is, and the result is undefined.
    */
   private async resumeSessionWithProfile(
     session: AgentSessionRecord,
@@ -7037,75 +7009,37 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     settings: AgentExecutionSettings,
     attachments: readonly AgentTurnAttachment[],
     options: { whenNotLoaded: true }
-  ): Promise<CodexResumedThread | undefined>;
+  ): Promise<CodexThreadMutationResponse | undefined>;
+  private async resumeSessionWithProfile(
+    session: AgentSessionRecord,
+    providerSessionId: string,
+    settings: AgentExecutionSettings,
+    attachments: readonly AgentTurnAttachment[]
+  ): Promise<CodexThreadMutationResponse>;
   private async resumeSessionWithProfile(
     session: AgentSessionRecord,
     providerSessionId: string,
     settings: AgentExecutionSettings,
     attachments: readonly AgentTurnAttachment[],
-    options?: { allowProfileFork?: boolean }
-  ): Promise<CodexResumedThread>;
-  private async resumeSessionWithProfile(
-    session: AgentSessionRecord,
-    providerSessionId: string,
-    settings: AgentExecutionSettings,
-    attachments: readonly AgentTurnAttachment[],
-    options: { allowProfileFork?: boolean; whenNotLoaded?: true } = {}
-  ): Promise<CodexResumedThread | undefined> {
-    await this.ensureClient();
-    const grantAttachments = codexExactGrantAttachments({
-      sandbox: codexAttachmentSandbox(settings),
-      attachments
-    });
-    const attachmentPaths = grantAttachments.map((attachment) => attachment.path);
+    options: { whenNotLoaded?: true } = {}
+  ): Promise<CodexThreadMutationResponse | undefined> {
+    const client = await this.ensureClient();
+    const closed = this.closedThreads.get(providerSessionId);
+    if (closed) throw new UserFacingError(closed);
     const config = await this.permissionProfileConfigForSession(
       session,
       settings,
-      attachmentPaths
+      codexExactGrantAttachments({ sandbox: codexAttachmentSandbox(settings), attachments }).map((attachment) => attachment.path)
     );
     const expectedProfileId = permissionProfileIdFromConfig(config);
-    const activeProfile = this.activePermissionProfiles.get(session.id);
-    const currentProfileId =
-      activeProfile?.providerSessionId === providerSessionId
-        ? activeProfile.profileId
-        : undefined;
-    const currentNetworkAccess =
-      session.observedSettings?.networkAccess ?? session.requestedSettings.networkAccess;
-    const task = await this.taskStore.getTask(session.taskId);
-    const storedGrantMatches = await this.storedAttachmentAccessMatches(
-      session.id,
-      grantAttachments
-    );
-    if (
-      options.allowProfileFork === false &&
-      settings.sandbox !== 'DANGER_FULL_ACCESS' &&
-      !storedGrantMatches
-    ) {
-      throw new Error(
-        'Codex recovery attachment access does not match the stored session grant.'
-      );
-    }
-    const shouldFork =
-      options.allowProfileFork !== false &&
-      settings.sandbox !== 'DANGER_FULL_ACCESS' &&
-      (currentProfileId
-        // A loaded Codex thread retains its network scope when resumed with
-        // the same profile id, even when that profile's config has changed.
-        ? currentProfileId !== expectedProfileId ||
-          (currentNetworkAccess === true) !== (settings.networkAccess === true)
-        : task?.kind === 'DESIGN' || !storedGrantMatches);
-    if (shouldFork) {
-      throw new AgentProviderSessionMissingError(
-        'thread/fork',
-        'The Codex permission scope changed. Start a replacement local session before provider delivery.'
-      );
-    }
-    if (
-      options.whenNotLoaded &&
-      currentProfileId === expectedProfileId &&
-      activeProfile?.loadedOn !== undefined &&
-      activeProfile.loadedOn === this.supervisor.currentServer?.id &&
-      session.status !== 'NOT_LOADED' &&
+    const active = this.activePermissionProfiles.get(session.id);
+    const loaded = active?.providerSessionId === providerSessionId && active.loadedOn !== undefined &&
+      active.loadedOn === this.supervisor.currentServer?.id && session.status !== 'NOT_LOADED';
+    if (loaded && (active.letGo || active.profileId !== expectedProfileId)) {
+      this.activePermissionProfiles.set(session.id, { ...active, letGo: true });
+      await this.closeThread(client, providerSessionId);
+    } else if (
+      loaded && options.whenNotLoaded &&
       // turn/start carries no model provider: a change of provider rides on a resume.
       (settings.modelProvider ?? null) === (session.requestedSettings.modelProvider ?? null)
     ) {
@@ -7113,10 +7047,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     const operation = 'thread/resume';
     const dynamicTools = await this.dynamicToolsForSession(session);
-    this.activePermissionProfiles.set(session.id, {
-      providerSessionId,
-      profileId: expectedProfileId
-    });
+    this.activePermissionProfiles.set(session.id, { providerSessionId, profileId: expectedProfileId });
     let opened: CodexThreadTransportResult;
     try {
       opened = await this.openCodexThread({
@@ -7130,7 +7061,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         developerInstructions: session.standingRules,
         dynamicTools,
         validateResponse: (response) =>
-          this.assertProviderPermissionProfileOrFence({
+          this.assertProviderPermissionsOrEnd({
             sessionId: session.id,
             settings,
             worktreePath: session.worktreePath,
@@ -7149,10 +7080,30 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       profileId: expectedProfileId,
       loadedOn: opened.serverInstanceId
     });
-    return {
-      ...response,
-      taskMonkiProfileOperation: 'RESUME' as const
-    };
+    return response;
+  }
+
+  /**
+   * Lets go of a loaded thread and waits until Codex closed it: before that, Codex can go on with the old permissions.
+   * A command that still runs in it ends with it. Where it does not close in time, no word went out and nothing else changed.
+   */
+  private async closeThread(client: CodexRpcClient, threadId: string): Promise<void> {
+    let limit: NodeJS.Timeout | undefined;
+    const closed = new Promise<boolean>((resolve) => {
+      this.closingThreads.set(threadId, () => resolve(true));
+      limit = setTimeout(() => resolve(false), Math.min(THREAD_CLOSE_LIMIT_MS, this.supervisorOptions.requestTimeoutMs ?? THREAD_CLOSE_LIMIT_MS));
+    });
+    try {
+      const { status } = await client.requestMutation('thread/unsubscribe', { threadId });
+      if (status === 'notLoaded' || await closed) return;
+    } catch (error) {
+      const mapped = mapMutationError('thread/unsubscribe', error);
+      if (mapped instanceof AgentProviderSessionMissingError) throw mapped;
+    } finally {
+      clearTimeout(limit);
+      this.closingThreads.delete(threadId);
+    }
+    throw new UserFacingError('Codex did not close this chat\'s session in time, so its access did not change. Send your message again.');
   }
 
   private async requireSession(sessionId: string): Promise<AgentSessionRecord> {
@@ -7402,51 +7353,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       return file ? [file] : toAgentTurnAttachments(await this.taskStore.verifyTaskAttachments(session.taskId, [id]).catch(() => []));
     }));
     return [...files.flat(), ...own.values()];
-  }
-
-  private async storedAttachmentAccessMatches(
-    sessionId: string,
-    grantAttachments: readonly AgentTurnAttachment[]
-  ): Promise<boolean> {
-    const session = await this.runtimeStore.getSession(sessionId);
-    if (!session) return false;
-    return sameManagedAttachmentAccess(
-      session.executionContext.managedAttachments,
-      managedAttachmentAccess(grantAttachments)
-    );
-  }
-
-  private async attachmentsForStoredAccess(
-    sessionId: string,
-    taskId: string
-  ): Promise<AgentTurnAttachment[]> {
-    const runtimeSession = await this.runtimeStore.getSession(sessionId);
-    if (!runtimeSession) {
-      throw new Error(`Cannot attach missing Codex runtime session ${sessionId}.`);
-    }
-    const expected = runtimeSession.executionContext.managedAttachments;
-    if (expected.length === 0) return [];
-    // A record names a part of them where a chat has more files than it holds.
-    const readable = await this.readableFiles(await this.requireSession(sessionId), []);
-    if (sameManagedAttachmentAccess(expected, managedAttachmentAccess(readable))) return readable;
-
-    const verified = toAgentTurnAttachments(
-      await this.taskStore.verifyTaskAttachments(taskId)
-    );
-    const byId = new Map(verified.map((attachment) => [attachment.attachmentId, attachment]));
-    return expected.map((access) => {
-      const attachment = byId.get(access.attachmentId);
-      if (
-        !attachment ||
-        attachment.sha256 !== access.contentSha256 ||
-        attachment.byteCount !== access.byteCount
-      ) {
-        throw new Error(
-          `Stored Codex attachment access cannot be reconstructed for ${access.attachmentId}.`
-        );
-      }
-      return attachment;
-    });
   }
 
   private emitProviderUpdate(): void {
@@ -8180,7 +8086,6 @@ function postAcknowledgementPersistenceError(
 }
 
 function assertProviderPermissionProfile(
-  sessionId: string,
   settings: AgentExecutionSettings,
   worktreePath: string,
   expectedProfileId: string,
@@ -8188,8 +8093,6 @@ function assertProviderPermissionProfile(
 ): void {
   const evidence = response as CodexPermissionProfileEvidence;
   assertCodexPermissionProfileEvidence({
-    sessionId,
-    sandbox: settings.sandbox,
     worktreePath,
     expectedProfileId,
     response: evidence

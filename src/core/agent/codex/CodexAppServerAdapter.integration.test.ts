@@ -2193,7 +2193,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
-  it('forks Design history into an exact permission scope when later references change', async () => {
+  it('opens the same Design thread again where what it reads changes', async () => {
     const dir = await testDirectory('task-monki-design-reference-scope-');
     const executable = await writeFakeCodexExecutable(dir, 'profile-rebind');
     const designSkillRoot = await fs.realpath(path.resolve('resources/design-skills'));
@@ -2259,34 +2259,15 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       await fs.readFile(server.protocolJournalPath, 'utf8')
     );
     const threadStart = outbound.find((message) => message.method === 'thread/start');
-    const profileFork = outbound.find((message) => message.method === 'thread/fork');
+    const reopened = outbound.find((message) => message.method === 'thread/resume');
     const firstConfig = (threadStart?.params as { config: unknown }).config as {
       default_permissions: string;
     };
-    const laterConfig = (profileFork?.params as { config: unknown }).config as typeof firstConfig;
-    const runtime = runtimeForTaskStore(store);
-    const firstAccess = (await runtime.getSession(firstRun.sessionId))!.executionContext
-      .managedAttachments;
-    const laterAccess = (await runtime.getSession(laterRun.sessionId))!.executionContext
-      .managedAttachments;
+    const laterConfig = (reopened?.params as { config: unknown }).config as typeof firstConfig;
 
     expect(firstConfig.default_permissions).not.toBe(laterConfig.default_permissions);
-    // A fork is a new thread: goals are off there too.
     expect(laterConfig).toMatchObject({ features: { goals: false } });
-    expect(laterRun.sessionId).not.toBe(firstRun.sessionId);
-    expect(
-      (await store.snapshot()).agentSessions.filter(
-        (session) => session.taskId === task.id && session.role === 'PRIMARY'
-      )
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: firstRun.sessionId, providerSessionId: 'thread-1' }),
-        expect.objectContaining({ id: laterRun.sessionId, providerSessionId: 'thread-rebound' })
-      ])
-    );
-    expect(firstAccess).toHaveLength(1);
-    expect(laterAccess).toHaveLength(1);
-    expect(firstAccess[0]?.attachmentId).not.toBe(laterAccess[0]?.attachmentId);
+    expect(laterRun.sessionId).toBe(firstRun.sessionId);
     expect(JSON.stringify(outbound)).not.toContain(
       `${path.sep}attachments${path.sep}tasks${path.sep}`
     );
@@ -2360,65 +2341,110 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     }
   });
 
-  it('rebinds changed Design network access before delivery and keeps the loaded thread for unchanged access', async () => {
-    const dir = await testDirectory('task-monki-design-network-scope-');
+  it('keeps a chat\'s session, with its whole memory, through every change of what its agent may do', async () => {
+    const dir = await testDirectory('task-monki-access-changes-');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
     const adapter = createCodexAdapter(store, events, {
-      cwd: dir,
-      executable: await writeFakeCodexExecutable(dir, 'network-rebind'),
-      requestTimeoutMs: 2_000,
-      restartDelaysMs: [],
-      designSkillRoot: await fs.realpath(path.resolve('resources/design-skills'))
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'access-changes'), requestTimeoutMs: 2_000, restartDelaysMs: []
     });
-    adapter.setClientToolHandler(async () => ({ text: 'candidate ready' }));
-    qualifyFakeDesignModel(adapter);
     const orchestrator = createAgentOrchestrator(store, events, adapter);
     await orchestrator.initialize();
-    const { task, iteration, worktree, turnId } = await createDesignTaskContext(store, dir);
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const ask = { ...task.agentSettings, sandbox: 'WORKSPACE_WRITE' as const, networkAccess: false, approvalPolicy: 'on-request', approvalsReviewer: 'user' as const };
+    const approve = { ...ask, approvalsReviewer: 'auto_review' as const };
+    const full = { ...ask, sandbox: 'DANGER_FULL_ACCESS' as const, networkAccess: true, approvalPolicy: 'never' };
+    const online = { ...ask, networkAccess: true };
+    const steps = [ask, full, full, ask, approve, online, full, online, ask];
     const runs: RunRecord[] = [];
-    try {
-      for (const networkAccess of [false, true, false, false]) {
-        const generationKey = runs.length === 0 ? turnId : (await store.createInlineDesignTurn({
-          designId: task.id,
-          clientMessageId: randomUUID(),
-          message: 'Continue with the selected command network access.',
-          referenceIds: []
-        })).id;
-        const terminal = waitForAppEvent(events, 'run.terminal');
-        const run = await orchestrator.startTurn({
-          task: (await store.getTask(task.id))!,
-          iteration,
-          worktree,
-          mode: 'DESIGN',
-          instructionProfile: 'DESIGN',
-          generationKey,
-          prompt: 'Continue with the selected command network access.',
-          settings: { ...task.agentSettings, networkAccess }
-        });
-        await terminal;
-        runs.push(run);
-        const session = (await runtimeForTaskStore(store).getSession(run.sessionId))!;
-        expect(session.observedSettings?.networkAccess).toBe(networkAccess);
-        expect(session.executionContext.externalTools.network).toBe(networkAccess);
-        expect(session.executionContext.managedAttachments).toEqual([]);
-      }
-      expect(new Set(runs.map((run) => run.serverInstanceId)).size).toBe(1);
-      expect(new Set(runs.map((run) => run.sessionId)).size).toBe(3);
-      expect(runs[3]!.sessionId).toBe(runs[2]!.sessionId);
-      const server = (await store.snapshot()).agentServers[0]!;
-      const outbound = readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'));
-      expect(outbound.filter((message) => message.method === 'thread/fork')).toHaveLength(2);
-      expect(outbound.filter((message) => message.method === 'thread/resume')).toHaveLength(0);
-      expect(outbound.filter((message) => message.method === 'turn/start')).toHaveLength(4);
-      // Retired sessions retain the permissions under which their turns ran.
-      const runtime = runtimeForTaskStore(store);
-      expect((await runtime.getSession(runs[0]!.sessionId))!.executionContext.externalTools.network).toBe(false);
-      expect((await runtime.getSession(runs[1]!.sessionId))!.executionContext.externalTools.network).toBe(true);
-    } finally {
-      await orchestrator.shutdown();
+    for (const settings of steps) {
+      const run = await orchestrator.startTurn({
+        task: (await store.getTask(task.id))!, iteration, worktree, mode: runs.length ? 'FOLLOW_UP' : 'IMPLEMENTATION', prompt: 'Go on.', settings
+      });
+      runs.push(await waitForRunStatus(store, run.id, 'COMPLETED'));
+      expect((await store.getAgentSession(run.sessionId))?.observedSettings?.networkAccess).toBe(settings.networkAccess);
     }
-  });
+    expect(new Set(runs.map((run) => run.sessionId)).size).toBe(1);
+    expect(runs.map((run) => run.requestedSettings.sandbox)).toEqual(steps.map((step) => step.sandbox));
+    const snapshot = await store.snapshot();
+    // No turn failed on the way, and one program ran them all.
+    expect(snapshot.runs).toHaveLength(steps.length);
+    expect(new Set(runs.map((run) => run.serverInstanceId)).size).toBe(1);
+    const outbound = readOutboundMessages(await fs.readFile(snapshot.agentServers[0]!.protocolJournalPath, 'utf8'));
+    expect(outbound.filter((message) => message.method === 'thread/fork')).toEqual([]);
+    const thread = snapshot.agentSessions[0]!.providerSessionId;
+    // The thread is let go of and opened again only where its permissions change: not for the reviewer of its questions, nor for the same access.
+    for (const method of ['thread/unsubscribe', 'thread/resume']) {
+      expect(outbound.filter((message) => message.method === method).map((message) => (message.params as { threadId: string }).threadId), method)
+        .toEqual(Array.from({ length: 6 }, () => thread));
+    }
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  it('keeps a message unsent where Codex does not close the thread in time, ends nothing for it, and changes the access when it is sent again', async () => {
+    const dir = await testDirectory('task-monki-access-slow-');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'access-slow'), requestTimeoutMs: 500, restartDelaysMs: []
+    });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const other = await createTaskContext(store, path.join(dir, 'other'));
+    const turn = async (context: typeof other, prompt: string, settings = task.agentSettings, mode: 'IMPLEMENTATION' | 'FOLLOW_UP' = 'IMPLEMENTATION') => orchestrator.startTurn({
+      ...context, task: (await store.getTask(context.task.id))!, mode, prompt, settings
+    });
+    const first = await waitForRunStatus(store, (await turn({ task, iteration, worktree }, 'Go on.')).id, 'COMPLETED');
+    const working = await turn(other, 'Keep working.');
+    const full = { ...task.agentSettings, sandbox: 'DANGER_FULL_ACCESS' as const, networkAccess: true, approvalPolicy: 'never' };
+    await expect(turn({ task, iteration, worktree }, 'Go on.', full, 'FOLLOW_UP')).rejects.toThrow('did not close this chat\'s session in time');
+    const failed = (await store.snapshot()).runs.find((run) => run.taskId === task.id && run.id !== first.id)!;
+    expect(failed).toMatchObject({ status: 'FAILED' });
+    expect(failed.providerTurnId).toBeUndefined();
+
+    const again = await waitForRunStatus(store, (await turn({ task, iteration, worktree }, 'Go on.', full, 'FOLLOW_UP')).id, 'COMPLETED');
+    expect(again.sessionId).toBe(first.sessionId);
+    expect(again.serverInstanceId).toBe(first.serverInstanceId);
+    expect((await store.getRun(working.id))?.status).toBe('RUNNING');
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  it('ends a Codex that opens a thread with other permissions, keeps the message unsent, and closes only that thread', async () => {
+    const dir = await testDirectory('task-monki-access-refused-');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'access-refused'), requestTimeoutMs: 2_000, restartDelaysMs: [10]
+    });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const other = await createTaskContext(store, path.join(dir, 'other'));
+    const turn = async (context: typeof other, prompt: string, settings = task.agentSettings, mode: 'IMPLEMENTATION' | 'FOLLOW_UP' = 'IMPLEMENTATION') => orchestrator.startTurn({
+      ...context, task: (await store.getTask(context.task.id))!, mode, prompt, settings
+    });
+    await waitForRunStatus(store, (await turn({ task, iteration, worktree }, 'Go on.')).id, 'COMPLETED');
+    const working = await turn(other, 'Keep working.');
+    await waitForRunStatus(store, working.id, 'RUNNING');
+    const full = { ...task.agentSettings, sandbox: 'DANGER_FULL_ACCESS' as const, networkAccess: true, approvalPolicy: 'never' };
+    const refused = 'Codex did not keep the access that you chose';
+    await expect(turn({ task, iteration, worktree }, 'Go on.', full, 'FOLLOW_UP')).rejects.toThrow(refused);
+    const failed = (await store.snapshot()).runs.find((run) => run.taskId === task.id && run.requestedSettings.sandbox === 'DANGER_FULL_ACCESS')!;
+    expect(failed).toMatchObject({ status: 'FAILED' });
+    expect(failed.providerTurnId).toBeUndefined();
+    // The turn of the other chat ends with the program, and does not stay at work.
+    await waitForRunStatus(store, working.id, 'FAILED');
+
+    // Another chat works at once, in a new program, and the thread stays closed without ending that one.
+    const next = await createTaskContext(store, path.join(dir, 'next'));
+    await waitForRunStatus(store, (await turn(next, 'Go on.')).id, 'COMPLETED');
+    const servers = (await store.snapshot()).agentServers.length;
+    await expect(turn({ task, iteration, worktree }, 'Go on.', full, 'FOLLOW_UP')).rejects.toThrow(refused);
+    await expect(adapter.listModels()).resolves.not.toEqual([]);
+    expect((await store.snapshot()).agentServers).toHaveLength(servers);
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('sends a selected Design image as a native input on every turn', async () => {
     const dir = await testDirectory('task-monki-design-image-turns-');
@@ -4187,7 +4213,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         prompt: task.prompt,
         settings: task.agentSettings
       })
-    ).rejects.toThrow('changed or removed the Task Monki permission profile');
+    ).rejects.toThrow('changed before the first turn was submitted');
 
     const snapshot = await store.snapshot();
     const failedRun = snapshot.runs.find((candidate) => candidate.taskId === task.id)!;
@@ -4202,7 +4228,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const outbound = readOutboundMessages(journal);
     expect(outbound.filter((message) => message.method === 'thread/start')).toHaveLength(1);
     expect(outbound.filter((message) => message.method === 'turn/start')).toHaveLength(0);
-    expect(snapshot.agentServers[0]).toMatchObject({ status: 'EXITED' });
+    expect(['EXITED', 'FAILED', 'LOST']).toContain(snapshot.agentServers[0]!.status);
 
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
@@ -4388,7 +4414,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it.each(['profile-mismatch-create', 'profile-network-mismatch'] as const)(
-    'fences App Server before prompt delivery for %s', async (mode) => {
+    'ends Codex before any words go out for %s', async (mode) => {
     const dir = await testDirectory('task-monki-thread-start-profile-mismatch-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
@@ -4412,24 +4438,14 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         prompt: task.prompt,
         settings: task.agentSettings
       })
-    ).rejects.toMatchObject({ operation: 'thread/start' });
+    ).rejects.toThrow('Codex did not keep the access that you chose');
 
     const snapshot = await store.snapshot();
-    expect(snapshot.runs.find((candidate) => candidate.taskId === task.id)).toMatchObject({
-      status: 'RECOVERY_REQUIRED'
-    });
-    expect(snapshot.agentServers.at(-1)).toMatchObject({ status: 'EXITED' });
+    expect(snapshot.runs.find((candidate) => candidate.taskId === task.id)).toMatchObject({ status: 'FAILED' });
+    expect(['EXITED', 'FAILED', 'LOST']).toContain(snapshot.agentServers.at(-1)!.status);
     const outbound = readOutboundMethods(await fs.readFile(snapshot.agentServers.at(-1)!.protocolJournalPath, 'utf8'));
     expect(outbound).not.toContain('turn/start');
-    await expect(adapter.preflight()).resolves.toMatchObject({
-      readiness: {
-        status: 'FAILED',
-        diagnostics: [
-          expect.objectContaining({ code: 'SECURITY_BOUNDARY_FAILED' })
-        ]
-      }
-    });
-    await expect(adapter.listModels()).rejects.toThrow('unattested permission profile');
+    await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('submits one typed approval response and waits for server resolution', async () => {
@@ -5406,10 +5422,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const opened = (await Promise.all((await store.snapshot()).agentServers.map((server) => fs.readFile(server.protocolJournalPath, 'utf8'))))
       .flatMap(readOutboundMessages).filter((message) => /^thread\/(?:start|fork|resume)$/u.test(message.method ?? ''));
     expect(opened.map((message) => message.method).sort()).toEqual(['thread/fork', 'thread/resume', 'thread/start']);
-    const granted = opened.map(({ params }) => (params as { config: { default_permissions: string } }).config.default_permissions.replace(/^task_monki_[0-9a-f-]{36}/u, ''));
-    // The profile's name ends with what it can read beside the worktree.
-    expect(new Set(granted).size).toBe(1);
-    expect(granted[0]).toMatch(/^_[0-9a-f]{16}$/u);
+    for (const { params } of opened) {
+      const { default_permissions: name, permissions } = (params as { config: { default_permissions: string; permissions: Record<string, { filesystem: Record<string, string> }> } }).config;
+      // The journal names the file, and never its path.
+      expect(Object.entries(permissions[name]!.filesystem)).toContainEqual([expect.stringContaining('managed attachment path omitted'), 'read']);
+    }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
@@ -6267,13 +6284,12 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           JSON.stringify(event.payload).includes('CODEX_PERMISSION_PROFILE')
       )
     ).toBe(true);
-    await expect(adapter.listModels()).rejects.toThrow(
-      'changed or removed the Task Monki permission profile'
-    );
+    // Other chats go on, in a new program.
+    await expect(adapter.listModels()).resolves.not.toEqual([]);
     await orchestrator.shutdown();
   });
 
-  it('stops initialization before persisting an unsafe recovery resume response', async () => {
+  it('keeps nothing of an unsafe recovery resume response, and starts all the same', async () => {
     const dir = await testDirectory('task-monki-recovery-response-boundary-');
     const executable = await writeFakeCodexExecutable(dir, 'unsafe-recovery-resume');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
@@ -6318,12 +6334,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       allowNetworkAccess: false
     });
 
-    await expect(orchestrator.initialize()).rejects.toMatchObject({
-      operation: 'thread/resume'
-    });
+    await orchestrator.initialize();
 
     const snapshot = await store.snapshot();
-    expect(snapshot.agentServers.at(-1)?.status).toBe('EXITED');
+    expect(snapshot.runs.find((candidate) => candidate.id === run.id)?.status).toBe('FAILED');
+    expect(['EXITED', 'FAILED', 'LOST']).toContain(snapshot.agentServers.at(-1)!.status);
     expect(snapshot.agentSessions.find((candidate) => candidate.id === session.id))
       .not.toHaveProperty('observedSettings');
     const outbound = readOutboundMethods(await fs.readFile(
@@ -6331,15 +6346,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       'utf8'
     ));
     expect(outbound).not.toContain('turn/start');
-    await expect(adapter.preflight()).resolves.toMatchObject({
-      readiness: {
-        status: 'FAILED',
-        diagnostics: [expect.objectContaining({ code: 'SECURITY_BOUNDARY_FAILED' })]
-      }
-    });
-    await expect(adapter.listModels()).rejects.toThrow(
-      'Codex did not attest the requested command network access.'
-    );
+    await orchestrator.shutdown();
   });
 
   it('keeps an ambiguous implementation interrupt in the cancel path until the provider terminal event arrives', async () => {
@@ -7687,7 +7694,9 @@ function fakeCodexScript(
     | 'unsafe-live-settings'
     | 'design-browser'
     | 'profile-rebind'
-    | 'network-rebind'
+    | 'access-changes'
+    | 'access-refused'
+    | 'access-slow'
     | 'resume-warning'
     | 'profile-mismatch-create'
     | 'profile-network-mismatch'
@@ -7844,21 +7853,21 @@ const reviewThread = () => ({
 });
 let currentProfileId = ':workspace';
 let currentProfileNetworkAccess = false;
-const networkProfiles = new Map();
-let networkForkCount = 0;
+// What each loaded thread was opened with. As the real program, it keeps that until nobody follows the thread.
+const loadedPermissions = new Map();
+let accessThreads = 0;
 let compactions = 0;
 let turnStartAttempts = 0;
 let designBrowserToolRegistered = false;
+const accessMode = mode === 'access-changes' || mode === 'access-refused' || mode === 'access-slow';
+let slowClosings = mode === 'access-slow' ? 1 : 0;
 const threadResponse = (request = {}) => {
-  currentProfileId = request.config?.default_permissions ?? currentProfileId;
-  const requestedNetwork = request.config?.permissions?.[currentProfileId]?.network?.enabled === true;
-  // The native runtime retains a loaded profile's network scope on resume.
-  if (mode === 'network-rebind') {
-    if (!networkProfiles.has(currentProfileId)) networkProfiles.set(currentProfileId, requestedNetwork);
-    currentProfileNetworkAccess = networkProfiles.get(currentProfileId);
-  } else {
-    currentProfileNetworkAccess = requestedNetwork;
-  }
+  const asked = request.config?.default_permissions ?? currentProfileId;
+  const kept = loadedPermissions.get(request.threadId);
+  currentProfileId = kept?.profileId ?? asked;
+  currentProfileNetworkAccess = kept?.network ??
+    (asked === ':danger-full-access' || request.config?.permissions?.[asked]?.network?.enabled === true);
+  if (request.threadId) loadedPermissions.set(request.threadId, { profileId: currentProfileId, network: currentProfileNetworkAccess });
   const configuredEffort =
     request.config && typeof request.config.model_reasoning_effort === 'string'
       ? request.config.model_reasoning_effort
@@ -7872,8 +7881,7 @@ const threadResponse = (request = {}) => {
   runtimeWorkspaceRoots: [request.cwd ?? process.cwd()],
     activePermissionProfile: {
       id:
-        mode === 'profile-mismatch-create' &&
-        currentProfileId !== 'task_monki_capability_probe'
+        ((mode === 'profile-mismatch-create' && currentProfileId !== 'task_monki_capability_probe') || (mode === 'access-refused' && request.threadId))
           ? ':workspace'
           : currentProfileId,
     extends: null
@@ -8267,7 +8275,12 @@ rl.on('line', (line) => {
       designBrowserToolRegistered =
         message.params.dynamicTools?.length === 1 &&
         message.params.dynamicTools[0]?.name === 'inspect_design';
-      send({ id: message.id, result: threadResponse(message.params) });
+      {
+        const response = threadResponse(message.params);
+        if (accessMode && !message.params.ephemeral) response.thread = { ...response.thread, id: 'thread-' + process.pid + '-' + (++accessThreads) };
+        loadedPermissions.set(response.thread.id, { profileId: currentProfileId, network: currentProfileNetworkAccess });
+        send({ id: message.id, result: response });
+      }
       break;
     case 'thread/resume':
       {
@@ -8285,7 +8298,7 @@ rl.on('line', (line) => {
               turn(recoveringTurn ? 'inProgress' : 'completed')
             ]),
             id:
-              mode === 'profile-rebind' || mode === 'network-rebind'
+              mode === 'profile-rebind' || accessMode
                 ? message.params.threadId
                 : 'thread-1'
           }
@@ -8412,16 +8425,19 @@ rl.on('line', (line) => {
       }
       break;
     case 'thread/unsubscribe':
-      send({ id: message.id, result: { status: 'unsubscribed' } });
+      // As the real program with a delay of 0: the thread closes a moment after its last follower left.
+      send({ id: message.id, result: { status: loadedPermissions.has(message.params.threadId) ? 'unsubscribed' : 'notLoaded' } });
+      if (loadedPermissions.has(message.params.threadId) && slowClosings-- <= 0) setTimeout(() => {
+        loadedPermissions.delete(message.params.threadId);
+        send({ method: 'thread/closed', params: { threadId: message.params.threadId } });
+      }, 20);
       break;
     case 'thread/fork':
       {
         const response = {
-          ...threadResponse(message.params),
+          ...threadResponse({ ...message.params, threadId: undefined }),
           thread:
-            mode === 'network-rebind'
-              ? { ...thread(), id: 'thread-network-' + (++networkForkCount) }
-              : mode === 'profile-rebind'
+            mode === 'profile-rebind'
               ? { ...thread(), id: 'thread-rebound' }
               : reviewThread()
         };
@@ -8492,10 +8508,12 @@ rl.on('line', (line) => {
         }, 10);
         return;
       }
-      if (mode === 'network-rebind' || mode === 'resume-warning') {
-        const currentTurn = { ...turn('inProgress'), id: 'turn-' + turnStartAttempts };
+      if (accessMode || mode === 'resume-warning') {
+        const currentTurn = { ...turn('inProgress'), id: 'turn-' + process.pid + '-' + turnStartAttempts };
+        if (mode === 'resume-warning') currentTurn.id = 'turn-' + turnStartAttempts;
         send({ id: message.id, result: { turn: currentTurn } });
         if (mode === 'resume-warning' && turnStartAttempts > 1) return;
+        if (message.params.input.some((part) => part.text?.includes('Keep working.'))) return;
         setTimeout(() => {
           send({ method: 'turn/completed', params: {
             threadId: message.params.threadId,
