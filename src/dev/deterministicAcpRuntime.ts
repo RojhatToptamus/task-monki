@@ -529,7 +529,7 @@ input.on('line', (line) => {
   if (message.method === 'session/resume' || message.method === 'session/load') {
     const sessionId = message.params?.sessionId;
     if (!findSession(sessionId)) {
-      send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32002, message: 'Resource not found' } });
       return;
     }
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId, ...sessionState(sessions.get(sessionId)) } });

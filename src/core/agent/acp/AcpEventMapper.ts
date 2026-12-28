@@ -76,6 +76,7 @@ export function mapAcpStopReason(
 
 /** ACP's JSON-RPC error for "authentication required" (`RequestError.authRequired`). */
 export const ACP_AUTH_REQUIRED_CODE = -32000;
+const ACP_NOT_FOUND_CODE = -32002;
 
 /**
  * Whether the agent refused a turn, or the session it needs, for its connection's sign-in or key: ACP's
@@ -90,6 +91,17 @@ export function acpConnectionRefusal(cause: unknown, keyed: boolean): AgentConne
   // Agents use -32000 for their own server errors too: only ACP's own words count.
   if (!/^Authentication required\b/u.test(cause.message)) return undefined;
   return keyed ? 'KEY' : 'SIGN_IN';
+}
+
+/**
+ * Whether the agent says that it does not have a session any more, as each one said it when asked for one that is
+ * not there: Claude and Antigravity with ACP's code for what is not found, OpenCode in words, Grok with its own
+ * session folder missing, and Antigravity's resume with a session that it cannot read.
+ */
+export function acpSessionIsGone(cause: unknown): boolean {
+  if (!(cause instanceof AcpRpcError)) return false;
+  return cause.code === ACP_NOT_FOUND_CODE || /session not found|^Failed to read session\b/iu.test(cause.message) ||
+    (isRecord(cause.data) && cause.data.code === 'FS_NOT_FOUND');
 }
 
 export function mapAcpPlanEntries(value: unknown): AgentPlanStep[] {
