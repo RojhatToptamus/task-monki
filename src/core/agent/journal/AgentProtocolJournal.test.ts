@@ -288,7 +288,7 @@ describe('AgentProtocolJournal', () => {
   });
 
   it.runIf(process.platform !== 'win32')(
-    'refuses to collect symlinked, hard-linked, or non-private managed segments',
+    'leaves symlinked, hard-linked and non-private segments alone, and starts all the same',
     async () => {
       const cases = ['symlink', 'hardlink', 'mode'] as const;
       for (const kind of cases) {
@@ -306,7 +306,7 @@ describe('AgentProtocolJournal', () => {
         }
         const journal = new AgentProtocolJournal(directory, tinyLimits());
 
-        await expect(journal.reconcileServers([])).rejects.toThrow('integrity');
+        await journal.reconcileServers([]);
         await expect(fs.readFile(outside, 'utf8')).resolves.toBe('preserve\n');
         await expect(fs.access(managed)).resolves.toBeUndefined();
         await journal.close();

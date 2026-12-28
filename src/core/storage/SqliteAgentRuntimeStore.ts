@@ -3386,7 +3386,6 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
     const loaded = await this.stateMapper.load(emptyState);
     validateState(loaded);
     await this.database.read(validateRuntimeOperationReceipts);
-    await this.stateMapper.verifyArtifacts(loaded.artifacts);
     await this.stateMapper.retryPendingGarbageCollection();
 
     const initial = draftOf(loaded);

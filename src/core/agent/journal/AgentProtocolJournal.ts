@@ -287,22 +287,11 @@ export class AgentProtocolJournal {
     const orphanServerIds = new Set<string>();
     for (const entry of await fs.readdir(this.journalDir, { withFileTypes: true })) {
       const parsed = parseManagedJournalFileName(entry.name);
-      if (!parsed) continue;
-      if (!entry.isFile() || entry.isSymbolicLink()) {
-        throw new Error('Protocol journal segment failed its integrity check.');
-      }
-      const stat = await fs.lstat(this.pathFor(parsed.serverInstanceId, parsed.segment));
-      assertPrivateRegularFile(stat);
-      if (!retained.has(parsed.serverInstanceId)) {
-        orphanServerIds.add(parsed.serverInstanceId);
-      }
+      // Anything else than a plain file is not the journal's, and no reason to keep the app closed.
+      if (parsed && entry.isFile() && !retained.has(parsed.serverInstanceId)) orphanServerIds.add(parsed.serverInstanceId);
     }
 
-    await Promise.all(
-      [...orphanServerIds].map((serverInstanceId) =>
-        this.removeServer(serverInstanceId)
-      )
-    );
+    await Promise.allSettled([...orphanServerIds].map((serverInstanceId) => this.removeServer(serverInstanceId)));
   }
 
   /** Flushes queued data and permanently releases every writer handle. */

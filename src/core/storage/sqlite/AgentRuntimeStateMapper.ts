@@ -352,16 +352,6 @@ export class AgentRuntimeStateMapper {
     });
   }
 
-  async verifyArtifacts(artifacts: readonly AgentRuntimeArtifactRecord[]): Promise<void> {
-    for (const artifact of artifacts) {
-      await this.managedFiles.verify({
-        storageKey: artifact.storageKey,
-        byteCount: artifact.byteCount,
-        sha256: artifact.contentSha256
-      });
-    }
-  }
-
   async retryPendingGarbageCollection(): Promise<void> {
     const rows = await this.database.read((reader) =>
       reader.all<PendingGcRow>(

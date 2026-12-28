@@ -813,13 +813,10 @@ export class SqliteTaskStore {
     for (const list of Object.values(loaded)) if (Array.isArray(list)) list.forEach(frozen);
     this.state = withEmptyTaskRuntimeProjection(loaded);
     validateLoadedTaskState(this.state);
-    await this.attachmentFiles.reconcile(
-      this.state.attachments,
-      new Set([
-        ...this.retainedAttachmentDraftIds,
-        ...this.state.chats.flatMap((chat) => chat.draftAttachmentId ? [chat.draftAttachmentId] : [])
-      ])
-    );
+    await this.attachmentFiles.reconcile(new Set([
+      ...this.retainedAttachmentDraftIds,
+      ...this.state.chats.flatMap((chat) => chat.draftAttachmentId ? [chat.draftAttachmentId] : [])
+    ]));
     await this.stateMapper.retryPendingArtifactGarbageCollection();
     await this.reconcileArtifacts();
     this.publishCurrentState();
@@ -939,7 +936,7 @@ export class SqliteTaskStore {
     const state = this.state;
     const words = query.trim().toLocaleLowerCase();
     const designs = state.tasks.filter((task) => task.kind === 'DESIGN');
-    const found = words ? await Promise.all(designs.map((task) => designHolds(state, task, words))) : undefined;
+    const found = words ? await Promise.all(designs.map((task) => designHolds(state, task, words, this.readDesignMessage))) : undefined;
     return clone(
       designs
         .filter((_task, index) => !found || found[index])
@@ -967,7 +964,7 @@ export class SqliteTaskStore {
     const revisions = state.designRevisions
       .filter((revision) => revision.designId === designId)
       .sort((left, right) => left.ordinal - right.ordinal);
-    const conversationPage = await projectDesignConversationPage(state, task, {});
+    const conversationPage = await projectDesignConversationPage(state, task, {}, this.readDesignMessage);
     const visibleTurnIds = new Set(
       conversationPage.entries.map((entry) => entry.turn.id)
     );
@@ -979,7 +976,7 @@ export class SqliteTaskStore {
             turn.outcome === undefined &&
             !visibleTurnIds.has(turn.id)
         )
-        .map((turn) => projectDesignConversationEntry(state, task, turn))
+        .map((turn) => projectDesignConversationEntry(state, task, turn, this.readDesignMessage))
     );
     const conversation = [...unsettledEntries, ...conversationPage.entries].sort(
       (left, right) => left.turn.order - right.turn.order
@@ -1004,13 +1001,13 @@ export class SqliteTaskStore {
       references: state.designReferences.filter(
         (reference) => reference.designId === designId
       ),
-      attachments: state.attachments
+      attachments: await this.withFaults(state.attachments
         .filter((attachment) => attachment.taskId === designId)
-        .sort((left, right) => left.ordinal - right.ordinal),
+        .sort((left, right) => left.ordinal - right.ordinal)),
       projectFiles: [],
       projectFilesTruncated: false,
       revisions,
-      readyContext: await projectDesignReadyContext(state, task, revisions),
+      readyContext: await projectDesignReadyContext(state, task, revisions, this.readDesignMessage),
       conversation,
       previousConversationCursor: conversationPage.previousCursor,
       chat: projectDesignChat(state, task, conversation),
@@ -1047,7 +1044,7 @@ export class SqliteTaskStore {
       (candidate) => candidate.id === input.designId && candidate.kind === 'DESIGN'
     );
     if (!task) throw new Error('Design not found.');
-    return clone(await projectDesignConversationPage(state, task, input));
+    return clone(await projectDesignConversationPage(state, task, input, this.readDesignMessage));
   }
 
   async getTaskDetail(taskId: string): Promise<TaskDetailSnapshot> {
@@ -1137,7 +1134,7 @@ export class SqliteTaskStore {
       previewGenerations: taskRecords(state.previewGenerations),
       events,
       artifacts: taskRecords(state.artifacts),
-      attachments: taskRecords(state.attachments),
+      attachments: await this.withFaults(taskRecords(state.attachments)),
       textExcerpts: []
     };
   }
@@ -1386,6 +1383,14 @@ export class SqliteTaskStore {
     }
     const turn = this.requireDesignTurn(task.id, input.generationKey);
     return clone(this.attachmentRecordsForDesignTurn(turn));
+  }
+
+  /** The files of a task or a Design as the page gets them: one that is gone or damaged says so. */
+  private withFaults(records: readonly TaskAttachmentRecord[]): Promise<TaskAttachmentRecord[]> {
+    return Promise.all(records.map(async (record) => {
+      const fault = await this.attachmentFiles.fault(record);
+      return fault ? { ...record, fault } : record;
+    }));
   }
 
   taskAttachmentsFolder(taskId: string): string {
@@ -4080,7 +4085,7 @@ export class SqliteTaskStore {
         )
       : undefined;
     const storedMessage = artifact
-      ? await readPrivateArtifactFile(artifact.path, artifact.byteCount)
+      ? await this.artifactText(artifact)
       : undefined;
     const adoptedReferenceIds = input.attachmentDraftId
       ? existing.referenceIds.filter((referenceId) =>
@@ -5476,13 +5481,17 @@ export class SqliteTaskStore {
       if (!artifact) {
         throw new Error(`Artifact not found: ${artifactId}`);
       }
-      const bytes = await this.artifactFiles.read(
-        artifact,
-        ARTIFACT_BYTE_LIMITS[artifact.kind]
-      );
-      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      return this.artifactText(artifact);
     });
   }
+
+  private async artifactText(artifact: ArtifactRecord): Promise<string> {
+    return new TextDecoder('utf-8', { fatal: true }).decode(await this.artifactFiles.read(artifact, ARTIFACT_BYTE_LIMITS[artifact.kind]));
+  }
+
+  /** A Design keeps its messages as files. One that is gone or damaged says so in its place, and the rest of the chat stands. */
+  private readonly readDesignMessage = (artifact: ArtifactRecord): Promise<string> =>
+    this.artifactText(artifact).catch(() => '(This message cannot be read. Its file is missing or damaged.)');
 
   private async cleanupUnpublishedArtifacts(
     artifacts: readonly ArtifactRecord[]
@@ -5818,69 +5827,6 @@ function truncateUtf8Buffer(bytes: Buffer, maxBytes: number): Buffer {
     }
   }
   throw new Error('Task artifact content is not valid UTF-8.');
-}
-
-async function readPrivateArtifactFile(
-  filePath: string,
-  expectedByteCount: number
-): Promise<string> {
-  const before = await fs.lstat(filePath).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') {
-      throw new Error('Stored task artifact file is missing.');
-    }
-    throw error;
-  });
-  if (!before.isFile() || before.isSymbolicLink()) {
-    throw new Error('Stored task artifact is not a regular file.');
-  }
-  assertArtifactOwnedByCurrentUser(before);
-  assertArtifactPrivateMode(before, 0o400);
-  let handle: Awaited<ReturnType<typeof fs.open>>;
-  try {
-    handle = await fs.open(
-      filePath,
-      fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
-    );
-  } catch {
-    throw new Error('Stored task artifact could not be opened safely.');
-  }
-  try {
-    const stat = await handle.stat();
-    if (
-      !stat.isFile() ||
-      stat.dev !== before.dev ||
-      (stat.ino !== 0 && before.ino !== 0 && stat.ino !== before.ino) ||
-      stat.size !== expectedByteCount
-    ) {
-      throw new Error('Stored task artifact changed during read.');
-    }
-    assertArtifactOwnedByCurrentUser(stat);
-    assertArtifactPrivateMode(stat, 0o400);
-    const bytes = await handle.readFile();
-    if (bytes.byteLength !== stat.size) {
-      throw new Error('Stored task artifact changed while it was being read.');
-    }
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } finally {
-    await handle.close();
-  }
-}
-
-function assertArtifactOwnedByCurrentUser(
-  stat: { uid: number | bigint }
-): void {
-  if (!isOwnedByCurrentUser(stat)) {
-    throw new Error('Task artifact entry is not owned by the current user.');
-  }
-}
-
-function assertArtifactPrivateMode(
-  stat: { mode: number | bigint },
-  expected: number
-): void {
-  if (!posixModeMatches(stat, expected)) {
-    throw new Error('Task artifact entry has unsafe permissions.');
-  }
 }
 
 function sameAbsolutePath(left: string, right: string): boolean {
@@ -7602,10 +7548,13 @@ function projectDesignListItem(state: StoreState, task: Task): DesignListItem {
   };
 }
 
+type ReadDesignMessage = (artifact: ArtifactRecord) => Promise<string>;
+
 async function projectDesignConversationPage(
   state: StoreState,
   task: Task,
-  input: Pick<ListDesignConversationRequest, 'beforeCursor' | 'limit'>
+  input: Pick<ListDesignConversationRequest, 'beforeCursor' | 'limit'>,
+  readMessage: ReadDesignMessage
 ): Promise<DesignConversationPage> {
   const limit = input.limit ?? DESIGN_LIMITS.transcriptPageSize;
   if (
@@ -7625,7 +7574,7 @@ async function projectDesignConversationPage(
     .sort((left, right) => left.order - right.order);
   const turns = allTurns.slice(-limit);
   const entries = await Promise.all(
-    turns.map((turn) => projectDesignConversationEntry(state, task, turn))
+    turns.map((turn) => projectDesignConversationEntry(state, task, turn, readMessage))
   );
   return {
     entries,
@@ -7637,14 +7586,14 @@ async function projectDesignConversationPage(
 }
 
 /** Whether a Design's name, repository, or a word in its chat holds what the person looks for. */
-async function designHolds(state: StoreState, task: Task, words: string): Promise<boolean> {
+async function designHolds(state: StoreState, task: Task, words: string, readMessage: ReadDesignMessage): Promise<boolean> {
   const holds = (text: string | undefined) => Boolean(text?.toLocaleLowerCase().includes(words));
   const repository = state.repositories.find((candidate) => candidate.id === task.repositoryId);
   if (holds(task.title) || holds(task.prompt) || (isWorkRepository(repository) && holds(repository?.name))) return true;
   for (const turn of state.designTurns.filter((candidate) => candidate.designId === task.id)) {
     if (holds(state.runs.find((run) => run.id === turn.runId)?.finalMessage)) return true;
     const message = state.artifacts.find((artifact) => artifact.id === turn.messageArtifactId);
-    if (message && holds(await readPrivateArtifactFile(message.path, message.byteCount))) return true;
+    if (message && holds(await readMessage(message))) return true;
   }
   return false;
 }
@@ -7652,7 +7601,8 @@ async function designHolds(state: StoreState, task: Task, words: string): Promis
 async function projectDesignConversationEntry(
   state: StoreState,
   task: Task,
-  turn: DesignTurn
+  turn: DesignTurn,
+  readMessage: ReadDesignMessage
 ): Promise<DesignConversationEntry> {
   const run = turn.runId
     ? state.runs.find((candidate) => candidate.id === turn.runId)
@@ -7666,7 +7616,7 @@ async function projectDesignConversationEntry(
       turn.messageSource === 'TASK_PROMPT'
         ? task.prompt
         : artifact
-          ? await readPrivateArtifactFile(artifact.path, artifact.byteCount)
+          ? await readMessage(artifact)
           : '',
     assistantMessage: run?.finalMessage,
     readyRevision:
@@ -7719,7 +7669,8 @@ function projectDesignChat(state: StoreState, task: Task, entries: readonly Desi
 async function projectDesignReadyContext(
   state: StoreState,
   task: Task,
-  revisions: readonly DesignRevision[]
+  revisions: readonly DesignRevision[],
+  readMessage: ReadDesignMessage
 ): Promise<DesignDetailSnapshot['readyContext']> {
   return Promise.all(
     revisions.slice(-DESIGN_LIMITS.readyContextEntries).map(async (revision) => {
@@ -7727,7 +7678,7 @@ async function projectDesignReadyContext(
       return {
         revision,
         userRequest: sourceRevision
-          ? await readDesignRevisionRequest(state, sourceRevision)
+          ? await readDesignRevisionRequest(state, sourceRevision, readMessage)
           : undefined,
         sourceRevisionOrdinal:
           revision.changeSource === 'RESTORE'
@@ -7768,7 +7719,8 @@ function resolveSourceReadyRevision(
 
 async function readDesignRevisionRequest(
   state: StoreState,
-  revision: DesignRevision
+  revision: DesignRevision,
+  readMessage: ReadDesignMessage
 ): Promise<string | undefined> {
   if (revision.changeSource !== 'AGENT_TURN') return undefined;
   const turn = state.designTurns.find(
@@ -7780,9 +7732,7 @@ async function readDesignRevisionRequest(
   const artifact = turn.messageArtifactId
     ? state.artifacts.find((candidate) => candidate.id === turn.messageArtifactId)
     : undefined;
-  return artifact
-    ? readPrivateArtifactFile(artifact.path, artifact.byteCount)
-    : undefined;
+  return artifact ? readMessage(artifact) : undefined;
 }
 
 /** A conversation page's cursor: the page before it ends just before the turn of `order`. */

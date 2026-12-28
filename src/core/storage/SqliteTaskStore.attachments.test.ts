@@ -263,7 +263,7 @@ describe('SqliteTaskStore attachments', () => {
     await expect(fs.access(delivery.absolutePath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('fails closed when a task-owned attachment is tampered with', async () => {
+  it('does not hand out a file that was changed on the disk, and says so at it', async () => {
     const dir = await temporaryDirectory();
     const worktreePath = await temporaryDirectory();
     const store = await createStore(dir);
@@ -282,64 +282,8 @@ describe('SqliteTaskStore attachments', () => {
 
     await closeStore(store);
     const restarted = await createStore(dir);
-    await expect(restarted.verifyTaskAttachments(task.id)).rejects.toThrow(
-      'Managed file does not match its authoritative metadata'
-    );
-  });
-
-  it('preserves durable task records when a referenced attachment is missing at startup', async () => {
-    const dir = await temporaryDirectory();
-    const store = await createStore(dir);
-    const { draftId } = await stageText(store, 'missing.txt', 'authoritative bytes');
-    const attachedTask = await store.createTask({
-      title: 'Attached task',
-      prompt: 'Use the attachment.',
-      repositoryId: (await addTestRepository(store, dir)).id,
-      attachmentDraftId: draftId
-    });
-    const siblingTask = await store.createTask({
-      title: 'Sibling task',
-      prompt: 'Remain durable.',
-      repositoryId: (await addTestRepository(store, dir)).id
-    });
-    const [delivery] = await store.verifyTaskAttachments(attachedTask.id);
-    await closeStore(store);
-
-    await fs.unlink(delivery.absolutePath);
-
-    const restarted = await createStore(dir);
-    await expect(restarted.snapshot()).rejects.toMatchObject({ code: 'ENOENT' });
-    const durable = await persistenceFixture(restarted).database.read((reader) => ({
-      taskIds: reader
-        .all<{ id: string }>('SELECT id FROM tasks ORDER BY id')
-        .map(({ id }) => id),
-      attachmentOwners: reader
-        .all<{ task_id: string }>('SELECT task_id FROM task_attachments')
-        .map(({ task_id }) => task_id)
-    }));
-    expect(durable.taskIds).toEqual(
-      expect.arrayContaining([attachedTask.id, siblingTask.id])
-    );
-    expect(durable.attachmentOwners).toContain(attachedTask.id);
-  });
-
-  it.runIf(process.platform !== 'win32')('fails closed when a task-owned attachment is writable at restart', async () => {
-    const dir = await temporaryDirectory();
-    const store = await createStore(dir);
-    const { draftId } = await stageText(store, 'restart.txt', 'authoritative bytes');
-    const task = await store.createTask({
-      title: 'Restart boundary breach',
-      prompt: 'Use the attachment.',
-      repositoryId: (await addTestRepository(store, dir)).id,
-      attachmentDraftId: draftId
-    });
-    const [attachment] = await store.verifyTaskAttachments(task.id);
-    await fs.chmod(attachment.absolutePath, 0o644);
-
-    await closeStore(store);
-    await expect(createStore(dir)).rejects.toThrow(
-      'Managed file failed its integrity check'
-    );
+    expect((await restarted.getTaskDetail(task.id)).attachments[0]?.fault).toBe('DAMAGED');
+    await expect(restarted.verifyTaskAttachments(task.id)).rejects.toThrow('restart.txt was changed on the disk, so it cannot be used');
   });
 
 });

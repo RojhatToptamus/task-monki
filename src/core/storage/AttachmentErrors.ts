@@ -1,4 +1,6 @@
+import type { AttachmentFault } from '../../shared/attachments';
 import { UserFacingError } from '../../shared/userFacingError';
+
 export type AttachmentStoreErrorCode =
   | 'ATTACHMENT_INVALID_REQUEST'
   | 'ATTACHMENT_UNSUPPORTED_TYPE'
@@ -10,6 +12,7 @@ export type AttachmentStoreErrorCode =
   | 'ATTACHMENT_NOT_FOUND'
   | 'ATTACHMENT_CONFLICT'
   | 'ATTACHMENT_INTEGRITY_MISMATCH'
+  | 'ATTACHMENT_FAULTY'
   | 'ATTACHMENT_STORAGE_QUOTA_EXCEEDED'
   | 'ATTACHMENT_INSUFFICIENT_SPACE'
   | 'ATTACHMENT_STORAGE_ERROR';
@@ -23,6 +26,12 @@ export class AttachmentStoreError extends UserFacingError {
     super(message);
     this.name = 'AttachmentStoreError';
   }
+}
+
+/** One file that the person gave cannot be used any more. Nothing else is wrong. */
+export function attachmentFaultError(displayName: string, fault: AttachmentFault): AttachmentStoreError {
+  return new AttachmentStoreError('ATTACHMENT_FAULTY',
+    `${displayName} ${fault === 'MISSING' ? 'is missing from Task Monki\'s folder' : 'was changed on the disk'}, so it cannot be used. Add it again.`, 409);
 }
 
 export function attachmentIntegrityError(): AttachmentStoreError {
