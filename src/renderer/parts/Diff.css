@@ -120,7 +120,7 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 
 /* Whose words they are stands before the line of the code, so all words begin on it. */
 /* Its mark hangs before the line of the words, or stands inside where nothing is before them (--p-said-in). */
-.p-said { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; padding-left: var(--p-said-in, 0px); }
+.p-said { --p-said-size: var(--t-body); --p-said-line: var(--lh-prose); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; padding-left: var(--p-said-in, 0px); }
 .p-said + .p-said { padding-top: 8px; border-top: 1px solid var(--hair); }
 .p-said__who { position: absolute; top: 2px; right: calc(100% + 8px - var(--p-said-in, 0px)); display: flex; }
 .p-said + .p-said > .p-said__who { top: 10px; }

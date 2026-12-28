@@ -30,7 +30,7 @@
 .p-stage:last-child { min-height: 100cqb; }
 @container p-scroller (max-width: 1179px) { .p-stage { grid-template-columns: 320px minmax(0, 1fr); } }
 /* Its first line and the first head beside it stand on one line. Words higher than the page scroll in themselves, with room for a ring of focus. */
-.p-stage__words { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; max-height: 100cqb; margin: 0 -12px; padding: var(--p-wide) 12px var(--p-first); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.p-stage__words { --p-long-size: var(--t-read); --p-long-line: var(--lh-read); position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; max-height: 100cqb; margin: 0 -12px; padding: var(--p-wide) 12px var(--p-first); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .p-stage__place { margin: -4px 0 -12px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-body); }
 .p-stage__output { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding-top: var(--p-first); }
 /* It takes no room, and comes when the words have passed. */
