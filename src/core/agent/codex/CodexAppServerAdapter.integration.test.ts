@@ -2393,7 +2393,10 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
-  it('ends a Codex that opens a thread with other permissions, keeps the message unsent, and closes only that thread', async () => {
+  it.each([
+    ['ends', undefined],
+    ['does not confirm that it ended', 'Timed out finalizing the exit.']
+  ])('ends a Codex that opens a thread with other permissions, keeps the message unsent, and closes only that thread, where the program %s', async (_ending, failure) => {
     const dir = await testDirectory('task-monki-access-refused-');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -2412,6 +2415,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await waitForRunStatus(store, working.id, 'RUNNING');
     const full = { ...task.agentSettings, sandbox: 'DANGER_FULL_ACCESS' as const, networkAccess: true, approvalPolicy: 'never' };
     const refused = 'Codex did not keep the access that you chose';
+    if (failure) {
+      const { supervisor } = adapter as unknown as { supervisor: CodexAppServerSupervisor };
+      const terminate = supervisor.terminateUnresponsive.bind(supervisor);
+      vi.spyOn(supervisor, 'terminateUnresponsive').mockImplementationOnce(async (reason) => { await terminate(reason); throw new Error(failure); });
+    }
     await expect(turn({ task, iteration, worktree }, 'Go on.', full, 'FOLLOW_UP')).rejects.toThrow(refused);
     const failed = (await store.snapshot()).runs.find((run) => run.taskId === task.id && run.requestedSettings.sandbox === 'DANGER_FULL_ACCESS')!;
     expect(failed).toMatchObject({ status: 'FAILED' });

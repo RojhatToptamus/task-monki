@@ -3142,8 +3142,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       // one has no thread loaded. No words went out yet: the message is not sent, and never "not known".
       const words = 'Codex did not keep the access that you chose, so Task Monki closed its session before your message went out. Start the app again to go on.';
       this.closedThreads.set(input.providerReference, words);
-      await this.supervisor.terminateUnresponsive(`Codex ${input.operation} returned an unattested permission profile: ${errorMessage(cause)}`);
-      throw new CodexProviderMutationDeliveryError(input.operation, 'NOT_DELIVERED', new UserFacingError(words));
+      const ending = await this.supervisor.terminateUnresponsive(`Codex ${input.operation} returned an unattested permission profile: ${errorMessage(cause)}`)
+        .then(() => undefined, errorMessage);
+      throw new CodexProviderMutationDeliveryError(input.operation, 'NOT_DELIVERED', new UserFacingError(words, ending ? { detail: ending } : {}));
     }
   }
 
