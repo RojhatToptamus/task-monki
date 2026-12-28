@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent, type Dra
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
-import type { AttachmentContent, AttachmentDescriptor, AttachmentKind } from '../../shared/attachments';
+import { ATTACHMENT_FAULT_WORDS, type AttachmentContent, type AttachmentDescriptor, type AttachmentFault, type AttachmentKind } from '../../shared/attachments';
 import { attachmentWords } from '../model/attachmentWords';
 import { Dialog } from './Dialog';
 import { Presence } from './presence';
@@ -56,19 +56,19 @@ export function Attachment({ item, disabled, onRemove, onPreviewOpenChange }: {
     remove={{ label: `Remove ${file.name}`, disabled, onClick: onRemove }} />;
 }
 
-/** A file that its host keeps. */
+/** A file that its host keeps. One that is missing or damaged says so in place of its size, and opens nothing. */
 export function StoredAttachment({ attachment, label, disabled = false, onRemove, onRead, onPreviewOpenChange }: {
-  attachment: AttachmentDescriptor;
+  attachment: AttachmentDescriptor & { fault?: AttachmentFault };
   label?: string;
   disabled?: boolean;
   onRemove?(): void;
   onRead?(): Promise<AttachmentContent>;
   onPreviewOpenChange?(open: boolean): void;
 }) {
-  const { displayName, kind, byteCount } = attachment;
-  return <FileTile name={displayName} byteCount={byteCount} kind={kind} {...(label ? { label } : {})}
-    {...(onRead && kind === 'image' ? { picture: <StoredPicture read={onRead} /> } : {})}
-    {...(onRead && kind !== 'file' ? { preview: { read: onRead, onOpenChange: onPreviewOpenChange } } : {})}
+  const { displayName, kind, byteCount, fault } = attachment;
+  return <FileTile name={displayName} byteCount={byteCount} kind={kind} {...(label ? { label } : {})} {...(fault ? { fault: ATTACHMENT_FAULT_WORDS[fault] } : {})}
+    {...(onRead && !fault && kind === 'image' ? { picture: <StoredPicture read={onRead} /> } : {})}
+    {...(onRead && !fault && kind !== 'file' ? { preview: { read: onRead, onOpenChange: onPreviewOpenChange } } : {})}
     {...(onRemove ? { remove: { label: `Remove ${displayName} from this message`, disabled, onClick: onRemove } } : {})} />;
 }
 
@@ -79,27 +79,30 @@ interface PreviewProps {
 }
 
 /** One file as a tile. A picture is the picture itself; another file says its name and one fact of it. */
-function FileTile({ name, byteCount, kind, label, error, picture, preview, remove }: {
+function FileTile({ name, byteCount, kind, label, error, fault, picture, preview, remove }: {
   name: string;
   byteCount: number;
   kind: AttachmentKind | undefined;
   /** What the file is here, such as a reference. */
   label?: string;
+  /** Why it cannot be sent, said as it happens. */
   error?: string;
+  /** What is wrong with a file that was sent before. */
+  fault?: string;
   picture?: ReactNode;
   preview?: PreviewProps;
   remove?: { label: string; disabled: boolean; onClick(): void };
 }) {
   const words = attachmentWords(name, byteCount);
   return (
-    <li className="p-attachment" data-picture={picture ? '' : undefined} data-failed={error ? '' : undefined}>
+    <li className="p-attachment" data-picture={picture ? '' : undefined} data-failed={error || fault ? '' : undefined}>
       {picture && preview ? <AttachmentPreview {...preview} name={name} picture={picture} />
         : <>
           <Icon name={kind === 'image' ? 'picture' : 'file-text'} />
           <span className="p-attachment__body">
             {preview ? <AttachmentPreview {...preview} name={words.name} /> : <span className="p-attachment__name" title={name}>{words.name}</span>}
             <span className="p-attachment__meta" {...(error ? { role: 'alert', 'aria-live': 'assertive' as const, 'aria-atomic': true } : {})}>
-              {error ?? <>{label ? <span className="p-attachment__label">{label}</span> : null}{words.facts}</>}
+              {error ?? fault ?? <>{label ? <span className="p-attachment__label">{label}</span> : null}{words.facts}</>}
             </span>
           </span>
         </>}

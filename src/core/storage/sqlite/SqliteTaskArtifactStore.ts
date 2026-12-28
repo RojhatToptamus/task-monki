@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { type Dirent } from 'node:fs';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ArtifactRecord } from '../../../shared/contracts';
 import {
@@ -75,6 +73,7 @@ export class SqliteTaskArtifactStore {
     return this.managedFiles.deleteAfterReferenceCommit(storageKey);
   }
 
+  /** Removes the files that no record names. A file is checked when it is read, so a damaged one is a fault of what needs it, and of nothing else. */
   async reconcile(records: readonly ArtifactRecord[]): Promise<void> {
     await this.init();
     const expectedKeys = new Set<string>();
@@ -84,14 +83,8 @@ export class SqliteTaskArtifactStore {
         throw new Error('Task artifact records contain a duplicate immutable revision.');
       }
       expectedKeys.add(reference.storageKey);
-      await this.managedFiles.verify(reference);
     }
-
-    for (const storageKey of await collectStorageKeys(this.artifactRoot, this.managedFileRoot)) {
-      if (!expectedKeys.has(storageKey)) {
-        await this.managedFiles.deleteAfterReferenceCommit(storageKey);
-      }
-    }
+    await this.managedFiles.removeUnnamed('task/artifacts', expectedKeys);
   }
 
   private absolutePath(storageKey: string): string {
@@ -108,37 +101,4 @@ function artifactStorageKey(artifactId: string, revisionId: string, sha256: stri
 
 function assertArtifactId(artifactId: string): void {
   if (!UUID.test(artifactId)) throw new Error('Task artifact id is invalid.');
-}
-
-async function collectStorageKeys(directory: string, root: string): Promise<string[]> {
-  const keys: string[] = [];
-  const visit = async (current: string): Promise<void> => {
-    for (const entry of await readDirectory(current)) {
-      const absolute = path.join(current, entry.name);
-      if (entry.isSymbolicLink() || (!entry.isDirectory() && !entry.isFile())) {
-        throw new Error('Task artifact directory contains an unsafe entry.');
-      }
-      if (entry.isDirectory()) {
-        await visit(absolute);
-      } else {
-        if (/^\..+\.task-monki-[0-9a-f-]{36}\.tmp$/u.test(entry.name)) continue;
-        const relative = path.relative(root, absolute);
-        if (relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-          throw new Error('Task artifact escaped the managed-file root.');
-        }
-        keys.push(relative.split(path.sep).join('/'));
-      }
-    }
-  };
-  await visit(directory);
-  return keys;
-}
-
-async function readDirectory(directory: string): Promise<Dirent<string>[]> {
-  try {
-    return await fs.readdir(directory, { withFileTypes: true, encoding: 'utf8' });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
 }

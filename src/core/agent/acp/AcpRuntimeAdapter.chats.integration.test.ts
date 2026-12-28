@@ -347,6 +347,21 @@ describe('a chat with an ACP agent', () => {
     await vi.waitFor(async () => expect((await detail()).runs.find((candidate) => candidate.id === next.id)!.status).toBe('COMPLETED'), { timeout: 10_000, interval: 25 });
   }, TIMEOUT);
 
+  it('goes on with the chat\'s story where the agent no longer has the session, and says so', async () => {
+    const s = await chatHost();
+    const first = await s.turn('[agent-test:answer] The word is pelican.');
+    await s.ended(first.id);
+    await s.close();
+    // As Claude Code does by itself with sessions that are old.
+    await fs.rm(path.join(s.environment.root, 'runtime', 'home', 'deterministic-acp-sessions'), { recursive: true });
+    const again = await openHost(s.environment);
+    cleanups.push(again.close);
+    const next = await sendTurn(again.service, { taskId: s.task.id, text: '[agent-test:answer] Which word?' });
+    expect(next.sessionId).not.toBe(first.sessionId);
+    expect(next.handover).toEqual({ messages: 1, messagesTotal: 1, answers: 1, answersTotal: 1 });
+    expect((await s.prompts()).at(-1)!.join('\n')).toContain('The word is pelican.');
+  }, TIMEOUT);
+
   it('hands a message to the running turn, and opens the next turn with one that came as it ended', async () => {
     const s = await chatHost({ confirmsSteering: true });
     const run = await s.turn('[agent-test:cancel] Wait.');

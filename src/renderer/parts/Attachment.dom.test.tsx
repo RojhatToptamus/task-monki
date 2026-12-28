@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { AttachmentDescriptor } from '../../shared/attachments';
+import type { AttachmentDescriptor, TaskAttachmentRecord } from '../../shared/attachments';
 import { StoredAttachment } from './Attachment';
 
 it('allows selecting a filename without opening its preview, then restores focus after preview', async () => {
@@ -25,6 +25,15 @@ it('allows selecting a filename without opening its preview, then restores focus
 });
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it('says in place of its size that a kept file is missing or damaged, and offers nothing to open', () => {
+  const onRead = vi.fn();
+  const file = (displayName: string, kind: 'image' | 'text', fault: 'MISSING' | 'DAMAGED') => ({ id: displayName, displayName, kind, byteCount: 5, fault }) as TaskAttachmentRecord;
+  render(<ul><StoredAttachment attachment={file('plan.png', 'image', 'MISSING')} onRead={onRead} /><StoredAttachment attachment={file('notes.txt', 'text', 'DAMAGED')} onRead={onRead} /></ul>);
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['plan.pngMissing', 'notes.txtDamaged']);
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(onRead).not.toHaveBeenCalled();
+});
 
 it('shows every picture of a message, although the host lets few reads run at once and refuses some', async () => {
   vi.stubGlobal('IntersectionObserver', class {

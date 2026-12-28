@@ -1632,7 +1632,9 @@ describe('SqliteAgentRuntimeStore', () => {
     await fs.chmod(updatedPath, 0o600);
     await fs.writeFile(updatedPath, 'tampered');
     await fs.chmod(updatedPath, 0o400);
-    await expect(fixture.openStore().snapshot()).rejects.toThrow(/managed file|integrity/i);
+    const damaged = fixture.openStore();
+    expect((await damaged.snapshot()).runs).toHaveLength(1);
+    await expect(damaged.readArtifact(prompt.id)).rejects.toThrow(/managed file|integrity/i);
   });
 
   it('purges only settled task runtime records and their artifact files', async () => {

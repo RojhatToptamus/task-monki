@@ -2297,7 +2297,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           sourceSession: { localSessionId: copied.id, providerSessionId: copied.providerSessionId },
           localSessionId: session.id,
           settings,
-          copy: true,
           ...(through?.providerTurnId ? { throughProviderTurnId: through.providerTurnId } : {})
         }).catch((error: unknown) => {
           // A copy changes nothing in its source: without one, the side chat starts from the chat's story.
@@ -2413,7 +2412,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           settings,
           attachmentRecords: taskAttachments,
           withEarlierFiles: () => attachmentsOf(true),
-          attachments,
           error,
           billing: admitted.billing
         });
@@ -3020,7 +3018,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     attachmentRecords: readonly TaskAttachmentRecord[];
     /** The turn's files with the text files of the chat's earlier messages. */
     withEarlierFiles(): Promise<TaskAttachmentRecord[]>;
-    attachments: AgentTurnAttachment[];
     error: AgentProviderSessionMissingError;
     billing: ConnectionBilling;
   }): Promise<RunRecord> {
@@ -3043,7 +3040,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       `missing-provider-session-run:${current.id}`
     );
 
-    const forks = input.error.operation === 'thread/fork' && Boolean(input.adapter.forkSession) && Boolean(input.sourceSession.providerSessionId);
     const replacementSessionId = randomUUID();
     const replacementSessionOperation =
       `replacement-session:${input.sourceSession.id}:${current.id}`;
@@ -3073,20 +3069,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       ...(input.sourceSession.accountHash ? { accountHash: input.sourceSession.accountHash } : {})
     });
     await this.store.recordAgentSessionCreated(replacementSession);
-    // The agent's own copy keeps its memory, so only a session without one gets the chat's story.
-    const copied = forks ? await this.copySession(input.adapter, {
-      sourceSession: {
-        localSessionId: input.sourceSession.id,
-        providerSessionId: input.sourceSession.providerSessionId!
-      },
-      localSessionId: replacementSession.id,
-      settings: input.settings,
-      attachments: input.attachments
-    }).catch((error: unknown) => {
-      if (!(error instanceof AgentProviderSessionMissingError)) throw error;
-      return undefined;
-    }) : undefined;
-    const lost = copied ? undefined : await input.input.afterLoss?.();
+    const lost = await input.input.afterLoss?.();
     const attachmentRecords = lost ? await input.withEarlierFiles() : input.attachmentRecords;
 
     const replacementRun = await this.taskRuntime.createTaskRun({
@@ -3120,7 +3103,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           input.input.task.id
         )
       );
-      replacementSession = copied ?? await input.adapter.createSession({
+      replacementSession = await input.adapter.createSession({
         runtimeId: replacementSession.runtimeId,
         localSessionId: replacementSession.id,
         taskId: replacementSession.taskId,

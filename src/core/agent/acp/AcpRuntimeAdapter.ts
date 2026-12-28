@@ -125,6 +125,7 @@ import { AgentConnectionRefusedError, type AgentConnectionRefusalReason } from '
 import {
   acpPermissionKindForAgentAction,
   acpConnectionRefusal,
+  acpSessionIsGone,
   acpThoughtLevelSelector,
   mapAcpPlanEntries,
   mapAcpStopReason,
@@ -1944,6 +1945,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       );
     } catch (cause) {
       if (design) await this.releaseDesignToolGrantSafely(design.localSessionId);
+      if (acpSessionIsGone(cause)) throw new AgentProviderSessionMissingError(method, `${this.descriptor.displayName} no longer has this session.`);
       const error = mapMutationError(method, cause);
       this.setSessionFailurePreflight(error);
       throw this.sessionFailure(error);

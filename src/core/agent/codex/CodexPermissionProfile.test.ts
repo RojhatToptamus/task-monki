@@ -32,9 +32,10 @@ describe('Codex permission profile', () => {
     });
 
     const profileId = config.default_permissions as string;
-    expect(profileId).toMatch(/^task_monki_session-1_[a-f0-9]{16}$/u);
+    expect(profileId).toMatch(/^task_monki_session-1_[a-f0-9]{24}$/u);
     expect(config).toEqual({
       model_reasoning_effort: 'high',
+      thread_unload_delay_secs: 0,
       default_permissions: profileId,
       permissions: {
         [profileId]: {
@@ -63,16 +64,14 @@ describe('Codex permission profile', () => {
       worktreePath: worktree
     }) as { permissions: Record<string, unknown> };
 
-    expect(config.permissions).toEqual({
-      'task_monki_session-2': {
-        filesystem: {
-          ':minimal': 'read',
-          ...systemCryptoConfig,
-          [worktree]: 'read'
-        },
-        network: { enabled: true }
-      }
-    });
+    expect(Object.values(config.permissions)).toEqual([{
+      filesystem: {
+        ':minimal': 'read',
+        ...systemCryptoConfig,
+        [worktree]: 'read'
+      },
+      network: { enabled: true }
+    }]);
   });
 
   it('adds an exact read-only Git common directory without widening the worktree grant', () => {
@@ -90,7 +89,7 @@ describe('Codex permission profile', () => {
       >;
     };
 
-    expect(config.permissions['task_monki_review-session']?.filesystem).toEqual({
+    expect(Object.values(config.permissions)[0]?.filesystem).toEqual({
       ':minimal': 'read',
       ...systemCryptoConfig,
       [worktree]: 'read',
@@ -149,7 +148,7 @@ describe('Codex permission profile', () => {
         attachmentPaths: [path.join(worktree, '..data', 'file.txt')]
       })
     ).toThrow('outside the task worktree');
-    expect(() => codexPermissionProfileId('bad/id', 'WORKSPACE_WRITE')).toThrow(
+    expect(() => codexPermissionProfileId('bad/id', 'WORKSPACE_WRITE', {})).toThrow(
       'invalid session id'
     );
   });
@@ -169,25 +168,19 @@ describe('Codex permission profile', () => {
     expect(config.permissions[profileId]?.network.enabled).toBe(true);
   });
 
-  it('uses a stable, exact profile id for each attachment scope', () => {
-    const worktree = nativeAbsolute('worktrees', 'task-3');
-    const first = nativeAbsolute('attachments', 'first.txt');
-    const second = nativeAbsolute('attachments', 'second.txt');
-    const create = (attachmentPaths: string[]) =>
+  it('names a profile after what it allows, so the name that Codex answers with proves it', () => {
+    const name = (attachments: string[] = [], settings: { sandbox?: 'READ_ONLY' | 'WORKSPACE_WRITE'; networkAccess?: boolean; reasoningEffort?: string } = {}, sessionId = 'session-3') =>
       codexPermissionProfileConfig({
-        sessionId: 'session-3',
-        settings: { sandbox: 'WORKSPACE_WRITE', networkAccess: false },
-        worktreePath: worktree,
-        attachmentPaths
-      }) as { default_permissions: string };
+        sessionId,
+        settings: { sandbox: 'WORKSPACE_WRITE', networkAccess: false, ...settings },
+        worktreePath: nativeAbsolute('worktrees', 'task-3'),
+        attachmentPaths: attachments.map((file) => nativeAbsolute('attachments', file))
+      }).default_permissions;
 
-    expect(create([first, second]).default_permissions).toBe(
-      create([second, first]).default_permissions
-    );
-    expect(create([first]).default_permissions).not.toBe(
-      create([second]).default_permissions
-    );
-    expect(create([]).default_permissions).toBe('task_monki_session-3');
+    expect(name(['1.txt', '2.txt'])).toBe(name(['2.txt', '1.txt']));
+    expect(name([], { reasoningEffort: 'high' })).toBe(name());
+    const others = [name(), name(['1.txt']), name(['2.txt']), name([], { networkAccess: true }), name([], { sandbox: 'READ_ONLY' }), name([], {}, 'session-4')];
+    expect(new Set(others).size).toBe(others.length);
   });
 
   it('requires the exact active profile and sole runtime worktree root', () => {
@@ -195,8 +188,7 @@ describe('Codex permission profile', () => {
     const other = nativeAbsolute('other');
     expect(() =>
       assertCodexPermissionProfileEvidence({
-        sessionId: 'session-1',
-        sandbox: 'WORKSPACE_WRITE',
+        expectedProfileId: 'task_monki_session-1',
         worktreePath: worktree,
         response: {
           activePermissionProfile: {
@@ -209,8 +201,7 @@ describe('Codex permission profile', () => {
     ).not.toThrow();
     expect(() =>
       assertCodexPermissionProfileEvidence({
-        sessionId: 'session-1',
-        sandbox: 'DANGER_FULL_ACCESS',
+        expectedProfileId: ':danger-full-access',
         worktreePath: worktree,
         response: {
           activePermissionProfile: {
@@ -245,8 +236,7 @@ describe('Codex permission profile', () => {
     ]) {
       expect(() =>
         assertCodexPermissionProfileEvidence({
-          sessionId: 'session-1',
-          sandbox: 'WORKSPACE_WRITE',
+          expectedProfileId: 'task_monki_session-1',
           worktreePath: worktree,
           response
         })
@@ -255,8 +245,7 @@ describe('Codex permission profile', () => {
 
     expect(() =>
       assertCodexPermissionProfileEvidence({
-        sessionId: 'session-1',
-        sandbox: 'WORKSPACE_WRITE',
+        expectedProfileId: 'task_monki_session-1',
         worktreePath: process.cwd(),
         response: {
           activePermissionProfile: {
@@ -275,8 +264,7 @@ describe('Codex permission profile', () => {
       const worktree = nativeAbsolute('worktrees', 'task-case');
       expect(() =>
         assertCodexPermissionProfileEvidence({
-          sessionId: 'session-case',
-          sandbox: 'WORKSPACE_WRITE',
+          expectedProfileId: 'task_monki_session-case',
           worktreePath: worktree.toUpperCase(),
           response: {
             activePermissionProfile: {

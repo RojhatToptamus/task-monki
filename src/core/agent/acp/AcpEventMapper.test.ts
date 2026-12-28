@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  acpSessionIsGone,
   interactionActionsForAcpOptions,
   mapAcpToolKind,
   mapAcpStopReason,
@@ -8,6 +9,7 @@ import {
   requestedNativeConfigValues,
   textFromAcpContent
 } from './AcpEventMapper';
+import { AcpRpcError } from './AcpRpcClient';
 import { TEST_ACP_PROFILE } from '../../../testSupport/acpRuntimeProfile';
 import { assertAcpExecutionPolicy } from './AcpRuntimeAdapter';
 import type { AcpPermissionOption } from './AcpProtocol';
@@ -18,6 +20,23 @@ const options: AcpPermissionOption[] = [
   { optionId: 'provider-reject-11', name: 'Reject', kind: 'reject_once' },
   { optionId: 'provider-never-99', name: 'Always reject', kind: 'reject_always' }
 ];
+
+describe('a session that the agent no longer has', () => {
+  // What each agent answered in December 2026 when it was asked to resume or load a session that is not there.
+  it.each([
+    ['Claude', -32002, 'Resource not found', { sessionId: 's' }],
+    ['OpenCode', -32602, 'Invalid params: session not found: ses_1', { sessionId: 'ses_1' }],
+    ['Grok', -32603, 'Path not found.', { detail: 'No such file or directory (os error 2)', code: 'FS_NOT_FOUND' }],
+    ['Antigravity, to resume', -32603, 'Failed to read session 01a2; retry, or load it with session/load', undefined],
+    ['Antigravity, to load', -32002, 'Session not found: 01a2', undefined]
+  ])('%s', (_agent, code, message, data) => expect(acpSessionIsGone(new AcpRpcError(code, message, data))).toBe(true));
+
+  it('is not one whose agent only failed, is signed out or got wrong settings', () => {
+    for (const error of [new AcpRpcError(-32603, 'Internal error'), new AcpRpcError(-32000, 'Authentication required'), new AcpRpcError(-32602, 'Invalid params'), new Error('session not found')]) {
+      expect(acpSessionIsGone(error)).toBe(false);
+    }
+  });
+});
 
 describe('ACP event mapping', () => {
   it('keeps generic provider search distinct from external fetch activity', () => {

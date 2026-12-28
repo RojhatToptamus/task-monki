@@ -233,13 +233,13 @@ reconciliation:
    temporary files.
 4. `AppDatabase` opens SQLite. It verifies the application id and schema
    version, or creates the schema in a new file. Then it runs SQLite integrity checks.
-5. The runtime store loads and verifies its records and artifacts. It reads its log of
+5. The runtime store loads and verifies its records. It reads its log of
    events in pages, checks each one and their order, and keeps none. It retries
    garbage collection and reconciles retained protocol journals. The settings
    store initializes.
 6. The service loads and verifies Design drafts. It registers retained
-   attachment drafts. Then the Task store loads and verifies its records and
-   managed files. It retries garbage collection and reconciles owned files.
+   attachment drafts. Then the Task store loads and verifies its
+   records. It retries garbage collection and removes the files that no record names.
 7. The service uses the recovery order in `CRASH_RECOVERY.md`. Previewhost
    reconciles its own runtime records and validates secret storage independently.
 
@@ -247,9 +247,17 @@ A missing database is valid only for a new profile or an empty first-start
 directory skeleton. Startup preserves all suspicious residue and fails closed.
 It never turns interrupted restore state into a new empty profile.
 
-An integrity, identity, schema, relationship, or startup-loaded managed-file
-failure aborts startup. Other managed bytes are verified before use and fail
-closed. Task Monki does not
+The database is the profile. If its integrity, identity, schema, or relationships fail,
+startup stops. One file beside it never keeps a person from the rest of their work:
+
+- Startup checks no managed file. The code that uses a file checks its size and SHA-256
+  first, follows no link, and refuses a file that is missing or changed.
+- Such a file is a fault of the one message, turn, or Design that needs it, which says so.
+- If only the rights of a file changed and its content is right, its rights are set again.
+- The clean-up removes plain files that no record names. It leaves everything else, such as
+  a link or the `.DS_Store` of Finder, and a file that it cannot remove is no fault.
+
+Task Monki does not
 silently repair payloads, adopt unreferenced files, or reinterpret an
 unidentified database. External mutations can have succeeded before a stop.
 Task Monki observes them through their owning systems. It never replays an
@@ -463,8 +471,8 @@ tasks and runs. This gate is a verified workload, not a storage limit or a pagin
   person starts fresh.
 - Keep file publication outside and reference changes inside the smallest
   transaction that prevents partial user-visible state.
-- Test transaction rollback, process interruption, and corrupt or missing
-  managed bytes.
+- Test transaction rollback and process interruption. `damagedFiles.integration.test.ts`
+  damages every managed file of a profile: a new kind of file belongs in it.
 - Test payload and index disagreement, the refusal of another schema, and
   concurrent backup activity.
 - Test restore verification, activation errors, and external-operation

@@ -7,6 +7,7 @@ import {
   ensurePrivateDirectory,
   hasNoGroupOrOtherPosixAccess,
   isOwnedByCurrentUser,
+  posixModeMatches,
   syncDirectoryIfSupported
 } from '../../filesystem/secureFilesystem';
 
@@ -21,19 +22,6 @@ export interface ManagedFileReference {
   storageKey: string;
   byteCount: number;
   sha256: string;
-}
-
-export interface ManagedFileIntegrityIssue {
-  storageKey: string;
-  kind: 'MISSING' | 'CORRUPT' | 'ORPHAN' | 'UNSAFE';
-  detail: string;
-  actual?: Pick<ManagedFileReference, 'byteCount' | 'sha256'>;
-}
-
-export interface ManagedFileIntegrityReport {
-  checkedReferences: number;
-  checkedFiles: number;
-  issues: ManagedFileIntegrityIssue[];
 }
 
 export interface ManagedFileStoreOptions {
@@ -256,82 +244,19 @@ export class ManagedFileStore {
     await this.enqueue(async () => undefined);
   }
 
-  async inspect(references: readonly ManagedFileReference[]): Promise<ManagedFileIntegrityReport> {
+  /**
+   * Removes the files below `folder` that no record names. It judges nothing else: a link, a file of the system, such as
+   * the one Finder leaves, or a file that cannot be removed stays, and is no reason to keep the rest from the person.
+   */
+  async removeUnnamed(folder: string, named: ReadonlySet<string>): Promise<number> {
     await this.init();
-    const expected = new Map<string, ManagedFileReference>();
-    for (const reference of references) {
-      assertReference(reference);
-      const duplicate = expected.get(reference.storageKey);
-      if (
-        duplicate &&
-        (duplicate.byteCount !== reference.byteCount || duplicate.sha256 !== reference.sha256)
-      ) {
-        throw new Error(`Conflicting managed file references for ${reference.storageKey}.`);
-      }
-      expected.set(reference.storageKey, reference);
+    assertStorageKey(folder);
+    let removed = 0;
+    for (const storageKey of await regularFiles(this.pathFor(folder), folder)) {
+      if (named.has(storageKey) || !isStorageKey(storageKey)) continue;
+      if (await this.deleteAfterReferenceCommit(storageKey).catch(() => 'KEPT') === 'DELETED') removed += 1;
     }
-
-    const files = await collectManagedFiles(this.rootDirectory);
-    const byKey = new Map(
-      files.filter((file) => !file.temporary).map((file) => [file.storageKey, file])
-    );
-    const issues: ManagedFileIntegrityIssue[] = [];
-
-    for (const reference of expected.values()) {
-      const file = byKey.get(reference.storageKey);
-      if (!file) {
-        issues.push({
-          storageKey: reference.storageKey,
-          kind: 'MISSING',
-          detail: 'The authoritative record references a file that is not present.'
-        });
-        continue;
-      }
-      try {
-        const actual = await inspectPrivateImmutableFile(file.absolutePath);
-        if (actual.byteCount !== reference.byteCount || actual.sha256 !== reference.sha256) {
-          issues.push({
-            storageKey: reference.storageKey,
-            kind: 'CORRUPT',
-            detail: 'The managed file does not match its authoritative size and digest.',
-            actual
-          });
-        }
-      } catch (error) {
-        issues.push({
-          storageKey: reference.storageKey,
-          kind: 'UNSAFE',
-          detail: errorMessage(error)
-        });
-      }
-    }
-
-    for (const file of byKey.values()) {
-      if (expected.has(file.storageKey)) continue;
-      try {
-        issues.push({
-          storageKey: file.storageKey,
-          kind: 'ORPHAN',
-          detail: 'The managed file has no authoritative database reference.',
-          actual: await inspectPrivateImmutableFile(file.absolutePath)
-        });
-      } catch (error) {
-        issues.push({
-          storageKey: file.storageKey,
-          kind: 'UNSAFE',
-          detail: errorMessage(error)
-        });
-      }
-    }
-
-    issues.sort((left, right) =>
-      left.storageKey.localeCompare(right.storageKey) || left.kind.localeCompare(right.kind)
-    );
-    return {
-      checkedReferences: expected.size,
-      checkedFiles: byKey.size,
-      issues
-    };
+    return removed;
   }
 
   private async initialize(): Promise<void> {
@@ -347,12 +272,12 @@ export class ManagedFileStore {
   }
 
   private async cleanupStaleTemporaryFilesDirect(): Promise<void> {
-    const files = await collectManagedFiles(this.rootDirectory);
     const cutoff = this.now().getTime() - this.staleTempAgeMs;
-    for (const file of files) {
-      if (!file.temporary || file.stat.mtimeMs > cutoff) continue;
-      await fs.unlink(file.absolutePath);
-      await syncDirectoryIfSupported(path.dirname(file.absolutePath));
+    for (const relative of await regularFiles(this.rootDirectory)) {
+      if (!TEMP_FILE.test(path.posix.basename(relative))) continue;
+      const file = path.join(this.rootDirectory, ...relative.split('/'));
+      const stat = await lstatIfExists(file);
+      if (stat && stat.mtimeMs <= cutoff) await fs.unlink(file).catch(() => undefined);
     }
   }
 
@@ -369,10 +294,10 @@ export class ManagedFileStore {
     assertStorageKey(storageKey);
     const segments = storageKey.split('/').slice(0, -1);
     let directory = this.rootDirectory;
-    assertSafeDirectory(await fs.lstat(directory), directory);
+    await secureDirectory(directory);
     for (const segment of segments) {
       directory = path.join(directory, segment);
-      assertSafeDirectory(await fs.lstat(directory), directory);
+      await secureDirectory(directory);
     }
   }
 
@@ -409,60 +334,26 @@ export class ManagedFileStore {
   }
 }
 
-interface CollectedManagedFile {
-  absolutePath: string;
-  storageKey: string;
-  stat: Stats;
-  temporary: boolean;
+/** The plain files below a folder, by their storage keys. Links are not followed, and a folder that cannot be read has none. */
+async function regularFiles(directory: string, key = ''): Promise<string[]> {
+  const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
+  const found: string[] = [];
+  for (const entry of entries) {
+    const storageKey = key ? `${key}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) found.push(...await regularFiles(path.join(directory, entry.name), storageKey));
+    else if (entry.isFile()) found.push(storageKey);
+  }
+  return found;
 }
 
-async function collectManagedFiles(root: string): Promise<CollectedManagedFile[]> {
-  const files: CollectedManagedFile[] = [];
-  const walk = async (directory: string, segments: string[]): Promise<void> => {
-    assertSafeDirectory(await fs.lstat(directory), directory);
-    const entries = await fs.readdir(directory, { withFileTypes: true });
-    for (const entry of entries) {
-      const absolutePath = path.join(directory, entry.name);
-      const stat = await fs.lstat(absolutePath);
-      if (stat.isSymbolicLink()) {
-        throw new ManagedFileIntegrityError(
-          `Managed storage contains a symbolic link: ${absolutePath}`
-        );
-      }
-      if (stat.isDirectory()) {
-        assertSafeDirectory(stat, absolutePath);
-        if (!STORAGE_KEY_SEGMENT.test(entry.name)) {
-          throw new ManagedFileIntegrityError(
-            `Managed storage contains an unsafe directory: ${absolutePath}`
-          );
-        }
-        await walk(absolutePath, [...segments, entry.name]);
-        continue;
-      }
-      assertSafeRegularFile(stat, absolutePath);
-      const temporary = TEMP_FILE.test(entry.name);
-      const name = temporary
-        ? entry.name
-        : [...segments, entry.name].join('/');
-      if (!temporary) assertStorageKey(name);
-      files.push({ absolutePath, storageKey: name, stat, temporary });
-    }
-  };
-  await walk(root, []);
-  return files;
+function isStorageKey(storageKey: string): boolean {
+  return storageKey.length <= STORAGE_KEY_MAX_LENGTH && storageKey.split('/').every((segment) => STORAGE_KEY_SEGMENT.test(segment));
 }
 
 export function assertStorageKey(storageKey: string): void {
   if (
-    storageKey.length === 0 ||
-    storageKey.length > STORAGE_KEY_MAX_LENGTH ||
-    storageKey.includes('\\') ||
-    path.posix.isAbsolute(storageKey)
+    !isStorageKey(storageKey)
   ) {
-    throw new ManagedFileIntegrityError('Managed file storage key is unsafe.', storageKey);
-  }
-  const segments = storageKey.split('/');
-  if (segments.some((segment) => !STORAGE_KEY_SEGMENT.test(segment))) {
     throw new ManagedFileIntegrityError('Managed file storage key is unsafe.', storageKey);
   }
 }
@@ -487,15 +378,13 @@ function assertReference(reference: ManagedFileReference): void {
   }
 }
 
-function assertSafeDirectory(stat: Stats, directory: string): void {
-  if (
-    stat.isSymbolicLink() ||
-    !stat.isDirectory() ||
-    !isOwnedByCurrentUser(stat) ||
-    !hasNoGroupOrOtherPosixAccess(stat)
-  ) {
+/** A folder of the person's own, no link. Rights that a copy of the profile loosened are set again. */
+async function secureDirectory(directory: string): Promise<void> {
+  const stat = await fs.lstat(directory);
+  if (stat.isSymbolicLink() || !stat.isDirectory() || !isOwnedByCurrentUser(stat)) {
     throw new ManagedFileIntegrityError(`Managed directory failed its integrity check: ${directory}`);
   }
+  if (!hasNoGroupOrOtherPosixAccess(stat)) await enforcePosixMode(directory, 0o700);
 }
 
 function assertSafeRegularFile(stat: Stats, filePath: string): void {
@@ -503,7 +392,6 @@ function assertSafeRegularFile(stat: Stats, filePath: string): void {
     stat.isSymbolicLink() ||
     !stat.isFile() ||
     !isOwnedByCurrentUser(stat) ||
-    !hasNoGroupOrOtherPosixAccess(stat) ||
     (process.platform !== 'win32' && stat.nlink !== 1)
   ) {
     throw new ManagedFileIntegrityError(`Managed file failed its integrity check: ${filePath}`);
@@ -511,7 +399,9 @@ function assertSafeRegularFile(stat: Stats, filePath: string): void {
 }
 
 export async function inspectPrivateImmutableFile(
-  filePath: string
+  filePath: string,
+  /** What it has to be. A file that is that gets its read-only rights back, where a copy of the profile lost them. */
+  expected?: ManagedFileReference
 ): Promise<Pick<ManagedFileReference, 'byteCount' | 'sha256'>> {
   const handle = await openImmutableFile(filePath);
   try {
@@ -534,17 +424,23 @@ export async function inspectPrivateImmutableFile(
     if (!sameFileIdentity(before, after) || before.size !== after.size) {
       throw new ManagedFileIntegrityError(`Managed file changed while reading: ${filePath}`);
     }
-    return { byteCount: before.size, sha256: hash.digest('hex') };
+    const actual = { byteCount: before.size, sha256: hash.digest('hex') };
+    if (expected && actual.byteCount === expected.byteCount && actual.sha256 === expected.sha256) await restoreRights(handle, after);
+    return actual;
   } finally {
     await handle.close();
   }
+}
+
+async function restoreRights(handle: Awaited<ReturnType<typeof fs.open>>, stat: Stats): Promise<void> {
+  if (!posixModeMatches(stat, 0o400)) await enforcePosixMode(handle, 0o400);
 }
 
 async function verifyImmutableFile(
   filePath: string,
   expected: ManagedFileReference
 ): Promise<void> {
-  const actual = await inspectPrivateImmutableFile(filePath);
+  const actual = await inspectPrivateImmutableFile(filePath, expected);
   if (actual.byteCount !== expected.byteCount || actual.sha256 !== expected.sha256) {
     throw new ManagedFileIntegrityError(
       'Managed file does not match its authoritative metadata.',
@@ -598,6 +494,7 @@ async function readVerifiedImmutableFile(
     ) {
       throw new ManagedFileIntegrityError('Managed file changed or is corrupt.', expected.storageKey);
     }
+    await restoreRights(handle, after);
     return contents;
   } finally {
     await handle.close();

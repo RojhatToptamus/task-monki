@@ -125,6 +125,10 @@ export const ATTACHMENT_BLOCKED_FILENAMES = [
  */
 export type AttachmentKind = 'image' | 'text' | 'file';
 
+/** The file is gone from the app's folder, or it is not the one that the person gave any more. */
+export type AttachmentFault = 'MISSING' | 'DAMAGED';
+export const ATTACHMENT_FAULT_WORDS: Readonly<Record<AttachmentFault, string>> = { MISSING: 'Missing', DAMAGED: 'Damaged' };
+
 export interface AttachmentDescriptor {
   id: string;
   ordinal: number;
@@ -147,6 +151,8 @@ export interface StagedAttachmentRecord extends AttachmentDescriptor {
 
 export interface TaskAttachmentRecord extends AttachmentDescriptor {
   taskId: string;
+  /** What is wrong with the file on the disk, as the host sees it now. Never stored. */
+  fault?: AttachmentFault;
 }
 
 export interface AttachmentDraftSnapshot {

@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -8,6 +7,7 @@ import {
   ATTACHMENT_MAX_TOTAL_BYTES,
   isAttachmentClientToken,
   type AttachmentDraftSnapshot,
+  type AttachmentFault,
   type StageAttachmentBytesInput,
   type StagedAttachmentRecord,
   type TaskAttachmentRecord
@@ -15,6 +15,7 @@ import {
 import { admitAttachment } from '../AttachmentAdmission';
 import {
   AttachmentStoreError,
+  attachmentFaultError,
   attachmentIntegrityError,
   attachmentStorageError
 } from '../AttachmentErrors';
@@ -24,7 +25,7 @@ import type {
   VerifiedTaskAttachment
 } from '../TaskAttachmentStorage';
 import { AppDatabase, type AppDatabaseTransaction, type SqlReader } from './AppDatabase';
-import { ManagedFileStore, type ManagedFileReference } from './ManagedFileStore';
+import { ManagedFileIntegrityError, ManagedFileStore, type ManagedFileReference } from './ManagedFileStore';
 import { attachmentManagedFileId } from './TaskStateMapper';
 
 const MAX_ACTIVE_DRAFTS = 32;
@@ -76,6 +77,8 @@ export class SqliteTaskAttachmentStore {
   private readonly reserveFreeBytes: number;
   private readonly now: () => Date;
   private readonly createId: () => string;
+  /** Files whose content was wrong when they were used. */
+  private readonly damaged = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
   private closing = false;
   private closePromise?: Promise<void>;
@@ -241,12 +244,7 @@ export class SqliteTaskAttachmentStore {
   }
 
   discardDraft(draftId: string): Promise<void> {
-    return this.enqueue(async () => {
-      await this.database.write((transaction) => {
-        const storageKeys = deleteAttachmentDraftRecords(transaction, draftId);
-        transaction.afterCommitDeferred(() => this.deleteManagedFiles(storageKeys));
-      });
-    });
+    return this.enqueue(() => this.discardDraftDirect(draftId));
   }
 
   prepareDraftForTask(draftId: string, taskId: string): Promise<PreparedSqliteAttachmentDraft> {
@@ -375,7 +373,31 @@ export class SqliteTaskAttachmentStore {
   }
 
   readTask(record: TaskAttachmentRecord): Promise<StoredAttachmentContent> {
-    return this.enqueue(async () => content(record, await this.managedFiles.read(taskReference(record), record.byteCount)));
+    return this.enqueue(async () => content(record, await this.used(record, () => this.managedFiles.read(taskReference(record), record.byteCount))));
+  }
+
+  /**
+   * What is wrong with a file, without reading it: it is not there, it has another size, or its content was wrong when
+   * somebody last used it. The start checks no file, so this is where the page learns of it.
+   */
+  async fault(record: TaskAttachmentRecord): Promise<AttachmentFault | undefined> {
+    const stat = await fs.lstat(path.join(this.managedFileRoot, taskStorageKey(record))).catch(() => undefined);
+    if (!stat) return 'MISSING';
+    return stat.isFile() && stat.size === record.byteCount && !this.damaged.has(record.id) ? undefined : 'DAMAGED';
+  }
+
+  /** Uses a file, and remembers whether it still was what the person gave. */
+  private async used<T>(record: TaskAttachmentRecord, use: () => Promise<T>): Promise<T> {
+    try {
+      const result = await use();
+      this.damaged.delete(record.id);
+      return result;
+    } catch (error) {
+      const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+      if (!missing && !(error instanceof ManagedFileIntegrityError)) throw error;
+      if (!missing) this.damaged.add(record.id);
+      throw attachmentFaultError(record.displayName, missing ? 'MISSING' : 'DAMAGED');
+    }
   }
 
   readDraft(draftId: string, attachmentId: string): Promise<StoredAttachmentContent> {
@@ -387,48 +409,21 @@ export class SqliteTaskAttachmentStore {
     });
   }
 
-  reconcile(
-    records: readonly TaskAttachmentRecord[],
-    retainedDraftIds: ReadonlySet<string> = new Set()
-  ): Promise<{ purgedBlobs: number; purgedDrafts: number }> {
+  /** Removes the drafts that nothing keeps and the files that no record names. A file is checked when it is used. */
+  reconcile(retainedDraftIds: ReadonlySet<string> = new Set()): Promise<void> {
     return this.enqueue(async () => {
-      await this.verifyTaskRecords(records);
-      const draftIds = await this.database.read((reader) =>
-        reader.all<{ id: string }>('SELECT id FROM attachment_drafts ORDER BY created_at, id').map((row) => row.id)
-      );
-      let purgedBlobs = 0;
-      let purgedDrafts = 0;
-      for (const draftId of draftIds) {
-        if (retainedDraftIds.has(draftId)) {
-          const draft = await this.loadDraft(draftId);
-          await Promise.all(draft.references.map(({ reference }) => this.managedFiles.verify(reference)));
-          continue;
-        }
-        const draft = await this.loadDraft(draftId);
-        purgedBlobs += draft.references.length;
-        await this.discardDraftDirect(draft);
-        purgedDrafts += 1;
-      }
-      const referencedKeys = new Set(
-        await this.database.read((reader) =>
-          reader.all<{ storage_key: string }>(
-            `SELECT storage_key FROM managed_files
-             WHERE domain = 'TASK' AND role IN ('ATTACHMENT', 'STAGED_ATTACHMENT')`
-          ).map((row) => row.storage_key)
-        )
-      );
-      for (const storageKey of await collectAttachmentStorageKeys(this.managedFileRoot)) {
-        if (referencedKeys.has(storageKey)) continue;
-        await this.managedFiles.deleteAfterReferenceCommit(storageKey);
-        purgedBlobs += 1;
-      }
-      return { purgedBlobs, purgedDrafts };
+      const drafts = await this.database.read((reader) => reader.all<{ id: string }>('SELECT id FROM attachment_drafts'));
+      for (const { id } of drafts) if (!retainedDraftIds.has(id)) await this.discardDraftDirect(id);
+      const named = await this.database.read((reader) => reader.all<{ storage_key: string }>(
+        `SELECT storage_key FROM managed_files WHERE domain = 'TASK' AND role IN ('ATTACHMENT', 'STAGED_ATTACHMENT')`
+      ));
+      await this.managedFiles.removeUnnamed('task/attachments', new Set(named.map((row) => row.storage_key)));
     });
   }
 
-  private async discardDraftDirect(draft: DraftWithReferences): Promise<void> {
+  private async discardDraftDirect(draftId: string): Promise<void> {
     await this.database.write((transaction) => {
-      const storageKeys = deleteAttachmentDraftRecords(transaction, draft.snapshot.id);
+      const storageKeys = deleteAttachmentDraftRecords(transaction, draftId);
       transaction.afterCommitDeferred(() => this.deleteManagedFiles(storageKeys));
     });
   }
@@ -469,7 +464,7 @@ export class SqliteTaskAttachmentStore {
   private async verifyTaskRecords(records: readonly TaskAttachmentRecord[]): Promise<VerifiedTaskAttachment[]> {
     return Promise.all(records.map(async (record) => ({
       record: structuredClone(record),
-      absolutePath: await this.managedFiles.resolveVerifiedPath(taskReference(record))
+      absolutePath: await this.used(record, () => this.managedFiles.resolveVerifiedPath(taskReference(record)))
     })));
   }
 
@@ -693,37 +688,6 @@ function content(
     byteCount: record.byteCount,
     bytes
   };
-}
-
-async function collectAttachmentStorageKeys(managedFileRoot: string): Promise<string[]> {
-  const attachmentRoot = path.join(managedFileRoot, 'task', 'attachments');
-  const collected: string[] = [];
-  const visit = async (directory: string): Promise<void> => {
-    let entries: Dirent<string>[];
-    try {
-      entries = await fs.readdir(directory, { withFileTypes: true, encoding: 'utf8' });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-      throw error;
-    }
-    for (const entry of entries) {
-      const absolute = path.join(directory, entry.name);
-      if (entry.isSymbolicLink() || (!entry.isDirectory() && !entry.isFile())) {
-        throw attachmentIntegrityError();
-      }
-      if (entry.isDirectory()) {
-        await visit(absolute);
-        continue;
-      }
-      const relative = path.relative(managedFileRoot, absolute);
-      if (relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-        throw attachmentIntegrityError();
-      }
-      collected.push(relative.split(path.sep).join('/'));
-    }
-  };
-  await visit(attachmentRoot);
-  return collected;
 }
 
 export { AttachmentStoreError, attachmentManagedFileId };

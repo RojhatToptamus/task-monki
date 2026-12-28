@@ -597,17 +597,18 @@ describe('SqliteTaskStore', () => {
     await expect(store.readArtifact(artifact.id)).rejects.toThrow('ENOENT');
     await closeStore(store);
     const restarted = await createStore(dir);
-    await expect(restarted.snapshot()).rejects.toThrow('ENOENT');
+    expect((await restarted.snapshot()).tasks).toHaveLength(1);
+    await expect(restarted.readArtifact(artifact.id)).rejects.toThrow('ENOENT');
   });
 
   it.runIf(process.platform !== 'win32')(
-    'rejects live access after artifact permissions become unsafe',
+    'sets the rights of an artifact again where only they changed',
     async () => {
       const dir = await testDirectory('task-manager-artifact-mode-');
       const store = await createStore(dir);
       const task = await store.createTask({
         title: 'Protect live artifacts',
-        prompt: 'Fail closed if artifact permissions change.',
+        prompt: 'A copy of the profile can lose them.',
       repositoryId: (await addTestRepository(store, dir)).id
       });
       const artifact = await store.writeTextArtifact(
@@ -617,17 +618,8 @@ describe('SqliteTaskStore', () => {
       );
 
       await fs.chmod(artifact.path, 0o644);
-      await expect(store.readArtifact(artifact.id)).rejects.toThrow(
-        'Managed file failed its integrity check'
-      );
-      await expect(store.appendArtifact(artifact.id, 'more')).rejects.toThrow(
-        'Managed file failed its integrity check'
-      );
-      await closeStore(store);
-
-      await expect(createStore(dir)).rejects.toThrow(
-        'Managed file failed its integrity check'
-      );
+      await expect(store.readArtifact(artifact.id)).resolves.toBe('private evidence');
+      expect((await fs.stat(artifact.path)).mode & 0o777).toBe(0o400);
     }
   );
 

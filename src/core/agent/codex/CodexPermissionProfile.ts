@@ -7,6 +7,7 @@ import { AGENT_RUNTIME_LIMITS } from '../../../shared/agentRuntime';
 import type { JsonValue } from './protocol/generated/serde_json/JsonValue';
 
 const PROFILE_PREFIX = 'task_monki_';
+const FULL_ACCESS_PROFILE_ID = ':danger-full-access';
 const SAFE_SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 const RUNTIME_READ_GRANTS: Record<string, 'read'> = {
   ':minimal': 'read',
@@ -64,26 +65,16 @@ export function codexReadOnlyScopeProfileId(
   return `${PROFILE_PREFIX}${sessionHash}_${scopeHash.slice(0, 24)}`;
 }
 
-export function codexPermissionProfileId(
-  sessionId: string,
-  sandbox: AgentExecutionSettings['sandbox'],
-  attachmentPaths: readonly string[] = []
-): string {
+/** The name of a session's profile holds what it allows, so the name that Codex answers with proves the content too. */
+export function codexPermissionProfileId(sessionId: string, sandbox: AgentExecutionSettings['sandbox'], allows: JsonValue): string {
   if (!SAFE_SESSION_ID.test(sessionId)) {
     throw new Error('Cannot create a Codex permission profile for an invalid session id.');
   }
-  if (sandbox === 'DANGER_FULL_ACCESS') {
-    return ':danger-full-access';
-  }
-  if (attachmentPaths.length === 0) {
-    return `${PROFILE_PREFIX}${sessionId}`;
-  }
-  const attachmentScope = crypto
-    .createHash('sha256')
-    .update(stableJson(uniqueSorted(attachmentPaths.map((candidate) => path.resolve(candidate)))))
-    .digest('hex')
-    .slice(0, 16);
-  return `${PROFILE_PREFIX}${sessionId}_${attachmentScope}`;
+  return sandbox === 'DANGER_FULL_ACCESS' ? FULL_ACCESS_PROFILE_ID : `${ownProfilePrefix(sessionId)}${sha256(stableJson(allows)).slice(0, 24)}`;
+}
+
+function ownProfilePrefix(sessionId: string): string {
+  return `${PROFILE_PREFIX}${sessionId}_`;
 }
 
 /**
@@ -232,28 +223,16 @@ export function codexPermissionProfileConfig(input: {
     }
   }
 
-  const profileId = codexPermissionProfileId(
-    input.sessionId,
-    input.settings.sandbox,
-    attachmentPaths
-  );
+  const allows = { filesystem, network: { enabled: input.settings.networkAccess === true } };
+  const profileId = codexPermissionProfileId(input.sessionId, input.settings.sandbox, allows);
   return {
     ...(input.settings.reasoningEffort
       ? { model_reasoning_effort: input.settings.reasoningEffort }
       : {}),
+    // A thread that the app lets go of closes at once, so it can open again with other permissions.
+    thread_unload_delay_secs: 0,
     default_permissions: profileId,
-    ...(input.settings.sandbox === 'DANGER_FULL_ACCESS'
-      ? {}
-      : {
-          permissions: {
-            [profileId]: {
-              filesystem,
-              network: {
-                enabled: input.settings.networkAccess === true
-              }
-            }
-          }
-        }),
+    ...(input.settings.sandbox === 'DANGER_FULL_ACCESS' ? {} : { permissions: { [profileId]: allows } }),
     features: {
       multi_agent: false,
       multi_agent_v2: false,
@@ -263,20 +242,20 @@ export function codexPermissionProfileConfig(input: {
 }
 
 export function codexPermissionProfileHash(config: Record<string, JsonValue>): string {
-  return crypto.createHash('sha256').update(stableJson(config)).digest('hex');
+  return sha256(stableJson(config));
+}
+
+function sha256(text: string): string {
+  return crypto.createHash('sha256').update(text).digest('hex');
 }
 
 export function assertCodexPermissionProfileEvidence(input: {
-  sessionId: string;
-  sandbox: AgentExecutionSettings['sandbox'];
   worktreePath: string;
-  expectedProfileId?: string;
+  expectedProfileId: string;
   response: CodexPermissionProfileEvidence;
 }): void {
-  const expectedProfileId =
-    input.expectedProfileId ?? codexPermissionProfileId(input.sessionId, input.sandbox);
   const active = input.response.activePermissionProfile;
-  if (!active || active.id !== expectedProfileId || active.extends != null) {
+  if (!active || active.id !== input.expectedProfileId || active.extends != null) {
     throw new Error('Codex did not attest the Task Monki permission profile.');
   }
 
@@ -292,13 +271,14 @@ export function assertCodexPermissionProfileEvidence(input: {
   }
 }
 
-export function assertCodexActivePermissionProfile(
+/** For a thread whose exact profile is not known here: one that this session's settings can have made. */
+export function assertCodexOwnPermissionProfile(
   sessionId: string,
   sandbox: AgentExecutionSettings['sandbox'],
   active: CodexPermissionProfileEvidence['activePermissionProfile']
 ): void {
-  const expectedProfileId = codexPermissionProfileId(sessionId, sandbox);
-  assertCodexActivePermissionProfileId(expectedProfileId, active);
+  const own = sandbox === 'DANGER_FULL_ACCESS' ? active?.id === FULL_ACCESS_PROFILE_ID : typeof active?.id === 'string' && active.id.startsWith(ownProfilePrefix(sessionId));
+  if (!own || active!.extends != null) throw new Error('Codex changed or removed the Task Monki permission profile.');
 }
 
 export function assertCodexActivePermissionProfileId(

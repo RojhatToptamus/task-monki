@@ -307,7 +307,7 @@ describe('Agent runtime persistence across restarts and transactions', () => {
     ).toEqual([{ storage_key: taskFile.storageKey }]);
   });
 
-  it('rejects corrupt managed artifact bytes during startup recovery', async () => {
+  it('starts with corrupt managed artifact bytes, and refuses them where they are read', async () => {
     const fixture = await createFixture();
     fixtures.push(fixture);
     const session = sessionInput('session-corrupt', 'corrupt:session');
@@ -334,7 +334,8 @@ describe('Agent runtime persistence across restarts and transactions', () => {
       fixture.managedFiles,
       path.join(fixture.root, 'protocol-journals')
     );
-    await expect(fixture.store.init()).rejects.toThrow(/managed file|integrity/i);
+    await fixture.store.init();
+    await expect(fixture.store.readArtifact(artifact!.id)).rejects.toThrow(/managed file|integrity/i);
   });
 
   it('rejects a runtime artifact whose indexed columns disagree with its payload', async () => {

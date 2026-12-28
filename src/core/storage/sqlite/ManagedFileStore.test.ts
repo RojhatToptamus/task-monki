@@ -74,27 +74,40 @@ describe('ManagedFileStore', () => {
     );
   });
 
-  it('reports missing, corrupt, and orphaned files without changing them', async () => {
+  it('removes what no record names, and lets no strange thing in its folders stop it', async () => {
     const store = new ManagedFileStore(filesRoot);
-    const valid = await store.publish('attachments/valid.bin', Buffer.from('valid'));
-    const corrupt = await store.publish('attachments/corrupt.bin', Buffer.from('before'));
-    const orphan = await store.publish('artifacts/orphan.log', Buffer.from('orphan'));
-    const corruptPath = await store.resolveVerifiedPath(corrupt);
-    if (process.platform !== 'win32') await fs.chmod(corruptPath, 0o600);
-    await fs.writeFile(corruptPath, 'after');
-    if (process.platform !== 'win32') await fs.chmod(corruptPath, 0o400);
-    const missing = reference('attachments/missing.bin', 'missing');
+    const named = await store.publish('task/artifacts/kept.log', Buffer.from('kept'));
+    const unnamed = await store.publish('task/artifacts/old/unnamed.log', Buffer.from('unnamed'));
+    const outside = path.join(temporaryRoot, 'outside.txt');
+    await fs.writeFile(outside, 'not ours');
+    const folder = path.join(filesRoot, 'task', 'artifacts');
+    await fs.writeFile(path.join(folder, '.DS_Store'), 'Finder', { mode: 0o644 });
+    if (process.platform !== 'win32') await fs.symlink(outside, path.join(folder, 'link.log'));
 
-    const report = await store.inspect([valid, corrupt, missing]);
+    const opened = new ManagedFileStore(filesRoot);
+    expect(await opened.removeUnnamed('task/artifacts', new Set([named.storageKey]))).toBe(1);
+    await expect(opened.read(named, 100)).resolves.toEqual(Buffer.from('kept'));
+    await expect(opened.verify(unnamed)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.readFile(outside, 'utf8')).resolves.toBe('not ours');
+    await expect(fs.readFile(path.join(folder, '.DS_Store'), 'utf8')).resolves.toBe('Finder');
+  });
 
-    expect(report.checkedReferences).toBe(3);
-    expect(report.checkedFiles).toBe(3);
-    expect(report.issues.map(({ storageKey, kind }) => ({ storageKey, kind }))).toEqual([
-      { storageKey: 'artifacts/orphan.log', kind: 'ORPHAN' },
-      { storageKey: 'attachments/corrupt.bin', kind: 'CORRUPT' },
-      { storageKey: 'attachments/missing.bin', kind: 'MISSING' }
-    ]);
-    await expect(store.read(orphan, 100)).resolves.toEqual(Buffer.from('orphan'));
+  it.skipIf(process.platform === 'win32')('sets rights again that a copy of the profile lost, and only where the content is right', async () => {
+    const store = new ManagedFileStore(filesRoot);
+    const right = await store.publish('task/artifacts/right.log', Buffer.from('right'));
+    const wrong = await store.publish('task/artifacts/wrong.log', Buffer.from('wrong'));
+    const at = (reference: ManagedFileReference) => path.join(filesRoot, ...reference.storageKey.split('/'));
+    await fs.chmod(at(wrong), 0o600);
+    await fs.writeFile(at(wrong), 'other');
+    for (const file of [at(right), at(wrong)]) await fs.chmod(file, 0o644);
+    await fs.chmod(path.dirname(at(right)), 0o755);
+
+    await expect(store.read(right, 100)).resolves.toEqual(Buffer.from('right'));
+    await expect(store.verify(wrong)).rejects.toBeInstanceOf(ManagedFileIntegrityError);
+    const mode = async (file: string) => (await fs.stat(file)).mode & 0o777;
+    expect(await mode(at(right))).toBe(0o400);
+    expect(await mode(at(wrong))).toBe(0o644);
+    expect(await mode(path.dirname(at(right)))).toBe(0o700);
   });
 
   it.skipIf(process.platform === 'win32')(
