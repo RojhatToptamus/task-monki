@@ -1,5 +1,6 @@
-/* What a place says that holds nothing: as high as its first row would be, and on that row's text edge. */
-.p-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--h-row); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
+/* What a place says that holds nothing: as high as its first row would be, and on that row's text edge. A page that holds
+   nothing says it in its middle (Page.css). */
+.p-empty { display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: var(--p-empty-side, start); gap: 4px 12px; min-height: var(--p-empty-high, var(--h-row)); color: var(--muted); font-size: var(--p-empty-size, var(--t-body)); line-height: var(--p-empty-line, var(--lh-body)); }
 .p-empty[data-size='sm'] { min-height: var(--h-row-dense); font-size: var(--t-help); line-height: var(--lh-ui); }
 /* In a menu its words stand on the edge of the rows' words. */
 .p-menu__scroll > .p-empty { padding: 0 12px; }

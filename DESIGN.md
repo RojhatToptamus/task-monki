@@ -197,7 +197,8 @@ nothing is not offered, and a section without content is not drawn.
 - **Read early, and keep what was read.** A page that opens again shows what it last showed and is read
   again in place.
 - A part whose size is not known draws no frame, and what stands under it comes with it.
-- An empty place, an error and its step stand in the frame of the loaded state.
+- An empty place, an error and its step stand in the frame of the loaded state. A page that holds
+  nothing says it in its middle, as a heading.
 - What arrives above the reading place does not move what the person reads.
 
 ### 6.4 One truth

@@ -11,5 +11,5 @@ export function Empty({ size, live, action, children }: {
   action?: ReactNode;
   children: ReactNode;
 }) {
-  return <div className="p-empty p-low" data-size={size} role={live ? 'status' : undefined}>{children}{action}</div>;
+  return <div className="p-empty p-low" data-empty="" data-size={size} role={live ? 'status' : undefined}>{children}{action}</div>;
 }

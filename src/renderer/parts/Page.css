@@ -23,6 +23,8 @@
 .p-page__body[data-width='read'] > .p-page__content { max-width: var(--w-read); margin-inline: auto; }
 .p-page__body[data-width='form'] > .p-page__content { max-width: 880px; }
 .p-page__body[data-width='work'] > .p-page__content { max-width: 1040px; }
+/* Nothing but one fact: it stands in the middle, as a heading. */
+.p-page:not([data-within]) > .p-page__main > .p-page__body > .p-page__content:has(> [data-empty]:only-child) { --p-empty-side: center; --p-empty-high: calc(100vh - 320px); --p-empty-size: var(--t-heading); --p-empty-line: var(--lh-heading); max-width: none; }
 /* With nothing between them, the content stands near the name. */
 .p-pagehead + .p-page__notice:empty + .p-page__body { padding-top: 8px; }
 /* The name of the list beside it and of what was chosen there stand on one line. */
