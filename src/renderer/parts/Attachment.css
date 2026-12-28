@@ -26,7 +26,7 @@
   line-height: var(--lh-ui);
 }
 
-.p-attachment:has(> .p-attachment__remove) { padding-right: 34px; }
+.p-attachment:has(> .p-attachment__remove) { padding-right: 32px; }
 .p-attachment > svg { flex: none; color: var(--muted); }
 .p-attachment__body { display: grid; min-width: 0; }
 
@@ -43,7 +43,7 @@
 .p-attachment__label { margin-right: 8px; }
 
 /* A reason is read in full, however long it is. */
-.p-attachment[data-failed] { max-width: min(320px, 100%); height: auto; min-height: var(--h-row-tall); padding-block: 6px; }
+.p-attachment[data-failed] { max-width: min(320px, 100%); height: auto; min-height: var(--h-row-tall); padding-block: 8px; }
 .p-attachment[data-failed] .p-attachment__meta { color: var(--blocked-ink); white-space: normal; }
 
 .p-attachment[data-picture] { flex: none; width: 72px; padding: 0; }

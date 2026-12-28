@@ -6,7 +6,7 @@
 
 /* A step in words. It settles by a fraction on press and returns on release, or holds it while it runs (DESIGN.md 6.5, 12).
    Its ground and its ink move with it, its size never does. */
-.p-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: var(--p-step-min); height: var(--p-control); padding: 0 var(--p-control-inset); border-radius: var(--p-control-corner); font-size: var(--t-label); font-weight: var(--p-step-weight); text-decoration: none; white-space: nowrap; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
+.p-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-width: var(--p-step-min); height: var(--p-control); padding: 0 var(--p-step-inset); border-radius: var(--p-control-corner); font-size: var(--t-body); font-weight: var(--p-step-weight); text-decoration: none; white-space: nowrap; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
 .p-button { margin-block: var(--p-step-block, 0px); }
 .p-button:where([data-look='plain']:last-child) { margin-inline-end: calc(-1 * var(--p-hang) * var(--p-step-hang)); }
 .p-button[data-look='plain']:last-child > .p-stacked-label { justify-items: var(--p-words); }

@@ -31,11 +31,11 @@
 /* Small numbers in the line of the words beside them, so they share its base line. */
 .p-diffstat { display: inline-block; flex: none; color: var(--muted); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .p-diffstat > span { font-size: var(--p-stat, var(--t-help)); }
-.p-diffstat > span + span { margin-left: 6px; }
+.p-diffstat > span + span { margin-left: 8px; }
 .p-diffstat__added { color: var(--verified-ink); }
 .p-diffstat__removed { color: var(--blocked-ink); }
 
-.p-files { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.p-files { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 /* The code, what is said about it and the path start after the number and the sign. The edge is a border, so the grounds of the lines end at it. */
 .p-file { --p-code: calc(var(--p-numbers, 44px) + 18px); position: relative; flex: none; min-width: 0; border: 1px solid var(--edge-raised); border-radius: var(--r-sm); overflow: clip; }
 .p-file[hidden] { display: none; }
@@ -43,10 +43,10 @@
 .p-file:not([data-open]) > .p-file__head { position: static; border-bottom: 0; }
 /* It takes the whole page: its head is the first line there. */
 .p-file[data-expanded] { flex: 1 0 auto; border: 0; border-radius: 0; }
-.p-file[data-expanded] > .p-file__head { height: var(--h-head); padding: 0 16px; }
+.p-file[data-expanded] > .p-file__head { height: var(--h-row-tall); padding: 0 16px; }
 .p-file[data-expand-motion] { position: relative; z-index: var(--layer-overlay); }
 /* The chevron, the sign and the path, which begins where the code does. */
-.p-file__press { display: inline-flex; flex: 0 1 auto; align-items: center; gap: calc((var(--p-code) - 38px) / 2); min-width: 0; height: var(--h-compact); margin-left: -8px; padding: 0 8px; border-radius: var(--r-xs); color: var(--text); text-align: start; transition: background-color var(--motion-fast) var(--ease-out); }
+.p-file__press { display: inline-flex; flex: 0 1 auto; align-items: center; gap: calc((var(--p-code) - 38px) / 2); min-width: 0; height: var(--h-toolbar); margin-left: -8px; padding: 0 8px; border-radius: var(--r-xs); color: var(--text); text-align: start; transition: background-color var(--motion-fast) var(--ease-out); }
 .p-file[data-expanded] .p-file__press { gap: calc((var(--p-code) - 42px) / 2); }
 .p-file__press > svg { flex: none; color: var(--muted); }
 .p-file__press > svg:first-child { translate: calc(-1 * var(--air)); }
@@ -63,8 +63,8 @@
 .p-file__rest { --p-row: var(--h-row-dense); --p-row-inset: 12px; --p-row-gap: 0px; --p-row-corner: 0; --p-row-ink: var(--text-soft); padding-left: calc(var(--p-code) - 12px); border-top: 1px solid var(--hair); }
 
 .p-lines + .p-lines { border-top: 1px solid var(--hair); }
-.p-lines__name { padding: 6px 12px 6px var(--p-code); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
-.p-lines__words { display: flex; align-items: center; gap: 12px; height: var(--h-row-dense); padding: 0 12px 0 var(--p-code); color: var(--text-soft); font-size: var(--t-help); font-weight: var(--w-medium); white-space: nowrap; }
+.p-lines__name { padding: 8px 12px 8px var(--p-code); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.p-lines__words { display: flex; align-items: center; gap: 12px; height: var(--h-toolbar); padding: 0 12px 0 var(--p-code); color: var(--text-soft); font-size: var(--t-help); font-weight: var(--w-medium); white-space: nowrap; }
 .p-lines__words > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .p-lines__words > code { flex: 0 10 auto; min-width: 0; overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-weight: var(--w-regular); text-overflow: ellipsis; }
 
@@ -86,8 +86,8 @@
 .p-codeline__number:hover .p-codeline__comment { background-color: var(--accent); color: var(--on-primary); }
 .p-codeline__comment:active { background-image: linear-gradient(var(--press), var(--press)); }
 
-.p-gap { display: flex; align-items: center; height: var(--h-row-dense); background-color: var(--panel); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); white-space: nowrap; }
-.p-gap__steps { --p-hang: 0; display: grid; flex: none; grid-template-columns: repeat(2, var(--h-compact)); gap: 2px; box-sizing: border-box; width: calc(var(--p-code) - 8px); padding-left: 4px; }
+.p-gap { display: flex; align-items: center; height: var(--h-toolbar); background-color: var(--panel); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); white-space: nowrap; }
+.p-gap__steps { --p-hang: 0; display: grid; flex: none; grid-template-columns: repeat(2, var(--h-toolbar)); gap: 2px; box-sizing: border-box; width: calc(var(--p-code) - 8px); padding-left: 4px; }
 .p-gap__steps > :only-child { grid-column: 2; }
 .p-gap__words { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; height: 100%; padding: 0 12px 0 8px; color: inherit; font: inherit; text-align: start; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 div.p-gap__words { padding-left: var(--p-code); }
@@ -99,7 +99,7 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 :root[data-input-modality='keyboard'] .p-gap__words:focus { box-shadow: var(--focus-halo-inset); }
 
 /* No box in the file: a ground across it and a hairline where it meets the code. Its words are at most 720 wide. */
-.p-band { --p-band-end: max(12px, round(down, 100% - var(--p-code) - 720px, 64px)); position: relative; display: flex; flex-direction: column; gap: 8px; padding: 6px var(--p-band-end) 8px var(--p-code); border-block: 1px solid var(--hair); outline: none; background-color: var(--card); color: var(--text); font-size: var(--t-body); }
+.p-band { --p-band-end: max(12px, round(down, 100% - var(--p-code) - 720px, 64px)); position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px var(--p-band-end) 12px var(--p-code); border-block: 1px solid var(--hair); outline: none; background-color: var(--card); color: var(--text); font-size: var(--t-body); }
 /* Two of them share one line, and the edges of the file are lines already. */
 .p-band + .p-band, .p-file__head + .p-near > .p-band:first-child, .p-file > .p-band:first-child { border-top: 0; }
 .p-file > .p-band:last-child, .p-near:last-child > .p-band:last-child,
@@ -112,7 +112,7 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 .p-band[data-folded] > :is(.p-band__press, [data-lines]) { flex: 0 1 auto; min-width: 0; word-break: break-all; }
 .p-band__end { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
 .p-band[data-press] { padding-left: calc(var(--p-code) - 8px); }
-.p-band[data-folded] > .p-band__press { display: flex; flex: 1; align-items: center; gap: 8px; height: var(--h-compact); padding: 0 8px; border-radius: var(--r-xs); color: inherit; font: inherit; text-align: start; transition: background-color var(--motion-fast) var(--ease-out); }
+.p-band[data-folded] > .p-band__press { display: flex; flex: 1; align-items: center; gap: 8px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-xs); color: inherit; font: inherit; text-align: start; transition: background-color var(--motion-fast) var(--ease-out); }
 .p-band__press > * { flex: none; }
 .p-band__press > [data-lines] { flex: 0 1 auto; }
 @media (hover: hover) { .p-band__press:hover { background-color: var(--hover); } }
@@ -124,7 +124,7 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 .p-said + .p-said { padding-top: 8px; border-top: 1px solid var(--hair); }
 .p-said__who { position: absolute; top: 2px; right: calc(100% + 8px - var(--p-said-in, 0px)); display: flex; }
 .p-said + .p-said > .p-said__who { top: 10px; }
-.p-said__head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--h-compact); }
+.p-said__head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--h-toolbar); }
 .p-said__head > * { flex: none; }
 .p-said__head > [data-role='name'] { flex: 0 1 auto; padding-block: 2px; }
 .p-said__steps { display: inline-flex; align-self: flex-start; align-items: center; gap: 4px; margin-left: auto; }
@@ -143,13 +143,13 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 /* The lines of one hunk, where no file is around them. Each row has both numbers and the mark of its change, so code stays in one column and a change never depends on its tint. */
 .p-difflines { display: grid; width: max-content; min-width: 100%; }
 .p-diffline { display: grid; grid-template-columns: 42px 42px 18px max-content; align-items: stretch; box-sizing: border-box; width: 100%; min-width: 100%; color: var(--text); font: var(--t-help)/var(--lh-body) var(--font-mono); }
-.p-diffline__num { background-color: var(--well); box-shadow: inset -1px 0 var(--hair); padding-right: 8px; color: var(--muted); font-size: var(--t-meta); text-align: right; user-select: none; }
+.p-diffline__num { background-color: var(--well); box-shadow: inset -1px 0 var(--hair); padding-right: 8px; color: var(--muted); font-size: var(--t-help); text-align: right; user-select: none; }
 .p-diffline__marker { color: var(--muted); text-align: center; user-select: none; }
 .p-diffline__change { user-select: none; }
 .p-diffline--addition .p-diffline__marker { color: var(--verified-ink); }
 .p-diffline--deletion .p-diffline__marker { color: var(--blocked-ink); }
 .p-diffline code { min-width: max-content; padding-right: 24px; color: inherit; white-space: pre; }
-.p-diffhunk { background-color: var(--field); box-sizing: border-box; width: 100%; min-width: 100%; padding: 5px 18px; color: var(--muted); font: var(--t-meta)/var(--lh-ui) var(--font-mono); white-space: pre; }
+.p-diffhunk { background-color: var(--field); box-sizing: border-box; width: 100%; min-width: 100%; padding: 4px 16px; color: var(--muted); font: var(--t-help)/var(--lh-ui) var(--font-mono); white-space: pre; }
 .p-diffline--addition { background: var(--diff-added-bg); }
 .p-diffline--addition .p-diffline__num { color: var(--verified-ink); }
 .p-diffline--deletion { background: var(--diff-removed-bg); }

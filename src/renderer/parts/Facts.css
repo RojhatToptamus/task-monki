@@ -1,6 +1,6 @@
 /* Facts to read, one under the other: the names share one column, as wide as the longest and at least as
    wide as a short word, so a fact that comes later moves no value. */
-.p-factlist { display: grid; grid-template-columns: minmax(48px, max-content) minmax(0, 1fr); column-gap: 12px; margin: 0; }
+.p-factlist { display: grid; grid-template-columns: minmax(48px, max-content) minmax(0, 1fr); column-gap: 16px; margin: 0; }
 .p-factlist__row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; min-height: var(--h-row-dense); padding: 4px 0; line-height: var(--lh-body); }
 .p-factlist__row > dt { color: var(--muted); font-size: var(--t-help); }
 .p-factlist__row > dd { min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-body); text-overflow: ellipsis; white-space: nowrap; }

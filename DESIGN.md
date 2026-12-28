@@ -61,7 +61,8 @@ Do these steps in order for every change, from a new page to a button that moves
    on a quiet ground, and a soft shadow lifts it.
 6. **Tell the truth about state.** Nothing old looks fresh, nothing still looks busy, and nothing is
    held without its reason.
-7. **Dense, with air.** People scan long lists. Space puts things in groups, and it never fills a page.
+7. **Room to read, density to scan.** Where a person reads or decides, things have room. Code, diffs,
+   menus and long lists stay close together.
 8. **A desktop app, not a web page.** No banners, no centered columns of text, no bounce.
 9. **Facts, not instructions.** A sentence has a place only if it changes what the person decides now.
 10. **One app.** A thing that looks better alone and different from its neighbors is a fault.
@@ -75,18 +76,16 @@ themselves (`place.css`). The table says what the places give.
 
 | Place | Its height | Controls in it | Sign | Words |
 |---|---|---|---|---|
-| Head of a page | | 32 | 16 | 22 title |
-| Tabs, the bar under them, the head of a panel | `--h-bar` 40 | 28 | 16 | 13 |
-| Name of a group | `--h-toolbar` 28 | 28 | 13 | 12, medium |
-| Row of content, head of a table or a file | `--h-row` 36 | 24 | 13 | 12 to 13 |
-| Dense row: a menu, an index, folded code | `--h-row-dense` 28 | none, or 24 | 13 | 12 to 13 |
-| Row of a list or a table on a card | `--h-row-tall` 48 | 32 | 16 | 13, and 11.5 for facts |
-| Line of code | `--lh-code` 18 | a mark in the gutter | 12 | 12 mono |
-| Place of a decision: a form, a dialog, a card with steps | | `--h-control` 32 | 16 | 13 |
+| Head of a page | | 36 | 16 | 28 title |
+| Tabs, the bar under them, the head of a panel | `--h-bar` 44 | 28 | 16 | 13 |
+| Name of a group | `--h-toolbar` 28 | 28 | 13 | 13, medium |
+| Row on a card: a list, a table | `--h-row-tall` 56, about 64 with two lines | 36 | 16 | 13, and 12 for facts |
+| Row of content: a list of places, the head of a table or a file | `--h-row` 40 | 28 | 13 | 12 to 13 |
+| Dense row: a menu, an index | `--h-row-dense` 32 | 28 | 13 | 12 to 13 |
+| Line of code, and code that is folded | `--lh-code` 18; 28 | a mark in the gutter | 12 | 12 mono |
+| Place of a decision: a form, a dialog, a card with steps | | `--h-control` 36 | 16 | 13 |
 
-- One row has one height of control.
-- Words that people read are 13, words that they scan are 12, and facts are 11.5. A chat is reading, so
-  its words are 14.
+- A control is 36 high where a person decides and 28 among tools, never lower. One row has one height.
 - Reading text has one column, at most `--w-read` (640) wide. When a panel opens, the column keeps its
   width as long as there is room. The list closes first, and the column gets narrower last.
 - A height or a size that is written as a number is a fault, as a color is.
@@ -367,22 +366,20 @@ and comments. Other words of the code are `--text`. The hues are far from the hu
 
 `--font-ui` for the interface and `--font-mono` for strings that a person copies or compares: paths,
 branches, commits, commands. A name, a count, a time and a value of a setting are never mono. Both faces
-come with the app. The weights are 400 and 500, and size and ink make the order, not weight.
+come with the app. The weights are 400 and 500, and 600 for the title of a page alone. Size and ink make the
+order, not weight.
 
 ### 8.2 Scale
 
 | Token | Size | What it is for |
 |---|---|---|
-| `--t-title` | 22, medium | the title of a page |
-| `--t-chapter` | 17, medium | a chapter of a text that is read in order |
-| `--t-heading` | 15, medium | a heading in a page |
-| `--t-read` | 14 on `--lh-read` | what people read in a chat, and the field for it |
-| `--t-label` | 13, medium | the name of a field, a panel or an object |
-| `--t-body` | 13 | everything else that is read |
-| `--t-help` | 12, `--muted` | help and notes |
-| `--t-group` | 12, medium, `--muted` | the name of a group |
-| `--t-meta` | 11.5, `--muted` | facts |
+| `--t-title` | 28 on 36 | the title of a page |
+| `--t-heading` | 18 on 24, medium | a heading in a page, a card, a dialog or a text |
+| `--t-read` | 15 on 24 | what people read at length, and the field for it |
+| `--t-body` | 13 on 20 | everything else. A name is medium, and the name of a group is `--muted` too |
+| `--t-help` | 12 on 18, `--muted` | help, notes and facts |
 
+- Things of different rank differ by a whole step, or they share a size and differ in their ink.
 - Line boxes are whole pixels (`--lh-*`). Only text of many lines takes `--lh-prose`.
 - Numbers in a column, or numbers that change, have digits of one width.
 - Times follow the clock of the system, with the date where the time alone can mean another day.
@@ -419,16 +416,17 @@ shows its `Mark`, the owner's own file, not changed
 
 ## 9. Space, corners and lines
 
-Space comes from one scale: **2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48**. What belongs together stands
-closer than what does not.
+Space comes from one scale: **2, 4, 8, 12, 16, 24, 32, 48**. What belongs together stands at most half as
+far apart as what does not, so space alone shows the groups.
 
 | Between | Space |
 |---|---|
-| Rows and buttons whose grounds can show beside each other | 2, and 4 from a height of 36 |
-| A sign and the words of its button; of its row | 6; 8 |
-| Things in a card | 8, and 12 between its parts |
-| Cards; fields of a form | 12; 16 |
-| Sections of a page | 24 to 32 |
+| Rows and buttons whose grounds can show beside each other | 2 to 4 |
+| A sign and the words of its button; of its row | 8; 12 |
+| Things in a card | 8 to 12, and 16 between its parts |
+| Cards; lanes; fields of a form | 16; 24; 24 |
+| The head of a page and its first thing; sections of a page | 24; 48 |
+| What one person said and the next; what is read and the field under it | 32 |
 
 Each corner has one job:
 
@@ -456,11 +454,11 @@ Each corner has one job:
 | Window | opens at 1152 by 720, never under 880 by 576. The first zoom is the step at which a full window shows about 1440 by 810 |
 | Top bar and rail | 44 high; 56 wide |
 | Sheet | 8 from the right and the bottom of the window |
-| Gutter of a page | 32, and 24 in a window under 1280. The room of a scroll bar is part of it |
-| List beside a page | 248, from 200 to 420; in Settings 212, and 176 in a small window |
+| Gutter of a page | 48, and 32 in a window under 1280. The room of a scroll bar is part of it |
+| List beside a page | 248, from 200 to 420; in Settings 232, and 176 in a small window |
 | Panel beside a page | 360, from 320 to 560. The page keeps at least 560, or the panel floats |
 | Dialog | 440 a question, 640 a form, 880 a file, 520 Find |
-| Menu | 240, 288 with choices, 400 for commands and files, and as wide as the field under a field |
+| Menu | 256, 288 with choices, 400 for commands and files, and as wide as the field under a field |
 | Text of a page of settings | 880 |
 
 ### 9.2 Lines
@@ -471,8 +469,8 @@ Each corner has one job:
   letters, a sign by its drawing. The ground that shows under the pointer hangs over the line
   (`--p-hang`).
 - **In one column all grounds share an edge, and all words share another.**
-- **A thing has one inset, the same at both ends**: 16 in a panel, 12 in a control and a card, 10 in a
-  row of a menu or a list.
+- **A thing has one inset, the same at both ends**: 32 around a dialog, 24 in a card, a field for a
+  message and a notice (`--p-inset`), 16 in a panel and a small card, 12 in a control and a row.
 - **Words after a sign begin on one line.** A sign of 13 takes the place of one of 16.
 - **Words of two sizes in one line share a baseline** (`.p-small`). Signs and controls beside them stand
   in the middle.
@@ -506,10 +504,10 @@ place does the rest:
 
 | Place | Height | A plain step |
 |---|---|---|
-| A page, a dialog, a card, a list of settings | 32 | has a ground |
+| A page, a dialog, a card, a list of settings | 36 | has a ground |
 | A chat, a table, a row with more than words | 28 | has a ground |
 | A head, a bar, the tools of a field, a notice | 28 | has none until the pointer |
-| A line of words | 24 | has none until the pointer |
+| A line of words | 28 | has none until the pointer |
 
 A step in a sentence is a `Link`. A control in a bar that shows a value is a chip: the value and a small
 arrow.
@@ -533,7 +531,7 @@ at once. A control is as wide as its widest value.
 - Escape clears the search, then closes. The focus goes back to the control.
 
 **Lists and tables.** One raised card holds a list of settings or things that are compared. Its rows are
-48 high, with a `--hair` between them. In a table the name takes the room that the facts leave, and
+56 high, with a `--hair` between them. In a table the name takes the room that the facts leave, and
 numbers stand under each other by their last digit. A list of cards is almost always a list of rows.
 
 **Settings.** One setting is one row: its name, one line under it, and its control at the end. The line
@@ -620,6 +618,8 @@ because the rail says where the person is.
 
 ### 11.3 In less room
 
+- **Room gives way before content.** In a window at most 640 high the room over a title, over the
+  first thing, between sections and in a card is one step less.
 - **Drop, do not shrink.** The list closes first, then the panel floats, and the main thing keeps its
   size. Nothing hides the main action at the smallest window.
 - A row of tools moves its last ones into a menu. It never wraps, and the main action never moves there.

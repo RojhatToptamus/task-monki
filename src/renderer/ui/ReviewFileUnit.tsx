@@ -203,7 +203,7 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
   );
 });
 
-/** A line's least height, and a gap row's (`--lh-code`, `--h-row-dense`): a first guess until rows have rendered. */
+/** A line's least height, and a gap row's (`--lh-code`, `--h-toolbar`): a first guess until rows have rendered. */
 const LINE_HEIGHT = 18;
 const GAP_HEIGHT = 28;
 /** Rows render in runs of this many, so one long file is only in the document where it is read. */

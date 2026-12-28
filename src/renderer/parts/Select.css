@@ -1,5 +1,5 @@
 .p-picker { display: contents; }
-.p-select { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--p-control); padding: 0 8px 0 var(--p-control-inset); text-align: start; white-space: nowrap; }
+.p-select { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--p-control); padding: 0 var(--p-control-inset); text-align: start; white-space: nowrap; }
 /* The names in some are not known before: they are all as wide as the place says, so they stand under each other. */
 .p-select:not([data-fills]):has(> .p-select__value:not([data-widest])) { width: var(--p-select-width, 100%); }
 .p-select[data-fills] { display: flex; width: 100%; }

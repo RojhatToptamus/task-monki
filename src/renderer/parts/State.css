@@ -5,7 +5,7 @@
 .p-status-glyph--blocked { color: var(--blocked); }
 .p-status-glyph--verified { color: var(--verified); }
 
-.p-state { --p-state-tone: var(--field); display: inline-flex; flex: 0 1 auto; justify-self: start; align-items: center; gap: 6px; min-width: 0; min-height: var(--h-mark); padding: 0 var(--p-state-inset); border-radius: var(--r-xs); background-color: color-mix(in srgb, var(--p-state-tone) var(--p-state-ground, 0%), transparent); color: var(--muted); font-size: var(--t-body); font-weight: var(--p-state-weight); line-height: var(--lh-body); white-space: nowrap; }
+.p-state { --p-state-tone: var(--field); display: inline-flex; flex: 0 1 auto; justify-self: start; align-items: center; gap: 8px; min-width: 0; min-height: var(--h-mark); padding: 0 var(--p-state-inset); border-radius: var(--r-xs); background-color: color-mix(in srgb, var(--p-state-tone) var(--p-state-ground, 0%), transparent); color: var(--muted); font-size: var(--t-body); font-weight: var(--p-state-weight); line-height: var(--lh-body); white-space: nowrap; }
 .p-state__word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .p-state[data-tone='soft'] { color: var(--text-soft); }
 .p-state[data-tone='waiting'] { --p-state-tone: var(--waiting-bg); color: var(--waiting-ink); }
@@ -14,8 +14,8 @@
 .p-state[data-tone='info'] { --p-state-tone: var(--accent-soft); color: var(--accent-ink); }
 
 .p-stages { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--p-note-box); line-height: var(--lh-note); }
-.p-stages > li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.p-stages > li + li > svg:first-child { margin: 0 3px 0 1px; color: var(--faint); }
+.p-stages > li { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.p-stages > li + li > svg:first-child { margin: 0 4px 0 0; color: var(--faint); }
 /* A sign that begins the line stands on it by its drawing. */
 .p-stages > li:first-child > svg:first-child { translate: calc(-1 * var(--air)); }
 .p-stages > [data-state='upcoming'] { color: var(--faint); }

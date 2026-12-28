@@ -1,19 +1,15 @@
 :root {
-  /* Type — the eight roles in DESIGN.md 8.2. A component never sets a size
+  /* Type — the five sizes in DESIGN.md 8.2. A component never sets a size
      that is not one of these. */
-  --t-title: 22px;
-  --t-chapter: 17px;
-  --t-heading: 15px;
-  --t-label: 13px;
-  --t-body: 13px;
+  --t-title: 28px;
+  --t-heading: 18px;
   /* What people read at length: messages, answers and the field they are written in. */
-  --t-read: 14px;
+  --t-read: 15px;
+  --t-body: 13px;
   --t-help: 12px;
-  --t-meta: 11.5px;
-  --t-group: 12px;
 
-  /* Weights — the interface uses two: 500 for titles and emphasis, 400 for everything else. */
-  --w-title: 500;
+  /* Weights — 600 for the title of a page alone, 500 for headings and names, 400 for everything else. */
+  --w-title: 600;
   --w-medium: 500;
   --w-regular: 400;
 
@@ -22,37 +18,40 @@
   --lh-meta: 16px;
   --lh-ui: 18px;
   --lh-body: 20px;
-  --lh-read: 22px;
+  --lh-read: 24px;
   /* Code and output at --t-help. */
   --lh-code: 18px;
-  --lh-chapter: 24px;
-  --lh-title: 28px;
+  --lh-heading: 24px;
+  --lh-title: 36px;
   --lh-prose: 1.55;
 
   /* The page gutter: every page's title, tabs and content start here, and end at --p-gutter-end. */
-  --p-gutter: 32px;
+  --p-gutter: 48px;
   --p-gutter-end: var(--p-gutter);
   --scrollbar: 9px;
+  /* The room over the title of a page and around a dialog, over the first thing of a page, between its sections,
+     and in a card, a field for a message or a notice, whose words so share an edge. Each is a step less in a low
+     window, so that what a person came for stays in view. */
+  --p-wide: 32px;
+  --p-first: 24px;
+  --p-apart: 48px;
+  --p-inset: 24px;
 
   /* The line of every icon, in px at any size (DESIGN.md 8.3). */
   --icon-line: 0.92;
 
-  /* Control heights — decision surface, toolbar, compact, icon button. */
-  --h-control: 32px;
+  /* Control heights — where a person decides, and among tools. */
+  --h-control: 36px;
   --h-toolbar: 28px;
-  --h-compact: 24px;
-  --h-icon: 28px;
   /* A mark that sits on a line of text: a badge, an avatar. */
   --h-mark: 20px;
 
-  /* Rows, bars and heads (DESIGN.md §3): a dense row (rail, index, menu), a
-     content row or file head, a two-line or table row, a toolbar under a head,
-     and a head. */
-  --h-row-dense: 28px;
-  --h-row: 36px;
-  --h-row-tall: 48px;
-  --h-bar: 40px;
-  --h-head: 48px;
+  /* Rows and bars (DESIGN.md §3): a dense row (index, menu), a row of content or
+     a file head, a row on a card, and the tabs or the head of a panel. */
+  --h-row-dense: 32px;
+  --h-row: 40px;
+  --h-row-tall: 56px;
+  --h-bar: 44px;
 
   /* A chat: its reading column, the list of chats, and the side chat beside it. */
   --w-read: 640px;
@@ -117,7 +116,16 @@
 
 @media (max-width: 1279px) {
   :root {
-    --p-gutter: 24px;
+    --p-gutter: 32px;
+  }
+}
+
+@media (max-height: 640px) {
+  :root {
+    --p-wide: 24px;
+    --p-first: 16px;
+    --p-apart: 32px;
+    --p-inset: 16px;
   }
 }
 

@@ -1,13 +1,15 @@
 /* Dialogs. The panel ends inside the window, and its body scrolls between the head and the foot. */
 .p-modal { position: fixed; inset: 0; z-index: var(--layer-modal); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.p-modal[data-top] { align-items: flex-start; padding-block: max(48px, 10vh) 48px; }
+.p-modal[data-top] { align-items: flex-start; padding-block: max(24px, 10vh) 24px; }
+/* In a low window a form still shows its last field and its steps. */
+@media (max-height: 640px) { .p-modal { --p-dialog-gap: 16px; } .p-modal[data-top] { padding-block: 24px; } }
 .p-modal__scrim { position: absolute; inset: 0; background-color: var(--scrim); }
 @media (prefers-reduced-transparency: reduce) { .p-modal__scrim { background-color: var(--ground); } }
 .p-dialog { --p-copy-wrap: nowrap; background: var(--light-card) var(--dialog); box-shadow: var(--shadow-modal); position: relative; display: flex; flex-direction: column; width: min(640px, 100%); max-height: 100%; overflow: hidden; border-radius: var(--r-lg); outline: 0; font-size: var(--t-body); transition: transform var(--motion-modal) var(--ease-out); }
 .p-dialog[data-width='question'] { width: min(440px, 100%); }
 .p-dialog[data-width='file'] { width: min(880px, 100%); }
 /* It floats over the page as a menu does. */
-.p-dialog[data-width='find'] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); width: min(520px, 100%); height: min(420px, 60vh); color: var(--text-soft); user-select: none; }
+.p-dialog[data-width='find'] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); width: min(520px, 100%); height: min(480px, 60vh); color: var(--text-soft); user-select: none; }
 /* As tall as the window lets it: the field for a long text takes what the others leave. */
 .p-dialog[data-expanded] { height: 100%; }
 .p-dialog[data-expanded] > .p-dialog__body { --p-lines-grow: 1; --p-lines-max: none; display: flex; flex: 1 1 auto; flex-direction: column; }
@@ -18,10 +20,10 @@
 .p-modal[data-state='closed'] > .p-dialog { transform: scale(0.97); transition-duration: var(--motion-leave); }
 /* A form inside the panel, where the panel itself is none. */
 .p-dialog > form { display: contents; }
-.p-dialog__head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 24px 0; }
-.p-dialog__head > h2 { min-width: 0; margin: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); overflow-wrap: anywhere; }
-.p-dialog__steps { display: flex; flex: none; align-items: center; gap: 2px; margin-block: calc((var(--lh-body) - var(--h-toolbar)) / 2); }
-.p-dialog__body { display: grid; flex: 0 1 auto; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-height: 0; padding: 16px calc(24px - var(--scrollbar)) 0 24px; overflow-y: auto; scrollbar-gutter: stable; color: var(--text-soft); }
+.p-dialog__head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: var(--p-wide) var(--p-wide) 0; }
+.p-dialog__head > h2 { min-width: 0; margin: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-heading); overflow-wrap: anywhere; }
+.p-dialog__steps { display: flex; flex: none; align-items: center; gap: 2px; margin-block: calc((var(--lh-heading) - var(--h-toolbar)) / 2); }
+.p-dialog__body { display: grid; flex: 0 1 auto; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--p-dialog-gap, 24px); min-height: 0; padding: var(--p-dialog-gap, 24px) calc(var(--p-wide) - var(--scrollbar)) 0 var(--p-wide); overflow-y: auto; scrollbar-gutter: stable; color: var(--text-soft); }
 /* With a field for a long text only that field gives way, and its text scrolls. */
 .p-dialog__body:has(textarea) { display: flex; flex-direction: column; }
 .p-dialog__body:has(textarea) > * { flex-shrink: 0; }
@@ -31,10 +33,10 @@
 .p-dialog__body { mask-image: linear-gradient(to bottom, transparent, black var(--p-menu-above), black calc(100% - var(--p-menu-below)), transparent); animation: p-menu-above linear both, p-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
 .p-dialog__body > :is(p, ul, fieldset) { margin: 0; line-height: var(--lh-body); }
 /* What is good to know and changes nothing here. */
-.p-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
+.p-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: var(--p-dialog-gap, 24px) var(--p-wide) var(--p-wide); }
 /* Of the room between them the body has enough for the halo of its last control. */
 .p-dialog__body:has(+ .p-dialog__foot) { padding-bottom: 4px; }
-.p-dialog__body + .p-dialog__foot { padding-top: 16px; }
+.p-dialog__body + .p-dialog__foot { padding-top: calc(var(--p-dialog-gap, 24px) - 4px); }
 .p-dialog__start { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; }
 .p-dialog__reason { min-width: 0; margin: 0; color: var(--muted); font-size: var(--t-help); }
 @media (prefers-reduced-motion: reduce) { .p-dialog { transform: none !important; } }

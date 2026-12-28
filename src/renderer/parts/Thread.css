@@ -8,34 +8,34 @@
 /* Drawn by the view, over the fade at its foot, so it is whole at every place. */
 :root[data-input-modality='keyboard'] .p-thread__view:has(> .p-thread__scroll:focus-visible)::before { content: ''; position: absolute; z-index: var(--layer-sticky); inset: 0; border-radius: var(--r-md); box-shadow: var(--focus-halo-inset); pointer-events: none; }
 .p-thread__column { width: min(var(--w-read), 100% - 32px); margin-inline: auto; }
-.p-thread__scroll > .p-thread__column { width: min(var(--w-read), 100% - 14px); padding: 24px 0 12px; color: var(--text); font-size: var(--t-read); line-height: var(--lh-read); user-select: text; }
+.p-thread__scroll > .p-thread__column { width: min(var(--w-read), 100% - 14px); padding: 32px 0; color: var(--text); font-size: var(--t-read); line-height: var(--lh-read); user-select: text; }
 /* Out of sight of the end the words fade out above the foot, so the way back stands on plain ground. */
 .p-thread__view::after { content: ''; position: absolute; inset: auto 14px 0 0; height: var(--p-thread-fade); background: linear-gradient(to top, var(--p-thread-ground) calc(var(--p-thread-fade) - 24px), transparent); opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out); }
 .p-thread__view:has(> [data-at-end='false'])::after { opacity: 1; }
-.p-thread__foot { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 4px 0 16px; }
-.p-thread__foot > .p-thread__column { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.p-thread__foot { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 0 0 24px; }
+.p-thread__foot > .p-thread__column { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .p-thread__foot > .p-thread__column > * { flex: none; }
 /* In a low window what asks scrolls, so the field stays in view. */
 .p-thread__foot > .p-thread__column > [data-waits] { flex: 0 1 auto; min-height: 96px; overflow: hidden auto; scrollbar-width: none; }
 /* Words alone stand on the edge of the words in the field. */
-.p-thread__foot > .p-thread__column > p { padding-inline: 16px; }
+.p-thread__foot > .p-thread__column > p { padding-inline: var(--p-inset); }
 /* One main step at a time: while something above the field asks, it is the card's. */
 .p-thread__foot[data-asks] { --p-send: var(--edge-raised); --p-send-ink: var(--text); }
 /* What is said under the field. Where nothing is said yet the field alone stands in the middle, so what comes under it moves nothing. */
-.p-thread__under { display: grid; gap: 4px; padding-inline: 16px; }
+.p-thread__under { display: grid; gap: 4px; padding-inline: var(--p-inset); }
 .p-thread__under:empty { display: none; }
-.p-thread[data-starts] .p-thread__under { position: absolute; top: calc(100% - 8px); right: 0; left: 0; width: min(var(--w-read), 100% - 32px); margin-inline: auto; }
+.p-thread[data-starts] .p-thread__under { position: absolute; top: calc(100% - 12px); right: 0; left: 0; width: min(var(--w-read), 100% - 32px); margin-inline: auto; }
 /* Nothing is said yet. */
 .p-thread[data-starts] { --p-over: 36vh; justify-content: center; padding-bottom: 15.6vh; }
 
 .p-thread__block { min-width: 0; }
-.p-thread__column > * + .p-thread__block { margin-top: 20px; }
+.p-thread__column > * + .p-thread__block { margin-top: 32px; }
 /* A turn out of sight costs no layout; its last size stands in for it. What reaches past its edge stays whole. */
 .p-thread__block:not(:nth-last-child(-n + 2)) { overflow-clip-margin: 16px; content-visibility: auto; contain-intrinsic-size: auto 320px; }
 .p-thread__block[data-aside] { opacity: 0.45; }
 
 /* One distance between the words of all that a turn holds: a line that opens reaches over it with its ground (Disclosure). */
-.p-turn { --p-turn-gap: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--p-turn-gap); min-width: 0; }
+.p-turn { --p-turn-gap: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--p-turn-gap); min-width: 0; }
 
 .p-turnend { --p-hang: 0; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
 /* As high as its words, whose signs reach over it, so the next message is as far away as from an answer without it. */

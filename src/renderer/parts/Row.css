@@ -2,7 +2,7 @@
 .p-row + .p-row { border-top: var(--p-row-line) solid var(--hair); }
 /* The grounds of two that can be pressed do not touch. */
 .p-row:has(.p-row__line > :is(button, a, .p-row__field)) + .p-row:has(.p-row__line > :is(button, a, .p-row__field)) { margin-top: var(--p-row-gap); }
-.p-row__line { --p-hang: 1; position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: var(--p-row-inset); border-radius: var(--p-row-corner); }
+.p-row__line { --p-hang: 1; position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; padding-right: var(--p-row-inset); border-radius: var(--p-row-corner); }
 .p-row__press { display: flex; flex: 1; align-items: var(--p-row-align); gap: 12px; min-width: 96px; min-height: var(--p-row); padding: var(--p-row-air) 0 var(--p-row-air) var(--p-row-inset); border-radius: inherit; color: inherit; font: inherit; text-align: start; text-decoration: none; }
 /* A sign stands in the middle of the first line, on the edges of the row by its drawing. A small one takes the place of
    a full one, so the words after either start on one line. */
@@ -40,11 +40,11 @@
 :root[data-input-modality='keyboard'] .p-row__press:focus::after { box-shadow: var(--focus-halo-inset); }
 .p-row__press > svg.p-row__chevron { --air: 24%; translate: var(--air); transition: transform var(--motion-small) var(--ease-out); }
 .p-row__press[aria-expanded='true'] > .p-row__chevron { transform: rotate(180deg); }
-.p-row__under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: var(--p-row-under) var(--p-row-inset) calc(2 * var(--p-row-under)); }
+.p-row__under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: var(--p-row-under) var(--p-row-inset) calc(2 * var(--p-row-under)); }
 /* What stands under it is on its inset already. */
 .p-row__under > * { --p-row-inset: 0px; }
 /* Without an inset its words stand on the line of the place, and its ground hangs over that line. */
-.p-row__line:has(> :is(button, a).p-row__press) { --p-row-over: max(0px, 10px - 100 * var(--p-row-inset)); margin-inline: calc(-1 * var(--p-row-over)); padding-inline: var(--p-row-over) calc(var(--p-row-inset) + var(--p-row-over)); }
+.p-row__line:has(> :is(button, a).p-row__press) { --p-row-over: max(0px, 12px - 100 * var(--p-row-inset)); margin-inline: calc(-1 * var(--p-row-over)); padding-inline: var(--p-row-over) calc(var(--p-row-inset) + var(--p-row-over)); }
 /* A form can stand under a row, and in a form a select is a field. */
 .p-row__under { --p-select: var(--field); --p-select-hover: var(--field-hover); --p-select-shadow: inset 0 0 0 1px var(--field-edge); }
 /* A row of nothing but words takes a second line where its place says so (--p-row-lines), before they are cut. */
@@ -58,7 +58,7 @@
 /* While the pointer is on the steps of a row, a list that is worked with keeps the row's ground. */
 @media (hover: hover) { .p-row:not([data-current]) > .p-row__line:has(> :is(button, a).p-row__press:not(:disabled) ~ .p-row__steps:hover) { background-color: var(--p-row-held, transparent); } }
 .p-row[data-inner] { --p-row-ink: var(--muted); }
-.p-row[data-inner] > .p-row__line > .p-row__press { padding-left: calc(var(--p-row-inset) + 14px); }
+.p-row[data-inner] > .p-row__line > .p-row__press { padding-left: calc(var(--p-row-inset) + 16px); }
 .p-row__press:disabled :is(.p-row__name, .p-row__note) { color: var(--text-disabled); }
 .p-row__name:has(> .p-row__tip) { position: relative; }
 .p-row__tip { position: absolute; z-index: var(--layer-sticky); inset: 0; }

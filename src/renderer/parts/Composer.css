@@ -7,43 +7,43 @@
 /* A person writes here all the time, so the keys show no more than the pointer. In a form it is one field among others (place.css). */
 :root[data-input-modality='keyboard'] .p-composer:has(textarea:focus) { box-shadow: inset 0 0 0 1px var(--field-edge-focus), var(--p-composer-halo, 0 0 transparent); }
 /* As high as what is written in it, and what stands under it stays in view in the smallest window. */
-.p-composer.p-composer textarea { display: block; flex: 1 var(--p-lines-shrink, 0) auto; width: 100%; min-height: min(calc(var(--p-lines, 1) * var(--p-composer-line, var(--lh-read)) + 12px + var(--p-composer-under, 4px)), max(112px, 45vh - 146px)); max-height: var(--p-lines-max, min(320px, 40vh)); padding: 12px var(--p-composer-inset, 16px) var(--p-composer-under, 4px); resize: none; field-sizing: content; color: var(--text); font: var(--p-composer-font, var(--t-read)/var(--lh-read) var(--font-ui)); font-variant-ligatures: none; }
+.p-composer.p-composer textarea { display: block; flex: 1 var(--p-lines-shrink, 0) auto; width: 100%; min-height: min(calc(var(--p-lines, 1) * var(--p-composer-line, var(--lh-read)) + 16px + var(--p-composer-under, 4px)), max(112px, 45vh - 146px)); max-height: var(--p-lines-max, min(320px, 40vh)); padding: 16px var(--p-composer-inset, var(--p-inset)) var(--p-composer-under, 4px); resize: none; field-sizing: content; color: var(--text); font: var(--p-composer-font, var(--t-read)/var(--lh-read) var(--font-ui)); font-variant-ligatures: none; }
 .p-composer > ul,
-.p-composer__top { padding: 12px var(--p-composer-inset, 16px) 0; }
+.p-composer__top { padding: 16px var(--p-composer-inset, var(--p-inset)) 0; }
 
 /* The tools: how the words go at the left, what stands beside the button at the right. */
-.p-composer__toolbar { --p-hang: 0; display: flex; align-items: center; gap: var(--p-tools-gap, 2px); min-width: 0; padding: var(--p-tools-pad, 4px 8px 8px); border-top: 1px solid var(--p-tools-line, transparent); }
+.p-composer__toolbar { --p-hang: 0; display: flex; align-items: center; gap: var(--p-tools-gap, 8px); min-width: 0; padding: var(--p-tools-pad, 8px 12px 12px calc(var(--p-inset) - 8px)); border-top: 1px solid var(--p-tools-line, transparent); }
 /* The hint takes only the room that the others leave, so it is the first to be cut. */
 .p-composer__hint { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-help); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 /* The words of the first tool stand under the words of the field. */
 .p-composer__toolbar { --p-step-in: var(--p-tools-in, 4px); }
-.p-composer:is([data-line], :not(:has(> .p-composer__toolbar))) { --p-composer-under: 12px; }
-.p-composer[data-line] { --p-tools-pad: 0 8px 0 0; flex-direction: row; align-items: center; }
+.p-composer:is([data-line], :not(:has(> .p-composer__toolbar))) { --p-composer-under: 16px; }
+.p-composer[data-line] { --p-tools-pad: 0 12px 0 0; flex-direction: row; align-items: center; }
 .p-composer.p-composer[data-line] textarea { flex: 1; width: auto; min-width: 0; }
 .p-composer[data-line] > .p-composer__toolbar { flex: none; max-width: 70%; }
 .p-composer__toolbar > button { flex-shrink: 0; }
 .p-composer__toolbar > .p-composer__hint + * { margin-left: 4px; }
-.p-composer__note { margin: 0; padding: 0 var(--p-composer-inset, 16px) 12px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.p-composer__note { margin: 0; padding: 0 var(--p-composer-inset, var(--p-inset)) 16px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 
 /* A menu of suggestions stands clear of the whole field, wide enough for the whole name of a command or a file. */
-.p-composer__over.p-composer__over { position: absolute; z-index: var(--layer-menu); bottom: calc(100% + 6px); left: 0; width: min(400px, 100%); max-height: min(420px, var(--p-over, 100vh)); }
+.p-composer__over.p-composer__over { position: absolute; z-index: var(--layer-menu); bottom: calc(100% + 8px); left: 0; width: min(400px, 100%); max-height: min(420px, var(--p-over, 100vh)); }
 .p-composer__over:empty { display: none; }
 
 /* What waits lies on the ground of a field, and the field on top of it. */
 .p-composer-stack { min-width: 0; border-radius: var(--r-md); }
-.p-composer-stack__waiting { --p-row: var(--h-toolbar); --p-row-inset: 16px; --p-row-line: 0px; --p-row-corner: 0; }
+.p-composer-stack__waiting { --p-row: var(--h-row-dense); --p-row-inset: var(--p-inset); --p-row-line: 0px; --p-row-corner: 0; }
 .p-composer-stack:has(> .p-composer-stack__waiting:not(:empty)) { background-color: var(--field); box-shadow: inset 0 0 0 1px var(--hair); }
-.p-composer-stack__waiting:not(:empty) { padding: 6px 0; }
+.p-composer-stack__waiting:not(:empty) { padding: 8px 0; }
 
 .p-composer.p-composer--paused { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.p-composer.p-composer--paused textarea { min-height: calc(var(--h-toolbar) + 12px); height: calc(var(--h-toolbar) + 12px); max-height: calc(var(--h-toolbar) + 12px); padding: 10px 12px; overflow: hidden; resize: none; color: var(--text-disabled); }
+.p-composer.p-composer--paused textarea { min-height: var(--h-row-tall); height: var(--h-row-tall); max-height: var(--h-row-tall); padding: 16px var(--p-inset); overflow: hidden; resize: none; color: var(--text-disabled); }
 /* As a size container the toolbar would report no width to its track, and Stop would stand outside the field. */
-.p-composer--paused .p-composer__toolbar { container-type: normal; border-top: 0; padding: 6px; }
+.p-composer--paused .p-composer__toolbar { container-type: normal; border-top: 0; padding: 8px 12px 8px 0; }
 .p-composer--paused > :not(textarea):not(.p-composer__toolbar):not(label) { grid-column: 1 / -1; }
 
 /* The one button of a message field: an arrow that sends, a square that stops. Only an arrow that can
    send is filled, and not while something above it asks for a decision, whose Yes is filled then (--p-send). */
-.p-send { display: grid; flex: none; place-items: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background-color: var(--press); color: var(--muted); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.p-send { display: grid; flex: none; place-items: center; width: var(--h-control); height: var(--h-control); border-radius: var(--r-sm); background-color: var(--press); color: var(--muted); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 .p-send > * { grid-area: 1 / 1; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
 .p-send__stop { width: 10px; height: 10px; background: currentColor; clip-path: inset(0 round 2.5px); }
 .p-send[data-stops='false'] > .p-send__stop,
