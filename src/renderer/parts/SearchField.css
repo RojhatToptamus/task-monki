@@ -3,7 +3,7 @@
 .p-search { position: relative; display: flex; flex-grow: var(--p-search-grow, 0); max-width: var(--p-search-width, none); align-items: center; min-width: 0; height: var(--h-control); border-radius: var(--r-sm); background-color: var(--p-field, var(--field)); transition: background-color var(--motion-fast) var(--ease-out); }
 .p-search:hover { background-color: var(--p-field-hover, var(--field-hover)); }
 .p-search:focus-within { background-color: var(--p-field-focus, var(--field-focus)); }
-.p-search > svg { position: absolute; left: var(--p-search-start, 10px); color: var(--muted); pointer-events: none; }
-.p-search > input { flex: 1; min-width: 0; height: 100%; padding: 0 10px 0 calc(var(--p-search-start, 10px) + 24px); border: 0; outline: 0; background: none; color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); font-variant-ligatures: none; }
+.p-search > svg { position: absolute; left: var(--p-search-start, 12px); color: var(--muted); pointer-events: none; }
+.p-search > input { flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 calc(var(--p-search-start, 12px) + 24px); border: 0; outline: 0; background: none; color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); font-variant-ligatures: none; }
 .p-search > input::-webkit-search-cancel-button { appearance: none; }
 .p-search > button { display: var(--p-search-clear, inline-flex); margin-right: 4px; }

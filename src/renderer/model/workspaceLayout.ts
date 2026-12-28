@@ -17,7 +17,7 @@ export interface ListView {
   closed: boolean;
 }
 
-export const LIST_WIDTH = { least: 200, usual: 248, most: 420 } as const;
+export const LIST_WIDTH = { least: 240, usual: 288, most: 420 } as const;
 
 interface WorkspaceLayoutPreferences {
   version: 1;

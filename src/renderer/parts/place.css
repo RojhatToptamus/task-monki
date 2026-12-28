@@ -7,7 +7,7 @@
   --p-output: var(--well);
   --p-row-line: 1px;
   --p-row-gap: 0px;
-  --p-row-under: 8px;
+  --p-row-under: 12px;
   --p-row-align: center;
   --p-row-corner: var(--r-sm);
   --p-row-name: var(--w-regular);
@@ -25,6 +25,7 @@
   --p-step-held-shadow: inset 0 0 0 1px var(--field-edge);
   --p-step-ink: var(--text);
   --p-step-weight: var(--w-medium);
+  --p-step-inset: 16px;
   --p-step-min: 64px;
   --p-step-hang: 0px;
   --p-hang: 0;
@@ -49,6 +50,7 @@
   --p-step-held: var(--field-disabled);
   --p-step-held-shadow: inset 0 0 0 1px var(--field-edge);
   --p-step-ink: var(--text);
+  --p-step-inset: 12px;
   --p-step-min: 0px;
   --p-step-hang: 0px;
   --p-step-weight: var(--w-regular);
@@ -67,15 +69,17 @@
   --p-step-held: transparent;
   --p-step-held-shadow: 0 0 transparent;
   --p-step-ink: var(--text-soft);
+  --p-step-inset: 12px;
   --p-step-min: 0px;
   --p-step-hang: 12px;
   --p-step-weight: var(--w-regular);
   --p-words: end;
 }
-/* On a line of words: the lowest control, with the small sign. */
+/* On a line of words: the narrowest control, with the small sign. */
 .p-tight {
-  --p-control: var(--h-compact);
+  --p-control: var(--h-toolbar);
   --p-control-inset: 8px;
+  --p-step-inset: 8px;
   --p-control-corner: var(--r-xs);
   --p-step-hang: 8px;
   --p-sign: none;
@@ -110,5 +114,5 @@
   --p-composer-font: var(--t-body)/var(--lh-body) var(--font-ui);
   --p-tools-line: var(--hair);
   --p-tools-gap: 8px;
-  --p-tools-pad: 6px 4px 7px;
+  --p-tools-pad: 8px 4px;
 }

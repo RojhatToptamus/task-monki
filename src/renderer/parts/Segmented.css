@@ -1,7 +1,7 @@
 /* One of a few: a track without a rim, words that change their ink on hover, and the chosen one raised. The
    weight never changes, so nothing moves. */
 .p-segmented { background-color: var(--field); display: inline-flex; flex: none; align-items: center; justify-self: start; gap: 2px; padding: 2px; border-radius: var(--r-sm); }
-.p-segmented__btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: calc(var(--p-control) - 4px); padding: 0 12px; border-radius: var(--r-xs); background: none; color: var(--muted); font-size: var(--p-segment); font-weight: var(--w-regular); white-space: nowrap; }
+.p-segmented__btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: max(var(--p-control) - 4px, var(--h-toolbar)); padding: 0 12px; border-radius: var(--r-xs); background: none; color: var(--muted); font-size: var(--p-segment); font-weight: var(--w-regular); white-space: nowrap; }
 .p-segmented__btn:has(> svg) { width: var(--h-toolbar); padding: 0; }
 .p-segmented[data-fills] { display: flex; justify-self: stretch; }
 .p-segmented[data-fills] > .p-segmented__btn { flex: 1; min-width: 0; padding: 0 8px; }

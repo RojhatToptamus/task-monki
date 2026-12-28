@@ -4,7 +4,7 @@
 :is([aria-expanded='true'], [data-state='open']) > * > .p-disclosure__chevron { transform: rotate(90deg); }
 
 /* A line that opens what stands under it. */
-.p-disclosure > summary { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); display: flex; align-items: center; gap: 8px; min-height: var(--h-compact); border-radius: var(--r-xs); color: var(--muted); font: var(--w-regular) var(--t-help)/var(--lh-ui) var(--font-ui); list-style: none; }
+.p-disclosure > summary { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); display: flex; align-items: center; gap: 8px; min-height: var(--h-toolbar); border-radius: var(--r-xs); color: var(--muted); font: var(--w-regular) var(--t-help)/var(--lh-ui) var(--font-ui); list-style: none; }
 .p-disclosure > summary::-webkit-details-marker { display: none; }
 /* Words in a line have no ground to light: they answer with their ink, and the sign with them. */
 .p-disclosure > summary:hover { color: var(--text); }
@@ -14,13 +14,13 @@
 .p-disclosure > summary > svg[width='13']:first-child { margin-inline-end: 3px; }
 .p-disclosure__words { min-width: 0; overflow-wrap: anywhere; }
 .p-disclosure__end { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
-.p-disclosure__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 6px; }
+.p-disclosure__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 8px; }
 .p-disclosure__body > :is(p, dl) { margin: 0; }
 /* What a program wrote (DESIGN.md §7.2). */
-.p-disclosure__body > pre { background-color: var(--well); max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: var(--r-sm); color: var(--text-soft); font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.p-disclosure__body > pre { background-color: var(--well); max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: var(--r-sm); color: var(--text-soft); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 
 .p-fold { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; align-items: start; }
-.p-fold__press { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); display: flex; align-items: center; gap: 11px; min-width: 0; height: var(--h-toolbar); border-radius: var(--r-2xs); color: var(--muted); font-size: var(--t-body); text-align: start; }
+.p-fold__press { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); display: flex; align-items: center; gap: 12px; min-width: 0; height: var(--h-toolbar); border-radius: var(--r-2xs); color: var(--muted); font-size: var(--t-body); text-align: start; }
 .p-fold:not([data-open]) > .p-fold__press { grid-column: 1 / -1; }
 .p-fold__press > svg { color: inherit; translate: calc(-1 * var(--air)); }
 .p-fold__press > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -28,7 +28,7 @@
 @media (hover: hover) { .p-fold__press:hover { color: var(--text); } }
 
 /* A line of a story: its words stand on the edge of the words around it, and its ground hangs over them on all sides. */
-.p-openline { display: flex; align-items: center; gap: 6px; width: fit-content; min-width: 0; max-width: calc(100% + 12px); min-height: var(--h-icon); margin: -4px -6px; padding: 0 6px; border-radius: var(--r-xs); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); text-align: start; }
+.p-openline { display: flex; align-items: center; gap: 8px; width: fit-content; min-width: 0; max-width: calc(100% + 16px); min-height: var(--h-toolbar); margin: -4px -8px; padding: 0 8px; border-radius: var(--r-xs); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); text-align: start; }
 @media (hover: hover) { button.p-openline:hover { background-color: var(--hover); color: var(--text); } button.p-openline:hover > svg { color: inherit; } }
 button.p-openline:active { background-image: linear-gradient(var(--press), var(--press)); }
 .p-openline[data-live] { position: relative; }
@@ -43,4 +43,4 @@ button.p-openline:active { background-image: linear-gradient(var(--press), var(-
 .p-openline__end { --p-stat: var(--t-body); display: inline-flex; flex: none; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* What was thought or printed on the way stands back behind what was said. */
 .p-opened { --p-read: var(--t-body); --p-read-line: var(--lh-body); --p-read-ink: var(--text-soft); min-width: 0; }
-.p-opened[data-inner] { padding-left: 14px; }
+.p-opened[data-inner] { padding-left: 16px; }

@@ -1,7 +1,7 @@
 // Design audit for the running app (DESIGN.md §15, step 6). It reads computed
 // styles on the screen as it is, on real data, and lists what the static checks
 // cannot see: type off the scale or inherited at the browser's 16px, a face that
-// is not Instrument Sans or Geist Mono, a weight other than 400 or 500, control
+// is not Instrument Sans or Geist Mono, a weight other than 400, 500 or a title's 600, control
 // heights off the scale, an icon off centre in its button, an icon-only button
 // with no name, an icon size outside the set, a corner too round for its height,
 // a doubled edge, the pointer or not-allowed cursor, and separator glyphs in copy.
@@ -14,8 +14,8 @@
 // then hover, toggle, expand, send and wait for loads; every shift it logs whose
 // source is not the element you meant to move is a defect.
 (() => {
-  const typeSizes = new Set(['22px', '17px', '15px', '14px', '13px', '12px', '11.5px']);
-  const controlHeights = new Set([16, 18, 20, 24, 28, 32, 36, 48]);
+  const typeSizes = new Set(['28px', '18px', '15px', '13px', '12px']);
+  const controlHeights = new Set([16, 18, 20, 24, 28, 32, 36, 40, 56]);
   const iconSizes = new Set([12, 13, 16, 18]);
   const separator = /\s[·•—]\s/;
 
@@ -37,14 +37,14 @@
       if (text) {
         if (!typeSizes.has(style.fontSize)) flag('type size off the scale', style.fontSize, el);
         if (!/^"?(Instrument Sans|Geist Mono)/.test(style.fontFamily)) flag('face', style.fontFamily.split(',')[0], el);
-        if (!['400', '500'].includes(style.fontWeight)) flag('weight', style.fontWeight, el);
+        if (!['400', '500'].includes(style.fontWeight) && !(style.fontWeight === '600' && style.fontSize === '28px')) flag('weight', style.fontWeight, el);
         if (separator.test(text)) flag('separator glyph in copy', text.slice(0, 60), el);
         if (el.matches('code, pre, kbd, samp') && !/^"?Geist Mono/.test(style.fontFamily)) flag('code not in the app mono', style.fontFamily.split(',')[0], el);
       }
       if (el.matches('button, [role="button"], input:not([type="checkbox"]):not([type="radio"]), select')) {
         const height = Math.round(box.height);
-        // A tab spans its bar: a toolbar under a head is `--h-bar` 40 (DESIGN.md §3).
-        if (!controlHeights.has(height) && !(height === 40 && el.matches('[role="tab"]'))) flag('control height', height, el);
+        // A tab spans its bar, `--h-bar` 44 (DESIGN.md §3).
+        if (!controlHeights.has(height) && !(height === 44 && el.matches('[role="tab"]'))) flag('control height', height, el);
         const icon = el.querySelector(':scope > svg');
         if (icon && !el.textContent.trim()) {
           const glyph = icon.getBoundingClientRect();

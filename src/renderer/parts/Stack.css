@@ -1,7 +1,7 @@
-.p-stack { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.p-stack { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .p-stack[data-gap='lines'] { gap: 4px; }
-.p-stack[data-gap='items'] { gap: var(--p-items, 8px); }
-.p-stack[data-gap='sections'] { gap: 32px; }
+.p-stack[data-gap='items'] { gap: var(--p-items, 12px); }
+.p-stack[data-gap='sections'] { gap: var(--p-apart); }
 /* A part that is still read can end anywhere, so what stands under it comes with it. */
 .p-stack > :is([data-reading], :has([data-reading])) ~ * { visibility: hidden; }
 .p-stack[data-fills] { display: flex; flex-direction: column; align-self: stretch; }

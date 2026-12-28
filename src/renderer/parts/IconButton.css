@@ -1,4 +1,4 @@
-.p-iconbutton { display: inline-flex; flex: none; align-self: center; align-items: center; justify-content: center; width: min(var(--p-control), var(--h-icon)); height: min(var(--p-control), var(--h-icon)); border-radius: var(--p-control-corner); background: none; color: var(--muted); -webkit-app-region: no-drag; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
+.p-iconbutton { display: inline-flex; flex: none; align-self: center; align-items: center; justify-content: center; width: var(--h-toolbar); height: var(--h-toolbar); border-radius: var(--p-control-corner); background: none; color: var(--muted); -webkit-app-region: no-drag; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
 /* Both drawings of its sign, of which the place shows one. */
 .p-iconbutton > svg:first-child { display: var(--p-sign); }
 .p-iconbutton > svg:nth-child(2) { display: var(--p-sign-small); }

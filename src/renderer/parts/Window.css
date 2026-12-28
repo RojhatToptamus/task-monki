@@ -11,10 +11,10 @@
 .p-titlebar__slot { display: flex; flex: 1; min-width: 0; }
 .p-titlebar__spacer { flex: 1; }
 /* The title gives way before what stands after it. It rises in as the title of the page scrolls away, and leaves faster than it came. */
-.p-titlerow { --p-hang: 0; display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: 6px; }
+.p-titlerow { --p-hang: 0; display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: 8px; }
 .p-titlerow > * { flex: none; }
-.p-titlerow > .p-titlerow__name { flex: 0 1 auto; min-width: 0; max-width: 48vw; margin: 0; overflow: hidden; outline: 0; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-ui); text-overflow: ellipsis; white-space: nowrap; }
-.p-titlerow > .p-titlerow__field { --p-control: var(--h-compact); --p-control-inset: 6px; --p-control-corner: var(--r-xs); flex: 0 1 auto; width: min(320px, 48vw); min-width: 0; margin-left: -6px; }
+.p-titlerow > .p-titlerow__name { flex: 0 1 auto; min-width: 0; max-width: 48vw; margin: 0; overflow: hidden; outline: 0; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); line-height: var(--lh-ui); text-overflow: ellipsis; white-space: nowrap; }
+.p-titlerow > .p-titlerow__field { --p-control: var(--h-toolbar); --p-control-inset: 8px; --p-control-corner: var(--r-xs); flex: 0 1 auto; width: min(320px, 48vw); min-width: 0; margin-left: -8px; }
 .p-titlerow__place { margin-left: 8px; }
 .p-titlerow:not([data-shown]) { opacity: 0; transform: translateY(6px); }
 .p-titlerow[data-moves] { transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
@@ -31,7 +31,7 @@
 /* Its first place stands at the top of the clipped frame. */
 .p-rail { --p-halo: var(--focus-halo-inset); --icon-line: 1; --icon-mark: var(--waiting); display: flex; flex: 0 0 var(--p-rail-w); flex-direction: column; align-items: center; gap: 4px; width: var(--p-rail-w); padding-bottom: 8px; }
 .p-rail__foot { display: grid; gap: 4px; margin-top: auto; }
-.p-rail__item { position: relative; display: grid; flex: none; place-items: center; width: var(--h-row); height: var(--h-row); border-radius: var(--r); background: none; color: var(--muted); }
+.p-rail__item { position: relative; display: grid; flex: none; place-items: center; width: var(--h-control); height: var(--h-control); border-radius: var(--r); background: none; color: var(--muted); }
 @media (hover: hover) { button.p-rail__item:hover:not([aria-current]) { background-color: var(--hover); color: var(--text); } }
 button.p-rail__item:active { background-image: linear-gradient(var(--press), var(--press)); color: var(--text); }
 .p-rail__item[aria-current] { background-color: var(--sel); color: var(--text); }
