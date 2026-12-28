@@ -177,16 +177,15 @@ The complete attachment storage, delivery, cleanup, and security contract is in
 The generated Codex protocol currently exposes `text`, `image`, `localImage`,
   `skill`, and `mention` user inputs. It does not expose a generic file or PDF
 turn input. Task Monki therefore sends supported images through `localImage`
-after reverifying the immutable task-owned file. It provides every
-other file through an untrusted-data prompt manifest. A qualified runtime
-uses the exact read-only managed path. Runtime discovery verifies the required
-permission-profile contract. Task-owned files remain outside Git worktrees and are reused
+after reverifying the immutable task-owned file. It names every file with its
+path in the prompt, and the thread can read the folder that holds the files of its task.
+Runtime discovery verifies the required permission-profile contract. Task-owned files remain outside Git worktrees and are reused
 across runs and reviews. Codex reads a PDF or another binary file with its own
 tools, inside its sandbox. Task Monki extracts nothing from it.
 
 For scoped execution, the adapter supplies a complete, collision-resistant
 permission profile through the existing thread-local config layer. It grants
-`:minimal`, the exact worktree, and exact verified task attachment files.
+`:minimal`, the exact worktree, and the folder with the files of the task.
 On macOS it also permits reading the system OpenSSL configuration file, which
 Node requires even for local syntax checks.
 For every restricted implementation or review session, the adapter also
@@ -252,15 +251,11 @@ a read-only copy of the worktree with the `inspect_preview` and
 `propose_preview_configuration` dynamic tools; proposals reach the project only
 through the reviewed draft.
 
-An empty local Codex session can bind its first exact attachment scope before
-the first provider prompt. The store permits this only before materialization
-and before any provider turn ID exists.
-
 Codex keeps a loaded thread's permissions. A resume with others can answer with the old ones, without an error.
 The name of a profile holds a hash of what it allows, so each turn asks one question: does the thread run with
 the profile that the turn needs? If not, the adapter lets go of the thread with `thread/unsubscribe`, waits for
 `thread/closed`, and opens the same thread again with `thread/resume`. The chat keeps its session and its memory.
-This covers every change of access, of the network and of the files that a thread can read, also to and from Full access.
+This covers every change of access and of the network, also to and from Full access. A new file changes no profile.
 
 - Each thread has `thread_unload_delay_secs = 0`. Codex's own default closes a thread a minute after it was let go.
 - A command that still runs in the background of the thread ends with it. A thread that was copied from it goes on.
@@ -283,7 +278,7 @@ network choice also remains unchanged. In packaged Electron, attachments do
 not override the user's Codex web search, MCP server, or app settings.
 Enabling an integration is an
 explicit decision to trust it with task content, including attachment content
-the agent supplies to it. Exact file permissions and path checks do not confine
+the agent supplies to it. File permissions and path checks do not confine
 a same-user integration process or prevent an enabled external tool from
 transmitting content. Browser development retains its independent fail-closed
 rule that forces all three integration modes off.
@@ -570,8 +565,7 @@ Codex protocol detail:
   not create a resumable rollout. The first `turn/start` therefore uses the
   newly attested thread directly; calling `thread/resume` first fails with
   `no rollout found for thread id` on the real runtime. The initial permission
-  profile includes the exact storage-verified attachment paths needed by that
-  first turn.
+  profile includes the folder with the files of the task, also while it is empty.
 - An empty thread is reusable only while the adapter retains its permission
   attestation for the current App Server generation. After a process restart
   or a pre-turn profile change, Task Monki replaces the empty thread with a new

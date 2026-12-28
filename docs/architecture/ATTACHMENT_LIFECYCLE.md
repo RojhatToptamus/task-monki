@@ -1,13 +1,13 @@
 # Attachment Lifecycle
 
-Date: 2026-12-25
+Date: 2026-12-28
 
 Attachments are immutable inputs for chats and Design turns.
 They are neither provider artifacts nor repository files. They never live in a Git worktree.
 
-This document describes current implemented behavior.
-Task Monki owns the files and the selected file set.
-Each provider adapter owns its wire format.
+This document says what can be attached, and how files are stored and delivered. Who
+owns a file, and what a chat's agent can open through the life of the chat, stands in
+`docs/workflows/CHAT.md`.
 
 ## Supported input
 
@@ -80,13 +80,9 @@ Blank Design creation uses the same staging and retry rules. One store
 publication adopts the files and creates the Design, active references, and
 seeded first turn. That first turn selects all initial references.
 
-Prompt refinement re-verifies the staged manifest and immutable files before
-provider submission. Its runtime run stores the exact ordered file selection.
-The workflow prompt contains safe metadata, not managed paths or transport
-choices. The provider adapter selects the wire format. The refinement result
-can claim inspection only when the runtime stored matching submission evidence.
-The attachment draft remains composer-owned. Only successful task creation
-adopts it.
+Prompt refinement gives the staged files as a chat gives its files: each by its path, in the one
+staging folder that the refinement can read. The draft remains composer-owned. Only
+successful task creation adopts it.
 
 ## Design messages and drafts
 
@@ -98,7 +94,7 @@ one attachment staging id. File bytes remain in the existing staging store.
 The draft file does not copy attachment metadata or file bytes.
 
 Task Monki retains staging owned by a chat's or a Design's saved draft during startup.
-It verifies the retained manifest and each file. It removes all other staging.
+It removes all other staging.
 One staging id cannot belong to two Design drafts.
 
 If a durable Design turn already owns the staging id, startup removes the stale
@@ -127,19 +123,11 @@ In the page, the files are an `AttachmentSelection` that belongs to the unsent m
 to the view. A message that leaves takes its selection along. Files that the person adds
 meanwhile are in a new one, which the host keeps once it has the message before.
 
-A message carries its own files and no others. The first message of a task carries the
-files that the task was created with. A waiting message keeps its files until the
-person removes or changes it, and a message that was not sent keeps them for **Send
-again**.
+The first message of a task carries the files that the task was created with. A branch's copies
+belong to the branch itself, and its first message carries only its own files.
 
-A message with files never joins a running turn; it opens one. Its turn checks the
-model's input capabilities as it starts. A model that does not take a file leaves the
-message not sent, with the reason.
-
-Where a chat's next message starts a new session with another agent or another account,
-that session also gets the files of the chat's earlier messages, the newest
-first, up to 10 files in all. Pictures are left out, because the new model may not
-read them.
+A message with files never joins a running turn; it opens one. A model that does not take a
+file leaves the message not sent, with the reason.
 
 ## Storage
 
@@ -186,58 +174,43 @@ managed-file references are removed. Physical byte deletion happens only after
 that reference deletion commits. Startup reconciles interrupted or failed
 physical cleanup.
 
-The attachment store validates the complete draft or task selection against
-SQLite size, digest, ownership, order, and storage-key metadata before exposing
-verified paths or bytes.
+A file is checked when it is used, and never at the start: its size, its SHA-256, and that it is
+no link. One that is gone or damaged is a fault of its message. The page says **Missing** or
+**Damaged** on it, a new message that would carry it is not sent, and an agent hears that it is gone
+(`AttachmentFault`). Lost rights are no damage: the store gives them back.
 
-A task branched from an answer receives independent task-owned copies of the files that
-the answer's turn carried. This intentionally
-avoids shared-reference accounting and garbage collection at the small bounded
-attachment sizes. Archiving retains attachments. Deleting a task publishes the
-record deletion first, then removes only that task's directory; startup removes
-an orphan left by interrupted cleanup. Deletion is not secure erasure.
+A branch gets independent copies. This intentionally avoids shared-reference
+accounting. Archiving retains attachments. A chat's write that removes the last owner of a
+file removes its record (`SqliteTaskStore.releaseFiles`), and the bytes go after the commit.
+Deleting a task removes its folder in the same way. The start removes what no record names,
+as after an interrupted cleanup. Deletion is not secure erasure.
 
-## Run, reload, review, and debugging
+## Delivery
 
-A chat's turn uses the files of the message that opened it. Files of a waiting message
-do not enter an earlier run. A review uses the files that the task was created with.
-Each Design turn uses only its stored reference selection.
-The first Design turn selects the references adopted during creation.
+A turn sends the files of the message that opened it, and a Design turn its stored reference
+selection. Beyond that the session can read the folder of its task, and that is one grant for every
+agent:
 
-A task records its initial selection when it is created.
-There is no fallback that sends every task file.
+| Agent | How its session reads the folder |
+| --- | --- |
+| Codex | A `read` entry for the folder in the thread's permission profile. Reviews and side chats get the same entry. |
+| Claude, OpenCode | ACP's `additionalDirectories`, where the agent announces it |
+| Grok, Antigravity | They ask, and Task Monki allows a read or search in the folder once, without a question (`readsGivenFile`) |
 
-What a turn sends and what its agent can read are two things. The commands of a chat
-with Codex can read every file of its task, each granted by itself, up to the newest
-200 (`readableFiles`). So a later message can ask about a file that came with an earlier
-one, also after a restart, in a side chat and in a chat that became a task. An earlier
-file that fails its check is not granted, and stops no turn. A Design's turn reads the
-references that it selected, and a review the files that it was given.
+An additional folder is writable for Claude and OpenCode, so a rule of each program closes it for
+changes in every access (`claudeKeepsUnchanged`, `GIVEN_FILES`). Under Full access Codex has no
+sandbox, so its commands can write there, and so can a program that Claude or OpenCode starts.
 
-A restricted Codex session binds its first exact file grant before its first
-provider prompt. At that point, the local session has no provider history.
-After materialization, the access identity is immutable. A changed grant uses
-the existing replacement or fork path. An unchanged grant reuses the session.
-This rule does not apply to turn-local ACP content.
+The one folder holds the originals. A removed reference of a Design stays readable for the Design's agent,
+which is not told of it any more.
 
-Core reopens files with no-follow semantics immediately before provider
-delivery. It verifies managed-root containment, regular-file and non-symlink
-status, stable file identity, byte count, and SHA-256. It also verifies
-current-user ownership and the exact private mode on POSIX. Windows retains the
-path, regular-file and non-symlink checks exposed by Node, stable file identity,
-size, and hash checks. It relies on the inherited per-user ACL boundary
-described above. No run cache or second physical representation exists.
+Core reopens each file of a message with no-follow semantics immediately before delivery. It verifies
+managed-root containment, regular-file and non-symlink status, stable file identity, byte count,
+and SHA-256, and on POSIX also the owner and the private mode. No second physical representation exists.
 
-Delivery is selected by the owning runtime:
-
-- Codex uses `localImage` for images and exact managed paths for the others.
-  Runtime discovery rejects App Servers that cannot apply the required
-  permission profile.
-- Every ACP agent gets an embedded text resource. Admitted images go as
-  native ACP image blocks when the connected agent advertises image input. A
-  `file` goes as a block of the app's words that names its path. When the agent
-  asks to read or search files that the person gave to its task, and nothing
-  else, Task Monki allows it once without a question (`readsTaskFile`).
+- Codex uses `localImage` for images.
+- An ACP agent gets a native image block, when the connected agent advertises image input.
+- Every other file goes by its path alone.
 
 The selected model and runtime must have effective image support. Codex
 reports this per model. ACP v1 reports it for the agent, so catalog
@@ -248,28 +221,24 @@ After admission, it stores matching path-free submission evidence. The evidence
 contains transport, verification time, correlation, and submission time. It
 proves Task Monki's transport action. It does not prove model use.
 
-The transport values are `native-image`, `native-file`, `embedded-resource`,
-and `managed-path`. Protocol journals remove attachment bytes, data URLs, marked inline text, and managed paths before durable storage.
+The transport values are `native-image` and `managed-path`. Runs of earlier versions can hold others. Protocol journals remove attachment bytes, data URLs, and managed paths before durable storage.
 
 ## Confidentiality boundary
 
 Attachment selection authorizes Task Monki to send those files to the selected
 provider. It does not claim to confine that provider process.
 
-Codex restricted profiles grant exact files, not their parent
-directory. Codex full access keeps its normal meaning. The user's network and
+Codex restricted profiles grant the folder of the one task, and nothing beside it. Codex full access keeps its normal meaning. The user's network and
 external-tool choices also keep their normal meaning.
 
-ACP agents receive verified bytes through their native prompt protocol, and the
-path of a `file`.
-Their processes run as the current OS user and use provider network access.
+The processes of ACP agents run as the current OS user and use provider network access.
 Task Monki does not describe their native tool policies as OS sandboxes.
 
 For Codex submission in packaged Electron, web search, external MCP servers,
 and apps follow the user's app settings and do not make attachments ineligible.
 Enabling one of these integrations is an explicit decision to trust it with
 task content, including attachment content the agent supplies to it. Task
-Monki's exact file permissions, path checks, and network setting still apply to
+Monki's file permissions, path checks, and network setting still apply to
 the Codex turn, but they do not confine a same-user integration process or
 prevent an enabled external tool from transmitting content. Browser development
 retains its independent fail-closed rule that forces web search, MCP servers,

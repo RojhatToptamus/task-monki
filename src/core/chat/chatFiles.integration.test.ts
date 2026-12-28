@@ -111,7 +111,8 @@ describe.each([
     expect(await s.opened(task.id)).toEqual([FIRST]);
     for (let index = 0; index < 5; index += 1) await s.say(task.id, `${index}: ${LONG}`);
     expect(await s.opened(task.id)).toEqual([]);
-    await s.say(task.id, 'And this.', { attachmentDraftId: await s.draft(LATER) });
+    // A new file is no reason for a new session.
+    expect((await s.say(task.id, 'And this.', { attachmentDraftId: await s.draft(LATER) })).sessionId).toBe(first.sessionId);
     expect(await s.opened(task.id)).toEqual([LATER]);
 
     const taken = await s.say(task.id, 'Another agent goes on.', { settings: OTHER });

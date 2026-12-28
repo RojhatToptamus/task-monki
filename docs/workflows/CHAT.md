@@ -6,6 +6,57 @@ side chat, the Preview's chat and a chat without a task. A Design keeps its own
 turns and versions. Its host gives them to the page as a chat (`projectDesignChat`),
 and the page shows that with the same view.
 
+## The life of a chat
+
+These rules hold from the first message until the deletion, through every change below.
+A change to a chat's lifecycle keeps them, and each one has its test.
+
+1. **What the person gave to a chat, its agent can open** as long as the chat lives: in
+   a later message, after a restart, with another agent, after the agent lost its memory, after `/clear`,
+   in a side chat, in a review, in a branch, and as the chat becomes a task
+   (`chatFiles.integration.test.ts`).
+2. **Each file has an owner:** a draft, a message, its task until the first message has the file, or a
+   Design's reference. A file leaves with its last owner, in the same write. A draft that no chat keeps goes at the
+   next start (`TaskManagerService.chatRecovery.integration.test.ts`, `TaskManagerService.processRestart.test.ts`).
+3. **A message and its files are stored together, once, or not at all** (the first of these two).
+4. **A chat keeps its agent's session.** Only another agent or account, `/clear`, going back, a branch,
+   becoming a task, or a loss begins another one. No setting and no file does
+   (`CodexAppServerAdapter.integration.test.ts`, `AcpRuntimeAdapter.chats.integration.test.ts`).
+5. **A session without the chat's memory gets its story and the list of its files**, and the chat says so
+   (the same two).
+6. **An agent opens nothing that the person gave to another task, and changes no given file.** Full access has no
+   such limit, as its name says. Claude's and OpenCode's own tools still refuse the change there, and a command can make it
+   (`CodexPermissionProfile.test.ts`, `ClaudeReadingReach.test.ts`, `AcpOpenCodeLaunch.test.ts`, and the
+   `.real.test.ts` beside them).
+7. **A fault stays where it is.** A damaged file is a fault of its message, and permissions that an agent
+   refuses are a fault of that chat. The app starts, and the other chats go on
+   (`damagedFiles.integration.test.ts`, `CodexAppServerAdapter.integration.test.ts`).
+8. **Nobody is asked about a file that they gave** (`AcpPermissionPolicy.test.ts`).
+9. **After its deletion the app keeps nothing of a chat** (`TaskManagerService.delete.integration.test.ts`).
+   The agent's own record of the conversation belongs to the agent and stays.
+
+| What a chat has | Who holds the truth | It ends |
+| --- | --- | --- |
+| Messages | `ChatService`, in SQLite | As the person removes one that no agent has, or with the chat |
+| Unsent words and files | The chat's record and the attachment store | As they are sent or taken back, or with the chat |
+| Files of messages | The attachment store, in the one folder of the task | With the last message that names them |
+| The agent's memory | The agent's own program. The app stores which session it is | The agent decides. The app reads a missing one as a loss |
+| What the agent may do | The chat's choice, which each turn hands over | With the choice of another |
+| Agent, model, effort, access | The chat (`Chat.settings`), and the task's own as a default | With the chat |
+| Worktree | The task, with Git as the proof | As the person removes it. The next message makes it again |
+| Side chats | Chats of their own, with a read-only copy of the worktree | As the person removes them, or with the task |
+
+| Change | What the agent keeps | What the person sees |
+| --- | --- | --- |
+| Another model, effort or access, or the internet on or off | Everything, in the same session. With Codex, a command that still runs in the background ends as the access or the internet changes | The next turn works with it |
+| A new file | Everything | The file at its message |
+| Restart of the app, archive and back, worktree removed and made again | Everything | The chat as it was. What waited is held |
+| Another agent or account, or a session that the agent lost | The story and the files | How much of the story the agent got |
+| `/clear` | The facts about the task and the files | A new beginning |
+| Side chat, branch, going back, a chat that becomes a task | A copy of the memory where the agent can copy, otherwise the story. Its files | Where the chat came from |
+| A turn that is stopped, fails or meets a limit, and an app that closes in it | What it had until then | The cause, and the step that goes on |
+| A start that fails, a sign-out, a project that is disconnected | Everything | The message with the reason, and **Send again** or **Sign in** |
+
 ## Kinds
 
 | Kind | Reads or writes | Lives as long as |
@@ -212,9 +263,25 @@ last row shows the count and opens the diff.
 Where an agent says that it moved a command to the background, and the command still runs
 as the turn ends, the turn says **Left a command running**. Nothing reports when it ends.
 
-A message carries its own files, of any kind (`docs/architecture/ATTACHMENT_LIFECYCLE.md`).
-A session that starts with the chat's story also gets the files of the earlier messages
-but no pictures, up to the limit of one message.
+## Files of a chat
+
+Every agent gets a file in the same way: the app's block after the message names it with its path
+(`attachedFiles` in `src/core/chat/chatFiles.ts`), and the session can read the one folder that holds the files
+of the task. An agent whose model takes pictures gets a picture also as a picture. Nothing of a file's content stands
+in the words, so a long file costs only what the agent reads of it.
+
+A session that does not remember the chat gets a list of all its files (`chatFiles`). The list stands beside the
+story and not in it, because the story leaves out what is too long. It names the newest 100, and says how many
+older ones there are and in which folder.
+
+- A side chat gets the files of the main chat and its own. The main chat gets none of a side chat.
+- A branch gets copies, under paths of its own, of the files until the answer that it begins at. So it goes on when
+  its source is deleted.
+- Another chat that reads this one gets the names and no path, because it could not open one.
+- A file that is gone or damaged is named as that, without a path.
+
+A file's name is the person's word. `quotedName` keeps it in one line, inside its quotes.
+`docs/architecture/ATTACHMENT_LIFECYCLE.md` says what can be attached and how files are stored and delivered.
 
 ## Copies, versions and branches
 

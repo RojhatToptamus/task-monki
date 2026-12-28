@@ -145,6 +145,8 @@ The app also updates your servers. It does that when you open one, as soon as no
 
 API keys and GitHub or GitLab tokens are encrypted with the keychain of your system. An agent can keep its own sign-in in a plain file in the data folder, so do not share that folder. Do not delete single files in it, because the app does not start with a damaged database.
 
+If you delete a chat or a task, Task Monki keeps nothing of it. The agent's own record of the conversation stays in the agent's folder, such as `~/.codex` or `~/.claude`.
+
 Version 0.5.0 and older used a folder named `task-monki` beside this one. Newer versions do not read or change it.
 
 If this version cannot read the data of an older one, the app says so and offers **Start fresh**. It then moves the old tasks, chats, and settings to a folder `storage.older-…` in the data folder, and starts without them. It changes nothing in that folder and does not read it. Your worktrees and branches stay.
