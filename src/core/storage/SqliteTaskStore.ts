@@ -1,6 +1,6 @@
 import { pushProblem } from '../../shared/pushProblem';
 import { validateAgentProfile, type CustomAgentProfile } from '../../shared/agentProfiles';
-import { filesSaid, saidInChat, type GivenFile } from '../chat/chatFiles';
+import { filesOfTask, filesSaid, saidInChat, type GivenFile } from '../chat/chatFiles';
 import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_TOTAL_BYTES } from '../../shared/attachments';
 import { askedFor, isTurnUnderWay, mainChat, type ArrangeChatsRequest, type Chat, type ChatMessage } from '../../shared/chat';
 import { createHash, randomUUID } from 'node:crypto';
@@ -2579,6 +2579,7 @@ export class SqliteTaskStore {
           return known && sameRecord(known, message) ? known : message;
         });
         const now = new Date().toISOString();
+        const { chatMessages: said } = this.state;
         validateChat(chat as unknown as Record<string, unknown>);
         const availableIds = new Set(this.state.attachments.filter((file) => file.taskId === taskId).map((file) => file.id));
         for (const message of messages) {
@@ -2593,6 +2594,7 @@ export class SqliteTaskStore {
           chats: [...this.state.chats.filter((candidate) => candidate.id !== chatId), { ...chat, updatedAt: now }],
           chatMessages: [...this.state.chatMessages.filter((message) => message.chatId !== chatId), ...messages]
         };
+        this.releaseFiles(taskId, said);
         return clone(result);
       });
     });
@@ -2746,13 +2748,51 @@ export class SqliteTaskStore {
       await this.init();
       const known = this.state.chats.find((chat) => chat.id === chatId && chat.taskId === taskId);
       if (when && !(known && when(known, this.state.chatMessages.filter((message) => message.chatId === chatId)))) return;
+      const { chatMessages: said } = this.state;
       this.state = {
         ...this.state,
         chats: this.state.chats.filter((chat) => chat.id !== chatId || chat.taskId !== taskId),
         chatMessages: this.state.chatMessages.filter((message) => message.chatId !== chatId || message.taskId !== taskId)
       };
-      await this.persistSnapshot();
+      if (known) this.releaseFiles(taskId, said);
+      await this.persistWithoutDraftsOf(known ? [known] : []);
     });
+  }
+
+  /** Writes what is left where chats are gone, whose unsent files go with them. */
+  private async persistWithoutDraftsOf(gone: readonly Chat[]): Promise<void> {
+    const draftIds = gone.flatMap((chat) => chat.draftAttachmentId ?? []);
+    if (!draftIds.length) return this.persistSnapshot();
+    await this.database.write(async (transaction) => {
+      await this.persistSnapshot();
+      const storageKeys = deleteUnownedDraftAttachments(transaction, draftIds);
+      transaction.afterCommitDeferred(async () => {
+        await Promise.allSettled(storageKeys.map((storageKey) => this.managedFiles.deleteAfterReferenceCommit(storageKey)));
+      });
+    });
+  }
+
+  /**
+   * Removes the files that a message carried in `before` and that nothing names any more: no message in any state or
+   * version of a chat, no task and no Design. It runs in the write that took the last name away, and it judges no other file.
+   */
+  private releaseFiles(taskId: string, before: readonly ChatMessage[]): void {
+    const carried = (messages: readonly ChatMessage[]) => messages.flatMap((message) => (message.taskId === taskId ? message.attachmentIds ?? [] : []));
+    const { state } = this;
+    const task = state.tasks.find((record) => record.id === taskId)!;
+    const named = new Set([
+      ...carried(state.chatMessages),
+      ...filesOfTask(task, state.chats, state.chatMessages),
+      ...state.designReferences.flatMap((reference) => (reference.designId === taskId ? [reference.attachmentId] : []))
+    ]);
+    const gone = new Set(carried(before).filter((id) => !named.has(id)));
+    if (!gone.size) return;
+    this.state = {
+      ...state,
+      attachments: state.attachments.filter((file) => !gone.has(file.id)),
+      tasks: state.tasks.map((record) => (record === task && task.initialAttachmentIds
+        ? { ...task, initialAttachmentIds: task.initialAttachmentIds.filter((id) => !gone.has(id)) } : record))
+    };
   }
 
   /** The files that wait in each chat's unsent message. */
@@ -3750,17 +3790,7 @@ export class SqliteTaskStore {
           (attachment) => attachment.taskId !== taskId
         )
       };
-      await this.database.write(async (transaction) => {
-        await this.persistSnapshot();
-        const draftIds = previousState.chats.flatMap((chat) =>
-          chat.taskId === taskId && chat.draftAttachmentId ? [chat.draftAttachmentId] : []);
-        if (draftIds.length > 0) {
-          const storageKeys = deleteUnownedDraftAttachments(transaction, draftIds);
-          transaction.afterCommitDeferred(async () => {
-            await Promise.allSettled(storageKeys.map((storageKey) => this.managedFiles.deleteAfterReferenceCommit(storageKey)));
-          });
-        }
-      });
+      await this.persistWithoutDraftsOf(previousState.chats.filter((chat) => chat.taskId === taskId));
     } catch (error) {
       this.state = previousState;
       throw error;
@@ -7561,7 +7591,7 @@ function filesUntil(state: StoreState, task: Task, run: RunRecord): TaskAttachme
     const at = message.runId ? began.get(message.runId) : undefined;
     return at !== undefined && at <= run.startedAt;
   });
-  const ids = filesSaid({ task, chatMessages: state.chatMessages }, { said, whole: false });
+  const ids = filesSaid({ task, chats: state.chats, chatMessages: state.chatMessages }, { said, whole: false });
   return state.attachments.filter((file) => file.taskId === task.id && ids.has(file.id)).sort((left, right) => left.ordinal - right.ordinal);
 }
 

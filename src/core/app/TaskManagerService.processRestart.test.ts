@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { openTestPersistence } from '../../testSupport/persistenceFixture';
+import { testDirectory } from '../../testSupport/testDirectory';
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
@@ -64,6 +66,31 @@ describePosix('TaskManagerService real process restart', () => {
         process.kill(first.pid!, 'SIGKILL');
       }
       await fs.rm(root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it('removes the file of a removed message at the next start where it ended between the write and the removal, and no other', async () => {
+    const root = await testDirectory('task-monki-file-removal-');
+    const child = spawn(path.join(process.cwd(), 'node_modules/.bin/vite-node'), ['--script', path.join(process.cwd(), 'src/testSupport/taskManagerRestartProcess.ts'), 'remove-file', root], {
+      cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe']
+    });
+    try {
+      const { taskId, file } = await readJsonLine<{ taskId: string; file: string }>(child);
+      process.kill(child.pid!, 'SIGKILL');
+      await waitForClose(child);
+      expect(await fs.readFile(file, 'utf8')).toBe('removed.txt');
+
+      const persistence = await openTestPersistence(path.join(root, 'profile'));
+      const detail = await persistence.tasks.getTaskDetail(taskId);
+      expect(detail.chatMessages.map((message) => message.text)).toEqual(['waiting.txt', 'not-sent.txt']);
+      const folder = path.dirname(file);
+      const left = await Promise.all((await fs.readdir(folder)).map((name) => fs.readFile(path.join(folder, name), 'utf8')));
+      expect(left.sort()).toEqual(['not-sent.txt', 'waiting.txt']);
+      const draft = await persistence.tasks.listAttachmentDraft(detail.chats[0]!.draftAttachmentId!);
+      expect(draft.attachments.map((entry) => entry.displayName)).toEqual(['draft.txt']);
+      await persistence.close();
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     }
   }, 30_000);
 });

@@ -3687,7 +3687,7 @@ export class TaskManagerService {
       }
       if (input.side === 'PREVIEW') this.assertPreviewEnabled();
       if (input.subject !== undefined) input = { ...input, subject: askSubject(input.subject) };
-      const first = (input.chatId ?? task.id) === task.id && (await this.store.listChatMessages(task.id)).every((message) => message.setAside);
+      const first = (input.chatId ?? task.id) === task.id && (await this.store.listChatMessages(task.id)).every((message) => message.setAside || message.sender);
       if (first && task.kind === 'NORMAL' && !origin?.sender) {
         // A branch has its copies from what was said before it: they are no part of the person's next words.
         const given = (await this.store.getChat(task.id))?.origin ? [] : task.initialAttachmentIds ?? [];

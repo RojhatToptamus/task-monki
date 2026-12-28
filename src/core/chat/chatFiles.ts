@@ -1,5 +1,5 @@
-import type { ChatMessage } from '../../shared/chat';
-import type { TaskDetailSnapshot } from '../../shared/contracts';
+import type { Chat, ChatMessage } from '../../shared/chat';
+import type { Task, TaskDetailSnapshot } from '../../shared/contracts';
 import { appBlock } from './chatPrompts';
 
 /** A file that the person gave, as an agent gets it named. One that is gone or damaged has no path. */
@@ -53,7 +53,17 @@ export function saidInChat(
   };
 }
 
-/** The files of what was said, and those that the task began with, such as a branch's copies. */
-export function filesSaid(detail: Pick<TaskDetailSnapshot, 'task' | 'chatMessages'>, ...chats: Array<ReturnType<typeof saidInChat>>): Set<string> {
-  return new Set([...(detail.task.initialAttachmentIds ?? []), ...chats.flatMap(({ said }) => said.flatMap((message) => message.attachmentIds ?? []))]);
+/**
+ * The files that a task has by itself, because no message carries them: a branch's copies, and those of a task before
+ * the person's first message. What another chat's agent wrote carries none and changes nothing.
+ */
+export function filesOfTask(task: Pick<Task, 'id' | 'kind' | 'initialAttachmentIds'>, chats: readonly Chat[], messages: readonly ChatMessage[]): readonly string[] {
+  if (task.kind === 'TALK') return [];
+  const branch = chats.some((chat) => chat.id === task.id && chat.origin);
+  return branch || !messages.some((message) => message.chatId === task.id && !message.sender) ? task.initialAttachmentIds ?? [] : [];
+}
+
+/** The files of what was said, and the task's own. */
+export function filesSaid(detail: Pick<TaskDetailSnapshot, 'task' | 'chats' | 'chatMessages'>, ...chats: Array<ReturnType<typeof saidInChat>>): Set<string> {
+  return new Set([...filesOfTask(detail.task, detail.chats, detail.chatMessages), ...chats.flatMap(({ said }) => said.flatMap((message) => message.attachmentIds ?? []))]);
 }
