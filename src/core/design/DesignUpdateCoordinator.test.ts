@@ -172,7 +172,7 @@ describe('DesignUpdateCoordinator', () => {
       { status: 'RUNNING' },
       `design-test-run-running:${current.id}`
     );
-    harness.browser.openCandidate.mockRejectedValueOnce(new Error('browser open failed'));
+    harness.browser.open.mockRejectedValueOnce(new Error('browser open failed'));
     harness.browser.closeRun
       .mockResolvedValueOnce(undefined)
       .mockRejectedValue(new Error('persistent close failure'));
@@ -430,7 +430,7 @@ describe('DesignUpdateCoordinator', () => {
       const release = deferred<void>();
       const operation = phase === 'preview startup'
         ? harness.previews.executeManagedDesignCandidate
-        : harness.browser.openCandidate;
+        : harness.browser.open;
       const original = operation.getMockImplementation() as (...args: unknown[]) => Promise<unknown>;
       operation.mockImplementationOnce(async (...args) => {
         const result = await original(...args);
@@ -876,7 +876,7 @@ interface CoordinatorHarness {
   };
   browser: {
     attest: ReturnType<typeof vi.fn>;
-    openCandidate: ReturnType<typeof vi.fn>;
+    open: ReturnType<typeof vi.fn>;
     closeRun: ReturnType<typeof vi.fn>;
     shutdown: ReturnType<typeof vi.fn>;
   };
@@ -1052,12 +1052,13 @@ async function createHarness(
   const browser = {
     attest: vi.fn(async () => undefined),
     recover: vi.fn(async () => undefined),
-    openCandidate: vi.fn(async () => ({
+    open: vi.fn(async () => ({
       snapshot: 'page',
       console: '(no output)',
       errors: '(no output)'
     })),
     inspect: vi.fn(async () => ({ text: 'page' })),
+    read: vi.fn(async () => ({ address: '', title: '', outline: '', errors: [] })),
     abortRun: vi.fn(),
     closeRun: vi.fn(async () => undefined),
     shutdown: vi.fn(async () => undefined)

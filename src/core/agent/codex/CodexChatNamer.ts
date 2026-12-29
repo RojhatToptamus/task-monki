@@ -1,5 +1,6 @@
 import type { AgentModel } from '../../../shared/agent';
 import type { CodexRpcClient } from './CodexRpcClient';
+import { joinThreadConfig, NOTHING_ELSE } from './codexBareThread';
 import type { ServerNotification } from './protocol/generated/ServerNotification';
 import type { JsonValue } from './protocol/generated/serde_json/JsonValue';
 import type { ThreadStartParams } from './protocol/generated/v2/ThreadStartParams';
@@ -16,22 +17,6 @@ const INSTRUCTIONS = [
 ].join(' ');
 
 const NAME_SCHEMA = { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false };
-
-/** Everything that Codex adds to a request for itself: tools, skills, memories, rules of the folder. A name needs none. */
-const NOTHING_ELSE: Record<string, JsonValue> = {
-  web_search: 'disabled',
-  project_doc_max_bytes: 0,
-  'features.shell_tool': false,
-  'features.apps': false,
-  'features.plugins': false,
-  'features.multi_agent': false,
-  'features.skills': false,
-  'features.memories': false,
-  'skills.include_instructions': false,
-  include_permissions_instructions: false,
-  include_apps_instructions: false,
-  include_environment_context: false
-};
 
 interface Naming {
   text?: string;
@@ -69,7 +54,7 @@ export class CodexChatNamer {
       cwd: input.emptyFolder, environments: [], dynamicTools: [],
       sandbox: 'read-only', approvalPolicy: 'never', ephemeral: true,
       baseInstructions: INSTRUCTIONS,
-      config: { ...input.withoutMcp, ...NOTHING_ELSE }
+      config: joinThreadConfig(input.withoutMcp, NOTHING_ELSE)
     };
     const { thread } = await client.request('thread/start', start);
     if (!thread.ephemeral) return undefined;

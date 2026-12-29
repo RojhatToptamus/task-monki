@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react';
+import { persistOpensOnChats } from '../../model/workspaceLayout';
 import type { AgentExecutionSettings, Repository } from '../../../shared/contracts';
 import { taskGoal } from '../../../shared/promptTemplates';
 import type { HostClient } from '../../api/hostClient';
 import { NO_PROJECT, chatRow, keepRows, type ChatRow } from '../../model/chat/chatList';
+import { useBotList } from '../bot/useBotList';
+import { BotPage } from '../bot/BotChat';
+import { useBotOnTask, type Leader } from '../bot/BotOnTask';
 import { taskDetailRecords } from '../../model/taskDetailRecords';
 import { failureMessage } from '../../model/failureMessage';
 import { HostContext } from '../hostContext';
@@ -21,9 +25,11 @@ import { quotedAnswer } from '../../model/sideQuestions';
 import type { ChatAgents } from './chatHost';
 import { branchSteps } from './branchStep';
 import { ChatView } from './ChatView';
-import { NewChat } from './NewChat';
+import { lastProjectFirst, NewChat } from './NewChat';
+import { NewBot } from '../bot/NewBot';
 import { NewProjectDialog, type ProjectMaker } from '../NewProjectDialog';
 import { SideChat, sideChatItems, sideChats } from './SideChat';
+import { setsUpPreview } from '../../../shared/botLead';
 import { TaskStart } from './TaskStart';
 import { useChatStep } from './useChatStep';
 import { useChatList } from './useChatList';
@@ -35,6 +41,9 @@ import { Text } from '../../parts/Text';
 
 /** Below this width a side chat takes the list's place. */
 const LIST_AND_SIDE = 1_360;
+
+/** The first step of the page of a new bot. */
+export const ASK = 'ask';
 
 const WORDS: ListWords = {
   One: 'Chat', one: 'chat', many: 'chats',
@@ -49,16 +58,22 @@ const WORDS: ListWords = {
 };
 
 export interface ChatsPlace {
+  /** The main bot with the caret in its field, or a new chat where the person has none. */
+  main?: true;
   /** The chat that shows; absent for a new one. */
   taskId?: string;
   sideChatId?: string;
+  /** The page of a new bot: `ask`, or the purpose that was chosen there. */
+  newBot?: string;
+  /** What somebody was led to at a bot: words of its talk, or a note. */
+  shows?: { words?: string; note?: string };
 }
 
 /**
  * Every chat of This computer in one place: the list beside the rail, the chat in its sheet and a
  * side chat in a second one. A chat of a task is the same one that the task's page shows.
  */
-export function ChatsPage({ client, repositories, projects, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, slot, fallbackFocus }: {
+export function ChatsPage({ client, repositories, projects, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onProject, onAgents, onBotSettings, onFind, onEffect, slot, fallbackFocus }: {
   client: HostClient;
   /** Undefined until they are read. */
   repositories: readonly Repository[] | undefined;
@@ -68,16 +83,38 @@ export function ChatsPage({ client, repositories, projects, agents, agentsReadin
   defaultSettings: AgentExecutionSettings & { runtimeId: string };
   place: ChatsPlace;
   onPlace(place: ChatsPlace): void;
-  onOpenTask(taskId: string): void;
+  onOpenTask(taskId: string, tab?: 'review' | 'preview'): void;
+  /** Opens a project, and the agents of this computer. */
+  onProject(repositoryId: string): void;
+  onAgents(): void;
+  onBotSettings(): void;
   onFind(): void;
   onEffect(effect: TaskPageEffect): void | Promise<void>;
   slot?: HTMLElement | null | undefined;
   fallbackFocus: RefObject<HTMLElement | null>;
 }) {
-  const { entries, error, refresh } = useChatList(client);
+  const { value: entries, error, refresh } = useChatList(client);
   const nameOf = useCallback((id: string) => repositories?.find((repository) => repository.id === id)?.name, [repositories]);
   const kept = useRef<ChatRow[]>([]);
-  const rows = useMemo(() => entries && (kept.current = keepRows(kept.current, entries.map((entry) => chatRow(entry, nameOf(entry.repositoryId))))), [entries, nameOf]);
+  const bots = useBotList(client, { agents, agentsReading, open: place.main ? undefined : place.taskId, onOpen: (taskId) => onPlace({ taskId }), onOpenTask, onChanged: () => onEffect({ kind: 'changed' }) });
+  // The bots' own talks have their rows over the list, and both come together.
+  const rows = useMemo(() => (entries && bots.read ? kept.current = keepRows(kept.current, entries.filter((entry) => !bots.talks.has(entry.taskId)).map((entry) => chatRow(entry, nameOf(entry.repositoryId)))) : undefined), [entries, nameOf, bots.read, bots.talks]);
+  const { main } = bots;
+  const bot = bots.bots.find(({ taskId }) => taskId === (place.main ? main : place.taskId));
+  const readBots = bots.read;
+  const { toField, talks } = bots;
+  const go = useEffectEvent(onPlace);
+  useEffect(() => {
+    if (readBots) persistOpensOnChats(main !== undefined);
+  }, [readBots, main]);
+  useEffect(() => {
+    if (!readBots) return;
+    if (place.main) {
+      if (main && !place.shows) toField();
+      go(main ? { taskId: main, ...(place.shows ? { shows: place.shows } : {}) } : {});
+    } else if (place.taskId && !bot && talks.has(place.taskId)) go({});
+  }, [place, readBots, main, toField, bot, talks]);
+  const names = useMemo(() => ({ tasks: entries ?? [], projects: (repositories ?? []).filter((repository) => !repository.noProject && repository.status === 'AVAILABLE') }), [entries, repositories]);
   const layout = useTaskSidePanelLayout(560);
   const width = useWindowWidth();
   // What the board shows of a task changes with its chat.
@@ -87,11 +124,12 @@ export function ChatsPage({ client, repositories, projects, agents, agentsReadin
   };
   const { ops } = client;
   const frame = useListFrame({
-    place: 'chats', rows, ...(error ? { error } : {}), words: WORDS, open: place.taskId, ...(place.sideChatId ? { sideChatId: place.sideChatId } : {}),
+    place: 'chats', rows, lead: bots.lead, ...(error ? { error } : {}), words: WORDS, open: bot?.taskId ?? place.taskId, ...(place.sideChatId ? { sideChatId: place.sideChatId } : {}),
     squeezed: Boolean(place.sideChatId && layout.docked) && width < LIST_AND_SIDE, slot,
     host: {
-      open: (taskId, sideChatId) => onPlace({ ...(taskId ? { taskId } : {}), ...(sideChatId ? { sideChatId } : {}) }),
+      open: (taskId, sideChatId) => (taskId && !sideChatId && bots.opens(taskId)) || onPlace({ ...(taskId ? { taskId } : {}), ...(sideChatId ? { sideChatId } : {}) }),
       begin: () => onPlace({}),
+      ...(main ? { beginBot: () => onPlace({ newBot: ASK }) } : {}),
       find: onFind,
       openTask: onOpenTask,
       rename: (taskId, title) => changed(ops.renameTask({ taskId, title })),
@@ -108,8 +146,18 @@ export function ChatsPage({ client, repositories, projects, agents, agentsReadin
   });
   return <HostContext.Provider value={client}>
     {frame.list}
-    {place.taskId ? (
-      <OpenChat key={place.taskId} client={client} taskId={place.taskId} bar={frame.bar} repositoryName={nameOf} projects={projects} place={place} onPlace={onPlace} layout={layout}
+    {bot ? (
+      <BotPage key={bot.id} client={client} bot={bot} shows={place.shows} bar={frame.bar} names={names} maker={projects} agents={agents} agentsReading={agentsReading} focusToken={bots.focusToken} onAsked={bots.onAsked}
+        onOpen={(taskId) => onPlace({ taskId })} onOpenTask={onOpenTask} onProject={onProject} onAgents={onAgents} onFind={onFind} onNewBot={() => onPlace({ newBot: ASK })} onSettings={onBotSettings} onEffect={onEffect} fallbackFocus={fallbackFocus} />
+    ) : place.main ? (
+      <Page fills busy>{frame.bar({ name: '' })}<Skeleton /></Page>
+    ) : place.newBot ? (
+      <Page width="form" headed>
+        {frame.bar({ name: 'New bot', shows: true })}
+        <NewBot client={client} step={place.newBot === ASK ? undefined : place.newBot} bots={bots.all} repositories={lastProjectFirst(repositories ?? [], client.facts)} onStep={(step) => onPlace({ newBot: step ?? ASK })} onMade={(taskId) => onPlace({ taskId })} />
+      </Page>
+    ) : place.taskId ? (
+      <OpenChat key={place.taskId} client={client} taskId={place.taskId} leader={bots.leaderOf(place.taskId)} bar={frame.bar} repositoryName={nameOf} projects={projects} place={place} onPlace={onPlace} layout={layout}
         onOpenTask={onOpenTask} onEffect={onEffect} fallbackFocus={fallbackFocus} />
     ) : (
       <Page fills>
@@ -120,9 +168,10 @@ export function ChatsPage({ client, repositories, projects, agents, agentsReadin
   </HostContext.Provider>;
 }
 
-function OpenChat({ client, taskId, bar, repositoryName, projects, place, onPlace, layout, onOpenTask, onEffect, fallbackFocus }: {
+function OpenChat({ client, taskId, leader, bar, repositoryName, projects, place, onPlace, layout, onOpenTask, onEffect, fallbackFocus }: {
   client: HostClient;
   taskId: string;
+  leader: Leader | undefined;
   bar: ListFrame['bar'];
   repositoryName(id: string): string | undefined;
   projects: ProjectMaker;
@@ -178,6 +227,7 @@ function OpenChat({ client, taskId, bar, repositoryName, projects, place, onPlac
     <SideChat bare detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
       answerStep={(answer) => <Button onPress={() => chat.place(taskId).append(quotedAnswer(answer))}>Add to my message</Button>} />
   ) : null;
+  const led = useBotOnTask(client, taskId, leader, talk !== false, detail);
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>
     <Page fills busy={!detail && !read.error}>
@@ -205,12 +255,12 @@ function OpenChat({ client, taskId, bar, repositoryName, projects, place, onPlac
       {chat && detail && task ? (
         <ChatView detail={detail} chatId={taskId} host={chat} label={`Chat: ${task.title}`} seen autoFocus onSideChat={() => openSide(sides[0]?.id)}
           {...(origin ? { cameFrom: { title: origin.title, onOpen: () => onPlace({ taskId: origin.chatId }) } } : {})}
-          {...(read.earlier ? { earlier: read.earlier } : {})}
+          {...(read.earlier ? { earlier: read.earlier } : {})} {...led}
           empty={talk ? undefined : <TaskStart task={task} attachments={detail.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}
-            action={{ label: 'Start work', busyLabel: 'Starting…', disabled: false, state: step.state('start'), onClick: () => void step.run(() => chat.writing!.send({
+            {...(leader?.leads && setsUpPreview(detail, taskId) ? {} : { action: { label: 'Start work', busyLabel: 'Starting…', disabled: false, state: step.state('start'), onClick: () => void step.run(() => chat.writing!.send({
               chatId: taskId, id: crypto.randomUUID(), text: taskGoal(task), ...(task.initialAttachmentIds?.length ? { attachmentIds: task.initialAttachmentIds } : {})
-            }), 'start') }} />} />
-      ) : read.error ? <Notice place="page">{read.error}</Notice> : <Skeleton><ChatSkeleton placeholder="Write a message" /></Skeleton>}
+            }), 'start') } })} />} />
+      ) : read.error ? <Notice place="page">{read.error}</Notice> : <Skeleton><ChatSkeleton placeholder="Write a message" {...led.field} above={led.above} /></Skeleton>}
       {modal}
       <Presence>{making !== undefined && task ? (
         <NewProjectDialog maker={projects} place={making} title={task.title} taskId={taskId} onClose={() => setMaking(undefined)} onMade={() => {

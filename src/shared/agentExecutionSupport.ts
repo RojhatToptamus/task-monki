@@ -5,6 +5,8 @@ import type {
 
 /** A runtime reports that it cannot run the read-only Preview conversation with Task Monki tools. */
 export const PREVIEW_AGENT_EXTENSION = 'task-monki.preview-agent';
+/** A runtime reports that it can speak for a bot: with the app's rules and tools, and nothing of its own. */
+export const BOT_EXTENSION = 'task-monki.bot';
 
 export type AgentExecutionOperation =
   | 'ACTIVE_TURN_STEERING'
@@ -13,6 +15,8 @@ export type AgentExecutionOperation =
   | 'REVIEW'
   /** A side chat, or a chat without a task: it reads and answers, and never changes files. */
   | 'READING_CHAT'
+  /** The voice of a bot. */
+  | 'BOT'
   | 'DESIGN';
 
 export interface AgentExecutionSupportContext {
@@ -76,6 +80,11 @@ export function projectAgentExecutionSupport(
 
     case 'READING_CHAT':
       return onlyReads(capabilities, 'This agent only works on tasks.');
+
+    case 'BOT': {
+      const bot = capabilities.extensions[BOT_EXTENSION];
+      return bot?.maturity === 'stable' ? supported() : unsupported(bot?.detail ?? 'This agent cannot speak for a bot.');
+    }
 
     case 'DESIGN': {
       const extensions = capabilities.extensions;

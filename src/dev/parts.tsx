@@ -4,27 +4,30 @@ import { Avatar } from '../renderer/parts/Avatar';
 import { Bubble } from '../renderer/parts/Bubble';
 import { Button } from '../renderer/parts/Button';
 import { Card } from '../renderer/parts/Card';
+import { Character, CharacterChoice, Perch, Sits } from '../renderer/parts/Character';
 import { CheckSign, Checkbox, Checkboxes } from '../renderer/parts/Checkbox';
 import { Code, Log } from '../renderer/parts/Code';
 import { Columns, Stage as WalkStage } from '../renderer/parts/Columns';
 import { Composer, ComposerStack, SendControl } from '../renderer/parts/Composer';
 import { Dialog } from '../renderer/parts/Dialog';
 import { Diff, DiffBand, DiffBlock, DiffFile, DiffFiles, DiffGap, DiffLine, DiffSaid, DiffSuggestion } from '../renderer/parts/Diff';
-import { Disclosure, Fold, Opened, OpenLine } from '../renderer/parts/Disclosure';
+import { Disclosure, Fold, Opened, OpenLine, StoryLine, StorySteps } from '../renderer/parts/Disclosure';
 import { Empty } from '../renderer/parts/Empty';
 import { Fact, Facts } from '../renderer/parts/Facts';
 import { Field } from '../renderer/parts/Field';
 import { Float } from '../renderer/parts/Float';
-import { Frame } from '../renderer/parts/Frame';
+import { Frame, PageShots, type ShotView } from '../renderer/parts/Frame';
 import { Group } from '../renderer/parts/Group';
 import { Icon } from '../renderer/parts/Icon';
 import { IconButton } from '../renderer/parts/IconButton';
 import { LARGE_ICONS, type IconName } from '../renderer/parts/iconSet';
 import { FactLine, Line } from '../renderer/parts/Line';
-import { Link, Term } from '../renderer/parts/Link';
+import { Ended, Link, Term } from '../renderer/parts/Link';
 import { List } from '../renderer/parts/List';
 import { LongText } from '../renderer/parts/LongText';
 import { Mark } from '../renderer/parts/Mark';
+import { Meter } from '../renderer/parts/Meter';
+import { Trend } from '../renderer/parts/Trend';
 import { Menu } from '../renderer/parts/Menu';
 import { Notice } from '../renderer/parts/Notice';
 import { Page } from '../renderer/parts/Page';
@@ -37,10 +40,10 @@ import { SearchField } from '../renderer/parts/SearchField';
 import { Section } from '../renderer/parts/Section';
 import { Segmented } from '../renderer/parts/Segmented';
 import { Select, SelectList } from '../renderer/parts/Select';
-import { SideGroup, SideList } from '../renderer/parts/SideList';
+import { SideGroup, SideLead, SideList } from '../renderer/parts/SideList';
 import { Bone, RowsSkeleton, Skeleton } from '../renderer/parts/Skeleton';
 import { Stack, type Gap } from '../renderer/parts/Stack';
-import { Stages, State } from '../renderer/parts/State';
+import { Stages, State, StatusGlyph } from '../renderer/parts/State';
 import { Swatches } from '../renderer/parts/Swatches';
 import { Switch } from '../renderer/parts/Switch';
 import { Table } from '../renderer/parts/Table';
@@ -51,10 +54,12 @@ import { Toast } from '../renderer/parts/Toast';
 import { LiveLines, Thread, ThreadBlock, Turn, TurnEnd } from '../renderer/parts/Thread';
 import { Tooltip, TooltipProvider } from '../renderer/parts/Tooltip';
 import { RailItem, TitleRow, Window } from '../renderer/parts/Window';
+import type { CharacterId } from '../shared/bot';
 import SET from '../renderer/parts/set.json';
 import type { DiffLine as ChangedLine } from '../renderer/model/diffEvidence';
 
 const no = () => undefined;
+const NUMBERS = [[1, 2.6], [8, 2.1], [10, 1.9], [19, 1.4], [22, 1.4]].map(([day, value]) => ({ at: `2026-12-${String(day).padStart(2, '0')}T08:00:00.000Z`, value: value! }));
 const RUNS = { busy: true, pending: true };
 const HELD = 'Codex is turned off';
 
@@ -140,6 +145,12 @@ function Named({ children }: { children: ReactNode }) {
   return <div ref={box}>{children}</div>;
 }
 
+const shot = (id: string, width = 1280, height = 800): ShotView['shots'][number] => ({ id, width, height, read: () => fetch(new URL(`./seedPage/${id}.png`, import.meta.url)).then((picture) => picture.arrayBuffer()) });
+/** A page that a change made anew, and as it was. */
+const SHOTS: readonly ShotView[] = [
+  { value: 'After', label: 'After', shots: [shot('wide-light')] }, { value: 'Before', label: 'Before', shots: [shot('before')] }, { value: 'Phone', label: 'Phone', shots: [shot('phone-light', 390, 844), shot('phone-dark', 390, 844)] }
+];
+
 /** What fills a window, and how high its stage is here. */
 const STAGES: Record<string, number> = { Window: 420, Page: 460, Pane: 320, Frame: 340, Thread: 420, Menu: 260, Dialog: 380, Float: 380 };
 
@@ -177,7 +188,7 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   Pane: () => <Page title="Round the total"><FloatingPane><Pane title="Side chat" steps={<><IconButton icon="expand" label="Expand" /><IconButton icon="close" label="Close" /></>} foot={<Text role="note">Answers do not change the task.</Text>}><Bubble>What is net?</Bubble></Pane></FloatingPane></Page>,
   SideList: () => <Line><SideList label="Settings" title="Settings" head={<SearchField label="Find a setting" value="" onChange={no} />}>{places('Agents')}</SideList><SideList label="Feedback" wide foot={null} head={<Segmented label="Show" fills value={"feedback" as string} onChange={no} options={[{ value: 'files', label: 'Files', count: 3 }, { value: 'feedback', label: 'Feedback', count: 2 }]} />}>
     <SideGroup name="To send" count={1}><List><Row name="The cents are lost" note="Major" onPress={no} /></List></SideGroup><Try from={false}>{(open, set) => <SideGroup name="Settled" count={1} open={open} onOpen={() => set(!open)}><List><Row name="Name the limit" note="Marked intentional" onPress={no} /></List></SideGroup>}</Try></SideList>
-    <SideList label="Chats" foot={<List><Row name="Archived" onPress={no} /></List>}><SideGroup name="Needs you" open onOpen={no}><List><Row name="Install the packages" note={<Text role="note" tone="waiting" lines={1}>Asks to run npm ci</Text>} onPress={no} /></List></SideGroup>
+    <SideList label="Chats" foot={<List><Row name="Archived" onPress={no} /></List>}><SideLead label="Monki"><List><Row name="Monki" strong note={<Text role="note">1 needs you, 1 working</Text>} current onPress={no} /><Row inner flag={<StatusGlyph kind="waiting" />} name="Date range" note={<Text role="note">Which countries?</Text>} end="1 h" onPress={no} /><Row inner arrives name="Address form" note={<Text role="note">Codex, running tests</Text>} end="Now" onPress={no} /><Row inner name={<Text tone="quiet">2 done today</Text>} opens={false} onPress={no} /></List></SideLead><SideGroup name="Needs you" open onOpen={no}><List><Row name="Install the packages" note={<Text role="note" tone="waiting" lines={1}>Asks to run npm ci</Text>} onPress={no} /></List></SideGroup>
       <Try from={true}>{(open, set) => <SideGroup name="Today" open={open} onOpen={() => set(!open)} steps={<IconButton icon="view" label="Group" />}><List><Row name={<Text>Name the total</Text>} end={<State tone="soft">New</State>} onPress={no} /><Row name="Round the total" current onPress={no} /><Row inner name="What is net?" end={<State>Working</State>} onPress={no} /><Row name="One of two that are chosen" chosen onPress={no} /><Row name="A name that is changed" field={<TextField label="Name" value="A name that is changed" onChange={no} />} /></List></SideGroup>}</Try></SideList></Line>,
   Columns: () => <Stack gap="sections"><Columns>{['Ready', 'In progress', 'Done'].map((name, index) => <Section key={name} title={name} count={index}><Stack gap="items">{cards.slice(0, index)}</Stack></Section>)}</Columns><Columns kind="grid">{cards}</Columns><Columns kind="aside">{story}<Group title="Details">{details}</Group></Columns>
     <Try from={220}>{(width, set) => <Columns kind={{ label: 'Resize the chat', width, min: 160, max: 420, usual: 220, onWidth: set }}><Text block>The first half</Text><Text block>The second half</Text></Columns>}</Try>
@@ -207,7 +218,7 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
         </DiffBlock>
       </DiffFile>}</Try>
     </DiffFiles></Stack>,
-  Frame: () => <>{(['tablet', 'phone', 'window'] as const).map((device) => <Frame key={device} label={`Checkout, ${device}`} device={device}>{device === 'window' ? <Page title="Keep the receipts" titleScrolls tabs={tabs} about={<Line wraps><State tone="done">Merged</State><Text role="note">storefront</Text></Line>}>{story}</Page> : <Page title="Checkout"><Text>2 items</Text></Page>}</Frame>)}</>,
+  Frame: () => <><Card title="Faster landing page" steps={<Button look="main">Merge…</Button>}><Try from="After">{(value, set) => <PageShots id="shots" label="/start" views={SHOTS} value={value} onChange={set} />}</Try></Card>{(['tablet', 'phone', 'window'] as const).map((device) => <Frame key={device} label={`Checkout, ${device}`} device={device}>{device === 'window' ? <Page title="Keep the receipts" titleScrolls tabs={tabs} about={<Line wraps><State tone="done">Merged</State><Text role="note">storefront</Text></Line>}>{story}</Page> : <Page title="Checkout"><Text>2 items</Text></Page>}</Frame>)}</>,
   Button: () => <Stack>
     {(['main', 'plain', 'danger'] as const).map((look) => <Line key={look} wraps><See as="rest"><Button look={look}>{look}</Button></See><See as="hover"><Button look={look}>{look}</Button></See><See as="press"><Button look={look}>{look}</Button></See><See as="focus"><Button look={look}>{look}</Button></See><See as="held"><Button look={look} held={HELD}>{look}</Button></See><See as="busy"><Button look={look} state={RUNS} busy="Working…">{look}</Button></See></Line>)}
     <Line><Button icon="plus">New task</Button><Button disabled>While another runs</Button></Line>
@@ -219,7 +230,7 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   TextField: () => <Stack><Columns><See as="rest"><TextField label="Rest" value="" placeholder="Named by its first words" onChange={no} /></See><See as="hover"><TextField label="Hover" value="Round the total" onChange={no} /></See><See as="focus"><TextField label="Focus" value="Round the total" onChange={no} /></See><See as="held"><TextField label="Held" value="Round the total" disabled onChange={no} /></See></Columns><Try from="Round the total once for each order.">{(value, set) => <TextField label="Description" lines={3} value={value} onChange={set} />}</Try></Stack>,
   SearchField: () => <Columns><Try from="">{(value, set) => <SearchField label="Search previews" value={value} onChange={set} />}</Try><Try from="orders">{(value, set) => <SearchField label="Search tasks" value={value} onChange={set} />}</Try><See as="focus"><SearchField label="Search files" value="" onChange={no} /></See></Columns>,
   Select: () => <Stack><Try from="6">{(value, set) => <Line wraps><Select label="Agents at once" value={value} onChange={set} options={['4', '5', '6'].map((option) => ({ value: option, label: option }))} /><See as="hover"><Select label="Hover" value={value} options={[{ value, label: value }]} /></See><See as="held"><Select label="Held" value={value} disabled options={[{ value, label: value }]} /></See><Select label="Empty" value="" options={[{ value: 'a', label: 'A branch' }]} placeholder="Choose a branch" /></Line>}</Try><Card>{settings}</Card><Try from="storefront">{(value, set) => <SelectList label="Checkout" search={{ placeholder: 'Filter by branch or folder' }} onChoose={set} groups={[{ key: 'all', choices: ['storefront', 'mobile', 'docs'].map((name) => ({ value: name, label: name, detail: `~/work/${name}`, chosen: name === value })) }]} />}</Try></Stack>,
-  Menu: () => <Page><Line><Menu open label="Task" side="bottom" align="start" items={[{ label: 'Rename' }, { label: 'Pin', shortcut: '⌘P' }, { label: 'Ask me', pressed: true }, { label: 'Open with', separated: true, items: [{ label: 'Editor' }] }, { label: 'Push', disabled: true, disabledReason: 'The branch has no remote' }, { label: 'Delete', danger: true, separated: true }]} /></Line></Page>,
+  Menu: () => <Page><Line><Menu open label="Task" side="bottom" align="start" items={[{ label: 'Rename' }, { label: 'Pin', shortcut: '⌘P' }, { label: 'Ask me', pressed: true }, { label: 'Open with', separated: true, items: [{ label: 'Editor' }] }, { label: 'Push', disabled: true, disabledReason: 'The branch has no remote' }, { label: 'Delete', danger: true, separated: true }]} /><Text role="note">In <Menu look="word" label="Projects" trigger="storefront" items={[{ label: 'website' }]} /></Text></Line></Page>,
   Checkbox: () => <Stack gap="items"><Try from={true}>{(on, set) => <><Checkbox label="Delete the branch" checked={on} onChange={set} /><Checkbox label="Ask again" note="Nora reviews it once more" checked={!on} onChange={(next) => set(!next)} /></>}</Try><Checkbox label="Held" checked disabled onChange={no} /><Line><CheckSign label="Viewed" checked onChange={no} /></Line><Try from="csv">{(value, set) => <><Checkbox among="format" label="CSV" note="One line for each order" checked={value === 'csv'} onChange={() => set('csv')} /><Checkbox among="format" label="JSON" checked={value === 'json'} onChange={() => set('json')} /></>}</Try><Field group label="Phases" end={<Text role="note">All phases</Text>}><Try from={['Review'] as string[]}>{(chosen, set) => <Checkboxes options={['Ready', 'In progress', 'Review', 'Done'].map((label) => ({ value: label, label }))} chosen={chosen} onChange={set} />}</Try></Field></Stack>,
   Switch: () => <Line wraps><Try from={true}>{(on, set) => <><See as="on"><Switch label="On" checked={on} onChange={set} /></See><See as="rest"><Switch label="Off" checked={!on} onChange={(next) => set(!next)} /></See></>}</Try><See as="focus"><Switch label="Focus" checked onChange={no} /></See><See as="held"><Switch label="Held" checked={false} disabled onChange={no} /></See></Line>,
   Segmented: () => <Line wraps><Try from="squash">{(value, set) => <Segmented label="Merge as" value={value} onChange={set} options={[{ value: 'squash', label: 'Squash' }, { value: 'merge', label: 'Merge' }, { value: 'rebase', label: 'Rebase', held: 'The repository does not allow it' }]} />}</Try><Try from="files">{(value, set) => <Segmented label="Show" panel="part-Segmented" value={value} onChange={set} options={[{ value: 'files', label: 'Files', count: 4 }, { value: 'feedback', label: 'Feedback', count: 2 }]} />}</Try><Try from="tablet">{(value, set) => <Segmented label="Device" value={value} onChange={set} options={[{ value: 'desktop', label: 'Desktop', icon: 'desktop' }, { value: 'tablet', label: 'Tablet', icon: 'tablet' }]} />}</Try></Line>,
@@ -231,6 +242,17 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   Icon: () => <Stack><Line wraps>{(Object.keys(LARGE_ICONS) as IconName[]).map((name) => <Tooltip key={name} label={name}><span><Icon name={name} label={name} /></span></Tooltip>)}</Line><Line wraps>{(['done', 'failed', 'needs-you', 'working', 'branch', 'chevron-down'] as const).map((name) => <Icon key={name} name={name} size={13} label={name} />)}</Line><Line>{(['quiet', 'waiting', 'failed'] as const).map((tone) => <Icon key={tone} name="review" tone={tone} label={tone} />)}</Line></Stack>,
   Avatar: () => <Line><Avatar name="Nora Lind" /><Avatar name="Ben" /><Avatar name={undefined} /></Line>,
   Mark: () => <Stack><Line>{(['codex', 'claude-agent-acp', 'opencode', 'grok-acp', 'antigravity-acp'] as const).map((agent) => <Mark key={agent} agent={agent} />)}</Line><Line>{(['thinking', 'running', 'waiting', 'done'] as const).map((state) => <Mark key={state} work={state} />)}</Line><Line><Mark accent="var(--accent)" /></Line><Line>{(['NEUTRAL', 'BLUE', 'AMBER', 'GREEN', 'ROSE', 'VIOLET'] as const).map((color) => <Mark key={color} color={color} />)}</Line></Stack>,
+  Meter: () => <List reads label="Your agents">{[['Codex', 38], ['Claude', 81], ['Grok', 4]].map(([name, percent]) => <Row key={name} name={name} end={<><Meter label={`Left of the limit of ${name}`} percent={Number(percent)} /><Text role="note">{percent}% left</Text></>} />)}</List>,
+  Trend: () => <Stack>
+    <Line><Text role="figure">1.4 s</Text><Text tone="quiet">2.6 s three weeks ago</Text></Line>
+    <Trend label="1.4 s now, 2.6 s three weeks ago, the goal is at most 1 s" values={NUMBERS} target={1} points={[{ ...NUMBERS[1]!, label: 'Smaller hero image', onPress: no }, { ...NUMBERS[2]!, label: 'Load the map late', onPress: no }, { ...NUMBERS[3]!, label: 'Lazy map', onPress: no }]} />
+    <List reads label="Other goals"><Row name="No more any in the code" end={<><Trend label="38 left now" values={NUMBERS} /><Text>38 left</Text></>} onPress={no} /><Row name={<Text role="read" tone="soft"><Menu look="word" label="Kind of work" trigger="Small fixes" items={[{ label: 'Tests' }]} /> go to <Ended mark="."><Link word onPress={no}>Grok 5, low</Link></Ended></Text>} steps={<Menu label="Steps" items={[{ label: 'Remove' }]} />} /></List>
+  </Stack>,
+  Character: () => <Columns kind="grid">{(['here', 'listening', 'thinking', 'working', 'asks', 'resting', 'off'] as const).map((state, index) => (
+    <Stack key={state} gap="lines"><Perch id={state} kind="main" body={32} state={state} running={index} label={state} words={state}><Card title="Round the total" /></Perch></Stack>
+  ))}<Card title="In a list"><List>{(['main', 'product', 'factory', 'reviewer', 'triage'] as const).map((kind) => <Row key={kind} lead={<Character kind={kind} body={32} state="here" />} name={kind} note="Nothing running" />)}</List></Card>
+    <Sits id="sits" still kind="factory" body={72} state="here" label="Factory" title="Factory" step={<Button>Name and look…</Button>}><Card title="Round the total" /></Sits>
+    <Try from={'main' as CharacterId}>{(value, set) => <Field label="Look"><CharacterChoice value={value} onChange={set} /></Field>}</Try></Columns>,
   State: () => <Stack><Stages label="Lifecycle" stages={[{ key: 'ready', label: 'Ready', state: 'done' }, { key: 'progress', label: 'In progress', state: 'done' }, { key: 'review', label: 'Review', state: 'current', glyph: 'waiting', said: 'Needs changes' }, { key: 'done', label: 'Done', state: 'upcoming' }]} /><Line wraps><State>Not connected</State><State tone="waiting" sign>Needs you</State><State tone="failed" sign>Failed</State><State tone="done" sign>Passed</State><State tone="info" sign>Working</State></Line>
     <Columns>{([['waiting', 'Needs approval'], ['info', 'Running'], ['failed', 'Push failed'], ['done', 'Completed'], ['quiet', 'Merged']] as const).map(([tone, word]) => <Card key={word} title={word} onOpen={no}><State tone={tone}>{word}</State></Card>)}</Columns></Stack>,
   Notice: () => <Stack><Notice action={<Button>Retry</Button>} detail="ENOENT: no such file or directory">The checkouts could not be read.</Notice><Notice tone="waiting">Two commits are from another author.</Notice><Notice tone="waiting" action={<Button>Open</Button>}>Another chat changes <Text role="code">src/cart/total.ts</Text> too.</Notice></Stack>,
@@ -251,8 +273,8 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   Table: () => <Stack><Card><Table label="Usage" columns={['Person', { label: 'Requests', kind: 'number' }, { label: 'Actions', kind: 'steps' }]} rows={[{ key: 'nora', lead: <Avatar name="Nora Lind" />, note: 'nora@example.com', cells: ['Nora Lind', '1.2K', <Menu key="menu" label="Actions for Nora" side="bottom" items={[{ label: 'Remove', danger: true }]} />] }]} /></Card><Card><Table label="People" columns={['Person', 'Role', 'State', { label: 'Since', kind: 'more' }]} rows={[{ key: 'nora', cells: ['Nora Lind', 'Owner', <State key="state" tone="done">Active</State>, 'May 2026'], onOpen: no }, { key: 'ben', cells: ['Ben Ode', 'Member', <State key="state" tone="waiting">Invited</State>, null], onOpen: no }]} /></Card></Stack>,
   Facts: () => <Columns>{details}<Facts wraps><Fact label="Folder">{'/Users/nora/Projects/storefront/worktrees/round-the-total-once-for-each-order'}</Fact></Facts></Columns>,
   Disclosure: () => <Stack gap="items"><Disclosure label="Ran npm test" end="12 lines"><Code>6 passed</Code></Disclosure><Disclosure label="Instruction" open><Text block>Fix only the findings above.</Text></Disclosure>
-    <Try from={true}>{(open, set) => <Fold label="Brief" open={open} onOpen={set} words="Round the total once"><Columns kind="facts"><Quote from="Request">Round the total once.</Quote><Quote from="Codex">It is rounded after the sum.</Quote></Columns></Fold>}</Try><Try from={true}>{(open, set) => <><OpenLine open={open} controls="opened" end="2 files" onPress={() => set(!open)}>Ran npm test</OpenLine><Opened id="opened" open={open} inner><OpenLine>Read src/cart/total.ts</OpenLine></Opened></>}</Try><OpenLine live lead={<Mark work="thinking" />} end="0:12">Thinking</OpenLine></Stack>,
-  Bubble: () => <Stack><Bubble>Round the total once, not per line.</Bubble><Bubble>{'> Tax is added to each line.\n\nAdd it to the total.'}</Bubble><Bubble from="Ben Ode">And keep the receipts as they are.</Bubble><Bubble failed state="Not sent: the agent is not installed" steps={<Link onPress={no}>Send again</Link>}>Name it total.</Bubble></Stack>,
+    <Try from={true}>{(open, set) => <Fold label="Brief" open={open} onOpen={set} words="Round the total once"><Columns kind="facts"><Quote from="Request">Round the total once.</Quote><Quote from="Codex">It is rounded after the sum.</Quote></Columns></Fold>}</Try><Try from={true}>{(open, set) => <><OpenLine open={open} controls="opened" end="2 files" onPress={() => set(!open)}>Ran npm test</OpenLine><Opened id="opened" open={open} inner><OpenLine>Read src/cart/total.ts</OpenLine></Opened></>}</Try><OpenLine live lead={<Mark work="thinking" />} end="0:12">Thinking</OpenLine><StoryLine now="Thinking" end="0:02" /><StoryLine now="writing to Codex in Address form" end="0:21" label="3 steps" onPress={no}>Read storefront, started 3 tasks</StoryLine><StoryLine open label="2 steps" onPress={no}>Started 3 tasks, read storefront</StoryLine><StorySteps steps={[{ key: 'a', time: '19:00', words: 'Read storefront', note: 'export.ts, orders.ts' }, { key: 'b', time: '19:01', words: 'Started Address form' }]} /></Stack>,
+  Bubble: () => <Stack><Bubble>Round the total once, not per line.</Bubble><Bubble>{'> Tax is added to each line.\n\nAdd it to the total.'}</Bubble><Bubble from="Ben Ode">And keep the receipts as they are.</Bubble><Bubble failed state="Not sent: the agent is not installed" steps={<Link onPress={no}>Send again</Link>}>Name it total.</Bubble><Bubble failed state="Not sent: Git failed." detail="fatal: not a valid object name: 'main'" steps={<Link onPress={no}>Send again</Link>}>Add a test.</Bubble></Stack>,
   Dialog: () => <Try from={true}>{(open, set) => <Page title="Tasks" actions={<Button onPress={() => set(true)}>Delete</Button>}>{work}{open ? <Dialog title="Delete “Round the total”?" width="question" detail="Its messages and files are deleted. This cannot be undone." onClose={() => set(false)} action={<Button look="danger" onPress={() => set(false)}>Delete task</Button>}><Checkbox label="Also delete its worktree" checked onChange={no} /></Dialog> : null}</Page>}</Try>,
   Float: () => <><Page title="Agent" width="read"><Bubble>Round the total once, not per line.</Bubble><Float label="Find" at="top"><SearchField label="Find in this chat" value="round" onChange={no} /><Line end={<><Text role="note">1 of 2</Text><IconButton icon="chevron-down" label="Next" /><IconButton icon="close" label="Close" /></>} /></Float><Float label="Selected words" at="words" place={{ left: 24, top: 120 }}><Button>Reply</Button></Float><Float label="To the end" at="end"><IconButton icon="down" label="To the end" /></Float></Page><Page title="Review"><Float label="Request" at="foot" title="Request changes" onClose={no}><Text role="name">2 comments</Text><Text>Round the total once for each order.</Text><Line end={<Button look="main">Send request</Button>} /></Float></Page></>,
   Tooltip: () => <Named><Line><IconButton icon="again" label="Refresh" shortcut="⌘R" /></Line></Named>,

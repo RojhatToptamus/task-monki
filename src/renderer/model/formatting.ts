@@ -43,16 +43,6 @@ export function formatStatusValue(value: string): string {
   return value;
 }
 
-/** "file" or "files", for a count. */
-export function plural(count: number, word: string): string {
-  return count === 1 ? word : `${word}s`;
-}
-
-/** "1 file" or "3 files". */
-export function pluralize(count: number, word: string): string {
-  return `${count} ${plural(count, word)}`;
-}
-
 /**
  * A moment as a line says it: its time today, its day before that ("Oct 28"), and which of the
  * two, for the words around it ("at 14:02", "on Oct 28"). Undefined for no time.
@@ -68,6 +58,7 @@ export function clockOrDay(value: string, now = new Date()): { text: string; tod
 }
 
 export { comingTime } from '../../shared/comingTime';
+export { plural, pluralize } from '../../shared/plural';
 
 /**
  * A sign-in's code as people read and type it. One that its provider wrote in groups stays as it is,
@@ -87,7 +78,7 @@ export function looksLikeInternalEnum(value: string): boolean {
   return value.includes('_') || /^[A-Z]+$/.test(value);
 }
 
-function capitalize(value: string): string {
+export function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
@@ -98,10 +89,13 @@ export function baseMovedLine(reason: 'BEHIND' | 'CONFLICTS', base: string | und
 }
 
 /** Names as a sentence lists them: "alice", "alice and bob", "alice, bob and 2 more". */
-export function listNames(names: readonly string[]): string {
-  if (names.length <= 2) return names.join(' and ');
-  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+export function listNames(names: readonly string[], most = 2): string {
+  if (names.length <= most) return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
+  return `${names.slice(0, most).join(', ')} and ${names.length - most} more`;
 }
+
+/** So many projects of a right have their name in its sentence. The others stand one press away. */
+export const PROJECTS_NAMED = 3;
 
 /**
  * Where a comment points in the diff, as the agent and the person read it. The

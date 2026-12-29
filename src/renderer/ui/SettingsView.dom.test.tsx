@@ -72,7 +72,7 @@ function renderSettings({
         ...repositoryProps,
         onSaveAgentProfile: async () => undefined,
         onDeleteAgentProfile: async () => undefined,
-        onChooseSource: async () => undefined,
+        agents: undefined, onNewBot: () => undefined, onChooseSource: async () => undefined,
         appSettings,
         onSetAppSettings,
         softwareUpdateState: updateState,
@@ -361,7 +361,7 @@ describe('Settings › Agents and Models', () => {
     renderSettings({ runtimes: [readyCodexRuntime, openCode], models: [previewModel],
       appSettings: { ...DEFAULT_TASK_MANAGER_APP_SETTINGS, defaultRuntimeId: 'opencode', disabledRuntimeIds: ['opencode'] } });
     expect(screen.getAllByRole('button').filter((button) => button.closest('nav')).map((button) => button.textContent)).toEqual(
-      ['Projects', 'Agents', 'Models', 'Profiles', 'Secrets', 'Tools', 'Appearance', 'Updates']
+      ['Projects', 'Agents', 'Bots', 'Models', 'Profiles', 'Secrets', 'Tools', 'Appearance', 'Updates']
     );
     expect(screen.getByRole('heading', { name: 'Agents', level: 2 })).toBeTruthy();
     // Implementation keeps OpenCode, off, in the blocked ink; nothing falls back to Codex.

@@ -1,0 +1,814 @@
+import { createHash, randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { validateDesignEntryPath } from '../../shared/design';
+import { UserFacingError } from '../../shared/userFacingError';
+import { execFileOwnedPortable } from '../process/ownedProcess';
+import type { ProgramName } from '../programs/ProgramDownloads';
+import type { BrowserLease } from './BrowserProxy';
+
+const MARKER_FILE = '.task-monki-design-browser.json';
+const MARKER_VERSION = 1 as const;
+const MAX_TEXT_BYTES = 32 * 1024;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_RUN_IMAGE_BYTES = 32 * 1024 * 1024;
+const MAX_RUN_SCREENSHOTS = 64;
+const COMMAND_TIMEOUT_MS = 30_000;
+const OPEN_TIMEOUT_MS = 45_000;
+const BROWSER_IDLE_TIMEOUT_MS = 60 * 60_000;
+const DAEMON_SHUTDOWN_IDLE_TIMEOUT_MS = 1_000;
+const DAEMON_SHUTDOWN_TIMEOUT_MS = 5_000;
+const REF = /^@e[1-9][0-9]{0,4}$/u;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+
+/** What the browser is made of: the command that drives it, and Chrome. */
+export const BROWSER_PROGRAMS = ['agent-browser', 'chrome'] as const satisfies readonly ProgramName[];
+
+export type BrowserOperation =
+  | { operation: 'observe' }
+  | { operation: 'navigate'; path: string }
+  | {
+      operation: 'act';
+      action:
+        | 'click'
+        | 'double_click'
+        | 'hover'
+        | 'focus'
+        | 'fill'
+        | 'type'
+        | 'key'
+        | 'select'
+        | 'check'
+        | 'uncheck'
+        | 'scroll'
+        | 'scroll_into_view'
+        | 'drag'
+        | 'wait';
+      ref?: string;
+      targetRef?: string;
+      value?: string;
+      values?: string[];
+      direction?: 'up' | 'down' | 'left' | 'right';
+      amount?: number;
+      milliseconds?: number;
+    }
+  | { operation: 'set_viewport'; width: number; height: number }
+  | {
+      operation: 'set_media';
+      colorScheme: 'light' | 'dark';
+      reducedMotion: boolean;
+    }
+  | { operation: 'screenshot'; ref?: string; fullPage?: boolean }
+  | { operation: 'accessibility' };
+
+export interface BrowserObservation {
+  snapshot: string;
+  console: string;
+  errors: string;
+}
+
+/** What a page says of itself, for somebody who only looks. */
+export interface PageReading {
+  address: string;
+  title: string;
+  /** Its text, headings and controls, as a screen reader finds them. */
+  outline: string;
+  /** Errors of its scripts, and what it wrote to the console as one. */
+  errors: string[];
+}
+
+export interface BrowserScreen {
+  width: number;
+  height: number;
+  colorScheme: 'light' | 'dark';
+}
+
+export interface BrowserToolResult {
+  text: string;
+  image?: { mimeType: 'image/png'; bytes: Buffer; width: number; height: number };
+}
+
+export interface AgentBrowserRuntimeOptions {
+  /** The browser and the command that drives it, each once it is downloaded. */
+  programs: () => { agentBrowser?: string; chrome?: string };
+  scratchRoot: string;
+  socketRoot: string;
+  execute?: typeof execFileOwnedPortable;
+}
+
+/** For whom a browser is open: the agent of a Design works on its page, and for a task its page is only looked at. */
+export interface BrowserOwner {
+  kind: 'DESIGN' | 'TASK';
+  id: string;
+}
+
+/** The one browser of the app, with a profile of its own for each run and without any login. */
+export interface PageBrowser {
+  /** Refuses, in one sentence, while the browser is not downloaded. */
+  attest(): Promise<void>;
+  /** Stops what a run of an earlier process left open. */
+  recover(): Promise<void>;
+  open(input: {
+    owner: BrowserOwner;
+    runId: string;
+    origin: string;
+    entryPath?: string;
+    allowedOrigins?: string[];
+    lease: Pick<BrowserLease, 'proxyUrl' | 'close'>;
+    /** Set before the page opens, without its movements. */
+    screen?: BrowserScreen;
+  }): Promise<BrowserObservation>;
+  inspect(
+    runId: string,
+    operation: BrowserOperation
+  ): Promise<BrowserToolResult>;
+  read(runId: string): Promise<PageReading>;
+  abortRun(runId: string): void;
+  closeRun(runId: string): Promise<void>;
+  shutdown(): Promise<void>;
+}
+
+interface BrowserMarker {
+  schemaVersion: typeof MARKER_VERSION;
+  runId: string;
+  session: string;
+}
+
+interface BrowserSession {
+  runId: string;
+  origin: string;
+  session: string;
+  root: string;
+  socketRoot: string;
+  environment: NodeJS.ProcessEnv;
+  lease: Pick<BrowserLease, 'proxyUrl' | 'close'>;
+  refs: Set<string>;
+  controller: AbortController;
+}
+
+/**
+ * Owns the narrow Task Monki bridge to the pinned agent-browser CLI.
+ * Preview owns page processes. The CLI owns browser automation.
+ */
+export class AgentBrowserRuntime implements PageBrowser {
+  private readonly sessions = new Map<string, BrowserSession>();
+  private readonly openingControllers = new Map<AbortController, string>();
+  private readonly operations = new Map<string, Promise<unknown>>();
+  private readonly imageUsage = new Map<string, { bytes: number; count: number }>();
+  private accepting = true;
+  private readonly execute: typeof execFileOwnedPortable;
+
+  constructor(private readonly options: AgentBrowserRuntimeOptions) {
+    this.execute = options.execute ?? execFileOwnedPortable;
+  }
+
+  async attest(): Promise<void> {
+    this.programs();
+    await Promise.all([ensurePrivateDirectory(this.options.scratchRoot), ensurePrivateDirectory(this.options.socketRoot)]);
+  }
+
+  private programs(): { agentBrowser: string; chrome: string } {
+    const { agentBrowser, chrome } = this.options.programs();
+    if (!agentBrowser || !chrome) throw new UserFacingError('Design\'s browser is not downloaded yet. New design downloads it.');
+    return { agentBrowser, chrome };
+  }
+
+  async recover(): Promise<void> {
+    await Promise.all([
+      ensurePrivateDirectory(this.options.scratchRoot),
+      ensurePrivateDirectory(this.options.socketRoot)
+    ]);
+    const entries = await fs.readdir(this.options.scratchRoot, { withFileTypes: true });
+    const failures: Error[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const root = path.join(this.options.scratchRoot, entry.name);
+      const marker = await readMarker(root).catch(() => undefined);
+      if (!marker || runDirectoryName(marker.runId) !== entry.name) continue;
+      await this.attest();
+      const socketRoot = this.runSocketRoot(marker.runId);
+      const environment = this.sessionEnvironment(marker, root, socketRoot);
+      try {
+        await this.runCli(environment, ['close', '--all'], undefined, 10_000);
+        await this.stopDaemon(environment, socketRoot, marker.session);
+        await removeOwnedSocketRoot(socketRoot, marker.runId);
+        // Keep the scratch marker until every other run-owned resource is gone.
+        // A later recovery pass needs it to prove socket-directory ownership.
+        await removeOwnedScratch(root, marker);
+      } catch (error) {
+        failures.push(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
+    if (failures.length > 0) {
+      throw new AggregateError(
+        failures,
+        'Browser startup cleanup is incomplete.'
+      );
+    }
+  }
+
+  async open(input: {
+    owner: BrowserOwner;
+    runId: string;
+    origin: string;
+    entryPath?: string;
+    allowedOrigins?: string[];
+    lease: Pick<BrowserLease, 'proxyUrl' | 'close'>;
+    screen?: BrowserScreen;
+  }): Promise<BrowserObservation> {
+    this.assertAvailable();
+    const controller = new AbortController();
+    this.openingControllers.set(controller, input.runId);
+    return this.withRunOperation(input.runId, async () => {
+      await this.closeRunUnlocked(input.runId);
+      controller.signal.throwIfAborted();
+      const root = this.runRoot(input.runId);
+      const socketRoot = this.runSocketRoot(input.runId);
+      await Promise.all([
+        ensurePrivateDirectory(root),
+        ensurePrivateDirectory(socketRoot)
+      ]);
+      const marker: BrowserMarker = {
+        schemaVersion: MARKER_VERSION,
+        runId: input.runId,
+        session: sessionName(input.runId)
+      };
+      await writePrivateJson(path.join(root, MARKER_FILE), marker);
+      await writePrivateJson(path.join(root, 'action-policy.json'), actionPolicy(input.owner.kind));
+      const environment = this.sessionEnvironment(marker, root, socketRoot, {
+        origin: input.origin,
+        allowedOrigins: input.allowedOrigins,
+        proxyUrl: input.lease.proxyUrl
+      });
+      const session: BrowserSession = {
+        ...input,
+        session: marker.session,
+        root,
+        socketRoot,
+        environment,
+        lease: input.lease,
+        refs: new Set(),
+        controller
+      };
+      this.sessions.set(input.runId, session);
+      try {
+        controller.signal.throwIfAborted();
+        if (input.screen) {
+          const { width, height, colorScheme } = input.screen;
+          for (const step of [['open'], ['set', 'viewport', String(width), String(height)], ['set', 'media', colorScheme, 'reduced-motion']]) {
+            await this.runCli(environment, step, controller.signal, OPEN_TIMEOUT_MS);
+          }
+        }
+        await this.runCli(
+          environment,
+          ['open', new URL(input.entryPath ?? '/', input.origin).href],
+          session.controller.signal,
+          OPEN_TIMEOUT_MS
+        );
+        return await this.observeUnlocked(session);
+      } catch (error) {
+        await this.closeRunUnlocked(input.runId).catch(() => undefined);
+        throw error;
+      }
+    }).finally(() => this.openingControllers.delete(controller));
+  }
+
+  inspect(
+    runId: string,
+    operation: BrowserOperation
+  ): Promise<BrowserToolResult> {
+    this.assertAvailable();
+    return this.withRunOperation(runId, async () => {
+      const session = this.requireSession(runId);
+      switch (operation.operation) {
+        case 'navigate':
+          validateDesignEntryPath(operation.path);
+          await this.runCli(session.environment, ['open', new URL(operation.path, session.origin).href], session.controller.signal);
+          return { text: formatObservation(await this.observeUnlocked(session)) };
+        case 'observe':
+          return { text: formatObservation(await this.observeUnlocked(session)) };
+        case 'act': {
+          await this.runCli(
+            session.environment,
+            actionArguments(operation, session.refs),
+            session.controller.signal
+          );
+          return { text: formatObservation(await this.observeUnlocked(session)) };
+        }
+        case 'set_viewport': {
+          if (
+            !Number.isInteger(operation.width) ||
+            !Number.isInteger(operation.height) ||
+            operation.width < 320 ||
+            operation.width > 2_560 ||
+            operation.height < 320 ||
+            operation.height > 2_000
+          ) {
+            throw new Error('The viewport must be between 320x320 and 2560x2000.');
+          }
+          await this.runCli(
+            session.environment,
+            ['set', 'viewport', String(operation.width), String(operation.height)],
+            session.controller.signal
+          );
+          return { text: formatObservation(await this.observeUnlocked(session)) };
+        }
+        case 'set_media': {
+          const args = ['set', 'media', operation.colorScheme];
+          if (operation.reducedMotion) args.push('reduced-motion');
+          await this.runCli(session.environment, args, session.controller.signal);
+          return { text: formatObservation(await this.observeUnlocked(session)) };
+        }
+        case 'screenshot':
+          return this.screenshotUnlocked(session, operation);
+        case 'accessibility': {
+          const result = await this.runCli(
+            session.environment,
+            ['a11y'],
+            session.controller.signal
+          );
+          return { text: boundedText(result) };
+        }
+      }
+    });
+  }
+
+  read(runId: string): Promise<PageReading> {
+    this.assertAvailable();
+    return this.withRunOperation(runId, async () => {
+      const { environment, controller } = this.requireSession(runId);
+      const ask = async (...argv: string[]) => (JSON.parse(await this.execCli(environment, argv, controller.signal)) as { data: Record<string, unknown> }).data;
+      const [{ url }, { title }, { snapshot }, { errors }, { messages }] = await Promise.all([ask('get', 'url'), ask('get', 'title'), ask('snapshot', '-c'), ask('errors'), ask('console')]);
+      const said = [...errors as Array<{ text: string }>, ...(messages as Array<{ type: string; text: string }>).filter(({ type }) => type === 'error')];
+      return { address: String(url), title: String(title), outline: boundedText(String(snapshot)), errors: [...new Set(said.map(({ text }) => text.split('\n')[0]!))] };
+    });
+  }
+
+  abortRun(runId: string): void {
+    for (const [controller, ownerRunId] of this.openingControllers) {
+      if (ownerRunId === runId) controller.abort(new Error('Browser verification was canceled.'));
+    }
+    this.sessions.get(runId)?.controller.abort(
+      new Error('Browser verification was canceled.')
+    );
+  }
+
+  closeRun(runId: string): Promise<void> {
+    this.abortRun(runId);
+    return this.withRunOperation(runId, () => this.closeRunUnlocked(runId)).finally(
+      () => this.imageUsage.delete(runId)
+    );
+  }
+
+  async shutdown(): Promise<void> {
+    this.accepting = false;
+    for (const controller of this.openingControllers.keys()) controller.abort();
+    for (const session of this.sessions.values()) session.controller.abort();
+    const closeResults = await Promise.allSettled(
+      [...this.sessions.keys()].map((runId) =>
+        this.withRunOperation(runId, () => this.closeRunUnlocked(runId))
+      )
+    );
+    await Promise.allSettled(this.operations.values());
+    this.imageUsage.clear();
+    const failures = closeResults.flatMap((result) =>
+      result.status === 'rejected'
+        ? [result.reason instanceof Error ? result.reason : new Error(String(result.reason))]
+        : []
+    );
+    if (failures.length > 0) {
+      throw new AggregateError(failures, 'Browser shutdown cleanup is incomplete.');
+    }
+  }
+
+  private async observeUnlocked(session: BrowserSession): Promise<BrowserObservation> {
+    const [snapshot, consoleOutput, errors] = await Promise.all([
+      this.runCli(session.environment, ['snapshot', '-i', '-c'], session.controller.signal),
+      this.runCli(session.environment, ['console'], session.controller.signal),
+      this.runCli(session.environment, ['errors'], session.controller.signal)
+    ]);
+    session.refs = snapshotRefs(snapshot);
+    return {
+      snapshot: boundedText(snapshot),
+      console: boundedText(consoleOutput),
+      errors: boundedText(errors)
+    };
+  }
+
+  private async screenshotUnlocked(
+    session: BrowserSession,
+    operation: Extract<BrowserOperation, { operation: 'screenshot' }>
+  ): Promise<BrowserToolResult> {
+    if (operation.ref) requireCurrentRef(operation.ref, session.refs);
+    const usage = this.imageUsage.get(session.runId) ?? { bytes: 0, count: 0 };
+    if (
+      usage.count >= MAX_RUN_SCREENSHOTS ||
+      usage.bytes >= MAX_RUN_IMAGE_BYTES
+    ) {
+      throw new Error('This run reached its temporary screenshot limit.');
+    }
+    const screenshotPath = path.join(session.root, `screenshot-${randomUUID()}.png`);
+    const args = operation.ref
+      ? ['screenshot', operation.ref, screenshotPath]
+      : ['screenshot', screenshotPath];
+    if (operation.fullPage) args.push('--full');
+    try {
+      await this.runCli(session.environment, args, session.controller.signal);
+      const screenshot = await fs.lstat(screenshotPath);
+      if (screenshot.isSymbolicLink() || !screenshot.isFile()) {
+        throw new Error('Browser returned an invalid screenshot file.');
+      }
+      if (screenshot.size === 0 || screenshot.size > MAX_IMAGE_BYTES) {
+        throw new Error('The screenshot exceeds the allowed size.');
+      }
+      if (usage.bytes + screenshot.size > MAX_RUN_IMAGE_BYTES) {
+        throw new Error('This run reached its temporary screenshot limit.');
+      }
+      const bytes = await fs.readFile(screenshotPath);
+      if (
+        bytes.byteLength !== screenshot.size ||
+        bytes.byteLength === 0 ||
+        bytes.byteLength > MAX_IMAGE_BYTES
+      ) {
+        throw new Error('The screenshot exceeds the allowed size.');
+      }
+      const { width, height } = pngDimensions(bytes);
+      this.imageUsage.set(session.runId, {
+        count: usage.count + 1,
+        bytes: usage.bytes + bytes.byteLength
+      });
+      return {
+        text: `Screenshot captured at ${width} by ${height} pixels.`,
+        image: { mimeType: 'image/png', bytes, width, height }
+      };
+    } finally {
+      await fs.unlink(screenshotPath).catch(() => undefined);
+    }
+  }
+
+  private async closeRunUnlocked(runId: string): Promise<void> {
+    const session = this.sessions.get(runId);
+    if (!session) return;
+    session.controller.abort();
+    const closeController = new AbortController();
+    let runtimeClosed = false;
+    try {
+      await this.runCli(
+        session.environment,
+        ['close', '--all'],
+        closeController.signal,
+        10_000
+      );
+      await this.stopDaemon(session.environment, session.socketRoot, session.session);
+      runtimeClosed = true;
+    } finally {
+      await session.lease.close().catch(() => undefined);
+      if (runtimeClosed) {
+        const marker = await readMarker(session.root);
+        await removeOwnedSocketRoot(session.socketRoot, runId);
+        // Remove the ownership marker last so a failed socket cleanup remains
+        // retryable in this process and after an application restart.
+        await removeOwnedScratch(session.root, marker);
+        this.sessions.delete(runId);
+      }
+    }
+  }
+
+  private async stopDaemon(
+    environment: NodeJS.ProcessEnv,
+    socketRoot: string,
+    session: string
+  ): Promise<void> {
+    // The daemon stays after close --all. A changed idle timeout
+    // uses its native configuration restart, then the no-browser daemon exits.
+    await this.runCli(
+      {
+        ...environment,
+        AGENT_BROWSER_IDLE_TIMEOUT_MS: String(DAEMON_SHUTDOWN_IDLE_TIMEOUT_MS)
+      },
+      ['close'],
+      undefined,
+      10_000
+    );
+    await waitForDaemonExit(socketRoot, session, DAEMON_SHUTDOWN_TIMEOUT_MS);
+  }
+
+  private async runCli(environment: NodeJS.ProcessEnv, argv: string[], signal?: AbortSignal, timeout?: number): Promise<string> {
+    return boundedText(normalizeCliOutput(await this.execCli(environment, argv, signal, timeout)));
+  }
+
+  private async execCli(environment: NodeJS.ProcessEnv, argv: string[], signal?: AbortSignal, timeout = COMMAND_TIMEOUT_MS): Promise<string> {
+    const { stdout } = await this.execute(this.programs().agentBrowser, ['--json', ...argv], {
+      cwd: this.options.scratchRoot, env: environment, timeout, maxBuffer: MAX_TEXT_BYTES * 4, signal
+    });
+    return stdout;
+  }
+
+  private sessionEnvironment(
+    marker: BrowserMarker,
+    root: string,
+    socketRoot: string,
+    network?: { origin: string; proxyUrl: string; allowedOrigins?: string[] }
+  ): NodeJS.ProcessEnv {
+    const hostname = network ? new URL(network.origin).hostname : undefined;
+    return {
+      PATH: '/usr/bin:/bin',
+      TMPDIR: root,
+      AGENT_BROWSER_SESSION: marker.session,
+      AGENT_BROWSER_NAMESPACE: marker.session,
+      AGENT_BROWSER_SOCKET_DIR: socketRoot,
+      AGENT_BROWSER_EXECUTABLE_PATH: this.programs().chrome,
+      AGENT_BROWSER_ACTION_POLICY: path.join(root, 'action-policy.json'),
+      AGENT_BROWSER_CONTENT_BOUNDARIES: '1',
+      AGENT_BROWSER_MAX_OUTPUT: String(MAX_TEXT_BYTES),
+      AGENT_BROWSER_IDLE_TIMEOUT_MS: String(BROWSER_IDLE_TIMEOUT_MS),
+      AGENT_BROWSER_AUTOSAVE_INTERVAL_MS: '0',
+      AGENT_BROWSER_SCREENSHOT_DIR: root,
+      AGENT_BROWSER_SCREENSHOT_FORMAT: 'png',
+      AGENT_BROWSER_PLUGINS: '[]',
+      ...(network
+        ? {
+            AGENT_BROWSER_ALLOWED_DOMAINS: network.allowedOrigins?.map((origin) => new URL(origin).hostname).join(',') ?? hostname,
+            AGENT_BROWSER_PROXY: network.proxyUrl,
+            AGENT_BROWSER_PROXY_BYPASS: '<-loopback>'
+          }
+        : {})
+    };
+  }
+
+  private requireSession(runId: string): BrowserSession {
+    const session = this.sessions.get(runId);
+    if (!session) throw new Error('This run has no open browser candidate.');
+    return session;
+  }
+
+  private runRoot(runId: string): string {
+    if (!UUID.test(runId)) throw new Error('The run of the browser is invalid.');
+    return path.join(this.options.scratchRoot, runDirectoryName(runId));
+  }
+
+  private runSocketRoot(runId: string): string {
+    if (!UUID.test(runId)) throw new Error('The run of the browser is invalid.');
+    return path.join(
+      this.options.socketRoot,
+      `r-${createHash('sha256').update(runId).digest('hex').slice(0, 8)}`
+    );
+  }
+
+  private withRunOperation<T>(runId: string, action: () => Promise<T>): Promise<T> {
+    const previous = this.operations.get(runId) ?? Promise.resolve();
+    const operation = previous.catch(() => undefined).then(action);
+    this.operations.set(runId, operation);
+    return operation.finally(() => {
+      if (this.operations.get(runId) === operation) this.operations.delete(runId);
+    });
+  }
+
+  private assertAvailable(): void {
+    if (!this.accepting) throw new Error('The browser is closing.');
+  }
+}
+
+function actionArguments(
+  operation: Extract<BrowserOperation, { operation: 'act' }>,
+  refs: ReadonlySet<string>
+): string[] {
+  const ref = operation.ref;
+  const value = boundedValue(operation.value);
+  switch (operation.action) {
+    case 'click':
+      return ['click', requireCurrentRef(ref, refs)];
+    case 'double_click':
+      return ['dblclick', requireCurrentRef(ref, refs)];
+    case 'hover':
+      return ['hover', requireCurrentRef(ref, refs)];
+    case 'focus':
+      return ['focus', requireCurrentRef(ref, refs)];
+    case 'fill':
+      return ['fill', requireCurrentRef(ref, refs), requireValue(value)];
+    case 'type':
+      return ['type', requireCurrentRef(ref, refs), requireValue(value)];
+    case 'key':
+      return ['press', requireKey(value)];
+    case 'select': {
+      const values = operation.values?.map(boundedValue).filter((item): item is string => item !== undefined) ?? [];
+      if (values.length === 0 || values.length > 20) {
+        throw new Error('A selection requires between 1 and 20 bounded values.');
+      }
+      return ['select', requireCurrentRef(ref, refs), ...values];
+    }
+    case 'check':
+      return ['check', requireCurrentRef(ref, refs)];
+    case 'uncheck':
+      return ['uncheck', requireCurrentRef(ref, refs)];
+    case 'scroll': {
+      const amount = operation.amount ?? 300;
+      if (!Number.isInteger(amount) || amount < 1 || amount > 2_000) {
+        throw new Error('The scroll distance must be between 1 and 2000 pixels.');
+      }
+      const direction = operation.direction ?? 'down';
+      return ref
+        ? ['scroll', direction, String(amount), '--selector', requireCurrentRef(ref, refs)]
+        : ['scroll', direction, String(amount)];
+    }
+    case 'scroll_into_view':
+      return ['scrollintoview', requireCurrentRef(ref, refs)];
+    case 'drag':
+      return [
+        'drag',
+        requireCurrentRef(ref, refs),
+        requireCurrentRef(operation.targetRef, refs)
+      ];
+    case 'wait': {
+      const milliseconds = operation.milliseconds ?? 250;
+      if (!Number.isInteger(milliseconds) || milliseconds < 0 || milliseconds > 2_000) {
+        throw new Error('Browser waits must be between 0 and 2000 milliseconds.');
+      }
+      return ['wait', String(milliseconds)];
+    }
+  }
+}
+
+function snapshotRefs(snapshot: string): Set<string> {
+  return new Set(
+    [...snapshot.matchAll(/\bref=@?(e[1-9][0-9]{0,4})\b/gu)].map(
+      (match) => `@${match[1]}`
+    )
+  );
+}
+
+/** What each owner's browser can do on a page, and nothing else. A look presses nothing: a press in a project can send a mail or delete a row. */
+const LOOKS = ['launch', 'navigate', 'snapshot', 'console', 'errors', 'wait', 'viewport', 'emulatemedia', 'screenshot', 'close'];
+const ALLOWED_ACTIONS: Record<BrowserOwner['kind'], readonly string[]> = {
+  DESIGN: [...LOOKS, 'click', 'dblclick', 'hover', 'focus', 'fill', 'type', 'press', 'select', 'check', 'uncheck', 'scroll', 'scrollintoview', 'drag', 'a11y'],
+  TASK: [...LOOKS, 'url', 'title']
+};
+
+function actionPolicy(kind: BrowserOwner['kind']): Record<string, unknown> {
+  return { default: 'deny', allow: ALLOWED_ACTIONS[kind] };
+}
+
+function formatObservation(observation: BrowserObservation): string {
+  return boundedText(
+    `Snapshot:\n${observation.snapshot}\n\nConsole:\n${observation.console}\n\nRuntime errors:\n${observation.errors}`
+  );
+}
+
+function normalizeCliOutput(stdout: string): string {
+  const trimmed = stdout.trim();
+  if (!trimmed) return '(no output)';
+  try {
+    const parsed = JSON.parse(trimmed) as { success?: unknown; error?: unknown; data?: unknown };
+    if (parsed.success === false) {
+      throw new Error(
+        typeof parsed.error === 'string' ? parsed.error : 'agent-browser command failed.'
+      );
+    }
+    return typeof parsed.data === 'string'
+      ? parsed.data
+      : JSON.stringify(parsed.data ?? parsed);
+  } catch (error) {
+    if (error instanceof SyntaxError) return trimmed;
+    throw error;
+  }
+}
+
+function boundedText(value: string): string {
+  const normalized = value.replaceAll('\0', '').trim();
+  if (Buffer.byteLength(normalized, 'utf8') <= MAX_TEXT_BYTES) return normalized;
+  return `${Buffer.from(normalized, 'utf8').subarray(0, MAX_TEXT_BYTES).toString('utf8')}\n[truncated]`;
+}
+
+function boundedValue(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  if (value.includes('\0') || Buffer.byteLength(value, 'utf8') > 4_096) {
+    throw new Error('Browser action value is too large.');
+  }
+  return value;
+}
+
+function requireValue(value: string | undefined): string {
+  if (value === undefined) throw new Error('This browser action requires a value.');
+  return value;
+}
+
+function requireKey(value: string | undefined): string {
+  const key = requireValue(value);
+  if (!/^[A-Za-z0-9+_-]{1,64}$/u.test(key)) {
+    throw new Error('Browser key input is invalid.');
+  }
+  return key;
+}
+
+function requireCurrentRef(value: string | undefined, refs: ReadonlySet<string>): string {
+  if (!value || !REF.test(value) || !refs.has(value)) {
+    throw new Error('Browser action requires a current element reference.');
+  }
+  return value;
+}
+
+function pngDimensions(bytes: Buffer): { width: number; height: number } {
+  if (
+    bytes.byteLength < 24 ||
+    !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  ) {
+    throw new Error('Browser returned an invalid PNG screenshot.');
+  }
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  if (width < 1 || height < 1 || width > 5_120 || height > 20_000) {
+    throw new Error('The screenshot\'s dimensions are outside the allowed bounds.');
+  }
+  return { width, height };
+}
+
+function sessionName(runId: string): string {
+  return `t${createHash('sha256').update(runId).digest('hex').slice(0, 8)}`;
+}
+
+function runDirectoryName(runId: string): string {
+  return `run-${createHash('sha256').update(runId).digest('hex').slice(0, 32)}`;
+}
+
+async function ensurePrivateDirectory(directory: string): Promise<void> {
+  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+  const stat = await fs.lstat(directory);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error('Browser scratch root is invalid.');
+  }
+  await fs.chmod(directory, 0o700);
+}
+
+async function writePrivateJson(filePath: string, value: unknown): Promise<void> {
+  await fs.writeFile(filePath, `${JSON.stringify(value)}\n`, {
+    encoding: 'utf8',
+    mode: 0o600,
+    flag: 'wx'
+  });
+}
+
+async function readMarker(root: string): Promise<BrowserMarker> {
+  const markerPath = path.join(root, MARKER_FILE);
+  const stat = await fs.lstat(markerPath);
+  if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 8 * 1024) {
+    throw new Error('Browser ownership marker is invalid.');
+  }
+  const marker = JSON.parse(await fs.readFile(markerPath, 'utf8')) as BrowserMarker;
+  if (
+    marker.schemaVersion !== MARKER_VERSION ||
+    !UUID.test(marker.runId) ||
+    marker.session !== sessionName(marker.runId)
+  ) {
+    throw new Error('Browser ownership marker does not match its run.');
+  }
+  return marker;
+}
+
+async function removeOwnedScratch(root: string, marker: BrowserMarker): Promise<void> {
+  const expected = path.join(path.dirname(root), runDirectoryName(marker.runId));
+  if (path.resolve(root) !== path.resolve(expected)) {
+    throw new Error('Browser scratch path does not match its ownership marker.');
+  }
+  await fs.rm(root, { recursive: true, force: true });
+}
+
+async function removeOwnedSocketRoot(root: string, runId: string): Promise<void> {
+  const expected = path.join(
+    path.dirname(root),
+    `r-${createHash('sha256').update(runId).digest('hex').slice(0, 8)}`
+  );
+  if (path.resolve(root) !== path.resolve(expected)) {
+    throw new Error('Browser socket path does not match its run.');
+  }
+  await fs.rm(root, { recursive: true, force: true });
+}
+
+async function waitForDaemonExit(
+  socketRoot: string,
+  session: string,
+  timeoutMs: number
+): Promise<void> {
+  const pidPath = path.join(
+    socketRoot,
+    'namespaces',
+    session,
+    'run',
+    `${session}.pid`
+  );
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    try {
+      const stat = await fs.lstat(pidPath);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        throw new Error('Browser daemon ownership metadata is invalid.');
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw error;
+    }
+    if (Date.now() >= deadline) {
+      throw new Error('The browser daemon did not stop.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}

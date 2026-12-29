@@ -4,6 +4,7 @@
 .p-textfield { display: block; width: var(--p-control-width, 100%); min-width: 0; height: var(--p-control); padding: 0 var(--p-control-inset); font-variant-ligatures: none; }
 .p-textfield[data-code] { font-family: var(--font-mono); font-size: var(--t-help); }
 .p-textfield[data-code]::placeholder { font-family: var(--font-ui); font-size: var(--t-body); }
+.p-textfield[data-reads] { --p-control-font: var(--w-regular) var(--t-read)/var(--lh-read) var(--font-ui); --p-control-line: var(--lh-read); }
 /* Focus is the shared rule of text entry in foundation.css. */
 /* A text of more lines stays as it is under the pointer (DESIGN.md §7.3). */
 :is(input.p-textfield, .p-select):not(:disabled, :focus, [aria-expanded='true']):hover { background-color: var(--p-field-hover, var(--field-hover)); }

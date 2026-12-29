@@ -1,9 +1,6 @@
 import { parseDocument } from 'yaml';
 import type { PreviewDiagnosis } from '../../shared/applicationPreview';
 
-/** The message the Draft action sends. */
-export const DRAFT_REQUEST = 'Draft a preview configuration for this project.';
-
 /** The message that opens an investigation of a failed run. */
 export function investigationRequest(diagnosis: Pick<PreviewDiagnosis, 'service' | 'title' | 'observed'>): string {
   return `Investigate the ${diagnosis.service ?? 'application'} failure: ${diagnosis.title}. ${diagnosis.observed} Propose a configuration change for review if the configuration caused it; otherwise explain what the project code needs.`;

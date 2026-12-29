@@ -8,13 +8,15 @@ import { StepSide } from './steps';
  * What was said, from the first words to the newest, in one column that scrolls, and at its foot what waits, what is asked and
  * the field. Out of sight of its end it offers the way back. One that `starts` has nothing said yet: its foot stands in the middle.
  */
-export function Thread({ label, scroller, column, atEnd = true, starts, asks, over, foot, under, inert, onToEnd, onKeyDown, children }: {
+export function Thread({ label, scroller, column, atEnd = true, starts, low, asks, over, foot, under, inert, onToEnd, onKeyDown, children }: {
   label?: string;
   /** The box that scrolls, and the column in it. */
   scroller?: Ref<HTMLDivElement>;
   column?: Ref<HTMLDivElement>;
   atEnd?: boolean;
   starts?: boolean;
+  /** A short talk stands at the field, and the room over it is the past. */
+  low?: boolean;
   /** A step in the foot waits for the person, so sending is not the main one. */
   asks?: boolean;
   /** Over its top, such as the search in it. */
@@ -29,7 +31,7 @@ export function Thread({ label, scroller, column, atEnd = true, starts, asks, ov
   children?: ReactNode;
 }) {
   return (
-    <div className="p-thread p-low" {...piece('chat')} data-starts={starts || undefined} {...(inert ? { inert: true, 'aria-hidden': true } : {})} onKeyDown={onKeyDown}>
+    <div className="p-thread p-low" {...piece('chat')} data-starts={starts || undefined} data-low={low || undefined} {...(inert ? { inert: true, 'aria-hidden': true } : {})} onKeyDown={onKeyDown}>
       {over}
       {starts ? null : (
         <div className="p-thread__view">

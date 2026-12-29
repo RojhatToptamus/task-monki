@@ -51,6 +51,14 @@ export function SideGroup({ name, count, open = true, steps, onOpen, children }:
   );
 }
 
+/**
+ * Somebody who works for the person, and under them what they do now: a `Row` for each. They lead the list: their words have the
+ * ink, and what follows stands back.
+ */
+export function SideLead({ label, children }: { label: string; children: ReactNode }) {
+  return <section className="p-sidelead" aria-label={label}>{children}</section>;
+}
+
 /** A side list as wide as the person makes it. Closed, it lies under the page, whose sheet slides over it. */
 export function DockedList({ ref, label, width, least, most, usual, closed, onWidth, children }: {
   ref?: Ref<HTMLDivElement>;

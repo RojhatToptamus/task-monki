@@ -22,7 +22,8 @@ the configuration, check the setup, inspect logs, or explain a failure. On wide
 windows it docks beside the Preview, keeps its width and stays open across visits;
 on narrower windows it opens as a drawer. While it is closed, a dot on **Agent**
 shows that it is working or waiting for an answer. It reads the project and the runs, asks when the files do not
-decide something, and returns proposals that open in **Configuration** as a diff.
+decide something, and returns proposals that open in **Configuration** as a diff. They are
+saved there.
 Pick an agent and a model below the message field. A message sent while the agent
 works waits until it is done. **Stop** ends the current response and holds what waits.
 **Save** writes the file without starting. **Save and review startup** also opens

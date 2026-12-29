@@ -9,5 +9,6 @@ import type { AppUpdateEvent } from '../contracts';
  */
 export const CLIENT_PAYLOAD_EVENTS: ReadonlySet<AppUpdateEvent['type']> = new Set<AppUpdateEvent['type']>([
   'repository.arriving',
-  'design.updated'
+  'design.updated',
+  'bot.updated'
 ]);

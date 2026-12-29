@@ -8,13 +8,16 @@ import { changeWithMotion } from '../../parts/expandMotion';
 import { DockedList, FloatingList, ListBar } from '../../parts/SideList';
 import { Presence } from '../../parts/presence';
 import { keysName, keysPressed, type Keys } from '../../parts/shortcut';
-import { ChatList } from './ChatList';
+import { sectionIds, waitingIds } from '../../model/bot/botList';
+import { ChatList, type ListLead } from './ChatList';
 import { NameField } from './NameField';
 import { useListSteps, type ListHost, type ListWords } from './useListSteps';
 import { pieces } from '../../parts/piece';
 
-/** Below this width the list floats over the page. */
+/** Below this width the list of the Designs floats over the page, whose picture needs the room. */
 const LIST_FLOATS = 1_000;
+/** So much of a small window the rail and a chat keep beside the list, which gets narrower and stays: there the person sees what goes on. */
+const CHAT_KEEPS = 640;
 const SLIDE = { duration: '--motion-move', easing: '--ease-in-out' } as const;
 
 export const LIST_KEYS = {
@@ -35,7 +38,7 @@ export interface ListFrame {
   /** The list, beside the page or over it. */
   list: ReactNode;
   /** The window's bar over the page: the list's own tools, what is open with its steps, and `end`. Where nothing is open, `name` is only said. */
-  bar(shown: { name: string; repository?: string; more?: readonly MenuItem[]; end?: ReactNode }): ReactNode;
+  bar(shown: { name: string; /** It is not open, but its name shows. */ shows?: true; repository?: string; more?: readonly MenuItem[]; end?: ReactNode }): ReactNode;
   /** A menu, a dialog or the list itself lies over the page, which a part of the window's own cannot. */
   covers: boolean;
 }
@@ -44,9 +47,11 @@ export interface ListFrame {
  * A page with a list beside it, the same for chats and Designs: the list's rows and steps come from
  * the page, its width, its keys and the bar over it from here.
  */
-export function useListFrame({ place, rows, error, note, host, words, open, sideChatId, squeezed = false, slot }: {
+export function useListFrame({ place, rows, lead, error, note, host, words, open, sideChatId, squeezed = false, slot }: {
   place: ListPlace;
   rows: readonly ChatRow[] | undefined;
+  /** Who stands over the groups. */
+  lead?: ListLead | undefined;
   error?: string;
   note?: string;
   host: ListHost;
@@ -64,7 +69,9 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
     persistListView(place, changed);
     return changed;
   }), [place]);
-  const floats = useWindowWidth() < LIST_FLOATS || squeezed;
+  const room = useWindowWidth();
+  const floats = squeezed || room < (place === 'chats' ? LIST_WIDTH.least + CHAT_KEEPS : LIST_FLOATS);
+  const width = place === 'chats' ? Math.max(LIST_WIDTH.least, Math.min(view.width, room - CHAT_KEEPS)) : view.width;
   const [floating, setFloating] = useState(false);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<string>();
@@ -86,7 +93,7 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
     }, SLIDE);
   };
   const renameTitle = useCallback(() => setRenamingTitle(true), []);
-  const live = steps.rows?.filter((row) => !row.archived) ?? [];
+  const live = steps.rows?.filter((row) => !row.archived && !lead?.led.has(row.id)) ?? [];
   const openRow = steps.rows?.find((row) => row.id === open);
 
   // A new one is a field to write in, also where it shows already.
@@ -98,18 +105,21 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
     const groups = () => chatGroups(live, { order: view.order, now: new Date() });
-    const go = (list: readonly ChatRow[], by: number) => {
-      const at = list.findIndex((row) => row.id === open);
-      const next = list[at < 0 ? 0 : (at + by + list.length) % list.length];
-      if (next && next.id !== open) host.open(next.id);
+    const sections = lead?.sections ?? [];
+    const go = (ids: readonly string[], by: number, from = open) => {
+      const at = ids.indexOf(from ?? '');
+      const next = ids[at < 0 ? 0 : (at + by + ids.length) % ids.length];
+      if (next && next !== open) host.open(next);
     };
     const around = event.key === 'Tab' && event.ctrlKey && !event.metaKey && !event.altKey;
     if (keysPressed(event, LIST_KEYS.toggle)) turn();
     else if (begin && keysPressed(event, LIST_KEYS.begin)) begin();
     else if (host.find && keysPressed(event, LIST_KEYS.find)) host.find();
     else if (around || keysPressed(event, LIST_KEYS.next) || keysPressed(event, LIST_KEYS.previous)) {
-      go(groups().filter((group) => !view.folded.includes(group.label)).flatMap((group) => group.rows), (around ? event.shiftKey : event.code === LIST_KEYS.previous.code) ? -1 : 1);
-    } else if (keysPressed(event, LIST_KEYS.needs)) go(live.filter((row) => row.state === 'NEEDS_PERSON'), 1);
+      go([...sectionIds(sections), ...groups().filter((group) => !view.folded.includes(group.label)).flatMap((group) => group.rows.map((row) => row.id))], (around ? event.shiftKey : event.code === LIST_KEYS.previous.code) ? -1 : 1);
+    } else if (keysPressed(event, LIST_KEYS.needs)) {
+      go([...sections.flatMap(waitingIds), ...live.filter((row) => row.state === 'NEEDS_PERSON').map((row) => row.id)], 1, lead?.asked ?? open);
+    }
     else {
       const at = (document.activeElement as HTMLElement | null)?.dataset.row;
       const several = live.filter((row) => chosen.has(row.id));
@@ -125,19 +135,19 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
   }, []);
 
   const list = (
-    <ChatList steps={steps} host={host} words={words} open={open} {...(sideChatId ? { sideChatId } : {})} view={view} onView={change} {...(error ? { error } : {})} {...(note ? { note } : {})}
+    <ChatList steps={steps} host={host} words={words} open={open} {...(sideChatId ? { sideChatId } : {})} view={view} onView={change} {...(lead ? { lead } : {})} {...(error ? { error } : {})} {...(note ? { note } : {})}
       at={{ chosen, onChosen: setChosen, renaming, onRenaming: setRenaming, archive, onArchive: setArchive, onMenu: setMenu }} />
   );
   return {
     list: <>
       {floats ? (
-        <Presence>{shown ? <OverPage width={view.width} opener={toggle} onClose={() => setFloating(false)}>{list}</OverPage> : null}</Presence>
+        <Presence>{shown ? <OverPage width={width} opener={toggle} onClose={() => setFloating(false)}>{list}</OverPage> : null}</Presence>
       ) : (
-        <DockedList ref={docked} label={`Resize the list of ${words.many}`} width={view.width} least={LIST_WIDTH.least} most={LIST_WIDTH.most} usual={LIST_WIDTH.usual} closed={!shown} onWidth={(width) => change({ width })}>{list}</DockedList>
+        <DockedList ref={docked} label={`Resize the list of ${words.many}`} width={width} least={LIST_WIDTH.least} most={LIST_WIDTH.most} usual={LIST_WIDTH.usual} closed={!shown} onWidth={(width) => change({ width })}>{list}</DockedList>
       )}
     </>,
     covers: menu || steps.asks || (floats && shown),
-    bar: ({ name, repository, more = [], end }) => {
+    bar: ({ name, shows, repository, more = [], end }) => {
       // The list knows both before the page has read what is open.
       const within = openRow?.repository ?? repository;
       const items = openRow ? steps.items([openRow], renameTitle) : [];
@@ -145,10 +155,14 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
       return <>
         {steps.dialog}
         {slot ? createPortal(
-          <ListBar ref={head} width={view.width} beside={shown && !floats} name={openRow?.title ?? name} said={!open} place={within} {...(mayRename(openRow) ? { onRename: renameTitle } : {})} steps={end}
+          <ListBar ref={head} width={width} beside={shown && !floats} name={openRow?.title ?? name} said={!open && !shows} place={within} {...(mayRename(openRow) ? { onRename: renameTitle } : {})} steps={end}
             tools={<>
               <IconButton ref={toggle} icon="list" label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} shortcut={keysName(LIST_KEYS.toggle)} opens={shown} onPress={turn} />
-              {begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={begin} /> : null}
+              {begin && host.beginBot ? (
+                <Menu label="New" tooltip="New" icon="plus" side="bottom" align="start" onOpenChange={setMenu} items={[
+                  { id: 'chat', label: `New ${words.one}`, shortcut: keysName(LIST_KEYS.begin), onSelect: begin }, { id: 'bot', label: 'New bot', onSelect: host.beginBot }
+                ]} />
+              ) : begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={begin} /> : null}
               {host.find ? <IconButton icon="search" label="Find" shortcut={keysName(LIST_KEYS.find)} onPress={host.find} /> : null}
             </>}
             field={renamingTitle && openRow ? <NameField name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} /> : null}

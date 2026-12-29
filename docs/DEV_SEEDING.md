@@ -61,6 +61,11 @@ provider startup and reports that explicit disabled reason through provider
 preflight and any attempted run action. Unset the seed environment before using
 the development host for live, local-only Codex work.
 
+Each state of a bot needs the main bot in another one, so each is a profile of its own under
+`.local/task-monki-dev-seed/bots/<seed>`, such as `bot-asks`. The command prints them. Source the
+`dev-api.env` of one in place of the one above. `npm run dev:seed -- --bot bot-asks` makes only that one
+(`src/dev/seedBots.ts`).
+
 The default seed root is `.local/task-monki-dev-seed`, which is ignored by git.
 Reset safety is marker-based: non-empty directories without the Task Monki seed
 marker or manifest are refused.

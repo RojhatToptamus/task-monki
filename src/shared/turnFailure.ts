@@ -10,6 +10,8 @@ export type TurnFailureCause =
   | 'SIGNED_OUT'
   | 'MODEL_NOT_FOUND'
   | 'NO_NETWORK'
+  /** The provider of its model refused what stands in the chat. The same words are refused again. */
+  | 'BLOCKED'
   | 'AGENT_CLOSED'
   /** The person ended the agent's program in another chat, which this turn ran in too. */
   | 'ENDED_ELSEWHERE'
@@ -30,6 +32,8 @@ export interface TurnFailure {
 
 /** Said on a turn whose program was gone when the app started again. */
 export const APP_CLOSED_REASON = 'Task Monki closed during this turn.';
+/** Said on an agent's program that was still open in the records when the app started again. A quit ends each one, or says that it began to. */
+export const APP_CRASHED_REASON = 'Task Monki ended without a quit while this program ran.';
 /** Said on a turn whose agent's program ended under it. */
 export const AGENT_CLOSED_REASON = 'The agent stopped unexpectedly.';
 
@@ -39,11 +43,24 @@ export const ENDED_ELSEWHERE_REASON = 'The agent was ended in another chat.';
 /** Said on a turn that its agent ended by itself, with nothing said and nobody's stop. */
 export const AGENT_ENDED_REASON = 'The agent ended its turn without an answer.';
 
+/** Said on a turn whose content the provider of the model refused. Its own words stand behind it. */
+const BLOCKED_REASON = 'The provider blocked this message.';
+
+/** Words of a turn that its provider refused to answer, as each adapter knows it from its agent's own protocol. */
+export const blockedReason = (words?: string): string => [BLOCKED_REASON, words?.trim()].filter(Boolean).join(' ');
+
+const BLOCKS = String.raw`(?:block|refus|declin|flag|reject|stopp|violat)\w*`;
+const ITS_RULES = String.raw`(?:usage (?:guideline|polic)|content (?:filter|polic)|safety (?:filter|guideline|polic|system)|safeguard)\w*`;
+const BLOCKED = new RegExp(String.raw`\b${BLOCKS}\b[^\n]{0,160}\b${ITS_RULES}|\b${ITS_RULES}\b[^\n]{0,80}\b${BLOCKS}|\bdeclined this request\b`, 'iu');
+
+/** Whether the words of an agent's program say that the provider refused the content. For an error that has no code of its own for it. */
+export const saysBlocked = (words: string): boolean => BLOCKED.test(words);
+
 /** The `eventType` of a `run.state.updated` that says an agent's program is gone and nothing will find its turn again. */
 export const TURN_LOST_EVENT = 'runtime/lost';
 
 const LIMIT = /(?:usage|rate|session|weekly|daily|hourly|5-hour|request|token) limit|limit (?:reached|exceeded|will reset|resets)|hit your .{0,20}limit|quota (?:exceeded|exhausted)|too many requests|insufficient_quota|\b429\b/iu;
-const SIGNED_OUT = /sign(?:ed)? ?in again|(?:sign in (?:to|with)|add your) [^.\n]{1,80}, then retry|not signed in|signed out|please (?:run )?\/?log ?in|not logged in|authenticat|unauthori[sz]ed|invalid api key|key was refused|sign-in was refused|token (?:has )?expired|\b401\b/iu;
+const SIGNED_OUT = /sign(?:ed)? ?in again|(?:sign in (?:to|with)|add your) [^.\n]{1,80}, then retry|not signed in|signed out|please (?:run )?\/?log ?in|not logged in|authenticat|unauthori[sz]ed|invalid api key|key was refused|sign-in was refused|connect an ai account|token (?:has )?expired|\b401\b/iu;
 const MODEL = /model[^.\n]{0,80}(?:not found|does not exist|not supported|is not available|unknown|no longer)|(?:unknown|invalid|unsupported) model|no such model/iu;
 const NETWORK = /ENOTFOUND|ECONNRE(?:SET|FUSED)|ETIMEDOUT|EAI_AGAIN|network (?:error|is unreachable)|could not connect|connection (?:error|lost|reset)|fetch failed|offline|stream disconnected/iu;
 const CLOSED = /(?:process|program|server|agent) (?:exited|ended|closed|stopped|crashed|was lost)|stopped unexpectedly|SIGKILL|SIGTERM|connection closed/iu;
@@ -58,6 +75,10 @@ export function turnFailure(run: Pick<RunRecord, 'status' | 'terminalReason' | '
   if (detail === ENDED_ELSEWHERE_REASON) return { cause: 'ENDED_ELSEWHERE' };
   if (detail === AGENT_ENDED_REASON) return { cause: 'NO_REPLY' };
   if (run.status === 'INTERRUPTED') return { cause: 'STOPPED' };
+  if (detail?.startsWith(BLOCKED_REASON)) {
+    const words = detail.slice(BLOCKED_REASON.length).trim();
+    return { cause: 'BLOCKED', ...(words ? { detail: words } : {}) };
+  }
   const words = { ...(detail ? { detail } : {}) };
   if (run.status === 'RECOVERY_REQUIRED') return { cause: 'NO_ANSWER', ...words };
   if (said && detail && LIMIT.test(detail)) return { cause: 'LIMIT', ...words, ...limitEnd(said) };
@@ -89,7 +110,7 @@ function limitEnd(detail: string): { until?: string } {
  * What stands in a turn's last row when it ended badly, and the one step that helps. `endSaid`: the step beside
  * it names the limit's end. `held`: messages wait behind it, and the line above them has the end and the steps.
  */
-export function failureWords(failure: TurnFailure, agent: string, options: { time(at: string): string; held?: boolean; endSaid?: boolean }): { words: string; step?: 'CONTINUE' | 'SIGN_IN' | 'MODEL' | 'AGENT'; detail?: string } {
+export function failureWords(failure: TurnFailure, agent: string, options: { time(at: string): string; held?: boolean; endSaid?: boolean }): { words: string; step?: 'CONTINUE' | 'SIGN_IN' | 'MODEL' | 'AGENT' | 'EDIT'; detail?: string } {
   switch (failure.cause) {
     case 'STOPPED': return { words: 'Stopped' };
     case 'LIMIT':
@@ -98,6 +119,7 @@ export function failureWords(failure: TurnFailure, agent: string, options: { tim
     case 'SIGNED_OUT': return { words: `${agent} is signed out`, step: 'SIGN_IN' };
     case 'MODEL_NOT_FOUND': return { words: 'This model does not exist any more', step: 'MODEL' };
     case 'NO_NETWORK': return { words: 'No connection to the internet', step: 'CONTINUE', detail: failure.detail };
+    case 'BLOCKED': return { words: `${agent} did not take this message. Its provider blocked it.`, step: 'EDIT', detail: failure.detail };
     case 'ENDED_ELSEWHERE': return { words: `${agent} was ended in another chat`, step: 'CONTINUE' };
     case 'AGENT_CLOSED': return { words: `${agent} stopped unexpectedly`, step: 'CONTINUE', detail: failure.detail };
     case 'NO_REPLY': return { words: `${agent} ended without an answer`, step: 'CONTINUE' };
@@ -123,7 +145,8 @@ export function readingFailure(
   if (!failure) return undefined;
   if (failure.detail === FILES_CHANGED_REASON || failure.detail === FILES_NOT_CHECKED_REASON) return { words: failure.detail };
   if (failure.cause === 'NO_ANSWER') return { words: `${agent} does not answer` };
+  if (failure.cause === 'BLOCKED') return { words: `${agent}’s provider blocked this` };
   if (failure.cause === 'OTHER') return { words: `${agent} could not finish` };
   const { words, step } = failureWords(failure, agent, options);
-  return { words, ...(step && step !== 'CONTINUE' ? { step } : {}) };
+  return { words, ...(step && step !== 'CONTINUE' && step !== 'EDIT' ? { step } : {}) };
 }

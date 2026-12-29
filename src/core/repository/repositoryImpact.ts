@@ -24,7 +24,7 @@ export function selectRepositoryImpact(
   ).length;
   return {
     repositoryId,
-    taskCount: taskIds.size,
+    taskCount: snapshot.tasks.filter((task) => taskIds.has(task.id) && !task.botCheckout).length,
     activeRunCount,
     blockingReason:
       activeRunCount > 0

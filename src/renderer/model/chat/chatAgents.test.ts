@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { AgentExecutionSettings, AgentRuntimeState } from '../../../shared/contracts';
 import { CLAUDE_ID, claudeState, codexState, makeModel, makeRuntimeState } from '../../../testSupport/agentCatalog';
 import { ANTIGRAVITY_ACP_PROFILE, acpCapabilities } from '../../../core/agent/acp/AcpRuntimeProfiles';
-import { ableSettings, accessOf, agentsThat, chosenSettings, modelGroups, modelLabel, modelWords, usageWords, withModel, type AgentCatalog } from './chatAgents';
+import { codexCapabilities } from '../../../core/agent/codex/codexCapabilities';
+import { ableSettings, accessOf, agentsThat, botAgents, chosenSettings, modelGroups, modelLabel, modelWords, noVoiceReason, usageWords, withModel, type AgentCatalog } from './chatAgents';
 import { systemConnectionId } from '../../../shared/connections';
 import type { AgentUsageWindow } from '../../../shared/usageLimits';
 import { comingTime } from '../formatting';
@@ -64,6 +65,14 @@ describe('the models a message can go to', () => {
     expect(ableSettings(every, { ...able, usual, runtimes: [codexState(), claudeState('Sign in to Claude first.')] }, own)).toEqual({ runtimeId: 'codex', model: 'gpt-5.5' });
   });
 
+  it('of a bot are those that say themselves that they can speak for it, and one that cannot now says why', () => {
+    const [codex, tasksOnly] = [codexState(), makeRuntimeState(ANTIGRAVITY_ACP_PROFILE.descriptor, acpCapabilities(ANTIGRAVITY_ACP_PROFILE))];
+    const elsewhere = makeRuntimeState(codex.preflight.runtime, codexCapabilities({ noBots: 'Codex keeps this sign-in elsewhere.' }));
+    const every: AgentCatalog = { ...catalog, runtimes: [elsewhere, claudeState(), tasksOnly] };
+    expect(labels(modelGroups(agentsThat(every, 'BOT'))).map(([name]) => name)).toEqual(['Claude']);
+    expect(labels(modelGroups(botAgents(every), { agent: noVoiceReason }))).toEqual([['Codex', [], 'Codex keeps this sign-in elsewhere.'], ['Claude', ['Opus'], undefined]]);
+  });
+
   it('come from the connection the person uses, and wait for its sign-in, not for another one\'s', () => {
     const place = { kind: 'THIS_COMPUTER' } as const;
     const connections = [
@@ -100,6 +109,11 @@ describe('what the next turn runs with', () => {
     expect(chosenSettings({ task, last, runtimeId: 'codex' })).toEqual({ ...task, ...last });
     expect(chosenSettings({ task, last, choice: { runtimeId: 'codex', reasoningEffort: 'high', model: undefined }, runtimeId: 'codex' }))
       .toEqual({ ...task, ...last, reasoningEffort: 'high' });
+    // In the task's own chat a turn that had more access had it for itself alone.
+    const lent = { ...last, approvalPolicy: 'on-request', approvalsReviewer: 'auto_review' } as const;
+    const asks = { ...task, runtimeId: 'codex', approvalPolicy: 'on-request', approvalsReviewer: 'user' } as const;
+    expect(chosenSettings({ task: asks, last: lent, main: true, runtimeId: 'codex' })).toMatchObject({ model: 'gpt-5.5', approvalsReviewer: 'user' });
+    expect(chosenSettings({ task: asks, last: lent, main: true, choice: { approvalsReviewer: 'auto_review' }, runtimeId: 'codex' })).toMatchObject({ approvalsReviewer: 'auto_review' });
     // Another agent takes nothing from Codex: not its model, and not its access.
     expect(chosenSettings({ task, last, choice: { runtimeId: CLAUDE_ID, model: 'opus' }, runtimeId: 'codex' })).toEqual({ runtimeId: CLAUDE_ID, model: 'opus' });
   });

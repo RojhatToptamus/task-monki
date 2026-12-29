@@ -46,3 +46,10 @@
 .p-listbar__field { --p-control: var(--h-toolbar); --p-control-inset: 8px; --p-control-corner: var(--r-xs); flex: 0 1 320px; min-width: 0; margin-left: -8px; }
 .p-listbar__place { flex: none; max-width: 160px; padding-left: 4px; overflow: hidden; color: var(--muted); font-size: var(--t-body); text-overflow: ellipsis; white-space: nowrap; }
 .p-listbar__steps { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
+
+/* Who works for the person leads the list. Its rows have two lines and end with a time, which leaves a narrow list before a title is cut. */
+.p-listsheet { --p-row-size: var(--t-read); --p-row-high: var(--lh-read); }
+.p-sidelead { --p-row-ink: var(--text); --p-row-note: var(--t-body); --p-row-high: var(--lh-body); --p-row-air: 4px; --p-row-gap: 2px; container: p-sidelead / inline-size; }
+.p-sidelead + .p-sidelead { margin-top: 16px; }
+.p-sidelead ~ .p-sidegroup { --p-row-ink: var(--muted); }
+.p-sidelead + .p-sidegroup { margin-top: 32px; }

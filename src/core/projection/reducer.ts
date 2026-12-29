@@ -1048,7 +1048,8 @@ function reduceAgentReview(
     case 'REVIEW_SNAPSHOT_RECORDED': {
       const tree = getString(event.payload, 'tree');
       if (!tree || !base.runId || base.runId !== event.runId) return base;
-      return { ...base, reviewedTreeSha: tree };
+      const change = getString(event.payload, 'changeId');
+      return { ...base, reviewedTreeSha: tree, ...(change ? { reviewedChangeId: change } : {}) };
     }
     // The agent's reply to the request after this review settled. The person may have accepted an answer
     // already, while the reply's evidence was still being captured: the wait counts every decision recorded.

@@ -43,6 +43,8 @@ export interface ChatGoingOn {
   began?: true;
   /** How often the limit still held. */
   tries?: number;
+  /** A bot let the chat of its task go on, so the word to continue is not the person's. */
+  fromBot?: ChatBotAuthor;
 }
 
 /** What a chat says to go on where nothing waits in it. */
@@ -145,6 +147,27 @@ export interface ChatSender {
   title: string;
 }
 
+/** The app wrote this message to a bot: what it saw, and the tasks that it is about. No list of messages shows it. */
+export interface ChatWake {
+  notices: string[];
+  taskIds: string[];
+  /** The turn whose answer began in the letters of another language, and is written again here (`rewriteOf`). */
+  rewrites?: string;
+}
+
+/** A bot wrote this message into a task that it leads, with these notes of the person. */
+export interface ChatBotAuthor {
+  botId: string;
+  name: string;
+  noteIds: string[];
+  /** What stands in the chat in place of a text that the app wrote for the agent, such as a log. The text opens under it. */
+  says?: string;
+  /** The person's messages to the bot that led to it. Their words go along with it, unchanged. */
+  asked?: string[];
+  /** With it another agent, model or effort begins: it opens a turn of its own, before all that waits. */
+  begins?: true;
+}
+
 /** What a message points at. The agent gets each as a block of its own after the words. */
 export type ChatReference =
   | { kind: 'CHAT'; chatId: string; title: string }
@@ -163,8 +186,10 @@ export interface ChatMessage extends MessageAttachments {
   taskId: string;
   order: number;
   text: string;
-  /** Absent for the person's own words. */
+  /** Another chat's agent wrote it. `isPersonsWord` says whether the person did. */
   sender?: ChatSender;
+  wake?: ChatWake;
+  fromBot?: ChatBotAuthor;
   /** Another agent's message that waits for the person's yes. */
   needsYes?: true;
   /** The message that this one answers. */
@@ -177,6 +202,8 @@ export interface ChatMessage extends MessageAttachments {
   joined?: true;
   /** Why it was not sent, or why that is not known. */
   detail?: string;
+  /** The own words of a program that failed, such as Git, where `detail` says it in the app's. */
+  output?: string;
   /** The turn that carries it, reserved before it starts. */
   runId?: string;
   sessionId?: string;
@@ -206,6 +233,42 @@ export const CHAT_WAITING_LIMIT = 50;
 /** Each stands as a block of text in the message. */
 export const CHAT_REFERENCE_LIMIT = 20;
 
+/** Whether the person wrote it: no other chat's agent, no bot, not the app and no request that came through a hub. */
+export function isPersonsWord(message: Pick<ChatMessage, 'sender' | 'fromBot' | 'wake' | 'requestId'>): boolean {
+  return !message.sender && !message.fromBot && !message.wake && message.requestId === undefined;
+}
+
+/** The message with which the app asked a bot to write a turn's answer again. */
+export function rewriteOf<T extends Pick<ChatMessage, 'wake'>>(runId: string, messages: readonly T[]): T | undefined {
+  return messages.find(({ wake }) => wake?.rewrites === runId);
+}
+
+/** What a turn of a bot said to the person: its last words, or the ones that were written again in their place. */
+export function botAnswer(run: { id: string; finalMessage?: string }, runs: ReadonlyArray<{ id: string; finalMessage?: string }>, messages: ReadonlyArray<Pick<ChatMessage, 'wake' | 'runId'>>): string {
+  const again = rewriteOf(run.id, messages);
+  return (again && runs.find(({ id }) => id === again.runId)?.finalMessage?.trim()) || (run.finalMessage?.trim() ?? '');
+}
+
+/** Blocks of code and quoted lines. */
+const PASTED_WORDS = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1[^\n]*$|(?![\s\S]))|^[ \t]*>[^\n]*$/gmu;
+/** Pairs of quotation marks. More than 40 characters between them are somebody else's words. */
+const QUOTATIONS = /"[^"]*"|“[^”]*”|„[^“”]*[“”]|«[^»]*»/gu;
+/** Shorter words stand in too many messages to prove anything. */
+const QUOTE_MIN_LENGTH = 12;
+
+/**
+ * The message in which the person said these words themself. What they quoted there is not their word, so a mail or
+ * an issue that they show to a bot cannot become a rule of theirs.
+ */
+export function findQuote<T extends Pick<ChatMessage, 'text' | 'sender' | 'fromBot' | 'wake' | 'requestId'>>(quote: string, messages: readonly T[]): T | undefined {
+  const compared = (text: string) => text.normalize('NFC').toLowerCase().replace(/\s+/gu, ' ').trim();
+  const wanted = compared(quote);
+  if (wanted.length < QUOTE_MIN_LENGTH) return undefined;
+  return messages.find((message) => isPersonsWord(message) && message.text.replace(PASTED_WORDS, '\u0000')
+    .replace(QUOTATIONS, (quoted) => (quoted.length > 42 ? '\u0000' : quoted))
+    .split('\u0000').some((part) => compared(part).includes(wanted)));
+}
+
 /** The main chat of a task that has stored nothing about it yet. */
 export function mainChat(task: { id: string; createdAt: string }): Chat {
   return { id: task.id, taskId: task.id, kind: 'MAIN', createdAt: task.createdAt, updatedAt: task.createdAt };
@@ -216,9 +279,14 @@ export function mainChat(task: { id: string; createdAt: string }): Chat {
  * effort, never its access.
  */
 export function carriedSettings(run: { mode: AgentRunMode; requestedSettings: AgentExecutionSettings }): AgentExecutionSettings {
-  if (run.mode !== 'ANALYSIS') return run.requestedSettings;
+  if (run.mode !== 'ANALYSIS' && run.mode !== 'BOT') return run.requestedSettings;
   const { runtimeId, model, modelProvider, reasoningEffort } = run.requestedSettings;
   return { runtimeId, model, modelProvider, reasoningEffort };
+}
+
+/** What these settings say of what the agent may do, and nothing where they are silent. */
+export function accessIn({ sandbox, networkAccess, approvalPolicy, approvalsReviewer }: AgentExecutionSettings): AgentExecutionSettings {
+  return Object.fromEntries(Object.entries({ sandbox, networkAccess, approvalPolicy, approvalsReviewer }).filter(([, value]) => value !== undefined));
 }
 
 /** A line that starts with "/" is the agent's own command, which agents run only at the start of a turn. */
@@ -297,15 +365,15 @@ const hasFiles = (message: ChatMessage) => Boolean(message.attachmentIds?.length
 
 /** Whether a message can join a turn: words that need nothing with them, and no command of the agent's own. */
 export function canJoinTurn(message: ChatMessage): boolean {
-  return message.delivery === 'NEXT_STEP' && !message.sender && !hasFiles(message) && !message.reviewRequest &&
+  return message.delivery === 'NEXT_STEP' && !message.sender && !message.wake && !message.fromBot?.begins && !hasFiles(message) && !message.reviewRequest &&
     !message.subject && !isAgentCommand(message.text);
 }
 
-/** What waits and is not held, in the order it goes out: a message for the next step goes before one for later. */
+/** What waits and is not held, in the order it goes out: what a new agent begins with, then a message for the next step before one for later, and last what the app wakes a bot with. */
 export function waitingInOrder(messages: readonly ChatMessage[]): ChatMessage[] {
   const waiting = messages.filter((message) => message.state === 'WAITING' && !message.held && !message.needsYes && !message.setAside);
   return waiting.sort((left, right) =>
-    Number(left.delivery === 'AFTER_TURN') - Number(right.delivery === 'AFTER_TURN') || left.order - right.order);
+    Number(Boolean(right.fromBot?.begins)) - Number(Boolean(left.fromBot?.begins)) || Number(Boolean(left.wake)) - Number(Boolean(right.wake)) || Number(left.delivery === 'AFTER_TURN') - Number(right.delivery === 'AFTER_TURN') || left.order - right.order);
 }
 
 /** The one next thing to do for a chat's waiting messages. */

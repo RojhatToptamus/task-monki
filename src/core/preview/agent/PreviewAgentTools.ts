@@ -23,8 +23,8 @@ export function describePreviewState(snapshot: ApplicationPreviewSnapshot, propo
   if (status?.candidate && status.candidate.id !== status.active?.id) parts.push('a run is starting');
   else if (latest && latest.id !== status?.active?.id) parts.push(`last run ${latest.state}${latest.error ? `: ${latest.error.message}` : ''}`);
   if (!latest) parts.push('never run');
-  const blockers = requirementSummary(snapshot);
-  if (blockers) parts.push(blockers);
+  const blockers = missingRequirements(snapshot);
+  if (blockers.length) parts.push(`blocked by: ${blockers.join(', ')}`);
   return parts.join('; ');
 }
 
@@ -153,16 +153,15 @@ function attempts(status: PreviewStatus | undefined): AttemptSummary[] {
     .sort((left, right) => right.startedAt.localeCompare(left.startedAt));
 }
 
-function requirementSummary(snapshot: ApplicationPreviewSnapshot): string | undefined {
-  const requirements = snapshot.requirements;
-  if (!requirements) return undefined;
-  const items = [
+/** What a start still needs from the person, one phrase for each. */
+export function missingRequirements({ requirements }: ApplicationPreviewSnapshot): string[] {
+  if (!requirements) return [];
+  return [
     ...requirements.sources.filter((source) => !source.connected).map((source) => `folder ${source.directory} for ${source.service} not connected`),
     ...requirements.secrets.filter((secret) => secret.availability !== 'available').map((secret) => `secret ${secret.id} ${secret.availability}`),
     ...requirements.connections.map((connection) => `connection ${connection} unset`),
     ...(requirements.storage && requirements.storage.state !== 'unlocked' ? [`secret storage ${requirements.storage.state}`] : [])
   ];
-  return items.length ? `blocked by: ${items.join(', ')}` : undefined;
 }
 
 function bounded(text: string): string {

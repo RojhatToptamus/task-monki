@@ -32,10 +32,9 @@ export function selectProgressRun(
   preferredRun: RunRecord | undefined,
   runs: RunRecord[]
 ): RunRecord | undefined {
-  if (preferredRun && (isImplementationRunMode(preferredRun.mode) || preferredRun.mode === 'ANALYSIS')) {
-    return preferredRun;
-  }
+  const ofMainChat = (run: RunRecord) => isImplementationRunMode(run.mode) || run.mode === 'ANALYSIS' || run.mode === 'BOT';
+  if (preferredRun && ofMainChat(preferredRun)) return preferredRun;
   return [...runs]
-    .filter((run) => (isImplementationRunMode(run.mode) || run.mode === 'ANALYSIS'))
+    .filter(ofMainChat)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
 }

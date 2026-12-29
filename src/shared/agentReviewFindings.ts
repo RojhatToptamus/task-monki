@@ -69,6 +69,8 @@ export interface AgentReviewGateProjection {
    * snapshot store; changes since the review are measured from it.
    */
   reviewedTreeSha?: string;
+  /** The change that it read (`GitSnapshotRecord.changeId`). */
+  reviewedChangeId?: string;
   finalArtifactId?: string;
   summary?: string;
   result?: AgentReviewResult;

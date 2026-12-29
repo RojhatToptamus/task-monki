@@ -83,6 +83,8 @@ export interface ScenarioOptions {
   connections?: { keys?: import('../core/connections/ConnectionService').ConnectionKeyAccess; openSignInPage?: (url: string) => Promise<void> };
   /** This computer's Git host links in Electron main (`serveDesktopGitHub`, `serveDesktopGitLab`): the service borrows from them as the desktop host does. */
   gitHosts?: DesktopGitHostMain;
+  /** The person's bots live here too. They are started by the test, once the main one is as it wants it. */
+  bots?: true;
 }
 
 interface CreateScenarioTaskInput {
@@ -359,6 +361,7 @@ export async function createTaskMonkiScenario(
       previewEnabled: options.previewEnabled,
       previewRoot,
       ...(options.log ? { log: options.log } : {}),
+      ...(options.bots ? { bots: persistence, noProjectRoot: path.join(rootDir, 'no-project') } : {}),
       ...(options.loginPath ? { loginPath: options.loginPath } : {}),
       ...(options.keepAwake ? { keepAwake: options.keepAwake } : {}),
       ...(options.connections ? { connections: { root: path.join(rootDir, 'profile', 'connections'), ...options.connections } } : {}),
@@ -372,7 +375,7 @@ export async function createTaskMonkiScenario(
             designBrowserRuntime: {
               async attest() {},
               async recover() {},
-              async openCandidate() {
+              async open() {
                 return {
                   snapshot: 'test page',
                   console: '(no output)',
@@ -382,6 +385,7 @@ export async function createTaskMonkiScenario(
               async inspect() {
                 return { text: 'test page' };
               },
+              async read() { return { address: '', title: '', outline: '', errors: [] }; },
               abortRun() {},
               async closeRun() {},
               async shutdown() {}
@@ -504,6 +508,7 @@ async function disposeScenario(
 ): Promise<void> {
   const shutdownErrors: unknown[] = [];
   try {
+    await service.bots?.stop();
     await service.shutdown();
   } catch (error) {
     shutdownErrors.push(error);

@@ -17,7 +17,8 @@ import {
 import { applicationPreviewStatus } from '../../model/applicationPreviewStatus';
 import { latestRunMeta, previewAddress, previewRunRows, primaryService, type PreviewAddress } from '../../model/applicationPreviewRuns';
 import { isTurnUnderWay } from '../../../shared/chat';
-import { DRAFT_REQUEST, investigationRequest, proposalSummary } from '../../model/previewAgentRequests';
+import { DRAFT_REQUEST } from '../../../shared/applicationPreview';
+import { investigationRequest, proposalSummary } from '../../model/previewAgentRequests';
 import { previewConfigurationChanges, type PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { StepReasons, Steps, saidHere } from '../../parts/steps';
 import { Button } from '../../parts/Button';
@@ -671,6 +672,8 @@ export function ApplicationPreviewPanel({
     setSection('Configuration');
     if (nextView) setView(nextView);
   };
+  // Its changes stand beside the chat already, with the steps to save them.
+  const showsProposal = host.docked && section === 'Configuration' && view === 'Changes' && !asRun;
   const agentConversation = agent && agentOpen ? (
     <SideChat
       kind="PREVIEW"
@@ -683,13 +686,12 @@ export function ApplicationPreviewPanel({
       docked={host.docked}
       focusToken={host.autoFocus ? 1 : 0}
       above={proposal ? (
-        <Card waits live title={proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`} steps={[
-          <Button key="save" look="main" held={agentWorking ? 'Wait for the agent to finish before saving.' : held} disabled={busy || !draft || draft.draftId !== proposal.id} onPress={actions['save-and-review']}>Save and review</Button>,
-          <Button key="view" onPress={() => {
+        <Card waits live title={proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`} steps={showsProposal ? undefined : [
+          <Button key="view" look="main" onPress={() => {
             showConfiguration('Changes');
             // Floating over the Preview, the panel steps aside for the review.
             if (!host.docked) closeAgent();
-          }}>View changes</Button>
+          }}>See and save it</Button>
         ]}>{proposalSummary(proposal.yaml) ? <Text block role="note">{proposalSummary(proposal.yaml)}</Text> : null}</Card>
       ) : undefined}
     />

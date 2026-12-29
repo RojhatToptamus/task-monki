@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { mainChat, type ChatPause } from '../../../shared/chat';
 import type { RunRecord, WorktreeRecord, WorktreeSetup } from '../../../shared/contracts';
 import { LEFT_RUNNING } from '../../../shared/agent';
@@ -10,6 +10,7 @@ import {
   makeAgentItemRecord, makeChatMessage, makeChatRecords, makeInteractionRequest, makeQuestionRequest, makeRunRecord, makeTaskRecord
 } from '../../../testSupport/rendererRecords';
 import type { ChatRecords } from '../../model/chat/chatThread';
+import { blockedReason } from '../../../shared/turnFailure';
 import { comingTime } from '../../model/formatting';
 import { ChatView, type ChatViewProps } from './ChatView';
 import type { ChatHost } from './chatHost';
@@ -56,6 +57,16 @@ const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Me
 const write = (text: string) => fireEvent.change(field(), { target: { value: text } });
 const press = (key: string) => act(async () => { fireEvent.keyDown(field(), { key }); });
 const click = (name: string | RegExp, role = 'button') => act(async () => { fireEvent.click(screen.getByRole(role, { name })); });
+
+it('shows a text that the app wrote for the agent in a few words, and opens to all of it', async () => {
+  const says = 'The check “test” failed. This is the end of its log: find the cause and repair it.';
+  const sent = makeChatMessage({ runId: 'run-1', text: 'BEGIN CHECK LOGS\nnot ok 1', fromBot: { botId: 'bot-1', name: 'Monki', noteIds: [], says } });
+  show(working({ chatMessages: [sent] }));
+  expect(screen.getByText(new RegExp(`^${says.replace('.', '\\.')}`, 'u'))).toBeTruthy();
+  expect(screen.queryByText(/BEGIN CHECK LOGS/u)).toBeNull();
+  await click('Show');
+  expect(screen.getByText(/BEGIN CHECK LOGS/u)).toBeTruthy();
+});
 
 describe('while the agent works', () => {
   it('takes a message, which then stands in the chat and says until when it is not read', async () => {
@@ -325,6 +336,17 @@ describe('a turn that ended badly', () => {
     expect(screen.getByText('The model gave no answer.')).toBeTruthy();
     await click('Continue');
     expect(writing.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ chatId: task.id, text: 'Continue' }));
+  });
+
+  it('says that the provider blocked the message, in whose words, and leads back to the message alone', async () => {
+    const { writing } = show(failed(blockedReason('Flagged under our usage policy.')));
+    writing.versions.preview.mockResolvedValue({ messages: 1, files: [] });
+    expect(screen.getByRole('alert').textContent).toBe('Codex did not take this message. Its provider blocked it.');
+    expect(screen.getByText('Flagged under our usage policy.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    await click('Edit');
+    expect(field().value).toBe(opened.text);
+    expect(writing.send).not.toHaveBeenCalled();
   });
 
   it('leads to the sign-in where the agent is signed out', async () => {
@@ -619,6 +641,15 @@ describe('a message that did not arrive', () => {
     expect(writing.edit).toHaveBeenCalledExactlyOnceWith({ id: 'message-1' });
   });
 
+  it('keeps the words of Git one press away', async () => {
+    show(makeChatRecords({ chatMessages: [makeChatMessage({ state: 'NOT_SENT', detail: 'Git failed.', output: 'fatal: not a valid object name' })] }));
+    expect(screen.getByRole('alert').textContent).toBe('Not sent: Git failed.');
+    const words = screen.getByText('fatal: not a valid object name').closest('details')!;
+    expect(words.open).toBe(false);
+    fireEvent.click(screen.getByText('Details'));
+    expect(words.open).toBe(true);
+  });
+
   it('goes out with other words as the same message, so its files stay with it, and leaves the draft alone', async () => {
     const { writing } = show(makeChatRecords({ chatMessages: [makeChatMessage({ state: 'NOT_SENT', attachmentIds: ['file-1'] })] }), { draft: 'Half a thought' });
     await click('Edit');
@@ -823,14 +854,14 @@ it('stays at the end however fast words come, and where the person scrolled to o
   vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { settled.push(callback); } observe() {} disconnect() {} });
   show(answered());
   const scroller = screen.getByRole('region', { name: 'Chat' });
-  let [height, top] = [2_000, 0];
+  let [height, top, tall] = [2_000, 0, 500];
   Object.defineProperties(scroller, {
-    clientHeight: { value: 500 }, scrollHeight: { get: () => height },
-    scrollTop: { get: () => top, set: (next: number) => { top = Math.max(0, Math.min(next, height - 500)); } }
+    clientHeight: { get: () => tall }, scrollHeight: { get: () => height },
+    scrollTop: { get: () => top, set: (next: number) => { top = Math.max(0, Math.min(next, height - tall)); } }
   });
   const draw = () => act(() => { for (const callback of settled) callback(); });
   const tell = () => fireEvent.scroll(scroller);
-  const left = () => height - top - 500;
+  const left = () => height - top - tall;
   draw();
   for (let word = 0; word < 5; word += 1) {
     height += 200;
@@ -839,6 +870,17 @@ it('stays at the end however fast words come, and where the person scrolled to o
     expect(left()).toBe(0);
   }
   expect(scroller.dataset.atEnd).toBe('true');
+
+  // What waits leaves the field, so the view grows, and the browser moves it before the thread knows of its size.
+  tall = 580;
+  scroller.scrollTop = height - tall - 21;
+  tell();
+  draw();
+  expect([left(), scroller.dataset.atEnd]).toEqual([0, 'true']);
+  tall = 500;
+  tell();
+  draw();
+  expect(left()).toBe(0);
 
   // Up by less than a line, while more comes: they stay there.
   scroller.scrollTop -= 12;
@@ -867,13 +909,57 @@ it('stays at the end however fast words come, and where the person scrolled to o
 });
 
 describe('seeing a chat', () => {
-  it('begins at the first answer that the person has not seen, and offers the way to its end', () => {
-    vi.stubGlobal('CSS', { escape: String });
-    const sizes = [vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2_000), vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500)];
-    show({ ...answered(), chats: [{ ...mainChat(task), readAt: '2026-07-19T11:00:00.000Z' }] });
-    expect(screen.getByRole('region', { name: 'Chat' }).dataset.atEnd).toBe('false');
-    for (const size of sizes) size.mockRestore();
-    vi.unstubAllGlobals();
+  describe('after an absence', () => {
+    /** The new turn begins so far over the upper edge of the view, whose thread is 2,000 high and shows 500 at its end. */
+    const begins = (above: number) => {
+      vi.stubGlobal('CSS', { escape: String });
+      const own = HTMLElement.prototype.getBoundingClientRect;
+      const spies = [
+        vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2_000), vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500),
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return this.dataset.run ? { ...own.call(this), top: -above } as DOMRect : own.call(this); }),
+      ];
+      onTestFinished(() => {
+        for (const spy of spies) spy.mockRestore();
+        vi.unstubAllGlobals();
+      });
+    };
+    const thread = () => screen.getByRole('region', { name: 'Chat' });
+    const unread = { chats: [{ ...mainChat(task), readAt: '2026-07-19T11:00:00.000Z' }] };
+
+    it('begins at the first answer that the person has not seen, and offers the way to its end', () => {
+      begins(700);
+      show(answered(unread));
+      expect(thread().dataset.atEnd).toBe('false');
+      // A quarter of the view shows what stood there before.
+      expect(thread().scrollTop).toBe(2_000 - 700 - 125);
+    });
+
+    it('stands at its end where all that is new shows there', () => {
+      begins(-100);
+      show(answered(unread));
+      expect(thread().dataset.atEnd).toBe('true');
+    });
+
+    it('does the same as the person comes back to the window, and moves nothing for a turn that ends before their eyes', () => {
+      begins(700);
+      let away = false;
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => away);
+      onTestFinished(() => hidden.mockRestore());
+      const goes = (next: boolean) => act(() => { away = next; document.dispatchEvent(new Event('visibilitychange')); });
+      const opens = Date.now();
+      const after = (minutes: number) => new Date(opens + minutes * 60_000).toISOString();
+      const ended = (minutes: number, readAt: string) => answered({ chats: [{ ...mainChat(task), readAt }], runs: [run({ status: 'COMPLETED', endedAt: after(minutes) })] });
+      const { read } = show(working(unread));
+      read(ended(1, after(-1)));
+      expect(thread().dataset.atEnd).toBe('true');
+      goes(true);
+      read(ended(3, after(2)));
+      expect(thread().dataset.atEnd).toBe('true');
+      vi.spyOn(Date, 'now').mockReturnValue(opens + 5 * 60_000);
+      onTestFinished(() => { vi.mocked(Date.now).mockRestore(); });
+      goes(false);
+      expect(thread().dataset.atEnd).toBe('false');
+    });
   });
 
   it('marks what ended as seen only while it is on the screen, and once', async () => {

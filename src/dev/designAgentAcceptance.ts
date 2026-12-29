@@ -17,8 +17,8 @@ import { createHost, type Host } from '../host/composeHost';
 import { nodeHostExecutables } from '../host/nodeExecutables';
 import { isTaskMonkiInspectDesignToolCall } from '../core/agent/acp/AcpRuntimeAdapter';
 import { ACP_RUNTIME_PROFILES } from '../core/agent/acp/AcpRuntimeProfiles';
-import { DESIGN_BROWSER_PROGRAMS } from '../core/design/AgentBrowserRuntime';
-import { resolveDesignBrowserSocketRoot } from '../core/design/AgentBrowserRuntimePath';
+import { BROWSER_PROGRAMS } from '../core/browser/AgentBrowserRuntime';
+import { resolveBrowserSocketRoot } from '../core/browser/AgentBrowserRuntimePath';
 import { ProgramDownloads } from '../core/programs/ProgramDownloads';
 import { DESIGN_BROWSER } from '../shared/programs';
 import { INSPECT_DESIGN_TOOL_NAME } from '../core/design/DesignClientToolContract';
@@ -607,11 +607,11 @@ async function createDesignHost(root: string, defaultRuntimeId: string): Promise
         : path.resolve('resources/design-skills'),
       programsRoot,
       designBrowserScratchRoot: path.join(root, 'design-browser-runtime'),
-      designBrowserSocketRoot: resolveDesignBrowserSocketRoot(root)
+      designBrowserSocketRoot: resolveBrowserSocketRoot(root)
     })
   });
   const downloads = new ProgramDownloads({ root: programsRoot });
-  downloads.needs(DESIGN_BROWSER, DESIGN_BROWSER_PROGRAMS);
+  downloads.needs(DESIGN_BROWSER, BROWSER_PROGRAMS);
   await downloads.download(DESIGN_BROWSER);
   return host;
 }

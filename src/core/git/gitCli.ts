@@ -1,7 +1,11 @@
+import { realpath } from 'node:fs/promises';
 import os from 'node:os';
+import path from 'node:path';
 import { execFileOwnedPortable } from '../process/ownedProcess';
 import { execFilePortable } from '../process/portableChildProcess';
 import { GitHostTokenRefusedError, hostRefusedCredential, refusedLoanAuthentication } from '../githost/GitHostLender';
+import { UserFacingError } from '../../shared/userFacingError';
+import { redactCredentialText } from '../agent/AgentCredentialRedaction';
 import { gitCommandCredentials } from './gitHostCredentials';
 
 let configuredGitExecutable: string | undefined;
@@ -76,7 +80,62 @@ export async function git(
   return stdout;
 }
 
-async function executeGit(
+/** For each repository, by its common Git folder, when the last work on its list of worktrees ends. */
+const worktreeLines = new Map<string, Promise<void>>();
+
+/**
+ * Does work that reads or changes a repository's list of worktrees once no other such work runs there. Git writes
+ * the files of a new worktree one after the other, and a command that reads the list meanwhile fails on them.
+ * `git worktree` and `git branch -D` wait here by themselves, so `work` runs neither. How the work before ended
+ * does not matter, and the time limit of a command begins with the command.
+ */
+export async function inWorktreeLine<T>(repositoryPath: string, work: () => Promise<T>): Promise<T> {
+  const repository = await gitCommonDirOf(repositoryPath) ?? path.resolve(repositoryPath);
+  const result = (worktreeLines.get(repository) ?? Promise.resolve()).then(work);
+  const ended = result.then(() => undefined, () => undefined);
+  worktreeLines.set(repository, ended);
+  void ended.then(() => {
+    if (worktreeLines.get(repository) === ended) worktreeLines.delete(repository);
+  });
+  return result;
+}
+
+/** A checkout's Git common directory, resolved, or undefined when Git cannot say. */
+export async function gitCommonDirOf(checkoutPath: string): Promise<string | undefined> {
+  try {
+    return await realpath(path.resolve(checkoutPath, (await git(checkoutPath, ['rev-parse', '--git-common-dir'])).trim()));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The failures of Git itself. Its words stand in the error, and whoever tells a person knows by this whose they are. */
+const failedInGit = new WeakSet<object>();
+
+/** What a person reads where Git failed, and its own words behind that. Nothing for a failure of anything else. */
+export function gitFailure(error: unknown): { words: string; output: string } | undefined {
+  if (!(error instanceof Error)) return undefined;
+  if (!failedInGit.has(error)) return gitFailure(error.cause);
+  const output = redactCredentialText(error.message).trim().slice(0, 4_000);
+  return {
+    words: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'Git is not installed, or cannot be found'
+      : /xcode license/iu.test(output) ? 'Git waits until you accept the Xcode license' : 'Git failed',
+    output
+  };
+}
+
+function executeGit(cwd: string, argv: string[], options: Parameters<typeof runGit>[2]): Promise<GitResult> {
+  const command = gitSubcommand(argv);
+  const usesWorktrees = command === 'worktree' || (command === 'branch' && argv.includes('-D'));
+  const result = usesWorktrees ? inWorktreeLine(cwd, () => runGit(cwd, argv, options)) : runGit(cwd, argv, options);
+  return result.catch((error: unknown) => {
+    // What the app says itself of a failure stands as it is.
+    if (error instanceof Error && !(error instanceof UserFacingError)) failedInGit.add(error);
+    throw error;
+  });
+}
+
+async function runGit(
   cwd: string,
   argv: string[],
   options: Required<Pick<GitExecutionOptions, 'timeout'>> &

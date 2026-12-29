@@ -1,20 +1,23 @@
 import type { ReactNode } from 'react';
 import { saidParts } from '../../shared/quotedText';
+import { ErrorDetail } from './Notice';
 import { piece, unseen } from './piece';
 import { Prose } from './Prose';
 import { Quote } from './Quote';
 
 /**
  * A person's words in a chat, at the right. `from` names who wrote them, where more than one person writes. Its files stand
- * over it, and under it what is still to say of its way (`state`) with the `steps` for that, or what can be done with it. What
+ * over it, and under it what is still to say of its way (`state`) with the `steps` for that and the own words of what failed (`detail`), or what can be done with it. What
  * the words quote stands as a quote.
  */
-export function Bubble({ id, from, files, state, failed, steps, acts, reading, children }: {
+export function Bubble({ id, from, files, state, detail, failed, steps, acts, reading, children }: {
   /** The message, by which its page finds it. */
   id?: string;
-  from?: string | undefined;
+  from?: ReactNode;
   files?: ReactNode;
   state?: ReactNode;
+  /** The words of the program that failed, for the person who wants them. */
+  detail?: string | undefined;
   /** It never arrived, and a screen reader says so at once. */
   failed?: boolean;
   steps?: ReactNode;
@@ -32,6 +35,7 @@ export function Bubble({ id, from, files, state, failed, steps, acts, reading, c
       {state || acts !== undefined ? <div className="p-bubble__under p-quiet" data-said={state ? '' : undefined}>
         {state ? <><span data-failed={failed || undefined} role={failed ? 'alert' : 'status'}>{state}</span>{steps}</> : acts ? <span className="p-bubble__acts">{acts}</span> : null}
       </div> : null}
+      {state && detail ? <ErrorDetail text={detail} /> : null}
     </div>
   );
 }

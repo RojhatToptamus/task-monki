@@ -768,6 +768,9 @@ Archive is a non-destructive workflow transition to `ARCHIVED`. It removes the t
 from active workflow handling but keeps Task Monki records, evidence, worktree
 records, artifacts, provider session references, and links between branched tasks.
 Archive is blocked while the task's own run or provider request is active.
+The app archives nothing of the person by itself. The one exception is work that a bot led to its end: its folder goes after
+seven days, by the same way and with the same guards as **Remove worktree**, and the task is archived after thirty. Its
+branch stays. If the person wrote into it after its end, it is theirs and nothing of it goes.
 An archived task leaves the board and the Done tab. One line, **Archived**, at the foot of
 what is done opens to those tasks. A saved view that names the phase Archived shows them
 among the others.

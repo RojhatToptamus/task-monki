@@ -14,7 +14,7 @@ import { Stack } from '../../parts/Stack';
 import { StatusGlyph } from '../../parts/State';
 import { Text } from '../../parts/Text';
 import { LiveLines, Turn, TurnEnd as LastRow } from '../../parts/Thread';
-import type { ChatMessage } from '../../../shared/chat';
+import { isPersonsWord, type ChatMessage } from '../../../shared/chat';
 import type { ReviewRequestRecord, RunRecord } from '../../../shared/contracts';
 import { failureWords } from '../../../shared/turnFailure';
 import { goingOnWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
@@ -34,6 +34,7 @@ import { REPLY_SHORTCUT } from './ReplyStep';
 import { useChatStep } from './useChatStep';
 import { useClock } from './useClock';
 import { Mark } from '../../parts/Mark';
+import { useBriefFrom } from '../bot/BriefFrom';
 import { useChatContext, useHeld } from './chatContext';
 
 export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: ChatTurn; last: boolean }) {
@@ -63,7 +64,7 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
 });
 
 /** The steps of one answer, on a right click: what is selected in it, all of it, or a task that goes on from it. */
-function AnswerMenu({ turn, at, act, onClose }: { turn: ChatTurn; at: { x: number; y: number }; act: ReturnType<typeof useChatStep>; onClose(): void }) {
+export function AnswerMenu({ turn, at, act, onClose }: { turn: ChatTurn; at: { x: number; y: number }; act: ReturnType<typeof useChatStep>; onClose(): void }) {
   const { onBranch, onReply } = useChatContext();
   const [selected] = useState(() => window.getSelection()?.toString().trim() ?? '');
   const [part] = useState(() => (onReply ? chosenPart(document.body)?.text : undefined));
@@ -85,38 +86,48 @@ export function Note({ step, children }: { step?: ReactNode; children: ReactNode
 export function PersonMessage({ message, from, starting = false }: { message: ChatMessage; from?: string; starting?: boolean }) {
   const { host, attachments, onEditFrom, onEdit } = useChatContext();
   const act = useChatStep();
+  const brief = useBriefFrom(message);
   const files = attachments.filter((file) => message.attachmentIds?.includes(file.id));
   const status = starting ? undefined : messageStatus(message);
   const unsent = message.state === 'NOT_SENT' || message.state === 'NOT_KNOWN';
   const { writing } = host;
   const words = message.reviewRequest ? undefined : message.text;
+  const says = message.fromBot?.says;
   if (message.sender) {
     const { chatId, title } = message.sender;
     return <Quote from={host.openChat ? <Link onPress={() => host.openChat!(chatId)}>{title}</Link> : title}><Prose text={message.text} /></Quote>;
   }
   return (
-    <Bubble id={message.id} from={from} failed={unsent}
-      files={files.length ? (
+    <Bubble id={message.id} from={brief.from ?? from} failed={unsent}
+      files={brief.notes || files.length ? <>{brief.notes}{files.length ? (
         <Attachments label="Files">
           {files.map((file) => <StoredAttachment key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
         </Attachments>
-      ) : null}
-      state={status ? `${status}${message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}` : null}
+      ) : null}</> : null}
+      state={status ? `${status}${message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}` : null} detail={message.output}
       steps={unsent && writing ? <>
         <Link onPress={() => act(writing.resend(message.id))}>Send again</Link>
         {words && onEdit && !host.fixedWords ? <Link onPress={() => onEdit(message)}>Edit</Link> : null}
         {host.fixedWords ? null : <Link onPress={() => act(writing.edit({ id: message.id }))}>Remove</Link>}
       </> : null}
-      acts={!starting && words ? <>
+      acts={!starting && words && !says ? <>
         {onEditFrom && writing?.versions ? <IconButton icon="edit" label="Edit and go back" onPress={() => onEditFrom(message)} /> : null}
         <IconButton copies={words} label="Copy" />
       </> : null}>
-      {message.reviewRequest ? <ReviewRequestItems request={message.reviewRequest} /> : words}
+      {message.reviewRequest ? <ReviewRequestItems request={message.reviewRequest} /> : says ? <SaidShort says={says} text={message.text} /> : words}
     </Bubble>
   );
 }
 
-function Part({ part, run, last, request }: { part: ChatPart; run: RunRecord; last: boolean; request?: ReviewRequestRecord }) {
+/** What the app wrote for the agent, in a few words. */
+function SaidShort({ says, text }: { says: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return <Stack gap="items"><Text block>{says} <Link opens={open} controls={id} onPress={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</Link></Text><Opened id={id} open={open}><Code label="What it got">{text}</Code></Opened></Stack>;
+}
+
+/** One part of an answer, in its place. */
+export function Part({ part, run, last, request }: { part: ChatPart; run: RunRecord; last: boolean; request?: ReviewRequestRecord }) {
   switch (part.kind) {
     case 'message': return part.author === 'You'
       ? <JoinedMessage part={part} />
@@ -211,7 +222,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
  * Copy. On its right stand the files as Git counts them, which open the diff and never move.
  */
 function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: boolean }) {
-  const { host, time, onContinue, onChooseAgent, onGoOnLater, plan, heldAtLimit, answerStep, turnMark } = useChatContext();
+  const { host, time, onContinue, onChooseAgent, onEditFrom, onWriteAgain, onGoOnLater, plan, heldAtLimit, answerStep, turnMark } = useChatContext();
   const [shown, setShown] = useState<'output' | 'files'>();
   const held = useHeld();
   const toggle = (what: 'output' | 'files') => setShown(shown === what ? undefined : what);
@@ -223,9 +234,13 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
   const words = failure ? failureWords(failure, agent, { time, held: last && heldAtLimit, endSaid: Boolean(later) }) : undefined;
   // Words that perhaps never arrived are sent again from their own line: going on without them would lose them.
   const unread = turn.message?.state === 'NOT_KNOWN' || turn.message?.state === 'NOT_SENT';
+  // Going back takes the blocked words out of what the agent reads. Where a chat cannot, they come back into its field alone.
+  const writeAgain = host.writing?.versions ? onEditFrom : onWriteAgain;
+  const own = turn.message && isPersonsWord(turn.message) && turn.message.text ? turn.message : undefined;
   const step = words?.step === 'CONTINUE' && onContinue && !unread ? { label: 'Continue', act: onContinue }
     : words?.step === 'SIGN_IN' && host.signIn ? { label: 'Sign in', act: host.signIn }
-      : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
+      : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent }
+        : words?.step === 'EDIT' && own && writeAgain ? { label: 'Edit', act: () => writeAgain(own) } : undefined;
   const planned = last && onGoOnLater && plan?.runId === run.id ? plan : undefined;
   const mark = working ? undefined : turnMark?.(run.id);
   const left = turn.leftRunning ? turn.leftRunning === 1 ? 'Left a command running' : `Left ${turn.leftRunning} commands running` : undefined;

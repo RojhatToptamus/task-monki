@@ -63,6 +63,9 @@ The important product rule is:
     re-review) show exactly what changed between rounds. In Since the review
     the old side is the reviewed code, so the review's findings anchor to the
     line numbers it read there.
+  - `reviewedChangeId`: the id of the change that the review read, in a task that a bot leads. The gate becomes `STALE` with
+    every other content of the worktree, also where only the base moved. The bot's facts (`readLead`) still count such a
+    review if its change is the present one, so a merge into the base sends no other task through a new review.
   - `requestAnswer`: set by `REVIEW_REQUEST_ANSWERED` once the agent's reply to
     the person's request after this review settles, with whether an item waits
     on the person's decision and which items the agent left to them; it stops

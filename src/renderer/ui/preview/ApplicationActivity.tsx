@@ -1,7 +1,8 @@
 import type { AttemptSummary, PreviewStatus, ServiceStatus } from 'previewhost';
 import { previewAddress, previewRunRows, type PreviewAddress } from '../../model/applicationPreviewRuns';
 import { PreviewAddressActions } from './PreviewAddress';
-import { clock, serviceTypeLabel, ServiceState } from './previewPresentation';
+import { clock, ServiceState } from './previewPresentation';
+import { serviceTypeLabel } from '../../../shared/previewRun';
 import { Button } from '../../parts/Button';
 import { Card } from '../../parts/Card';
 import { Empty } from '../../parts/Empty';

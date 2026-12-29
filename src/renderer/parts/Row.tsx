@@ -9,9 +9,11 @@ import { Tooltip } from './Tooltip';
  * (`onPress`, `href`), or with `opens` what stands under it, and then it ends in a chevron that turns. The whole line is its
  * press, and its steps stand on it. Its name is one line, and `whole` where a person has to read all of it.
  */
-export function Row({ ref, lead, name, code, whole, tip, note, end, steps, label, current, chosen, lifted, inner, disabled, opens, href, group, and, press, on, field, onPress, children }: {
+export function Row({ ref, lead, flag, name, code, whole, tip, note, end, steps, label, current, chosen, lifted, arrives, strong, inner, disabled, opens, href, group, and, press, on, field, fieldEnd, onPress, children }: {
   ref?: Ref<HTMLLIElement>;
   lead?: ReactNode;
+  /** Of all rows this one is for the person: a sign in the margin before its name, which moves nothing, and its words lead the others. */
+  flag?: ReactNode;
   name: ReactNode;
   /** The name is a path or a branch. */
   code?: boolean;
@@ -30,6 +32,10 @@ export function Row({ ref, lead, name, code, whole, tip, note, end, steps, label
   chosen?: boolean;
   /** The pointer holds it, to move it in its list. */
   lifted?: boolean;
+  /** It just came into the list, and for a moment it has the ground of a chosen one. */
+  arrives?: boolean;
+  /** Its line under the name is for the person, and has the ink. */
+  strong?: boolean;
   /** It belongs to the one above it. */
   inner?: boolean;
   disabled?: boolean;
@@ -45,10 +51,13 @@ export function Row({ ref, lead, name, code, whole, tip, note, end, steps, label
   on?: Pick<HTMLAttributes<HTMLElement>, 'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur' | 'onContextMenu'>;
   /** Stands in its place while its name is changed. */
   field?: ReactNode;
+  /** The step that takes what is in that field. */
+  fieldEnd?: ReactNode;
   onPress?(press: HTMLElement, event: MouseEvent<HTMLButtonElement>): void;
   children?: ReactNode;
 }) {
   const content = <>
+    {flag ? <span className="p-row__flag">{flag}</span> : null}
     {lead}
     <span className="p-row__words">
       {/* The tooltip lies on the name and does not wrap it: a press on an element that is replaced is no click. */}
@@ -66,9 +75,9 @@ export function Row({ ref, lead, name, code, whole, tip, note, end, steps, label
         : href ? <a className="p-row__press" {...and} href={href} target="_blank" rel="noreferrer" aria-label={label}>{content}</a>
         : onPress ? <button type="button" className="p-row__press" aria-label={label} aria-current={current || undefined} aria-pressed={chosen || undefined} aria-expanded={opens} disabled={disabled} aria-controls={opens && under ? underId : undefined} {...and} {...press} onClick={(event) => onPress(event.currentTarget, event)}>{content}</button>
         : <div className="p-row__press">{content}</div>}
-      {steps && !field ? <div className="p-row__steps">{steps}</div> : null}
+      {field ? fieldEnd : steps ? <div className="p-row__steps">{steps}</div> : null}
     </div>
     {under ? <div id={underId} className="p-row__under">{children}</div> : null}
   </>;
-  return <li ref={ref} className="p-row" data-current={current || chosen || lifted || undefined} data-whole={whole || undefined} data-inner={inner || undefined} {...on}>{group ? <div role="group" aria-label={group}>{all}</div> : all}</li>;
+  return <li ref={ref} className="p-row" data-current={current || chosen || lifted || undefined} data-whole={whole || undefined} data-inner={inner || undefined} data-flagged={flag ? '' : undefined} data-arrives={arrives || undefined} data-strong={strong || flag ? '' : undefined} {...on}>{group ? <div role="group" aria-label={group}>{all}</div> : all}</li>;
 }

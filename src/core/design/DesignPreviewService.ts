@@ -23,9 +23,9 @@ import { canonicalProspectivePath } from '../preview/PreviewPaths';
 import type { PreviewHost } from '../preview/PreviewHost';
 import { designCanvasRevision } from '../../shared/design';
 import {
-  openDesignBrowserProxy,
-  type DesignBrowserLease
-} from './DesignBrowserProxy';
+  openBrowserProxy,
+  type BrowserLease
+} from '../browser/BrowserProxy';
 import { asPreviewFailure, PreviewFailure } from '../preview/PreviewFailure';
 import { UserFacingError } from '../../shared/userFacingError';
 
@@ -77,7 +77,7 @@ export class DesignPreviewService {
     string,
     { controller: AbortController; managed: boolean }
   >();
-  private readonly leases = new Map<string, Set<DesignBrowserLease>>();
+  private readonly leases = new Map<string, Set<BrowserLease>>();
   private readonly publishedCandidates = new Set<string>();
   private readonly sources: PreviewSourcePreparer;
   /** Each Design's canvas route as last read, by Design; forgotten on any change to it. */
@@ -328,7 +328,7 @@ export class DesignPreviewService {
 
   async openManagedDesignBrowserLease(
     generationId: string
-  ): Promise<DesignBrowserLease> {
+  ): Promise<BrowserLease> {
     return this.openLease(await this.requireLiveDesignCandidate(generationId));
   }
 
@@ -340,7 +340,7 @@ export class DesignPreviewService {
   private async openLease(
     generation: PreviewGenerationRecord,
     canvasRevision?: string
-  ): Promise<DesignBrowserLease> {
+  ): Promise<BrowserLease> {
     const owner = await this.host();
     const status = await owner.get(generation.previewKey);
     const attemptId = this.attempt(generation);
@@ -365,7 +365,7 @@ export class DesignPreviewService {
         return [new URL(value.url).origin, url.origin];
       })
     );
-    const lease = await openDesignBrowserProxy({
+    const lease = await openBrowserProxy({
       origin: new URL(selected.url).origin,
       entryPath: target?.entryPath ?? '/',
       routes,

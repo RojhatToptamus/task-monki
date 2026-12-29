@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { resolveClientToolMcpServerPath } from '../../core/agent/clientTools/ClientToolBridge';
-import { resolveDesignBrowserSocketRoot } from '../../core/design/AgentBrowserRuntimePath';
+import { resolveBrowserSocketRoot } from '../../core/browser/AgentBrowserRuntimePath';
 import { ServerProgram } from '../../core/programs/serverProgram';
 import { createNodeOpenTargetHost } from '../../core/open/OpenTargetService';
 import { resolveOwnedProcessLauncherPath } from '../../core/process/ownedProcess';
@@ -103,6 +103,7 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
     profileRoot: userDataDir,
     appVersion: configuration.appVersion,
     defaultRepositoryPath: configuration.defaultRepositoryPath,
+    bots: true,
     gitHostAccess: (service) => desktopGitHostAccess(service, GIT_HOST_LENDER),
     executables: {
       launcher: { executable, module: resolveOwnedProcessLauncherPath(app), environment: RUN_AS_NODE },
@@ -142,7 +143,7 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
               designWorktreeRoot: persistence.paths.designWorktreeRoot,
               designDraftStore: persistence.designDrafts,
               designBrowserScratchRoot: path.join(userDataDir, 'design-browser-runtime'),
-              designBrowserSocketRoot: resolveDesignBrowserSocketRoot(userDataDir)
+              designBrowserSocketRoot: resolveBrowserSocketRoot(userDataDir)
             }
           : {})
       };

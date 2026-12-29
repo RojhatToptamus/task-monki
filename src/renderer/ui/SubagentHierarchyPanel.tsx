@@ -6,7 +6,7 @@ import type {
   InteractionRequestRecord,
   RunRecord
 } from '../../shared/contracts';
-import { buildRunActivityProjection } from '../model/runActivity';
+import { buildRunActivityProjection } from '../../shared/runActivity';
 import { RawProviderMessage } from './RawProviderMessage';
 import { humanizeEnum } from './display';
 import { Notice } from '../parts/Notice';

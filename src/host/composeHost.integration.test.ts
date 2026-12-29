@@ -4,6 +4,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentOrchestrator } from '../core/agent/AgentOrchestrator';
 import { execFileOwnedPortable } from '../core/process/ownedProcess';
+import type { BotPage, BotSummary } from '../shared/bot';
+import { olderProfile } from '../testSupport/olderProfile';
 import { StoreOwnedElsewhereError } from '../core/storage/StoreOwnershipLease';
 import { createHost, type Host, type HostConfig } from './composeHost';
 import { nodeHostExecutables } from './nodeExecutables';
@@ -64,6 +66,45 @@ describe('createHost', () => {
     const next = await createHost(config(root));
     hosts.push(next);
     await next.init();
+  }, 60_000);
+
+  it('makes the main bot once, with its chat, and nothing takes that chat away', async () => {
+    const root = await scratch();
+    const bots = config(root, { bots: true, service: () => ({ ...config(root).service({} as never), noProjectRoot: path.join(root, 'no-project') }) as never });
+    const first = await createHost(bots);
+    hosts.push(first);
+    await first.init();
+    const call = (host: Host, op: string, input?: unknown) => host.dispatcher.call(op, input, 'renderer');
+    const [bot, ...others] = await call(first, 'listBots') as BotSummary[];
+    expect(others).toEqual([]);
+    expect(bot).toMatchObject({ name: 'Monki', main: true, character: 'main', state: 'NEW', presence: 'here', unread: false, needs: 0 });
+    const page = await call(first, 'getBot', { botId: bot!.id }) as BotPage;
+    expect(page.bot).toMatchObject({ always: [], access: 'ASK' });
+    const { taskId } = page.bot;
+    await expect(call(first, 'getTaskDetail', { taskId })).resolves.toMatchObject({ detail: { task: { kind: 'TALK', botId: bot!.id } } });
+
+    await expect(call(first, 'deleteTask', { taskId })).rejects.toThrow('belongs to a bot');
+    await expect(call(first, 'makeTalkTask', { taskId })).rejects.toThrow('its own chat never becomes one');
+    await expect(call(first, 'transitionTask', { taskId, toPhase: 'ARCHIVED' })).rejects.toThrow();
+    await first.shutdown();
+
+    const again = await createHost(bots);
+    hosts.push(again);
+    await again.init();
+    await expect(call(again, 'listBots')).resolves.toMatchObject([{ id: bot!.id }]);
+  }, 60_000);
+
+  it('opens the data of 0.8.0 with everything in it, and the bot beside it', async () => {
+    const root = await scratch();
+    await olderProfile(path.join(root, 'profile'));
+    const host = await createHost(config(root, { bots: true, service: () => ({ ...config(root).service({} as never), noProjectRoot: path.join(root, 'no-project') }) as never }));
+    hosts.push(host);
+    await host.init();
+    const { tasks } = await host.dispatcher.call('getBoardSnapshot', undefined, 'renderer') as { tasks: Array<{ title: string }> };
+    expect(tasks).toHaveLength(4);
+    await expect(host.dispatcher.call('listChats', {}, 'renderer')).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ title: 'A question' })]));
+    await expect(host.dispatcher.call('listDesigns', {}, 'renderer')).resolves.toMatchObject([{ title: 'A calm dashboard' }]);
+    await expect(host.dispatcher.call('listBots', undefined, 'renderer')).resolves.toMatchObject([{ name: 'Monki', state: 'NEW' }]);
   }, 60_000);
 
   it('answers what the stores hold while an agent\'s program still starts, and holds a step until it has', async () => {

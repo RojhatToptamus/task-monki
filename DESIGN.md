@@ -413,6 +413,10 @@ other set, no emoji and no drawing in a page.
 shows its `Mark`, the owner's own file, not changed
 (`src/renderer/assets/provider-marks/README.md`).
 
+**A bot has a character** (`Character`), because it stays and works for the person. It is the only drawing
+that is alive, and where it stands there is no mark of work. Beside it a state is a word or a sign, never a
+second face. In a list it is a picture, and so is each one of several on a page (`Sits`).
+
 ---
 
 ## 9. Space, corners and lines
@@ -575,7 +579,16 @@ shows, but never from a dialog or from words written elsewhere. What is said und
 words. Every field keeps its words and files through a move to another page and through a failure.
 
 **Lists of chats and Designs.** A row is one line: the name, and one word for its state. A second line
-stands only where the person is needed. No row moves while the pointer or the keys are on the list.
+stands only where the person is needed, and under a bot, where it says who does what. A bot stands over the
+groups with the work it leads, first what needs the person. No row moves while the pointer or the keys are on
+the list.
+
+**Choices in a sentence.** A page that is read says its settings as sentences. What can be changed is a word
+there, over a dotted line (`look="word"`), and opens its menu. The sentence stays right with every
+choice. A list of settings has rows and fields.
+
+**Values.** A row of values over time is one line (`Trend`), and a share of a whole is one bar (`Meter`). Both
+have their numbers in words beside them, and neither has a color of its own.
 
 **Files.** One file is one tile with its sign, its name and one fact. A picture is the picture. A place
 that takes files shows it while a file is over it, with the ground of a field in focus and a line in the
@@ -653,6 +666,7 @@ Small and fast. Motion shows where something came from or that work runs.
 | A panel that floats, or takes the whole page | 8% from its edge; its old box | `--motion-slow` 280 |
 | The content of a panel beside the page | it fades in, and the page makes room at once | `--motion-small` 120 |
 | A toast | 8px up | `--motion-toast` 240 |
+| A character that changes its size or its page | where it stood, on its edge all the way | `--motion-ride` 620 |
 | A thing that changes its place, a list beside a page | where it was | `--motion-move` 200 |
 | A move to a place in code | from at most one page away | `--motion-travel` 200 |
 | A mark of waiting | nothing. It shows after 300 and stays for 500 | `--motion-wait`, `--motion-hold` |
@@ -660,6 +674,11 @@ Small and fast. Motion shows where something came from or that work runs.
 **The mark of work** (`Mark`) is the one thing that moves without a step of the person: a small pile of
 tiles with one free place. Its light sweeps over the words beside it. It stands still when the person is
 needed, when the work is done and while it is out of sight.
+
+**A character stands on something** (`Perch`): the edge of a field or a card, with its shadow and its light on
+it. What moves the edge moves the character in the same frame. It never floats, covers no word and is
+never cut. Only what really happens moves it: it has one drop for each agent that works, and at rest nothing is
+drawn.
 
 ---
 

@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Ref
 import type { HostClient } from '../api/hostClient';
 import { taskDetailRecords } from '../model/taskDetailRecords';
 import { HostContext } from './hostContext';
+import { useBotSteps } from './bot/useBotSteps';
 import { TaskDetail, type DetailTab } from './TaskDetail';
 import { TaskPageSkeleton } from './TaskPageSkeleton';
 import { HubSessionContext, type HubSessionScope } from './team/useHubSession';
@@ -90,6 +91,7 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
     return () => window.cancelAnimationFrame(frame);
   }, [shown, shows, heading]);
   const local = useLocalWorkspace();
+  const led = useBotSteps(shared ? undefined : client, taskId, records?.task);
   const listed = local?.listed(taskId);
   const reading = shared ? !team : !read.error && !records;
 
@@ -110,7 +112,7 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
   // On a runner, each reader reads a turn's "Billed to" as theirs or its person's.
   const page = records && full ? (
     <TaskDetail {...common}
-      task={records.task} repository={full.detail.repository} run={records.run} worktree={records.worktree}
+      {...led} task={records.task} repository={full.detail.repository} run={records.run} worktree={records.worktree}
       gitSnapshot={records.gitSnapshot} gitSnapshots={records.gitSnapshots} deliveryCheck={records.deliveryCheck} branchPublication={records.branchPublication}
       pullRequest={records.pullRequest} pullRequestHeads={records.pullRequestHeads} checksMayNotHaveStarted={records.checksMayNotHaveStarted}
       ciRollup={records.ciRollup} reviewRollup={records.reviewRollup} mergeSnapshot={records.mergeSnapshot}

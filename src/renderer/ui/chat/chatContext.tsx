@@ -17,6 +17,8 @@ export interface ChatViewContext {
   onEditFrom?(message: ChatMessage): void;
   /** Opens a message that no agent has in the field, to change it. */
   onEdit?(message: ChatMessage): void;
+  /** Puts the words of a message that was read into the field. */
+  onWriteAgain?(message: ChatMessage): void;
   /** A new task that goes on from a turn's answer. */
   onBranch?(runId: string): Promise<void>;
   /** Takes words of an answer into the message, as a quote to write under. */

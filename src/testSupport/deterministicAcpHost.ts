@@ -4,6 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { AcpRuntimeAdapter } from '../core/agent/acp/AcpRuntimeAdapter';
 import type { AcpRuntimeProfile } from '../core/agent/acp/AcpRuntimeProfiles';
+import type { ClientToolBridge } from '../core/agent/clientTools/ClientToolBridge';
 import type { AppEventBus } from '../core/runner/AppEventBus';
 import type { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
 import { deterministicAcpProfile, deterministicAcpSource } from '../dev/deterministicAcpRuntime';
@@ -27,8 +28,11 @@ export async function deterministicAcpEnvironment(): Promise<DeterministicAcpEnv
   await fs.writeFile(providerScriptPath, deterministicAcpSource(root, path.join(runtimeRoot, 'provider.log')), { mode: 0o600 });
   await fs.writeFile(path.join(repository, 'README.md'), '# Repository\n');
   await execFileAsync('git', ['init', '--initial-branch=main'], { cwd: repository });
+  // Its own person, because a computer can have none.
+  await execFileAsync('git', ['config', 'user.name', 'Local test'], { cwd: repository });
+  await execFileAsync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: repository });
   await execFileAsync('git', ['add', '.'], { cwd: repository });
-  await execFileAsync('git', ['-c', 'user.name=Local test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'Initial commit'], { cwd: repository });
+  await execFileAsync('git', ['commit', '-m', 'Initial commit'], { cwd: repository });
   return { root, repository, providerScriptPath };
 }
 
@@ -37,7 +41,9 @@ export async function deterministicAcpRuntimes(
   environment: DeterministicAcpEnvironment,
   context: { persistence: Pick<ApplicationPersistence, 'tasks' | 'settings' | 'taskRuntime' | 'agentRuntime'>; events: AppEventBus },
   /** What a test's agent does otherwise, as a product's profile says it. */
-  profile: Partial<AcpRuntimeProfile> = {}
+  profile: Partial<AcpRuntimeProfile> = {},
+  /** Carries the app's tools to its sessions, which a bot's need. */
+  clientToolBridge?: ClientToolBridge
 ): Promise<AcpRuntimeAdapter[]> {
   const { persistence, events } = context;
   const temporaryDir = path.join(environment.root, 'runtime', 'tmp');
@@ -65,6 +71,7 @@ export async function deterministicAcpRuntimes(
       },
       taskFilesFolder: (taskId) => persistence.tasks.taskFilesFolder(taskId),
       attachmentName: (id) => persistence.tasks.attachmentName(id),
+      ...(clientToolBridge ? { clientToolBridge } : {}),
       requestTimeoutMs: 5_000,
       interruptCompletionTimeoutMs: 5_000,
       runtimeResolver: async () => ({

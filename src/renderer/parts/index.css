@@ -5,6 +5,7 @@
 @import './Avatar.css';
 @import './Icon.css';
 @import './Mark.css';
+@import './Character.css';
 @import './Pane.css';
 @import './Composer.css';
 @import './Attachment.css';
@@ -52,3 +53,5 @@
 @import './Bubble.css';
 @import './Thread.css';
 @import './Float.css';
+@import './Trend.css';
+@import './Meter.css';

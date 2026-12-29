@@ -757,6 +757,19 @@ describe('Start work', () => {
     expect(screen.getAllByText('Setup is running.').length).toBeGreaterThan(0);
   });
 
+  it('is not offered in a task that sets up a preview for a bot, whose step is the preview', () => {
+    const props = ready();
+    props.detail = makeChatRecords({ task: props.task!, chats: [mainChat(props.task!), { ...mainChat(props.task!), id: 'drafts', kind: 'PREVIEW' }] }) as unknown as TaskDetailSnapshot;
+    const shown = render(<Page {...props} handledBy="Monki" />);
+    expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Open preview' }));
+    expect(screen.getByRole('tab', { name: 'Preview' }).getAttribute('aria-selected')).toBe('true');
+    // Once the bot handed it in, nothing is left to do here.
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    shown.rerender(<Page {...props} handledBy="Monki" handedIn />);
+    expect(within(screen.getByRole('region', { name: 'Current step' })).queryByRole('button', { name: 'Open preview' })).toBeNull();
+  });
+
   it('stays on the Overview and says why when the host refuses the start', async () => {
     const props = ready();
     props.chat.writing.send.mockRejectedValue(new Error('The runner did not start the agent.'));

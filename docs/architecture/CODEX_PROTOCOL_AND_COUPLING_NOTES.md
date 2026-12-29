@@ -45,6 +45,12 @@ A Codex found through a link, such as the standalone installer's
 `~/.local/bin/codex`, is launched by its real path: Codex's filesystem sandbox
 helper runs the path Codex was started by under `sandbox-exec`, which refuses
 the link (`execvp() ... Operation not permitted`, Codex 0.160.0).
+A restricted turn also reads the Node that its commands find on `PATH`, where a version
+manager keeps it in the home (`codexNode`): the version's `bin` and `lib/node_modules`,
+never to write, and not its `etc`, where npm can keep a sign-in. A right on a link does
+nothing there, so links into the home on `PATH` are given by their real path. Volta, the shims
+of asdf and mise, and Homebrew's Node get no such right, so their commands need an
+approval. `codexNode.real.test.ts` checks this with the real sandbox.
 A provider-inert profile (a deterministic development seed) probes none at all.
 
 A Codex older than the bindings is refused with `RUNTIME_TOO_OLD`, before its App
@@ -130,6 +136,20 @@ Codex's own turn and steers a queued `turn/start` into it. Every
 `thread/start` and `thread/resume` sets `features.goals` to false in the
 thread's config, and the adapter ignores `thread/goal/updated` and
 `thread/goal/cleared`.
+
+## Turns without Codex's own tools
+
+A chat's name and the turns of a bot run without what Codex adds by itself (`codexBareThread.ts`). A bot
+needs more than settings:
+
+- Each model of Codex's list brings its own way to call tools. A list with that taken out goes to the App Server
+  as `model_catalog_json`. The home of the bots is prepared at each start from the list that the installed Codex prints
+  (`codexBotHome.ts`).
+- The App Server of the bots has a `CODEX_HOME` of its own for each connection, `<profile>/bot/codex/<connection>`. It holds a link
+  to the person's `auth.json`. Codex writes a renewed sign-in through the link, so both stay signed in. A sign-in in the
+  system's keychain cannot be linked, and Codex is then not offered for a bot.
+- `environments: []` takes the folder away from a thread. It is an experimental field. `thread/resume` does not know it and
+  names the folder again, so every `turn/start` carries it.
 
 ## Runtime edge cases
 

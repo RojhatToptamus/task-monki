@@ -44,3 +44,23 @@ button.p-openline:active { background-image: linear-gradient(var(--press), var(-
 /* What was thought or printed on the way stands back behind what was said. */
 .p-opened { --p-read: var(--t-body); --p-read-line: var(--lh-body); --p-read-ink: var(--text-soft); min-width: 0; }
 .p-opened[data-inner] { padding-left: 16px; }
+
+/* One line of one height, whatever stands in it. While it goes on its newest words stay in sight. */
+.p-story { position: relative; display: flex; align-items: center; gap: 8px; width: fit-content; max-width: calc(100% + 16px); height: var(--lh-read); margin-inline: -8px; padding-inline: 8px; border-radius: var(--r-xs); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
+@media (hover: hover) { .p-story:has(> .p-story__press:hover) { background-color: var(--hover); color: var(--text); } }
+.p-story:has(> .p-story__press:active) { background-image: linear-gradient(var(--press), var(--press)); }
+.p-story__words { display: flex; min-width: 0; overflow: hidden; }
+.p-story__all { flex: none; white-space: nowrap; }
+.p-story[data-works] > .p-story__words { justify-content: flex-end; }
+.p-story[data-works] > .p-story__words[data-cut] { mask-image: linear-gradient(to right, transparent, black 56px); }
+.p-story:not([data-works]) > .p-story__words > .p-story__all { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* It is not over yet, so it has no end yet. */
+.p-story__now { mask-image: linear-gradient(to left, transparent -16px, black 44px); animation: p-story-comes var(--motion-standard) var(--ease-out); }
+@keyframes p-story-comes { from { opacity: 0; } }
+.p-story__end { flex: none; min-width: 4ch; color: var(--muted); font-size: var(--t-help); font-variant-numeric: tabular-nums; }
+.p-story__press { position: absolute; inset: 0; border-radius: inherit; background: none; }
+
+.p-storysteps { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 16px; margin: 4px 0; padding: 0; color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); list-style: none; }
+.p-storysteps > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.p-storysteps time { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-body); font-variant-numeric: tabular-nums; }
+.p-storysteps p { margin: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }

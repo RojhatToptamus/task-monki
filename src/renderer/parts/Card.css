@@ -31,6 +31,10 @@
 /* It asks: the mark of what waits stands before its title, and its answers are rows whose words stand on the edge of the
    title and whose ground hangs over it. */
 .p-card[data-waits] { --p-row-inset: 0px; --p-row: var(--h-row); --p-row-air: 8px; --p-control: var(--h-control); --p-step-inset: 16px; --p-step-min: 64px; }
+/* Where it is higher than its room, what stands between its title and its steps scrolls. It keeps some lines in view, and fades where it goes on, so nobody takes a part for all of it. */
+.p-card:has(> .p-card__body) { display: flex; flex-direction: column; }
+.p-card:has(> .p-card__body) > * { flex: none; }
+.p-card > .p-card__body { display: grid; flex: 0 1 auto; grid-template-columns: minmax(0, 1fr); gap: 16px; min-height: calc-size(max-content, min(size, 96px)); margin: -8px calc(-1 * var(--p-inset)); padding: 8px var(--p-inset); overflow: hidden auto; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, black var(--p-menu-above), black calc(100% - var(--p-menu-below)), transparent); animation: p-menu-above linear both, p-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
 .p-card[data-waits] > ul { margin-block: -4px -8px; }
 .p-card[data-waits] .p-card__title { display: flex; align-items: flex-start; gap: 8px; }
 .p-card[data-waits] .p-card__title > span:last-child { min-width: 0; }

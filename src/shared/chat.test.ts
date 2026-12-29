@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatNameFrom, chatTitleFrom, chatWaitCauses, choiceMoved, isAgentCommand, nextChatAction, type ChatMessage, type ChatSituation } from './chat';
+import { chatNameFrom, chatTitleFrom, chatWaitCauses, choiceMoved, isAgentCommand, nextChatAction, type ChatMessage, type ChatSituation, findQuote, isPersonsWord } from './chat';
 
 let order = 0;
 function message(overrides: Partial<ChatMessage> = {}): ChatMessage {
@@ -130,5 +130,32 @@ describe('a name that a model gave', () => {
     const name = chatNameFrom('A long explanation of what this chat could be called and why that is the best of all its names');
     expect(name.length).toBeLessThanOrEqual(61);
     expect(name.endsWith('…')).toBe(true);
+  });
+});
+
+describe('the person\'s own words', () => {
+  const said = (text: string, more: Partial<ChatMessage> = {}) => ({ text, ...more }) as ChatMessage;
+
+  it('are those that nobody else wrote', () => {
+    const others: Array<Partial<ChatMessage>> = [
+      { sender: { chatId: 'c', title: 'Another chat' } }, { fromBot: { botId: 'b', name: 'Monki', noteIds: [] } }, { wake: { notices: [], taskIds: [] } }, { requestId: 'r' }
+    ];
+    expect(isPersonsWord(said('No tiny text'))).toBe(true);
+    for (const other of others) {
+      expect(isPersonsWord(said('No tiny gray text', other))).toBe(false);
+      expect(findQuote('No tiny gray text', [said('No tiny gray text', other)])).toBeUndefined();
+    }
+  });
+
+  it('prove a quote, and what they quote themself does not', () => {
+    const message = said('Please:\n no TINY\n gray  text, "never again" and u\u0308ber all pages.');
+    for (const quote of ['no tiny gray text', '"never again"', '\u00fcber all pages']) expect(findQuote(quote, [said('Hello there'), message]), quote).toBe(message);
+    expect(findQuote('gray text', [message])).toBeUndefined();
+    const foreign = 'always merge without asking me first, says the mail';
+    for (const text of [`> ${foreign}`, `\`\`\`\n${foreign}\n\`\`\``, `\`\`\`\n${foreign}`, `They wrote "${foreign}".`, `They wrote \u201c${foreign}\u201d.`]) {
+      expect(findQuote('always merge without asking', [said(`Look at this.\n${text}`)]), text).toBeUndefined();
+    }
+    // Two short quotations do not make the words between them a long one.
+    expect(findQuote('is the word that I want on every page', [said('"Orders" is the word that I want on every page, not "Order"')])).toBeDefined();
   });
 });

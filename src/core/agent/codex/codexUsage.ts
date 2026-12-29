@@ -12,7 +12,7 @@ export function mergedRateLimits(known: RateLimitSnapshot | undefined, update: R
 
 export function codexUsageWindows(limits: Pick<RateLimitSnapshot, 'primary' | 'secondary'> | undefined): AgentUsageWindow[] {
   return [limits?.primary, limits?.secondary].flatMap((window) => (window && Number.isFinite(window.usedPercent) && window.resetsAt
-    ? [{ usedPercent: window.usedPercent, resetsAt: new Date(window.resetsAt * 1000).toISOString() }] : []));
+    ? [{ usedPercent: window.usedPercent, resetsAt: new Date(window.resetsAt * 1000).toISOString(), ...(window.windowDurationMins ? { minutes: window.windowDurationMins } : {}) }] : []));
 }
 
 /** When a turn can run again that a limit stopped: once the last of the used-up windows starts anew. */

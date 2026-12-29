@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
 import { Link } from '../../parts/Link';
 import { Button } from '../../parts/Button';
 import { ComposerStack } from '../../parts/Composer';
@@ -9,10 +9,11 @@ import type { AgentExecutionSettings, AgentItemRecord, RunRecord } from '../../.
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { setupNeedsPerson } from '../../../shared/worktreeSetup';
 import { RunningSetup, SetupQuestion } from './WorktreeSetup';
-import { ableSettings, agentName, agentsThat, chosenSettings, withModel, type ModelChoice } from '../../model/chat/chatAgents';
-import { chatThread, contextShare, type ChatBlock, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
+import { ableSettings, agentName, agentsThat, botAgents, chosenSettings, noVoiceReason, withModel, type ModelChoice } from '../../model/chat/chatAgents';
+import type { BotSaid } from '../../../shared/bot';
+import { chatThread, contextShare, type ChatBlock, type ChatRecords, type ChatThread, type ChatTurn, type KnownTurns } from '../../model/chat/chatThread';
 import { comingTime, pluralize } from '../../model/formatting';
-import { chatsNamedByTools } from '../../model/runActivity';
+import { chatsNamedByTools } from '../../../shared/runActivity';
 import { MarkdownFiles } from '../../parts/Prose';
 import { useLiveOutput } from '../liveOutputContext';
 import type { EarlierTurns } from '../useHostTask';
@@ -27,7 +28,7 @@ import { chatReferences } from './chatHostBinding';
 import { questionInField, RequestCard } from './RequestCard';
 import { useLatest } from './useLatest';
 import { useChatStep } from './useChatStep';
-import { threadMove, useThreadScroll } from './useThreadScroll';
+import { threadMove, useThreadScroll, type ReadingPlace } from './useThreadScroll';
 import { ReplyStep } from './ReplyStep';
 import { quotedAnswer } from '../../model/sideQuestions';
 import { useLeaving, type OutgoingMessage, type Revising } from './writing';
@@ -51,6 +52,24 @@ const SHOW_SENDING_MS = 300;
 export interface ChatViewHandle {
   focus(): void;
   write(text: string, options?: { append?: boolean }): void;
+  toEnd(): void;
+  /** `words`: goes to their newest place. */
+  find(words?: string): void;
+}
+
+/** What a bot's chat does in its own way: its words are the app's own voice, and what waits and what is asked stand at its field. */
+export interface BotWays {
+  /** Who answers here, whichever agent speaks for it. */
+  name: string;
+  Turn: ComponentType<{ turn: ChatTurn; last: boolean }>;
+  Kept: ComponentType<{ said: BotSaid }>;
+  said: readonly BotSaid[];
+  /** The turns that show the card of a task. */
+  shows: ReadonlySet<string>;
+  /** Where the person read in its chat as they left it. */
+  place: ReadingPlace;
+  /** Its first words come, though nothing is stored yet. */
+  began: boolean;
 }
 
 export interface ChatViewProps {
@@ -89,10 +108,17 @@ export interface ChatViewProps {
   handle?: { current: ChatViewHandle | null };
   /** Opens the chat beside this one, for the command that asks for it. */
   onSideChat?(): void;
+  bot?: BotWays;
+  /** After the last words. */
+  after?: ReactNode;
+  /** Over the first ones, such as the life of the task. */
+  over?: ReactNode;
   /** Whether the chat is on the screen, so what arrives counts as seen. */
   seen?: boolean;
   autoFocus?: boolean;
 }
+
+const BOT_LIMITS = { agent: noVoiceReason };
 
 /** One chat: what was said and done, what waits and what is asked, and the field. The same everywhere a chat stands. */
 export function ChatView(props: ChatViewProps) {
@@ -114,7 +140,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   // Someone who only reads the main chat still writes in side chats of their own.
   const writing = chat.kind !== 'SIDE' && props.host.mainIsRead ? undefined : props.host.writing;
   const side = chat.kind === 'MAIN' ? undefined : chat.kind;
-  const work = chat.kind === 'PREVIEW' ? 'PREVIEW_AGENT' : side || task.kind === 'TALK' ? 'READING_CHAT' : undefined;
+  const work = props.bot ? 'BOT' : chat.kind === 'PREVIEW' ? 'PREVIEW_AGENT' : side || task.kind === 'TALK' ? 'READING_CHAT' : undefined;
   // The host as this chat uses it: what the person may do in it, its agents, and its kind, with which its first word begins it.
   const host = useMemo<ChatHost>(() => {
     const { writing: _every, agents, ...rest } = props.host;
@@ -122,7 +148,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     const { files, ...words } = writing ?? {} as Partial<NonNullable<ChatHost['writing']>>;
     const own = writing && side === 'SIDE' && files && !files.inSideChats ? words as NonNullable<ChatHost['writing']> : writing;
     return {
-      ...rest, ...(own ? { writing: own } : {}), ...(agents ? { agents: work ? agentsThat(agents, work) : agents } : {}),
+      ...rest, ...(own ? { writing: own } : {}), ...(agents ? { agents: work === 'BOT' ? botAgents(agents) : work ? agentsThat(agents, work) : agents } : {}),
       ...(side ? {
         place: (id) => props.host.place(id, side), update: (change) => props.host.update({ ...change, side })
       } : {})
@@ -134,10 +160,10 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const settings = useMemo(() => {
     const own = chosenSettings({
       ...(chat.settings ? { choice: chat.settings } : {}), ...(lastRun ? { last: carriedSettings(lastRun) } : {}),
-      task: task.agentSettings, runtimeId: lastRun?.runtimeId ?? task.runtimeId
+      task: task.agentSettings, main: chat.kind === 'MAIN', runtimeId: lastRun?.runtimeId ?? task.runtimeId
     });
-    return everyAgent && host.agents ? ableSettings(everyAgent, host.agents, own) : own;
-  }, [chat.settings, lastRun, task.agentSettings, task.runtimeId, everyAgent, host.agents]);
+    return everyAgent && work ? ableSettings(everyAgent, agentsThat(everyAgent, work), own) : own;
+  }, [chat.settings, chat.kind, lastRun, task.agentSettings, task.runtimeId, everyAgent, work]);
   const workingRuntime = lastRun?.runtimeId ?? settings.runtimeId;
   const takesNextStep = useMemo(() => {
     const runtime = host.agents?.runtimes.find((candidate) => candidate.preflight.runtime.id === workingRuntime);
@@ -149,12 +175,15 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const [hostCauses, setHostCauses] = useState<Record<string, ChatWaitCause>>();
   const known = useRef<KnownTurns>(new Map());
   const chatNames = useChatNames(host, detail.agentItems);
+  const { said, shows } = props.bot ?? {};
   // One that says the same is the same, however often the page is drawn.
   const blockerKey = JSON.stringify(props.blocker);
   const thread = useMemo(() => chatThread(detail, chat, {
-    live, takesNextStep, known: known.current, ...(blockerKey ? { blocker: JSON.parse(blockerKey) as ChatBlocker } : {}), ...(hostCauses ? { hostCauses } : {}), ...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {}), ...(chatNames ? { chatNames } : {})
-  }), [detail, chat, live, takesNextStep, hostCauses, props.summaryRunIds, blockerKey, chatNames]);
+    live, takesNextStep, known: known.current, ...(blockerKey ? { blocker: JSON.parse(blockerKey) as ChatBlocker } : {}), ...(hostCauses ? { hostCauses } : {}), ...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {}), ...(chatNames ? { chatNames } : {}), ...(said && shows ? { bot: { said, shows } } : {})
+  }), [detail, chat, live, takesNextStep, hostCauses, props.summaryRunIds, blockerKey, chatNames, said, shows]);
   const begins = thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom;
+  // A bot's field stands in the middle until something is said.
+  const empty = Boolean(props.bot) && begins && !props.bot!.began;
   const setup = chat.kind === 'MAIN' ? detail.worktrees.find((worktree) => worktree.id === task.currentWorktreeId)?.setup : undefined;
   const asksForSetup = setupNeedsPerson(setup, task) && thread.waiting.length > 0;
   const starts = thread.blocks.some((block) => block.kind === 'message' && block.starting) || thread.waiting.some(({ cause }) => cause.kind === 'CAPACITY');
@@ -172,26 +201,32 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     };
   }, [starts, host, chatId, detail.chatMessages]);
 
+  const visible = useSyncExternalStore(onVisibility, () => !document.hidden, () => true);
+  const arrived = useArrival(visible);
+  const readAt = useReadBefore(chat.readAt, thread.turn?.run.endedAt);
+  const newFrom = readAt && !thread.working ? firstNew(thread, readAt, new Date(arrived).toISOString()) : undefined;
+  const freshKey = useNewLine(newFrom, arrived, Boolean(thread.working));
   const { scroller, content, atEnd, toEnd, move, hold } = useThreadScroll({
     ...(props.earlier && !props.earlier.loading && !props.earlier.failed ? { onNearTop: props.earlier.onLoad } : {}),
-    ...(chat.readAt && !thread.working ? { startAt: firstUnread(thread, chat.readAt) } : {})
+    arrived, newFrom, empty, place: props.bot?.place
   });
+  const [finding, setFinding] = useState<{ words: string }>();
   const field = useRef<ChatFieldHandle>(null);
   const { handle } = props;
   useEffect(() => {
     if (!handle) return undefined;
     handle.current = {
       focus: () => field.current?.focus(),
-      write: (text, options) => field.current?.write(text, options)
+      write: (text, options) => field.current?.write(text, options),
+      toEnd, find: (words = '') => setFinding({ words })
     };
     return () => { handle.current = null; };
-  }, [handle]);
+  }, [handle, toEnd]);
   useEffect(() => { if (props.autoFocus || props.focusToken) field.current?.focus(); }, [props.autoFocus, props.focusToken]);
 
   // What arrived while the chat is on the screen was seen.
   const ended = thread.turn?.run.endedAt;
   const { seen } = props;
-  const visible = useSyncExternalStore(onVisibility, () => !document.hidden, () => true);
   // Told once for each end, so a chat that the person marks as unread stays so while it is open.
   const told = useRef<string>(undefined);
   useEffect(() => {
@@ -228,6 +263,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   };
   const [going, setGoing] = useState<{ messageId: string; preview: GoingBack }>();
   const edit = useCallback((message: ChatMessage) => place.revise({ kind: 'edit', messageId: message.id, restore: false }), [place]);
+  const writeAgain = useCallback((message: ChatMessage) => { place.append(message.text); }, [place]);
   const editFrom = useCallback((message: ChatMessage) => place.revise({ kind: 'back', messageId: message.id, restore: false }), [place]);
   const versions = useLatest(writing?.versions);
   const backId = back?.id;
@@ -314,9 +350,9 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   }, []);
   const context = useMemo<ChatViewContext>(() => ({
     host, chatId, side: !main, agentName: nameOf, attachments: detail.attachments, time, hold,
-    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(branch ? { onBranch: branch } : {}), ...(writing ? { onEdit: edit, onReply, ...(quiet ? { onContinue: continueWork, ...(host.goesOnByItself ? { onGoOnLater: goOnAtLimitEnd } : {}) } : {}), ...(plan ? { plan } : {}), ...(heldAtLimit ? { heldAtLimit } : {}), ...(picksAgent ? { onChooseAgent: chooseAgent } : {}) } : {}),
+    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(branch ? { onBranch: branch } : {}), ...(writing ? { onEdit: edit, onWriteAgain: writeAgain, onReply, ...(quiet ? { onContinue: continueWork, ...(host.goesOnByItself ? { onGoOnLater: goOnAtLimitEnd } : {}) } : {}), ...(plan ? { plan } : {}), ...(heldAtLimit ? { heldAtLimit } : {}), ...(picksAgent ? { onChooseAgent: chooseAgent } : {}) } : {}),
     ...(props.answerStep ? { answerStep: props.answerStep } : {}), ...(props.turnMark ? { turnMark: props.turnMark } : {})
-  }), [host, chatId, nameOf, detail.attachments, time, hold, main, branch, writing, editFrom, edit, onReply, quiet, continueWork, goOnAtLimitEnd, plan, heldAtLimit, picksAgent, chooseAgent, props.answerStep, props.turnMark]);
+  }), [host, chatId, nameOf, detail.attachments, time, hold, main, branch, writing, editFrom, edit, writeAgain, onReply, quiet, continueWork, goOnAtLimitEnd, plan, heldAtLimit, picksAgent, chooseAgent, props.answerStep, props.turnMark]);
 
   const asked = questionInField(thread.requests);
   const latest = useLatest(props);
@@ -386,8 +422,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     };
   }, [stopping, chatId, endsWith]);
 
-  const [finding, setFinding] = useState(false);
-  const find = useCallback(() => setFinding(true), []);
+  const find = useCallback(() => setFinding({ words: '' }), []);
   // The page's main chat takes the key where nothing holds the focus; a side chat only its own.
   useEffect(() => {
     if (!main) return undefined;
@@ -400,7 +435,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     return () => document.removeEventListener('keydown', onKey);
   }, [find, main]);
   const stopFinding = () => {
-    setFinding(false);
+    setFinding(undefined);
     field.current?.focus();
   };
 
@@ -440,9 +475,9 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   return (
     <ChatContext.Provider value={context}>
       <MarkdownFiles.Provider value={host.openFile}>
-        <Thread label={props.label} scroller={scroller} column={content} atEnd={atEnd} onToEnd={toEnd} asks={thread.requests.length > 0} onKeyDown={onKeyDown}
+        <Thread label={props.label} scroller={scroller} column={content} low={Boolean(props.bot)} starts={empty} atEnd={atEnd} onToEnd={toEnd} asks={thread.requests.length > 0} onKeyDown={onKeyDown}
           over={<>
-            {finding ? <ChatFind thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
+            {finding ? <ChatFind key={finding.words} first={finding.words} thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
             {writing ? <ReplyStep scroller={scroller} onReply={onReply} /> : null}
           </>}
           foot={<>
@@ -464,16 +499,16 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
             ) : null}
             <ComposerStack waiting={<>
               {back && going?.messageId === back.id ? <GoingBackStrip going={going.preview} restore={revising!.restore} onRestore={(restore) => place.revise({ ...revising!, restore })} />
-                : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} afterSetup={asksForSetup} onEdit={edit} chosen={settings.runtimeId} {...(host.goesOnByItself ? { onGoOnLater: goOnAtLimitEnd } : {})} {...(plan ? { plan } : {})} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
-              {slow && onWay.length ? <KeptMessages kept={onWay} words="Sending" /> : null}
+                : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} who={props.bot?.name} agentName={nameOf} time={time} afterSetup={asksForSetup} onEdit={edit} chosen={settings.runtimeId} {...(host.goesOnByItself ? { onGoOnLater: goOnAtLimitEnd } : {})} {...(plan ? { plan } : {})} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
+              {slow && onWay.length && !props.bot ? <KeptMessages kept={onWay} words="Sending" /> : null}
               {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
             </>}>
               {writing ? (
                 <ChatField key={fieldKey} ref={field} host={fieldHost} place={fieldPlace} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
-                  settings={settings} {...(fills !== undefined ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
-                  working={thread.working && thread.requests.length === 0} choosesWhen={thread.working && !old && thread.requests.length === 0} agent={agent}
+                  settings={settings} {...(fills !== undefined && !props.bot ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
+                  working={thread.working && thread.requests.length === 0} choosesWhen={thread.working && !old && thread.requests.length === 0} agent={agent} who={props.bot?.name}
                   withAccess={main && task.kind !== 'TALK' && !host.operated} withEffort={main} picksAgent={picksAgent} {...(chat.kind === 'SIDE' ? { offersFiles: false } : {})}
-                  {...(limitSaid ? { saysLimit: true } : {})}
+                  {...(limitSaid ? { saysLimit: true } : {})} {...(props.bot ? { limits: BOT_LIMITS } : {})}
                   {...(props.before ? { before: props.before } : {})}
                   {...(old ? { after: <Button onPress={cancel}>Cancel</Button> } : {})}
                   {...(lastWords ? { lastWords } : {})}
@@ -489,9 +524,11 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
           {props.earlier ? <Note>{props.earlier.loading ? 'Reading earlier messages' : '\u00a0'}</Note> : null}
           {props.cameFrom && !props.earlier ? <Note step={props.cameFrom.onOpen ? <Link onPress={props.cameFrom.onOpen}>Open</Link> : null}>This chat goes on from an answer in {props.cameFrom.title}</Note> : null}
           {begins ? props.empty : null}
+          {props.over}
           {thread.blocks.map((block, index) => (
-            <Block key={block.key} block={block} aside={from >= 0 && index >= from} last={block.key === lastTurnKey} />
+            <Block key={block.key} block={block} aside={from >= 0 && index >= from} last={block.key === lastTurnKey} ways={props.bot} fresh={Boolean(props.bot) && block.key === freshKey && byItself(block)} />
           ))}
+          {empty ? null : props.after}
           {setup?.status === 'RUNNING' ? <RunningSetup setup={setup} />
             : asksForSetup && !begins ? <ThreadBlock><SetupQuestion setup={setup!} {...(writing && host.runSetup ? { onRun: host.runSetup } : {})} /></ThreadBlock> : null}
         </Thread>
@@ -501,10 +538,14 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
 }
 
 /** One thing in the chat. While words stream in, only the turn that is written is drawn again, however many stand before it. */
-const Block = memo(function Block({ block, aside, last }: { block: ChatBlock; aside: boolean; last: boolean }) {
+const Block = memo(function Block({ block, aside, last, ways, fresh }: { block: ChatBlock; aside: boolean; last: boolean; ways: BotWays | undefined; fresh: boolean }) {
+  const Turn = ways?.Turn ?? ChatTurnView;
+  const Kept = ways?.Kept;
   return (
     <ThreadBlock aside={aside}>
-      {block.kind === 'turn' ? <ChatTurnView turn={block.turn} last={last} />
+      {fresh ? <Note>New</Note> : null}
+      {block.kind === 'turn' ? <Turn turn={block.turn} last={last} />
+        : block.kind === 'kept' ? <>{block.message ? <PersonMessage message={block.message} /> : null}{Kept ? <Kept said={block.said} /> : null}</>
         : block.kind === 'message' ? <PersonMessage message={block.message} starting={block.starting} />
           : <AsideNote count={block.count} version={block.version} />}
     </ThreadBlock>
@@ -525,8 +566,36 @@ function useChatNames(host: ChatHost, items: readonly AgentItemRecord[]): Readon
   return names;
 }
 
-/** The first turn that ended since the person looked last. */
-function firstUnread(thread: ChatThread, readAt: string): string | undefined {
-  const block = thread.blocks.find((candidate) => candidate.kind === 'turn' && Boolean(candidate.turn.run.endedAt) && candidate.turn.run.endedAt! > readAt);
-  return block?.key;
+/** The first thing that was said between the time when the person looked last and the time when they came. */
+function firstNew(thread: ChatThread, readAt: string, arrived: string): string | undefined {
+  return thread.blocks.find((block) => {
+    const at = block.kind === 'turn' ? block.turn.run.endedAt : block.kind === 'kept' ? block.said.at : undefined;
+    return at !== undefined && at > readAt && at < arrived;
+  })?.key;
+}
+
+/** Words that nobody asked for: they alone need a word that they are new. */
+const byItself = (block: ChatBlock) => (block.kind === 'turn' ? Boolean(block.turn.message?.wake) : block.kind === 'kept' && !block.message);
+
+/** Where the new part began as the person came. It stays while they read, though the chat counts as read by then, and goes with the next turn. */
+function useNewLine(newFrom: string | undefined, arrived: number, working: boolean): string | undefined {
+  const kept = useRef<{ arrived: number; key?: string | undefined; over?: boolean }>({ arrived });
+  if (kept.current.arrived !== arrived) kept.current = { arrived };
+  if (working) kept.current = { arrived, over: true };
+  else if (!kept.current.over) kept.current.key ??= newFrom;
+  return kept.current.key;
+}
+
+/** Up to when the person had read the chat before its last turn ended. That it is read now does not change what is new to them. */
+function useReadBefore(readAt: string | undefined, ended: string | undefined): string | undefined {
+  const known = useRef({ readAt, ended });
+  if (known.current.ended !== ended) known.current = { readAt, ended };
+  return known.current.readAt;
+}
+
+/** When the person came: as the chat opened, and each time as they come back to its window. */
+function useArrival(visible: boolean): number {
+  const [arrival, setArrival] = useState(() => ({ visible, at: Date.now() }));
+  if (arrival.visible !== visible) setArrival({ visible, at: visible ? Date.now() : arrival.at });
+  return arrival.at;
 }

@@ -4,6 +4,7 @@ import {
   INSPECT_PREVIEW_TOOL_DEFINITION,
   PROPOSE_PREVIEW_CONFIGURATION_TOOL_DEFINITION
 } from '../../preview/agent/PreviewClientToolContract';
+import { BOT_TOOL_DEFINITIONS } from '../../bot/BotToolContract';
 import { CHAT_TOOL_DEFINITIONS } from '../../chat/ChatToolContract';
 import type { ClientToolSet } from './ClientToolContract';
 
@@ -40,7 +41,18 @@ export const CHAT_CLIENT_TOOLS = defineClientToolSet({
   mcpServerName: 'task-monki-chat-tools'
 });
 
-export const CLIENT_TOOL_SETS = [DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS, CHAT_CLIENT_TOOLS] as const;
+/** All that a bot can do. Its sessions have these tools and no others, not even those of their agent. */
+export const BOT_CLIENT_TOOLS = defineClientToolSet({
+  id: 'bot',
+  label: 'Bot',
+  modes: ['BOT'],
+  purposes: ['TASK_BOT'],
+  sessionRole: 'PRIMARY',
+  definitions: BOT_TOOL_DEFINITIONS,
+  mcpServerName: 'task-monki-bot-tools'
+});
+
+export const CLIENT_TOOL_SETS = [DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS, CHAT_CLIENT_TOOLS, BOT_CLIENT_TOOLS] as const;
 
 /** Which app-owned tools a run of this mode may call; most modes get none. */
 export function clientToolSetForMode(mode: AgentRunMode): ClientToolSet | undefined {

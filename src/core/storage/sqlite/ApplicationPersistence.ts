@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { TaskAgentRuntimeAccess } from '../../agent/AgentRuntimeStore';
+import { BotStore } from '../../bot/BotStore';
 import { SqliteConnectionStore } from './SqliteConnectionStore';
 import { SqliteDesignDraftStore } from '../../design/DesignDraftStore';
 import { AppSettingsStore } from '../../settings/AppSettingsStore';
@@ -23,6 +24,7 @@ import {
 } from './BackupRestoreService';
 import { APP_DATABASE_APPLICATION_ID } from './DatabaseSchema';
 import { ManagedFileStore } from './ManagedFileStore';
+import { cleanSchemaCopies } from './schemaSteps';
 import { SqlitePersistenceError } from './SqliteErrors';
 
 const STORAGE_DIRECTORY = 'storage';
@@ -76,6 +78,7 @@ export class ApplicationPersistence {
   readonly settings: AppSettingsStore;
   readonly designDrafts: SqliteDesignDraftStore;
   readonly connections: SqliteConnectionStore;
+  readonly bots: BotStore;
   readonly backups: BackupRestoreService;
 
   private closeWork?: Promise<void>;
@@ -92,6 +95,7 @@ export class ApplicationPersistence {
       settings: AppSettingsStore;
       designDrafts: SqliteDesignDraftStore;
       connections: SqliteConnectionStore;
+      bots: BotStore;
       backups: BackupRestoreService;
     }
   ) {
@@ -103,6 +107,7 @@ export class ApplicationPersistence {
     this.settings = resources.settings;
     this.designDrafts = resources.designDrafts;
     this.connections = resources.connections;
+    this.bots = resources.bots;
     this.backups = resources.backups;
   }
 
@@ -129,9 +134,12 @@ export class ApplicationPersistence {
       await managedFiles.init();
       database = await AppDatabase.open(paths.databasePath, {
         acquireLease: false,
-        ownershipLeasePath: paths.ownershipLeasePath
+        ownershipLeasePath: paths.ownershipLeasePath,
+        schemaCopyFolder: paths.backupsRoot
       });
       database.checkIntegrity('quick');
+      // A copy that stays costs room and nothing else.
+      await cleanSchemaCopies(paths.backupsRoot).catch(() => undefined);
 
       const tasks = new SqliteTaskStore(database, managedFiles);
       const agentRuntime = new SqliteAgentRuntimeStore(
@@ -146,6 +154,7 @@ export class ApplicationPersistence {
       const settings = new AppSettingsStore(database);
       const designDrafts = new SqliteDesignDraftStore(database);
       const connections = new SqliteConnectionStore(database);
+      const bots = new BotStore(database);
       const backups = new BackupRestoreService({
         storageRoot: paths.storageRoot,
         backupsRoot: paths.backupsRoot,
@@ -168,12 +177,14 @@ export class ApplicationPersistence {
         settings,
         designDrafts,
         connections,
+        bots,
         backups
       });
       try {
         await Promise.all([
           agentRuntime.init(),
           designDrafts.init(),
+          bots.load(),
           settings.get()
         ]);
       } catch (error) {

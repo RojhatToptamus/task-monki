@@ -1,6 +1,6 @@
 {
   "name": "task-monki",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
   "description": "Experimental local task board for running AI coding agents in isolated Git worktrees.",
@@ -41,6 +41,7 @@
     "dev:seed": "npm run build:tools && node dist-tools/dev/seed.js --reset",
     "test:agent-workflow": "npm run build:tools && node dist-tools/dev/agentTestWorkflow.js",
     "test:design-agent": "npm run build:tools && node dist-tools/dev/designAgentAcceptance.js",
+    "check:bot-words": "npm run build:tools && node dist-tools/dev/botWords.js",
     "smoke:providers": "npm run build:tools && node dist-tools/dev/providerSmoke.js",
     "start": "npm run build && electron .",
     "typecheck": "tsc -p tsconfig.check.json --noEmit",

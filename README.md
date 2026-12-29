@@ -33,6 +33,17 @@ Task Monki is a desktop app that runs coding agents on your own computer, or on 
   <img src="./.github/assets/task-monki-review-light.jpg" alt="A review in Task Monki: what the change does, its parts in reading order, and the code of each part" />
 </picture>
 
+## Let a bot lead the work
+
+Tell Monki what you want. It writes the tasks, picks an agent for each, looks at the changes, and asks you what only you can decide. Before you go, you can say until when it can push and merge. It works while the app is open. See [Bots](docs/BOTS.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/assets/task-monki-bot-dark.jpg" />
+  <img src="./.github/assets/task-monki-bot-light.jpg" alt="Monki shows a finished page, with buttons to see the file, try the page or merge it" />
+</picture>
+
+## More
+
 Task Monki reads Git and GitHub itself. What an agent reports about its own work is shown as a report.
 
 There is more when you need it:

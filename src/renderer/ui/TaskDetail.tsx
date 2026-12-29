@@ -103,6 +103,7 @@ import { pushFailure } from '../../shared/pushProblem';
 import { ReviewWorkspace } from './ReviewWorkspace';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
+import { setsUpPreview } from '../../shared/botLead';
 import { isTurnUnderWay, type AskSubject, type ChatMessage } from '../../shared/chat';
 import { taskGoal } from '../../shared/promptTemplates';
 import { DockedPane, FloatingPane, useTaskSidePanelLayout, PaneSlot } from '../parts/Pane';
@@ -276,6 +277,14 @@ export interface TaskDriveActions {
 }
 
 export interface TaskDetailProps {
+  /** The bot that leads the task. */
+  handledBy?: string;
+  /** That bot handed in the change. */
+  handedIn?: boolean;
+  /** Gives the task to a bot, or takes it back. */
+  botSteps?: MenuItem[];
+  /** The task that has to be done before this one begins. */
+  waitsAfter?: string;
   /**
    * Present for the person who drives the task; see `TaskDriveActions`. What else the page offers
    * comes from the host's facts (`useHost`) and the task's state.
@@ -1009,7 +1018,7 @@ export function TaskDetail(props: TaskDetailProps) {
       onReopen={!team && drive ? (id) => void drive.onReopen(id) : undefined}
       onRequestDelete={props.onRequestDelete}
       onOpenDebug={readable ? () => setTab('debug') : undefined}
-      steps={[...baseSteps(), ...leftOutSteps(), ...folderSteps(), ...(task && props.chat ? branchSteps(task, props.runs, props.chat, chatStep) : []), ...teamSteps(subject.projection)]}
+      steps={[...props.botSteps ?? [], ...baseSteps(), ...leftOutSteps(), ...folderSteps(), ...(task && props.chat ? branchSteps(task, props.runs, props.chat, chatStep) : []), ...teamSteps(subject.projection)]}
       align={place === 'head' ? 'end' : 'start'}
     />
   );
@@ -1588,6 +1597,9 @@ export function TaskDetail(props: TaskDetailProps) {
     }
   });
 
+  // The bot that leads it brings the preview to the main branch, and its agent has nothing to do.
+  const setUpFor = props.detail && setsUpPreview(props.detail, task.id) ? props.handledBy : undefined;
+
   const headActions: HeadAction[] = [];
   const awaitingMoveToReview = shouldShowMoveToReviewHeaderAction(task, run);
   const directImportReview = importedBeforeFirstRun && task.workflowPhase === 'IN_PROGRESS';
@@ -1930,9 +1942,13 @@ export function TaskDetail(props: TaskDetailProps) {
     const prStatesProblem =
       prSectionVisible && (prActionState.createOrPushDisabled || Boolean(prStatus.leadLine || prStatus.freshnessLine));
     const attentionDetail = prStatesProblem ? undefined : attention?.detail;
+    if (setUpFor && ready && !attention) {
+      if (props.handedIn) return <StepCard title="The preview works" detail={`${setUpFor} goes on from here, in its chat.`} />;
+      return <StepCard title={`${setUpFor} waits for this preview`} primary={{ label: 'Open preview', onClick: () => setTab('preview') }} />;
+    }
     return (
       <StepCard
-          title={attention ? headerState.label : ready ? 'Worktree ready' : 'No worktree yet'}
+          title={attention ? headerState.label : props.waitsAfter ? `After ${props.waitsAfter}` : ready ? 'Worktree ready' : 'No worktree yet'}
           detail={attentionDetail}
           primary={chatOrigin && ready ? { label: 'Open the chat', onClick: () => setTab('agent') } : {
             label: setup.label,
@@ -2282,6 +2298,7 @@ export function TaskDetail(props: TaskDetailProps) {
         <Fact label="Driver">{nameOf(team.entry.driver) ?? 'None'}</Fact>
         {team.entry.createdBy ? <Fact label="Created by">{nameOf(team.entry.createdBy)}</Fact> : null}
       </> : null}
+      {props.handledBy ? <Fact label="Handled by">{props.handledBy}</Fact> : null}
       <Fact label="Agent">{runtimeName}</Fact>
       <Fact label="Model" note={`${humanizeEnum(effort)} effort`}>
         {model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
@@ -2541,7 +2558,7 @@ export function TaskDetail(props: TaskDetailProps) {
             empty={<TaskStart task={task} attachments={props.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}
               {...(worktree?.setup ? { setup: { setup: worktree.setup, ...(drives && props.onRunWorktreeSetup ? { onRun: (intent: 'RUN' | 'SKIP') => props.onRunWorktreeSetup!(task.id, intent) } : {}) } } : {})}
               {...(connectAgent ? { connect: connectAgent } : {})}
-              {...(primaryAction && drives ? { action: {
+              {...(primaryAction && drives && !setUpFor ? { action: {
                 label: primaryAction.label, busyLabel: 'Starting…', disabled: primaryAction.disabled || (primaryAction.startsTurn && props.agentsReading) || reviewActionsPaused || Boolean(primaryAction.held ?? repositoryHeld ?? setupHeld),
                 ...(primaryAction.held ?? repositoryHeld ?? setupHeld ? { reason: primaryAction.held ?? repositoryHeld ?? setupHeld } : {}),
                 state: review.state('start'), onClick: () => void review.run(() => primaryAction.onClick(), 'start')

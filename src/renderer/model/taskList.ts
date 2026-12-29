@@ -197,13 +197,17 @@ export function listedAttention(item: ListedTask, personId: string | undefined):
   return undefined;
 }
 
+/** What the bots of this computer ask in the Inbox themselves, and their tasks that ask nothing there. */
+export interface InboxOfBots { waits: readonly unknown[]; quiet: ReadonlySet<string> }
+
 /** The rail's and the Inbox's counts over both locations: what waits on the person, wherever. */
-export function listCounts(items: readonly ListedTask[], personId: string | undefined) {
+export function listCounts(items: readonly ListedTask[], personId: string | undefined, bots?: InboxOfBots) {
   const counts = computeNavCounts(locals(items));
+  if (bots) return { ...counts, inbox: listInbox(items, personId, bots).length + bots.waits.length };
   return { ...counts, inbox: counts.inbox + runners(items).filter((item) => listedAttention(item, personId)).length };
 }
 
 /** The tasks waiting on the person, this computer's first as the app orders them, then the runners'. */
-export function listInbox(items: readonly ListedTask[], personId: string | undefined): ListedTask[] {
-  return items.filter((item) => item.location === 'LOCAL' ? isAttentionTask(item.task) : Boolean(listedAttention(item, personId)));
+export function listInbox(items: readonly ListedTask[], personId: string | undefined, bots?: InboxOfBots): ListedTask[] {
+  return items.filter((item) => item.location === 'LOCAL' ? isAttentionTask(item.task) && !bots?.quiet.has(item.id) : Boolean(listedAttention(item, personId)));
 }

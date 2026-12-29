@@ -1,6 +1,6 @@
 # PR Status Card Flow
 
-Date: 2026-07-02
+Date: 2026-12-29
 
 This document describes the current Task Monki PR Status implementation and
 delivery workflow. While a pull request is open, its step is the Overview's Now
@@ -107,6 +107,11 @@ chosen, then commits the merge and pushes. After a base merge, the merged base b
 diff holds only the task's own changes; after Pull changes merges a head that
 brought base commits in, the task's base moves to the newest base commit the
 branch holds. Neither update is offered on a fork or in an imported checkout.
+
+In a task that a bot leads, the app reads the pull request by itself: every minute for the first ten minutes after a push
+while its checks run, then every three minutes, and otherwise every fifteen. It keeps to the hold after readings that failed.
+It borrows the same access as Refresh. `mergedBy` names the account that merged. `PR_MERGE_REQUESTED` holds the bot's id where a
+bot merged by a right of its own, so its merge is told from a press of the person and from somebody else's.
 
 Fix checks reads the end of each failing log first (`readPullRequestCheckLogs`,
 at most three checks whose logs the platform serves, so a failed check of
@@ -607,6 +612,28 @@ reads the task's Git again as the person comes back to the window.
 A push that GitHub itself refuses is a failed push. For a workflow file the
 person's access may not change, its words name the file (`pushRefusal`): "Your
 GitHub access can't change .github/workflows/ci.yml. Push it yourself."
+
+## Delivery By A Bot
+
+A bot hands in a change that it read (`deliver_task`). `BotDelivery` then does the first step that is missing, one at a
+time in each project: commit, push with the pull request, ready for review, merge. It uses the service methods of the
+buttons above, with the Git host access lent as for a press, and has no other way out of this computer.
+
+- A step needs a right of the person (`mayAct`) or their press on its card. Without one the card "Push … and open a pull
+  request?" waits in the bot's chat. A project without a Git host has "Keep …?" in its place: it commits the work on its
+  branch and marks the task as done.
+- The right, the lead and the change are read again right before the push, the new pull request and the merge. A change
+  that is another one than the bot read is not handed in any more.
+- Before a merge the pull request is read anew with all of its comments, the newest base from the Git host, and what the
+  account may do. A comment list that could not be read stops it, although the records keep the last one. "Mergeable" is
+  no proof that the branch has the newest base: GitHub says it of a branch that is behind, unless the project asks for
+  more. `mergeBlockers` then names every reason that speaks against it, and what is not known is one.
+- `BotAutopilot.next` asks what is due after everything that happens (`BotDelivery.due`), and the records alone answer. The
+  Git host is asked about a merge when a fact changed, once a minute while its base has to move, and after five minutes
+  without a check. A reason that lies in the change itself is not asked about again.
+- `PR_MERGE_REQUESTED` carries the bot's id where the app merged by a right, and none for a press of the person.
+- The person's press for several (`mergeReady`) covers the changes that it showed. It merges them in their order, waits
+  for the checks of the next one, and ends at the first that does not pass.
 
 ## Linked tasks
 

@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PULL_REQUEST_FEEDBACK_LIMITS, type Task, type WorktreeRecord } from '../../shared/contracts';
 import { createFakeGitHub } from '../../testSupport/fakeGitHub';
-import { configureGitHubApi } from './GitHubApi';
+import { configureGitHubApi, GitHubApi } from './GitHubApi';
 import { lentGitHubCredential, withLentCredential } from '../../testSupport/gitHostLoan';
 import { testDirectory } from '../../testSupport/testDirectory';
 import { publishBranch } from '../remote/BranchPublisher';
@@ -52,6 +52,43 @@ describe('GitHub remote detection', () => {
     });
     expect(JSON.stringify(record)).not.toContain('ghp_secret');
     expect(await service.preflight(taskFixture(repo), worktreeFixture(repo))).toMatchObject({ status: 'NOT_CONNECTED', error: 'Connect GitHub to deliver.' });
+  });
+});
+
+describe('a repository on GitHub', () => {
+  const repository = { provider: 'GITHUB' as const, host: 'github.com', path: 'acme/widgets' };
+  const commit = 'c'.repeat(40);
+  /** GitHub answers one query with this. */
+  const ask = async <T>(data: unknown, read: (service: GitHubService) => Promise<T>) => {
+    const asked: Array<{ query: string; variables: Record<string, unknown> }> = [];
+    const service = new GitHubService(new GitHubApi({ fetch: async (_url, init) => {
+      asked.push(JSON.parse(String(init!.body)) as (typeof asked)[number]);
+      return new Response(JSON.stringify({ data: { repository: data } }), { status: 200 });
+    } }));
+    const credential = lentGitHubCredential({ token: `gho_${'d'.repeat(36)}`, repository: { owner: 'acme', name: 'widgets' }, urls: ['https://github.com/acme/widgets.git'] });
+    return { answer: await withLentCredential(credential, () => read(service)), asked };
+  };
+  const checkRun = (name: string, conclusion: string | null) => ({ __typename: 'CheckRun', name, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion });
+
+  it('says how the checks of one commit ended and which failed, and nothing where it has none or is not there', async () => {
+    const object = (...nodes: object[]) => ({ object: { oid: commit, statusCheckRollup: { state: 'FAILURE', contexts: { nodes } } } });
+    const checks = async (data: unknown) => (await ask(data, (service) => service.commitChecks(repository, commit))).answer;
+    expect(await checks(object(checkRun('unit', 'FAILURE'), checkRun('lint', 'SUCCESS'), { __typename: 'StatusContext', context: 'deploy', state: 'ERROR' }))).toEqual({ commit, state: 'FAILED', failed: ['unit', 'deploy'] });
+    expect(await checks(object(checkRun('unit', null), checkRun('lint', 'SUCCESS')))).toEqual({ commit, state: 'RUNNING', failed: [] });
+    expect(await checks(object(checkRun('unit', 'SUCCESS'), checkRun('docs', 'SKIPPED')))).toEqual({ commit, state: 'PASSED', failed: [] });
+    expect([await checks({ object: { oid: commit, statusCheckRollup: null } }), await checks({ object: null })]).toEqual([undefined, undefined]);
+  });
+
+  it('counts its open issues, with a label or in all', async () => {
+    const { answer, asked } = await ask({ issues: { totalCount: 7 } }, (service) => service.countIssues(repository, 'bug'));
+    expect([answer, asked[0]!.variables]).toEqual([7, { label: 'bug', owner: 'acme', name: 'widgets' }]);
+    expect((await ask({ issues: { totalCount: 40 } }, (service) => service.countIssues(repository))).asked[0]!.query).not.toContain('labels');
+  });
+
+  it('names who merged a pull request', () => {
+    const merged = { number: 1, state: 'MERGED', mergedAt: '2026-06-20T10:00:00Z', mergedBy: { login: 'alice' } };
+    expect(parsePrView(merged, worktreeFixture('/tmp/repo')).pullRequest).toMatchObject({ status: 'MERGED', mergedBy: 'alice' });
+    expect(parsePrView({ ...merged, mergedBy: null }, worktreeFixture('/tmp/repo')).pullRequest).not.toHaveProperty('mergedBy');
   });
 });
 

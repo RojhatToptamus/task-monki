@@ -82,6 +82,8 @@
   --motion-move: 200ms;
   /* A move to another place in code, from a key or a pointer alike. */
   --motion-travel: 200ms;
+  /* The character of a bot that goes to a new place and gets another size on its way. */
+  --motion-ride: 620ms;
   --motion-toast: 240ms;
   /* The pending delay: how long a wait goes unsaid, so a quick one shows nothing. Once shown, a
      pending mark stays for the pending hold, so it never flashes (DESIGN.md 6.5). */

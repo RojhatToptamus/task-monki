@@ -1,6 +1,7 @@
-import { safeClientToolFailure, type ClientToolDefinition } from '../agent/clientTools/ClientToolContract';
-
 import { INSPECT_DESIGN_TOOL_NAME } from '../../shared/clientTools';
+import { validateDesignEntryPath } from '../../shared/design';
+import { safeClientToolFailure, type ClientToolDefinition } from '../agent/clientTools/ClientToolContract';
+import type { BrowserOperation } from '../browser/AgentBrowserRuntime';
 
 export { INSPECT_DESIGN_TOOL_NAME };
 
@@ -145,4 +146,138 @@ export function safeDesignClientToolFailure(error: unknown): string {
     error,
     'The Design browser operation failed. Correct the source or open a fresh candidate.'
   );
+}
+
+/** What the agent may ask for with the tool: the operations of the browser, and to open the candidate that it made. */
+export type InspectDesignOperation = { operation: 'open_candidate' } | BrowserOperation;
+
+export function parseInspectDesignOperation(value: unknown): InspectDesignOperation {
+  if (!isRecord(value) || typeof value.operation !== 'string') {
+    throw new Error('inspect_design requires one supported operation.');
+  }
+  switch (value.operation) {
+    case 'navigate':
+      assertOnlyKeys(value, ['operation', 'path']);
+      validateDesignEntryPath(value.path);
+      return { operation: 'navigate', path: value.path };
+    case 'open_candidate':
+    case 'observe':
+    case 'accessibility':
+      assertOnlyKeys(value, ['operation']);
+      return { operation: value.operation };
+    case 'set_viewport':
+      assertOnlyKeys(value, ['operation', 'width', 'height']);
+      if (typeof value.width !== 'number' || typeof value.height !== 'number') {
+        throw new Error('inspect_design viewport values must be numbers.');
+      }
+      return { operation: 'set_viewport', width: value.width, height: value.height };
+    case 'set_media':
+      assertOnlyKeys(value, ['operation', 'colorScheme', 'reducedMotion']);
+      if (
+        !['light', 'dark'].includes(String(value.colorScheme)) ||
+        typeof value.reducedMotion !== 'boolean'
+      ) {
+        throw new Error('inspect_design media values are invalid.');
+      }
+      return {
+        operation: 'set_media',
+        colorScheme: value.colorScheme as 'light' | 'dark',
+        reducedMotion: value.reducedMotion
+      };
+    case 'screenshot':
+      assertOnlyKeys(value, ['operation', 'ref', 'fullPage']);
+      if (
+        (value.ref !== undefined && typeof value.ref !== 'string') ||
+        (value.fullPage !== undefined && typeof value.fullPage !== 'boolean')
+      ) {
+        throw new Error('inspect_design screenshot values are invalid.');
+      }
+      return {
+        operation: 'screenshot',
+        ...(value.ref === undefined ? {} : { ref: value.ref }),
+        ...(value.fullPage === undefined ? {} : { fullPage: value.fullPage })
+      };
+    case 'act':
+      return parseActionOperation(value);
+    default:
+      throw new Error('inspect_design operation is not supported.');
+  }
+}
+
+function parseActionOperation(
+  value: Record<string, unknown>
+): Extract<BrowserOperation, { operation: 'act' }> {
+  assertOnlyKeys(value, [
+    'operation',
+    'action',
+    'ref',
+    'targetRef',
+    'value',
+    'values',
+    'direction',
+    'amount',
+    'milliseconds'
+  ]);
+  const allowedActions = [
+    'click',
+    'double_click',
+    'hover',
+    'focus',
+    'fill',
+    'type',
+    'key',
+    'select',
+    'check',
+    'uncheck',
+    'scroll',
+    'scroll_into_view',
+    'drag',
+    'wait'
+  ] as const;
+  if (!allowedActions.includes(value.action as (typeof allowedActions)[number])) {
+    throw new Error('inspect_design action is not supported.');
+  }
+  if (
+    (value.ref !== undefined && typeof value.ref !== 'string') ||
+    (value.targetRef !== undefined && typeof value.targetRef !== 'string') ||
+    (value.value !== undefined && typeof value.value !== 'string') ||
+    (value.values !== undefined &&
+      (!Array.isArray(value.values) ||
+        value.values.some((entry) => typeof entry !== 'string'))) ||
+    (value.direction !== undefined &&
+      !['up', 'down', 'left', 'right'].includes(String(value.direction))) ||
+    (value.amount !== undefined && typeof value.amount !== 'number') ||
+    (value.milliseconds !== undefined && typeof value.milliseconds !== 'number')
+  ) {
+    throw new Error('inspect_design action values are invalid.');
+  }
+  return {
+    operation: 'act',
+    action: value.action as (typeof allowedActions)[number],
+    ...(value.ref === undefined ? {} : { ref: value.ref }),
+    ...(value.targetRef === undefined ? {} : { targetRef: value.targetRef }),
+    ...(value.value === undefined ? {} : { value: value.value }),
+    ...(value.values === undefined ? {} : { values: value.values as string[] }),
+    ...(value.direction === undefined
+      ? {}
+      : { direction: value.direction as 'up' | 'down' | 'left' | 'right' }),
+    ...(value.amount === undefined ? {} : { amount: value.amount }),
+    ...(value.milliseconds === undefined
+      ? {}
+      : { milliseconds: value.milliseconds })
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function assertOnlyKeys(
+  value: Record<string, unknown>,
+  allowed: readonly string[]
+): void {
+  const keys = new Set(allowed);
+  if (Object.keys(value).some((key) => !keys.has(key))) {
+    throw new Error('inspect_design received an unsupported argument.');
+  }
 }

@@ -6,6 +6,11 @@ import { engineStopped, engineUpdateStep, engineWait, localNewTaskWait, type Eng
 const stopped = (reason: Exclude<EngineStopped['reason'], 'SERVER'>): EngineStopped => ({ state: 'stopped', reason, message: 'm', details: '' });
 
 describe('engineStopped', () => {
+  it('says how much room an update of the data needs, which only the engine knows', () => {
+    expect(engineStopped({ state: 'stopped', reason: 'PROFILE_NO_ROOM', message: 'Task Monki needs 40 MB of free space to update its data.', details: '' }))
+      .toEqual({ title: 'Task Monki needs 40 MB of free space to update its data', step: 'restart' });
+  });
+
   it('offers a restart only where a restart can help, and the step that does where it cannot', () => {
     expect(Object.fromEntries((['STARTUP', 'CRASHED', 'PROFILE_LOCKED', 'PROFILE_OLDER_VERSION', 'PROFILE_OTHER_VERSION', 'PROFILE_CORRUPT'] as const)
       .map((reason) => [reason, engineStopped(stopped(reason)).step]))).toEqual({

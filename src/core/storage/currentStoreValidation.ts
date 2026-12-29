@@ -34,7 +34,7 @@ const COMPLETION_POLICIES = [
 // Records keyed by the contract unions, so a new mode or role cannot be left out.
 const RUN_MODES = Object.keys({
   ANALYSIS: true, IMPLEMENTATION: true, FOLLOW_UP: true, REVIEW: true,
-  SIDE_QUESTION: true, DESIGN: true, PREVIEW: true, COMPACTION: true, SUBAGENT: true
+  SIDE_QUESTION: true, DESIGN: true, PREVIEW: true, BOT: true, COMPACTION: true, SUBAGENT: true
 } satisfies Record<AgentRunMode, true>);
 const RUN_STATUSES = [
   'QUEUED', 'STARTING', 'RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT',
@@ -168,6 +168,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
       validateAgentProfile(task.agentProfile);
     }
     if (task.namedByFirstWords !== undefined && task.namedByFirstWords !== true) invalid('tasks');
+    if (task.botCheckout !== undefined && task.botCheckout !== true) invalid('tasks');
     if (task.reviewDraft !== undefined && reviewDraftProblem(task.reviewDraft)) invalid('tasks');
     uuidFields(task, 'tasks', ['id', 'repositoryId']);
     enumField(task, 'kind', ['NORMAL', 'DESIGN', 'TALK'] as const, 'tasks');
@@ -179,7 +180,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
     optionalUuidFields(task, 'tasks', [
       'currentRunId', 'currentAgentSessionId', 'currentIterationId',
       'currentWorktreeId', 'forkedFromTaskId', 'forkedFromRunId',
-      'sourceDesignId', 'sourceDesignRevisionId'
+      'sourceDesignId', 'sourceDesignRevisionId', 'botId'
     ]);
     uuidArray(task, 'forkedAlternativeTaskIds', 'tasks');
     settings(task.agentSettings, 'tasks.agentSettings');
@@ -245,7 +246,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
     ], new Set(['diffStat']));
     optionalStrings(snapshot, 'gitSnapshots', [
       'headSha', 'branch', 'baseRef', 'baseSha', 'upstreamRef', 'upstreamSha',
-      'operationInProgress', 'treeSha', 'wholeTreeSha'
+      'operationInProgress', 'treeSha', 'wholeTreeSha', 'changeId'
     ]);
     uuidFields(snapshot, 'gitSnapshots', ['id', 'taskId', 'iterationId', 'worktreeId']);
     optionalUuidFields(snapshot, 'gitSnapshots', ['diffArtifactId']);
@@ -776,6 +777,7 @@ function validateInteractions(state: StoreState): void {
     if (request.decision !== undefined) {
       interactionDecision(request.type as string, request.decision, request.request);
     }
+    optionalEnumField(request, 'answeredBy', ['APP'], 'interactionRequests');
     protocolReference(request.requestRawMessage, 'interactionRequests.requestRawMessage');
     if (request.requestRawMessage.direction !== 'INBOUND') invalid('interactionRequests');
     if (request.responseRawMessage !== undefined) {
@@ -1144,7 +1146,7 @@ export function validatePullRequestObservation(observation: {
 function pullRequestRecord(record: object): void {
   optionalInteger(record, 'number', 'pullRequests', 1);
   optionalStrings(record, 'pullRequests', [
-    'url', 'state', 'headRefName', 'headRefOid', 'baseRefName', 'title'
+    'url', 'state', 'headRefName', 'headRefOid', 'baseRefName', 'mergedBy', 'title'
   ], new Set(['title']));
   enumField(record, 'status', PULL_REQUEST_STATUSES, 'pullRequests');
   optionalUuidFields(record, 'pullRequests', ['bodyArtifactId']);
@@ -1275,7 +1277,7 @@ function projection(value: unknown): void {
     const review = persistedRecord(record.agentReview, 'tasks.projection');
     enumField(review, 'status', REVIEW_GATE_STATUSES, 'tasks.projection');
     optionalStrings(review, 'tasks.projection', [
-      'reviewedHeadSha', 'reviewedDirtyFingerprint', 'reviewedTreeSha', 'summary'
+      'reviewedHeadSha', 'reviewedDirtyFingerprint', 'reviewedTreeSha', 'reviewedChangeId', 'summary'
     ], new Set(['summary']));
     optionalUuidFields(review, 'tasks.projection', [
       'runId', 'sourceRunId', 'reviewedGitSnapshotId', 'finalArtifactId'
@@ -1451,6 +1453,7 @@ export function validateChat(chat: Record<string, unknown>): void {
     uuidField(plan, 'runId', collection);
     if (plan.began !== undefined && plan.began !== true) invalid(collection);
     if (plan.tries !== undefined) integer(plan, 'tries', collection, 1);
+    if (plan.fromBot !== undefined) botAuthor(plan.fromBot, collection);
   }
 }
 
@@ -1463,6 +1466,16 @@ function validateChatPause(value: unknown, collection: 'chats'): void {
 }
 
 /** A message's own fields, checked again at each change of it. */
+function botAuthor(value: unknown, collection: string): void {
+  const author = persistedRecord(value, collection);
+  uuidField(author, 'botId', collection);
+  stringField(author, 'name', collection);
+  uuidArray(author, 'noteIds', collection);
+  if (author.asked !== undefined) uuidArray(author, 'asked', collection);
+  if (author.says !== undefined) stringField(author, 'says', collection);
+  if (author.begins !== undefined && author.begins !== true) invalid(collection);
+}
+
 export function validateChatMessage(message: Record<string, unknown>): void {
   const collection = 'chatMessages';
   stringField(message, 'text', collection, true);
@@ -1470,7 +1483,7 @@ export function validateChatMessage(message: Record<string, unknown>): void {
   enumField(message, 'delivery', ['NEXT_STEP', 'AFTER_TURN'] as const, collection);
   enumField(message, 'state', ['WAITING', 'HANDED_OVER', 'READ', 'NOT_SENT', 'NOT_KNOWN'] as const, collection);
   optionalUuidFields(message, collection, ['runId', 'sessionId']);
-  optionalStrings(message, collection, ['detail']);
+  optionalStrings(message, collection, ['detail', 'output']);
   // Only a waiting message can be held, and what an agent has names the turn that carried it.
   if (message.held !== undefined && (message.held !== true || message.state !== 'WAITING')) invalid(collection);
   if (['HANDED_OVER', 'READ', 'NOT_KNOWN'].includes(message.state as string) && message.runId === undefined) invalid(collection);
@@ -1480,6 +1493,17 @@ export function validateChatMessage(message: Record<string, unknown>): void {
     uuidField(sender, 'chatId', collection);
     stringField(sender, 'title', collection);
   }
+  if (message.wake !== undefined) {
+    const wake = persistedRecord(message.wake, collection);
+    stringArray(wake, 'notices', collection);
+    uuidArray(wake, 'taskIds', collection);
+    optionalUuidFields(wake, collection, ['rewrites']);
+  }
+  if (message.fromBot !== undefined) {
+    botAuthor(message.fromBot, collection);
+  }
+  // One message has one author: the person, a chat's agent, a bot or the app.
+  if ([message.sender, message.wake, message.fromBot].filter((author) => author !== undefined).length > 1) invalid(collection);
   if (message.needsYes !== undefined && (message.needsYes !== true || message.state !== 'WAITING' || message.sender === undefined)) invalid(collection);
   optionalUuidFields(message, collection, ['replyTo']);
   if (message.subject !== undefined) askSubject(message.subject);

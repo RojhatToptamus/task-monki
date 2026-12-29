@@ -10,6 +10,7 @@ import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { NO_PLACES, step, visit, type Place, type PlaceHistory } from '../model/placeHistory';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
+import { opensOnChats } from '../model/workspaceLayout';
 import { Button } from '../parts/Button';
 import { Window } from '../parts/Window';
 import { RAIL, RailItem } from './AppNavigation';
@@ -146,7 +147,7 @@ export function App({ platform }: { platform: Platform }) {
   // Else the page opens where its address points: a task, such as a pull request's, or a view.
   const { location } = platform;
   const [view, setView] = useState<AppView>(() => (platform.designFrames?.designId ? 'designs' : platform.initialSettings ? 'settings'
-    : appViewOf(location?.read().view) ?? 'board'));
+    : appViewOf(location?.read().view) ?? (platform.local && opensOnChats() ? 'chats' : 'board')));
   const [shown, setShown] = useState<ShownTask | undefined>(() => {
     const task = location?.read().task;
     return task ? { taskId: task } : undefined;
@@ -288,6 +289,11 @@ export function App({ platform }: { platform: Platform }) {
         setShown((task) => (task?.hostId === localHostId && task?.taskId === taskId ? undefined : task));
       },
       showView,
+      showSettings: (section) => {
+        showView('settings');
+        setSettingsSection(section);
+        setSettingsRequests((count) => count + 1);
+      },
       find: () => setFinding(true),
       reset: () => {
         setShown(undefined);
@@ -323,6 +329,8 @@ export function App({ platform }: { platform: Platform }) {
 /** Back and Forward, as in every window that shows one page after another. */
 const BACK_KEYS: Keys = { code: 'BracketLeft', name: '[' };
 const FORWARD_KEYS: Keys = { code: 'BracketRight', name: ']' };
+/** The main bot, from everywhere. */
+const BOT_KEYS: Keys = { code: 'KeyJ', name: 'J' };
 
 /** Whether two addresses name one place: the same task, or with none the same view, the board by default. */
 function samePlace(a: AppPlace, b: AppPlace): boolean {
@@ -414,7 +422,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   useTeamRepositories(session?.member ? session.client : undefined, creatableTeams(session?.member?.memberships));
   const personId = session?.member?.user.id;
   const invitations = session?.member?.invitations.length ?? 0;
-  const navCounts = listCounts(listedTasks, personId);
+  const navCounts = listCounts(listedTasks, personId, local?.bots);
 
   // The open task, by its host: a link's from the lists, which are read once more for one just
   // created that they do not list yet; one they then do not list shows nothing.
@@ -505,7 +513,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const place: Place = openTask ? { view, task: { hostId: openTask.hostId, taskId: openTask.taskId }, ...(openTask.tab ? { tab: openTask.tab } : {}) }
     : { view, ...(view === 'board' && selectedBoard ? { boardId: selectedBoard.id } : {}), ...(view === 'settings' && shared.settingsSection ? { section: shared.settingsSection } : {}),
       ...(view === 'chats' && local?.open ? { chat: local.open.chat } : {}), ...(view === 'designs' && local?.open?.designId ? { designId: local.open.designId } : {}) };
-  const placeNow = shown && !openTask ? undefined : JSON.stringify(place);
+  // On its way to the bot it is at no place yet.
+  const arrives = view === 'chats' && Boolean(local?.open?.chat.main);
+  const placeNow = (shown && !openTask) || arrives ? undefined : JSON.stringify(place);
   const { setHistory } = shared;
   useEffect(() => { if (placeNow) setHistory((history) => visit(history, JSON.parse(placeNow) as Place)); }, [placeNow, setHistory]);
   const there = (seen: Place) => (seen.task ? listedTasks.some((item) => item.id === seen.task!.taskId) || Boolean(session?.tasks.some((task) => task.taskId === seen.task!.taskId))
@@ -556,6 +566,18 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   });
+
+  const toBot = appModalOpen || shared.newTaskOpen ? undefined : local?.chats.bot;
+  useEffect(() => {
+    if (!toBot) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !keysPressed(event, BOT_KEYS)) return;
+      event.preventDefault();
+      toBot();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [toBot]);
 
   const saveView = async (input: CreateBoardRequest) => {
     const editing = shared.boardEditor;
@@ -649,8 +671,10 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const offersDesigns = Boolean(local && platform.local?.designs) || runnersOfferDesigns;
   const designsShow = view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns);
   const newTaskLeads = !shown && isTasksView(view) && !engine;
+  // The bot comes once this computer is set up.
+  const setsUp = arrives && Boolean(local?.column && local.column.repositorySetupState !== 'complete');
   // A page with a list has its own bar and its own New.
-  const listPage = !shown && (designsShow || (view === 'chats' && Boolean(local) && !engine));
+  const listPage = !shown && (designsShow || (view === 'chats' && Boolean(local) && !engine && !setsUp));
   const rail = (
     <>
       <RailItem {...RAIL.inbox} count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
@@ -691,7 +715,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
         <LeaveWordsDialog host={platform.local ? hostWords(platform.local.host.facts) : ''} onStay={() => answerLosing(false)} onLeave={() => answerLosing(true)} />
       ) : null}</Presence>
       <Presence>{shared.finding && localHost && local?.find ? (
-        <Find client={localHost} designs={Boolean(platform.local?.designs)} repositories={local.find.repositories} designsFirst={showsView && view === 'designs'}
+        <Find client={localHost} designs={Boolean(platform.local?.designs)} {...(local.bots ? { bots: local.bots.bots } : {})} repositories={local.find.repositories} designsFirst={showsView && view === 'designs'}
           steps={findSteps()} onChoose={local.find.open} onClose={() => shared.setFinding(false)} />
       ) : null}</Presence>
       <Presence>{shared.newTaskOpen ? (
@@ -740,12 +764,18 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       window.requestAnimationFrame(() => { if (document.activeElement === document.body) refs.appRootRef.current?.focus({ preventScroll: true }); });
     };
     const page = (item: { label: string }, open: () => void, finds?: string): FindStep => ({ id: `page:${item.label}`, label: item.label, run: to(open), ...(finds ? { finds } : {}) });
+    const mainBot = engine ? undefined : local?.bots?.bots.find(({ main, state }) => main && state !== 'OFF');
     const newKeys = keysName(LIST_KEYS.begin);
     // The keys that begin something new make a Design where the Designs show.
     const onDesigns = showsView && view === 'designs';
     const themes: Array<[Appearance['theme'], string]> = [['light', 'Light'], ['dark', 'Dark'], ['device', 'Device']];
     const settings = settingsSections({ local: Boolean(platform.local), server: Boolean(platform.local?.host.facts.server), servers: servers !== undefined, team: shared.teamOffered, signedIn: Boolean(session), memberships: session?.member?.memberships });
     return [
+      ...(mainBot ? [{ key: 'bot', steps: [
+        { id: 'bot', label: `Go to ${mainBot.name}`, keys: keysName(BOT_KEYS), run: local!.chats.bot },
+        ...(mainBot.state === 'ON' ? [{ id: 'away', label: 'Going away…', finds: 'permission allow night', run: local!.bots!.goAway }] : []),
+        { id: 'new-bot', label: 'New bot', run: to(local!.chats.beginBot) }
+      ] }] : []),
       { key: 'new', steps: [
         ...(newTaskClosed && !newTaskWait ? [] : [{ id: 'new-task', label: 'New task', ...(newTaskWait ? { held: newTaskWait } : {}), run: openNewTask }]),
         ...(local && !engine ? [{ id: 'new-chat', label: 'New chat', ...(onDesigns ? {} : { keys: newKeys }), run: () => { local.chats.begin(); writeInNew(); } }] : []),
@@ -780,7 +810,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     )
   ) : shown ? (
     <TaskPageSkeleton tab={shown.tab} titlebarSlot={taskTitlebarSlot} />
-  ) : neverRead && local?.loading && !engine && view !== 'settings' && !isLocalView(view) ? (
+  ) : neverRead && local?.loading && !engine && view !== 'settings' && (!isLocalView(view) || !local.open || arrives) ? (
     <Page busy><Skeleton /></Page>
   ) : designsShow ? (
     <DesignsPage
@@ -797,7 +827,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     />
   ) : isLocalView(view) && local && engine ? (
     ownPage(view === 'chats' ? 'Chats' : view === 'designs' ? 'Designs' : 'Previews', engine.content)
-  ) : (view === 'previews' || view === 'chats') && local ? (
+  ) : (view === 'previews' || (view === 'chats' && !setsUp)) && local ? (
     local.page(view, taskTitlebarSlot)
   ) : (
     <MainColumn
@@ -824,7 +854,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
         onPreviewThemePreset: shared.setPreviewThemePreset,
         ...(storesWait ? { cover: storesWait } : {})
       }}
-      {...(local?.column ? { local: { ...local.column, teamSignedIn: Boolean(session) } } : {})}
+      {...(local?.column ? { local: { ...local.column, teamSignedIn: Boolean(session), ...(local.bots ? { bots: local.bots } : {}) } } : {})}
       {...(listsWait ? { wait: listsWait } : {})}
       onSetUpTeam={(organizationId) => openSettingsAt(`team:${organizationId}`)}
     />

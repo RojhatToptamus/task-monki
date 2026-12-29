@@ -11,6 +11,10 @@
 .p-composer > ul,
 .p-composer__top { padding: 16px var(--p-composer-inset, var(--p-inset)) 0; }
 
+/* While it comes out of another card its words wait until it has its size. */
+.p-composer[data-expand-motion] > * { animation: p-composer-words var(--motion-ride) var(--ease-out); }
+@keyframes p-composer-words { from, 40% { opacity: 0; } }
+
 /* The tools: how the words go at the left, what stands beside the button at the right. */
 .p-composer__toolbar { --p-hang: 0; display: flex; align-items: center; gap: var(--p-tools-gap, 8px); min-width: 0; padding: var(--p-tools-pad, 8px 12px 12px calc(var(--p-inset) - 8px)); border-top: 1px solid var(--p-tools-line, transparent); }
 /* The hint takes only the room that the others leave, so it is the first to be cut. */

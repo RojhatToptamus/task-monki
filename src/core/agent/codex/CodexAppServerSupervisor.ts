@@ -18,6 +18,7 @@ import {
 import { spawnOwnedPortable } from '../../process/ownedProcess';
 import type { AgentProviderRuntimeStore } from '../AgentRuntimeStore';
 import { CodexRpcClient } from './CodexRpcClient';
+import { codexNode } from './codexNode';
 import {
   CODEX_APP_SERVER_ARGV,
   CodexRuntimeResolutionError,
@@ -90,6 +91,8 @@ export interface CodexAppServerSupervisorOptions {
    * (`account/login/start` with `apiKey`). Never on argv, in the environment or in a journal.
    */
   readApiKey?: () => Promise<string>;
+  /** Prepares the home before each start, for the Codex that starts, and answers with values of its configuration (`-c`). */
+  prepareHome?: (executable: string) => Promise<readonly string[]>;
   runtimeResolver?: typeof resolveCodexRuntime;
   argvResolver?: typeof resolveCodexAppServerArgv;
   spawnProcess?: typeof spawnOwnedPortable;
@@ -160,6 +163,8 @@ export class CodexAppServerSupervisor {
   private lifecycleFailure?: Error;
   private runtimeDiagnostics: CodexRuntimeProbeResult[] = [];
   private found?: OwnInstall;
+  /** What a restricted command reads to run the Node on the search path of the last start (`codexNode`). */
+  nodeReadRoots: readonly string[] = [];
   /** A key read for a start: redacted from every diagnostic and journal of this supervisor. */
   private readonly secretValues: string[] = [];
   private apiKeyLoginFailureReason?: string;
@@ -425,6 +430,8 @@ export class CodexAppServerSupervisor {
       this.assertStartupActive();
       const executable = runtime.executable;
       const runtimeVersion = runtime.version;
+      const ofHome = await this.options.prepareHome?.(executable) ?? [];
+      this.assertStartupActive();
       const argv = [
         ...(await (this.options.argvResolver ?? resolveCodexAppServerArgv)({
           executable,
@@ -435,7 +442,8 @@ export class CodexAppServerSupervisor {
         })),
         ...(this.options.credentialsStore
           ? ['-c', `cli_auth_credentials_store="${this.options.credentialsStore}"`]
-          : [])
+          : []),
+        ...ofHome.flatMap((value) => ['-c', value])
       ];
       this.assertStartupActive();
       const apiKey = await this.readApiKeyForStart();
@@ -464,14 +472,16 @@ export class CodexAppServerSupervisor {
       // Native distributions can supply sibling companion tools without adding
       // them to the child PATH. Keep those helpers available in the sandbox.
       const companionDirectory = await codexCompanionDirectory(executable);
-      environment.PATH = [
+      const node = await codexNode([
         gitDirectory,
         ...(companionDirectory ? [companionDirectory] : []),
         ...(environment.PATH ?? '').split(path.delimiter).filter(
           (candidate) => candidate && path.resolve(candidate) !== gitDirectory &&
             path.resolve(candidate) !== companionDirectory
         )
-      ].join(path.delimiter);
+      ].join(path.delimiter));
+      environment.PATH = node.searchPath;
+      this.nodeReadRoots = node.readRoots;
       this.assertStartupActive();
       child = (this.options.spawnProcess ?? spawnOwnedPortable)(executable, argv, {
         cwd: this.options.cwd,

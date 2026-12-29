@@ -51,6 +51,7 @@ async function start(): Promise<void> {
     profileRoot,
     appVersion: process.env.npm_package_version ?? 'development',
     defaultRepositoryPath,
+    bots: true,
     executables: nodeHostExecutables(process.cwd()),
     service: ({ persistence }) => ({
       // A same-user provider process can read ordinary filesystem secrets. Keep
@@ -73,12 +74,13 @@ async function start(): Promise<void> {
             designBrowserRuntime: {
               async attest() {},
               async recover() {},
-              async openCandidate() {
+              async open() {
                 throw new Error('The deterministic Design seed does not start browser automation.');
               },
               async inspect() {
                 throw new Error('The deterministic Design seed does not start browser automation.');
               },
+              async read() { return { address: '', title: '', outline: '', errors: [] }; },
               abortRun() {},
               async closeRun() {},
               async shutdown() {}

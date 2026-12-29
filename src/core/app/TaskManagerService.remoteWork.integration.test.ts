@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -290,6 +291,10 @@ describe('TaskManagerService remote work', () => {
     expect(merged.task.workflowPhase).toBe('DONE');
     expect(merged.events.filter((event) => event.type === 'PR_MERGE_REQUESTED').map((event) => event.payload))
       .toEqual([{ number: 14, headSha: head, method: 'SQUASH', deleteBranch: true }]);
+    // The next merge in this project begins with what the person chose, and no merge of a bot changes that.
+    const asked = merged.events.find((event) => event.type === 'PR_MERGE_REQUESTED')!;
+    await scenario.store.appendEvent({ ...asked, id: randomUUID(), receivedAt: new Date(Date.parse(asked.receivedAt) + 1_000).toISOString(), payload: { ...asked.payload as object, method: 'REBASE', botId: 'bot-1' } });
+    expect(await scenario.service.readPullRequestMergeOptions({ taskId: task.id })).toMatchObject({ methods: ['MERGE', 'SQUASH', 'REBASE'], defaultMethod: 'SQUASH', chosen: 'SQUASH' });
   }, 90_000);
 
   it('merges a pull request that moved beside the task\'s work, committing that work first, and pushes the merge without running its hooks', async () => {
@@ -815,7 +820,7 @@ describe('TaskManagerService remote work', () => {
     // Branch protection holds it for review: not mergeable, and not a block of its own.
     expect((await scenario.service.getTaskDetail(task.id)).mergeSnapshots[0]).toMatchObject({ status: 'NOT_MERGED' });
     const feedback = parsePullRequestFeedback(await scenario.service.readArtifact({ artifactId: rollup.feedback!.artifactId }), 9)!;
-    expect(feedback).toMatchObject({ provider: 'GITHUB', number: 9, headSha: head, viewer: 'octo-tester' });
+    expect(feedback).toMatchObject({ provider: 'GITHUB', number: 9, headSha: head, viewer: 'dana' });
     expect(feedback.discussions.find((discussion) => discussion.id === 'PRRT_open')).toMatchObject({
       kind: 'THREAD', path: 'save.js', side: 'NEW', line: 2, resolvable: true, resolved: false,
       // A hidden HTML comment and a minimized reply never reach the person, so they never reach an agent.

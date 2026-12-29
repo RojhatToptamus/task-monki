@@ -14,7 +14,8 @@ stands exactly on it, there and in the title of the page, and nothing around it 
 
 **The Inbox** has one row for each task that waits for the person: the kind of the decision, the title, why
 it waits, one recorded fact, and its age. A plain question about a command can be answered in the row.
-With nothing in it, one sentence says so.
+With nothing in it, one sentence says so. What a bot asks has a row of its own with the bot's character, and its
+answers stand in the row. A led task has no second row while its bot looks after it or asks for it.
 
 A review that ended waits in one of four words, the same on the card and in the Inbox: Agent asked a
 question, Review failed, Fixes ready for review, Needs changes. It also says so in a toast, except on a page
@@ -58,6 +59,9 @@ out while another gate says what holds it. It has no steps. A list of checks ope
 
 **The history** has the date once for each day, then what happened, when and who recorded it. Debug holds the
 whole record.
+
+**A task that a bot leads** says so in its details, **Handled by**, with **Take over**. Another task offers
+**Hand to** there. The brief of a bot tells which notes went to the agent, and opens them.
 
 ## Review
 
@@ -141,12 +145,38 @@ then sends it. Shift+Cmd+F gives a file the whole page.
 - **New project** is a dialog with a name and a folder. Either changes both, and the folder's line is all that is
   made. It opens from that menu, from New task, which it stands in for, and from **Make it a task** in a chat
   without a project, with the chat's name in it.
+- **A folder without a commit** opens one dialog, wherever it is chosen: the files of the first commit, what stays
+  out and why, and **Set up Git**. Nothing is made before that step. What holds a secret is told, and no choice
+  puts it in. What only looks like one stays out until the person checks it.
 - **Find** (Cmd+K) is one field over the page. Under it stand tasks, chats and Designs, each under its own name,
   then the steps of the app: what can be begun, the pages, the parts of Settings and the other themes, each with
   its keys. Without words the things that changed last lead. With words, what was found stands before the steps
   that fit, also archived things, and a row shows the words around the place that was found. More than a few of
-  one kind fold behind one row. A task opens on its page, or on the page of the chats in its chat. **Find in a chat** (Cmd+F) stands at the top right of the
+  one kind fold behind one row. What a bot and the person said, the notes, and the files of the projects by their
+  names stand after them. A task opens on its page, or on the page of the chats in its chat. **Find in a chat** (Cmd+F) stands at the top right of the
   chat and says which place of how many it shows.
+- **Bots stand over the groups**, each with its character and one line for how it is. Under it stands its work:
+  what needs the person, what works, one line for what waits for a task, and one for what is done today. A led task
+  stands there alone. Of a bot that is not open the list shows what needs the person and up to four more. While
+  the pointer is on the list, a row that changes says so in its place. The app opens where the person left it, on
+  Chats or on the tasks. Cmd+J leads to the main bot from every page.
+- **The chat of a bot** has the bot at the field, on whose edge it sits. What only the person can settle is one card
+  between the two, one at a time. A short talk stands at the field, and an empty one is the bot alone with its field
+  in the middle. Its first page is one card with its projects, agents and notes, and **Get started**.
+- **The chat of a task that a bot leads** begins with the life of the task in one line. At its field stands that
+  the bot waits while the person writes, with **Take over**. A red check says its cause in a card.
+- **A bot's other pages** stand in its title bar beside Chat: **Goals**, **Memory** and **Agents**. They are read, so
+  what can be changed is a word in a sentence that opens its choices. An empty page says in one sentence what comes
+  there.
+  - Goals has one goal large, with the values that the app measured as a line and what the bot would do next. The
+    others have a row each. What comes up is one sentence, and opens as a list by its days.
+  - Memory has the notes about the person, then those of each project. A note opens in its place, where its words and
+    where it counts can change. A forgotten one can be restored.
+  - Agents has the rules of who does what as sentences, then one row for each agent with what is left of its limit.
+- **What a bot is allowed until a time** is one line in its title bar, which opens the list and **End now**.
+- **New bot** is in the menu of the list, in the bot's own menu and in Find. It asks what the bot does, and offers
+  four that are ready. Then one page has the purpose in the field that the character sits on, and all else as
+  one sentence whose words can be changed. The bot opens on its own first page.
 - **The groups of a list** are Needs you, Pinned in the person's own order, then the rest by time or by
   project. Archived is one row at the foot. Archive takes the row away at once and offers Undo. Delete
   asks first and says what goes and what stays.
@@ -188,6 +218,9 @@ agent's settings. The foot has Cancel, **Create task** and **Start work**, which
 - **Agents** has one row for each agent: its mark, its name and its state. One row is open at a time. It holds the
   ways to connect, the step of the chosen way, the switch and the options. A computer without a keychain keeps no
   key, and says so in place of the key's field.
+- **Bots** has the main bot with its four settings under its character, then a row for each other bot, which opens to
+  its purpose, its projects and the same settings. What a person can say in the chat is no setting. Deleting one
+  says that its notes and tasks stay.
 - **Models** has the default model of each role. A role whose agent is off keeps its model and says so.
   Nothing else takes its place, and its work waits with that reason.
 - **The menu of models** has one group for each agent. Agents that are not connected share the last row, which
@@ -195,7 +228,8 @@ agent's settings. The foot has Cancel, **Create task** and **Start work**, which
 - A task whose agent is signed out offers to connect it in place of Retry and Continue.
 
 **The first setup** is one column of the same rows: the project, the agent and Git, then **Finish setup**,
-which only Git can hold.
+which only Git can hold. That step opens Chats on the main bot, which is there from then on, also where Git came
+only during the setup.
 
 ## This computer while its host is not ready
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CLIENT_TOOL_MAX_IMAGES, CLIENT_TOOL_MAX_IMAGES_BYTES } from '../../../shared/clientTools';
 import {
   CLIENT_TOOL_MAX_IMAGE_BYTES,
   CLIENT_TOOL_MAX_TEXT_BYTES,
@@ -12,22 +13,21 @@ describe('ClientToolContract', () => {
     expect(
       clientToolContent({
         text: 'observed',
-        image: { mimeType: 'image/png', bytes: Buffer.from('png'), width: 640, height: 480 }
+        images: ['one', 'two'].map((name) => ({ mimeType: 'image/png' as const, bytes: Buffer.from(name), width: 640, height: 480 }))
       })
     ).toEqual([
       { type: 'text', text: 'observed' },
-      { type: 'image', data: Buffer.from('png').toString('base64'), mimeType: 'image/png' }
+      ...['one', 'two'].map((name) => ({ type: 'image', data: Buffer.from(name).toString('base64'), mimeType: 'image/png' }))
     ]);
   });
 
   it('rejects oversized tool output and redacts path-bearing failures', () => {
     expect(() => clientToolContent({ text: 'x'.repeat(CLIENT_TOOL_MAX_TEXT_BYTES + 1) })).toThrow('text result is too large');
-    expect(() =>
-      clientToolContent({
-        text: 'observed',
-        image: { mimeType: 'image/png', bytes: Buffer.alloc(CLIENT_TOOL_MAX_IMAGE_BYTES + 1), width: 1, height: 1 }
-      })
-    ).toThrow('image result is invalid');
+    const images = (count: number, size: number) => Array.from({ length: count }, () => ({ mimeType: 'image/png' as const, bytes: Buffer.alloc(size), width: 1, height: 1 }));
+    // One that is too large, too many, and some that are too large together.
+    for (const given of [images(1, CLIENT_TOOL_MAX_IMAGE_BYTES + 1), images(CLIENT_TOOL_MAX_IMAGES + 1, 1), images(3, CLIENT_TOOL_MAX_IMAGES_BYTES / 3 + 1)]) {
+      expect(() => clientToolContent({ text: 'observed', images: given })).toThrow('image result is invalid');
+    }
     expect(safeClientToolFailure(new Error('/private/tmp/evidence.png failed'))).toBe('The tool operation failed.');
     expect(safeClientToolFailure(new Error('Choose one supported operation.'))).toBe('Choose one supported operation.');
   });

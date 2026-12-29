@@ -7,7 +7,9 @@ import { turnFailure, type TurnFailure } from '../../../shared/turnFailure';
 import { sessionTurn, type LiveMessage, type SessionEntry, type SessionStep, type SessionTurn } from '../agentSession';
 import type { LiveOutput } from '../liveOutput';
 import { turnWorkingSince } from '../runProgress';
+import { stepObject, workingStep } from '../../../shared/overviewRunActivity';
 import { pluralize } from '../formatting';
+import type { BotSaid } from '../../../shared/bot';
 import type { WorkingMarkState } from './workingMark';
 
 /** What stands in a chat, from the first words to the newest. */
@@ -16,7 +18,9 @@ export type ChatBlock =
   /** A message with no turn to stand in: it is on its way, it was not sent, or that is not known. */
   | { kind: 'message'; key: string; message: ChatMessage; starting: boolean }
   /** Messages the person left behind by going back, at the place where they stood. */
-  | { kind: 'aside'; key: string; version: string; count: number };
+  | { kind: 'aside'; key: string; version: string; count: number }
+  /** Words of a bot that no turn holds any more, or that it said by itself, with what the person had written before them. */
+  | { kind: 'kept'; key: string; said: BotSaid; message?: ChatMessage };
 
 /** What a chat's page reads of its task. */
 export type ChatRecords = Pick<TaskDetailSnapshot,
@@ -83,6 +87,12 @@ export interface ChatThreadOptions {
   blocker?: ChatBlocker;
   /** The names of the other chats that the turns' steps are about. */
   chatNames?: ReadonlyMap<string, string>;
+  /** A bot's chat: what the person wrote stands in it at once and stays there, also while its agent is away. */
+  bot?: {
+    said: readonly BotSaid[];
+    /** The turns that show the card of a task. */
+    shows?: ReadonlySet<string>;
+  };
 }
 
 export function chatOf(detail: Pick<TaskDetailSnapshot, 'chats' | 'task'>, chatId: string): Chat | undefined {
@@ -138,23 +148,29 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
     if (causes.get(id)?.kind === 'STARTING' && cause.kind === 'CAPACITY') causes.set(id, cause);
   }
   // A message that goes out now stands in the chat, not among those that wait.
-  const leaves = (message: ChatMessage) => Boolean(message.runId) || ['STARTING', 'NEXT_STEP'].includes(causes.get(message.id)?.kind ?? '');
-  const waiting = messages.filter((message) => message.state === 'WAITING' && !message.setAside && !leaves(message))
+  const leaves = (message: ChatMessage) => Boolean(message.runId) || ['STARTING', 'NEXT_STEP', ...(options.bot ? ['PAUSED'] : [])].includes(causes.get(message.id)?.kind ?? '');
+  // What the app says to a bot is no message in its chat, also not in the moment before its turn begins.
+  const spoken = messages.filter((message) => !message.wake);
+  const waiting = spoken.filter((message) => message.state === 'WAITING' && !message.setAside && !leaves(message))
     .map((message) => ({ message, cause: causes.get(message.id) ?? { kind: 'PAUSED' as const } }));
   const known = new Set(runs.map((run) => run.id));
   // A joined message whose turn is on the page stands inside that turn.
   const loose = messages.filter((message) => !message.setAside && !(message.runId && known.has(message.runId) && message.state !== 'NOT_SENT') &&
     (message.state !== 'WAITING' || leaves(message)) && message.state !== 'READ');
   const blocks: Array<ChatBlock & { at: string }> = [
-    ...turns.filter((turn) => !unsentStart(turn, messages)).map(turnBlock),
-    ...loose.map((message) => ({ kind: 'message' as const, key: message.id, message, starting: message.state === 'WAITING', at: message.createdAt })),
-    ...asideNotes(messages)
+    ...turns.filter((turn) => !unsentStart(turn, messages) && !(options.bot && isSilent(turn, options.bot))).map(turnBlock),
+    ...loose.filter((message) => !message.wake).map((message) => ({ kind: 'message' as const, key: message.id, message, starting: message.state === 'WAITING', at: message.createdAt })),
+    ...asideNotes(messages),
+    ...(options.bot?.said ?? []).filter(({ runId }) => !runId || !known.has(runId)).map((said) => {
+      const message = messages.find(({ order, runId, wake }) => order === said.afterOrder && !wake && (!runId || !known.has(runId)));
+      return { kind: 'kept' as const, key: said.id, said, ...(message ? { message } : {}), at: message?.createdAt ?? said.at };
+    })
   ];
   blocks.sort((left, right) => left.at.localeCompare(right.at));
   return {
     chat, blocks, requests, waiting,
     ...(last ? { turn: last } : {}),
-    working: Boolean(active) || loose.some((message) => message.state === 'WAITING')
+    working: Boolean(active) || loose.some((message) => message.state === 'WAITING' && causes.get(message.id)?.kind !== 'PAUSED')
   };
 }
 
@@ -198,6 +214,14 @@ function turnBlock(turn: ChatTurn): Extract<ChatBlock, { kind: 'turn' }> & { at:
   const block = { kind: 'turn' as const, key: turn.run.id, turn, at: turn.message?.createdAt ?? turn.run.startedAt };
   turnBlocks.set(turn, block);
   return block;
+}
+
+/**
+ * A turn that the app opened shows while it works and by what the bot told or showed the person in it: its answer reaches nobody.
+ * One that only writes an answer again shows in the turn of that answer.
+ */
+function isSilent({ message, run, working }: ChatTurn, { said, shows }: NonNullable<ChatThreadOptions['bot']>): boolean {
+  return Boolean(message?.wake) && (Boolean(message!.wake!.rewrites) || !working) && !said.some(({ runId }) => runId === run.id) && !shows?.has(run.id);
 }
 
 /** A turn that failed before its agent had the words says so on the message, which stands alone. */
@@ -248,24 +272,14 @@ function chatTurn(run: RunRecord, items: readonly AgentItemRecord[], turn: Sessi
 
 /** What a working turn does now, and the step it does it in. */
 function activeStep(turn: SessionTurn): { step?: SessionStep; working: Omit<ChatWorking, 'since'> } {
-  const { run } = turn;
-  if (run.status === 'QUEUED' || run.status === 'STARTING') return { working: { state: 'thinking', words: 'Starting' } };
-  if (run.status === 'INTERRUPTING') return { working: { state: 'thinking', words: 'Stopping' } };
   const last = turn.entries.at(-1);
-  if (last?.kind === 'message' && last.author === 'Agent') return { working: { state: 'writing', words: 'Writing' } };
+  if (last?.kind === 'message' && last.author === 'Agent') return { working: workingStep(turn.run.status, 'WORDS') };
   // The person's words that arrive meanwhile end no step.
   const latest = [...turn.entries].reverse().find((entry) => entry.kind !== 'message' || entry.author === 'Agent');
   const step = latest?.kind === 'steps' ? latest.steps.at(-1) : undefined;
-  if (step?.kind !== 'tool' || step.row.status !== 'active') return { working: { state: 'thinking', words: 'Thinking' } };
-  const { row } = step;
-  const object = objectOf(row.detail, row.detailKind);
-  const output = row.execution?.output;
-  switch (row.kind) {
-    case 'command': return { step, working: { state: 'running', words: `Running ${object ?? 'a command'}`, ...(output ? { output } : {}) } };
-    case 'context': return { step, working: { state: 'reading', words: `${row.label} ${object ?? 'files'}` } };
-    case 'file': return { step, working: { state: 'running', words: `Changing ${object ?? 'files'}` } };
-    default: return { step, working: { state: 'running', words: `${row.label} ${object ?? 'a tool'}` } };
-  }
+  const working = workingStep(turn.run.status, step?.kind === 'tool' ? step.row : undefined);
+  // A turn that starts, stops or thinks names no step, so none leaves the lines above.
+  return step && working.state !== 'thinking' ? { step, working } : { working };
 }
 
 function sentencePart({ label, detail }: { label: string; detail?: string }): string {
@@ -274,16 +288,6 @@ function sentencePart({ label, detail }: { label: string; detail?: string }): st
 
 function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-const OBJECT_LIMIT = 60;
-
-/** The object of a step as a line can hold it: a command's first line, without the way to its folder. */
-function objectOf(detail: string | undefined, kind: string | undefined): string | undefined {
-  let text = detail?.split('\n')[0]?.trim();
-  if (!text) return undefined;
-  if (kind === 'command') text = text.replace(/^cd\s+\S+\s*&&\s*/u, '');
-  return text.length > OBJECT_LIMIT ? `${text.slice(0, OBJECT_LIMIT - 1).trimEnd()}…` : text;
 }
 
 /**
@@ -312,7 +316,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
     if (step.kind === 'reasoning') continue;
     const { row } = step;
     for (const leaf of row.children?.length ? row.children : [row]) {
-      const object = objectOf(leaf.detail, leaf.detailKind);
+      const object = stepObject(leaf.detail, leaf.detailKind);
       if (leaf.label === 'Declined') { declined.push(object ?? 'a step'); seen('declined'); }
       else if (leaf.kind === 'command') { ran.push(object ?? 'a command'); ranFailed ||= leaf.status === 'failed' && leaf.tone === 'error'; seen('ran'); }
       else if (leaf.status === 'failed' && leaf.doing) { unfinished.push(sentencePart(leaf)); seen('unfinished'); }
@@ -331,7 +335,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
   const one = (items: readonly string[] | ReadonlySet<string>, noun: string) => {
     const [first] = items;
     const count = Array.isArray(items) ? items.length : (items as ReadonlySet<string>).size;
-    return count === 1 && first ? objectOf(first, 'path')! : pluralize(count, noun);
+    return count === 1 && first ? stepObject(first, 'path')! : pluralize(count, noun);
   };
   const phrases = order.map((kind) => {
     switch (kind) {
@@ -355,14 +359,14 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
 }
 
 /** The words of a cause above the field, with the agent's name where it is about the agent. */
-export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => string, agent: string, options: { time(at: string): string; endSaid?: boolean }): { words: string; needsPerson: boolean } {
+export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => string, agent: string, options: { time(at: string): string; endSaid?: boolean; /** Who the person talks with, where that is not the agent. */ who?: string | undefined }): { words: string; needsPerson: boolean } {
   // Who ran into it can be another agent than the one chosen since.
   const stopped = cause.kind === 'PAUSED' && cause.pause?.runtimeId ? nameOf(cause.pause.runtimeId) : agent;
   switch (cause.kind) {
     case 'AFTER_TURN':
     case 'EARLIER':
     case 'NEXT_STEP':
-    case 'STARTING': return { words: `When ${agent} is done`, needsPerson: false };
+    case 'STARTING': return { words: `When ${options.who ?? agent} is done`, needsPerson: false };
     case 'AFTER_ANSWER': return { words: 'After your answer', needsPerson: false };
     case 'NEEDS_YES': return { words: 'An agent of another chat wrote this', needsPerson: true };
     case 'REVIEW': return { words: 'After the review', needsPerson: false };

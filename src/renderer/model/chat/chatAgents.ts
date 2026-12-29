@@ -1,5 +1,6 @@
+import { accessIn } from '../../../shared/chat';
 import { AGENT_NAMES, isAgentId } from '../../../shared/agent';
-import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
+import { BOT_EXTENSION, projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import type { AgentExecutionPolicyPreset, AgentExecutionSettings, AgentModel, AgentRuntimeState } from '../../../shared/contracts';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import { systemConnectionId, type ConnectionSummary } from '../../../shared/connections';
@@ -24,8 +25,22 @@ export interface AgentCatalog {
 }
 
 /** The agents of a chat that changes no files, as a side chat or the Preview's: one that cannot answer there is not a choice. */
-export function agentsThat(catalog: AgentCatalog, work: 'READING_CHAT' | 'PREVIEW_AGENT'): AgentCatalog {
-  const runtimes = catalog.runtimes.filter((runtime) => projectAgentExecutionSupport(runtime.preflight.capabilities, work).supported);
+export function agentsThat(catalog: AgentCatalog, work: 'READING_CHAT' | 'PREVIEW_AGENT' | 'BOT'): AgentCatalog {
+  return withRuntimes(catalog, catalog.runtimes.filter((runtime) => projectAgentExecutionSupport(runtime.preflight.capabilities, work).supported));
+}
+
+/** The agents of a bot's chat: those that can speak for it, and those that say why they cannot now. */
+export function botAgents(catalog: AgentCatalog): AgentCatalog {
+  return withRuntimes(catalog, catalog.runtimes.filter(({ preflight }) => preflight.capabilities.extensions[BOT_EXTENSION]));
+}
+
+/** Why an agent cannot speak for a bot. */
+export function noVoiceReason({ preflight }: AgentRuntimeState): string | undefined {
+  const support = projectAgentExecutionSupport(preflight.capabilities, 'BOT');
+  return support.supported ? undefined : support.reason;
+}
+
+function withRuntimes(catalog: AgentCatalog, runtimes: AgentRuntimeState[]): AgentCatalog {
   if (runtimes.length === catalog.runtimes.length) return catalog;
   const ids = new Set(runtimes.map((runtime) => runtime.preflight.runtime.id));
   return { ...catalog, runtimes, models: catalog.models.filter((model) => ids.has(model.runtimeId)) };
@@ -180,12 +195,16 @@ export function modelWords(catalog: AgentCatalog, choice: Pick<AgentExecutionSet
   return { shown: twins.some((model) => model.runtimeId !== twins[0]!.runtimeId) ? `${whole} in ${agent}` : whole, spoken: named ? `${whole} in ${agent}` : whole };
 }
 
-/** What the next turn runs with, from the person's choice, what the last turn ran with, and the task's own settings. */
+/**
+ * What the next turn runs with, from the person's choice, what the last turn ran with, and the task's own settings. In the `main` chat
+ * of a task the access is the task's own: its last turn can have had more, for that turn alone.
+ */
 export function chosenSettings(input: {
-  choice?: AgentExecutionSettings; last?: AgentExecutionSettings; task?: AgentExecutionSettings; runtimeId: string;
+  choice?: AgentExecutionSettings; last?: AgentExecutionSettings; task?: AgentExecutionSettings; main?: boolean; runtimeId: string;
 }): AgentExecutionSettings & { runtimeId: string } {
   const runtimeId = input.choice?.runtimeId ?? input.runtimeId;
-  const own = [input.task, input.last, input.choice].filter((settings) => settings && (settings.runtimeId ?? input.runtimeId) === runtimeId);
+  const access = input.main && input.task ? { ...(input.task.runtimeId ? { runtimeId: input.task.runtimeId } : {}), ...accessIn(input.task) } : undefined;
+  const own = [input.task, input.last, access, input.choice].filter((settings) => settings && (settings.runtimeId ?? input.runtimeId) === runtimeId);
   const merged = Object.assign({}, ...own.map((settings) => Object.fromEntries(Object.entries(settings!).filter(([, value]) => value !== undefined)))) as AgentExecutionSettings;
   return { ...merged, runtimeId };
 }

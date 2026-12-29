@@ -18,6 +18,8 @@ export interface PullRequestMergeOptions {
   methods: PullRequestMergeMethod[];
   /** The method the platform offers first. */
   defaultMethod: PullRequestMergeMethod;
+  /** The method that the person chose last in this project, where the repository still allows it. */
+  chosen?: PullRequestMergeMethod;
   /** The platform deletes the branch itself after a merge. */
   deletesBranchOnMerge: boolean;
   /** The branch lives in the same repository and is not its default, so it can be deleted with the merge. */
@@ -27,6 +29,12 @@ export interface PullRequestMergeOptions {
   base?: string;
   /** GitHub's word on whether the person may merge it now; GitLab gives none. */
   gate?: PullRequestMergeGate;
+}
+
+/** The options with the person's last choice in this project first. `chosen`: their methods there, the newest last. */
+export function withLastChoice(options: PullRequestMergeOptions, chosen: readonly unknown[]): PullRequestMergeOptions {
+  const last = options.methods.find((method) => method === chosen.at(-1));
+  return last ? { ...options, defaultMethod: last, chosen: last } : options;
 }
 
 /** A person's role on a GitHub repository, as GitHub names its base roles. */
@@ -235,6 +243,17 @@ const GITLAB_MERGE_REASONS: ReadonlyMap<string, GitLabMergeReason> = new Map<str
 /** GitLab's reason as Task Monki reads it; none for a reason it does not know. */
 export function gitLabMergeReason(detailedMergeStatus: unknown): GitLabMergeReason | undefined {
   return typeof detailedMergeStatus === 'string' ? GITLAB_MERGE_REASONS.get(detailedMergeStatus) : undefined;
+}
+
+/**
+ * Whether the platform's own rules hold the merge, from the merge state it reported. GitHub says `BLOCKED` also while
+ * required checks run and while a thread is open. A base that moved is no rule (`baseMovedReason`).
+ */
+export function rulesHoldMerge(raw: unknown): boolean {
+  const record = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  if (baseMovedReason(record)) return false;
+  const reason = gitLabMergeReason(record.detailed_merge_status);
+  return reason ? reason.merge === 'BLOCKED' || reason.gate !== undefined : record.mergeStateStatus === 'BLOCKED';
 }
 
 // Terminal colour and cursor sequences, GitLab's collapsible section markers,

@@ -5,6 +5,7 @@ import type { ReviewChangesResult } from '../../shared/contracts';
 import type { RevertHunk } from '../../shared/revert';
 import { UserFacingError } from '../../shared/userFacingError';
 import { changeIndexText, parseReviewedDiff, type ReviewedDiffFile } from '../review/ReviewedDiff';
+import { changeId } from './changeId';
 import { GIT_HOOKS_OFF_ENV, git, gitResult, isGitObjectId, type GitExecutionOptions } from './gitCli';
 import { mapConcurrent, planUntrackedFiles } from './ReadOnlySnapshotService';
 import { boundedTreeDiff } from './treeDiff';
@@ -119,6 +120,12 @@ export class ReviewSnapshotStore {
     } catch {
       return { status: 'UNAVAILABLE', reason: 'UNREADABLE' };
     }
+  }
+
+  /** The id of the change from a base to a captured tree (`changeId`). */
+  async changeId(worktreePath: string, base: string, tree: string): Promise<string | undefined> {
+    const store = await this.storeFor(worktreePath);
+    return changeId({ cwd: worktreePath, base, tree, scratch: store.dir, env: store.env });
   }
 
   /** Keeps a captured tree as the files before or after a turn. */

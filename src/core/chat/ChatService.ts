@@ -9,23 +9,27 @@ import {
   nextChatAction,
   type Chat,
   type ChatBlocker,
+  type ChatBotAuthor,
   type ChatGoingOn,
   type ChatMessage,
   type ChatPause,
   type ChatRequest,
   type ChatSender,
   type ChatWaitCause,
+  type ChatWake,
   type EditChatMessageRequest,
   isCompactCommand,
   type ResendChatMessageRequest,
   type SendChatMessageRequest,
   type StopChatRequest,
-  type UpdateChatRequest
+  type UpdateChatRequest,
+  waitingInOrder
 } from '../../shared/chat';
 import type { PersonActor } from '../../shared/collab/actor';
 import type { RunRecord } from '../../shared/contracts';
 import { assertReviewRequestRecord } from '../../shared/reviewRounds';
 import { UserFacingError } from '../../shared/userFacingError';
+import { gitFailure } from '../git/gitCli';
 import type { AppEventBus } from '../runner/AppEventBus';
 import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
 
@@ -90,6 +94,8 @@ export interface ChatServiceOptions {
 /** Who sends a message, where it is not the person at this computer. */
 export interface ChatMessageOrigin {
   sender?: ChatSender;
+  wake?: ChatWake;
+  fromBot?: ChatBotAuthor;
   needsYes?: true;
   replyTo?: string;
   author?: PersonActor;
@@ -110,6 +116,8 @@ const GO_ON_LOOK_MS = 20_000;
 const GO_ON_AGAIN_MS = [5 * 60_000, 15 * 60_000, 45 * 60_000] as const;
 /** Another limit that ends later than this, such as a week's, is not what the person agreed to wait for. */
 const GO_ON_LATEST_MS = 2 * 60 * 60_000;
+/** What stops the person's words to a bot too, because no turn could begin. Any other end of a turn lets them go. */
+const HOLDS_A_BOT: ReadonlyArray<ChatPause['cause']> = ['LIMIT', 'SIGNED_OUT'];
 const STOPPED_BEFORE_START = 'Stopped before the agent started.';
 
 /**
@@ -144,6 +152,8 @@ export class ChatService {
     const chatId = input.chatId ?? input.taskId;
     requireUuid(chatId, 'chat');
     const text = messageWords(input.text, Boolean(input.attachmentDraftId || input.attachmentIds?.length));
+    // An agent, a bot or the app wrote it: nothing that the person has in the field or planned changes.
+    const byAnother = Boolean(origin.sender || origin.fromBot || origin.wake);
     if ((input.references?.length ?? 0) > CHAT_REFERENCE_LIMIT) throw new UserFacingError(`A message can name ${CHAT_REFERENCE_LIMIT} files and chats.`);
     if (input.reviewRequest !== undefined) assertReviewRequestRecord(input.reviewRequest);
     const known = await this.options.store.getChat(input.taskId, chatId);
@@ -185,11 +195,11 @@ export class ChatService {
         ...origin, createdAt: now, updatedAt: now
       };
       messages.push(record);
-      if (!origin.sender) delete chat.goesOn;
+      if (!byAnother) delete chat.goesOn;
       if (input.settings) chat.settings = input.settings;
       // One that began with unsent words is named by the first that go out.
       if (chat.kind !== 'MAIN' && !chat.title) chat.title = chatTitleFrom(text);
-      if (!origin.sender) {
+      if (!byAnother) {
         if (chat.draft?.trim() === text) {
           delete chat.draft;
           delete chat.draftReferences;
@@ -200,7 +210,7 @@ export class ChatService {
       if (!messages.some((item) => item.held)) delete chat.pause;
       return record;
     }, { create, ...(input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {}) });
-    if (!origin.sender) this.options.personWrote?.();
+    if (!byAnother) this.options.personWrote?.();
     this.changed(input.taskId, chatId);
     if (input.stopFirst) await this.interrupt(create, false, stoppedAt).catch((error: unknown) => this.log(chatId, 'Stop', error));
     this.pump(input.taskId, chatId);
@@ -255,14 +265,16 @@ export class ChatService {
   /** Sends a message again that was not sent, or perhaps not received. Its words go as a new delivery. */
   async resend(input: ResendChatMessageRequest): Promise<void> {
     const chat = await this.chatOf(input.taskId, input.id);
+    // The person sent it now: from here its turn counts, however long ago the words were written.
+    const at = new Date().toISOString();
     await this.options.store.updateChat(input.taskId, chat.id, ({ messages }) => {
       const message = messages.find((item) => item.id === input.id);
       if (!message) throw new UserFacingError('This message is gone.');
       // Asked again after a lost answer: it is on its way already.
       if (!['NOT_SENT', 'NOT_KNOWN'].includes(message.state)) return;
-      const { runId: _run, sessionId: _session, joined: _joined, detail: _detail, held: _held, settings: _settings, ...rest } = message;
+      const { runId: _run, sessionId: _session, joined: _joined, detail: _detail, output: _output, held: _held, settings: _settings, ...rest } = message;
       messages.splice(messages.indexOf(message), 1, {
-        ...rest, state: 'WAITING', delivery: 'NEXT_STEP', order: nextOrder(messages), updatedAt: new Date().toISOString()
+        ...rest, state: 'WAITING', delivery: 'NEXT_STEP', order: nextOrder(messages), createdAt: at, updatedAt: at
       });
     });
     this.changed(input.taskId, chat.id);
@@ -293,12 +305,12 @@ export class ChatService {
   }
 
   /** Lets the chat go on by itself once the limit ends that stopped its last turn, or takes that back. */
-  private async planGoingOn(chat: Chat, goesOn: boolean): Promise<void> {
+  private async planGoingOn(chat: Chat, goesOn: boolean, fromBot?: ChatBotAuthor): Promise<void> {
     const { ended, turn } = await this.options.turns.state(chat);
     const until = goesOn && ended && !turn ? limitEndOf(this.options.turns.pauseAfter(ended)) : undefined;
     if (goesOn && !until) throw new UserFacingError('It is not known when the limit ends.');
     await this.options.store.updateChat(chat.taskId, chat.id, ({ chat: current }) => {
-      if (until && ended) current.goesOn = { at: until, runId: ended.id };
+      if (until && ended) current.goesOn = { at: until, runId: ended.id, ...(fromBot ? { fromBot } : {}) };
       else delete current.goesOn;
     });
     this.watchGoingOn(chat.taskId, chat.id, until);
@@ -345,7 +357,9 @@ export class ChatService {
       current.goesOn = { ...plan, began: true };
       if (release(current, messages)) return;
       const at = new Date().toISOString();
-      messages.push({ id: randomUUID(), chatId, taskId, order: nextOrder(messages), text: GO_ON_WORDS, delivery: 'NEXT_STEP', state: 'WAITING', createdAt: at, updatedAt: at });
+      messages.push({
+        id: randomUUID(), chatId, taskId, order: nextOrder(messages), text: GO_ON_WORDS, delivery: 'NEXT_STEP', state: 'WAITING', ...(plan.fromBot ? { fromBot: plan.fromBot } : {}), createdAt: at, updatedAt: at
+      });
     });
     this.changed(taskId, chatId);
     this.pump(taskId, chatId);
@@ -359,6 +373,24 @@ export class ChatService {
     await this.interrupt(chat, input.force === true, at);
   }
 
+  /**
+   * Ends the turn under way because what its agent may do is another now, and goes on at once: with what waits, or
+   * else with a word to continue, whose id is `id`. Nothing is held, because nobody stopped it.
+   */
+  async startOver({ taskId, id }: { taskId: string; id: string }, { fromBot }: Pick<ChatMessageOrigin, 'fromBot'> = {}): Promise<void> {
+    const chat = await this.requireChat({ taskId });
+    const { turn } = await this.options.turns.state(chat);
+    if (!turn) return;
+    await this.options.store.updateChat(taskId, chat.id, ({ messages }) => {
+      if (waitingInOrder(messages).length || messages.some((message) => message.id === id)) return;
+      const at = new Date().toISOString();
+      messages.push({ id, chatId: chat.id, taskId, order: nextOrder(messages), text: GO_ON_WORDS, delivery: 'AFTER_TURN', state: 'WAITING', ...(fromBot ? { fromBot } : {}), createdAt: at, updatedAt: at });
+    });
+    this.changed(taskId, chat.id);
+    this.remember(turn.id, new Date().toISOString());
+    await this.options.turns.stop(turn, false);
+  }
+
   /** Nothing of the task's chats goes on by itself: their turns end, and what waits is held. */
   async rest(taskId: string): Promise<void> {
     const state = await this.options.store.snapshot();
@@ -370,9 +402,9 @@ export class ChatService {
     for (const chat of state.chats) if (chat.taskId === taskId && chat.goesOn && !busy.has(chat.id)) await this.planGoingOn(chat, false);
   }
 
-  async update(input: UpdateChatRequest): Promise<void> {
+  async update(input: UpdateChatRequest, { fromBot }: Pick<ChatMessageOrigin, 'fromBot'> = {}): Promise<void> {
     const stored = await this.options.store.getChat(input.taskId, input.chatId ?? input.taskId);
-    if (stored && input.goesOn !== undefined) await this.planGoingOn(stored, input.goesOn);
+    if (stored && input.goesOn !== undefined) await this.planGoingOn(stored, input.goesOn, fromBot);
     if (!stored && !input.side) throw new UserFacingError('This chat is gone.');
     // A side chat begins with the first thing that is worth keeping, not with an empty field.
     if (!stored && !(input.draft || input.draftAttachmentId || input.settings || input.fresh)) return;
@@ -464,11 +496,11 @@ export class ChatService {
       const pause = completed || this.stops.has(run.id) ? undefined : this.options.turns.pauseAfter(run);
       // A turn of an earlier start of the app: `recover` held what waited, and the person may have let it go since.
       const heldAtStart = pause?.cause === 'APP_CLOSED' && run.startedAt < this.since;
-      if (pause && !heldAtStart) hold(current, messages, pause, now, run.endedAt ?? now);
+      if (pause && !heldAtStart && (run.mode !== 'BOT' || HOLDS_A_BOT.includes(pause.cause))) hold(current, messages, pause, now, run.endedAt ?? now);
       const plan = current.goesOn;
       if (!plan?.began || plan.runId !== run.id) return undefined;
       const at = pause?.cause === 'LIMIT' ? goingOnAgain(plan, pause, Date.parse(now)) : undefined;
-      if (at) current.goesOn = { at, runId: run.id, tries: (plan.tries ?? 0) + 1 };
+      if (at) current.goesOn = { at, runId: run.id, tries: (plan.tries ?? 0) + 1, ...(plan.fromBot ? { fromBot: plan.fromBot } : {}) };
       else delete current.goesOn;
       return at;
     });
@@ -494,7 +526,10 @@ export class ChatService {
     this.changed(taskId, chatId);
   }
 
-  /** After a restart nothing goes out by itself: what waited is held, and what was on its way is settled by the stored run. */
+  /**
+   * After a restart nothing goes out by itself: what waited is held, and what was on its way is settled by the stored
+   * run. A bot's chat is the exception: its answer does nothing that the person did not ask for, so their words go on.
+   */
   async recover(): Promise<void> {
     const state = await this.options.store.snapshot();
     const runs = new Map(state.runs.map((run) => [run.id, run]));
@@ -508,6 +543,7 @@ export class ChatService {
     }
     for (const chatId of chats) {
       const taskId = state.chats.find((chat) => chat.id === chatId)!.taskId;
+      const ofBot = state.tasks.find(({ id }) => id === taskId)?.botId !== undefined;
       await this.options.store.updateChat(taskId, chatId, ({ chat, messages }) => {
         const now = new Date().toISOString();
         for (const message of messages) {
@@ -528,7 +564,8 @@ export class ChatService {
           if (message.state !== 'WAITING') delete message.held;
         }
         if (chat.goesOn?.began) delete chat.goesOn;
-        hold(chat, messages, { cause: 'APP_CLOSED' }, now);
+        if (ofBot) dropWakes(messages);
+        else hold(chat, messages, { cause: 'APP_CLOSED' }, now);
       });
     }
   }
@@ -683,8 +720,14 @@ export class ChatService {
         await this.putBack(message, { cause: 'STOPPED', detail: STOPPED_BEFORE_START }, entry.stoppedAt).catch(unsaved);
         return false;
       }
-      const detail = reasonOf(error);
-      await this.change(message, { state: error instanceof ChatDeliveryUnknown ? 'NOT_KNOWN' : 'NOT_SENT', detail }).catch(unsaved);
+      const git = gitFailure(error);
+      const detail = git ? `${git.words}.` : reasonOf(error);
+      if (message.wake) {
+        await this.options.store.updateChat(taskId, chatId, ({ messages }) => dropWakes(messages, message.id)).catch(unsaved);
+        this.options.log?.(`A bot was not waked: ${git?.output ?? detail}`);
+        return true;
+      }
+      await this.change(message, { state: error instanceof ChatDeliveryUnknown ? 'NOT_KNOWN' : 'NOT_SENT', detail, ...(git ? { output: git.output } : {}) }).catch(unsaved);
       await this.pause(taskId, chatId, { cause: 'FAILED', detail }).catch(unsaved);
       return false;
     } finally {
@@ -789,7 +832,8 @@ function goingOnAgain(plan: ChatGoingOn, pause: Omit<ChatPause, 'at'>, now: numb
 
 /** Holds what waits with its cause: with `before`, only what the person did not write or change since. */
 function hold(chat: Chat, messages: ChatMessage[], pause: Omit<ChatPause, 'at'>, at: string, before?: string): void {
-  let held = false;
+  // What the app wakes a bot with is never held: its news come again.
+  let held = dropWakes(messages) && HOLDS_A_BOT.includes(pause.cause);
   // The person's Stop, or a turn that could not start, is nothing to wait out.
   if (pause.cause !== 'LIMIT' && pause.cause !== 'APP_CLOSED') delete chat.goesOn;
   for (const message of messages) {
@@ -798,6 +842,13 @@ function hold(chat: Chat, messages: ChatMessage[], pause: Omit<ChatPause, 'at'>,
     held = true;
   }
   if (held || (pause.cause === 'STOPPED' && before === undefined)) chat.pause = { ...pause, at };
+}
+
+/** Takes out what the app wrote to wake a bot and no agent has; whether there was any. `id`: this one, which was on its way. */
+function dropWakes(messages: ChatMessage[], id?: string): boolean {
+  const gone = messages.filter((message) => message.wake && message.state === 'WAITING' && (id === undefined ? !message.runId : message.id === id));
+  for (const message of gone) messages.splice(messages.indexOf(message), 1);
+  return gone.length > 0;
 }
 
 function nextOrder(messages: readonly ChatMessage[]): number {

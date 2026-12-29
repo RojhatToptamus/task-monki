@@ -279,13 +279,18 @@ export function mergeHoldLine(gate: PullRequestMergeGate, seen: { headSha: strin
   if (!MERGING_ROLES.has(gate.role)) return mergeRoleLine(gate.repository);
   if (gate.headSha !== seen.headSha) return MERGE_HEAD_MOVED_LINE;
   if (gate.isDraft) return `The ${deliveryNoun('GITHUB')} is a draft. Mark it as ready first.`;
-  const moved = baseMovedReason(gate);
+  const moved = movedBase(gate, seen);
   if (moved) return baseMovedLine(moved, seen.base);
   if (MERGING_STATES.has(gate.mergeStateStatus)) return undefined;
   if (gate.mergeStateStatus === 'BLOCKED' && gate.reviewDecision === 'REVIEW_REQUIRED') return 'GitHub requires an approving review.';
   if (gate.mergeStateStatus === 'BLOCKED' && gate.reviewDecision === 'CHANGES_REQUESTED') return 'A reviewer requested changes.';
   if (gate.mergeStateStatus === 'UNKNOWN') return 'GitHub is still checking this merge. Try again shortly.';
   return mergeRulesLine(seen.base);
+}
+
+/** Whether nothing but its base holds the merge: it went on, with changes on the same lines or without. */
+export function movedBase(gate: PullRequestMergeGate, { headSha }: { headSha: string }): 'BEHIND' | 'CONFLICTS' | undefined {
+  return MERGING_ROLES.has(gate.role) && gate.headSha === headSha && !gate.isDraft ? baseMovedReason(gate) : undefined;
 }
 
 /** The one fact a step turns on; the record beside it holds the rest. */

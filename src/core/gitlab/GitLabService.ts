@@ -15,7 +15,7 @@ import { ciRollup, type CheckRow } from '../remote/ciRollup';
 import { externalTargetBranch, listCheckoutRemoteRepositories } from '../remote/RemoteCheckout';
 import { RemoteWorkError } from '../remote/RemoteWorkError';
 import { canonicalPlatformTime } from '../remote/platformTime';
-import { deliveryLoanRefusal, deliveryRemote, startEach, type CheckLogRead, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
+import { commitChecks, deliveryLoanRefusal, deliveryRemote, startEach, type CheckLogRead, type CommitChecks, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
 import { GitLabApi, gitLabProject, gitLabState } from './GitLabApi';
 import {
   GITLAB_DISCUSSION_PAGE,
@@ -41,8 +41,18 @@ interface GitLabMergeRequest {
   force_remove_source_branch?: boolean | null;
   sha?: string;
   merged_at?: string | null;
+  merge_user?: { username?: string } | null;
   detailed_merge_status?: string;
-  head_pipeline?: { id?: number; project_id?: number; sha?: string; ref?: string; status?: string; web_url?: string } | null;
+  head_pipeline?: GitLabPipeline | null;
+}
+
+interface GitLabPipeline {
+  id?: number;
+  project_id?: number;
+  sha?: string;
+  ref?: string;
+  status?: string;
+  web_url?: string;
 }
 
 interface GitLabApprovals {
@@ -75,6 +85,24 @@ export class GitLabService implements PullRequestDelivery {
       repository, endpoint: `projects/${gitLabProject(repository.path)}`, subject: repository.path
     });
     return Boolean(project.forked_from_project);
+  }
+
+  async commitChecks(repository: RemoteRepositoryRef, commit: string): Promise<CommitChecks | undefined> {
+    const project = `projects/${gitLabProject(repository.path)}`;
+    const pipelines = await this.api.request<GitLabPipeline[]>({ repository, endpoint: `${project}/pipelines?${new URLSearchParams({ sha: commit, per_page: '1' })}`, subject: repository.path });
+    const pipeline = Array.isArray(pipelines) ? pipelines[0] : undefined;
+    if (!pipeline?.id) return undefined;
+    const jobs = await this.api.request<unknown>({ repository, endpoint: `${project}/pipelines/${pipeline.id}/jobs?per_page=100` }).catch(() => undefined);
+    return commitChecks(commit, pipelineChecks(pipeline, Array.isArray(jobs) ? jobs as GitLabJob[] : []));
+  }
+
+  async countIssues(repository: RemoteRepositoryRef, label?: string): Promise<number> {
+    const { statistics } = await this.api.request<{ statistics?: { counts?: { opened?: unknown } } }>({
+      repository, endpoint: `projects/${gitLabProject(repository.path)}/issues_statistics${label ? `?${new URLSearchParams({ labels: label })}` : ''}`, subject: repository.path
+    });
+    const count = statistics?.counts?.opened;
+    if (typeof count !== 'number') throw new RemoteWorkError('FAILED', 'GitLab did not say how many issues are open.');
+    return count;
   }
 
   async preflight(task: Task, worktree: WorktreeRecord, pushRemote?: DeliveryRemote): Promise<Omit<GitHubRepositoryRecord, 'id' | 'checkedAt'>> {
@@ -394,24 +422,7 @@ export function parseMergeRequest(
   const status: PullRequestSnapshotRecord['status'] = state === 'MERGED' ? 'MERGED'
     : state === 'CLOSED' ? 'CLOSED_UNMERGED' : raw.draft ? 'OPEN_DRAFT' : 'OPEN_READY';
   const pipeline = raw.head_pipeline ?? undefined;
-  // The jobs read leaves out trigger jobs, stops at its first page and can fail, so the pipeline's own
-  // status is evidence too: unless a listed job reads the same, it stands as a check of its own, and a
-  // pipeline that failed or still runs never reads as passing.
-  const pipelineRow: GitLabJob | undefined = pipeline?.status
-    ? { name: 'Pipeline', status: pipeline.status, ...(pipeline.web_url ? { web_url: pipeline.web_url } : {}) }
-    : undefined;
-  const listed = jobs ?? [];
-  const rows = pipelineRow && !listed.some((job) => checkStatus(job) === checkStatus(pipelineRow)) ? [pipelineRow, ...listed] : listed;
-  // Pipeline jobs in the shape every host's checks take.
-  const checks = rows.map((job): CheckRow => ({
-    name: [job.stage?.trim(), job.name?.trim()].filter(Boolean).join(': ') || 'Unnamed job',
-    status: checkStatus(job),
-    state: job.status,
-    workflow: job.stage,
-    link: job.web_url,
-    startedAt: job.started_at ?? undefined,
-    completedAt: job.finished_at ?? undefined
-  }));
+  const checks = pipelineChecks(pipeline, jobs ?? []);
   const changesRequested = raw.detailed_merge_status === 'requested_changes' ||
     Boolean(reviewers?.some((reviewer) => reviewer.state === 'CHANGES_REQUESTED'));
   // A project without approval rules reports itself approved before anyone approved: only an approver approves.
@@ -434,6 +445,7 @@ export function parseMergeRequest(
       headRefOid: headSha,
       baseRefName: raw.target_branch,
       mergedAt: canonicalPlatformTime(raw.merged_at) ?? null,
+      ...(raw.merge_user?.username ? { mergedBy: raw.merge_user.username } : {}),
       title: raw.title,
       // What the reading turned on, not the whole response: a description can be a megabyte.
       raw: { state: raw.state, draft: raw.draft, sha: raw.sha, detailed_merge_status: raw.detailed_merge_status, head_pipeline: pipeline }
@@ -445,6 +457,27 @@ export function parseMergeRequest(
     reviews: { ...owner, pullRequestNumber: number, headSha, status: reviewStatus, raw: approvals },
     merge: { ...owner, pullRequestNumber: number, headSha, status: mergeStatus, mergedAt: canonicalPlatformTime(raw.merged_at) ?? null, raw: { detailed_merge_status: raw.detailed_merge_status } }
   };
+}
+
+/**
+ * A pipeline's jobs in the shape every host's checks take. The jobs read leaves out trigger jobs, stops at its first
+ * page and can fail, so the pipeline's own status is evidence too: unless a listed job reads the same, it stands as a
+ * check of its own, and a pipeline that failed or still runs never reads as passing.
+ */
+function pipelineChecks(pipeline: GitLabPipeline | undefined, listed: readonly GitLabJob[]): CheckRow[] {
+  const own: GitLabJob | undefined = pipeline?.status
+    ? { name: 'Pipeline', status: pipeline.status, ...(pipeline.web_url ? { web_url: pipeline.web_url } : {}) }
+    : undefined;
+  const rows = own && !listed.some((job) => checkStatus(job) === checkStatus(own)) ? [own, ...listed] : listed;
+  return rows.map((job) => ({
+    name: [job.stage?.trim(), job.name?.trim()].filter(Boolean).join(': ') || 'Unnamed job',
+    status: checkStatus(job),
+    state: job.status,
+    workflow: job.stage,
+    link: job.web_url,
+    startedAt: job.started_at ?? undefined,
+    completedAt: job.finished_at ?? undefined
+  }));
 }
 
 /** A job's or pipeline's outcome as a check; a job allowed to fail cannot block. */

@@ -81,6 +81,8 @@ export async function prepareAcpAttachmentDelivery(input: {
   model: AgentModel;
   prompt: string;
   attachments: readonly AgentTurnAttachment[];
+  /** For an agent that opens no file: it sees the pictures, and its words name what was sent. */
+  picturesOnly?: boolean;
 }): Promise<PreparedAcpAttachmentDelivery> {
   assertAcpAttachmentsSupported(input);
   const text = promptText(input.profile, input.prompt);
@@ -94,7 +96,7 @@ export async function prepareAcpAttachmentDelivery(input: {
   const pictures = attachments.flatMap((file): AcpContentBlock[] => file.bytes
     ? [{ type: 'image', data: Buffer.from(file.bytes).toString('base64'), mimeType: file.mediaType }] : []);
   return {
-    prompt: [{ type: 'text', text }, { type: 'text', text: attachedFiles(attachments) }, ...pictures],
+    prompt: [{ type: 'text', text }, ...(input.picturesOnly ? [] : [{ type: 'text' as const, text: attachedFiles(attachments) }]), ...pictures],
     submissionCandidates: attachments.map(({ attachmentId, ordinal, kind, mediaType, byteCount, sha256, verifiedAt }) => ({
       attachmentId, ordinal, kind, mediaType, byteCount, sha256, transport: kind === 'image' ? 'native-image' : 'managed-path', verifiedAt
     }))

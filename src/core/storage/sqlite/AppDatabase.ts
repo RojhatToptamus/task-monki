@@ -27,10 +27,12 @@ import {
   APP_DATABASE_SCHEMA_SQL,
   APP_DATABASE_SCHEMA_VERSION
 } from './DatabaseSchema';
+import { roomForSchemaStep, schemaCopyPath, schemaStepsBetween } from './schemaSteps';
 import {
   DatabaseIdentityError,
   DatabaseIntegrityError,
   type DatabaseIntegrityIssue,
+  DatabaseNoRoomError,
   DatabasePostCommitError,
   DatabaseVersionError,
   SqlitePersistenceError,
@@ -68,6 +70,11 @@ export interface OpenAppDatabaseOptions {
    * lease so ownership remains stable while the storage directory is swapped.
    */
   ownershipLeasePath?: string;
+  /**
+   * Where a file of an earlier schema is copied before a step brings it to this one. Without it
+   * such a file is refused, because no step runs without a copy.
+   */
+  schemaCopyFolder?: string;
 }
 
 export interface VerifyDatabaseOptions {
@@ -269,6 +276,7 @@ export class AppDatabase implements SqlReader {
         lease
       );
       owner.configureWritableConnection(true);
+      if (options.schemaCopyFolder) await owner.takeSchemaSteps(options.schemaCopyFolder);
       owner.applySchema();
       return owner;
     } catch (error) {
@@ -694,6 +702,31 @@ export class AppDatabase implements SqlReader {
     }
   }
 
+  /**
+   * Brings a sound file of an earlier schema to this one, after a copy of it stands in `copyFolder`. Any fault leaves
+   * the file as it was, for the version that saved it. What no step leads from is for `applySchema` to refuse.
+   */
+  private async takeSchemaSteps(copyFolder: string): Promise<void> {
+    if (this.applicationId !== APP_DATABASE_APPLICATION_ID) return;
+    const version = this.schemaVersion;
+    const steps = schemaStepsBetween(version, APP_DATABASE_SCHEMA_VERSION);
+    if (steps.length === 0) return;
+    this.checkIntegrity('full');
+    const room = await roomForSchemaStep(this.databasePath);
+    if (!room.enough) throw new DatabaseNoRoomError(room.needed);
+    const copy = schemaCopyPath(copyFolder, APP_DATABASE_SCHEMA_VERSION);
+    try {
+      await this.backup(copy);
+      await AppDatabase.verifyFile(copy, { expectedSchemaVersion: version });
+      this.writeSchema(steps.map((step) => step.sql).join('\n'), 'Updating the database schema');
+    } catch (error) {
+      // A copy that a full disk cut short leaves its journal too.
+      for (const left of [copy, `${copy}-journal`]) await fs.rm(left, { force: true });
+      if (error instanceof SqlitePersistenceError && error.kind === 'FULL') throw new DatabaseNoRoomError(room.needed, error);
+      throw error;
+    }
+  }
+
   /** Creates the schema in a new file, and refuses a file that holds any other. */
   private applySchema(): void {
     const applicationId = this.readPragmaInteger('application_id');
@@ -712,30 +745,31 @@ export class AppDatabase implements SqlReader {
       throw new DatabaseIdentityError('Refusing to initialize a non-empty unidentified SQLite database.');
     }
 
-    let began = false;
+    this.writeSchema(APP_DATABASE_SCHEMA_SQL, 'Creating the database schema');
+  }
+
+  /** Runs the SQL of a schema and writes its number, all of it or nothing. */
+  private writeSchema(sql: string, operation: string): void {
     try {
       this.database.exec('BEGIN IMMEDIATE');
-      began = true;
-      this.database.exec(APP_DATABASE_SCHEMA_SQL);
+      this.database.exec(sql);
       this.checkIntegrity('quick');
       this.database.exec(`PRAGMA application_id = ${APP_DATABASE_APPLICATION_ID}`);
       this.database.exec(`PRAGMA user_version = ${APP_DATABASE_SCHEMA_VERSION}`);
       this.database.exec('COMMIT');
     } catch (error) {
-      if (began) {
+      // A full disk can end the transaction by itself.
+      if (this.database.isTransaction) {
         try {
           this.database.exec('ROLLBACK');
         } catch (rollbackError) {
           throw new AggregateError(
-            [
-              translateSqliteError(error, 'Creating the database schema'),
-              translateSqliteError(rollbackError, 'Rolling back the database schema')
-            ],
-            'The database schema could not be created or rolled back cleanly.'
+            [translateSqliteError(error, operation), translateSqliteError(rollbackError, 'Rolling back the database schema')],
+            'The database schema could not be written or rolled back cleanly.'
           );
         }
       }
-      throw translateSqliteError(error, 'Creating the database schema');
+      throw translateSqliteError(error, operation);
     }
   }
 

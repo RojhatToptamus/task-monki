@@ -33,7 +33,7 @@ describe('the name that Codex is asked for', () => {
     expect(await s.name()).toBe('How the sync works');
     expect(s.params('thread/start')).toMatchObject({
       model: 'gpt-5.6-luna', cwd: '/empty', environments: [], dynamicTools: [], ephemeral: true, sandbox: 'read-only', approvalPolicy: 'never',
-      config: { 'mcp_servers.docs': { enabled: false }, web_search: 'disabled', 'features.shell_tool': false, 'features.apps': false, project_doc_max_bytes: 0 }
+      config: { 'mcp_servers.docs': { enabled: false }, web_search: 'disabled', features: { shell_tool: false, apps: false }, project_doc_max_bytes: 0 }
     });
     expect(s.params('turn/start')).toMatchObject({ effort: 'low', input: [{ text: '<first-words>\nExplain the sync to me\n</first-words>' }] });
     expect(s.asked.at(-1)?.method).toBe('thread/unsubscribe');

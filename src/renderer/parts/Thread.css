@@ -2,18 +2,20 @@
 .p-thread { --p-thread-fade: 64px; --p-said-in: 28px; --p-thread-ground: var(--surface); --p-read: var(--t-read); --p-read-line: var(--lh-read); --p-read-ink: var(--text); --p-list-row: var(--h-row); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .p-thread__view { position: relative; display: flex; flex: 1 0 0; min-height: 0; }
 /* The scroll keeps room for its bar on both sides, so the words and the field share their edges. */
-/* What fades out at its foot cannot be read, so it is no part of a page, nor a place to bring something to. */
-.p-thread__scroll { scroll-padding-bottom: var(--p-thread-fade); flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable both-edges; }
+/* It is one layer, so no control in it stands over the fade. What fades out at its foot cannot be read, so it is no part of a page, nor a place to bring something to. */
+.p-thread__scroll { isolation: isolate; scroll-padding-bottom: var(--p-thread-fade); flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable both-edges; }
 .p-thread__scroll:focus { outline: none; }
 /* Drawn by the view, over the fade at its foot, so it is whole at every place. */
 :root[data-input-modality='keyboard'] .p-thread__view:has(> .p-thread__scroll:focus-visible)::before { content: ''; position: absolute; z-index: var(--layer-sticky); inset: 0; border-radius: var(--r-md); box-shadow: var(--focus-halo-inset); pointer-events: none; }
 .p-thread__column { width: min(var(--w-read), 100% - 32px); margin-inline: auto; }
 .p-thread__scroll > .p-thread__column { width: min(var(--w-read), 100% - 14px); padding: 32px 0; color: var(--text); font-size: var(--t-read); line-height: var(--lh-read); user-select: text; }
+.p-thread[data-low] > .p-thread__view > .p-thread__scroll { display: flex; flex-direction: column; }
+.p-thread[data-low] > .p-thread__view > .p-thread__scroll > .p-thread__column { flex: none; margin-top: auto; }
 /* Out of sight of the end the words fade out above the foot, so the way back stands on plain ground. */
 .p-thread__view::after { content: ''; position: absolute; inset: auto 14px 0 0; height: var(--p-thread-fade); background: linear-gradient(to top, var(--p-thread-ground) calc(var(--p-thread-fade) - 24px), transparent); opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out); }
 .p-thread__view:has(> [data-at-end='false'])::after { opacity: 1; }
 .p-thread__foot { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 0 0 24px; }
-.p-thread__foot > .p-thread__column { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.p-thread__foot > .p-thread__column { --p-foot-gap: 12px; display: flex; flex-direction: column; gap: var(--p-foot-gap); min-height: 0; }
 .p-thread__foot > .p-thread__column > * { flex: none; }
 /* In a low window what asks scrolls, so the field stays in view. */
 .p-thread__foot > .p-thread__column > [data-waits] { flex: 0 1 auto; min-height: 96px; overflow: hidden auto; scrollbar-width: none; }
@@ -25,6 +27,9 @@
 .p-thread__under { display: grid; gap: 4px; padding-inline: var(--p-inset); }
 .p-thread__under:empty { display: none; }
 .p-thread[data-starts] .p-thread__under { position: absolute; top: calc(100% - 12px); right: 0; left: 0; width: min(var(--w-read), 100% - 32px); margin-inline: auto; }
+/* What sits on the field comes from far, and the words wait until it is there. */
+.p-thread > .p-thread__view { transition: opacity var(--motion-standard) var(--ease-out); }
+.p-thread:has([data-far]) > .p-thread__view { opacity: 0; transition: none; }
 /* Nothing is said yet. */
 .p-thread[data-starts] { --p-over: 36vh; justify-content: center; padding-bottom: 15.6vh; }
 
@@ -43,7 +48,7 @@
 .p-turnend__now { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .p-turnend__end { --p-hang: 1; display: flex; flex: none; align-items: center; gap: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
 /* The first sign stands on the line of the words by its drawing. */
-.p-turnend__acts { display: flex; gap: 2px; margin-left: -8px; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
+.p-turnend__acts { display: flex; align-items: center; gap: 2px; margin-left: -8px; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
 :is(.p-turn:is(:hover, :focus-within), .p-turnend[data-last]) .p-turnend__acts { opacity: 1; }
 /* Alone under an older answer it takes no room: it shows in the space before the next message. */
 .p-turnend[data-alone] { height: 0; margin-top: calc(-1 * var(--p-turn-gap)); }

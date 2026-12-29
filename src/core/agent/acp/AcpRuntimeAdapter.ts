@@ -223,7 +223,7 @@ import type { ClientToolSet } from '../clientTools/ClientToolContract';
 import { clientToolSetForMode, DESIGN_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
 import { LEFT_RUNNING, type AgentRunMode } from '../../../shared/agent';
 import type { ChatCommand } from '../../../shared/chat';
-import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON, blockedReason, TURN_LOST_EVENT } from '../../../shared/turnFailure';
 import { INSPECT_DESIGN_TOOL_NAME } from '../../design/DesignClientToolContract';
 import {
   acpInitializeNativeView,
@@ -1347,6 +1347,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   async resolveExecution(input: ResolveAgentExecution): Promise<ResolvedAgentExecution> {
+    // The first use of an agent settles what an earlier start of the app left behind. Every turn passes here before it is
+    // recorded and before a process runs, which would both count as left behind too.
+    const root = this.runtimeRoot();
+    await (root.initialized ? root.initializing : root.initialize());
     if (this.readOnlyLane && isAcpReadOnlySettings(input.settings)) {
       return this.readOnlyLane.resolveExecution(input);
     }
@@ -1470,6 +1474,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     settings: AgentExecutionSettings;
     prompt: string;
     attachments: readonly AgentTurnAttachment[];
+    picturesOnly?: boolean;
   }): Promise<PreparedAcpAttachmentDelivery> {
     const resolved = await this.resolveExecution({
       settings: input.settings,
@@ -1481,7 +1486,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       runtimeVersion: this.resolvedRuntime?.version,
       model: resolved.model,
       prompt: input.prompt,
-      attachments: input.attachments
+      attachments: input.attachments,
+      ...(input.picturesOnly ? { picturesOnly: true } : {})
     });
   }
 
@@ -1547,6 +1553,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
    */
   private async sessionMeta(cwd: string, given: readonly string[], toolSet?: ClientToolSet, standingRules?: string, settings?: AgentExecutionSettings): Promise<{ _meta: Record<string, unknown> } | Record<string, never>> {
     const pinned = this.connectionSessionMeta();
+    if (toolSet?.id === 'bot') {
+      const { claudeCodeOptions, rulesMeta } = this.requireBotSession();
+      const options = joinClaudeCodeOptions((pinned?.claudeCode as { options?: Record<string, unknown> } | undefined)?.options, this.profile.claudeCodeOptions, claudeCodeOptions);
+      return { _meta: { ...pinned, claudeCode: { options }, ...(standingRules ? rulesMeta?.(standingRules) : {}) } };
+    }
     const policy = settings && isAcpReadOnlySettings(settings) ? this.profile.readOnlyTurnPolicy : undefined;
     const reading = policy?.kind === 'SESSION_MODE' ? await policy.claudeCodeOptions?.({
       cwd, given, ...(toolSet ? { toolServer: toolSet.mcpServerName } : {}), environment: this.options.environment ?? process.env
@@ -1557,6 +1568,16 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       ...(standingRules ? this.profile.standingRulesMeta?.(standingRules) : {})
     };
     return Object.keys(meta).length ? { _meta: meta } : {};
+  }
+
+  private requireBotSession(): NonNullable<AcpRuntimeProfile['botSession']> {
+    if (!this.profile.botSession) throw new Error(`${this.descriptor.displayName} cannot speak for a bot.`);
+    return this.profile.botSession;
+  }
+
+  /** Whether the session was opened with the tools of a bot, which each of its turns needs. */
+  private speaksForBot(sessionId: string): boolean {
+    return this.designToolGrants.get(sessionId)?.toolSet === 'bot';
   }
 
   /** What a session of a task can read outside its folder: the files that the person gave to the task, also later ones. */
@@ -2516,15 +2537,18 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (isAcpReadOnlySettings(settings)) await assertDedicatedReadOnlyRoots(this.profile, [session.worktreePath]);
     const toolSet = this.toolSetFor(input.mode);
     const profileInstructions = this.profileInstructions(input);
+    const ofBot = toolSet?.id === 'bot';
     const before = await this.isFirstTurn(session.id, input.localRunId) ? [
-      ...(!this.profile.standingRulesMeta && session.standingRules ? [session.standingRules] : []), ...this.readingNote(settings)
+      ...(!(ofBot ? this.requireBotSession().rulesMeta : this.profile.standingRulesMeta) && session.standingRules ? [session.standingRules] : []),
+      ...(ofBot ? [] : this.readingNote(settings))
     ] : [];
     const attachmentDelivery = await this.prepareAttachmentDelivery({
       settings,
       prompt: profileInstructions
         ? `${profileInstructions}\n\nTask Monki Design request:\n${input.prompt}`
         : input.prompt,
-      attachments
+      attachments,
+      picturesOnly: ofBot
     });
     if (!session.providerSessionId) {
       session = await this.createSession({
@@ -4065,8 +4089,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   /** A session's settings as its agent takes them: the Preview conversation in its own mode, where the agent has one. */
-  private sessionNativeSettings(session: Pick<AgentSessionRecord, 'role'>, settings: AgentExecutionSettings): AgentExecutionSettings {
+  private sessionNativeSettings(session: Pick<AgentSessionRecord, 'id' | 'role'>, settings: AgentExecutionSettings): AgentExecutionSettings {
     const policy = this.profile.readOnlyTurnPolicy;
+    if (this.speaksForBot(session.id)) return withModeId(this.descriptor.id, settings, this.requireBotSession().modeId);
     return session.role === 'PREVIEW' && policy?.kind === 'SESSION_MODE' && policy.previewModeId !== undefined &&
       modeIdOf(this.descriptor.id, settings) === policy.modeId
       ? withModeId(this.descriptor.id, settings, policy.previewModeId)
@@ -5083,7 +5108,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     await this.settleRuntimeRun(
       runId,
       'failed',
-      acpFailureWords(cause, this.redactProviderText(errorMessage(cause))),
+      acpFailureWords(cause, this.redactProviderText(errorMessage(cause)), (text) => this.redactProviderText(text)),
       undefined,
       this.connectionRefusal(cause)
     );
@@ -5945,8 +5970,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   /** The mode in which every turn of a session runs that only reads, where its agent has a mode for it. */
-  private requiredReadOnlyMode(session: Pick<AgentSessionRecord, 'role' | 'requestedSettings'>): string | undefined {
+  private requiredReadOnlyMode(session: Pick<AgentSessionRecord, 'id' | 'role' | 'requestedSettings'>): string | undefined {
     const policy = this.profile.readOnlyTurnPolicy;
+    if (this.speaksForBot(session.id)) return this.requireBotSession().modeId;
     if (policy?.kind !== 'SESSION_MODE' || !isAcpReadOnlySettings(session.requestedSettings)) return undefined;
     return session.role === 'PREVIEW' ? policy.previewModeId ?? policy.modeId : policy.modeId;
   }
@@ -6219,7 +6245,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     providerTerminalRawMessage?: AgentProtocolMessageReference,
     connectionRefusal?: AgentConnectionRefusalReason
   ): Promise<string | undefined> {
-    const failureMessage = acpFailureWords(cause, this.redactProviderText(errorMessage(cause)));
+    const failureMessage = acpFailureWords(cause, this.redactProviderText(errorMessage(cause)), (text) => this.redactProviderText(text));
     await this.flushRunContent(run.id, true);
     await this.staleRunInteractions(run, failureMessage);
     if (cause instanceof AcpAmbiguousMutationError) {
@@ -8660,7 +8686,7 @@ function formatFinalArtifact(
 function acpStopFailureDiagnostic(stopReason: string): string | undefined {
   switch (stopReason) {
     case 'refusal':
-      return 'The ACP agent refused the prompt.';
+      return blockedReason();
     case 'max_tokens':
       return 'The ACP agent reached its token limit before completing the turn.';
     case 'max_turn_requests':

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
+import { BOT_CLIENT_TOOLS, CHAT_CLIENT_TOOLS, DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
 import { OPENCODE_CONFIG, OPENCODE_ENVIRONMENT } from './AcpOpenCodeLaunch';
 import { OPENCODE_ACP_PROFILE } from './AcpRuntimeProfiles';
 
@@ -36,6 +36,14 @@ describe('the rules that Task Monki starts OpenCode with', () => {
     for (const [agent, set] of [['plan', PREVIEW_CLIENT_TOOLS], ['build', DESIGN_CLIENT_TOOLS]] as const) {
       expect(set.tools.map((tool) => effect(agent, `${set.mcpServerName}_${tool}`))).toEqual(set.tools.map(() => 'ask'));
     }
+  });
+
+  it('lets a bot call the app\'s tools for it, and nothing of OpenCode or of another chat', () => {
+    expect(effect('task-monki-bot', `${BOT_CLIENT_TOOLS.mcpServerName}_start_task`)).toBe('allow');
+    expect(['read', 'grep', 'skill', 'shell', 'edit', 'question', 'todowrite', 'webfetch', 'subagent', 'external_directory', 'a-server_of-the-person', `${CHAT_CLIENT_TOOLS.mcpServerName}_read_chat`]
+      .filter((action) => effect('task-monki-bot', action) !== 'deny')).toEqual([]);
+    // OpenCode puts its own instructions before an agent without any.
+    expect(OPENCODE_CONFIG.agents['task-monki-bot'].prompt).not.toBe('');
   });
 
   it('sets the configuration itself, never the host\'s', () => {

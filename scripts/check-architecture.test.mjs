@@ -188,6 +188,21 @@ describe('architecture dependency checks', () => {
     ]);
   });
 
+  it('keeps the bots above the agents\' adapters, and the character to the part that draws it', async () => {
+    const root = await fixture({
+      'src/core/agent/codex/Adapter.ts': "import { store } from '../../bot/BotStore';\nexport const adapter = store;\n",
+      'src/core/agent/runReply.ts': 'export const reply = true;\n',
+      'src/core/bot/BotStore.ts': "import { reply } from '../agent/runReply';\nexport const store = reply;\n",
+      'src/core/bot/BotTurns.ts': "import { adapter } from '../agent/codex/Adapter';\nexport const turns = adapter;\n",
+      'src/renderer/character/damla/damla.ts': 'export const damla = true;\n',
+      'src/renderer/parts/Character.tsx': "import { damla } from '../character/damla/damla';\nexport const Character = damla;\n",
+      'src/renderer/parts/Row.tsx': "import { damla } from '../character/damla/damla';\nexport const Row = damla;\n"
+    });
+    expect(validateBoundaries(root, await collectProductionGraph(root)).map(({ source }) => source)).toEqual([
+      'src/core/agent/codex/Adapter.ts', 'src/core/bot/BotTurns.ts', 'src/renderer/parts/Row.tsx'
+    ]);
+  });
+
   it('lets only Git host adapters and their listed importers name a provider, and the Git host layer none', async () => {
     const root = await fixture({
       'src/core/github/GitHubService.ts': "import { pages } from '../gitlab/pages';\nexport const service = pages;\n",

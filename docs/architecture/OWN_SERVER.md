@@ -50,10 +50,10 @@ the answer.
 
 | Line | Answer | Then |
 | --- | --- | --- |
-| `version` | `{"version":"0.8.0"}` | The host closes the connection |
+| `version` | `{"version":"0.9.0"}` | The host closes the connection |
 | `work` | `{"work":true}` or `{"work":false}` | The host closes the connection |
 | `stop` | `{"stopping":true}` | The connection closes when the host has ended |
-| `connect 0.8.0` | `{"version":"0.8.0"}` | HTTP/2 if both versions are the same, otherwise the host closes the connection |
+| `connect 0.9.0` | `{"version":"0.9.0"}` | HTTP/2 if both versions are the same, otherwise the host closes the connection |
 
 `work` is true when a stop would spoil something: a turn runs or asks the person, or a message
 would go out by itself. A held message and a running preview do not count.

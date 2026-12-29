@@ -1,6 +1,7 @@
+import { REDACTED_CREDENTIAL } from '../../shared/agent';
 import { redactGitHostTokens } from '../../shared/gitHost';
 
-export const REDACTED_CREDENTIAL = '[REDACTED]';
+export { REDACTED_CREDENTIAL };
 
 const NON_SECRET_DESCRIPTOR_SUFFIX =
   /(?:status|state|type|count|name|required|available|enabled|supported|id|policy)$/u;

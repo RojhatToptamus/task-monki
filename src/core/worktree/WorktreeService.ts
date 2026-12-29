@@ -13,7 +13,7 @@ import {
   enforcePosixMode,
   isOwnedByCurrentUser
 } from '../filesystem/secureFilesystem';
-import { git, gitSucceeds } from '../git/gitCli';
+import { git, gitSucceeds, inWorktreeLine } from '../git/gitCli';
 import { resolveAgentGitMetadata } from '../git/AgentGitMetadata';
 import { filesNamed, ignoredFilesNamed } from '../../shared/finishedWork';
 import { uncommittedFiles } from '../git/GitSnapshotService';
@@ -120,7 +120,7 @@ export class WorktreeService {
       if ((await listGitWorktrees(repositoryPath)).some((item) => item.branch === record.branchName && !samePath(item.path, record.worktreePath))) {
         throw new UserFacingError('The task’s branch is checked out in another folder. Switch that folder to another branch, then try again.');
       }
-      await repairWorktree(record, repositoryPath, options.env);
+      await inWorktreeLine(repositoryPath, () => repairWorktree(record, repositoryPath, options.env));
       await flushWorktree(record, repositoryPath);
       const repaired = await this.verify(record, repositoryPath);
       return requireExpectedHead(repaired, repaired.headSha ?? expectedHeadSha);

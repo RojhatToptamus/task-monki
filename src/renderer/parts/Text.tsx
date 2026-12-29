@@ -4,9 +4,9 @@ import { unseen } from './piece';
 /** What the ink of words says: how loud they are, or a state. */
 export type TextTone = 'soft' | 'quiet' | 'waiting' | 'failed' | 'done' | 'info';
 
-/** Words on a page, by what they are: `read` at length, `body`, the `name` of a thing, a `note` about it, or `code`. The titles belong to Page, Card, Section and Dialog. */
+/** Words on a page, by what they are: `read` at length, `body`, the `name` of a thing, a `note` about it, `code`, or the `figure` that a page is about. The titles belong to Page, Card, Section and Dialog. */
 export function Text({ role = 'body', tone, strong, struck, block, lines, live, title, id, children }: {
-  role?: 'read' | 'body' | 'name' | 'note' | 'code';
+  role?: 'read' | 'body' | 'name' | 'note' | 'code' | 'figure';
   tone?: TextTone;
   /** It leads the words beside it. */
   strong?: boolean;

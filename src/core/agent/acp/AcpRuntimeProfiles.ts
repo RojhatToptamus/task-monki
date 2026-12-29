@@ -1,4 +1,4 @@
-import { PREVIEW_AGENT_EXTENSION } from '../../../shared/agentExecutionSupport';
+import { BOT_EXTENSION, PREVIEW_AGENT_EXTENSION } from '../../../shared/agentExecutionSupport';
 import type { ConnectionKind } from '../../../shared/connections';
 import { claudeAccountOfStatus, grokAccountOfModels, type AcpConnectionAccount } from './AcpConnectionAccounts';
 import {
@@ -14,6 +14,7 @@ import type { AcpToolCallUpdate } from './AcpProtocol';
 import { claudeKeepsUnchanged, claudeReadingOptions, type ClaudeReadingSession } from './ClaudeReadingReach';
 import {
   OPENCODE_ASKING_MODE,
+  OPENCODE_BOT_MODE,
   OPENCODE_ENVIRONMENT,
   OPENCODE_READING_ENVIRONMENT,
   OPENCODE_PREVIEW_MODE,
@@ -103,6 +104,20 @@ export interface AcpRuntimeProfile {
         launchArgv: readonly string[];
         startupFailurePattern: RegExp;
       };
+  /**
+   * How a session speaks for a bot: with the app's rules and tools, and nothing else of the agent. It runs where a
+   * session runs that only reads. Absent, the agent speaks for none.
+   */
+  botSession?: {
+    /** The session mode of its turns. */
+    modeId: string;
+    /** How the rules take the place of the agent's own, in the session's `_meta`. Absent, they stand before the first words. */
+    rulesMeta?(rules: string): Record<string, unknown>;
+    /** What such a session takes besides, in its `_meta.claudeCode.options`. */
+    claudeCodeOptions?: Readonly<Record<string, unknown>>;
+    /** A real turn showed that it holds. Until then the agent is not offered. */
+    proven: boolean;
+  };
   /** The provider may offer an exact option whose remembered scope it owns. */
   allowRememberedPermissions?: true;
   /** Image formats Task Monki can send when the ACP agent advertises image input. */
@@ -448,6 +463,18 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
     detail:
       'Claude Agent ACP plan mode limits normal edits. Claude Code\'s own block and sandbox keep the session to its folder, its Git data and the files the person attached. The session loads nothing of the repository\'s own Claude settings, so no hook and no MCP server of it runs. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
   },
+  botSession: {
+    // Without it Claude Code tells the model of its `auto` mode.
+    modeId: 'default',
+    // As a string they replace Claude Code's own.
+    rulesMeta: (rules) => ({ systemPrompt: rules }),
+    claudeCodeOptions: {
+      tools: [], settingSources: [], strictMcpConfig: true, skills: [], settings: { autoMemoryEnabled: false },
+      env: { CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO: '1', CLAUDE_CODE_DISABLE_CURRENT_DATE: '1', ENABLE_TOOL_SEARCH: 'false' },
+      title: 'Task Monki'
+    },
+    proven: true
+  },
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
   designSkillAdditionalDirectoryRequired: true,
   standingRulesMeta: (rules) => ({ systemPrompt: { append: rules } }),
@@ -581,6 +608,7 @@ export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
     detail:
       'OpenCode denies every tool but reads in the worktree to the agent that read-only turns run in. Their process loads nothing of the repository\'s own OpenCode configuration, so no plugin of it runs. Task Monki also compares repository state after the turn.'
   },
+  botSession: { modeId: OPENCODE_BOT_MODE, proven: false },
   // Its "Always allow" is not offered (`allowRememberedPermissions`): OpenCode saves it for the whole project,
   // where the person's own OpenCode follows it too.
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
@@ -737,6 +765,7 @@ export function acpCapabilities(
     id: ACP_REVIEWED_PRESET_ID,
     label: 'Approve for me',
     description: 'A second model checks what it does.',
+    someModels: true as const,
     sandbox: 'DANGER_FULL_ACCESS' as const,
     approvalPolicy: 'on-request',
     approvalsReviewer: 'auto_review' as const,
@@ -807,6 +836,7 @@ export function acpCapabilities(
         maturity: 'unsupported',
         detail: 'ACP cannot attest a restricted app-owned read root for Design skills.'
       },
+      ...(profile.botSession ? { [BOT_EXTENSION]: { maturity: profile.botSession.proven ? 'stable' as const : 'experimental' as const, detail: `${profile.descriptor.displayName} has not shown yet that it can speak for a bot.` } } : {}),
       ...(profile.tasksOnly
         ? { [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: TASKS_ONLY } }
         : {}),

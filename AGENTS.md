@@ -34,6 +34,12 @@ workflow state, and local acceptance.
 - `docs/workflows/CHAT.md`
   - Required reading before changing how messages are sent, held, or joined, or how
     turns start and end.
+- `docs/workflows/BOT.md`
+  - Required reading before changing what a bot may do, its cards, its delivery, or what its
+    chat says.
+- `docs/workflows/BOT_WATCH.md`
+  - Required reading before changing what wakes a bot or what the app does by itself in
+    the tasks that it leads.
 - `docs/workflows/AGENT_REVIEW_WORKFLOW_LIFECYCLE.md`
   - Required reading before changing review, request-changes, stale-review,
     follow-up, or interrupt behavior.

@@ -2120,12 +2120,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     });
     const inspect = vi.fn(async () => ({
       text: 'The candidate opened without console errors.',
-      image: {
-        mimeType: 'image/png' as const,
-        bytes: Buffer.from('transient-browser-image'),
-        width: 1,
-        height: 1
-      }
+      images: ['transient-browser-image', 'transient-second-image'].map((name) => ({ mimeType: 'image/png' as const, bytes: Buffer.from(name), width: 1, height: 1 }))
     }));
     adapter.setClientToolHandler(inspect);
     qualifyFakeDesignModel(adapter);
@@ -2151,6 +2146,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
 
     expect(inspect).toHaveBeenCalledWith({
       runId: run.id,
+      callId: expect.stringMatching(/./u),
       tool: 'inspect_design',
       arguments: { operation: 'open_candidate' }
     });
@@ -2166,13 +2162,14 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         tool: 'inspect_design',
         contentItems: [
           { type: 'inputText', text: 'The candidate opened without console errors.' },
+          { type: 'inputImage', imageUrl: '[transient screenshot omitted]' },
           { type: 'inputImage', imageUrl: '[transient screenshot omitted]' }
         ]
       }
     });
     const server = snapshot.agentServers[0]!;
     const journal = await fs.readFile(server.protocolJournalPath, 'utf8');
-    expect(journal).not.toContain(Buffer.from('transient-browser-image').toString('base64'));
+    for (const name of ['transient-browser-image', 'transient-second-image']) expect(journal).not.toContain(Buffer.from(name).toString('base64'));
     expect(journal).toContain('[transient screenshot omitted]');
     const threadStart = readOutboundMessages(journal).find(
       (message) => message.method === 'thread/start'
@@ -6948,7 +6945,8 @@ async function createConnectionFixture(prefix: string) {
     }),
     movesSession: async (session, connectionId) => session.connectionId !== connectionId,
     turnRefused: async ({ connectionId }) =>
-      new ConnectionRefusedError('Sign in again, then retry.', connectionId ?? 'system:codex')
+      new ConnectionRefusedError('Sign in again, then retry.', connectionId ?? 'system:codex'),
+    turnTaken: async () => undefined
   };
   return {
     dir,
@@ -7909,8 +7907,8 @@ rl.on('line', (line) => {
       return;
     }
     if (mode === 'design-browser' && message.id === 101) {
-      const image = message.result?.contentItems?.find((item) => item.type === 'inputImage');
-      if (message.result?.success !== true || !image?.imageUrl?.startsWith('data:image/png;base64,')) {
+      const images = (message.result?.contentItems ?? []).filter((item) => item.type === 'inputImage' && item.imageUrl?.startsWith('data:image/png;base64,'));
+      if (message.result?.success !== true || images.length !== 2) {
         process.exit(19);
         return;
       }

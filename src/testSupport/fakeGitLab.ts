@@ -9,7 +9,7 @@ import { configureGitLabApi } from '../core/gitlab/GitLabApi';
 import { git } from '../core/git/gitCli';
 import type { GitHostLendRequest } from '../shared/host/desktopHost';
 import { reachFakeGitHost, type DesktopGitHostMain } from './desktopGitHub';
-import { basicCredentials, hostCertificate, runGitBackend } from './fakeGitHub';
+import { basicCredentials, changedInGit, hostCertificate, runGitBackend } from './fakeGitHub';
 
 export interface FakeGitLabItem {
   project: string;
@@ -361,6 +361,13 @@ function answer(
     };
     if (item.mergedWith.removedBranch) execFileSync('git', ['--git-dir', barePath(item.sourceProject ?? item.project), 'update-ref', '-d', `refs/heads/${item.sourceBranch}`]);
     return [200, { ...current, state: 'merged' }];
+  }
+  if (parts[4] === 'diffs' && kind === 'MERGE_REQUEST') {
+    const refs = mergeRequest(item).diff_refs;
+    const [page, size] = [Number(query.get('page') ?? 1), Number(query.get('per_page') ?? 20)];
+    return [200, (refs ? changedInGit(barePath(item.project), refs.base_sha, refs.head_sha!) : []).slice((page - 1) * size, page * size).map((file) => ({
+      old_path: file.oldPath ?? file.path, new_path: file.path, diff: file.patch ? `${file.patch}\n` : '', new_file: file.status === 'added', renamed_file: file.status === 'renamed', deleted_file: file.status === 'deleted'
+    }))];
   }
   const now = new Date().toISOString();
   if (parts[4] === 'notes' && method === 'POST') {

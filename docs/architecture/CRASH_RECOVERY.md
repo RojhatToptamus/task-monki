@@ -182,6 +182,25 @@ by the stored run before any provider starts:
 - A message that joined a turn was read if that turn completed; otherwise that is not
   known.
 
+The chat of a bot is the exception. An answer of a bot does nothing that the person did not ask for, so words that no
+agent has go out once the host recovered (`BotService.start`). What the app wrote to wake the bot is dropped, and comes
+again from the records.
+
+A task that a bot leads goes on by itself too, because nobody else would let it: `BotAutopilot` sends **Continue** once
+after a turn that the end of the app cut, and lets out what the bot wrote and the start held. Neither happens where the
+person's own words opened the turn or wait, or where the app ended without a quit during the last two turns of the task:
+one of them may be the reason, and then each start would begin it again. The person is asked instead
+(`docs/workflows/BOT_WATCH.md`).
+
+The record of an agent's program tells the two kinds of end apart. A quit writes `STOPPING` before it ends the
+program and `EXITED` after that. A crash, a killed process or a power cut leaves the record open, and the next start
+(`reconcilePersistedServerOwnership`) marks it `LOST` with `APP_CRASHED_REASON`.
+
+The message that each of these steps sends has an id made from what it answers, so a step that is done again after a
+crash sends nothing twice. A wake is settled by the stored end of its turn (`BotWatch.settleWake`). If the app was
+away for more than ten minutes while an agent of the bot worked, the bot hears once from when to when
+(`Bot.aliveAt`).
+
 A message whose delivery is not known is never sent again by itself: the person sends it
 again. **Resume** sends what is held, also before Git has looked at the turn that the start ended.
 
@@ -199,6 +218,22 @@ failed with the reason that the adapter recorded: the agent stopped, or the app 
   starts nothing, until the person presses Stop or the app starts again.
 
 `docs/workflows/CHAT.md` describes what the person sees.
+
+## Bots
+
+The rights of a bot are compared with the clock of the computer and never with a timer alone. `BotService.start` runs
+after the host recovered, and `BotPermissions` starts first:
+
+- A permission that passed its end is over. So is one of an app that was away for more than ten minutes: while one is
+  given, the app writes `Bot.aliveAt` once a minute, and every reading of the right compares it. A sleep of the
+  computer and a restored profile end it in the same way. A restart of the host after a fault takes seconds and does not.
+- A turn of a led task that ran under a right to approve is named in its lead (`BotLead.borrowed`). As it is over, what
+  was refused in it becomes rows of the bot's log in the same write that forgets the loan, so a crash neither loses
+  nor doubles a row. A turn that still runs and whose right ended goes on with the access of its task.
+- An answer to an agent's request is sent once, as every answer: a request whose answer is not known is `STALE`.
+- `BotDelivery` keeps nothing between two steps. It reads Git, the records and the Git host anew before each one, so a
+  commit, a push, a pull request or a merge whose answer was lost shows there and is not done again. A list of merges
+  that the person pressed for ends with the app: the rest waits for their next press.
 
 ## Provider Runs And Interactions
 
@@ -260,6 +295,10 @@ unverified listener or container and never deletes a merely similar resource.
 Docker and Compose CLI children share the application owner-death boundary;
 daemon-side resources remain governed by exact labels and stop-only
 reconciliation.
+
+A look of a bot leaves nothing that a restart goes on with. Its preview is an ordinary one and ends with the
+preview host. Its browser leaves a marker, by which the next start closes it and removes its folder, as for a
+Design. A look that did not end has stored no picture.
 
 ## Git And GitHub Delivery
 
@@ -354,8 +393,9 @@ decides what happens when the host ends:
 - A host that cannot open its profile, or whose recovery fails, is classified and never restarted:
   `PROFILE_LOCKED` (another live owner holds the profile lease),
   `PROFILE_OLDER_VERSION` or `PROFILE_OTHER_VERSION` (an older or another version of
-  the app wrote the database), `PROFILE_CORRUPT`, or
-  `STARTUP`. The host reports the class, and its exit code (64 to 68) carries
+  the app wrote the database), `PROFILE_CORRUPT`, `PROFILE_NO_ROOM` (the disk is too full to
+  update the database), or
+  `STARTUP`. The host reports the class, and its exit code (64 to 69) carries
   it when the message is lost. Only This computer's parts show it,
   under their own heads: the state's title, the last 4 KB of the host's
   output behind Details, and the one step that helps: Restart, Start fresh for data
@@ -379,7 +419,8 @@ decides what happens when the host ends:
 - The host polls its parent every second and shuts down when main is gone; on
   macOS the utility process also dies with main. A later launch reclaims the
   dead process's profile lease.
-- The computer stays awake while a turn works, unless the person turned that off. The
+- The computer stays awake while a turn works, and while a bot's work can go on by a permission that the person gave
+  until a time (`KeepAwake.keepFor`), unless the person turned that off. The
   host decides it from the committed status of its runs (`KeepAwake`), from the end of
   recovery on: a turn that waits for the person or for recovery does not count, nor does
   the record of an agent's own helper. The host tells main, and main alone holds the

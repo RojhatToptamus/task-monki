@@ -260,7 +260,7 @@ export class OpenTargetService {
         return resolved;
       }
       case 'repository':
-        return await this.resolveRepositoryTarget(target.repositoryId, target, context);
+        return await this.resolveRepositoryTarget(target, context);
       case 'worktree':
         return await this.resolveWorktreeTarget(target, context);
       case 'worktreeFile':
@@ -269,11 +269,10 @@ export class OpenTargetService {
   }
 
   private async resolveRepositoryTarget(
-    repositoryId: string,
-    ref: OpenTargetRef,
+    ref: Extract<OpenTargetRef, { type: 'repository' }>,
     context: OpenTargetContext
   ): Promise<ResolvedOpenTarget> {
-    const repository = await context.getRepository(repositoryId);
+    const repository = await context.getRepository(ref.repositoryId);
     if (!repository) {
       throw new Error('Repository is not recorded by Task Monki.');
     }
@@ -281,7 +280,8 @@ export class OpenTargetService {
       throw new UserFacingError('The project is disconnected.');
     }
     const normalized = this.normalizeLocalPath(repository.path);
-    return await this.classifyPath(ref, normalized, normalized);
+    if (ref.relativePath === undefined) return await this.classifyPath(ref, normalized, normalized);
+    return await this.resolveFileIn(normalized, ref.relativePath, ref);
   }
 
   private async resolveWorktreeTarget(
@@ -297,16 +297,20 @@ export class OpenTargetService {
     context: OpenTargetContext
   ): Promise<ResolvedOpenTarget> {
     const worktree = await requireWorktree(context, ref.worktreeId, ref.taskId);
-    const relativePath = this.normalizeRelativePath(ref.relativePath);
-    const resolvedPath = this.pathApi.resolve(worktree.worktreePath, relativePath);
-    this.assertPathWithinRoot(resolvedPath, worktree.worktreePath);
-    const classified = await this.classifyPath(ref, resolvedPath, worktree.worktreePath);
-    await this.assertExistingPathWithinRoot(classified, worktree.worktreePath);
     return {
-      ...classified,
+      ...await this.resolveFileIn(worktree.worktreePath, ref.relativePath, ref),
       line: positiveInt(ref.line),
       column: positiveInt(ref.column)
     };
+  }
+
+  /** A file by its path in a folder, which it never leaves, neither by its name nor by a link. */
+  private async resolveFileIn(root: string, relativePath: string, ref: OpenTargetRef): Promise<ResolvedOpenTarget> {
+    const resolvedPath = this.pathApi.resolve(root, this.normalizeRelativePath(relativePath));
+    this.assertPathWithinRoot(resolvedPath, root);
+    const classified = await this.classifyPath(ref, resolvedPath, root);
+    await this.assertExistingPathWithinRoot(classified, root);
+    return classified;
   }
 
   private async classifyPath(

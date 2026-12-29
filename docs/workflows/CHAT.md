@@ -89,6 +89,147 @@ If that agent only works on tasks, it opens with the agent of new work.
 
 A review is not a chat. Its run has no `chatId`.
 
+## The chat of a bot
+
+A bot talks with the person in a chat of kind `TALK` with `Task.botId`, in the folder without a
+project. Its agent gets the app's rules and tools in place of its own, and nothing of the person's
+rules, skills, memory or servers (`CodexAppServerAdapter`, `AcpRuntimeProfiles.botSession`).
+
+The agent's session holds nothing that the app does not know. A session begins with the bot's rules
+and a sheet: what the person wants, the projects, the open work, and the last words of both sides, all from
+the app's records (`BotSheet`). Of each project it says whether its pages can be looked at: by the
+`preview.yaml` on the default branch, and by whether the person approved one of its previews. A led task says there
+that its preview runs or failed, and `read_task` has the rest: the state, the services, the recipe and the
+end of the log (`ApplicationPreviewService.report`). The rules name
+what the app has beside tasks, and where. For any other question about the app a bot says that it does not know. A session that goes on gets the time and what changed since then. So a lost
+session or another agent needs no story of the chat, and the chat shows none. Another session also begins:
+
+- after 55 minutes of quiet, when the agent's cache is cold;
+- when the rules changed, such as with another name, purpose or project of the bot;
+- before the agent would shorten its memory (`beginsFresh`).
+
+Where a chat of a bot differs:
+
+- The person's words wait for no free place, and the end of a turn does not hold them. Only a limit or a missing
+  sign-in does. After a restart they go out by themselves.
+- The app can open a turn too, with news (`ChatMessage.wake`). It goes out after all of the person's words and
+  never into a running turn. One that did not go out is dropped, because the app makes the news from its records again. No
+  list shows it, and only what the bot sends with a tool reaches the person. `docs/workflows/BOT_WATCH.md` says when.
+- An answer in the letters of another language is asked for once more, in the same session. The answer of that turn stands
+  in the place of the first one (`rewriteOf`).
+- A turn has 60 calls of tools and ten minutes, and one that the app opened has 16 calls. After that each call answers
+  that it is enough, and then the app ends the turn.
+
+What its page shows (`BotChat.tsx`), with the same thread and field as every chat:
+
+- **One line says what a turn did** (`turnLine`), made from the results of the bot's calls and never from what a model
+  wrote. It begins with "Thinking" at the press and keeps its height. There is no plan and no step of the agent.
+- **A turn that the app opened** shows while it works, and then only what the bot told or showed the person in it.
+- **The card of a finished task** (`ResultCard`) shows what the app saw: the pictures of its pages, and one line for its checks and its
+  review. It stands under the words of the last turn that showed it (`show_task`, `BotLogEntry.shows`), or at the end of the chat
+  where no turn did. A task that went on says where it is now. What an agent claims stands as a quote that says it is not verified.
+- **An answer that may be asked for again is held back**, so the person reads one answer and never sees it replaced. If the second
+  turn brings no words, the first answer shows.
+- **A name in an answer is a link only if the host knows it** (`BotPage.refs`).
+- **Words of a turn that is gone** come from `listBotSaid`, page by page, in the order of the messages.
+- **What happened without words** is one list after the last words. After four hours of silence the bot tells it in a few words,
+  and the list under them has all of it, with what the person can still change.
+- **A press on a card answers at once.** The card comes back with the reason if the host did not take it.
+- **The app itself asks one question**, as the person gets started and has open tasks: who looks after them
+  (`BotWork.askAboutOpen`). A yes makes the bot lead the chosen ones. It starts nothing in them and changes no agent.
+- **An agent says itself whether it can speak for a bot** (`BOT` in `agentExecutionSupport.ts`). One that cannot now stands
+  in the menu with its reason.
+### Its tools
+
+A bot works through the tools of `BotToolContract` alone. `BotTools` runs their calls one after the other. Each call finds
+what it names by a short id or an exact name, asks `mayDo` for the right, and answers with text of limited size. A call that
+does not fit answers with one sentence that says what to do instead. The steps of a turn stand in its row of `bot_log`, with
+real names and without a word of the model.
+
+- A call is known by its run and its own id. The same call again gets the same answer and does nothing twice, also after a
+  restart: the answer stands with its step, and what a call makes has an id that comes from the call (`madeFrom`). So the same
+  call of `look_at_page` finds the pictures that it took.
+- `BotReader` reads a project as its default branch has it, or the worktree of a task. It reads what Git lists, so nothing that
+  is ignored or outside, and it follows no link. A name that begins with `.env` is refused everywhere.
+- Text of files, agents, issues, reviews and logs stands between marks that carry a random word (`quoted`).
+- A wish of the person becomes a note, a rule or a habit only with their own words as a quote (`BotMemory.saidBy`). No note
+  gives a permission.
+- The person comes first: while they write in a task, and ten minutes after, the bot changes nothing there. **Stop** on their
+  word does not wait.
+
+### The tasks that it leads
+
+A task and its lead are made in one step (`createBotTask`), and then the first message goes out under an id that the lead
+reserved. Where the app closes between the two, the next start sends it (`BotWork.start`). The task starts from the default
+branch as its Git host has it now. If the host does not answer, it starts from the last commit known here, and the bot reads
+that with its next turn. The person's branches and folder stay as they are.
+
+A message of a bot carries `fromBot`. After it stands a block that says who wrote it, with the person's own words that led to
+it (`BotTurns.along`). Each new session of the task begins with the person's notes that count there, and with what the bot
+only noticed as something else. If a note changes, an agent that takes words into its turn hears it at once, and every other
+one with its next turn. A text that the app wrote for the agent, such as the log of a red check or the files of a conflict,
+stands in the chat in a few words (`fromBot.says`) and opens there.
+
+A question of the bot about a task holds a message for each answer. The press sends it without a turn of the bot
+(`BotAnswers`). If the task moved on since then, the answer goes to the bot as the person's word.
+
+### Who works on them
+
+`pickAgent` (`src/shared/botAgents.ts`) decides who does a piece of work, and the first of these counts: the person's
+choice in the menu of the task, their words for it, their rule for this kind of work with its backups, the bot's own
+choice, their default. What the person chose for a task is moved by nothing that the bot does. A rule stands against the
+bot's wish until the agent failed twice in the same way (`sameFaultTwice`), or until nothing that the rule names can work.
+
+- `readAgents` says what the app knows of each agent: whether it takes work, its models and efforts, what it can do, and
+  how much of its limits is used. What an agent does not say stays unknown. A model or an effort that it does not have is
+  refused with what it has (`readChoice`), so nothing else runs in its place.
+- The bot leaves a part of each agent's longest limit to the person (`Bot.leaves`). Only their own choice uses it.
+- New work asks, in the agent's own terms (`accessSettings`), and never has the agent's preset. Whoever answers in the
+  person's place is lent to each turn (below) and never stands in the task. No bot gives more, and more that the person
+  gave to one agent does not go over to the next.
+- A choice in the field of a task is the person's too. The app compares the settings of the chat with those that the bot
+  gave (`BotGiving.heed`).
+
+A task can change its agent, model or effort in the middle (`BotGiving`). It keeps its branch, its files and its chat.
+The change is a message of the bot that carries the new settings (`fromBot.begins`). It opens a turn of its own, before
+all that waits, once the running turn is over. So two agents never work in one folder. The agent gets the chat's story,
+the person's own words, and what the bot says of the work until now. The lead holds the change until the task has it
+(`BotLead.giving`), and the next start of the app ends one that was cut.
+
+The row of a task shows the model and the effort that really ran (`ranOtherwise`). Only what the agent reported that turn counts. While a turn runs that began before the last choice, the row names who works now and who comes next
+(`BotWorkRow.works`). The card of a finished change names who changed its files, whoever has the task since.
+
+Several agents that are asked the same question each get it in a chat of their own that changes nothing. None hears of
+the others. Their answers come to the bot together, and stand as rows under what it says of them (`BotPage.answers`). One that comes later stands only under the turn that had it.
+
+## What a bot's right changes in a task
+
+A task that a bot leads is an ordinary task, and its access is its own. While the person lets somebody else approve
+(`mayAct` for `APPROVE`: until a time, or always), `BotAccess` lends each turn more, for that turn alone:
+
+- The turn gets its agent's own reviewer in the person's place, where the agent has one that this model takes
+  (`reviewedAccess`) and where it may decide (`mayBeReviewed`): only without a sandbox, and only in a task that words of
+  the person began, that comes from no issue or pull request, and that no words of strangers reached. A reviewer
+  takes a command that a brief names for the person's wish, also where the brief says that it is none. The sandbox,
+  the network and full access are never lent.
+- A turn of the bot that brings words of strangers before it (`BotToolCall.strangersSpeak`) keeps that in its own entry
+  before it hands them out. What a turn of the same session starts or writes to from then on is marked
+  (`BotLead.strangers`), and a reviewer at work there goes before the message does (`BotAccess.strangersCome`).
+- A note that the bot noticed after such words is marked too (`BotNote.strangers`). It goes with no task until the person
+  keeps it in Memory.
+- What is still asked the app answers at once: yes to a change of files in the worktree, and to a command that the
+  person approved before in the same words, the same folder and the same project; no to all else, and to each release,
+  tag, push and deletion at the Git host also after an earlier yes (`neverApproved`). The request says so
+  (`answeredBy`), and such a yes is no approval of the person. The turn hears at its start what a refusal means.
+- A turn that began without the right and asks something starts over with it, once, in the same session
+  (`ChatService.startOver`). It holds nothing: what waits goes on, or else a word to continue does.
+- As the right ends, a turn with a lent reviewer starts over with the access of its task.
+- After ten refusals in one turn the app stops it.
+
+A turn takes its access from its task and never from the turn before it, so nothing that was lent stays.
+**Stop all** ends the rights first, then every turn of the bot's tasks and its own. An agent that does not stop ends
+with its program, unless a chat of the person runs in the same one.
+
 ## The name
 
 A chat stands under its first words until a name comes, and so does a task that the
@@ -147,7 +288,7 @@ makes its id, so a repeated send changes nothing.
 | `WAITING` | On disk, with a cause that the app can name |
 | `HANDED_OVER` | With the agent's program |
 | `READ` | There is proof: the message opened its turn, the agent named it, or the turn that took it ended normally |
-| `NOT_SENT` | It could not be delivered. The words stay, with the reason, **Send again** and **Edit** |
+| `NOT_SENT` | It could not be delivered. The words stay, with the reason, **Send again** and **Edit**. Where Git failed, the app says so in one sentence, and Git's own words stand behind **Details** |
 | `NOT_KNOWN` | The answer to the delivery was lost. Task Monki never sends it again by itself |
 
 A message goes to the agent's next step (`NEXT_STEP`, Enter) or waits for the end
@@ -223,7 +364,7 @@ the next start finds it.
 As many agents work as the person allows in Settings › Agents (six by default, one to
 twenty). Reviews and Design turns take these places too. A turn that asks the person
 something gives its place to the next one. Two more places belong to side chats and
-the Preview's chat. **Start now** passes the limit once.
+the Preview's chat, and two to the turns that the app opens for its bots. **Start now** passes the limit once.
 
 ## What the agent gets
 
@@ -339,6 +480,9 @@ where the words stand. `ChatLinks` decides the state:
 
 A chat is unread when its last turn ended after `readAt`. The open chat sets `readAt`
 once for each end. **Mark as unread** removes it (`updateChat` with `read: false`).
+
+A chat opens at its end. If something was said since the person looked last, it opens where that begins, unless all of it shows
+at the end. The same holds as the person comes back to the window (`useThreadScroll`).
 
 `pinned` on the main chat's record is its place among the pinned ones. `arrangeChats`
 moves chats and Designs, and numbers all of them again. An archived chat keeps its

@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { BOT_SEEDS, seedBots } from './seedBots';
 import { seedTaskMonkiDevelopmentData, type DevSeedScenarioSet } from './seedData';
 
 interface CliOptions {
@@ -8,6 +10,7 @@ interface CliOptions {
   previewRoot?: string;
   scenarioSet?: DevSeedScenarioSet;
   reset?: boolean;
+  bot?: string;
   help?: boolean;
 }
 
@@ -39,6 +42,12 @@ async function main(): Promise<void> {
   console.log('Then run:');
   console.log('  npm run dev:host');
   console.log('  npm run dev:renderer');
+  if (options.scenarioSet && options.scenarioSet !== 'all' && !options.bot) return;
+  console.log('');
+  console.log('Each state of a bot is a profile of its own. Source its environment file in place of the one above:');
+  for (const { slug, shows, envFilePath } of await seedBots(path.join(manifest.rootDir, 'bots'), options.bot ? [options.bot] : undefined)) {
+    console.log(`  [seed:${slug}] ${shows}\n    ${envFilePath}`);
+  }
 }
 
 function parseArgs(args: string[]): CliOptions {
@@ -70,6 +79,10 @@ function parseArgs(args: string[]): CliOptions {
         break;
       case '--scenario-set':
         options.scenarioSet = readScenarioSet(readValue(args, ++index, arg));
+        break;
+      case '--bot':
+        options.bot = readValue(args, ++index, arg);
+        if (!Object.hasOwn(BOT_SEEDS, options.bot)) throw new Error(`Unknown bot seed: ${options.bot}`);
         break;
       default:
         throw new Error(`Unknown argument: ${arg}`);
@@ -103,6 +116,7 @@ Options:
   --repo-path <path>         Generated fixture repository path.
   --worktree-root <path>     Generated worktree root.
   --preview-root <path>      Generated preview runtime root.
+  --bot <seed>               Of the bots, only this one, such as bot-asks.
   --scenario-set <set>       all, board, agent, review, delivery, completion, workflow, preview.
 `);
 }

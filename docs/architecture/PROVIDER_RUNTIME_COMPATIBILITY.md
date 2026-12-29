@@ -48,6 +48,7 @@ runtimes use stable ACP plus explicitly captured extensions.
 | Side chat or branch as a native copy | Yes, after any finished turn | No; the chat's story | No; the chat's story | No; the chat's story | Yes, after the session's last turn; otherwise the chat's story |
 | Tools between chats, in a task's main chat | Yes; dynamic tools | Yes; MCP tools | Yes; MCP tools | Offered through MCP; Task Monki does not recognize the calls as its own | Yes; MCP tools |
 | Tools between chats, in a chat without a task | Yes; dynamic tools | Yes; MCP tools | No; its read-only process denies them | No | Yes; MCP tools |
+| The chat of a bot | Yes, with a sign-in that Codex keeps in a file | No; its own configuration is there, and no real turn showed it yet | No | No | Yes |
 | Review | Yes | Yes | Yes on macOS | No | Yes; plan mode plus repository comparison |
 | Prompt refinement | Yes | Yes | Yes on macOS | No | Yes; plan mode plus repository comparison |
 | Preview agent | Yes; dynamic tools | Yes; MCP tools; external reads ask first | No; its read-only process denies MCP tools | No | Yes; plan mode plus MCP tools; external reads are refused |
@@ -72,6 +73,11 @@ leaves detected changes as evidence. A chat without a task has no such compariso
 Codex and OpenCode use provider policies, not operating-system
 sandboxes. Grok uses a separate provider process with an operating-system
 sandbox. Every model transport still needs provider network access.
+
+An agent speaks for a bot only where its request holds the app's rules and tools and nothing else.
+`botRequest.integration.test.ts` keeps the requests of the installed Codex and Claude programs with a server
+in the provider's place. Three things of Claude Code stay: a line for its billing, the line that names it as a Claude agent, and the path at
+which it keeps a picture that a tool returned. An update of either program can add more, and the test then fails.
 
 The shared ownership and lifecycle rules are in
 `docs/architecture/AGENT_RUNTIME_ARCHITECTURE.md`.

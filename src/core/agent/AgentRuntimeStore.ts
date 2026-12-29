@@ -167,6 +167,7 @@ export type RuntimeInteractionUpdate = Partial<
     AgentRuntimeInteractionRecord,
     | 'status'
     | 'decision'
+    | 'answeredBy'
     | 'responseRawMessage'
     | 'resolution'
     | 'respondedAt'

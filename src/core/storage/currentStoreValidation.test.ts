@@ -164,6 +164,9 @@ describe('validateCurrentStoreRecords', () => {
       return () => validateCurrentStoreRecords(state);
     };
     expect(validate([main, side], [message, { ...message, id: randomUUID(), order: 2, state: 'WAITING', held: true, runId: undefined }])).not.toThrow();
+    const wake = { notices: ['STUCK'], taskIds: [randomUUID()] };
+    const fromBot = { botId: randomUUID(), name: 'Monki', noteIds: [randomUUID()] };
+    expect(validate([main, side], [{ ...message, wake }, { ...message, id: randomUUID(), order: 2, fromBot }])).not.toThrow();
 
     // A task has one main chat, whose id is the task's own.
     for (const chat of [{ ...side, kind: 'MAIN' }, { ...main, kind: 'SIDE' }, { ...side, taskId: randomUUID() }]) {
@@ -175,6 +178,10 @@ describe('validateCurrentStoreRecords', () => {
       { ...message, runId: undefined },
       { ...message, held: true },
       { ...message, state: 'SENT' },
+      // One author wrote it.
+      { ...message, wake, fromBot },
+      { ...message, wake: { notices: ['STUCK'] } },
+      { ...message, fromBot: { ...fromBot, noteIds: ['a note'] } },
       { ...message, subject: { kind: 'LINES', path: 'feature.ts', side: 'NEW', line: 3, endLine: 2 } }
     ]) {
       expect(validate([main, side], [malformed])).toThrow('chatMessages contains a malformed record');

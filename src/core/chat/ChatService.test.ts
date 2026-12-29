@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import os from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import { mainChat, type Chat, type ChatMessage, type ChatPause } from '../../shared/chat';
 import type { RunRecord } from '../../shared/contracts';
+import { git } from '../git/gitCli';
 import { validateChat, validateChatMessage } from '../storage/currentStoreValidation';
 import {
   ChatDeliveryUnknown, ChatJoinRefused, ChatService, ChatStartDeferred,
@@ -38,7 +40,7 @@ function setup() {
       messages.delete(id);
     },
     getRun: async (id: string) => runs.get(id),
-    snapshot: async () => ({ runs: [...runs.values()], chats: [...chats.values()], chatMessages: [...messages.values()].flat() })
+    snapshot: async () => ({ tasks: [], runs: [...runs.values()], chats: [...chats.values()], chatMessages: [...messages.values()].flat() })
   };
   const state: ChatTurnState = { asks: false, takesNextStep: true };
   const run = (id: string, status: RunRecord['status'] = 'RUNNING') => {
@@ -119,7 +121,11 @@ describe('ChatService', () => {
     await chat.end('LOST');
     expect(chat.states().at(-1)).toEqual(['and this', 'NOT_KNOWN']);
     expect(chat.turns.start).toHaveBeenCalledTimes(1);
+    const tried = chat.all().at(-1)!.createdAt;
+    await new Promise((resolve) => { setTimeout(resolve, 2); });
     await chat.service.resend({ taskId: TASK, id: chat.all().at(-1)!.id });
+    // Its turn counts from the new try.
+    expect(chat.all().at(-1)!.createdAt > tried).toBe(true);
     await chat.service.settled(TASK);
     expect(chat.turns.start).toHaveBeenCalledTimes(2);
   });
@@ -192,6 +198,19 @@ describe('ChatService', () => {
     await chat.service.pumpAll();
     await chat.service.settled(TASK);
     expect(chat.states()).toEqual([['one', 'READ']]);
+  });
+
+  // Catches a chat that shows a person three lines of Git and the path of its program.
+  it('says in one sentence that Git failed, and keeps the words of Git behind it until the message goes out again', async () => {
+    const chat = setup();
+    const failure = await git(os.tmpdir(), ['rev-parse', '--verify', 'nowhere^{commit}']).catch((error: unknown) => error);
+    chat.turns.start.mockRejectedValueOnce(new Error('The start failed.', { cause: failure }));
+    await chat.send('one');
+    const [message] = chat.all();
+    expect(message).toMatchObject({ state: 'NOT_SENT', detail: 'Git failed.', output: expect.stringContaining('fatal: ') });
+    await chat.service.resend({ taskId: TASK, id: message!.id });
+    await chat.service.settled(TASK);
+    expect(chat.all().find(({ state }) => state === 'READ')).not.toHaveProperty('output');
   });
 
   it('shows the words of a start that failed, and does not know one without an answer', async () => {

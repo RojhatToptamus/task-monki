@@ -10,6 +10,7 @@ import { Button } from '../parts/Button';
 import { Bone } from '../parts/Skeleton';
 import { AgentRows, agentRowId, useOpenRow, type ThisComputerAgents } from './AgentsSettings';
 import { ActionError } from '../parts/Notice';
+import { useCharacterReady } from '../parts/Character';
 import { useAction } from '../parts/useAction';
 import { IconButton } from '../parts/IconButton';
 import { Line } from '../parts/Line';
@@ -58,6 +59,8 @@ export function FirstLaunchSetup({
   const rows = useOpenRow(agentRowId(agents.settings.defaultRuntimeId));
   const recheck = useAction();
   const finish = useAction();
+  // Finish setup leads to the main bot, whose first drawing takes a moment.
+  useCharacterReady('main');
   const installGit = useAction();
   const checking = recheck.state().pending;
   const loading = state === 'loading';

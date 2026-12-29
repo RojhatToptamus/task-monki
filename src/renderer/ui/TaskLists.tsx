@@ -13,6 +13,7 @@ import {
   listView,
   partArchived,
   runnerPlace,
+  type ListedCardVM,
   type ListedTask,
   type RunnerPlaceVM
 } from '../model/taskList';
@@ -48,6 +49,9 @@ import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import type { HostClient } from '../api/hostClient';
 import { Empty } from '../parts/Empty';
 import { useTaskName } from './useTaskName';
+import { BotWaitRow } from './bot/BotWaits';
+import { useMinute } from './bot/useMinute';
+import type { LocalBots } from '../model/bot/botInbox';
 
 /** A task to open, and where it lives: this computer opens its own page, a runner the hub's view. */
 export interface TaskTarget {
@@ -84,6 +88,7 @@ export function TaskBoard({
   items: held,
   board,
   taskTitles,
+  waitsAfter,
   whole = true,
   reading = false,
   empty,
@@ -94,6 +99,8 @@ export function TaskBoard({
   /** The saved view that shows. */
   board?: Board;
   taskTitles: ReadonlyMap<string, string>;
+  /** The tasks of a bot that begin when another one is done, with the name of that one. */
+  waitsAfter?: ReadonlyMap<string, string>;
   /** Its tasks are not read yet: each lane holds card bones (DESIGN.md §6.6). */
   reading?: boolean;
   /** It holds every task it lists: off while This computer's are missing, when its lanes count nothing. */
@@ -117,12 +124,12 @@ export function TaskBoard({
     await local?.onArchiveAll?.(ids, working);
     setLeaving(new Set());
   };
-  const vmOf = (item: ListedTask, column: BoardColumnDef) => listedCardVM(item, {
+  const vmOf = (item: ListedTask, column: BoardColumnDef) => waiting(listedCardVM(item, {
     columnKey: column.key,
     taskTitles,
     mixed,
     ...repositoryIdentity(item, repositoriesById, showRepository)
-  });
+  }), waitsAfter);
 
   const moveFocus = (event: ReactKeyboardEvent<HTMLButtonElement>, columnIndex: number, taskIndex: number) => {
     const target = resolveBoardNavigationTarget(
@@ -306,9 +313,15 @@ function activeInteractionForTask(
     .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))[0];
 }
 
+/** A task that waits for another one says so in the place of its state. */
+function waiting(vm: ListedCardVM, waitsAfter: ReadonlyMap<string, string> | undefined): ListedCardVM {
+  const after = waitsAfter?.get(vm.id);
+  return after === undefined ? vm : { ...vm, stateLabel: `After ${after}`, stateTone: 'neutral', showState: true };
+}
+
 /** How many tasks wait on the person, wherever they live. */
-export function inboxSubtitle(items: readonly ListedTask[], personId: string | undefined): string | undefined {
-  const waiting = listInbox(items, personId).length;
+export function inboxSubtitle(items: readonly ListedTask[], personId: string | undefined, bots?: LocalBots): string | undefined {
+  const waiting = listInbox(items, personId, bots).length + (bots?.waits.length ?? 0);
   return waiting > 0 ? `${waiting} waiting on you` : undefined;
 }
 
@@ -331,18 +344,23 @@ export function TaskInbox({
   items,
   personId,
   local,
+  bots,
   interactionRequests = [],
   onSelect,
   onRespondToInteraction
 }: {
   items: readonly ListedTask[];
   personId: string | undefined;
-  local?: Pick<LocalListActions, 'repositories'>;
+  local?: Pick<LocalListActions, 'repositories' | 'host'>;
+  /** What its bots ask, before the tasks. */
+  bots?: LocalBots;
   interactionRequests?: readonly InteractionRequestRecord[];
   onSelect(target: TaskTarget, trigger?: HTMLElement): void;
   onRespondToInteraction?(interaction: InteractionRequestRecord, decision: AgentInteractionDecision): Promise<void>;
 }) {
-  const decisions = listInbox(items, personId);
+  const decisions = listInbox(items, personId, bots);
+  const waits = local && bots ? bots.waits : [];
+  const now = useMinute();
   const repositories = local?.repositories ?? NO_REPOSITORIES;
   const repositoryNames = new Map(repositories.map((repository) => [repository.id, repository.name]));
   const localDecisions = decisions.flatMap((item) => (item.location === 'LOCAL' ? [item.task as TaskCardSource] : []));
@@ -350,9 +368,10 @@ export function TaskInbox({
   const mixed = listMixesLocations(decisions);
 
   return (
-    decisions.length === 0 ? <Empty>Nothing is waiting on you.</Empty> : (
+    decisions.length + waits.length === 0 ? <Empty>Nothing is waiting on you.</Empty> : (
       <Card>
-        <List label="Waiting on you">
+        <List asks label="Waiting on you">
+          {waits.map((wait) => <BotWaitRow key={wait.key} client={local!.host} wait={wait} now={now} onOpen={bots!.open} />)}
           {decisions.map((item) => (
             <InboxRow
               key={item.id}

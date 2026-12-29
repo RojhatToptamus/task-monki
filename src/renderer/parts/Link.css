@@ -5,3 +5,10 @@
 
 .p-term { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); border-radius: var(--r-2xs); text-decoration: underline dotted var(--faint); text-decoration-thickness: 1px; text-underline-offset: 3px; outline: none; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
 @media (hover: hover) { .p-term:hover { background-color: var(--hover); box-shadow: 0 0 0 2px var(--hover); text-decoration-color: var(--muted); } }
+
+/* A word of a sentence that can be another one: it stands in the line as the others do, and its dots say that it opens. */
+.p-word { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); display: inline; min-width: 0; border-radius: var(--r-2xs); color: var(--text); font: inherit; font-weight: var(--w-medium); line-height: inherit; text-align: start; text-decoration: underline dotted var(--muted); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.p-word:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); box-shadow: 0 0 0 2px var(--hover); }
+.p-ended { white-space: nowrap; }
+.p-ended > .p-word { white-space: normal; }
+.p-word:disabled { text-decoration: none; }

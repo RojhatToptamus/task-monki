@@ -7,6 +7,7 @@ import type {
   AgentExecutionSettings,
   AgentPreflight,
   AgentRuntimeCapabilities,
+  AgentServerInstance,
   AgentSessionRecord,
   AgentSessionSnapshot
 } from '../../shared/agent';
@@ -43,6 +44,7 @@ import {
 } from './codex/codexCapabilities';
 import { OPENCODE_ACP_PROFILE, acpCapabilities } from './acp/AcpRuntimeProfiles';
 import { addTestRepository } from '../../testSupport/repositoryFixture';
+import { APP_CRASHED_REASON } from '../../shared/turnFailure';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { testDirectory } from '../../testSupport/testDirectory';
 import { git } from '../git/gitCli';
@@ -228,10 +230,31 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
           status: 'LOST',
           disconnectedAt: expect.any(String),
           exitedAt: expect.any(String),
-          exitReason: 'Task Monki closed while the agent worked.'
+          exitReason: APP_CRASHED_REASON
         })
       ]
     });
+  });
+
+  it('tells an end of the app without a quit from a quit, by the state in which each left the program of an agent', async () => {
+    const dir = await testDirectory('task-monki-kind-of-end-');
+    const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
+    const runtime = bindTaskRuntime(store);
+    const left = async (...statuses: AgentServerInstance['status'][]) => {
+      const { id } = await runtime.store.createAgentServer({ runtimeId: 'codex', runtimeKind: 'APP_SERVER', transport: 'STDIO', executable: 'codex', argv: ['codex'] });
+      for (const status of statuses) await runtime.store.updateAgentServer(id, { status });
+      return id;
+    };
+    const crashed = [await left(), await left('READY', 'RUNNING')];
+    // A quit that was cut short began to end them, and one that was not ended them.
+    const quit = [await left('READY', 'STOPPING'), await left('READY', 'STOPPING', 'EXITED')];
+    const orchestrator = new AgentOrchestrator(store, runtime.store, new AppEventBus(), new AgentRuntimeRegistry([new Phase4Adapter(runtime.task)], 'codex'));
+
+    await orchestrator.initialize();
+
+    const servers = (await store.snapshot()).agentServers;
+    const saysCrash = (id: string) => servers.find((server) => server.id === id)!.exitReason === APP_CRASHED_REASON;
+    expect([crashed.map(saysCrash), quit.map(saysCrash)]).toEqual([[true, true], [false, false]]);
   });
 
   it('starts every on-demand runtime that owns persisted read-only work', async () => {

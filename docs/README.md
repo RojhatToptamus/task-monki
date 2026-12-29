@@ -20,6 +20,9 @@ behavior and architecture, not private roadmap sequencing.
      sessions, copies, older versions, branches, and messages between chats. Read
      before changing how messages are sent, held or joined, or how turns start and
      end.
+   - `docs/workflows/BOT.md`: what a bot is, its rights, its cards, delivery, and what its chat says.
+   - `docs/workflows/BOT_WATCH.md`: what wakes a bot, what the app does in its tasks without a model, and
+     what a restart does with both.
 3. `docs/workflows/PR_STATUS_CARD_FLOW.md`
    - Current PR Status card behavior, GitHub evidence model, action pauses,
      render matrix, and merge/check completion coupling.
@@ -78,14 +81,16 @@ behavior and architecture, not private roadmap sequencing.
 
 ### User And Maintainer Docs
 
-1. `docs/PREVIEW_GUIDE.md`
+1. `docs/BOTS.md`
+   - What a bot does for a person, what it may do, and how to begin.
+2. `docs/PREVIEW_GUIDE.md`
    - Public Preview workflow, UI actions, recipe reference, native and Compose
      examples, private inputs, attachments, data effects, and troubleshooting.
-2. `docs/INSTALL.md`
+3. `docs/INSTALL.md`
    - Install, first start, agents, GitHub and GitLab, updates, data, and removal.
-3. `docs/RELEASING.md`
+4. `docs/RELEASING.md`
    - Maintainer workflow for trusted cross-platform GitHub Releases.
-4. `docs/CUSTOM_AGENT_PROFILES.md`
+5. `docs/CUSTOM_AGENT_PROFILES.md`
    - Profile library, assignment, saved instructions, runtime boundaries, and persistence.
 
 ### Interface Design

@@ -5,6 +5,7 @@ import {
   type AgentRuntimeCapabilities,
   type AgentRuntimeDescriptor
 } from '../../../shared/agent';
+import { BOT_EXTENSION } from '../../../shared/agentExecutionSupport';
 import { BROWSER_DEV_ISOLATION_CAPABILITY } from '../BrowserDevAgentBoundary';
 
 const stable = (detail?: string): AgentCapability => ({ maturity: 'stable', detail });
@@ -16,6 +17,8 @@ const unsupported = (detail?: string): AgentCapability => ({
 export function codexCapabilities(input: {
   designSkillAccess?: { available: boolean; detail?: string };
   designBrowserVerification?: { available: boolean; detail?: string };
+  /** Why it cannot speak for a bot. */
+  noBots?: string;
 } = {}): AgentRuntimeCapabilities {
   const designSkillAccess = input.designSkillAccess ?? { available: true };
   const designBrowserVerification = input.designBrowserVerification ?? {
@@ -92,6 +95,7 @@ export function codexCapabilities(input: {
       [BROWSER_DEV_ISOLATION_CAPABILITY]: stable(
         'Codex attests the active permission profile, exact workspace roots, and disabled network/tool boundary.'
       ),
+      [BOT_EXTENSION]: input.noBots ? unsupported(input.noBots) : stable('Runs in a home of its own, with the rules and tools of the app alone.'),
       'task-monki.design-instructions': stable(
         'Maps the shared Design instruction profile to Codex developer instructions.'
       ),

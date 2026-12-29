@@ -11,7 +11,7 @@ export interface ResolvedPreviewRoute {
   origin: string;
   allowedOrigins?: string[];
   networkLease?: Pick<
-    import('./DesignBrowserProxy').DesignBrowserLease,
+    import('../browser/BrowserProxy').BrowserLease,
     'proxyUrl' | 'close'
   >;
 }

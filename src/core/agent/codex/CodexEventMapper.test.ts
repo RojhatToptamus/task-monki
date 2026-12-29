@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  codexTurnBlocked,
   codexTurnConnectionRefusal,
   mapModel,
   mapThreadStatus,
@@ -35,6 +36,12 @@ describe('Codex event mapping', () => {
       expect(codexTurnConnectionRefusal(error(other), 'chatgpt-plan')).toBeUndefined();
     }
     expect(codexTurnConnectionRefusal(null, 'chatgpt-plan')).toBeUndefined();
+  });
+
+  it('knows what the provider refused to answer from an outage, a limit and a denied tool', () => {
+    const blocked = (codexErrorInfo: CodexErrorInfo | null) => codexTurnBlocked({ message: 'failed', codexErrorInfo, additionalDetails: null, misalignment: null });
+    expect((['cyberPolicy', 'bioPolicy', 'misalignmentPolicyViolation'] as const).map(blocked)).toEqual([true, true, true]);
+    expect([...(['policyCapacityUnavailable', 'usageLimitExceeded', 'tooManyDenials', 'badRequest', null] as const).map(blocked), codexTurnBlocked(undefined)]).toEqual(Array(6).fill(false));
   });
 
   it('uses live Codex model image capabilities for Design availability', () => {

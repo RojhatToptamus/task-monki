@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -112,6 +113,29 @@ export async function resolveConfigurationSources(
     }
   }
   return { spec, sources };
+}
+
+/**
+ * The id of what a configuration runs: its commands, folders, values and names, and the files of Compose that it leads
+ * to. It is the same in every worktree of a project, and another one after any change. Undefined where a file of it
+ * cannot be read.
+ */
+export async function previewKey(spec: PreviewSpec, worktree: string): Promise<string | undefined> {
+  const root = await fs.realpath(worktree);
+  // No path and no value of a configuration holds a NUL, so nothing else reads as a place in the worktree.
+  const portable = (value: unknown): unknown => {
+    if (typeof value === 'string') return value === root || value.startsWith(root + path.sep) ? `\0${value.slice(root.length)}` : value;
+    if (Array.isArray(value)) return value.map(portable);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).sort(([left], [right]) => (left < right ? -1 : 1)).map(([key, entry]) => [key, portable(entry)]));
+  };
+  const exact = parsePreviewSpec(spec);
+  try {
+    const files = exact.type === 'compose' ? await Promise.all(exact.files.map((file) => fs.readFile(path.resolve(exact.cwd, file), 'utf8'))) : [];
+    return createHash('sha256').update(JSON.stringify([portable({ ...exact, name: '' }), files])).digest('hex');
+  } catch {
+    return undefined;
+  }
 }
 
 export function missingConnections(spec: PreviewSpec): string[] {
