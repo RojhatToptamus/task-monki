@@ -48,7 +48,7 @@ the link (`execvp() ... Operation not permitted`, Codex 0.160.0).
 A restricted turn also reads the Node that its commands find on `PATH`, where a version
 manager keeps it in the home (`codexNode`): the version's `bin` and `lib/node_modules`,
 never to write, and not its `etc`, where npm can keep a sign-in. A right on a link does
-nothing there, so linked folders on `PATH` are given by their real path. Volta, the shims
+nothing there, so links into the home on `PATH` are given by their real path. Volta, the shims
 of asdf and mise, and Homebrew's Node get no such right, so their commands need an
 approval. `codexNode.real.test.ts` checks this with the real sandbox.
 A provider-inert profile (a deterministic development seed) probes none at all.

@@ -304,6 +304,8 @@ describe('Codex App Server launch configuration', () => {
     const child = fakeCodexChild();
     const companionDirectory = path.join(directory, 'codex-path');
     await fs.mkdir(companionDirectory);
+    // Its own path: what stands on that of the computer is not what this test is about.
+    const tools = path.join(directory, 'tools');
     const diagnostics: string[] = [];
     let spawnedEnvironment: NodeJS.ProcessEnv | undefined;
     let detached: boolean | undefined;
@@ -311,7 +313,7 @@ describe('Codex App Server launch configuration', () => {
       cwd: directory,
       appVersion: 'test',
       environment: {
-        PATH: process.env.PATH,
+        PATH: tools,
         CODEX_HOME: path.join(directory, 'codex-home'),
         OPENAI_API_KEY: 'codex-environment-secret'
       },
@@ -345,13 +347,7 @@ describe('Codex App Server launch configuration', () => {
     const durable = JSON.stringify(server);
     const gitDirectory = path.dirname(await resolveAgentGitExecutablePath());
     expect(spawnedEnvironment).toEqual({
-      PATH: [
-        gitDirectory,
-        companionDirectory,
-        ...(process.env.PATH ?? '').split(path.delimiter).filter(
-          (candidate) => candidate && path.resolve(candidate) !== gitDirectory
-        )
-      ].join(path.delimiter),
+      PATH: [gitDirectory, companionDirectory, tools].join(path.delimiter),
       CODEX_HOME: path.join(directory, 'codex-home')
     });
     expect(detached).toBe(process.platform !== 'win32');

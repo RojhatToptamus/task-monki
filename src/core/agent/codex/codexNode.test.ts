@@ -22,10 +22,15 @@ async function home() {
 }
 
 describe.skipIf(process.platform === 'win32')('the Node of Codex\'s commands', () => {
-  it('gives its own programs and packages to read, and by their real path where the folder is a link', async () => {
+  it('gives its own programs and packages to read, and by their real path where the folder is a link in the home', async () => {
     const { root, version, bin, packages } = await home();
-    const given = await codexNode(['/usr/bin-of-nobody', bin, '/bin'].join(path.delimiter));
-    expect(given).toEqual({ searchPath: ['/usr/bin-of-nobody', bin, await fs.realpath('/bin')].join(path.delimiter), readRoots: [bin, packages] });
+    // As Homebrew does it: the link moves with each update, so it has to stay a link.
+    const outside = await fs.realpath(await testDirectory('tm-codex-linked-'));
+    await fs.mkdir(path.join(outside, 'ruby-3.4.13'));
+    const moves = path.join(outside, 'ruby');
+    await fs.symlink(path.join(outside, 'ruby-3.4.13'), moves);
+    const searchPath = ['/usr/bin-of-nobody', bin, moves].join(path.delimiter);
+    expect(await codexNode(searchPath)).toEqual({ searchPath, readRoots: [bin, packages] });
     await fs.symlink(version, path.join(root, 'current'));
     expect(await codexNode([path.join(root, 'current', 'bin'), 'relative'].join(path.delimiter))).toEqual({ searchPath: [bin, 'relative'].join(path.delimiter), readRoots: [bin, packages] });
   });
