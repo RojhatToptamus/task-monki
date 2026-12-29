@@ -28,8 +28,11 @@ export async function deterministicAcpEnvironment(): Promise<DeterministicAcpEnv
   await fs.writeFile(providerScriptPath, deterministicAcpSource(root, path.join(runtimeRoot, 'provider.log')), { mode: 0o600 });
   await fs.writeFile(path.join(repository, 'README.md'), '# Repository\n');
   await execFileAsync('git', ['init', '--initial-branch=main'], { cwd: repository });
+  // Its own person, because a computer can have none.
+  await execFileAsync('git', ['config', 'user.name', 'Local test'], { cwd: repository });
+  await execFileAsync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: repository });
   await execFileAsync('git', ['add', '.'], { cwd: repository });
-  await execFileAsync('git', ['-c', 'user.name=Local test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'Initial commit'], { cwd: repository });
+  await execFileAsync('git', ['commit', '-m', 'Initial commit'], { cwd: repository });
   return { root, repository, providerScriptPath };
 }
 

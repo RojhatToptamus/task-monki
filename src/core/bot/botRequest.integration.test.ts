@@ -114,6 +114,9 @@ async function computer() {
   plant(path.join(home, '.claude', 'projects', path.join(profileRoot, 'no-project').replace(/[^a-zA-Z0-9]/gu, '-'), 'memory', 'MEMORY.md'), PLANTED);
   plant(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { planted: { command: PLANTED } } }));
   vi.stubEnv('HOME', home);
+  // The programs leave folders in the temporary folder of the computer.
+  fs.mkdirSync(path.join(root, 'tmp'));
+  for (const name of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(name, path.join(root, 'tmp'));
   return { root, home, profileRoot };
 }
 
