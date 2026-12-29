@@ -15,11 +15,15 @@ import { useSyntaxLines } from './useSyntaxLines';
 /** Opens a file that an answer names, in the chat's own folder; absent where a message has no files to open. */
 export const MarkdownFiles = createContext<((file: FileReference) => void) | undefined>(undefined);
 
+/** What the app itself made a link of in an answer. Its address is `#ref-` and its place in this list. */
+export interface ProseReference { tip?: string | undefined; onPress(): void }
+const References = createContext<readonly ProseReference[] | undefined>(undefined);
+
 /**
  * Words in markdown, as an agent writes them, as large as their place reads. They are read again only when they change, because a
  * thread draws them for every message. `unfinished`: their end is still written or never came, so it is shown as it will read.
  */
-export const Prose = memo(function Prose({ text, unfinished = false }: { text: string; unfinished?: boolean }) {
+export const Prose = memo(function Prose({ text, unfinished = false, references }: { text: string; unfinished?: boolean; references?: readonly ProseReference[] }) {
   const [read] = useState(proseReader);
   // Once written here, it stays drawn the same way, so its end changes nothing that a person selected.
   const [grows, setGrows] = useState(unfinished);
@@ -27,7 +31,7 @@ export const Prose = memo(function Prose({ text, unfinished = false }: { text: s
   const { blocks, definitions } = useMemo(() => read(text, unfinished), [read, text, unfinished]);
   return (
     <div className="p-prose" {...piece('prose')}>
-      {blocks.map((block) => <Block key={block.start} source={block.source} node={block.node} definitions={definitions} grows={grows} />)}
+      <References.Provider value={references}>{blocks.map((block) => <Block key={block.start} source={block.source} node={block.node} definitions={definitions} grows={grows} />)}</References.Provider>
     </div>
   );
 });
@@ -141,6 +145,11 @@ function InlineCode({ value }: { value: string }) {
 }
 
 function MarkdownLink({ url, children: words }: { url: string; children: ReactNode }) {
+  const reference = useContext(References)?.[Number(/^#ref-(\d+)$/u.exec(url)?.[1] ?? Number.NaN)];
+  if (reference) {
+    const link = <button type="button" className="p-prose__ref" onClick={reference.onPress}>{words}</button>;
+    return reference.tip ? <Tooltip label={reference.tip}>{link}</Tooltip> : link;
+  }
   if (isSafeLink(url)) return <a href={url} target="_blank" rel="noreferrer">{words}</a>;
   const file = fileReference(url);
   return file ? <FileLink file={file}>{words}</FileLink> : <>{words}</>;

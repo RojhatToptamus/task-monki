@@ -26,11 +26,13 @@
 .p-row__steps > span:last-child { min-width: 28px; text-align: end; }
 .p-row__words { display: grid; flex: 1 1 auto; min-width: 0; }
 .p-row__words:has(+ .p-row__end[data-gives]) { flex: var(--p-row-words, 1 0 auto); max-width: var(--p-row-most, 70%); }
-.p-row__name { min-width: 0; overflow: hidden; color: var(--p-row-ink); font-size: var(--t-body); font-weight: var(--p-row-name); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
+.p-row__name { min-width: 0; overflow: hidden; color: var(--p-row-ink); font-size: var(--p-row-size, var(--t-body)); font-weight: var(--p-row-name); line-height: var(--p-row-high, var(--lh-body)); text-overflow: ellipsis; white-space: nowrap; }
 .p-row__name[data-code] > span { font-family: var(--font-mono); }
-.p-row__note { min-width: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.p-row__note { min-width: 0; color: var(--muted); font-size: var(--p-row-note, var(--t-help)); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 .p-row__end { display: inline-flex; flex: none; align-items: center; white-space: nowrap; gap: 8px; min-height: var(--lh-body); margin-left: auto; }
 .p-row__end[data-gives] { flex: 0 100 auto; min-width: 0; }
+/* A line of numbers is small there, and the numbers after it end on one line. */
+.p-row__end { --p-trend-width: 92px; --p-trend-high: 20px; --p-trend-value: 56px; --p-trend-side: end; }
 @media (hover: hover) { :is(button, a).p-row__press:hover .p-row__name { color: var(--text); } }
 @media (hover: hover) { .p-row:not([data-current]) .p-row__line:has(> :is(button, a).p-row__press:hover) { background-color: var(--hover); } }
 .p-row__line:has(> :is(button, a).p-row__press:active) { background-image: linear-gradient(var(--press), var(--press)); }
@@ -53,8 +55,11 @@
 .p-row[data-whole] > .p-row__line > .p-row__press > .p-row__words > .p-row__name { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
 .p-row[data-whole] > .p-row__line,
 .p-row[data-whole] > .p-row__line > .p-row__press { align-items: flex-start; }
+.p-row[data-whole] > .p-row__line > .p-row__steps { padding-top: max(0px, calc(var(--p-row-air) + (var(--lh-body) - var(--h-toolbar)) / 2)); }
 /* A number that leads is as wide as the others, so the names start on one line. */
 .p-row__press > [data-role]:first-child { font-variant-numeric: tabular-nums; }
+/* Where its rows are read, the menu of one comes with the pointer or the focus (--p-row-more). */
+@media (hover: hover) { .p-row:not(:hover, :focus-within) > .p-row__line > .p-row__steps > [aria-haspopup='menu']:not([aria-expanded='true']) { opacity: var(--p-row-more, 1); } }
 /* While the pointer is on the steps of a row, a list that is worked with keeps the row's ground. */
 @media (hover: hover) { .p-row:not([data-current]) > .p-row__line:has(> :is(button, a).p-row__press:not(:disabled) ~ .p-row__steps:hover) { background-color: var(--p-row-held, transparent); } }
 .p-row[data-inner] { --p-row-ink: var(--muted); }
@@ -65,4 +70,27 @@
 /* In a long list a row that is out of sight costs no layout (--p-row-away). */
 .p-row { content-visibility: var(--p-row-away, visible); contain-intrinsic-size: auto var(--p-row); }
 /* A name that is changed keeps the place and the edge of the row. */
-.p-row__field { --p-control: var(--p-row); --p-control-inset: var(--p-row-inset); --p-control-corner: var(--p-row-corner); flex: 1; min-width: 0; margin-right: calc(-1 * var(--p-row-inset)); }
+.p-row__field { --p-control: var(--p-row); --p-control-inset: var(--p-row-field-inset, var(--p-row-inset)); --p-control-corner: var(--p-row-field-corner, var(--p-row-corner)); --p-control-font: var(--p-row-field-font, var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui)); flex: 1; min-width: 0; margin-right: calc(-1 * var(--p-row-inset)); margin-left: var(--p-row-field-hang, 0px); }
+/* The sign stands in the margin, in the middle of the first line, so every name begins on one edge. */
+.p-row__flag { position: absolute; top: calc(var(--p-row-air) + var(--p-row-lift, 0px)); left: 4px; display: flex; align-items: center; height: var(--p-row-high, var(--lh-body)); }
+.p-row[data-flagged] { --p-row-name: var(--w-medium); --p-row-ink: var(--text); }
+.p-row[data-strong] .p-row__note { color: var(--text); }
+.p-row[data-arrives] { animation: p-row-arrives var(--motion-move) var(--ease-out); }
+.p-row[data-arrives] > .p-row__line { animation: p-row-seen var(--motion-ride) var(--ease-in-out); }
+@keyframes p-row-arrives { from { opacity: 0; } }
+@keyframes p-row-seen { from, 60% { background-color: var(--sel); } }
+/* Under somebody who works for the person (SideLead): every row of work has the ink, a line of words alone is lower, that it
+   opens shows when it did or when somebody comes to it, and in a narrow list the times go before a title is cut. */
+@container p-sidelead (min-width: 0) {
+  .p-row[data-inner] { --p-row-ink: var(--text); }
+  .p-row:not(:has(.p-row__note)) { --p-row: var(--h-row-dense); }
+  .p-row:not(:has(.p-row__note)) > .p-row__line { padding-right: 4px; }
+  .p-row__press:not(:hover, :focus-visible, [aria-expanded='true']) > .p-row__chevron { width: 0; margin: 0 0 0 -12px; opacity: 0; }
+}
+@container p-sidelead (max-width: 224px) { .p-row__end { display: none; } }
+/* In a narrow list that asks, several answers stand under the words. */
+@container p-asks (max-width: 620px) {
+  .p-row__line:has(> .p-row__steps > button ~ button) { flex-wrap: wrap; row-gap: 0; }
+  .p-row__press:has(+ .p-row__steps > button ~ button) { flex-basis: 100%; padding-right: var(--p-row-inset); padding-bottom: 8px; }
+  .p-row__press + .p-row__steps:has(> button ~ button) { flex-basis: 100%; padding: 0 0 var(--p-row-air); }
+}

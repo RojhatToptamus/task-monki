@@ -4,11 +4,13 @@
 // tool calls to the Task Monki client-tool bridge over loopback HTTP, carrying
 // the session credential and the current turn grant.
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 
 const MAX_REQUEST_BYTES = 64 * 1024;
-const MAX_BRIDGE_RESPONSE_BYTES = 8 * 1024 * 1024;
+// The text and all pictures of one result, in Base64 (`CLIENT_TOOL_MAX_IMAGES_BYTES`).
+const MAX_BRIDGE_RESPONSE_BYTES = 17 * 1024 * 1024;
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const LATEST_PROTOCOL_VERSION = '2025-06-18';
 const endpoint = requiredEnvironment('TASK_MONKI_CLIENT_TOOL_ENDPOINT');
@@ -24,6 +26,9 @@ if (
 ) {
   throw new Error('The Task Monki client-tool endpoint is invalid.');
 }
+
+// A request's own number begins again with each process, so it names a call only together with this one.
+const processId = randomUUID();
 
 let input = Buffer.alloc(0);
 let queue = Promise.resolve();
@@ -119,7 +124,7 @@ async function handleLine(line) {
       }
       try {
         const bridge = await callBridge(
-          { method: 'call', name, arguments: request.params.arguments },
+          { method: 'call', name, callId: callIdOf(request), arguments: request.params.arguments },
           await readTurnCredential(name)
         );
         await writeResult(request.id, {
@@ -134,6 +139,12 @@ async function handleLine(line) {
     default:
       await writeError(request.id, -32601, 'Method not found.');
   }
+}
+
+/** Claude Code names each call by its own id, which stays the same where the call comes again. */
+function callIdOf(request) {
+  const own = request.params._meta?.['claudecode/toolUseId'];
+  return typeof own === 'string' && own.length > 0 && own.length <= 200 ? own : `${processId}:${request.id}`;
 }
 
 async function callBridge(body, turnCredential) {

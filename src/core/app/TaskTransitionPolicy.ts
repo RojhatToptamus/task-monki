@@ -46,10 +46,15 @@ export interface TaskTransitionEvidence {
   archivedFrom?: Task['workflowPhase'];
 }
 
+/** A bot's talk with the person is a task without work, and only the bot's own end takes it away. */
+export const BOT_TALK_STAYS = 'This chat belongs to a bot, and stays as long as the bot does.';
+
 export function taskDeletionBlocker(
   task: Task,
-  snapshot: TaskSnapshot
+  snapshot: TaskSnapshot,
+  withItsBot = false
 ): string | undefined {
+  if (task.botId && !withItsBot) return BOT_TALK_STAYS;
   const activeRuns = snapshot.runs.filter(
     (run) => run.taskId === task.id && ACTIVE_AGENT_RUN_STATUSES.has(run.status)
   );
@@ -74,6 +79,7 @@ export function transitionBlocker(
   toPhase: Task['workflowPhase'],
   evidence: TaskTransitionEvidence
 ): string | undefined {
+  if (task.botId) return BOT_TALK_STAYS;
   // Reopen undoes Archive: out of the archive a task goes back to the phase it left, under that
   // phase's own guard below.
   if (task.workflowPhase === 'ARCHIVED' && toPhase !== 'ARCHIVED' && toPhase !== evidence.archivedFrom) {

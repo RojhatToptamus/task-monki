@@ -58,6 +58,8 @@ export interface ChatFieldProps {
   /** How much of the model's context the chat fills, in percent. */
   fills?: number;
   agent: string;
+  /** The bot that the person talks with. */
+  who?: string | undefined;
   withAccess: boolean;
   withEffort?: boolean;
   /** Controls of the place the field stands in: the repository of a new chat, Cancel while going back. */
@@ -156,7 +158,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     const next = suggestWord(field.value, field.selectionStart);
     setWord((shown) => (shown && next && shown.kind === next.kind && shown.query === next.query && shown.start === next.start ? shown : next));
   };
-  const afterTurn = `When ${props.agent} is done`;
+  const afterTurn = `When ${props.who ?? props.agent} is done`;
   const when: MenuItem[] = [
     { id: 'now', label: 'Send now', shortcut: '↵', disabled: isAgentCommand(text) || hasFiles, disabledReason: `Commands and files go ${afterTurn.toLowerCase()}`, onSelect: () => send() },
     { id: 'after', label: afterTurn, shortcut: SUBMIT_SHORTCUT, onSelect: () => send({ delivery: 'AFTER_TURN' }) },

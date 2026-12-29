@@ -36,7 +36,7 @@ async function scenario() {
   };
   const links = () => (s.service as unknown as { chatLinks: ChatLinks }).chatLinks;
   const tool = async (runId: string, name: string, input: unknown) =>
-    (await links().handlers().find((handler) => handler.definition.name === name)!.call({ runId, arguments: input })).text;
+    (await links().handlers().find((handler) => handler.definition.name === name)!.call({ runId, callId: randomUUID(), arguments: input })).text;
   /** An agent that copies its own sessions, as some do. */
   const copies = () => {
     const forkSession = vi.fn((input: ForkAgentSession) => s.agent.createSession(input as unknown as CreateAgentSession));

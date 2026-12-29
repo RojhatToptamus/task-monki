@@ -1,5 +1,5 @@
 import type { AgentUsageWindow } from '../../../shared/usageLimits';
-import { withLimitEnd } from '../../../shared/turnFailure';
+import { blockedReason, saysBlocked, withLimitEnd } from '../../../shared/turnFailure';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
 import { AcpRpcError } from './AcpRpcClient';
 
@@ -21,14 +21,28 @@ export function acpUsageWindows(value: unknown, profile: Pick<AcpRuntimeProfile,
       if (!meter || typeof meter.window !== 'string' || typeof meter.resetsAt !== 'string' || !Number.isFinite(Date.parse(meter.resetsAt))) return [];
       const usedPercent = meter.status === 'exceeded' ? 100 : meter.usedPercent;
       if (typeof usedPercent !== 'number' || !Number.isFinite(usedPercent)) return [];
-      return [{ usedPercent, resetsAt: new Date(meter.resetsAt).toISOString(), ...(model ? { model } : {}) }];
+      const minutes = minutesOf(meter.window);
+      return [{ usedPercent, resetsAt: new Date(meter.resetsAt).toISOString(), ...(minutes ? { minutes } : {}), ...(model ? { model } : {}) }];
     });
   });
 }
 
-/** An error's words, with the end of the limit that stopped the turn where the agent names it. */
-export function acpFailureWords(cause: unknown, words: string): string {
-  if (!(cause instanceof AcpRpcError) || cause.code !== ACP_QUOTA_EXCEEDED_CODE) return words;
+/** The length of a window such as `PT5H` or `P7D`. Months and years have none that is always the same. */
+function minutesOf(duration: string): number | undefined {
+  const [, weeks = 0, days = 0, hours = 0, minutes = 0] = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/u.exec(duration) ?? [];
+  return ((Number(weeks) * 7 + Number(days)) * 24 + Number(hours)) * 60 + Number(minutes) || undefined;
+}
+
+/**
+ * An error's words, with the end of the limit that stopped the turn where the agent names it. ACP has no error for what
+ * a provider refused, so an agent can say it beside a code for something else. `redact`: what the data may show.
+ */
+export function acpFailureWords(cause: unknown, words: string, redact: (text: string) => string): string {
+  if (!(cause instanceof AcpRpcError)) return words;
+  const beside = record(cause.data)?.message;
+  const blocked = [beside, cause.message].find((said): said is string => typeof said === 'string' && saysBlocked(said));
+  if (blocked) return blockedReason(redact(blocked));
+  if (cause.code !== ACP_QUOTA_EXCEEDED_CODE) return words;
   const until = record(cause.data)?.resetsAt;
   return typeof until === 'string' ? withLimitEnd(words, until) : words;
 }

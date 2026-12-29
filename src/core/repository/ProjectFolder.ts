@@ -45,19 +45,24 @@ export async function makeProjectFolder(given: string, kept: GitIdentity | undef
   } catch (error) {
     throw new UserFacingError('The folder could not be made there.', { detail: error instanceof Error ? error.message : String(error) });
   }
-  if (!started) {
-    const branch = (await git(folder, ['config', '--get', 'init.defaultBranch']).catch(() => '')).trim() || 'main';
-    await git(folder, ['init', '--quiet', '--initial-branch', branch]);
-  }
-  if (!await hasCommit(folder)) {
-    // Nobody is asked for a name here: the commit holds nothing, and the person's first own one asks.
-    const identity = await commitIdentityEnvironment(folder, kept).catch((error: unknown) => {
-      if (error instanceof HostError && error.code === 'COMMIT_IDENTITY_REQUIRED') return APP_IDENTITY;
-      throw error;
-    });
-    await git(folder, ['commit', '--quiet', '--allow-empty', '--no-verify', '--no-gpg-sign', '-m', 'Initial commit'], { env: identity });
-  }
+  if (!started) await firstRepository(folder);
+  if (!await hasCommit(folder)) await firstCommit(folder, kept);
   return folder;
+}
+
+/** An empty repository in a folder, on the branch that the person's Git begins with. */
+export async function firstRepository(folder: string): Promise<void> {
+  const branch = (await git(folder, ['config', '--get', 'init.defaultBranch']).catch(() => '')).trim() || 'main';
+  await git(folder, ['init', '--quiet', '--initial-branch', branch]);
+}
+
+/** The first commit, with what stands in the index. Nobody is asked for a name here: the person's first own commit asks. */
+export async function firstCommit(folder: string, kept: GitIdentity | undefined, env: NodeJS.ProcessEnv = {}): Promise<void> {
+  const identity = await commitIdentityEnvironment(folder, kept).catch((error: unknown) => {
+    if (error instanceof HostError && error.code === 'COMMIT_IDENTITY_REQUIRED') return APP_IDENTITY;
+    throw error;
+  });
+  await git(folder, ['commit', '--quiet', '--allow-empty', '--no-verify', '--no-gpg-sign', '-m', 'Initial commit'], { env: { ...env, ...identity }, timeout: 300_000 });
 }
 
 /** The one empty folder that every chat without a project reads: always the same commit, and made again where it is gone. */

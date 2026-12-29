@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppEventBus } from '../core/runner/AppEventBus';
 import type { TaskManagerService } from '../core/app/TaskManagerService';
 import { HostError } from '../shared/host/errors';
-import { HOST_OPERATIONS, isRunnerOnly, OPERATION_NAMES, PREVIEW_SECRETS_METHODS, SHARED_TASK_OPERATIONS, SHELL_OPERATIONS, type OperationName } from '../shared/host/operations';
+import { BOTS_OPERATIONS, HOST_OPERATIONS, isRunnerOnly, OPERATION_NAMES, PREVIEW_SECRETS_METHODS, SHARED_TASK_OPERATIONS, SHELL_OPERATIONS, type OperationName } from '../shared/host/operations';
 import type { TaskDetailPage } from '../shared/taskDetailPage';
 import { makeAgentItemRecord, makeRunRecord } from '../testSupport/rendererRecords';
 import { HostDispatcher } from './dispatcher';
@@ -77,6 +77,7 @@ describe('HostDispatcher', () => {
         await expect(dispatcher.call(op, acceptedInput(op), 'renderer'), op).rejects.toMatchObject({ code: 'NOT_FOUND' });
         continue;
       }
+      if (Object.hasOwn(BOTS_OPERATIONS, op)) continue;
       // The owner's task detail is paged here.
       if (op === 'getTaskDetail') continue;
       calls.length = 0;
@@ -86,6 +87,35 @@ describe('HostDispatcher', () => {
     }
     await expect(dispatcher.call('releaseDesignCanvasRoute', 'canvas-unknown', 'shell')).resolves.toBeUndefined();
     await expect(dispatcher.call('getAppSettings', undefined, 'shell')).resolves.toBe('getAppSettings');
+  });
+
+  it('serves the bots of a host from what holds them, and none where the host has none', async () => {
+    const { service } = recordingService();
+    const bots = Object.fromEntries(Object.keys(BOTS_OPERATIONS).map((op) => [op, vi.fn(async () => op)]));
+    const dispatcher = new HostDispatcher(service, undefined, bots);
+    dispatcher.ready();
+    await expect(dispatcher.call('getBot', { botId: 'bot-1' }, 'renderer')).resolves.toBe('getBot');
+    expect(bots.getBot).toHaveBeenCalledWith({ botId: 'bot-1' });
+
+    const without = ready(service);
+    await expect(without.call('listBots', undefined, 'renderer')).resolves.toBeUndefined();
+    await expect(without.call('getBot', { botId: 'bot-1' }, 'renderer')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('takes a right for a bot only from the page of this computer, and refuses what is no such request', async () => {
+    const giveBotPermission = vi.fn(async () => undefined);
+    const dispatcher = new HostDispatcher(recordingService().service, undefined, { giveBotPermission });
+    dispatcher.ready();
+    const asked = { id: 'permission-1', acts: ['PUSH'], repositoryIds: ['project-1'], endsAt: '2026-12-29T07:00:00.000Z' };
+    await expect(dispatcher.call('giveBotPermission', asked, 'remote')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    for (const wrong of [{ acts: ['RELEASE'] }, { endsAt: 'tomorrow' }, { endsAt: undefined }, { state: 'GIVEN' }]) {
+      await expect(dispatcher.call('giveBotPermission', { ...asked, ...wrong }, 'renderer'), JSON.stringify(wrong)).rejects.toMatchObject({ code: 'INVALID' });
+    }
+    await expect(dispatcher.call('updateBot', { botId: 'bot-1', always: ['MERGE'] }, 'renderer')).rejects.toMatchObject({ code: 'INVALID' });
+    await expect(dispatcher.call('updateBot', { botId: 'bot-1', access: 'FULL' }, 'renderer')).rejects.toMatchObject({ code: 'INVALID' });
+    expect(giveBotPermission).not.toHaveBeenCalled();
+    await dispatcher.call('giveBotPermission', asked, 'renderer');
+    expect(giveBotPermission).toHaveBeenCalledWith(asked);
   });
 
   it('refuses a window on another computer what needs the screen of this one, and serves it the rest', async () => {

@@ -3,7 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterEach,expect,it,vi } from 'vitest';
+import { parsePreviewSpec, type PreviewSpec } from 'previewhost';
 import type { WorktreeRecord } from '../../shared/contracts';
+import { previewKey } from './ApplicationPreviewConfiguration';
 import { ApplicationPreviewService } from './ApplicationPreviewService';
 import { testPreviewHostLaunch } from '../../testSupport/serviceExecutables';
 
@@ -12,7 +14,7 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
 
-async function fixture(hooks: Pick<ConstructorParameters<typeof ApplicationPreviewService>[0], 'onApproval' | 'onSettled'> = {}) {
+async function fixture(hooks: Partial<ConstructorParameters<typeof ApplicationPreviewService>[0]> = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-application-'));
   cleanup.push(() => fs.rm(root, { recursive: true, force: true }));
   const profile = path.join(root, 'profile');
@@ -388,4 +390,97 @@ it('uses the edited file after a failed replacement and refuses a stale save wit
   const restarted = await service.start(tree);
   const ready = await approveAndWait(tree, restarted.status!.candidate!.id);
   expect(await (await fetch(ready.url!)).text()).toBe('file remains authoritative');
+});
+
+// A bot looks at pages while nobody is there. Without a press it may start what the person approved, and nothing beside it.
+/** A configuration with its own folders as they lie in a worktree. */
+async function resolved(text: string, tree: WorktreeRecord): Promise<PreviewSpec> {
+  return parsePreviewSpec(JSON.parse(text.replaceAll('"cwd":"."', `"cwd":${JSON.stringify(await fs.realpath(tree.worktreePath))}`)));
+}
+
+it('starts for a look only what the person approved in the project, in any of its worktrees, and stops what it started', async () => {
+  const approved: string[] = [];
+  const { service, worktree, approveAndWait, host } = await fixture({ onApproved: async (_tree, key) => { approved.push(key); }, filesOf: async () => 'files' });
+  const text = JSON.stringify({ name: 'app', type: 'environment', primary: 'web', services: {
+    install: { type: 'job', cwd: '.', command: [process.execPath, '-e', "require('fs').appendFileSync('installed.txt','x')"] },
+    web: { type: 'command', cwd: '.', command: [process.execPath, 'server.cjs'], dependsOn: ['install'] }
+  } });
+  const [first, second, third] = [await worktree('first'), await worktree('second'), await worktree('third')];
+  for (const tree of [first, second, third]) await fs.writeFile(path.join(tree.worktreePath, 'preview.yaml'), text);
+  let stopped = new AbortController();
+  const look = async (tree: WorktreeRecord) => {
+    const asked = await service.startKnown(tree, approved, stopped.signal);
+    return 'ready' in asked ? asked.ready : asked;
+  };
+  const installs = (tree: WorktreeRecord) => fs.readFile(path.join(tree.worktreePath, 'installed.txt'), 'utf8').catch(() => '');
+
+  expect(await look(second)).toMatchObject({ kind: 'NOT_YET', why: 'NOT_APPROVED' });
+  await approveAndWait(first, (await service.start(first)).status!.candidate!.id);
+  expect(approved).toHaveLength(1);
+  const page = await look(second);
+  expect(page).toMatchObject({ kind: 'RUNS', started: true });
+  expect(await service.running(second)).toMatchObject({ kind: 'RUNS' });
+  // Its job works in the folder that it serves from, so it stops before it starts anew. It stays the app's own.
+  const again = await look(second);
+  expect([again, await installs(second)]).toMatchObject([{ kind: 'RUNS', started: true }, 'xx']);
+  if (again.kind !== 'RUNS' || page.kind !== 'RUNS') throw new Error('It does not run.');
+  // The same with an edit between the check and the stop: what runs goes on, and nobody approved the rest.
+  const edit = vi.spyOn(await host(), 'list').mockImplementationOnce(async () => {
+    await fs.writeFile(path.join(second.worktreePath, 'preview.yaml'), text.replace("'x'", "'edited'"));
+    return [];
+  });
+  expect(await look(second)).toMatchObject({ kind: 'NOT_YET', why: 'NEEDS_PERSON', words: expect.stringContaining('changed since') });
+  edit.mockRestore();
+  expect([await installs(second), (await service.read(second)).status?.active?.id, (await service.read(second)).restartReview]).toEqual(['xx', again.attemptId, undefined]);
+  await fs.writeFile(path.join(second.worktreePath, 'preview.yaml'), text);
+  await service.endLook(second, page.attemptId);
+  expect((await service.read(second)).status?.active?.id).toBe(again.attemptId);
+  await service.endLook(second, again.attemptId);
+  expect((await service.read(second)).status?.active).toBeUndefined();
+  // A look that nobody waits for any more takes its start back, also one that never comes up.
+  const never = text.replace('"server.cjs"', '"-e","setInterval(()=>{},1000)"');
+  await fs.writeFile(path.join(second.worktreePath, 'preview.yaml'), never);
+  approved.push((await previewKey((await resolved(never, second)), second.worktreePath))!);
+  const waiting = look(second);
+  await expect.poll(async () => (await service.read(second)).status?.candidate?.state).toBe('starting');
+  stopped.abort();
+  expect(await waiting).toMatchObject({ kind: 'NOT_YET', why: 'FAILED' });
+  expect((await service.read(second)).status?.candidate).toBeUndefined();
+  stopped = new AbortController();
+
+  // The first one runs for the person: a job that would write into its folder needs them.
+  await fs.writeFile(path.join(third.worktreePath, 'preview.yaml'), text.replace('"cwd":"."', `"cwd":${JSON.stringify(await fs.realpath(first.worktreePath))}`));
+  approved.push((await previewKey(await resolved(await fs.readFile(path.join(third.worktreePath, 'preview.yaml'), 'utf8'), third), third.worktreePath))!);
+  expect(await look(third)).toMatchObject({ kind: 'NOT_YET', why: 'NEEDS_PERSON', words: expect.stringContaining('another running preview') });
+  expect(await installs(first)).toBe('x');
+
+  // The file moves on between the look at it and the start: nobody approved what would run now, and nothing of it runs.
+  await fs.writeFile(path.join(third.worktreePath, 'preview.yaml'), text);
+  const runtime = await host();
+  const start = runtime.start.bind(runtime);
+  vi.spyOn(runtime, 'start').mockImplementationOnce((given, options) => start({ ...given, timeoutMs: 12_345 } as typeof given, options));
+  expect(await look(third)).toMatchObject({ kind: 'NOT_YET', why: 'FAILED' });
+  expect([await installs(third), (await service.read(third)).approval]).toEqual(['', undefined]);
+  // Nothing is left of it: the next start of the person asks them, as every one does.
+  const pending = await service.start(third);
+  await expect.poll(async () => (await service.read(third)).approval?.attemptId).toBe(pending.status!.candidate!.id);
+  expect(await look(third)).toMatchObject({ kind: 'NOT_YET', why: 'NEEDS_PERSON' });
+  await service.cancel(third, pending.status!.candidate!.id);
+}, 60_000);
+
+it('knows a configuration again in another worktree, and none of which a value or a file of Compose changed', async () => {
+  const { worktree } = await fixture();
+  const [one, two] = [await worktree('one'), await worktree('two')];
+  const key = async (tree: WorktreeRecord, change: object = {}) => {
+    const cwd = await fs.realpath(tree.worktreePath);
+    return previewKey({ name: `tm-${tree.id}`, type: 'compose', cwd, files: ['compose.yaml'], profiles: [], rootServices: ['web'], services: [{ id: 'web', ports: { http: { target: 80 } } }], primary: { service: 'web', port: 'http' }, timeoutMs: 60_000, ...change } as PreviewSpec, tree.worktreePath);
+  };
+  expect(await key(one)).toBeUndefined();
+  for (const tree of [one, two]) await fs.writeFile(path.join(tree.worktreePath, 'compose.yaml'), 'services: { web: { image: one } }');
+  const known = await key(one);
+  expect(known).toMatch(/^[a-f0-9]{64}$/u);
+  expect(await key(two)).toBe(known);
+  expect(await key(two, { timeoutMs: 61_000 })).not.toBe(known);
+  await fs.writeFile(path.join(two.worktreePath, 'compose.yaml'), 'services: { web: { image: two } }');
+  expect(await key(two)).not.toBe(known);
 });

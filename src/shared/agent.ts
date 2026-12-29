@@ -31,6 +31,8 @@ export interface AgentExecutionPolicyPreset {
   description: string;
   /** Task Monki uses it itself, for a Design. A person is not offered it. */
   offered?: false;
+  /** Not every model of the agent takes it. `AgentModel.unavailablePresetIds` names it where one does not. */
+  someModels?: true;
   sandbox: NonNullable<AgentExecutionSettings['sandbox']>;
   approvalPolicy: string;
   approvalsReviewer: AgentApprovalsReviewer;
@@ -164,6 +166,8 @@ export type AgentRunMode =
   | 'SIDE_QUESTION'
   | 'DESIGN'
   | 'PREVIEW'
+  /** A turn of a bot: with the app's rules and tools, and nothing else of its agent. */
+  | 'BOT'
   | 'COMPACTION'
   | 'SUBAGENT';
 
@@ -673,6 +677,9 @@ export interface AgentNetworkPolicyAmendment {
   action: 'allow' | 'deny';
 }
 
+/** Stands in what the app keeps of an agent where a secret stood. */
+export const REDACTED_CREDENTIAL = '[REDACTED]';
+
 export interface AgentCommandApprovalRequest {
   startedAtMs: number;
   approvalId?: string;
@@ -872,6 +879,8 @@ export interface InteractionRequestRecord {
   policyWarnings: string[];
   requestRawMessage: AgentProtocolMessageReference;
   decision?: AgentInteractionDecision;
+  /** The app decided it, by a right that the person gave a bot. Absent: the person did. */
+  answeredBy?: 'APP';
   responseRawMessage?: AgentProtocolMessageReference;
   resolution?: unknown;
   requestedAt: string;

@@ -6,7 +6,7 @@ import { configureAgentGitHostFolder } from '../core/git/gitHostCredentials';
 import { configureOwnedProcessLauncher } from '../core/process/ownedProcess';
 import { AppEventBus } from '../core/runner/AppEventBus';
 import { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
-import { DatabaseIntegrityError, DatabaseVersionError, SqlitePersistenceError } from '../core/storage/sqlite/SqliteErrors';
+import { DatabaseIntegrityError, DatabaseNoRoomError, DatabaseVersionError, SqlitePersistenceError } from '../core/storage/sqlite/SqliteErrors';
 import { StoreOwnedElsewhereError } from '../core/storage/StoreOwnershipLease';
 import { taskWorktreeRoot } from '../core/worktree/WorktreeService';
 import type { HostFailureReason } from '../shared/host/desktopHost';
@@ -16,7 +16,7 @@ export type ServiceOptions = NonNullable<ConstructorParameters<typeof TaskManage
 
 /** What composeHost gives every service itself: the stores of its persistence and its executables. */
 type ComposedOptions = 'appSettingsStore' | 'agentRuntimeStore' | 'taskRuntimeAccess' | 'previewHost'
-  | 'clientToolMcpExecutablePath' | 'clientToolMcpServerPath' | 'connectionStore';
+  | 'clientToolMcpExecutablePath' | 'clientToolMcpServerPath' | 'connectionStore' | 'bots' | 'botHomes';
 
 export interface HostServiceContext {
   persistence: ApplicationPersistence;
@@ -39,6 +39,8 @@ export interface HostConfig {
   };
   /** How this host's calls borrow Git host access. The development host lends none. */
   gitHostAccess?(service: Pick<TaskManagerService, 'gitHostTarget'>): GitHostAccess;
+  /** The person's bots live here. A host on a server keeps their tables and has none. */
+  bots?: true;
   /** The rest of this host's service: roots, Design, agents, delivery. It may use the store and the event bus. */
   service(context: HostServiceContext): Promise<Omit<ServiceOptions, ComposedOptions>> | Omit<ServiceOptions, ComposedOptions>;
 }
@@ -90,10 +92,11 @@ export async function createHost(config: HostConfig): Promise<Host> {
       previewHost: config.executables.previewHost,
       clientToolMcpExecutablePath: config.executables.clientToolMcp.executable,
       clientToolMcpServerPath: config.executables.clientToolMcp.server,
-      ...(gitHostAccess ? { gitHostAccess } : {})
+      ...(gitHostAccess ? { gitHostAccess } : {}),
+      ...(config.bots ? { bots: persistence, botHomes: path.join(persistence.paths.profileRoot, 'bot') } : {})
     });
     built = service;
-    const dispatcher = new HostDispatcher(service, gitHostAccess);
+    const dispatcher = new HostDispatcher(service, gitHostAccess, service.bots?.operations);
     let shutdown: Promise<void> | undefined;
     return {
       service,
@@ -105,6 +108,8 @@ export async function createHost(config: HostConfig): Promise<Host> {
           dispatcher.open();
           opened?.();
         });
+        // Where they cannot start, as on a computer without Git, the person's work goes on and the next start tries again.
+        await service.bots?.start().catch((error: unknown) => console.error('The bots did not start whole.', error instanceof Error ? error.message : String(error)));
         dispatcher.ready();
       },
       shutdown: () => (shutdown ??= closeHost(dispatcher, service, persistence))
@@ -146,6 +151,7 @@ export function profileService({ persistence, app, node, agentCwd }: {
 export function hostFailureReason(error: unknown): HostFailureReason {
   if (error instanceof StoreOwnedElsewhereError) return 'PROFILE_LOCKED';
   if (error instanceof DatabaseVersionError) return error.actualVersion < error.supportedVersion ? 'PROFILE_OLDER_VERSION' : 'PROFILE_OTHER_VERSION';
+  if (error instanceof DatabaseNoRoomError) return 'PROFILE_NO_ROOM';
   if (error instanceof DatabaseIntegrityError || (error instanceof SqlitePersistenceError && (error.kind === 'CORRUPT' || error.kind === 'NOT_DATABASE'))) {
     return 'PROFILE_CORRUPT';
   }
@@ -155,6 +161,7 @@ export function hostFailureReason(error: unknown): HostFailureReason {
 async function closeHost(dispatcher: HostDispatcher, service: TaskManagerService, persistence: ApplicationPersistence): Promise<void> {
   const errors: unknown[] = [];
   await dispatcher.stop().catch((error: unknown) => errors.push(error));
+  await service.bots?.stop().catch((error: unknown) => errors.push(error));
   await service.shutdown().catch((error: unknown) => errors.push(error));
   await persistence.close().catch((error: unknown) => errors.push(error));
   if (errors.length > 0) throw errors[0];

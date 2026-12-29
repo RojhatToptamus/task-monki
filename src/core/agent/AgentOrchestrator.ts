@@ -1,5 +1,5 @@
 import type { ChatCommand } from '../../shared/chat';
-import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, ENDED_ELSEWHERE_REASON, FILES_CHANGED_REASON, FILES_NOT_CHECKED_REASON, TURN_LOST_EVENT } from '../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, APP_CRASHED_REASON, ENDED_ELSEWHERE_REASON, FILES_CHANGED_REASON, FILES_NOT_CHECKED_REASON, TURN_LOST_EVENT } from '../../shared/turnFailure';
 import { HostError } from '../../shared/host/errors';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
@@ -93,6 +93,8 @@ import { UserFacingError } from '../../shared/userFacingError';
 export const DEFAULT_CONCURRENT_TURNS = 6;
 /** Side chats have places of their own, so a question never waits behind long work. */
 export const CONCURRENT_SIDE_TURNS = 2;
+/** The bots themselves have theirs too, so that they answer while all agents work. */
+const CONCURRENT_BOT_TURNS = 2;
 const ACTIVE_RUN_STATUSES: RunRecord['status'][] = [
   'QUEUED',
   'STARTING',
@@ -157,12 +159,19 @@ function isSideChatPurpose(purpose: import('../../shared/agentRuntime').AgentRun
 
 /** Whether a turn may only read, whatever its settings say. */
 function isReadOnlyMode(mode: AgentRunMode): boolean {
-  return isSideChatMode(mode) || mode === 'ANALYSIS';
+  return isSideChatMode(mode) || mode === 'ANALYSIS' || mode === 'BOT';
 }
 
 /** Whether a turn belongs to a side chat, which has its own places. */
 export function isSideChatMode(mode: AgentRunMode): boolean {
   return mode === 'SIDE_QUESTION' || mode === 'PREVIEW';
+}
+
+/** What a turn takes a place among. A side chat and a bot never wait for the work, and it never waits for them. */
+export type TurnPlace = 'WORK' | 'SIDE' | 'BOT';
+
+function placeOf(mode: AgentRunMode): TurnPlace {
+  return isSideChatMode(mode) ? 'SIDE' : mode === 'BOT' ? 'BOT' : 'WORK';
 }
 
 /**
@@ -320,7 +329,7 @@ export interface StartOrchestratedTurn {
   /** A new session begins as a native copy of this one, where the agent makes one; `withoutCopy` is its prompt where it does not. */
   copyOf?: { sessionId: string; throughRunId?: string; withoutCopy(): Promise<{ prompt: string; handover: import('../../shared/turnFacts').TurnHandover }> };
   /** The prompt with the chat's story, for an agent that lost the session it was to go on in. */
-  afterLoss?(): Promise<{ prompt: string; handover: import('../../shared/turnFacts').TurnHandover }>;
+  afterLoss?(): Promise<{ prompt: string; handover?: import('../../shared/turnFacts').TurnHandover }>;
   generationKey?: string;
   beforeGitSnapshotId?: string;
   /** An existing session to continue. A side chat's turn names its session: this one or `createSessionId`. */
@@ -359,6 +368,8 @@ export interface TurnConnectionGate {
   movesSession(session: { runtimeId: string; connectionId?: string; accountHash?: string }, connectionId: string | undefined): Promise<boolean>;
   /** A provider refused the turn for its connection; the connection's new state and the turn's words. */
   turnRefused(input: { runtimeId: string; connectionId?: string; reason: AgentConnectionRefusalReason; taskId?: string }): Promise<ConnectionRefusedError>;
+  /** A provider did a whole turn on its connection, which proves that its sign-in holds. */
+  turnTaken(input: { runtimeId: string; connectionId?: string; startedAt: string }): Promise<void>;
 }
 
 /** Every turn runs on its runtime's system connection where a host keeps no connections. */
@@ -371,7 +382,8 @@ const SYSTEM_CONNECTIONS: TurnConnectionGate = {
   },
   movesSession: async (session, connectionId) => (session.connectionId ?? undefined) !== (connectionId ?? undefined),
   turnRefused: async ({ runtimeId, connectionId }) =>
-    new ConnectionRefusedError('Sign in again, then retry.', connectionId ?? systemConnectionId(runtimeId))
+    new ConnectionRefusedError('Sign in again, then retry.', connectionId ?? systemConnectionId(runtimeId)),
+  turnTaken: async () => undefined
 };
 
 /** A turn's settings naming its connection as a session stores it: none for the system connection. */
@@ -420,7 +432,7 @@ export interface StartOrchestratedReview {
    * The code the review reads, kept under `runId`: its tree, recorded with the
    * run's start, and the change it holds, listed in the prompt for the walkthrough.
    */
-  reviewedCode?: { tree: string; changeIndex?: string };
+  reviewedCode?: { tree: string; changeId?: string; changeIndex?: string };
 }
 
 export class AgentOrchestrator implements AgentRuntimeCoordinator {
@@ -488,11 +500,11 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
     // A task turn its provider refused for its connection after it started says so on its end.
     this.disposeRuntimeTurnListeners.push(events.on((event) => {
-      const reason = event.type === 'run.terminal' && event.runId ? connectionRefusalMarker(event.payload) : undefined;
-      if (!reason || !event.runId) return;
+      if (event.type !== 'run.terminal' || !event.runId) return;
+      const reason = connectionRefusalMarker(event.payload);
       const runId = event.runId;
       this.refusalWork = this.refusalWork
-        .then(() => this.endRefusedTurn(runId, reason))
+        .then(() => (reason ? this.endRefusedTurn(runId, reason).then(() => undefined) : this.tellTakenTurn(runId)))
         .then(() => undefined, () => undefined);
     }));
     // A turn whose program is gone is over. Its chat goes on from there; nothing is sent again.
@@ -564,6 +576,12 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     } finally {
       this.refusingRuns.delete(runId);
     }
+  }
+
+  private async tellTakenTurn(runId: string): Promise<void> {
+    const run = await this.runtimeStore.getRun(runId);
+    const session = run?.status === 'COMPLETED' ? await this.runtimeStore.getSession(run.sessionId) : undefined;
+    if (run?.startedAt && session) await this.connections.turnTaken({ runtimeId: session.runtimeId, ...(session.connectionId ? { connectionId: session.connectionId } : {}), startedAt: run.startedAt });
   }
 
   private get connections(): TurnConnectionGate {
@@ -1825,7 +1843,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         status: 'LOST',
         disconnectedAt: lostAt,
         exitedAt: lostAt,
-        exitReason: 'Task Monki closed while the agent worked.'
+        exitReason: server.status === 'STOPPING' ? 'Task Monki closed before this program ended.' : APP_CRASHED_REASON
       });
     }
     this.persistedServerOwnershipReconciled = true;
@@ -2256,7 +2274,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     // A turn on another connection or account than its session's starts a new session, as a handoff does.
     const connectionMoved = Boolean(session && await this.connections.movesSession(session, admitted.connectionId));
     if (connectionMoved) session = undefined;
-    if (!input.beyondLimit) await this.assertCapacity(isSideChatMode(input.mode));
+    if (!input.beyondLimit) await this.assertCapacity(placeOf(input.mode));
     let { prompt, handover } = input;
 
     if (!session) {
@@ -2523,7 +2541,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
                 runId: run.id,
                 worktreeId: run.worktreeId,
                 source: 'git',
-                payload: { reviewRunId: run.id, tree: reviewedTree }
+                payload: { reviewRunId: run.id, tree: reviewedTree, ...(input.reviewedCode?.changeId ? { changeId: input.reviewedCode.changeId } : {}) }
               })
             )
           }
@@ -2822,7 +2840,8 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   }
 
   async respondToInteraction(
-    input: RespondToInteractionRequest
+    input: RespondToInteractionRequest,
+    by?: InteractionRequestRecord['answeredBy']
   ): Promise<InteractionRequestRecord> {
     this.assertProviderStartupAvailable();
     if (this.options.allowNetworkAccess === false) {
@@ -2847,7 +2866,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         );
       }
     }
-    return this.interactions.respond(input);
+    return this.interactions.respond(input, by);
   }
 
   async resolveRecoveryRunForReplacement(runId: string): Promise<void> {
@@ -3063,7 +3082,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       prompt: lost?.prompt ?? input.input.prompt,
       ...(input.input.chatId ? { chatId: input.input.chatId } : {}),
       ...(input.input.changes ? { changes: input.input.changes } : {}),
-      ...(lost ? { handover: lost.handover } : {}),
+      ...(lost?.handover ? { handover: lost.handover } : {}),
       generationKey: input.input.generationKey,
       requestedSettings: input.settings,
       beforeGitSnapshotId: input.input.beforeGitSnapshotId,
@@ -3359,22 +3378,22 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
   }
 
-  private async assertCapacity(side = false): Promise<void> {
-    const limit = side ? CONCURRENT_SIDE_TURNS : this.concurrentTurns();
-    if (await this.workingTurns(side) >= limit) {
+  private async assertCapacity(place: TurnPlace = 'WORK'): Promise<void> {
+    const limit = this.placesFor(place);
+    if (await this.workingTurns(place) >= limit) {
       throw new TurnCapacityError(`${limit} agents already work. Wait for one to finish.`);
     }
   }
 
-  /** How many agents may work at once, as the person set it. */
-  concurrentTurns(): number {
-    return this.options.concurrentTurns?.() ?? DEFAULT_CONCURRENT_TURNS;
+  /** How many turns may work at once: of agents as the person set it, and beside them of side chats and of the bots themselves. */
+  placesFor(place: TurnPlace): number {
+    return place === 'SIDE' ? CONCURRENT_SIDE_TURNS : place === 'BOT' ? CONCURRENT_BOT_TURNS : this.options.concurrentTurns?.() ?? DEFAULT_CONCURRENT_TURNS;
   }
 
-  /** Turns that take a place now, of side chats or of everything else. */
-  async workingTurns(side: boolean): Promise<number> {
+  /** Turns that take one of these places now. */
+  async workingTurns(place: TurnPlace): Promise<number> {
     const snapshot = await this.taskRuntime.snapshot();
-    return snapshot.runs.filter((run) => holdsTurn(run.status) && isSideChatMode(run.mode) === side).length;
+    return snapshot.runs.filter((run) => holdsTurn(run.status) && placeOf(run.mode) === place).length;
   }
 
   private async assertNoPendingInteractions(sessionId: string): Promise<void> {

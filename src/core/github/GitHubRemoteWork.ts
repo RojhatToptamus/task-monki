@@ -2,6 +2,7 @@ import {
   REMOTE_WORK_LIMITS,
   formatRemoteWorkNumber,
   normalizeRepositoryPath,
+  type RemoteChange,
   type RemoteRepositoryRef,
   type RemoteWorkKind,
   type RemoteWorkRef,
@@ -9,7 +10,7 @@ import {
 } from '../../shared/remoteWork';
 import { isGitObjectId } from '../git/gitCli';
 import { RemoteWorkError } from '../remote/RemoteWorkError';
-import { buildRemoteWorkSnapshot, type RemotePullRequest, type RemoteWorkReader } from '../remote/RemoteWorkReader';
+import { buildRemoteWorkSnapshot, readChangedFiles, type RemotePullRequest, type RemoteWorkReader } from '../remote/RemoteWorkReader';
 import { GitHubApi } from './GitHubApi';
 
 const LIST_ISSUE_FIELDS = 'number title url state updatedAt author { login }';
@@ -44,6 +45,15 @@ interface GitHubNode {
   repository?: { nameWithOwner?: string };
   reviewDecision?: string | null;
   commits?: { nodes?: Array<{ commit?: { statusCheckRollup?: { state?: string } | null } | null } | null> };
+}
+
+interface GitHubFile {
+  filename?: string;
+  previous_filename?: string;
+  status?: string;
+  additions?: number;
+  deletions?: number;
+  patch?: string;
 }
 
 const LIST_REVIEWS: Record<string, NonNullable<RemoteWorkSummary['review']>> = {
@@ -139,6 +149,19 @@ export class GitHubRemoteWork implements RemoteWorkReader {
       baseSha,
       baseIsMergeBase: false
     };
+  }
+
+  readChange(ref: RemoteWorkRef): Promise<RemoteChange> {
+    const [owner, name] = ref.repository.path.split('/') as [string, string];
+    return readChangedFiles(async (page, size) => {
+      const rows = await this.api.rest<unknown>({ owner, name }, 'GET', `pulls/${ref.number}/files?per_page=${size}&page=${page}`);
+      if (!Array.isArray(rows)) throw new RemoteWorkError('FAILED', 'GitHub returned an invalid list.');
+      return (rows as GitHubFile[]).filter(({ filename }) => filename).map((file) => ({
+        path: file.filename!, ...(file.previous_filename ? { oldPath: file.previous_filename } : {}),
+        status: file.status === 'added' ? 'added' : file.status === 'removed' ? 'deleted' : file.status === 'renamed' ? 'renamed' : 'modified',
+        additions: file.additions ?? 0, deletions: file.deletions ?? 0, ...(file.patch ? { patch: file.patch } : {})
+      }));
+    });
   }
 
   private async readItem(ref: RemoteWorkRef): Promise<GitHubNode> {

@@ -52,7 +52,7 @@ function give<T>(ref: Ref<T> | undefined, element: T | null): (() => void) | und
  * says what the person chose there. With a `label` it is a part of another page, such as the preview of a task: its bar is its
  * head, and stands over its tabs. With `titleScrolls` only its tabs stay while a person reads. What `fills` it, as a chat does, scrolls itself.
  */
-export function Page({ ref, id, label, title, titleRef, field, onRename, subtitle, about, status, actions, tabs, panel, bar, notice, side, foot, width, titleScrolls, fills, busy, keeps, scroller, over, onKeyDown, children }: {
+export function Page({ ref, id, label, title, titleRef, field, onRename, subtitle, about, status, actions, tabs, panel, bar, notice, side, foot, width, titleScrolls, headed, fills, busy, keeps, scroller, over, onKeyDown, children }: {
   ref?: Ref<HTMLElement>;
   /** Of its content, for the switch that changes it. */
   id?: string;
@@ -76,10 +76,12 @@ export function Page({ ref, id, label, title, titleRef, field, onRename, subtitl
   notice?: ReactNode;
   side?: ReactNode;
   foot?: ReactNode;
-  /** `edge`: what it holds has its own lines, or goes from edge to edge. */
-  width?: 'read' | 'form' | 'work' | 'edge';
+  /** `edge`: what it holds has its own lines, or goes from edge to edge. `card`: one card in the middle, with which something begins. */
+  width?: 'read' | 'form' | 'work' | 'card' | 'edge';
   /** Its title leaves with what is read, and its tabs stay at the top. */
   titleScrolls?: boolean;
+  /** The window's bar has its name, so its first sections are its headings. */
+  headed?: boolean;
   /** Its content takes the whole of its room, and scrolls in itself. */
   fills?: boolean;
   /** Its content is still read. */
@@ -110,6 +112,7 @@ export function Page({ ref, id, label, title, titleRef, field, onRename, subtitl
   const Element = label ? 'section' : 'main';
   const head = bar ? <div className="p-page__bar p-quiet p-states">{bar}</div> : null;
   const under = isValidElement<{ title?: string }>(side) && Boolean(side.props.title);
+  const level = under || headed ? 2 : 3;
   return (
     <Element ref={ref} tabIndex={ref ? -1 : undefined} className="p-page" aria-label={label} data-within={label ? '' : undefined} data-fills={fills || undefined} data-under={under || undefined} data-title-scrolls={titleScrolls || undefined} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
       {side}
@@ -119,7 +122,7 @@ export function Page({ ref, id, label, title, titleRef, field, onRename, subtitl
         {tabs ? <div className="p-page__tabs p-quiet">{tabs}</div> : null}
         {label ? null : head}
         <div className="p-page__notice">{notice}</div>
-        <div ref={hold} id={id ?? panel?.id} className="p-page__body" {...(scroller ? { 'data-sized': '', tabIndex: -1, ...piece('page-scroller') } : {})} data-width={width} data-fills={fills || undefined} onScroll={keeps ? (event) => { keeps.current = event.currentTarget.scrollTop; } : undefined} {...(panel ? { role: 'tabpanel', 'aria-labelledby': panel.tab } : {})}><StepSide.Provider value={width === 'read' ? 'end' : 'start'}><Level.Provider value={under ? 2 : 3}><div className="p-page__content">{children}</div></Level.Provider></StepSide.Provider></div>
+        <div ref={hold} id={id ?? panel?.id} className="p-page__body" {...(scroller ? { 'data-sized': '', tabIndex: -1, ...piece('page-scroller') } : {})} data-width={width} data-fills={fills || undefined} onScroll={keeps ? (event) => { keeps.current = event.currentTarget.scrollTop; } : undefined} {...(panel ? { role: 'tabpanel', 'aria-labelledby': panel.tab } : {})}><StepSide.Provider value={width === 'read' ? 'end' : 'start'}><Level.Provider value={level}><div className="p-page__content">{children}</div></Level.Provider></StepSide.Provider></div>
         {foot ? <div className="p-page__foot" {...piece('sheet-foot')}>{foot}</div> : null}
       </div>
       {over}

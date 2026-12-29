@@ -27,17 +27,26 @@ import {
 import {
   resolveConfigurationSources,
   missingConnections,
+  previewKey,
   within,
   reconcileRetainedConfiguration
 } from './ApplicationPreviewConfiguration';
+import { redactCredentialText } from '../agent/AgentCredentialRedaction';
+import { missingRequirements } from './agent/PreviewAgentTools';
 import { diagnosePreviewFailure } from './ApplicationPreviewDiagnosis';
 import { validatePreviewRecipeDraft } from './generation/PreviewRecipeGenerationService';
 import { readPreviewProjectFacts } from './PreviewProjectFacts';
 import { startPreviewHost, type PreviewHost, type PreviewHostLaunch } from './PreviewHost';
+import type { LookPreview, PreviewReport } from '../bot/BotHost';
 import type { PreviewUrlHost } from '../design/DesignPreviewRoute';
 import type { HostOperations, PreviewSecretsMethods } from '../../shared/host/operations';
+import { previewRunCard } from '../../shared/previewRun';
 import { PreviewFailure } from './PreviewFailure';
 import { UserFacingError } from '../../shared/userFacingError';
+
+/** So much of the end of a log goes with a report. */
+const REPORT_LOG_BYTES = 16 * 1024;
+const COLORS = /\u001b\[[0-9;?]*[ -/]*[@-~]/gu;
 
 interface Approval {
   attemptId: string;
@@ -75,6 +84,12 @@ export class ApplicationPreviewService {
     Map<string, { path: string; canonical: string }>
   >();
   private readonly approvals = new Map<string, Approval>();
+  /** Per preview, the key of the configuration that may start now without a press, for a look (`startKnown`). */
+  private readonly knownStarts = new Map<string, { key: string; worktreePath: string }>();
+  /** Per attempt, the files that it was built from (`filesOf`). */
+  private readonly builtFrom = new Map<string, string>();
+  /** The attempts that a look started: whether data of an earlier one was there, and whether the person opened it since. */
+  private readonly lookStarts = new Map<string, { keepsData: boolean; opened?: true }>();
   /**
    * The last failure diagnosis per preview. A failed attempt's logs and configuration are
    * fixed, so it is computed again only when the attempt or what is serving changes, not on
@@ -105,6 +120,10 @@ export class ApplicationPreviewService {
       previewTitle?(name: string): Promise<string>;
       authorizeDesign?: (spec: PreviewSpec) => Promise<boolean>;
       onApproval?(name: string): Promise<void>;
+      /** The person approved this configuration for the worktree's project (`previewKey`). */
+      onApproved?(worktree: WorktreeRecord, key: string): Promise<void>;
+      /** An id of the files in the preview's worktree as they are now; where it is not known, a build counts as an old one. */
+      filesOf?(name: string): Promise<string | undefined>;
       /** An approved attempt is serving or has ended; Previewhost itself announces neither. */
       onSettled?(name: string): Promise<void>;
     }
@@ -150,10 +169,19 @@ export class ApplicationPreviewService {
     if (restart?.approved) {
       // Consume even on mismatch. A changed candidate always gets ordinary approval.
       this.restartReviews.delete(request.spec.name);
+      this.knownStarts.delete(request.spec.name);
       if (isDeepStrictEqual(request.spec, parsePreviewSpec(restart.spec))) {
         await host.approveSecretSetup(request.spec, request.signal);
         return this.approved(host, request.spec.name, attemptId, request.signal);
       }
+    }
+    const known = this.knownStarts.get(request.spec.name);
+    if (known !== undefined) {
+      this.knownStarts.delete(request.spec.name);
+      // The file moved on since it was looked up: nobody approved what would run now.
+      if (known.key !== await previewKey(request.spec, known.worktreePath)) return false;
+      await host.approveSecretSetup(request.spec, request.signal);
+      return this.approved(host, request.spec.name, attemptId, request.signal);
     }
     let cancel!: () => void;
     const decision = new Promise<boolean>((resolve) => {
@@ -186,7 +214,9 @@ export class ApplicationPreviewService {
     return this.approved(host, request.spec.name, attemptId, request.signal);
   }
 
-  private approved(host: PreviewHost, name: string, attemptId: string, signal: AbortSignal): boolean {
+  private async approved(host: PreviewHost, name: string, attemptId: string, signal: AbortSignal): Promise<boolean> {
+    const files = await this.options.filesOf?.(name).catch(() => undefined);
+    if (files) this.builtFrom.set(attemptId, files);
     if (signal.aborted) return false;
     // Settles when the attempt is ready or ends; a closing owner rejects it, which is no news.
     void host.wait(name, attemptId).then(() => this.options.onSettled?.(name)).catch(() => undefined);
@@ -317,6 +347,30 @@ export class ApplicationPreviewService {
     return this.snapshot(worktree);
   }
 
+  /**
+   * The preview with its file and the end of its log, for a reader without its page. It starts, stops and approves
+   * nothing. Previewhost masks the secrets that it lends. What else looks like one is masked here, wherever it stands.
+   */
+  async report(worktree: WorktreeRecord): Promise<PreviewReport> {
+    const snapshot = await this.snapshot(worktree);
+    const { name, status, diagnosis } = snapshot;
+    const attempt = status?.candidate ?? status?.latest ?? status?.active;
+    const source = diagnosis?.service;
+    const [file, log] = await Promise.all([
+      readPreviewRecipeFile(worktree.worktreePath).catch(() => undefined),
+      // The logs of a run end with the preview host.
+      attempt && this.host().then((host) => host.logs(name, attempt.id, { ...(source ? { source } : {}), maxBytes: REPORT_LOG_BYTES })).catch(() => undefined)
+    ]);
+    const built = attempt && this.builtFrom.get(attempt.id);
+    const files = built && await this.options.filesOf?.(name).catch(() => undefined);
+    const needs = attempt?.state === 'ready' ? [] : missingRequirements(snapshot);
+    return masked({
+      snapshot, ...(attempt ? { attempt } : {}), ...(file ? { file } : {}), ...(files ? { current: files === built } : {}), ...(needs.length ? { needs } : {}),
+      // A tail from further back begins within a line, which can be the half of a secret.
+      ...(log?.text ? { log: { ...(source ? { source } : {}), text: log.truncated ? log.text.slice(log.text.indexOf('\n') + 1) : log.text, whole: !log.truncated } } : {})
+    });
+  }
+
   /** The worktree's preview, read by work in the worktree's `turn` where it holds one (`withRoot`). */
   private async snapshot(worktree: WorktreeRecord, turn?: RootTurn): Promise<ApplicationPreviewSnapshot> {
     const name = this.name(worktree);
@@ -331,8 +385,8 @@ export class ApplicationPreviewService {
         ])
         .filter(Boolean)
     );
-    for (const id of this.submitted.keys())
-      if (!alive.has(id)) this.submitted.delete(id);
+    for (const known of [this.submitted, this.builtFrom, this.lookStarts])
+      for (const id of known.keys()) if (!alive.has(id)) known.delete(id);
     const record = this.submitted.get(
       (status?.active ?? status?.latest)?.id ?? ''
     );
@@ -427,7 +481,7 @@ export class ApplicationPreviewService {
                 approval.attemptId
               ),
               secrets: await this.secretAvailability(host, worktree, approval.attemptId),
-              affected: await this.liveFolderJobs(host, approval.spec, name)
+              affected: await this.titled(await this.liveFolderJobs(host, approval.spec), name)
             }
           }
         : {})
@@ -547,7 +601,7 @@ export class ApplicationPreviewService {
     const runtime = await this.host();
     const name = this.name(worktree);
     const description = await runtime.inspect(spec);
-    const affected = await this.liveFolderJobs(runtime, spec, name);
+    const affected = await this.titled(await this.liveFolderJobs(runtime, spec), name);
     if (current.status?.active && affected.length) {
       this.restartReviews.set(name, {
         id: randomUUID(),
@@ -572,35 +626,23 @@ export class ApplicationPreviewService {
     return this.snapshot(worktree, turn);
   }
 
-  private async liveFolderJobs(runtime: PreviewHost, spec: PreviewSpec, name: string) {
-    const affected: RestartReview['affected'] = [];
-    if (spec.type === 'environment') {
-      const live = (await runtime.list()).filter((preview) => preview.active);
-      for (const [job, service] of Object.entries(spec.services)) {
-        if (service.type !== 'job') continue;
-        const consumers = live.filter((preview) =>
-          preview.active!.sources.some(
-            (source) =>
-              within(source, service.cwd) || within(service.cwd, source)
-          )
-        );
-        if (consumers.length)
-          affected.push({
-            job,
-            directory: service.cwd,
-            previews: await Promise.all(
-              consumers.map(
-                (preview) =>
-                  this.options.previewTitle?.(preview.name) ??
-                  Promise.resolve(
-                    preview.name === name ? 'this preview' : 'another preview'
-                  )
-              )
-            )
-          });
-      }
-    }
-    return affected;
+  /** The jobs of a configuration that work in a folder which a running preview uses, each with those previews. */
+  private async liveFolderJobs(runtime: PreviewHost, spec: PreviewSpec) {
+    if (spec.type !== 'environment') return [];
+    const live = (await runtime.list()).filter((preview) => preview.active);
+    return Object.entries(spec.services).flatMap(([job, service]) => {
+      if (service.type !== 'job') return [];
+      const consumers = live.filter((preview) => preview.active!.sources.some((source) => within(source, service.cwd) || within(service.cwd, source)));
+      return consumers.length ? [{ job, directory: service.cwd, previews: consumers.map((preview) => preview.name) }] : [];
+    });
+  }
+
+  /** The same, with the previews by the names that a person knows. */
+  private titled(jobs: RestartReview['affected'], own: string): Promise<RestartReview['affected']> {
+    return Promise.all(jobs.map(async (affected) => ({
+      ...affected,
+      previews: await Promise.all(affected.previews.map((name) => this.options.previewTitle?.(name) ?? (name === own ? 'this preview' : 'another preview')))
+    })));
   }
 
   private async diagnose(host: PreviewHost, name: string, status: PreviewStatus, description?: PreviewDescription) {
@@ -779,7 +821,9 @@ export class ApplicationPreviewService {
     const restart = this.restartReviews.get(name);
     if (restart?.id === attemptId && !restart.approved) {
       // The restart starts its replacement from the worktree's source root, in its turn.
+      const key = await previewKey(restart.spec, worktree.worktreePath);
       await this.withRoot(worktree, () => this.approveRestart(worktree, restart));
+      if (key) await this.options.onApproved?.(worktree, key);
       return;
     }
     const approval = this.approvals.get(name);
@@ -804,10 +848,112 @@ export class ApplicationPreviewService {
       throw new UserFacingError(
         `Resolve these secrets before approving: ${blocked.map((secret) => `${secret.id} (${secret.availability})`).join(', ')}.`
       );
+    const key = await previewKey(approval.spec, worktree.worktreePath);
     if (this.approvals.get(this.name(worktree)) !== approval)
       throw new UserFacingError('This approval is no longer current.');
     await this.assertDatabaseStorageReady(host, approval.spec);
     approval.approve();
+    if (key) await this.options.onApproved?.(worktree, key);
+  }
+
+  /** The page that the worktree's preview serves now, if it was built from the files as they are. */
+  async running(worktree: WorktreeRecord): Promise<LookPreview | undefined> {
+    const name = this.name(worktree);
+    const status = await this.status(await this.host(), name);
+    const files = status?.active && this.builtFrom.get(status.active.id);
+    return files && files === await this.options.filesOf?.(name).catch(() => undefined) ? servedPage(status) : undefined;
+  }
+
+  /**
+   * Starts the worktree's preview for a look at its pages. It takes a configuration that the person approved before in
+   * this project (`known`), or approves now from a card that showed all of it (`approved`), and a start that needs nothing
+   * else of them. Where only their yes is missing, the answer says what it would run. Previewhost asks once more
+   * before it runs anything (`authorize`), for exactly this one. `ready` settles once it serves or failed.
+   */
+  startKnown(worktree: WorktreeRecord, known: readonly string[], signal: AbortSignal, approved?: string): Promise<LookPreview | { ready: Promise<LookPreview> }> {
+    const notYet = (why: 'NO_CONFIGURATION' | 'NEEDS_PERSON', words: string): LookPreview => ({ kind: 'NOT_YET', why, words });
+    const changed = 'What the preview runs changed since the person approved it. They have to start it once.';
+    return this.withRoot(worktree, async (turn) => {
+      const name = this.name(worktree);
+      if (this.hasPendingApproval(name)) return notYet('NEEDS_PERSON', 'Its preview waits for the approval of the person.');
+      try {
+        const file = await readPreviewRecipeFile(worktree.worktreePath);
+        if (!file) return notYet('NO_CONFIGURATION', 'The project has no preview.yaml, so its pages cannot be opened.');
+        const { spec, sources } = await this.resolve(worktree, file);
+        const key = await previewKey(spec, worktree.worktreePath);
+        if (!key) return notYet('NEEDS_PERSON', 'A file that the preview needs cannot be read. The person has to look at it on its page.');
+        const folder = sources.find(({ connected }) => !connected);
+        if (folder) return notYet('NEEDS_PERSON', `The preview needs a folder that the person has to connect: ${folder.declaration}.`);
+        const host = await this.host();
+        const locked = (await this.availability(host, secretReferences(spec))).filter(({ availability }) => availability !== 'available');
+        if (locked.length) return notYet('NEEDS_PERSON', `The preview needs secrets of the person: ${locked.map(({ id, availability }) => `${id} (${availability})`).join(', ')}.`);
+        await this.assertDatabaseStorageReady(host, spec);
+        const beside = (await this.liveFolderJobs(host, spec)).flatMap(({ previews }) => previews);
+        if (beside.some((other) => other !== name)) return notYet('NEEDS_PERSON', 'Its start would change a folder that another running preview uses.');
+        if (!known.includes(key) && key !== approved) {
+          const description = await this.inspecting(worktree, () => host.inspect(spec), turn);
+          const runs = description && previewRunCard(description, await fs.realpath(worktree.worktreePath));
+          if (!runs) return notYet('NEEDS_PERSON', 'The person has to start the preview once on its page.');
+          return { kind: 'NOT_YET', why: 'NOT_APPROVED', words: known.length ? changed : 'The person never started the preview of this project, so the app does not start it by itself.', key, runs };
+        }
+        const before = await this.status(host, name);
+        this.knownStarts.set(name, { key, worktreePath: worktree.worktreePath });
+        await this.startInTurn(worktree, turn);
+        // One that works in its own running folder has to stop first. The file was read once more for it.
+        const review = this.restartReviews.get(name);
+        if (review && key !== await previewKey(review.spec, worktree.worktreePath)) {
+          this.restartReviews.delete(name);
+          throw new UserFacingError(changed);
+        }
+        if (review) await this.approveRestart(worktree, review);
+        const started = await host.get(name);
+        const { id } = (started.candidate ?? started.latest)!;
+        // What a look started stays the app's when a changed file starts it anew.
+        const own = before?.active && this.lookStarts.get(before.active.id);
+        if (own ? !own.opened : !before?.active) this.lookStarts.set(id, own || { keepsData: before?.data !== undefined });
+        if (key === approved) await this.options.onApproved?.(worktree, key);
+        return { ready: this.settledLook(worktree, host, id, signal) };
+      } catch (error) {
+        this.knownStarts.delete(name);
+        if (error instanceof UserFacingError) return notYet('NEEDS_PERSON', error.message);
+        throw error;
+      }
+    });
+  }
+
+  private async settledLook(worktree: WorktreeRecord, host: PreviewHost, attemptId: string, signal: AbortSignal): Promise<LookPreview> {
+    const name = this.name(worktree);
+    // Nobody waits for it any more, so it does not come up.
+    const cancel = () => void host.cancel(name, attemptId).catch(() => undefined);
+    signal.addEventListener('abort', cancel, { once: true });
+    if (signal.aborted) cancel();
+    try {
+      while ((await host.wait(name, attemptId)).state === 'starting');
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      this.knownStarts.delete(name);
+    }
+    const page = servedPage(await host.get(name));
+    if (page?.attemptId === attemptId) return { ...page, ...(this.lookStarts.has(attemptId) ? { started: true } : {}) };
+    const { diagnosis } = await this.read(worktree);
+    return {
+      kind: 'NOT_YET', why: 'FAILED',
+      words: ['The preview did not start.', diagnosis && `${diagnosis.title}. ${diagnosis.summary}`, diagnosis?.excerpt].filter(Boolean).join('\n')
+    };
+  }
+
+  /** Whether this attempt serves its page now. */
+  async serves(attemptId: string): Promise<boolean> {
+    return (await this.list()).some(({ active }) => active?.id === attemptId && active.state === 'ready');
+  }
+
+  /** Stops what a look started, unless the person took it over: they opened it, or started it anew. */
+  async endLook(worktree: WorktreeRecord, attemptId: string): Promise<void> {
+    const [host, name, look] = [await this.host(), this.name(worktree), this.lookStarts.get(attemptId)];
+    const status = await this.status(host, name);
+    if (!look || look.opened || status?.active?.id !== attemptId || status.candidate) return;
+    const stopped = await host.stop(name, { expected: expected(status) });
+    if (stopped.data && !look.keepsData) await host.deleteData(name, { expected: { attemptId: stopped.latest?.id ?? null, resources: stopped.data.resources } });
   }
 
   /** Approves a restart's review: stops what serves and starts the reviewed configuration in its place. */
@@ -878,7 +1024,7 @@ export class ApplicationPreviewService {
       );
   }
 
-  async open(worktree: WorktreeRecord, attemptId: string, service?: string) {
+  async open(worktree: WorktreeRecord, attemptId: string, service?: string, place = '/') {
     const status = await (await this.host()).get(this.name(worktree));
     if (status.active?.id !== attemptId || !status.url)
       throw new UserFacingError('Only the currently serving application can be opened.');
@@ -902,8 +1048,11 @@ export class ApplicationPreviewService {
         'The application endpoint failed the loopback safety check.'
       );
     }
-    await this.options.openHost?.openExternal(url);
-    return { url, opened: !!this.options.openHost };
+    const look = this.lookStarts.get(attemptId);
+    if (look) look.opened = true;
+    const address = place === '/' ? url : new URL(place, url).href;
+    await this.options.openHost?.openExternal(address);
+    return { url: address, opened: !!this.options.openHost };
   }
 
   /** The port of each running preview. */
@@ -985,6 +1134,18 @@ export class ApplicationPreviewService {
       await (await this.host()).keystore.remove('user', id);
     }
   };
+}
+
+/** Every text of a report without the colors of a terminal, which can stand in the middle of a secret, and without secrets. */
+function masked(report: PreviewReport): PreviewReport {
+  return JSON.parse(JSON.stringify(report), (_key, value: unknown) => (typeof value === 'string' ? redactCredentialText(value.replace(COLORS, '').replace(/\r\n?/gu, '\n')) : value)) as PreviewReport;
+}
+
+/** What a preview serves now, with each address that belongs to it. */
+function servedPage({ active, url }: PreviewStatus): Extract<LookPreview, { kind: 'RUNS' }> | undefined {
+  if (active?.state !== 'ready' || !url) return undefined;
+  const origins = [url, ...Object.values(active.services ?? {}).flatMap(({ browserUrl }) => browserUrl ?? [])].map((address) => new URL(address).origin);
+  return { kind: 'RUNS', attemptId: active.id, url, startedAt: active.startedAt, routes: Object.fromEntries(origins.map((origin) => [origin, origin])) };
 }
 
 /** Whether the worktree has a preview.yaml (or preview.yml), read or not. */

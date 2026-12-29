@@ -16,7 +16,43 @@ const mergeRequest = {
   source_branch: 'task/save', target_branch: 'main', sha: head, detailed_merge_status: 'mergeable'
 };
 
+/** GitLab as it answers these paths below the project, and nothing else. */
+const answering = (answers: Record<string, unknown>) => {
+  const asked: string[] = [];
+  const api = new GitLabApi({ fetch: async (url) => {
+    const endpoint = String(url).split('/projects/group%2Fapp/')[1]!;
+    asked.push(endpoint);
+    return endpoint in answers ? new Response(JSON.stringify(answers[endpoint]), { status: 200 }) : new Response('{}', { status: 404 });
+  } });
+  const credential = gitLabLoanCredential({ token: `glpat-${'a'.repeat(20)}`, repository: { owner: 'group', name: 'app' }, urls: ['https://gitlab.com/group/app.git'] });
+  return { asked, ask: <T>(read: (service: GitLabService) => Promise<T>) => withLentCredential(credential, () => read(new GitLabService(api))) };
+};
+const project = { provider: 'GITLAB' as const, host: 'gitlab.com', path: 'group/app' };
+
+describe('a commit of a project', () => {
+  it('has the checks of its newest pipeline under the names that a merge request has, and none without one', async () => {
+    const pipeline = { [`pipelines?sha=${head}&per_page=1`]: [{ id: 3, status: 'failed' }] };
+    const jobs = [{ name: 'unit', stage: 'test', status: 'failed' }, { name: 'e2e', stage: 'test', status: 'failed', allow_failure: true }, { name: 'lint', stage: 'test', status: 'success' }];
+    const { ask } = answering({ ...pipeline, 'pipelines/3/jobs?per_page=100': jobs });
+    expect(await ask((service) => service.commitChecks(project, head))).toEqual({ commit: head, state: 'FAILED', failed: ['test: unit'] });
+    // The jobs could not be read, and the pipeline still says that it failed.
+    expect(await answering(pipeline).ask((service) => service.commitChecks(project, head))).toEqual({ commit: head, state: 'FAILED', failed: ['Pipeline'] });
+    expect(await answering({ [`pipelines?sha=${head}&per_page=1`]: [] }).ask((service) => service.commitChecks(project, head))).toBeUndefined();
+  });
+
+  it('is told apart from the number of its open issues, with a label or in all', async () => {
+    const counts = (opened: number) => ({ statistics: { counts: { all: 90, opened } } });
+    const { ask } = answering({ issues_statistics: counts(12), 'issues_statistics?labels=needs+design': counts(3) });
+    expect([await ask((service) => service.countIssues(project)), await ask((service) => service.countIssues(project, 'needs design'))]).toEqual([12, 3]);
+  });
+});
+
 describe('parseMergeRequest', () => {
+  it('names who merged it', () => {
+    expect(parseMergeRequest({ ...mergeRequest, state: 'merged', merge_user: { username: 'alice' } }, worktree).pullRequest).toMatchObject({ status: 'MERGED', mergedBy: 'alice' });
+    expect(parseMergeRequest(mergeRequest, worktree).pullRequest).not.toHaveProperty('mergedBy');
+  });
+
   it('reads the pipeline status that its listed jobs do not account for: never no checks, never passing while it failed or runs', () => {
     const pipeline = (status: string) => ({
       ...mergeRequest, head_pipeline: { id: 3, sha: head, status, web_url: 'https://gitlab.com/group/app/-/pipelines/3' }

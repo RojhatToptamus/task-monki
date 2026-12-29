@@ -167,8 +167,8 @@ describe.skipIf(!SSHD)('the link to a server', () => {
     await github.publish('dana', 'shop', folder);
     await github.setUser('dana', { id: 7, name: 'Dana', access: { 'dana/shop': 'write' } });
     const token = await github.issueToken('dana');
-    let hold: (() => Promise<void>) | undefined;
-    const [api, repositories] = [await github.serveApi(), await github.serveGit({ holdPush: async () => hold?.() })];
+    let hold: ((gone: Promise<void>) => Promise<void>) | undefined;
+    const [api, repositories] = [await github.serveApi(), await github.serveGit({ holdPush: async (gone) => hold?.(gone) })];
     configureGitHubApi(api.apiUrl);
     try {
       const { link, last } = open();
@@ -213,13 +213,16 @@ describe.skipIf(!SSHD)('the link to a server', () => {
       expect(await create()).toMatchObject({ number: 1, status: 'OPEN_DRAFT', headRefName: worktree.branchName });
       expect(await call('refreshGitHub', { taskId: task.id })).toMatchObject({ number: 1 });
 
-      // The line breaks while GitHub has the next push. The person presses again.
+      // The line breaks while GitHub has the next push. GitHub goes on only once the server took it back, which the page
+      // does not wait for: at any fixed time the push can still arrive. The person presses again.
       await fs.writeFile(path.join(worktree.worktreePath, 'hello'), 'hello you');
-      const held = new Promise<void>((resolve) => { hold = async () => { resolve(); await new Promise((go) => setTimeout(go, 300)); }; });
+      let takenBack: Promise<void> | undefined;
+      const held = new Promise<void>((resolve) => { hold = (gone) => { takenBack = gone; resolve(); return gone; }; });
       const broken = create();
       await held;
       server.signal('SIGKILL', true);
       await expect(broken).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+      await takenBack;
       hold = undefined;
       await vi.waitFor(() => expect(last()).toEqual({ state: 'ready' }), 20_000);
       expect(await github.refSha('dana', 'shop', `refs/heads/${worktree.branchName}`)).not.toBe(git(worktree.worktreePath, 'rev-parse', 'HEAD'));

@@ -149,6 +149,8 @@ export class ConnectionService {
   private readonly accounts = new Map<string, ConnectionAccount>();
   /** Each system connection's own install on This computer, as its last check found it. */
   private readonly ownInstalls = new Map<string, OwnInstall>();
+  /** The connections that were checked since the app started, whatever came of it. */
+  private readonly checked = new Set<string>();
   /** Connections being disconnected or forgotten, one change at a time each. */
   private readonly changing = new Map<string, Promise<unknown>>();
   /** Each stored connection's runtime, read with the records, for settings that name a connection. */
@@ -757,6 +759,16 @@ export class ConnectionService {
   }
 
   /**
+   * A whole turn ran on this connection, so its sign-in holds: the person signed in outside of the app, with the
+   * agent's own program. A turn that began before the refusal proves nothing.
+   */
+  async turnTaken({ runtimeId, connectionId, startedAt }: { runtimeId: string; connectionId?: string; startedAt: string }): Promise<void> {
+    await this.init();
+    const record = await this.stored(effectiveConnectionId(runtimeId, connectionId));
+    if (record?.state === 'expired' && startedAt > record.updatedAt) await this.apply(record.id, { type: 'ACCOUNT_READ' });
+  }
+
+  /**
    * A provider refused a turn for its connection's sign-in or key: the connection turns
    * `expired`, or `error` for a refused key, and the turn ends in the words the page would say.
    */
@@ -783,6 +795,18 @@ export class ConnectionService {
    * `accountOnly` starts no process for its models, and an account it cannot read stays as it was.
    */
   private async check(connectionId: string, options: { keyAdded?: boolean; accountOnly?: boolean } = {}): Promise<void> {
+    try {
+      await this.read(connectionId, options);
+    } finally {
+      // An answer that changes nothing is news too, where nobody knew it.
+      if (!this.checked.has(connectionId)) {
+        this.checked.add(connectionId);
+        this.emit(connectionId);
+      }
+    }
+  }
+
+  private async read(connectionId: string, options: { keyAdded?: boolean; accountOnly?: boolean }): Promise<void> {
     const record = await this.stored(connectionId);
     if (!record || this.signIns.has(record.id) || this.changing.has(record.id) || this.closing.has(record.id) || record.state === 'revoked') return;
     // A connection that is not signed in has nothing to read: a check never connects one by itself.
@@ -1056,7 +1080,8 @@ export class ConnectionService {
       // Only a connection whose home holds a sign-in or sessions has something to forget.
       forgettable: record.kind !== 'system' && record.state !== 'connected' && !signIn &&
         (used?.unarchivedTasks ?? 0) === 0 && (used?.runningTurns ?? 0) === 0 && await this.homeHolds(record),
-      ...(this.ownInstalls.has(record.id) ? { own: ownLogin(record, this.ownInstalls.get(record.id)!, this.needsDownload(record.runtimeId)) } : {})
+      ...(this.ownInstalls.has(record.id) ? { own: ownLogin(record, this.ownInstalls.get(record.id)!, this.needsDownload(record.runtimeId)) } : {}),
+      ...(record.kind === 'system' && record.state === 'disconnected' && !this.checked.has(record.id) && !this.options.providerStartupDisabledReason ? { unread: true as const } : {})
     };
   }
 
@@ -1087,6 +1112,11 @@ export class ConnectionService {
     const home = this.homeOf(record);
     if (!home) return false;
     return (await fs.readdir(home).catch(() => [])).length > 0;
+  }
+
+  /** The homes of an agent's own connections. Its system connection has the person's, which no record names. */
+  async homes(runtimeId: string): Promise<string[]> {
+    return (await this.options.store.list()).filter((record) => record.runtimeId === runtimeId).flatMap((record) => this.homeOf(record) ?? []);
   }
 
   private homeOf(record: StoredConnection): string | undefined {

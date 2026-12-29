@@ -17,13 +17,15 @@ const LINES = `p, li, pre, td, th, dt, dd, h2, h3, h4, blockquote, ${pieces('tex
  * Finds words in the whole chat: earlier messages are read while the search is open. Each place is
  * marked, and the one the person stands at is brought into view.
  */
-export function ChatFind({ thread, scroller, earlier, onClose }: {
+export function ChatFind({ first = '', thread, scroller, earlier, onClose }: {
+  /** What it looks for as it opens. */
+  first?: string;
   thread: RefObject<HTMLElement | null>;
   scroller: RefObject<HTMLElement | null>;
   earlier?: EarlierTurns;
   onClose(): void;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(first);
   const [places, setPlaces] = useState<Range[]>([]);
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);

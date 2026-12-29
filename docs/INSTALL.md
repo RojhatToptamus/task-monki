@@ -55,7 +55,7 @@ Task Monki uses the agent that you have if it is new enough. If not, it download
 
 You use your own account, at your own risk and under the provider's terms. The provider bills you for what an agent uses.
 
-Design works on macOS. The first time, **New Design** offers to download its browser.
+Design works on macOS. The first time, **New Design** offers to download its browser. A bot that looks at your pages uses the same browser, and asks for it if it is missing.
 
 ## What an agent can do
 

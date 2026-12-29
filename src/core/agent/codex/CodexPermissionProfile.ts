@@ -226,7 +226,8 @@ function sha256(text: string): string {
 }
 
 export function assertCodexPermissionProfileEvidence(input: {
-  worktreePath: string;
+  /** Absent for a thread without an environment, which reaches no folder at all. */
+  worktreePath?: string;
   expectedProfileId: string;
   response: CodexPermissionProfileEvidence;
 }): void {
@@ -238,11 +239,11 @@ export function assertCodexPermissionProfileEvidence(input: {
   if (!Array.isArray(input.response.runtimeWorkspaceRoots)) {
     throw new Error('Codex did not attest its runtime workspace roots.');
   }
-  const expectedWorktree = path.resolve(input.worktreePath);
+  const expected = input.worktreePath === undefined ? [] : [path.resolve(input.worktreePath)];
   const roots = input.response.runtimeWorkspaceRoots.map((root) =>
     typeof root === 'string' ? path.resolve(root) : ''
   );
-  if (roots.length !== 1 || !isSamePath(roots[0] ?? '', expectedWorktree)) {
+  if (roots.length !== expected.length || expected.some((root, index) => !isSamePath(roots[index]!, root))) {
     throw new Error('Codex reported unexpected runtime workspace roots.');
   }
 }

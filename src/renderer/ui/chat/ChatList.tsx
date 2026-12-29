@@ -15,6 +15,8 @@ import { Bone, Skeleton } from '../../parts/Skeleton';
 import { State } from '../../parts/State';
 import { Text } from '../../parts/Text';
 import { IS_MAC } from '../../parts/shortcut';
+import { heldSections, sectionIds, type BotSection } from '../../model/bot/botList';
+import { BotRows, type BotRowEvents, type RowModels } from '../bot/BotRows';
 import { NameField } from './NameField';
 import { useFound } from './useChatList';
 import type { ListHost, ListSteps, ListWords } from './useListSteps';
@@ -24,6 +26,19 @@ import { piece, pieces } from '../../parts/piece';
 const ORDERS: ReadonlyArray<{ order: ChatOrder; label: string }> = [{ order: 'TIME', label: 'By time' }, { order: 'REPOSITORY', label: 'By project' }];
 /** So far the pointer moves before a press on a pinned row is a drag. */
 const DRAG_FROM = 4;
+
+/** The bots over the chats, with what stands under them. */
+export interface ListLead {
+  sections: readonly BotSection[];
+  /** The tasks that stand under a bot, and in no group. */
+  led: ReadonlySet<string>;
+  shown: ReadonlySet<string>;
+  /** The task whose question the open page asks. */
+  asked: string | undefined;
+  now: number;
+  models: RowModels;
+  events: Omit<BotRowEvents, 'menu'>;
+}
 
 /** What the list and the page around it both know of the rows that the person is at. */
 export interface ListPlaceState {
@@ -41,7 +56,7 @@ export interface ListPlaceState {
  * Every chat, or every Design: those that need the person, the pinned ones, and the rest. While the
  * pointer or the keys are on the list no row changes its place, except by the person's own step.
  */
-export function ChatList({ steps, host, words, open, sideChatId, view, onView, at, error, note }: {
+export function ChatList({ steps, host, words, open, sideChatId, view, onView, at, lead, error, note }: {
   steps: ListSteps;
   host: ListHost;
   words: ListWords;
@@ -50,6 +65,7 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
   view: ListView;
   onView(change: Partial<ListView>): void;
   at: ListPlaceState;
+  lead?: ListLead | undefined;
   /** Why the list could not be read. */
   error?: string;
   /** One line above the rows, such as that a computer is away. */
@@ -63,9 +79,14 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
   const [stop, setStop] = useState<string>();
   const anchor = useRef<string | undefined>(undefined);
   const today = useToday();
-  const live = useMemo(() => steps.rows?.filter((row) => !row.archived) ?? [], [steps.rows]);
+  const led = lead?.led;
+  const live = useMemo(() => steps.rows?.filter((row) => !row.archived && !led?.has(row.id)) ?? [], [steps.rows, led]);
   const next = useMemo(() => chatGroups(live, { order: view.order, ...(open ? { open } : {}), now: today }), [live, open, today, view.order]);
-  const groups = useHeld(next, pointer || keys || rowMenu || Boolean(menu), `${steps.moved} ${view.order}`, open);
+  const isHeld = pointer || keys || rowMenu || Boolean(menu);
+  const groups = useHeld(next, isHeld, `${steps.moved} ${view.order}`, open);
+  const sections = useHeldSections(lead?.sections ?? NO_SECTIONS, isHeld);
+  const latestLead = useRef(lead);
+  latestLead.current = lead;
   const drag = useDrag(steps);
   const shown = groups.filter((group) => !view.folded.includes(group.label)).flatMap((group) => group.rows);
   const archived = useMemo(() => steps.rows?.filter((row) => row.archived) ?? [], [steps.rows]);
@@ -172,7 +193,12 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
   });
 
   const first = groups.find((group) => group.label !== NEEDS_YOU && group.label !== PINNED);
-  const tab = shown.some((row) => row.id === stop) ? stop : shown.find((row) => row.id === open)?.id ?? shown[0]?.id;
+  const ids = [...sectionIds(sections), ...shown.map((row) => row.id)];
+  const tab = stop && ids.includes(stop) ? stop : open && ids.includes(open) ? open : ids[0];
+  const [botEvents] = useState<BotRowEvents>(() => ({
+    open: (id) => latestLead.current!.events.open(id), turn: (...given) => latestLead.current!.events.turn(...given), items: (...given) => latestLead.current!.events.items(...given),
+    opened: (row) => latestLead.current!.events.opened(row), goOn: (bot) => latestLead.current!.events.goOn(bot), menu: setRowMenu
+  }));
   const on = {
     onKeyDown, onPointerEnter: () => setPointer(true), onPointerLeave: () => setPointer(false),
     onFocus: (event: FocusEvent) => {
@@ -195,7 +221,8 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
       {error ? <Notice action={<Button onPress={() => void host.refresh()}>Try again</Button>}>{error}</Notice> : null}
       {note ? <List><Row whole name={<Text role="note">{note}</Text>} /></List> : null}
       {steps.rows || error ? null : <Skeleton><List>{[0, 1, 2, 3, 4, 5].map((index) => <Row key={index} name={<Bone size={index % 2 ? 'short' : 'medium'} />} />)}</List></Skeleton>}
-      {steps.rows && !live.length && !error ? <Empty size="sm">No {words.many} yet</Empty> : null}
+      {lead && steps.rows ? <BotRows sections={sections} open={open} stop={tab} now={lead.now} shown={lead.shown} models={lead.models} events={botEvents} /> : null}
+      {steps.rows && !live.length && !sections.length && !error ? <Empty size="sm">No {words.many} yet</Empty> : null}
       {groups.map((group) => {
         const folded = view.folded.includes(group.label);
         const rows = group.label === PINNED ? drag.order(group.rows) : group.rows;
@@ -308,6 +335,15 @@ function useHeld(next: ChatGroup[], held: boolean, moved: string, open: string |
   const shown = useRef({ groups: next, moved });
   shown.current = { groups: held && shown.current.moved === moved ? heldGroups(shown.current.groups, next, open) : next, moved };
   return shown.current.groups;
+}
+
+const NO_SECTIONS: readonly BotSection[] = [];
+
+/** The same for the rows under the bots. */
+function useHeldSections(next: readonly BotSection[], held: boolean): readonly BotSection[] {
+  const shown = useRef(next);
+  shown.current = held ? heldSections(shown.current, next) : next;
+  return shown.current;
 }
 
 /** The order of the pinned rows under the pointer. The row that it holds goes to where it is, and stays when it lets go. */

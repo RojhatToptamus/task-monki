@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type {
   PullRequestMergeMethod,
   PullRequestMergeOptions,
   PullRequestReply,
   ReplyToPullRequestResult
 } from '../../shared/contracts';
-import { mergeHoldLine } from '../model/prStatus';
+import { mergeHoldLine, movedBase } from '../model/prStatus';
 import type { ReplyDraft } from '../model/pullRequestFeedback';
 import { REVIEW_OUTCOME_LABELS } from '../model/reviewRounds';
 import { TextField } from '../parts/TextField';
@@ -25,6 +25,11 @@ import { FieldError } from '../parts/Field';
 import { Notice } from '../parts/Notice';
 import { Segmented } from '../parts/Segmented';
 
+/** What the app does first where only the base holds a merge. */
+const BRINGS_BASE = {
+  CONFLICTS: 'Its agent brings both sides together first. Then it comes back to you.',
+  BEHIND: 'The app brings it in first, and merges once the checks passed.'
+} as const;
 /** A method's segment and the verb its merge button says, in the platform's words. */
 const METHOD_WORDS: Record<'GitHub' | 'GitLab', Record<PullRequestMergeMethod, { segment: string; action: string }>> = {
   GitHub: {
@@ -48,10 +53,12 @@ export function MergePullRequestModal({
   platform,
   noun,
   headSha,
+  several,
   url,
   ownBranch,
   loadOptions,
   onSubmit,
+  onBringBase,
   onCancel,
   fallbackReturnFocusRef
 }: {
@@ -59,12 +66,16 @@ export function MergePullRequestModal({
   /** "pull request" or "merge request". */
   noun: string;
   headSha: string;
+  /** More than one, in the order in which they merge, in place of the one head. */
+  several?: { count: number; list: ReactNode };
   /** The pull request's page, where the person goes when GitHub holds the merge. */
   url?: string;
   /** Task Monki's own task branch: deleting it with the merge is the default. Someone else's branch is theirs to keep. */
   ownBranch: boolean;
   loadOptions(): Promise<PullRequestMergeOptions>;
   onSubmit(method: PullRequestMergeMethod, deleteBranch: boolean): Promise<void>;
+  /** Where only the base went on, the app brings it in first. Absent where nobody does that for the person. */
+  onBringBase?(method: PullRequestMergeMethod): Promise<void>;
   onCancel(): void;
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
@@ -93,26 +104,28 @@ export function MergePullRequestModal({
   const words = METHOD_WORDS[platform];
   // GitHub's word on this person merging this head now: when it holds the merge, the reason replaces the choices.
   const held = options?.gate ? mergeHoldLine(options.gate, { headSha, ...(options.base ? { base: options.base } : {}) }) : undefined;
-  const offersDelete = Boolean(!held && options?.canDeleteBranch && !options.deletesBranchOnMerge);
+  const moved = onBringBase && options?.gate ? movedBase(options.gate, { headSha }) : undefined;
+  const offersDelete = Boolean(!several && !held && options?.canDeleteBranch && !options.deletesBranchOnMerge);
   const submit = () => {
-    if (method && !held) void merge.run(() => onSubmit(method, offersDelete && deleteBranch));
+    if (method && moved) void merge.run(() => onBringBase!(method));
+    else if (method && !held) void merge.run(() => onSubmit(method, offersDelete && deleteBranch));
   };
   return (
-    <Dialog title={`Merge ${noun}`} step={merge} onClose={onCancel} onSubmit={submit} aria-busy={reading || undefined} fallbackReturnFocusRef={fallbackReturnFocusRef}
-      action={<Button look="main" state={merge.state()} busy="Merging…" others={Object.values(words).map(({ action }) => action)} submits disabled={!method || Boolean(held)}>{method ? words[method].action : 'Merge'}</Button>}>
-      <Line>
+    <Dialog title={several ? `Merge ${several.count} ${noun}s` : `Merge ${noun}`} step={merge} onClose={onCancel} onSubmit={submit} aria-busy={reading || undefined} fallbackReturnFocusRef={fallbackReturnFocusRef}
+      action={<Button look="main" state={merge.state()} busy="Merging…" others={Object.values(words).map(({ action }) => action)} submits disabled={!method || Boolean(held && !moved)}>{moved === 'CONFLICTS' ? 'Bring together' : method ? words[method].action : 'Merge'}</Button>}>
+      {several ? several.list : <Line>
         {reading ? <Skeleton><Bone size="short" /></Skeleton> : null}
         {options?.head ? <Text role="code" tone="soft" lines={1} title={options.head}>{options.head}</Text> : null}
         {options?.base ? <Text role="code" tone="soft">{options.head ? `→ ${options.base}` : options.base}</Text> : null}
         <Text role="code" tone="quiet" title={headSha}>{headSha.slice(0, 7)}</Text>
-      </Line>
+      </Line>}
       {/* Every choice the platform may allow holds the dialog's size, whatever it then allows. */}
-      <SameSize holds={<Stack>
+      {several && !reading && !held && (options?.methods.length ?? 0) < 2 ? null : <SameSize holds={<Stack>
         <Segmented label="Merge method" value="MERGE" onChange={() => undefined} options={[{ value: 'MERGE', label: words.MERGE.segment }]} />
         {ownBranch ? <Checkbox label="Delete branch" checked={false} onChange={() => undefined} /> : null}
       </Stack>}>
         <Stack>
-          {held ? <Text block tone="soft" live>{held}{url ? <> <Link href={url}>Open on {platform}</Link></> : null}</Text> : null}
+          {held ? <Text block tone="soft" live>{held}{moved ? `. ${BRINGS_BASE[moved]}` : url ? <> <Link href={url}>Open on {platform}</Link></> : null}</Text> : null}
           {options && !held && options.methods.length > 1 ? (
             <Segmented label="Merge method" value={method} onChange={setMethod} disabled={busy} options={options.methods.map((value) => ({ value, label: words[value].segment }))} />
           ) : null}
@@ -120,7 +133,7 @@ export function MergePullRequestModal({
             <Checkbox label={<>Delete <Text role="code">{options.head}</Text></>} checked={deleteBranch} disabled={busy} onChange={setDeleteBranch} />
           ) : null}
         </Stack>
-      </SameSize>
+      </SameSize>}
       <Notice>{loadError}</Notice>
     </Dialog>
   );

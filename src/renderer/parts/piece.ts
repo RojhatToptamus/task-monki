@@ -7,7 +7,7 @@ export type Piece =
   | 'app' | 'modal' | 'menu' | 'toast' | 'sheet-foot'
   | 'now' | 'now-title' | 'steps' | 'state'
   | 'chat' | 'chat-field' | 'prose' | 'request' | 'side-chat' | 'text-line' | 'chat-block' | 'chat-end'
-  | 'list-row' | 'list-name'
+  | 'list-row' | 'list-name' | 'perch'
   | 'review-file-head' | 'review-line' | 'review-line-number' | 'review-line-comment' | 'review-gap' | 'review-gap-label'
   | 'comment-composer' | 'page-scroller'
   | 'still' | 'log-stream' | 'log-message';

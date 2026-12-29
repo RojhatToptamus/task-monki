@@ -223,12 +223,19 @@ describe('a chat with an ACP agent', () => {
       .toEqual(['deterministic', 'deterministic-quick', 'deterministic-quick', 'deterministic']);
   }, TIMEOUT);
 
+  it('takes no effort of the model before to one that lacks it', async () => {
+    const s = await chatHost();
+    await s.ended((await sendTurn(s.service, { taskId: s.task.id, text: '[agent-test:answer] Begin.', settings: { ...SETTINGS, reasoningEffort: 'high' } })).id);
+    const { reasoningEffort: _none, ...quick } = { ...SETTINGS, model: 'deterministic-quick', reasoningEffort: undefined };
+    expect((await s.ended((await sendTurn(s.service, { taskId: s.task.id, text: '[agent-test:answer] Quicker.', settings: quick })).id)).status).toBe('COMPLETED');
+  }, TIMEOUT);
+
   it('says how much of its limit an agent used, once its models were read, and when a limit ends that stopped a turn', async () => {
     const s = await chatHost({}, { quota: 94 });
     const usage = async () => (await s.service.getConnectionCatalog()).find((catalog) => catalog.connectionId === systemConnectionId('deterministic-acp'))?.usage;
     expect(await usage()).toBeUndefined();
     await s.service.discoverAgentRuntimeModels('deterministic-acp');
-    expect(await usage()).toEqual([{ usedPercent: 94, resetsAt: expect.any(String) }]);
+    expect(await usage()).toEqual([{ usedPercent: 94, resetsAt: expect.any(String), minutes: 300 }]);
     const run = await s.turn('[agent-test:limit-for:1800] Begin.');
     await vi.waitFor(async () => expect((await s.detail()).runs.find((candidate) => candidate.id === run.id)!.status).toBe('FAILED'), { timeout: 10_000, interval: 25 });
     const failure = turnFailure((await s.detail()).runs.find((candidate) => candidate.id === run.id)!);

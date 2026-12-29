@@ -1,6 +1,6 @@
-import { useId, useLayoutEffect, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Icon } from './Icon';
-import { piece } from './piece';
+import { piece, unseen } from './piece';
 
 /**
  * A line that opens what stands under it (DESIGN.md §10): the chevron before its words, and after them a count or a
@@ -81,4 +81,57 @@ function LivePress(props: ButtonHTMLAttributes<HTMLButtonElement>) {
 /** What an `OpenLine` opens. `inner`: more lines of its kind, one step in. */
 export function Opened({ id, open, inner, children }: { id: string; open: boolean; inner?: boolean; children?: ReactNode }) {
   return <div id={id} className="p-opened" data-inner={inner || undefined} hidden={!open}>{open ? children : null}</div>;
+}
+
+/**
+ * One line of what somebody did, of one height from its first word on. What they do `now` stands behind the rest, and goes over
+ * into it. Words that do not fit leave at the start while it goes on, and at the end once it is over, when what counts most
+ * stands first. A screen reader hears it once, as it is `said` in the end.
+ */
+export function StoryLine({ box, now, end, open, controls, label, said, onPress, children }: {
+  box?: Ref<HTMLDivElement>;
+  now?: string | undefined;
+  /** The time that it takes, which nobody hears. */
+  end?: ReactNode;
+  open?: boolean;
+  controls?: string;
+  /** What it opens. */
+  label?: string | undefined;
+  said?: string | undefined;
+  onPress?(press: HTMLElement): void;
+  children?: string;
+}) {
+  const words = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const line = words.current!;
+    const look = () => setCut((line.firstElementChild as HTMLElement).offsetWidth > line.clientWidth + 1);
+    look();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(look);
+    observer.observe(line);
+    return () => observer.disconnect();
+  }, [children, now]);
+  const works = now !== undefined || Boolean(end);
+  return (
+    <div ref={box} className="p-story" data-works={works || undefined} data-state={open ? 'open' : undefined} {...piece('text-line')}>
+      <span ref={words} className="p-story__words" data-cut={cut || undefined} aria-hidden={works || undefined}>
+        <span className="p-story__all">{children}{now ? <>{children ? ', ' : ''}<span key={now} className="p-story__now">{now}</span></> : null}</span>
+      </span>
+      {end ? <span className="p-story__end" aria-hidden="true">{end}</span> : null}
+      {onPress ? <><button type="button" className="p-story__press" aria-expanded={open} aria-controls={open ? controls : undefined} aria-label={label} onClick={(event) => onPress(event.currentTarget)} /><DisclosureChevron /></> : null}
+      <span {...unseen} role="status">{said}</span>
+    </div>
+  );
+}
+
+export interface StoryStep { key: string; time: string; words: ReactNode; more?: string | undefined; note?: string | undefined }
+
+/** What a `StoryLine` opens: each step with its time, and under it what helps to understand it. */
+export function StorySteps({ id, steps }: { id?: string; steps: readonly StoryStep[] }) {
+  return (
+    <ol id={id} className="p-storysteps">{steps.map(({ key, time, words, more, note }, index) => (
+      <li key={`${key} ${index}`}><time>{time}</time><div data-words=""><span>{words}{more ? ` ${more}` : null}</span>{note ? <p>{note}</p> : null}</div></li>
+    ))}</ol>
+  );
 }

@@ -129,7 +129,8 @@ export interface HandoverFacts {
 
 /** The conversation as the next agent gets it: the person's messages and the agents' answers, oldest first, each with its agent and model (`turnAuthor`). */
 export interface HandoverConversation {
-  messages: readonly { at: string; text: string }[];
+  /** `by`: who wrote one that is not the person's own. */
+  messages: readonly { at: string; text: string; by?: string }[];
   answers: readonly { at: string; text: string; by: string }[];
 }
 
@@ -203,7 +204,7 @@ export function handoverBlock(input: {
     ...(failing.length ? ['Failing checks:', ...failing.map((check) => `${check.name}${check.workflow ? ` (${check.workflow})` : ''}`)] : [])
   ] : [];
   const conversation = [
-    ...messages.kept.map((message, index) => ({ at: message.at, line: `Person:\n${withoutMarker(message.text)}`, gap: index === 0 ? messages.omitted : 0 })),
+    ...messages.kept.map((message, index) => ({ at: message.at, line: `${withoutMarker(message.by ?? 'Person')}:\n${withoutMarker(message.text)}`, gap: index === 0 ? messages.omitted : 0 })),
     ...answers.map((answer) => ({
       at: answer.at,
       line: `Agent, ${answer.by}:\n${withoutMarker(bounded(answer.text, answer === last ? HANDOVER_LAST_ANSWER_LIMIT : HANDOVER_EARLIER_ANSWER_LIMIT))}`,

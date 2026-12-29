@@ -65,6 +65,39 @@ Review last showed or chose, the words of a new chat before its first message, a
 copy of the person's preferences. Tasks, chats, settings, workflow, runtime,
 Preview, artifacts, and attachments remain host data.
 
+### Bots
+
+`BotStore` alone writes the tables of the bots: each bot with its notes, rules, goals, led
+tasks, permissions, questions, promises, log and told words (`src/shared/bot.ts`). Tasks, chats and
+evidence keep their owners. A record is checked on its way in and out, with its columns. One
+that cannot be read turns its bot off, gives no right, and keeps nobody from the rest. The
+database itself holds four rules: one main bot, one lead for each task, one given permission for
+each bot, and none without an end.
+
+A bot's chat is a task of kind `TALK` with `Task.botId`, which nothing archives, deletes or
+makes a task. A bot and its chat are made in one transaction, the main one at the first start of This
+computer's host (`addBot`). They are deleted in one transaction too, with all that is the bot's own; the tasks that it led and the
+notes stay. The main bot can only be turned off. `bot_refs` holds the short ids that stand for real ones in text for a model. No
+row of it changes while the bot exists, so a number never means something else later. It knows
+when it was given, because a number in words from before that was invented by the model.
+A turn has one row in `bot_log`, which its steps change while it runs.
+
+The pictures of a page that a bot saw are artifacts of the task (`page-picture`), named by its lead
+(`BotLead.looks`). Both change in one transaction. The newest three pages of a task stay, and all go seven days
+after the lead ended, or with the task.
+
+`BotLead.seen` holds the facts that the bot was told last, and nothing else copies a task's state. `Bot.wake` is stored
+before the wake goes out, with the facts that it tells. They move to `seen` in one transaction with its removal, once its
+turn ended well. `Bot.news` holds the few things that no comparison finds again, such as the end of a lead.
+
+The change of a led task has an id, `GitSnapshotRecord.changeId`: Git's own id of its lines, computed for the tree that the snapshot
+names. A review keeps the one that it read (`AgentReviewGateProjection.reviewedChangeId`). A Git before 2.39 cannot say it,
+and the tree of the files stands in its place.
+
+At a start, `foldOldTurns` takes the sessions of a bot's chat that ended more than 14 days
+ago, are not among the newest 40, and that nothing goes on from. Their answers move to `bot_said`,
+and the sessions go with all records of their turns, each in one transaction. The person's messages stay.
+
 ### Chats
 
 `chats` has one row per chat that stored something about itself: its task, kind, the
@@ -106,7 +139,9 @@ For a profile root, current application-owned paths are:
   storage.older-<timestamp>-<id>/
   backups/
     backup-<timestamp>-<id>/
+    before-<number>-<time>.sqlite3
   no-project/
+  bot/codex/<connectionId>/
   review-snapshots/
   connections/
     <connectionId>/
@@ -135,6 +170,9 @@ commit of the same files is no change (`sameFiles`). Files left out of the commi
 reads it back.
 Without a tree, a review compares the changed files instead of the exact code, a turn
 shows no diff, and the files of that time cannot be put back.
+
+`bot/codex/<connectionId>/` is the home in which Codex speaks for the bots, with a link to the sign-in and no copy
+of it. A bot's own records hold what it knows, so everything there can go, and backups leave it out.
 
 `connections/<connectionId>/` is each connection's own home, mode
 0700: the runtime's `CODEX_HOME` or `CLAUDE_CONFIG_DIR`, which holds a plan's
@@ -232,7 +270,7 @@ reconciliation:
 3. `ManagedFileStore` initializes its root. It removes stale publication
    temporary files.
 4. `AppDatabase` opens SQLite. It verifies the application id and schema
-   version, or creates the schema in a new file. Then it runs SQLite integrity checks.
+   version, takes the steps from an earlier one, or creates the schema in a new file. Then it runs SQLite integrity checks.
 5. The runtime store loads and verifies its records. It reads its log of
    events in pages, checks each one and their order, and keeps none. It retries
    garbage collection and reconciles retained protocol journals. The settings
@@ -356,12 +394,22 @@ worktree, iteration, and evidence updates. Historical observation and run paths 
 
 SQLite `PRAGMA application_id` identifies a Task Monki database and
 `PRAGMA user_version` identifies its schema. `DatabaseSchema.ts` holds one
-complete schema, number 2. A new file gets it in one immediate transaction, with
-an integrity check before the version is written. No step changes an existing
-schema: Task Monki refuses a file with another number, a conflicting application
-id, or unidentified application tables, and leaves it unchanged.
+complete schema, number 3. A new file gets it in one immediate transaction, with
+an integrity check before the version is written. A file with an earlier number
+takes the steps that lead to this one (`schemaSteps.ts`). A step only adds tables
+and indexes, so no stored row changes:
 
-Where the number is lower than the app's, the desktop app offers **Start fresh**. It
+1. The file has to pass the full integrity and foreign-key checks. A damaged one stays as it is.
+2. A verified copy of it goes to `backups/before-<number>-<time>.sqlite3`. Without room
+   for it, the host stops with `PROFILE_NO_ROOM`, which says how much is missing.
+3. The steps and the new number are one immediate transaction. After a fault or a
+   crash the file is what it was, and the version that saved it still opens it.
+
+The newest copy stays for 30 days. Task Monki refuses a file with a number that no step
+leads from, a conflicting application id, or unidentified application tables, and leaves
+it unchanged.
+
+Where no step leads from a lower number, the desktop app offers **Start fresh**. It
 renames the whole `storage` folder to `storage.older-<time>-<id>` in the profile
 (`ApplicationPersistenceRecovery.setAsideOlderStorage`) and creates a new one. Nothing
 in that folder changes, and this version does not read it. What stands outside
@@ -466,9 +514,9 @@ tasks and runs. This gate is a verified workload, not a storage limit or a pagin
   or provider-derived copy of an authoritative SQLite record.
 - Store bounded, queryable identity and lifecycle records in SQLite. Store large
   immutable bytes as managed files and keep Git source in Git.
-- A change of the stored shape changes `APP_DATABASE_SCHEMA_VERSION`. That change
-  also decides what happens to a file with the earlier number. It is refused until the
-  person starts fresh.
+- A change of the stored shape changes `APP_DATABASE_SCHEMA_VERSION` and brings a step from
+  the earlier number, which adds and never changes or removes. `schemaSteps.integration.test.ts`
+  takes it with a database that a released version saved.
 - Keep file publication outside and reference changes inside the smallest
   transaction that prevents partial user-visible state.
 - Test transaction rollback and process interruption. `damagedFiles.integration.test.ts`

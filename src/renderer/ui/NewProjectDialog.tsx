@@ -13,6 +13,8 @@ export interface ProjectMaker {
   place(): Promise<string>;
   /** The computer's own choice of a folder; absent where the picker would show another computer. */
   choose?(): Promise<string | undefined>;
+  /** Takes a folder that the person chooses, and gives it a history where it has none; absent where the page cannot ask. */
+  add?(): Promise<void>;
   /** Makes it, and with `taskId` the chat's task in it; resolves once the app lists it. */
   create(path: string, taskId?: string): Promise<Repository>;
 }

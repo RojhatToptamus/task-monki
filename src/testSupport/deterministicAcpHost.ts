@@ -4,6 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { AcpRuntimeAdapter } from '../core/agent/acp/AcpRuntimeAdapter';
 import type { AcpRuntimeProfile } from '../core/agent/acp/AcpRuntimeProfiles';
+import type { ClientToolBridge } from '../core/agent/clientTools/ClientToolBridge';
 import type { AppEventBus } from '../core/runner/AppEventBus';
 import type { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
 import { deterministicAcpProfile, deterministicAcpSource } from '../dev/deterministicAcpRuntime';
@@ -37,7 +38,9 @@ export async function deterministicAcpRuntimes(
   environment: DeterministicAcpEnvironment,
   context: { persistence: Pick<ApplicationPersistence, 'tasks' | 'settings' | 'taskRuntime' | 'agentRuntime'>; events: AppEventBus },
   /** What a test's agent does otherwise, as a product's profile says it. */
-  profile: Partial<AcpRuntimeProfile> = {}
+  profile: Partial<AcpRuntimeProfile> = {},
+  /** Carries the app's tools to its sessions, which a bot's need. */
+  clientToolBridge?: ClientToolBridge
 ): Promise<AcpRuntimeAdapter[]> {
   const { persistence, events } = context;
   const temporaryDir = path.join(environment.root, 'runtime', 'tmp');
@@ -65,6 +68,7 @@ export async function deterministicAcpRuntimes(
       },
       taskFilesFolder: (taskId) => persistence.tasks.taskFilesFolder(taskId),
       attachmentName: (id) => persistence.tasks.attachmentName(id),
+      ...(clientToolBridge ? { clientToolBridge } : {}),
       requestTimeoutMs: 5_000,
       interruptCompletionTimeoutMs: 5_000,
       runtimeResolver: async () => ({

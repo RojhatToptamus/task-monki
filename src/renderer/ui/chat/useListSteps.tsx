@@ -15,6 +15,8 @@ export interface ListHost {
   /** Shows one, or a new one. */
   open(id: string | undefined, sideChatId?: string): void;
   begin?(): void;
+  /** Begins a new bot; absent where there are none. */
+  beginBot?(): void;
   find?(): void;
   openTask?(id: string): void;
   rename(id: string, title: string): Promise<unknown>;

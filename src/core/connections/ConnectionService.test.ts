@@ -330,8 +330,12 @@ describe('ConnectionService', () => {
       { kind: 'system', runtimeId: 'opencode', state: 'disconnected' }
     ]);
     expect(codex.launches).toEqual([]);
+    // Nobody asked yet, and that is no "signed out". Afterwards each answer is one.
+    const unread = async () => (await service.list()).filter((summary) => summary.unread).map(({ id }) => id).sort();
+    expect(await unread()).toEqual(['system:claude-agent-acp', 'system:codex', 'system:opencode']);
     codex.accounts.set('system:codex', { signedIn: true, account: { label: 'own@example.com', plan: 'Pro' }, accountHash: 'hash-own' });
     await service.startup();
+    expect(await unread()).toEqual([]);
     expect((await service.get('system:codex')).state).toBe('connected');
     expect((await service.get('system:claude-agent-acp')).state).toBe('disconnected');
     expect([codex.launches.length, claude.launches.length]).toEqual([1, 1]);
@@ -457,6 +461,13 @@ describe('ConnectionService', () => {
     expect((await service.turnRefused({ runtimeId: 'codex', reason: 'SIGN_IN' })).message).toBe('Sign in with your own Codex, then retry.');
     expect((await service.get('system:codex')).state).toBe('expired');
     expect((await service.admitTurn({ runtimeId: 'codex' })).billing.connectionId).toBe('system:codex');
+    // Signed in again outside of the app: a whole turn that began since proves it, and one from before does not.
+    const refusedAt = Date.now();
+    await service.turnTaken({ runtimeId: 'codex', startedAt: new Date(refusedAt - 60_000).toISOString() });
+    expect((await service.get('system:codex')).state).toBe('expired');
+    await service.turnTaken({ runtimeId: 'codex', startedAt: new Date(refusedAt + 60_000).toISOString() });
+    expect((await service.get('system:codex')).state).toBe('connected');
+    await service.turnRefused({ runtimeId: 'codex', reason: 'SIGN_IN' });
     await service.turnRefused({ runtimeId: 'claude-agent-acp', reason: 'SIGN_IN' });
     expect((await service.turnRefused({ runtimeId: 'codex', reason: 'SIGN_IN' })).message).toBe('Connect an AI account to start.');
     await service.list({ check: true });

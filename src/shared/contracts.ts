@@ -409,6 +409,7 @@ export const ARTIFACT_KINDS = [
   'remote-source',
   'pull-request-feedback',
   'review-walkthrough',
+  'page-picture',
 ] as const;
 
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
@@ -487,6 +488,10 @@ export interface Task {
   sourceDesignRevisionId?: string;
   designPreviewTarget?: import('./design').DesignPreviewTarget;
   acceptedWorkspaceSnapshotId?: string;
+  /** The bot whose talk with the person this is (`Bot.taskId`). It lives as long as the bot. */
+  botId?: string;
+  /** The bot's own checkout of the project, for pictures of how a page was before. No list shows it. */
+  botCheckout?: true;
   /** The GitHub or GitLab issue or pull request the task was opened from. Immutable. */
   remoteSource?: import('./remoteWork').TaskRemoteSource;
   agentSettings: AgentExecutionSettings;
@@ -593,6 +598,8 @@ export interface GitSnapshotRecord {
   treeSha?: string;
   /** The same with the files of `leftOut`, where there are any: a reading from before they were left out is compared with this one. */
   wholeTreeSha?: string;
+  /** The change of a task that a bot leads, by its content (`changeId`), so it stays the same while only the base moves. Absent where Git could not say it. */
+  changeId?: string;
   status: GitStatus;
   capturedAt: string;
   diffArtifactId?: string;
@@ -698,6 +705,8 @@ export interface PullRequestSnapshotRecord {
   headRefOid?: string;
   baseRefName?: string;
   mergedAt?: string | null;
+  /** The account that merged it, by its name on the Git host. */
+  mergedBy?: string;
   title?: string;
   bodyArtifactId?: string;
   observedAt: string;
@@ -836,6 +845,8 @@ export interface Repository {
   checkedAt?: string;
   /** What prepares each new worktree on this computer, once the person saved it. */
   worktreeSetup?: LocalWorktreeSetup;
+  /** The preview configurations that the person approved here (`previewKey`), the newest last. A bot can start one of them for a look. */
+  approvedPreviews?: string[];
   /** The app's own empty folder, which the chats without a project have in common. No list shows it, and no task works in it. */
   noProject?: true;
 }
@@ -1530,6 +1541,8 @@ export type OpenTargetRef =
   | {
       type: 'repository';
       repositoryId: string;
+      /** One file in it. */
+      relativePath?: string;
     }
   | {
       type: 'worktree';
@@ -1685,6 +1698,8 @@ export interface AppUpdateEvent {
     | 'task.deleted'
     | 'design.updated'
     | 'connection.updated'
+    /** Scope APP, with a `BotUpdate` as payload. */
+    | 'bot.updated'
     | 'download.updated'
     | 'tool.updated';
   scope: AppEventScope;

@@ -10,7 +10,7 @@ export interface Place {
   boardId?: string;
   /** A page of Settings. */
   section?: string;
-  chat?: { taskId?: string; sideChatId?: string };
+  chat?: { taskId?: string; sideChatId?: string; newBot?: string };
   designId?: string;
   task?: { hostId: string; taskId: string };
   /** The tab of the task that showed last. */
@@ -28,7 +28,7 @@ const MOST = 50;
 
 /** What makes a place another one. A task is one place on every page and tab, and a side chat belongs to its chat. */
 const nameOf = (place: Place) => (place.task ? `task ${place.task.hostId} ${place.task.taskId}`
-  : [place.view, place.boardId, place.section, place.chat && (place.chat.taskId ?? 'new'), place.designId].join(' '));
+  : [place.view, place.boardId, place.section, place.chat && (place.chat.taskId ?? (place.chat.newBot ? `bot ${place.chat.newBot}` : 'new')), place.designId].join(' '));
 
 /** Whether `next` is the same page, which only now says what it opens. */
 const saysMore = (last: Place, next: Place) => !last.task && !next.task && last.view === next.view && !last.designId && Boolean(next.designId);

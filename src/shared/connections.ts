@@ -107,6 +107,8 @@ export interface ConnectionSummary {
   forgettable: boolean;
   /** A system connection on This computer: the person's own login, once a check has read it. */
   own?: OwnLogin;
+  /** A system connection that nobody asked yet since the app started: whether the person is signed in there is not known. */
+  unread?: true;
 }
 
 /** What a run was billed to, recorded when it started: its connection's kind and plan, never the account's name. */

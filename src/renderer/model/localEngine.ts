@@ -39,7 +39,7 @@ export interface EngineStop {
   step?: EngineStep;
 }
 
-const STOPPED: Record<Exclude<EngineStopped['reason'], 'SERVER'>, EngineStop> = {
+const STOPPED: Record<Exclude<EngineStopped['reason'], 'SERVER' | 'PROFILE_NO_ROOM'>, EngineStop> = {
   STARTUP: { title: 'Task Monki could not start on this computer', step: 'restart' },
   CRASHED: { title: 'Task Monki keeps stopping on this computer', step: 'restart' },
   PROFILE_LOCKED: { title: 'Another Task Monki is using this computer\'s data', fact: 'It is open in another window or process.', step: 'restart' },
@@ -71,7 +71,10 @@ const SERVER_STOPPED: Record<ServerFailure, (server: string) => EngineStop> = {
 
 /** A stopped state: one title in its words, at most one fact, and its step. Quitting is the system's. */
 export function engineStopped(status: EngineStopped): EngineStop {
-  return status.reason === 'SERVER' ? SERVER_STOPPED[status.failure](status.server) : STOPPED[status.reason];
+  if (status.reason === 'SERVER') return SERVER_STOPPED[status.failure](status.server);
+  // How much room is missing only the engine knows.
+  if (status.reason === 'PROFILE_NO_ROOM') return { title: status.message.replace(/\.$/u, ''), step: 'restart' };
+  return STOPPED[status.reason];
 }
 
 /**
@@ -79,7 +82,7 @@ export function engineStopped(status: EngineStopped): EngineStop {
  * again and again is said by the title; behind Details stays only the output (DESIGN.md 6.6).
  */
 export function engineDetails(status: EngineStopped): string {
-  if (status.reason === 'CRASHED' || status.reason === 'SERVER') return status.details;
+  if (status.reason === 'CRASHED' || status.reason === 'SERVER' || status.reason === 'PROFILE_NO_ROOM') return status.details;
   return status.details.includes(status.message) ? status.details : [status.message, status.details].filter(Boolean).join('\n\n');
 }
 

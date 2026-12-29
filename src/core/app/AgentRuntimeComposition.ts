@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { AppEventBus } from '../runner/AppEventBus';
 import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
 import type { AgentConnectionResolver, AgentRuntimeAdapter } from '../agent/AgentRuntimeAdapter';
@@ -22,6 +23,8 @@ export interface BuiltInAgentRuntimeOptions {
   clientToolBridge: ClientToolBridge;
   /** Whether the agents of a task's own chat get the tools between chats. */
   chatTools?(): boolean;
+  /** Where an agent has a home for the bots, without anything of the person. */
+  botHomes?: string;
   /**
    * Finds a connection's launch for a runtime's processes: one process per connection, its
    * home or key from the host's connections.
@@ -82,6 +85,7 @@ export function codexAdapterOptions(options: BuiltInAgentRuntimeOptions): CodexA
     enforceBrowserDevBoundary: options.browserDevBoundary,
     designSkillRoot: options.designSkillRoot,
     ...(options.chatTools ? { chatTools: options.chatTools } : {}),
+    ...(options.botHomes ? { botHomes: path.join(options.botHomes, 'codex') } : {}),
     ...(options.connectionResolver ? { connectionResolver: options.connectionResolver('codex') } : {}),
     ...(downloads ? { downloadedExecutable: () => downloads.entry('codex') } : {})
   };

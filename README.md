@@ -37,6 +37,7 @@ Task Monki reads Git and GitHub itself. What an agent reports about its own work
 
 There is more when you need it:
 
+- **Bots** lead several tasks for you. Tell Monki what you want. It writes the tasks, picks an agent for each, reads the changes, and asks you what only you can decide. It works while the app is open. See [Bots](docs/BOTS.md).
 - **Chat** talks an idea through, with a project or without one. **Make it a task** turns the chat into work.
 - **Servers** run the agents on your own Linux server. They go on there when you close your laptop. See [Work on your own server](docs/INSTALL.md#work-on-your-own-server).
 - **Preview** starts the app from a task's worktree, with its services and databases. You approve the commands first. See the [Preview guide](docs/PREVIEW_GUIDE.md).

@@ -34,12 +34,14 @@ import {
   parseGitHubMergeOptions,
   parseGitHubRepositoryRole
 } from './GitHubPullRequestActions';
-import { deliveryLoanRefusal, deliveryRemote, startEach, type CheckLogRead, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
+import { commitChecks, deliveryLoanRefusal, deliveryRemote, startEach, type CheckLogRead, type CommitChecks, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
 import { externalTargetBranch, listCheckoutRemoteRepositories } from '../remote/RemoteCheckout';
 import { gitHostRefusalOf, RemoteWorkError } from '../remote/RemoteWorkError';
 import { ciRollup, type CheckRow } from '../remote/ciRollup';
 import { canonicalPlatformTime } from '../remote/platformTime';
-import { GitHubApi, OPEN_PULL_REQUESTS_QUERY, PULL_REQUEST_STATUS_QUERY, ghPullRequestView, type GitHubApiRepository } from './GitHubApi';
+import {
+  COMMIT_CHECKS_QUERY, GitHubApi, LABELED_ISSUES_QUERY, OPEN_ISSUES_QUERY, OPEN_PULL_REQUESTS_QUERY, PULL_REQUEST_STATUS_QUERY, ghPullRequestView, type GitHubApiRepository, type GraphQlCommit
+} from './GitHubApi';
 import { UserFacingError } from '../../shared/userFacingError';
 
 /**
@@ -61,6 +63,20 @@ export class GitHubService implements PullRequestDelivery {
     const { owner, name } = gitHubRepositoryOf(repository);
     const data = await this.api.graphql<{ repository?: { isFork?: unknown } | null }>({ owner, name }, GITHUB_FORK_QUERY);
     return data.repository?.isFork === true;
+  }
+
+  async commitChecks(repository: RemoteRepositoryRef, commit: string): Promise<CommitChecks | undefined> {
+    const data = await this.api.graphql<{ repository?: { object?: GraphQlCommit | null } | null }>(gitHubRepositoryOf(repository), COMMIT_CHECKS_QUERY, { commit });
+    const found = data.repository?.object;
+    return found?.oid ? commitChecks(found.oid, ghPullRequestView({ commits: { nodes: [{ commit: found }] } }).checks.map(checkRow)) : undefined;
+  }
+
+  async countIssues(repository: RemoteRepositoryRef, label?: string): Promise<number> {
+    const data = await this.api.graphql<{ repository?: { issues?: { totalCount?: unknown } } | null }>(
+      gitHubRepositoryOf(repository), label ? LABELED_ISSUES_QUERY : OPEN_ISSUES_QUERY, label ? { label } : {});
+    const count = data.repository?.issues?.totalCount;
+    if (typeof count !== 'number') throw new RemoteWorkError('FAILED', 'GitHub did not say how many issues are open.');
+    return count;
   }
 
   async preflight(
@@ -420,6 +436,7 @@ export function parsePrView(
   const reportedMergedAt = stringOrNullField(data, 'mergedAt');
   const status = derivePullRequestStatus({ state, isDraft, mergedAt: reportedMergedAt });
   const mergedAt = canonicalPlatformTime(reportedMergedAt);
+  const mergedBy = (data.mergedBy as { login?: unknown } | null | undefined)?.login;
 
   return {
     pullRequest: {
@@ -435,6 +452,7 @@ export function parsePrView(
       headRefOid: headSha,
       baseRefName: stringField(data, 'baseRefName'),
       mergedAt,
+      ...(typeof mergedBy === 'string' && mergedBy ? { mergedBy } : {}),
       title: stringField(data, 'title'),
       raw
     },

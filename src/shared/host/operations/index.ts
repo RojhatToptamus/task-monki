@@ -1,4 +1,5 @@
 import { ATTACHMENTS_OPERATIONS } from './attachments';
+import { BOTS_OPERATIONS } from './bots';
 import { CHATS_OPERATIONS } from './chats';
 import { CONNECTIONS_OPERATIONS } from './connections';
 import { DEBUG_OPERATIONS } from './debug';
@@ -22,6 +23,7 @@ import { WORKTREES_OPERATIONS } from './worktrees';
 /** Every operation a host serves, by name: one catalogue for every transport. */
 export const HOST_OPERATIONS = {
   ...ATTACHMENTS_OPERATIONS,
+  ...BOTS_OPERATIONS,
   ...CHATS_OPERATIONS,
   ...CONNECTIONS_OPERATIONS,
   ...DEBUG_OPERATIONS,
@@ -61,6 +63,9 @@ export type HostOperations = {
     ? (input?: InputOf<K>) => Promise<OutputOf<K>>
     : (input: InputOf<K>) => Promise<OutputOf<K>>;
 };
+
+/** What the person can do with their bots. */
+export type BotOperations = Pick<HostOperations, keyof typeof BOTS_OPERATIONS>;
 
 /** The service's keystore facade, which each secrets operation calls by its method name. */
 export type PreviewSecretsMethods = {
@@ -104,6 +109,7 @@ export type TeamConnectionOperation = Extract<RunnerConnectionOperation, 'listTe
 export function isLiveCommand(op: RemoteOperationName, input: unknown): boolean {
   return (HOST_OPERATIONS[op] as unknown as OperationSpec<unknown, unknown, unknown>).remote!.delivery?.(input) === 'live';
 }
+export { BOTS_OPERATIONS } from './bots';
 export { SHELL_OPERATIONS } from './shell';
 export { SHARED_TASK_OPERATIONS } from './sharedTasks';
 export { PREVIEW_SECRETS_METHODS, SECRETS_OPERATIONS } from './secrets';

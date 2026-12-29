@@ -70,7 +70,7 @@ Activity follows the existing provider-neutral projections:
 ```text
 Provider adapter/materializer
   -> AgentItemRecord / AgentPlanRevisionRecord / InteractionRequestRecord
-  -> runActivity / overviewRunActivity
+  -> runActivity / overviewRunActivity (src/shared)
   -> agentSession / chatThread
 ```
 

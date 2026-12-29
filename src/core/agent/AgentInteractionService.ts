@@ -23,8 +23,10 @@ export class AgentInteractionService {
     private readonly resolveRuntime: (runtimeId: AgentRuntimeId) => AgentRuntimeAdapter
   ) {}
 
+  /** `by`: the app answers in the person's place. */
   async respond(
-    input: RespondToInteractionRequest
+    input: RespondToInteractionRequest,
+    by?: InteractionRequestRecord['answeredBy']
   ): Promise<InteractionRequestRecord> {
     const interaction = await this.store.getInteractionRequest(
       input.interactionRequestId
@@ -79,6 +81,7 @@ export class AgentInteractionService {
       {
         status: 'RESPONDING',
         decision: input.decision,
+        ...(by ? { answeredBy: by } : {}),
         respondedAt: new Date().toISOString()
       },
       interactionOperationId(interaction.id, 'responding', input.decision)
@@ -157,6 +160,7 @@ export class AgentInteractionService {
             {
               status: 'PENDING',
               decision: undefined,
+              answeredBy: undefined,
               respondedAt: undefined,
               resolution: {
                 lastResponseError:

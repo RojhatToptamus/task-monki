@@ -9,7 +9,7 @@ import type { DomainEvent, RunRecord, Task } from './contracts';
  * Preview agent's messages stay as they are.
  */
 function isTurnMode(mode: AgentRunMode): boolean {
-  return isImplementationRunMode(mode) || mode === 'ANALYSIS';
+  return isImplementationRunMode(mode) || mode === 'ANALYSIS' || mode === 'BOT';
 }
 
 /**

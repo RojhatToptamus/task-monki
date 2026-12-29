@@ -3104,10 +3104,19 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
     );
   }
 
-  private async purgeRuntimeOwner(
-    owns: (owner: AgentOwnerScope | undefined) => boolean,
+  /** Removes sessions that nothing goes on from, with their turns. What else their owner has stays. */
+  async purgeSessions(ids: ReadonlySet<string>): Promise<void> {
+    await this.purge({ chosen: ({ id }) => ids.has(id), owns: () => false }, 'session');
+  }
+
+  private purgeRuntimeOwner(owns: (owner: AgentOwnerScope | undefined) => boolean, label: string, receiptOwnerId: string) {
+    return this.purge({ chosen: ({ owner }) => owns(owner), owns }, label, receiptOwnerId);
+  }
+
+  private async purge(
+    { chosen, owns }: { chosen(session: { id: string; owner: AgentOwnerScope }): boolean; owns(owner: AgentOwnerScope | undefined): boolean },
     label: string,
-    receiptOwnerId: string
+    receiptOwnerId?: string
   ): Promise<{
     sessionCount: number;
     runCount: number;
@@ -3115,7 +3124,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
     queueEntryCount: number;
   }> {
     const result = await this.mutate((draft, transaction) => {
-      const sessions = draft.sessions.filter((session) => owns(session.owner));
+      const sessions = draft.sessions.filter(chosen);
       const sessionIds = new Set(sessions.map((session) => session.id));
       const runs = draft.runs.filter(
         (run) => owns(run.owner) || sessionIds.has(run.sessionId)
@@ -3161,7 +3170,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
         const { owner } = JSON.parse(payload_json) as AgentRuntimeEventRecord;
         if (owner && owns(owner)) transaction.run('DELETE FROM runtime_events WHERE id = ?', [id]);
       }
-      deleteRuntimeOperationReceipts(transaction, receiptOwnerId);
+      if (receiptOwnerId) deleteRuntimeOperationReceipts(transaction, receiptOwnerId);
       return {
         sessionCount: sessions.length,
         runCount: runs.length,
@@ -4480,6 +4489,7 @@ function validateInteractions(
     assertTelemetryPayload(interaction.allowedActions);
     assertTelemetryPayload(interaction.policyWarnings);
     if (interaction.decision !== undefined) assertTelemetryPayload(interaction.decision);
+    if (interaction.answeredBy !== undefined && interaction.answeredBy !== 'APP') throw new Error('Agent runtime interaction names an unknown answerer.');
     if (interaction.resolution !== undefined) assertTelemetryPayload(interaction.resolution);
     if (isActiveInteractionStatus(interaction.status)) {
       const key = `${interaction.serverInstanceId}:${String(interaction.providerRequestId)}`;
@@ -4872,6 +4882,7 @@ function projectTaskInteraction(
     policyWarnings: [...record.policyWarnings],
     requestRawMessage: record.requestRawMessage,
     decision: record.decision,
+    ...(record.answeredBy ? { answeredBy: record.answeredBy } : {}),
     responseRawMessage: record.responseRawMessage,
     resolution: record.resolution,
     requestedAt: record.requestedAt,
@@ -5054,6 +5065,7 @@ function taskPurposeFromMode(mode: AgentRunMode): AgentRuntimeRunRecord['purpose
     case 'SIDE_QUESTION': return 'TASK_SIDE_QUESTION';
     case 'DESIGN': return 'TASK_DESIGN';
     case 'PREVIEW': return 'TASK_PREVIEW';
+    case 'BOT': return 'TASK_BOT';
     case 'COMPACTION': return 'TASK_COMPACTION';
     case 'SUBAGENT': return 'PROVIDER_SUBAGENT';
   }
@@ -5070,6 +5082,7 @@ function taskModeFromPurpose(
     case 'TASK_SIDE_QUESTION': return 'SIDE_QUESTION';
     case 'TASK_DESIGN': return 'DESIGN';
     case 'TASK_PREVIEW': return 'PREVIEW';
+    case 'TASK_BOT': return 'BOT';
     case 'TASK_COMPACTION': return 'COMPACTION';
     case 'PROVIDER_SUBAGENT': return 'SUBAGENT';
     default: throw new Error(`Cannot project ${purpose} as a Task run.`);

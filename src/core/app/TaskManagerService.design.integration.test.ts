@@ -361,8 +361,9 @@ readyPath: /ready
       designBrowserRuntime: {
         async attest() {},
         async recover() {},
-        async openCandidate() { return { snapshot: 'test page', console: '(no output)', errors: '(no output)' }; },
+        async open() { return { snapshot: 'test page', console: '(no output)', errors: '(no output)' }; },
         async inspect() { return { text: 'test page' }; },
+        async read() { return { address: '', title: '', outline: '', errors: [] }; },
         abortRun() {},
         async closeRun() {},
         async shutdown() {}

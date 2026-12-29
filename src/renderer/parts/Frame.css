@@ -10,3 +10,18 @@
 .p-frame[data-device='window'] { padding: 0; overflow: visible; background: none; scrollbar-gutter: auto; }
 .p-frame__page[data-device='window'] { width: 100%; height: 320px; min-height: 0; border-color: var(--edge-raised); box-shadow: none; zoom: 0.7; }
 .p-frame__page[data-device='window'] > * { flex: 1; height: 100%; }
+
+/* Pictures of a page: a band from edge to edge of its card. Each picture has half of its size, so that a sharp screen shows it
+   dot for dot, and begins at its top. The band is as high as a wide one, and in a low window as the window leaves it: then the
+   whole card stands over the field, and the press shows the rest. Each view lies at the same place. */
+.p-shots { container-type: inline-size; min-width: 0; margin-inline: calc(-1 * var(--p-inset)); }
+.p-shots__stage { display: grid; width: 100%; height: min(62.5cqi, max(200px, 100vh - 512px)); overflow: clip; border-block: 1px solid var(--hair); background-color: var(--panel); }
+.p-shots__view { grid-area: 1 / 1; display: flex; align-items: flex-start; justify-content: center; gap: 24px; min-width: 0; min-height: 0; }
+.p-shots__view:not([data-shown]) { visibility: hidden; }
+.p-shots__view > img { display: block; flex: none; max-width: 100%; height: auto; }
+.p-shots__view > img + img, .p-shots__view > img:has(+ img) { margin-top: 16px; border-radius: var(--r-sm) var(--r-sm) 0 0; box-shadow: var(--shadow-card); }
+/* Whole, as large as the dialog is. */
+.p-shots__large { display: grid; height: 70vh; margin-bottom: 24px; }
+.p-shots__large > .p-shots__view { align-items: center; }
+.p-shots__large > .p-shots__view > img { flex: 0 1 auto; width: auto; max-height: 70vh; margin: 0; border-radius: var(--r-xs); box-shadow: var(--shadow-card); }
+:root[data-input-modality='keyboard'] .p-shots__stage:focus { box-shadow: inset var(--focus-halo); }

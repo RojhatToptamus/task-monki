@@ -172,6 +172,10 @@ export interface CreateTaskStoreInput extends CreateTaskRequest {
   remote?: RemoteTaskSourceInput;
   /** A chat without a task. */
   talk?: boolean;
+  /** The bot whose talk with the person it is. */
+  botId?: string;
+  /** The bots' own checkout of the project (`Task.botCheckout`). */
+  botCheckout?: true;
 }
 
 interface RemoteTaskSourceInput {
@@ -367,7 +371,10 @@ const ARTIFACT_BYTE_LIMITS: Readonly<Record<ArtifactKind, number>> = {
   'remote-source': 256 * 1024,
   'pull-request-feedback': PULL_REQUEST_FEEDBACK_LIMITS.bytes,
   'review-walkthrough': REVIEW_WALKTHROUGH_MAX_BYTES,
+  'page-picture': 5 * 1024 * 1024,
 };
+/** Of each project the newest configurations of a preview that the person approved. */
+const APPROVED_PREVIEWS = 20;
 const UUID_FILE_SEGMENT =
   '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_FILE_SEGMENT_PATTERN = new RegExp(`^${UUID_FILE_SEGMENT}$`, 'u');
@@ -919,7 +926,7 @@ export class SqliteTaskStore {
       ),
       boards: state.boards,
       tasks: state.tasks
-        .filter((task) => task.kind === 'NORMAL')
+        .filter((task) => task.kind === 'NORMAL' && !task.botCheckout)
         .map((task) => projectBoardTask(task, state)),
       interactionRequests: state.interactionRequests.filter(
         (interaction) =>
@@ -2597,6 +2604,19 @@ export class SqliteTaskStore {
     });
   }
 
+  /** Takes these messages out of a chat, and what the app noted of these turns, whose records go in the same transaction. */
+  async forgetTurns(taskId: string, runIds: ReadonlySet<string>, messageIds: ReadonlySet<string>): Promise<void> {
+    return this.serializeMutation(async () => {
+      await this.init();
+      this.state = {
+        ...this.state,
+        chatMessages: this.state.chatMessages.filter((message) => message.taskId !== taskId || !messageIds.has(message.id)),
+        events: this.state.events.filter((event) => event.taskId !== taskId || !event.runId || !runIds.has(event.runId))
+      };
+      await this.persistSnapshot();
+    });
+  }
+
   /** What the chat's agent does now, and whether the task is under review. Read often, so it copies only what it answers. */
   async readChatWork(taskId: string, chatId: string): Promise<{ turn?: RunRecord; ended?: RunRecord; asks: boolean; review: boolean }> {
     await this.init();
@@ -2673,6 +2693,7 @@ export class SqliteTaskStore {
   async makeTalkTask(taskId: string, input: { title: string; prompt: string; repositoryId?: string }): Promise<void> {
     return this.changeTask(taskId, (task) => {
       if (task.kind !== 'TALK') throw new UserFacingError('This chat has a task already.');
+      if (task.botId) throw new UserFacingError('A bot starts tasks, and its own chat never becomes one.');
       const repositoryId = input.repositoryId ?? task.repositoryId;
       if (!isListedRepository(this.state.repositories.find((repository) => repository.id === repositoryId))) throw new UserFacingError('This chat needs a project first.');
       return {
@@ -2708,7 +2729,7 @@ export class SqliteTaskStore {
     await this.refreshAgentRuntimeProjectionInternal();
     const { state } = this;
     return {
-      tasks: state.tasks.filter((task) => task.kind !== 'DESIGN'), repositories: state.repositories, worktrees: state.worktrees, chats: state.chats,
+      tasks: state.tasks.filter((task) => task.kind !== 'DESIGN' && !task.botCheckout), repositories: state.repositories, worktrees: state.worktrees, chats: state.chats,
       messages: state.chatMessages, runs: state.runs.filter((run) => run.chatId),
       asking: state.interactionRequests.filter((request) => request.status === 'PENDING')
     };
@@ -3856,6 +3877,8 @@ export class SqliteTaskStore {
     const task: Task = {
       id: randomUUID(),
       kind: input.talk ? 'TALK' : 'NORMAL',
+      ...(input.botId ? { botId: input.botId } : {}),
+      ...(input.botCheckout ? { botCheckout: true } : {}),
       ...(agentProfile ? { agentProfile: clone(agentProfile) } : {}),
       runtimeId,
       title: input.title.trim(),
@@ -4803,10 +4826,21 @@ export class SqliteTaskStore {
   }
 
   saveWorktreeSetup(repositoryId: string, worktreeSetup: LocalWorktreeSetup): Promise<Repository> {
+    return this.changeRepository(repositoryId, () => ({ worktreeSetup }));
+  }
+
+  /** Keeps what the person approved to run as a preview of this project (`previewKey`). */
+  rememberApprovedPreview(repositoryId: string, key: string): Promise<Repository> {
+    return this.changeRepository(repositoryId, ({ approvedPreviews = [] }) => ({
+      approvedPreviews: [...approvedPreviews.filter((known) => known !== key), key].slice(-APPROVED_PREVIEWS)
+    }));
+  }
+
+  private changeRepository(repositoryId: string, change: (repository: Repository) => Partial<Repository>): Promise<Repository> {
     return this.serializeMutation(async () => {
       const existing = this.state.repositories.find((repository) => repository.id === repositoryId);
       if (!existing) throw new Error('Repository not found.');
-      const repository: Repository = { ...existing, worktreeSetup, updatedAt: new Date().toISOString() };
+      const repository: Repository = { ...existing, ...change(existing), updatedAt: new Date().toISOString() };
       this.state = { ...this.state, repositories: this.state.repositories.map((candidate) => (candidate.id === repositoryId ? repository : candidate)) };
       await this.persistSnapshot();
       return clone(repository);
@@ -5491,6 +5525,31 @@ export class SqliteTaskStore {
     });
   }
 
+  /** Keeps pictures of a task's page under the ids that its look gives them, and lets others of it go, in one step. */
+  async replacePagePictures(taskId: string, pictures: ReadonlyArray<{ id: string; bytes: Buffer }>, gone: readonly string[]): Promise<void> {
+    return this.serializeMutation(async () => {
+      await this.init();
+      const kept: ArtifactRecord[] = [];
+      try {
+        for (const { id, bytes } of pictures) kept.push(await this.createArtifactRecord(taskId, 'page-picture', { id }, bytes));
+        const goes = (artifact: ArtifactRecord) => artifact.kind === 'page-picture' && artifact.taskId === taskId && gone.includes(artifact.id);
+        this.state = { ...this.state, artifacts: [...kept, ...this.state.artifacts.filter((artifact) => !goes(artifact))] };
+        await this.persistSnapshot();
+      } catch (error) {
+        await this.cleanupUnpublishedArtifacts(kept);
+        throw error;
+      }
+    });
+  }
+
+  readPagePicture(taskId: string, pictureId: string): Promise<Buffer> {
+    return this.serializeMutation(async () => {
+      const artifact = this.state.artifacts.find((candidate) => candidate.id === pictureId && candidate.taskId === taskId && candidate.kind === 'page-picture');
+      if (!artifact) throw new UserFacingError('This picture is gone.');
+      return this.artifactFiles.read(artifact, ARTIFACT_BYTE_LIMITS['page-picture']);
+    });
+  }
+
   private async createTextArtifact(
     taskId: string,
     kind: ArtifactKind,
@@ -5553,8 +5612,8 @@ export class SqliteTaskStore {
   private async createArtifactRecord(
     taskId: string,
     kind: ArtifactKind,
-    ids: { runId?: string } = {},
-    content = ''
+    ids: { id?: string; runId?: string } = {},
+    content: string | Buffer = ''
   ): Promise<ArtifactRecord> {
     if (!UUID_FILE_SEGMENT_PATTERN.test(taskId)) {
       throw new Error('Task artifact owner id is invalid.');
@@ -5567,8 +5626,8 @@ export class SqliteTaskStore {
       throw new Error('Task artifact run id is invalid.');
     }
     const now = new Date().toISOString();
-    const id = randomUUID();
-    const published = await this.artifactFiles.publish(id, boundedArtifactBytes(kind, content));
+    const id = ids.id ?? randomUUID();
+    const published = await this.artifactFiles.publish(id, typeof content === 'string' ? boundedArtifactBytes(kind, content) : content);
     return {
       id,
       taskId,

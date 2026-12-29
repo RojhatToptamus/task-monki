@@ -1,0 +1,3 @@
+.p-meter { flex: none; display: block; width: 80px; height: 4px; border-radius: var(--r-pill); background: linear-gradient(var(--text-soft), var(--text-soft)) 0 0 / var(--p-percent) 100% no-repeat var(--field); }
+/* The numbers beside such bars end on one line, and the bars begin on one. */
+.p-meter + * { min-width: 52px; text-align: end; font-variant-numeric: tabular-nums; }

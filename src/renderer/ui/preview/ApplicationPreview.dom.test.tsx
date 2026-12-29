@@ -178,7 +178,7 @@ it('opens the agent for a pending question, answers it in place, and never start
   expect(screen.queryByRole('tab', { name: 'Configuration' })).toBeNull();
 });
 
-it.each(['header', 'chat'] as const)('preserves edits across a stale-save rejection and uses the shared save flow from %s', async (source) => {
+it.each(['Save', 'Save and review startup'] as const)('preserves edits across a stale-save rejection with %s, which stands once', async (save) => {
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: false });
   const proposals = proposalActions(proposal);
   vi.mocked(proposals.accept).mockRejectedValueOnce(new Error('Configuration changed. Reload before replacing it.'));
@@ -188,16 +188,14 @@ it.each(['header', 'chat'] as const)('preserves edits across a stale-save reject
   fireEvent.click(screen.getByRole('button', { name: 'YAML' }));
   const edited = proposal.draft!.yaml + '# Keep this edit\n';
   fireEvent.change(screen.getByRole('textbox', { name: 'Preview YAML' }), { target: { value: edited } });
-  if (source === 'chat' && !screen.queryByRole('button', { name: 'Save and review' })) fireEvent.click(screen.getByRole('button', { name: 'Preview agent' }));
-  fireEvent.click(screen.getByRole('button', { name: source === 'chat' ? 'Save and review' : 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: save }));
   expect((await screen.findByRole('alert')).textContent).toContain('Configuration changed');
   expect(api.startApplicationPreview).not.toHaveBeenCalled();
   expect((screen.getByRole('textbox', { name: 'Preview YAML' }) as HTMLTextAreaElement).value).toBe(edited);
-  if (source === 'chat' && !screen.queryByRole('button', { name: 'Save and review' })) fireEvent.click(screen.getByRole('button', { name: 'Preview agent' }));
-  fireEvent.click(screen.getByRole('button', { name: source === 'chat' ? 'Save and review' : 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: save }));
   await waitFor(() => expect(proposals.accept).toHaveBeenCalledTimes(2));
   expect(proposals.accept).toHaveBeenLastCalledWith('task', 'draft', edited);
-  if (source === 'chat') await waitFor(() => expect(api.startApplicationPreview).toHaveBeenCalledWith({ taskId: 'task' }));
+  if (save !== 'Save') await waitFor(() => expect(api.startApplicationPreview).toHaveBeenCalledWith({ taskId: 'task' }));
   else expect(api.startApplicationPreview).not.toHaveBeenCalled();
   expect(api.approveApplicationPreview).not.toHaveBeenCalled();
 });

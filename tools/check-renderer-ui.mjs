@@ -52,8 +52,8 @@ for (const file of [...sourceFiles(uiDirectory, '.tsx'), ...sourceFiles(partsDir
   const source = blankComments(readFileSync(file, 'utf8'));
   const name = file.slice(rendererDirectory.length + 1);
   const lineOf = (index) => source.slice(0, index).split('\n').length;
-  // One component draws the set; a drawing anywhere else is an icon that does not belong to it.
-  if (name !== 'parts/Icon.tsx' && source.includes('<svg')) failures.push(`${name}:${lineOf(source.indexOf('<svg'))} a drawing of its own; use Icon (DESIGN.md §8.3)`);
+  // One component draws the set, and one draws a line from numbers; a drawing anywhere else is an icon that does not belong to it.
+  if (!['parts/Icon.tsx', 'parts/Trend.tsx'].includes(name) && source.includes('<svg')) failures.push(`${name}:${lineOf(source.indexOf('<svg'))} a drawing of its own; use Icon (DESIGN.md §8.3)`);
   for (const { pattern, message } of rules) {
     for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message}: ${match[0].trim().slice(0, 60)}`);
   }

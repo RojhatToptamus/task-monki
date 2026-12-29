@@ -62,6 +62,8 @@ import {
   themeTokens,
   type ThemePreset
 } from './theme';
+import { BotSettings } from './bot/BotSettings';
+import type { ChatAgents } from './chat/chatHost';
 import { ServersContext, ServersSettings } from './servers';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 import { keptModelNames } from './modelNames';
@@ -80,13 +82,14 @@ import { Section } from '../parts/Section';
 import { SideList } from '../parts/SideList';
 import { Text } from '../parts/Text';
 
-type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'servers' | 'appearance' | 'updates';
+type AppSection = 'repositories' | 'agents' | 'bots' | 'models' | 'profiles' | 'secrets' | 'tools' | 'servers' | 'appearance' | 'updates';
 
 export type SettingsSection = AppSection | TeamSection;
 
 const APP_SECTIONS: Array<{ id: AppSection; label: string }> = [
   { id: 'repositories', label: 'Projects' },
   { id: 'agents', label: 'Agents' },
+  { id: 'bots', label: 'Bots' },
   { id: 'models', label: 'Models' },
   { id: 'profiles', label: 'Profiles' },
   { id: 'secrets', label: 'Secrets' },
@@ -124,6 +127,10 @@ export interface LocalSettingsProps extends AgentProfilesSettingsActions, Reposi
   onTestExternalTool(input: TestExternalToolRequest): Promise<ExternalToolProbeResult>;
   models: AgentModel[];
   runtimes: AgentRuntimeState[];
+  /** What a chat can talk through, with each agent's own models. */
+  agents: ChatAgents | undefined;
+  /** Opens the page of a new bot. */
+  onNewBot(): void;
   /** Where a key connection's key is given: the desktop's own bridge. */
   connectionKeys?: ConnectionKeys;
   /** Makes a source its agent's active one. */
@@ -162,12 +169,12 @@ export interface SettingsViewProps {
  * computer's other sections where it is.
  */
 export function settingsSections({ local, server = false, servers = false, team, signedIn, memberships = [] }: { local: boolean; server?: boolean; servers?: boolean; team: boolean; signedIn: boolean; memberships?: Parameters<typeof teamSections>[1] | undefined }) {
-  const own: Array<{ id: SettingsSection; label: string }> = APP_SECTIONS.filter((item) => (item.id === 'servers' ? servers : !(server && item.id === 'updates') && (item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && signedIn) || local)));
+  const own: Array<{ id: SettingsSection; label: string }> = APP_SECTIONS.filter((item) => (item.id === 'servers' ? servers : !(server && (item.id === 'updates' || item.id === 'bots')) && (item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && signedIn) || local)));
   const teams: Array<{ id: SettingsSection; label: string }> = team ? teamSections(signedIn, memberships) : [];
   return { own, teams, groups: local ? [own, teams] : [teams, own] };
 }
 
-const LOCAL_SECTIONS = new Set<SettingsSection>(['models', 'profiles', 'secrets', 'tools', 'updates']);
+const LOCAL_SECTIONS = new Set<SettingsSection>(['bots', 'models', 'profiles', 'secrets', 'tools', 'updates']);
 
 /**
  * Settings is one sheet with its own section list (DESIGN.md 11.1, settings archetype): this
@@ -315,6 +322,7 @@ function LocalSettingsSection({ section, local, openAgents }: { section: Setting
           onDeleteAgentProfile={local.onDeleteAgentProfile}
         />
       ) : null}
+      {section === 'bots' ? <BotSettings client={local.host} agents={local.agents} projects={local.repositories.filter((repository) => !repository.noProject && repository.status === 'AVAILABLE')} onNewBot={local.onNewBot} /> : null}
       {section === 'models' ? <ModelSettings {...local} openAgents={openAgents} /> : null}
       {section === 'tools' ? <ToolSettings {...local} /> : null}
       {section === 'updates' ? <UpdateSettings {...local} /> : null}

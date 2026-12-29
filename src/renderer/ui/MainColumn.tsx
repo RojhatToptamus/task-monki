@@ -13,6 +13,7 @@ import { tasksHead, tasksTabId } from './TasksHead';
 import { InboxSkeleton, inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
 import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
 import type { TeamSettingsProps } from './team/TeamSettings';
+import type { LocalBots } from '../model/bot/botInbox';
 import type { RunnerIdentities } from '../api/runnerConnections';
 import { FirstLaunchSetup } from './FirstLaunchSetup';
 import { Page } from '../parts/Page';
@@ -40,6 +41,8 @@ export interface LocalColumnProps {
   repositorySetupState: RepositorySetupState;
   setup: Omit<ComponentProps<typeof FirstLaunchSetup>, 'state' | 'agents'>;
   settings: Omit<LocalSettingsProps, 'host'>;
+  /** What its bots ask, and what they know of its tasks. */
+  bots?: LocalBots;
 }
 
 interface MainColumnProps {
@@ -146,12 +149,13 @@ export function MainColumn({
   if (!isTasksView(view)) {
     return (
       <Page title="Inbox" width="work" status={status} notice={notice} busy={reading}
-        subtitle={waitContent ? undefined : reading ? <Bone size="short" /> : inboxSubtitle(items, personId)}>
+        subtitle={waitContent ? undefined : reading ? <Bone size="short" /> : inboxSubtitle(items, personId, local?.bots)}>
         {waitContent ?? (reading ? <InboxSkeleton /> : (
           <TaskInbox
             items={items}
             personId={personId}
             {...(cards ? { local: cards } : {})}
+            {...(local?.bots ? { bots: local.bots } : {})}
             {...(local?.onRespondToInteraction ? { interactionRequests: local.interactionRequests, onRespondToInteraction: local.onRespondToInteraction } : {})}
             onSelect={onSelect}
           />
@@ -161,7 +165,7 @@ export function MainColumn({
   }
   // The view's own lists; while they are read, the same lists stand as their skeleton (DESIGN.md §6.6).
   const lists = view === 'board' ? (
-    <TaskBoard items={items} {...(board ? { board } : {})} taskTitles={taskTitles} whole={whole} reading={reading}
+    <TaskBoard items={items} {...(board ? { board } : {})} taskTitles={taskTitles} whole={whole} reading={reading} {...(local?.bots ? { waitsAfter: local.bots.after } : {})}
       // A saved view with no task filters them out; only the whole board is a team's first run.
       {...(!board && onSetUpTeam ? { empty: <EmptyBoard {...(team?.session ? { session: team.session } : {})} onSetUp={onSetUpTeam} /> } : {})}
       {...(cards ? { local: cards } : {})} onSelect={onSelect} />

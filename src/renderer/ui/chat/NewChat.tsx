@@ -118,6 +118,12 @@ export function rememberChatProject(id: string, facts: Pick<HostFacts, 'name' | 
   keep(keptBy(LAST_REPOSITORY, facts), id);
 }
 
+/** The projects with the one that the last chat was about first. */
+export function lastProjectFirst<T extends { id: string }>(projects: readonly T[], facts: Pick<HostFacts, 'name' | 'server'>): readonly T[] {
+  const last = stored(keptBy(LAST_REPOSITORY, facts));
+  return [...projects].sort((left, right) => Number(right.id === last) - Number(left.id === last));
+}
+
 function lastSettings(): Record<string, AgentExecutionSettings | undefined> {
   try {
     const kept = JSON.parse(stored(LAST_SETTINGS) ?? '{}') as unknown;

@@ -38,6 +38,12 @@ const LAYER_RULES = [
     detail: 'shared contracts cannot depend on application or renderer code'
   },
   {
+    prefix: 'src/core/bot/',
+    // The one reader of an answer that every chat uses.
+    allowed: ['src/core/bot/', 'src/core/agent/runReply.ts', 'src/core/browser/', 'src/core/chat/', 'src/core/storage/', 'src/shared/'],
+    detail: 'a bot works through its records, the chats and the actions that the service hands it, and names no agent\'s program'
+  },
+  {
     prefix: 'src/core/',
     allowed: ['src/core/', 'src/shared/'],
     detail: 'core cannot depend on renderer, Electron, or development hosts'
@@ -54,7 +60,7 @@ const LAYER_RULES = [
   },
   {
     prefix: 'src/renderer/parts/',
-    allowed: ['src/renderer/parts/', 'src/renderer/model/', 'src/renderer/api/hostTransports.ts', 'src/shared/'],
+    allowed: ['src/renderer/parts/', 'src/renderer/character/', 'src/renderer/model/', 'src/renderer/api/hostTransports.ts', 'src/shared/'],
     detail: 'a part draws what it is given and cannot reach into the UI that uses it'
   },
   {
@@ -170,6 +176,11 @@ export function validateBoundaries(rootDir, graph) {
         });
         continue;
       }
+      const intruder = intrusion(sourcePath, dependencyPath);
+      if (intruder) {
+        violations.push({ source: sourcePath, dependency: dependencyPath, detail: intruder });
+        continue;
+      }
       const dependencyProvider = agentProvider(dependencyPath);
       if (
         sourceProvider &&
@@ -194,6 +205,14 @@ export function validateBoundaries(rootDir, graph) {
     }
   }
   return violations.sort(compareViolations);
+}
+
+/** The character has one part that draws it, and the bots stand above the agents' adapters. */
+function intrusion(source, dependency) {
+  if (dependency.startsWith('src/renderer/character/') && !source.startsWith('src/renderer/character/') && source !== 'src/renderer/parts/Character.tsx') {
+    return 'only the part Character draws the character';
+  }
+  return agentProvider(source) && dependency.startsWith('src/core/bot/') ? 'an agent\'s adapter knows no bot' : undefined;
 }
 
 function agentProvider(file) {

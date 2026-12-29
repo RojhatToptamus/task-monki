@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { formatCommand, parseCommand } from '../../model/previewConfigurationModel';
 import { ApplicationConfiguration, type ConfigurationView } from './ApplicationConfiguration';
-import { commandText } from './previewPresentation';
+import { commandText } from '../../../shared/previewRun';
 import { pick } from '../../../testSupport/pick';
 import { waits } from '../../test/rank';
 

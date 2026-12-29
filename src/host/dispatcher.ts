@@ -8,10 +8,12 @@ import type { DesignCanvasResolvedRoute } from '../shared/designCanvas';
 import { assertAttachmentBatch, AttachmentOperationGate } from '../shared/host/attachmentLimits';
 import { HostError } from '../shared/host/errors';
 import {
+  BOTS_OPERATIONS,
   HOST_OPERATIONS,
   isOperationName,
   isRunnerOnly,
   PREVIEW_SECRETS_METHODS,
+  type BotOperations,
   type HostOperations,
   type InputOf,
   type OperationName,
@@ -27,7 +29,7 @@ import { authorize, type HostSessionKind } from './policy';
 /** Served by the host itself rather than the service method of the same name. */
 type ServedByHost = 'getTaskDetail' | 'getDesign' | 'getDesignDraft';
 type ServedByService = Exclude<OperationName,
-  keyof typeof SECRETS_OPERATIONS | keyof typeof SHELL_OPERATIONS | (typeof RUNNER_ONLY_OPERATIONS)[number] | ServedByHost>;
+  keyof typeof BOTS_OPERATIONS | keyof typeof SECRETS_OPERATIONS | keyof typeof SHELL_OPERATIONS | (typeof RUNNER_ONLY_OPERATIONS)[number] | ServedByHost>;
 type ServiceOperations = Pick<HostOperations, ServedByService>;
 // The service implements every operation it serves as the catalogue types it: a change to
 // either that disagrees fails to compile here.
@@ -62,7 +64,9 @@ export class HostDispatcher {
 
   constructor(
     private readonly service: TaskManagerService,
-    private readonly gitHostAccess?: GitHostAccess
+    private readonly gitHostAccess?: GitHostAccess,
+    /** The bots of this host, where it has any. */
+    private readonly bots?: Partial<BotOperations>
   ) {
     this.operations = asOperations(service);
   }
@@ -118,6 +122,7 @@ export class HostDispatcher {
       const method = PREVIEW_SECRETS_METHODS[op as keyof typeof PREVIEW_SECRETS_METHODS];
       return (this.service.previewSecrets[method] as (value?: unknown) => Promise<unknown>)(input);
     }
+    if (Object.hasOwn(BOTS_OPERATIONS, op)) return this.bot(op as keyof BotOperations, input);
     const handler = this.operations[op as ServedByService] as (value?: unknown) => Promise<unknown>;
     const call = () => handler.call(this.service, input);
     const run = this.gitHostAccess ? () => this.gitHostAccess!(op, input, call) : call;
@@ -126,6 +131,14 @@ export class HostDispatcher {
     // only two are in flight at once.
     const bytes = op === 'stageTaskAttachmentBatch' ? assertAttachmentBatch(input as StageTaskAttachmentBatchRequest) : ATTACHMENT_MAX_IMAGE_BYTES;
     return this.attachments.run(bytes, run);
+  }
+
+  private bot(op: keyof BotOperations, input: unknown): Promise<unknown> {
+    if (!this.bots && op === 'listBots') return Promise.resolve(undefined);
+    const handler = this.bots?.[op] as ((value?: unknown) => Promise<unknown>) | undefined;
+    if (!handler) throw new HostError('NOT_FOUND', `This host does not serve ${op}.`);
+    const call = () => handler.call(this.bots, input);
+    return this.gitHostAccess ? this.gitHostAccess(op, input, call) : call();
   }
 
   /** A page of the task's detail: the newest whole runs within 1 MiB. */

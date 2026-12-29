@@ -4,6 +4,8 @@
 .p-line[data-wraps] { flex-wrap: wrap; row-gap: 4px; }
 /* Words keep a line of their own only where the steps beside them leave too little room. */
 .p-line[data-wraps]:has(> .p-line__end) > :first-child:not(.p-line__end) { flex: 1 1 160px; }
+/* What stands beside the number of a page belongs to it, on its base line. */
+.p-line:has(> [data-role='figure']) { align-items: baseline; gap: 16px; }
 .p-line__words { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
 :is(.p-line, .p-line__words):has(> [data-lines]) > * { flex: none; }
 :is(.p-line, .p-line__words) > [data-lines] { flex: 0 1 auto; white-space: normal; word-break: break-all; }

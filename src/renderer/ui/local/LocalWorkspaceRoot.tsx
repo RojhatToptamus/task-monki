@@ -48,7 +48,9 @@ import { type NotificationTone } from '../../parts/Toast';
 import type { LocalDesigns } from '../DesignsPage';
 import type { FoundThing } from '../Find';
 import { engineView, useEngineStatus, type EngineView } from '../EngineStatus';
+import type { FolderPlan, SetUpGitRequest } from '../../../shared/folderPlan';
 import { FolderDialog, type FolderQuestion } from './FolderDialog';
+import { SetUpGitDialog } from './SetUpGitDialog';
 import { localNewTaskWait } from '../../model/localEngine';
 import { HostContext } from '../hostContext';
 import type { LocalColumnProps } from '../MainColumn';
@@ -61,14 +63,20 @@ import { draftChat, localChatAgents, type KeptWords } from '../chat/chatHostBind
 import { keepModelNames } from '../modelNames';
 import { rememberChatProject } from '../chat/NewChat';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
-import { ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
+import { ASK, ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
 import { useChatNotices } from '../chat/useChatNotices';
+import { openProjectFile } from '../chat/openedFile';
+import { useBotDesk } from '../bot/useBots';
+import { ledTasks } from '../../model/bot/botList';
+import { useMinute } from '../bot/useMinute';
+import { botWaits, quietTasks, waitsAfter, type LocalBots } from '../../model/bot/botInbox';
 import { previewProposalActions, usePreviewProposal } from '../usePreviewProposal';
 import { PreviewsPage, type PreviewsPageState } from '../PreviewsPage';
 import { SoftwareUpdateNotice } from '../SoftwareUpdateNotice';
 import { ProgramDownloadNotices } from '../ProgramDownloadNotices';
 import { downloadsStore } from '../../api/downloads';
 import type { DetailTab } from '../TaskDetail';
+import { opensOnChats } from '../../model/workspaceLayout';
 import { taskGoal } from '../../../shared/promptTemplates';
 import type { TaskRef } from '../useTaskActions';
 import { forEach, sayArchived } from '../several';
@@ -137,6 +145,8 @@ export interface LocalNavigation {
   /** A task of This computer's is gone: its page closes. */
   forgetTask(taskId: string): void;
   showView(view: AppView): void;
+  /** Opens a page of Settings. */
+  showSettings(section: 'repositories' | 'agents' | 'bots'): void;
   /** Opens Find. */
   find(): void;
   /** Back to the lists with no task open, New task closed and no place to go back to. */
@@ -166,14 +176,16 @@ export interface LocalParts {
   open?: { chat: ChatsPlace; designId?: string; has(place: Place): boolean; show(place: Place): void };
   /** What Find looks through beside its host, and where a thing that it found opens; absent until its workspace has loaded. */
   find?: { repositories: readonly Repository[]; open(found: FoundThing): void };
+  /** Its bots, where it has them: what waits for the person at them, which of their tasks ask nothing by themselves, and what waits for another task. */
+  bots?: LocalBots;
   /** Writes the drafts that still wait for a pause, as the page goes: whether its host has them all. */
   keepDrafts?(): Promise<boolean>;
-  /** Begins a new chat. */
-  chats: { begin(): void };
+  /** Begins a new chat, or goes to the main bot and its field. */
+  chats: { begin(): void; bot(): void; beginBot(): void };
   /** Its Designs, once its workspace has loaded, which the Designs page lists beside runners'. */
   designs?: LocalDesigns;
   /** Its part of the lists and Settings, once its workspace has loaded. */
-  column?: Omit<LocalColumnProps, 'teamSignedIn'>;
+  column?: Omit<LocalColumnProps, 'teamSignedIn' | 'bots'>;
   /** New task's part, while This computer has somewhere to create; it creates while its engine is ready. */
   newTask?: NewTaskLocalProps;
   overlays: ReactNode;
@@ -240,6 +252,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const [isAddingRepository, setIsAddingRepository] = useState(false);
   /** A server's folders cannot be chosen here, so its path is typed. */
   const [folderAsked, setFolderAsked] = useState<FolderQuestion>();
+  /** A folder without a history was chosen as a project. */
+  const [gitAsked, setGitAsked] = useState<{ plan: FolderPlan; setUp(request: SetUpGitRequest): Promise<void> }>();
   const [repositoryDisconnect, setRepositoryDisconnect] = useState<{ repository: Repository; impact: RepositoryImpact }>();
   const [appSettings, setAppSettings] = useState<TaskManagerAppSettings>(DEFAULT_TASK_MANAGER_APP_SETTINGS);
   const [softwareUpdateState, setSoftwareUpdateState] = useState<SoftwareUpdateState>(unavailableSoftwareUpdateState);
@@ -448,6 +462,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     }
   }, [activeRepositoryId, selectedRepositoryId, updateAppSettings]);
 
+  /** The tasks that a bot leads. It reads their reviews itself, and tells the person what is left for them. */
+  const ledRef = useRef<ReadonlySet<string>>(new Set());
   // A review that finishes says so wherever the person is, but not where its result shows; the Inbox keeps what it asks of them.
   const reviewStatusesRef = useRef<Map<string, string> | undefined>(undefined);
   useEffect(() => {
@@ -455,7 +471,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     reviewStatusesRef.current = new Map(snapshot.tasks.map((task) => [task.id, task.projection.agentReview.status]));
     if (!previous) return;
     for (const task of snapshot.tasks) {
-      if (previous.get(task.id) !== 'RUNNING') continue;
+      if (previous.get(task.id) !== 'RUNNING' || ledRef.current.has(task.id)) continue;
       const { openTask } = navRef.current.now();
       if (openTask?.taskId === task.id && (openTask.tab === 'overview' || openTask.tab === 'review') && document.hasFocus()) continue;
       const notice = reviewFinishedNotice(task);
@@ -614,7 +630,14 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     [runtimeCatalog, connections, connectionCatalogs, activeConnections, defaultTaskSettings]);
   const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, words: agentDrafts, agents: designAgents, agentsReading: runtimesReading, refresh });
   // The Chats page keeps its place while the person looks elsewhere.
-  const [chatsPlace, setChatsPlace] = useState<ChatsPlace>({});
+  const [chatsPlace, setChatsPlace] = useState<ChatsPlace>(() => (opensOnChats() ? { main: true } : {}));
+  // The app opened on the bot. Where there is none, it goes to the person's tasks.
+  const opening = useRef(Boolean(chatsPlace.main));
+  const goInChats = useCallback((next: ChatsPlace) => {
+    if (opening.current && !next.taskId) navRef.current.showView('board');
+    opening.current = false;
+    setChatsPlace(next);
+  }, []);
   const chatsPlaceRef = useRef(chatsPlace);
   chatsPlaceRef.current = chatsPlace;
   useChatNotices({ client: host, enabled: appSettings.chatNotifications, watching: () => {
@@ -692,13 +715,21 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       reportActionError(caught, 'Could not reveal the project.');
     }
   }, [notify, ops, reportActionError]);
-  /** Adds a Git folder the person chooses by hand. */
-  const addRepository = useCallback(async () => {
+  /** Adds a folder that the person chooses by hand. `shown`: the place where they chose it shows the project from then on, so no notice says it again. */
+  const addFolder = useCallback(async (shown: boolean) => {
     setError(undefined);
-    const add = async (folder: string) => {
+    const take = async (folder: string) => {
       const repository = await ops.addRepository(folder);
+      rememberChatProject(repository.id, host.facts);
       await refresh();
-      notify(`Added ${repository.name}.`, 'success');
+      if (!shown) notify(`Added ${repository.name}.`, 'success');
+    };
+    const add = async (folder: string) => {
+      const plan = await ops.planFolder({ path: folder });
+      if (plan.kind === 'REPOSITORY') return take(folder);
+      // The person sees first what its first commit would hold.
+      setGitAsked({ plan, setUp: async (request) => { await take(await ops.setUpGit(request)); } });
+      return undefined;
     };
     if (host.facts.server) {
       const get: FolderQuestion['get'] = async (repository, { signal, onPercent }) => {
@@ -727,10 +758,13 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       setIsAddingRepository(false);
     }
   }, [host.facts, hostNative, notify, ops, refresh, reportActionError]);
+  const addRepository = useCallback(() => addFolder(false), [addFolder]);
+  const addShownRepository = useCallback(() => addFolder(true), [addFolder]);
   const projects = useMemo<ProjectMaker>(() => ({
     place: () => ops.readProjectPlace(),
     // The picker shows this computer.
     ...(host.facts.server ? {} : { choose: () => hostNative.chooseRepositoryFolder() }),
+    add: addShownRepository,
     create: async (path, taskId) => {
       const project = await ops.createProject({ path, ...(taskId ? { taskId } : {}) });
       // The next task and the next chat go there too, unless the person says otherwise.
@@ -739,7 +773,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       await refresh();
       return project;
     }
-  }), [host.facts, hostNative, ops, refresh, updateAppSettings]);
+  }), [addShownRepository, host.facts, hostNative, ops, refresh, updateAppSettings]);
   const refreshRepository = useCallback(async (repositoryId: string) => {
     setError(undefined);
     try {
@@ -791,7 +825,10 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     if (latestToolStatus.tools.git.status !== 'ok') throw new Error('Task Monki needs Git. Install it, then recheck.');
     setAppSettings(await ops.updateAppSettings({ firstLaunchSetupCompleted: true }));
     navRef.current.reset();
-    navRef.current.showView('board');
+    // The bot stands there from now on. Where there is none, the person's tasks do.
+    opening.current = true;
+    setChatsPlace({ main: true });
+    navRef.current.showView('chats');
     setError(undefined);
   }, [ops]);
 
@@ -813,7 +850,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     const { view, openTask } = navRef.current.now();
     if (view === 'designs' && !openTask) void openDesigns();
   }, [engineAnswers, openDesigns, takeDesignsRequest]);
-  const modalOpen = Boolean(boardDeletion.open || repositoryDisconnect || folderAsked || designs.externalLinkRequest);
+  const modalOpen = Boolean(boardDeletion.open || repositoryDisconnect || folderAsked || gitAsked || designs.externalLinkRequest);
   const workspace: LocalWorkspace = {
     host,
     settings: appSettings,
@@ -923,6 +960,28 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     ...(engineScreen ? { engine: engineScreen } : isLoading ? { engine: { state: 'starting' as const } } : {}),
     setup: repositorySetupState
   });
+  const desk = useBotDesk(engineScreen ? undefined : host).value;
+  ledRef.current = useMemo(() => ledTasks(desk?.bots ?? []), [desk]);
+  const minute = useMinute();
+  const mainBot = desk?.bots.find(({ main, state }) => main && state !== 'OFF');
+  const bots = useMemo((): LocalBots | undefined => {
+    if (!desk?.bots.length) return undefined;
+    const waits = botWaits(desk, { project: (id) => snapshot.repositories.find((repository) => repository.id === id)?.name }, minute);
+    return {
+      bots: desk.bots, waits, quiet: quietTasks(desk, waits), after: waitsAfter(desk),
+      open: (taskId) => { setChatsPlace({ taskId }); navRef.current.showView('chats'); },
+      goAway: () => {
+        if (!mainBot) return;
+        setChatsPlace({ main: true });
+        navRef.current.showView('chats');
+        ops.askForAway({ botId: mainBot.id }).catch((caught: unknown) => reportActionError(caught, 'The card could not be made.'));
+      }
+    };
+  }, [desk, minute, mainBot, ops, reportActionError, snapshot.repositories]);
+  const beginBot = () => {
+    setChatsPlace({ newBot: ASK });
+    nav.showView('chats');
+  };
   const parts: LocalParts = {
     tasks: snapshot.tasks,
     loading: isLoading,
@@ -937,8 +996,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
     page: (view, slot) => (view === 'chats' ? (
-      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} projects={projects} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
-          onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={nav.find} slot={slot} fallbackFocus={nav.root}
+      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} projects={projects} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={goInChats}
+          onOpenTask={(taskId, tab) => nav.showTask(taskId, { tab: tab ?? 'agent' })} onFind={nav.find} slot={slot} fallbackFocus={nav.root} onProject={() => nav.showSettings('repositories')} onAgents={() => nav.showSettings('agents')} onBotSettings={() => nav.showSettings('bots')}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
             else if (effect.kind === 'closed') setChatsPlace({});
@@ -953,10 +1012,16 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         if (designId && designId !== designs.selectedDesignId) void designs.loadDesign(designId, { select: true, showLoading: true });
       }
     },
+    ...(bots ? { bots } : {}),
     find: {
       repositories: snapshot.repositories,
-      open: ({ kind, id, words }) => {
-        if (kind === 'DESIGN') {
+      open: ({ kind, id, words, said, repositoryId }) => {
+        if (kind === 'SAID' || kind === 'NOTE') {
+          setChatsPlace(kind === 'SAID' ? { taskId: id, shows: { words: said! } } : { main: true, shows: { note: id } });
+          nav.showView('chats');
+        } else if (kind === 'FILE') {
+          openProjectFile(host, repositoryId!, id).catch((caught: unknown) => reportActionError(caught, 'The file could not be opened.'));
+        } else if (kind === 'DESIGN') {
           nav.showView('designs');
           void designs.loadDesign(id, { select: true, showLoading: true });
         } else if (kind === 'TASK' && nav.now().view !== 'chats') nav.showTask(id, words ? { tab: 'agent' } : {});
@@ -971,7 +1036,12 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       begin: () => {
         setChatsPlace({});
         nav.showView('chats');
-      }
+      },
+      bot: () => {
+        setChatsPlace({ main: true });
+        nav.showView('chats');
+      },
+      beginBot
     },
     designs: {
       workspace: designsWorkspace,
@@ -1007,7 +1077,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         onInstallGit: ops.installGit,
         repositories: snapshot.repositories,
         addingRepository: isAddingRepository,
-        onAddRepository: addRepository,
+        onAddRepository: addShownRepository,
         onFinishSetup: finishFirstLaunchSetup,
         onRefreshExternalTools: refreshExternalToolStatus,
         onRefreshAgentRuntimes: refreshAgentRuntimes
@@ -1037,6 +1107,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         onTestExternalTool: testExternalTool,
         models: runtimeModels,
         runtimes: runtimeCatalog?.runtimes ?? [],
+        agents: designAgents,
+        onNewBot: beginBot,
         addingRepository: isAddingRepository,
         onAddRepository: addRepository,
         revealLabel,
@@ -1087,6 +1159,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <>
         <Presence>{boardDeletion.dialog(nav.root)}</Presence>
         <Presence>{folderAsked ? <FolderDialog question={folderAsked} onClose={() => setFolderAsked(undefined)} /> : null}</Presence>
+        <Presence>{gitAsked ? <SetUpGitDialog plan={gitAsked.plan} onClose={() => setGitAsked(undefined)} onSetUp={async (request) => { await gitAsked.setUp(request); setGitAsked(undefined); }} /> : null}</Presence>
         <Presence>{repositoryDisconnect ? (
           <RepositoryDisconnectModal
             repository={repositoryDisconnect.repository}

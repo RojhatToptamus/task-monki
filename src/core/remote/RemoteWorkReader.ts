@@ -3,6 +3,8 @@ import {
   REMOTE_WORK_SNAPSHOT_SCHEMA,
   boundRemoteText,
   visibleRemoteText,
+  type RemoteChange,
+  type RemoteChangedFile,
   type RemoteRepositoryRef,
   type RemoteWorkComment,
   type RemoteWorkKind,
@@ -10,6 +12,8 @@ import {
   type RemoteWorkSnapshot,
   type RemoteWorkSummary
 } from '../../shared/remoteWork';
+
+const FILES_AT_ONCE = 100;
 
 /** A pull or merge request as its platform reports it, read for opening. */
 export interface RemotePullRequest {
@@ -34,10 +38,23 @@ export interface RemoteWorkReader {
   list(repository: RemoteRepositoryRef, kind: RemoteWorkKind, text: string | undefined): Promise<RemoteWorkSummary[]>;
   readIssue(ref: RemoteWorkRef): Promise<{ summary: RemoteWorkSummary; snapshot: RemoteWorkSnapshot }>;
   readPullRequest(ref: RemoteWorkRef): Promise<RemotePullRequest>;
+  /** What the pull request changes, by the platform's own diff. Nothing is fetched into a checkout. */
+  readChange(ref: RemoteWorkRef): Promise<RemoteChange>;
   /** The ref the host keeps a pull request's head at, which a fetch brings into a checkout. */
   pullRequestHeadRef(number: number): string;
   /** The kind a typed reference names by its sign on this host, where its sign names one: GitLab's `#12` is an issue. */
   referenceKind(query: string): RemoteWorkKind | undefined;
+}
+
+/** Reads the pages of a list of changed files, up to the limit. */
+export async function readChangedFiles(page: (page: number, size: number) => Promise<RemoteChangedFile[]>): Promise<RemoteChange> {
+  const files: RemoteChangedFile[] = [];
+  for (let number = 1; ; number += 1) {
+    const read = await page(number, FILES_AT_ONCE);
+    files.push(...read);
+    if (read.length < FILES_AT_ONCE) return { files };
+    if (files.length >= REMOTE_WORK_LIMITS.files) return { files, more: true };
+  }
 }
 
 /** The bounded text a task keeps: the body and the most recent comments. */

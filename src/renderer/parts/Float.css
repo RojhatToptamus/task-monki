@@ -10,3 +10,5 @@
 /* It keeps its place and comes when the end is out of sight. */
 .p-float[data-at='end'] { transition: opacity var(--motion-small) var(--ease-out), transform var(--motion-small) var(--ease-out), visibility 0s; }
 .p-float[data-at='end'][data-shown='false'] { opacity: 0; visibility: hidden; transform: translate(-50%, 4px); transition: opacity var(--motion-leave) var(--ease-out), transform var(--motion-leave) var(--ease-out), visibility 0s var(--motion-leave); }
+/* Under the step in the window's bar that opened it, a card on the edge of the sheet. */
+.p-float[data-at='bar'] { --p-control: var(--h-control); position: fixed; top: calc(var(--h-bar) + 4px); right: 12px; z-index: var(--layer-menu); width: min(400px, 100vw - 24px); color: var(--text); font-size: var(--t-body); line-height: var(--lh-body); }

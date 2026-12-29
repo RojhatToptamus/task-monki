@@ -2,7 +2,7 @@ import type { AgentItemRecord, RunRecord } from '../../shared/contracts';
 import {
   buildRunActivityProjection,
   type RunActivityRow
-} from './runActivity';
+} from '../../shared/runActivity';
 
 export interface ReviewActivityViewModel {
   label: string;

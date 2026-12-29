@@ -7,6 +7,9 @@
 /* It keeps its line, so nothing moves when it says something, and the answer after it begins where the line ends. */
 .p-bubble__under { --p-hang: 0; display: flex; align-items: center; gap: 8px; min-height: var(--h-toolbar); margin-bottom: calc(-4px - var(--p-turn-gap, 0px)); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 .p-bubble__under[data-said] { margin-bottom: -4px; }
+/* What it opens is wider than its line, which stays at the edge where it was pressed. */
+.p-bubble > details { max-width: 100%; }
+.p-bubble > details > summary { justify-content: flex-end; }
 .p-bubble__under > [data-failed] { color: var(--blocked-ink); }
 .p-bubble__acts { display: flex; gap: 2px; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
 .p-bubble:is(:hover, :focus-within) .p-bubble__acts { opacity: 1; }

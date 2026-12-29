@@ -59,7 +59,7 @@ Domain stores remain authoritative for product state.
 | Per-turn attachment selection | The runtime run record |
 | Preview processes and routes | Previewhost, embedded by `ApplicationPreviewService` |
 | Design source and candidate identity | `DesignSourceService` and `DesignUpdateCoordinator` |
-| Design browser process and screenshots | `AgentBrowserRuntime` |
+| Process and screenshots of the browser, for Designs and for tasks | `AgentBrowserRuntime` |
 
 Do not store the same mutable value in two owners.
 Renderer state is a projection of these owners.
@@ -201,6 +201,8 @@ running turn (`steerRun`). `docs/workflows/CHAT.md` is the reference.
 - A side chat uses role `SIDE` and mode `SIDE_QUESTION`. The Preview's chat uses role
   and mode `PREVIEW`. Their runs are detached: they never change the workflow phase,
   `currentRunId`, `projection.agentRun`, attention, delivery, or in-flight state.
+- A turn in the chat of a bot has mode `BOT`. Its words come from `BotTurns` in place of the chat's story, and its
+  adapter opens the session without the agent's own rules and tools.
 - A session keeps its standing rules (`AgentSessionRecord.standingRules`), which its
   adapter gives to the agent once.
 - A step that the person refused is stored as `DECLINED`, also where its agent reports it
@@ -499,15 +501,17 @@ The product must not claim remote deletion or provider forgetting.
 
 ## App-owned client tools
 
-Task Monki gives three kinds of runs app-owned tools (`ClientToolSets`):
+Task Monki gives four kinds of runs app-owned tools (`ClientToolSets`):
 
 - Design runs get `inspect_design` (`DesignClientToolContract`).
 - Preview runs get `inspect_preview` and `propose_preview_configuration`
   (`PreviewClientToolContract`).
 - Runs of a main chat get `list_chats`, `read_chat`, `ask_chat`, `write_to_chat` and
   `reply_to_chat` (`ChatToolContract`), unless the person turned them off.
+- Runs in the chat of a bot get the tools of the bots (`BotToolContract`).
 
 Each contract owns its tool names, input schemas, and bounded results.
+A result holds text and at most five pictures, with one limit in bytes for all of them.
 `ClientToolBridge` owns run grants and dispatch for every set.
 A run is granted only its own mode's set.
 
@@ -521,10 +525,13 @@ their values are credentials and are redacted from protocol journals.
 
 The bridge contains no browser or Preview implementation.
 It forwards an authorized request to the owning handler: the Design browser
-owner, `PreviewAgent`, or `ChatLinks`.
+owner, `PreviewAgent`, `ChatLinks`, or `BotService`.
 
 Each tool call must match the active run, provider session,
 provider tool identity, and short-lived grant.
+Its handler gets the call's own id with it: Codex's `callId`, Claude Code's
+`claudecode/toolUseId`, or one that the MCP bridge makes from its process and
+the request. A handler that changes something uses it to do a call once.
 
 Tool text and image results are bounded.
 Screenshot files are temporary.
@@ -721,6 +728,7 @@ locale:
 
 A call that reads goes ahead without a loan when main lends nothing, offline
 too; creating a task borrows only for an issue, and recovering a worktree never.
+What a bot does borrows as the same press of the person (`botWork`).
 
 Electron main holds the person's links to github.com and gitlab.com
 (`src/electron/gitHostLinks.ts`), and each host's adapter tells it whose a token

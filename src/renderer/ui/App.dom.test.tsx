@@ -324,13 +324,14 @@ it('asks before it stops the work of a server\'s older host, and then says how f
 });
 
 it('names a server where it stands for this computer, takes a folder there by its path, and hides what is not there', async () => {
-  const addRepository = vi.fn(async (folder: string) => {
-    if (folder === '~/nothing') throw new Error('This folder does not exist.');
-    return { ...repository, name: 'shop', path: folder };
-  });
+  const addRepository = vi.fn(async (folder: string) => ({ ...repository, name: 'shop', path: folder }));
+  const planFolder = async ({ path }: { path: string }) => {
+    if (path === '~/nothing') throw new Error('This folder does not exist.');
+    return { kind: 'REPOSITORY' as const, folder: path, files: 0, top: [], leftOut: [], doubtful: [] };
+  };
   const native = { chooseRepositoryFolder: vi.fn(async () => undefined), readClipboardImage: async () => undefined };
   const host = { ...localHost({
-    addRepository, readProjectPlace: async () => '~/code', getBoardSnapshot: async () => ({ ...board, repositories: [], tasks: [] }), listConnections: async () => [],
+    addRepository, planFolder, readProjectPlace: async () => '~/code', getBoardSnapshot: async () => ({ ...board, repositories: [], tasks: [] }), listConnections: async () => [],
     getAppSettings: async () => ({ ...DEFAULT_TASK_MANAGER_APP_SETTINGS, firstLaunchSetupCompleted: false })
   }), native, facts: { ...LOCAL_FACTS, name: 'my-server', server: true as const } };
   renderApp({ ...localTestPlatform(host), local: { host } });

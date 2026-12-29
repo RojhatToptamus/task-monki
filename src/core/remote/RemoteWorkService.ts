@@ -7,11 +7,13 @@ import {
   taskRemoteSourceRef,
   remoteWorkNoun,
   type ListRemoteWorkRequest,
+  type RemoteChange,
   type RemoteProvider,
   type RemoteRepositoryOption,
   type RemoteWorkKind,
   type RemoteWorkListing,
   type RemoteWorkRef,
+  type RemoteWorkSnapshot,
   type RemoteWorkSummary,
   type TaskRemoteSource
 } from '../../shared/remoteWork';
@@ -95,6 +97,22 @@ export class RemoteWorkService {
     } catch (error) {
       return { repositories, remote, items: [], exact: false, unavailable: remoteWorkUnavailable(error) };
     }
+  }
+
+  /** Reads one item of the checkout's own remote repository as it is now, open or not. */
+  async read(repository: Repository, kind: RemoteWorkKind, number: number): Promise<RemoteWorkSnapshot> {
+    const [remote] = await listCheckoutRemoteRepositories(repository.path);
+    if (!remote) throw new RemoteWorkError('NO_REMOTE', 'This checkout has no GitHub or GitLab remote.');
+    const ref: RemoteWorkRef = { repository: remote, kind, number };
+    const reader = this.reader(remote.provider);
+    return (kind === 'ISSUE' ? await reader.readIssue(ref) : await reader.readPullRequest(ref)).snapshot;
+  }
+
+  /** What a pull request of the checkout's own remote repository changes. */
+  async readChange(repository: Repository, number: number): Promise<RemoteChange> {
+    const [remote] = await listCheckoutRemoteRepositories(repository.path);
+    if (!remote) throw new RemoteWorkError('NO_REMOTE', 'This checkout has no GitHub or GitLab remote.');
+    return this.reader(remote.provider).readChange({ repository: remote, kind: 'PULL_REQUEST', number });
   }
 
   /** Reads an issue of one of the checkout's remote repositories for a new task. */

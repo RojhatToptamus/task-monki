@@ -7,7 +7,8 @@ import { previewFolderUsage, previewSecretsToResolve, previewStorageToOpen, type
 import type { PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { Button } from '../../parts/Button';
 import { Menu, type MenuItem } from '../../parts/Menu';
-import { basename, CopyPath, expected, message, parentPath, PreviewRunReview, secretUses, shortenPath } from './previewPresentation';
+import { basename, CopyPath, expected, message, parentPath, PreviewRunReview, shortenPath } from './previewPresentation';
+import { secretUses } from '../../../shared/previewRun';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { useNotify } from '../NotifyContext';
 import { useHost } from '../hostContext';

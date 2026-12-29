@@ -13,7 +13,7 @@ import {
   buildRunActivityProjection,
   compactActivitySummary,
   type RunActivityRow
-} from '../model/runActivity';
+} from '../../shared/runActivity';
 import { RawProviderMessage } from './RawProviderMessage';
 import { PlanList } from './Plan';
 import { StructuredData, humanizeEnum } from './display';

@@ -110,6 +110,46 @@ export function playExpandMotion(element: HTMLElement, origin: ExpandOrigin, mot
   }, () => undefined);
 }
 
+/** Ends what moves an element, so that it is measured where it belongs. */
+export function endMotion(element: HTMLElement): void {
+  running.get(element)?.forEach((animation) => animation.cancel());
+  running.delete(element);
+}
+
+/**
+ * Draws `element` from where it stood to where it stands: `from` is the way back to it, and `scale` how large it was
+ * there, seen from `origin`. What it stands on takes the same way with the same motion, so the two never part.
+ * Without room for motion `then` runs at once.
+ */
+export function playRide(element: HTMLElement, from: { x?: number; y: number; scale?: number; origin?: string }, motion: ExpandMotion, { away = false, then }: {
+  /** It leaves along that way. */
+  away?: boolean;
+  then?(): void;
+} = {}): void {
+  endMotion(element);
+  const style = getComputedStyle(element);
+  const duration = motionAllowed(element) ? parseDuration(style.getPropertyValue(motion.duration)) : 0;
+  const curve = parseCubicBezier(style.getPropertyValue(motion.easing));
+  if (!duration || !curve) return then?.();
+  const ease = cubicBezier(...curve);
+  const { x = 0, y, scale = 1, origin = '0 0' } = from;
+  const animation = element.animate(keyframeOffsets(ease).map((offset) => {
+    const left = away ? ease(offset) : 1 - ease(offset);
+    const shown = 1 + (scale - 1) * left;
+    return { offset, transformOrigin: origin, transform: transformCss({ x: x * left, y: y * left, scaleX: shown, scaleY: shown }) };
+  }), { duration, easing: 'linear', ...(away ? { fill: 'forwards' as const } : {}) });
+  const start = document.timeline?.currentTime;
+  if (typeof start === 'number') animation.startTime = start;
+  element.dataset.rides = '';
+  running.set(element, [animation]);
+  void animation.finished.then(() => {
+    if (running.get(element)?.[0] !== animation) return;
+    running.delete(element);
+    delete element.dataset.rides;
+    then?.();
+  }, () => undefined);
+}
+
 /**
  * The frames of one motion, in the final box's coordinates. The box goes from
  * `from` to `to` along the eased progress; each child (given relative to `to`)

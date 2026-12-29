@@ -69,7 +69,7 @@ export function LocalWorkspaceLoader({ children, ...props }: LocalWorkspaceProps
       }
     },
     page: () => null,
-    chats: { begin: () => undefined },
+    chats: { begin: () => undefined, bot: () => undefined, beginBot: () => undefined },
     railNotice: null,
     overlays: null,
     modalOpen: false,

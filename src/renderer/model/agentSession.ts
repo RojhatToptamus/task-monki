@@ -2,8 +2,8 @@ import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord
 import type { ChatMessage } from '../../shared/chat';
 import { agentMessageText, type LiveWords } from '../../shared/liveWords';
 import { openSessionPerson, startersOf } from '../../shared/turnOwners';
-import { buildRunActivityProjection } from './runActivity';
-import { buildOverviewRunActivityRows, type OverviewActivityLeaf, type OverviewActivityRow } from './overviewRunActivity';
+import { buildRunActivityProjection } from '../../shared/runActivity';
+import { buildOverviewRunActivityRows, type OverviewActivityLeaf, type OverviewActivityRow } from '../../shared/overviewRunActivity';
 
 export type SessionStep =
   | { key: string; at: string; kind: 'tool'; row: OverviewActivityRow }

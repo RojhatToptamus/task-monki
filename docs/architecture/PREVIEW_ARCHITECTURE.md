@@ -58,7 +58,10 @@ If this preview is already running, Task Monki reviews a restart before stopping
 Approval captures the complete specification and is consumed once.
 The runtime authorization must match that specification exactly; a mismatch requires ordinary approval.
 Cancel changes nothing. Folder overlap is a warning about writes, not a sandbox guarantee.
-No persistent approval or permission records are added.
+On This computer, the project's record keeps the ids of the newest 20 configurations that the person
+approved (`Repository.approvedPreviews`). An id (`previewKey`) covers everything that a configuration runs,
+with the files of Compose that it names, and leaves out where the worktree lies. It approves nothing for the
+person: each start of theirs asks as before. Only a look of a bot reads it.
 
 Settings → Secrets is trusted desktop input. It lists names and usage, accepts
 new values, and exposes no value-read operation. Values do not enter task events,
@@ -115,6 +118,70 @@ Saved Design captures are read-only in ordinary configuration controls. Stop the
 Design preview before editing workspace configuration. Restarting a Design
 revision exports its exact commit again; starting ordinary setup reads the live
 workspace configuration. Neither operation edits a historical capture.
+
+## Looks of a bot
+
+A bot looks at the pages of a task that it leads, or at those of a project as its default branch is now
+(`src/core/bot/BotLooks.ts`). A preview that serves the files as
+they are now needs no right. `ApplicationPreviewService` reads the files as one tree right before an attempt
+runs (`filesOf`), and compares it at the look, so an old build is started anew.
+
+`startKnown` starts a preview without a press. It needs the bot's right to run previews and a configuration whose id
+the project's record holds. A missing secret, a folder that is not connected, or a job in a folder that another running
+preview uses needs the person. Previewhost asks once more before it runs anything, and
+an answer without a press is given only for exactly that configuration, once. One look goes on at a time. What a
+look started stops two minutes after the last look, or as the next look opens another project or task. Data
+that it made goes with it. A preview that the person opened or started is theirs and stays.
+
+A bot reads why a preview does not work with `report`: the snapshot of the Preview page, the configuration as it stands,
+and the end of the log of the last run, of the service that failed where one did. This needs no right, and it starts,
+stops and approves nothing. Previewhost masks the secrets that it lends. `report` masks every other text that looks like
+a secret, also in the configuration and in errors, before it leaves the service. The bot gets it all as quoted data.
+
+**Try it** on the card of a finished task (`tryTask`) opens the page in the person's own browser by the same way, and
+takes its place among the looks. Where only their yes to the preview is missing, the card for its start comes in the chat of
+the bot, before all others, and the page opens after it. Where something else is missing, the task's Preview says what.
+
+The browser is the one of Designs, with an owner. For a task its policy has no action that presses, writes or runs a
+script. Its proxy lets it reach the declared origins of the attempt and nothing else, and sees how each document,
+script and style was answered. A page counts as seen only with all four pictures (wide and phone, light and dark),
+a status under 400, the address that was asked for, all of its own scripts and styles, something on
+the screen, and files that are the same before and after. `BotLead.looks` names the change that the pictures show.
+
+`look_at_page` answers with the pictures and the words of the page. A call waits 40 seconds for its look. A longer one goes
+on, and the next call with the same input gets it, if the task still has the files that it shows. The time of a look does not
+count for the turn of the bot.
+
+The picture from before comes from the bots' own checkout of the project: a task with `Task.botCheckout`, which no list
+shows. The app moves its worktree to the newest commit of the default branch, and prepares it
+as the person saved it for new worktrees. The same checkout serves to look at a project without a task, which counts for no
+change, and to measure how fast a page opens. For these two the app asks the Git host for that commit and fetches it. No
+branch here moves with that. Where the host does not answer, the commit that this computer knows counts.
+
+What a look needs from the person the app asks with a card in the bot's chat (`LookCards`), one thing at a time. Pages that
+wait for the same thing share a card. A yes stays on its card as an answer until its end (`isAsked`). Then a message names
+the pages to the bot, and it looks. After **Not now** only a message of the person brings the card again, for a preview in
+the whole project. **Stop all**, or turning the bot off, ends what a yes began: the start of a preview, the draft of the
+Preview agent, and the call after them (`BotLooks.endAll`).
+
+- **Set up a preview** (no `preview.yaml`): the press asks the Preview agent for a draft, in the task whose page is wanted or
+  in a new task of the project. The person saves, starts and approves it there as always. The wait ends when that preview
+  serves, or when the configuration is on the default branch. The app looks there once a minute as long as such a wait is
+  open, asks the Git host as often as about a pull request (`askHostEvery`), and gives it up after a week.
+- The bot leads the new task of the project, although its agent has no turn. Once that preview serves, the app hands in the
+  change by itself (`LookCards.handIn`), and says in one sentence that the look comes after the file is on the default
+  branch. The person read the file and approved all that it runs, which counts as the review of exactly this change
+  (`deliver.read`). If the start changed other files too, nobody read those: the bot is called to settle them first.
+- **Start the preview** (no right to start it, or a configuration that nobody approved): the card shows all that would run
+  (`previewRunCard`), and keeps the id of the configuration. The press is the person's approval of exactly that id and is
+  kept with the others. **Always start it** also gives the right that Settings shows as **Run previews**, for every
+  configuration that the person approved once. If the file changed meanwhile, nothing starts, and the card shows the new one. A run that does not
+  fit on a card whole is approved on the page of the preview alone.
+- **Download the browser**: asked only once the preview runs. The card starts the download of Designs. Where no browser
+  exists for the system, the task's card says so and leads with **Try it**.
+
+A step of a preview can write files as it starts. In the bots' own checkout only previews write, so there its commit names
+the files. In a task the same yes starts the preview once more with them.
 
 ## Source roots and files
 

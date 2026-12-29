@@ -117,4 +117,21 @@ describe('MergePullRequestModal', () => {
     expect(within(dialog).queryByText('Loading')).toBeNull();
     expect(waits(within(dialog).getByRole('button', { name: 'Squash and merge' }))).toBe(false);
   });
+
+  it('offers to bring both sides together where only a conflict holds the merge and somebody can do it', async () => {
+    const headSha = 'a'.repeat(40);
+    const gate = { repository: { owner: 'acme', name: 'shop' }, role: 'write' as const, mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING', isDraft: false, headSha };
+    const options = { methods: ['SQUASH'], defaultMethod: 'SQUASH', deletesBranchOnMerge: false, canDeleteBranch: true, head: 'task-monki/x', base: 'main', gate } as PullRequestMergeOptions;
+    const [onSubmit, onBringBase] = [vi.fn(), vi.fn(async () => undefined)];
+    const show = (more: object) => render(<MergePullRequestModal platform="GitHub" noun="pull request" headSha={headSha} ownBranch loadOptions={async () => options} onSubmit={onSubmit} onCancel={vi.fn()} fallbackReturnFocusRef={{ current: null }} {...more} />);
+    const alone = show({});
+    await screen.findByText('Conflicts with main');
+    expect(waits(screen.getByRole('button', { name: 'Squash and merge' }))).toBe(true);
+    alone.unmount();
+    show({ onBringBase });
+    const button = await screen.findByRole('button', { name: 'Bring together' });
+    await act(async () => { fireEvent.click(button); });
+    expect(onBringBase).toHaveBeenCalledExactlyOnceWith('SQUASH');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });

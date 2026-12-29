@@ -72,9 +72,9 @@ export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, on
   );
 }
 
-/** The control of a `Picker`, showing what is chosen: among tools a quiet value (`chip`), and in a form or a row a field, as wide as its longest value (`widest`). */
+/** The control of a `Picker`, showing what is chosen: among tools a quiet value (`chip`), in a sentence one of its words (`word`), and in a form or a row a field, as wide as its longest value (`widest`). */
 export function PickerControl({ look, label, value, lead, more, widest, blocked, ...control }: {
-  look: 'chip' | 'field';
+  look: 'chip' | 'field' | 'word';
   label: string;
   value: string;
   /** A sign before the value, such as a theme's color. */
@@ -85,6 +85,7 @@ export function PickerControl({ look, label, value, lead, more, widest, blocked,
   /** What is chosen cannot run. */
   blocked?: boolean;
 } & Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-expanded' | 'aria-busy' | 'disabled'>) {
+  if (look === 'word') return <button type="button" {...control} className="p-word" aria-label={label}>{[value, more?.toLocaleLowerCase()].filter(Boolean).join(', ')}</button>;
   return (
     <button type="button" {...control} className={look === 'chip' ? 'p-chip' : 'p-select'} aria-label={label} data-tone={blocked ? 'blocked' : undefined}>
       {lead}

@@ -26,6 +26,8 @@ interface WorkspaceLayoutPreferences {
   designLayout?: SavedDesignLayout;
   /** Whether the docked Preview agent panel is open. */
   previewAgentOpen?: boolean;
+  /** The person wants no bot, so the app opens on their tasks. */
+  opensOnTasks?: boolean;
 }
 
 interface LayoutStorage {
@@ -63,7 +65,8 @@ function readPreferences(storage: LayoutStorage | undefined): WorkspaceLayoutPre
     panelWidths: Object.fromEntries(Object.entries(parsed.panelWidths ?? {})
       .filter(([panel, width]) => PANELS.includes(panel) && typeof width === 'number' && Number.isFinite(width))),
     ...(['chat', 'split', 'canvas'].includes(parsed.designLayout ?? '') ? { designLayout: parsed.designLayout as SavedDesignLayout } : {}),
-    ...(typeof parsed.previewAgentOpen === 'boolean' ? { previewAgentOpen: parsed.previewAgentOpen } : {})
+    ...(typeof parsed.previewAgentOpen === 'boolean' ? { previewAgentOpen: parsed.previewAgentOpen } : {}),
+    ...(parsed.opensOnTasks === true ? { opensOnTasks: true } : {})
   };
 }
 
@@ -117,6 +120,16 @@ export function persistDesignLayout(
     ...current,
     designLayout: layout
   } satisfies WorkspaceLayoutPreferences));
+}
+
+/** Whether the app opens on its chats, where the bot is. Until its host has said that there is none, it does. */
+export function opensOnChats(storage: LayoutStorage | undefined = browserStorage()): boolean {
+  return !readPreferences(storage).opensOnTasks;
+}
+
+export function persistOpensOnChats(opens: boolean, storage: LayoutStorage | undefined = browserStorage()): void {
+  if (!storage || opens === opensOnChats(storage)) return;
+  storage.setItem(LAYOUT_PREFERENCES_KEY, JSON.stringify({ ...readPreferences(storage), opensOnTasks: !opens } satisfies WorkspaceLayoutPreferences));
 }
 
 export function previewAgentOpen(storage: LayoutStorage | undefined = browserStorage()): boolean {

@@ -39,15 +39,17 @@ export function gitHubLoanCredential(input: {
 /** The host GitHub's repositories and loans name, wherever its API is. */
 const GITHUB_HOST = 'github.com';
 
-/** A pull request's fields as `gh pr view --json` names them, which the delivery reads. */
-const PULL_REQUEST_FIELDS = `
-  number url state isDraft mergedAt reviewDecision headRefOid headRefName baseRefName mergeable mergeStateStatus title
-  isCrossRepository headRepository { name } headRepositoryOwner { login }
-  commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { nodes {
+const CHECKS = `statusCheckRollup { state contexts(first: 100) { nodes {
     __typename
     ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { event workflow { name } } } }
     ... on StatusContext { context state targetUrl createdAt description }
-  } } } } } }`;
+  } } }`;
+
+/** A pull request's fields as `gh pr view --json` names them, which the delivery reads. */
+const PULL_REQUEST_FIELDS = `
+  number url state isDraft mergedAt reviewDecision headRefOid headRefName baseRefName mergeable mergeStateStatus title mergedBy { login }
+  isCrossRepository headRepository { name } headRepositoryOwner { login }
+  commits(last: 1) { nodes { commit { ${CHECKS} } } }`;
 
 export const PULL_REQUEST_STATUS_QUERY = `query PullRequestStatus($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { ${PULL_REQUEST_FIELDS} } }
@@ -55,6 +57,18 @@ export const PULL_REQUEST_STATUS_QUERY = `query PullRequestStatus($owner: String
 
 export const OPEN_PULL_REQUESTS_QUERY = `query OpenPullRequests($owner: String!, $name: String!, $head: String!) {
   repository(owner: $owner, name: $name) { pullRequests(states: OPEN, headRefName: $head, first: 10) { nodes { ${PULL_REQUEST_FIELDS} } } }
+}`;
+
+export const COMMIT_CHECKS_QUERY = `query CommitChecks($owner: String!, $name: String!, $commit: String!) {
+  repository(owner: $owner, name: $name) { object(expression: $commit) { ... on Commit { oid ${CHECKS} } } }
+}`;
+
+export const OPEN_ISSUES_QUERY = `query CountIssues($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) { issues(states: OPEN) { totalCount } }
+}`;
+
+export const LABELED_ISSUES_QUERY = `query CountIssues($owner: String!, $name: String!, $label: String!) {
+  repository(owner: $owner, name: $name) { issues(states: OPEN, labels: [$label]) { totalCount } }
 }`;
 
 export class GitHubApi {
@@ -282,9 +296,14 @@ function redact(text: string): string {
   return redactGitHostTokens(text, '[token]');
 }
 
+export interface GraphQlCommit {
+  oid?: string;
+  statusCheckRollup?: { state?: string; contexts?: { nodes?: Array<GraphQlCheck | null> } } | null;
+}
+
 interface GraphQlPullRequest {
   [field: string]: unknown;
-  commits?: { nodes?: Array<{ commit?: { statusCheckRollup?: { state?: string; contexts?: { nodes?: Array<GraphQlCheck | null> } } | null } }> };
+  commits?: { nodes?: Array<{ commit?: GraphQlCommit }> };
 }
 
 type GraphQlCheck = {

@@ -11,20 +11,22 @@ import {
   REDACTED_CREDENTIAL,
   redactCredentialValue
 } from '../AgentCredentialRedaction';
-import { parseInspectDesignOperation, type DesignBrowserToolResult, type InspectDesignOperation } from '../../design/AgentBrowserRuntime';
-import { INSPECT_DESIGN_TOOL_DEFINITION } from '../../design/DesignClientToolContract';
+import { INSPECT_DESIGN_TOOL_DEFINITION, parseInspectDesignOperation, type InspectDesignOperation } from '../../design/DesignClientToolContract';
 import {
   INSPECT_PREVIEW_TOOL_DEFINITION,
   PROPOSE_PREVIEW_CONFIGURATION_TOOL_DEFINITION
 } from '../../preview/agent/PreviewClientToolContract';
+import { CLIENT_TOOL_MAX_IMAGES_BYTES } from '../../../shared/clientTools';
+import { CLIENT_TOOL_MAX_TEXT_BYTES, type ClientToolResult } from './ClientToolContract';
 import {
   ClientToolBridge,
   resolveClientToolMcpServerPath,
   type ClientToolAuthority,
+  type ClientToolCall,
   type ClientToolHandler
 } from './ClientToolBridge';
 
-type DesignHandler = (input: { runId: string; operation: InspectDesignOperation }) => Promise<DesignBrowserToolResult>;
+type DesignHandler = (input: { runId: string; operation: InspectDesignOperation }) => Promise<ClientToolResult>;
 const SERVER_PATH = path.resolve('src/core/agent/clientTools/client-tool-mcp-server.mjs');
 
 /** The Design set has one tool; its handler parses the browser operation before running it. */
@@ -60,12 +62,7 @@ describe('ClientToolBridge', () => {
     const state = runtimeState(authority);
     const handler = vi.fn(async () => ({
       text: 'The card uses a violet border.',
-      image: {
-        mimeType: 'image/png' as const,
-        bytes: Buffer.from('real-png-evidence'),
-        width: 320,
-        height: 240
-      }
+      images: ['wide', 'phone'].map((name) => ({ mimeType: 'image/png' as const, bytes: Buffer.from(name), width: 320, height: 240 }))
     }));
     const bridge = createBridge(scratchRoot, state, handler);
     await bridge.recover();
@@ -108,17 +105,19 @@ describe('ClientToolBridge', () => {
     expect(result.result).toEqual({
       content: [
         { type: 'text', text: 'The card uses a violet border.' },
-        {
-          type: 'image',
-          data: Buffer.from('real-png-evidence').toString('base64'),
-          mimeType: 'image/png'
-        }
+        ...['wide', 'phone'].map((name) => ({ type: 'image', data: Buffer.from(name).toString('base64'), mimeType: 'image/png' }))
       ]
     });
     expect(handler).toHaveBeenCalledWith({
       runId: authority.runId,
       operation: { operation: 'observe' }
     });
+
+    // As much as one result can hold arrives whole.
+    const large = Array.from({ length: 4 }, () => ({ mimeType: 'image/png' as const, bytes: Buffer.alloc(CLIENT_TOOL_MAX_IMAGES_BYTES / 4, 7), width: 1, height: 1 }));
+    handler.mockResolvedValueOnce({ text: 'x'.repeat(CLIENT_TOOL_MAX_TEXT_BYTES), images: large });
+    const whole = await mcp.request('tools/call', { name: 'inspect_design', arguments: { operation: 'observe' } });
+    expect(whole.result.content.map(({ data }: { data?: string }) => data?.length)).toEqual([undefined, ...large.map(({ bytes }) => bytes.toString('base64').length)]);
 
     await mcp.close();
   });
@@ -519,7 +518,7 @@ describe('ClientToolBridge', () => {
     state.run.purpose = 'TASK_PREVIEW';
     state.run.clientToolGrants = ['inspect_preview', 'propose_preview_configuration'];
     const inspect = vi.fn(async () => ({ text: 'status: stopped' }));
-    const propose = vi.fn(async () => ({ text: 'Proposal registered.' }));
+    const propose = vi.fn(async (_call: ClientToolCall) => ({ text: 'Proposal registered.' }));
     const bridge = createBridge(scratchRoot, state, vi.fn(async () => ({ text: 'design must not run' })), [
       ...designHandlers(vi.fn(async () => ({ text: 'design must not run' }))),
       { definition: INSPECT_PREVIEW_TOOL_DEFINITION, call: inspect },
@@ -543,12 +542,24 @@ describe('ClientToolBridge', () => {
       arguments: { yaml: 'name: app\n', summary: 'Serve the app.' }
     });
     expect(proposed.result).toMatchObject({ content: [{ type: 'text', text: 'Proposal registered.' }] });
-    expect(propose).toHaveBeenCalledWith({ runId: authority.runId, arguments: { yaml: 'name: app\n', summary: 'Serve the app.' } });
+    expect(propose).toHaveBeenCalledWith({ runId: authority.runId, callId: expect.any(String), arguments: { yaml: 'name: app\n', summary: 'Serve the app.' } });
 
     const foreign = await mcp.request('tools/call', { name: 'inspect_design', arguments: { operation: 'observe' } });
     expect(foreign.result.isError).toBe(true);
     expect(inspect).not.toHaveBeenCalled();
+
+    // A call has one id however often it comes, and no other call has it, also from a program that counts from one again.
+    propose.mockClear();
+    const call = { name: 'propose_preview_configuration', arguments: {} };
+    for (let more = 0; more < 2; more += 1) await mcp.request('tools/call', { ...call, _meta: { 'claudecode/toolUseId': 'toolu_1' } });
+    await mcp.request('tools/call', call);
     await mcp.close();
+    const next = startMcp(grant.launch);
+    for (let more = 0; more < 8; more += 1) await next.request('tools/call', call);
+    await next.close();
+    const ids = propose.mock.calls.map(([{ callId }]) => callId);
+    expect(ids.slice(0, 2)).toEqual(['toolu_1', 'toolu_1']);
+    expect(new Set(ids.slice(1)).size).toBe(10);
   });
 });
 

@@ -26,8 +26,8 @@ const reads = (id: string) => id.startsWith('read:');
  */
 export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onChange, onEffort, defaultEffort, limits, none, onNone, marks, disabled = false, open, onOpenChange, side = 'top', note, onReading }: {
   label?: string;
-  /** A chip in a row of tools, or a field beside its name. */
-  look?: 'chip' | 'field';
+  /** A chip in a row of tools, a field beside its name, or a word of a sentence. */
+  look?: 'chip' | 'field' | 'word';
   agents: ModelAgents;
   value: Pick<AgentExecutionSettings, 'model' | 'modelProvider' | 'reasoningEffort'> & { runtimeId: string };
   /**

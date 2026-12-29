@@ -24,10 +24,10 @@ import type { DesignPreviewService } from './DesignPreviewService';
 import { AppEventBus } from '../runner/AppEventBus';
 import { SqliteTaskStore } from '../storage/SqliteTaskStore';
 import {
-  type DesignBrowserOwner,
-  type DesignBrowserToolResult,
-  type InspectDesignOperation
-} from './AgentBrowserRuntime';
+  type PageBrowser,
+  type BrowserToolResult
+} from '../browser/AgentBrowserRuntime';
+import type { InspectDesignOperation } from './DesignClientToolContract';
 import {
   DesignSourceService,
   type DesignSourceOwnership,
@@ -62,7 +62,7 @@ export interface DesignUpdateCoordinatorOptions {
   agents: AgentOrchestrator;
   previews: Pick<DesignPreviewService, 'prepareManagedDesignExactCommit' | 'executeManagedDesignCandidate' | 'cutoverManagedDesignCandidate' | 'stopManagedDesignCandidate' | 'abortManagedDesignCandidateStartups' | 'openManagedDesignBrowserLease' | 'publishManagedDesignCandidateCanvas' | 'restartManagedDesign' | 'requireLiveDesignCandidate'>;
   source: DesignSourceService;
-  browser: DesignBrowserOwner;
+  browser: PageBrowser;
   events: AppEventBus;
   resolveExecutionSettings(task: Task): Promise<AgentExecutionSettings>;
   refreshGitEvidence(designId: string): Promise<GitSnapshotRecord>;
@@ -246,7 +246,7 @@ export class DesignUpdateCoordinator {
   async inspectDesign(input: {
     runId: string;
     operation: InspectDesignOperation;
-  }): Promise<DesignBrowserToolResult> {
+  }): Promise<BrowserToolResult> {
     this.assertAccepting();
     const run = await this.requireActiveDesignRun(input.runId);
     if (input.operation.operation !== 'open_candidate') {
@@ -873,7 +873,7 @@ export class DesignUpdateCoordinator {
     return published.candidateCommitSha;
   }
 
-  private async openCandidateUnlocked(runInput: RunRecord): Promise<DesignBrowserToolResult> {
+  private async openCandidateUnlocked(runInput: RunRecord): Promise<BrowserToolResult> {
     const run = await this.requireActiveDesignRun(runInput.id);
     const detail = await this.options.store.getDesignDetail(run.taskId);
     const turn = detail.turns.find((candidate) => candidate.id === run.generationKey);
@@ -948,10 +948,9 @@ export class DesignUpdateCoordinator {
       await this.requireActiveDesignRun(run.id);
       lease = await this.options.previews.openManagedDesignBrowserLease(generation.id);
       await this.requireActiveDesignRun(run.id);
-      const observation = await this.options.browser.openCandidate({
-        designId: run.taskId,
+      const observation = await this.options.browser.open({
+        owner: { kind: 'DESIGN', id: run.taskId },
         runId: run.id,
-        generationId: generation.id,
         origin: lease.origin,
         entryPath: lease.entryPath,
         allowedOrigins: lease.allowedOrigins,

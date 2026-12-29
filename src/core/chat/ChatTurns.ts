@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentExecutionSettings } from '../../shared/agent';
-import { carriedSettings, choiceMoved, isTurnUnderWay, type Chat, type ChatBlocker, type ChatMessage, type ChatPause } from '../../shared/chat';
+import { accessIn, carriedSettings, choiceMoved, isTurnUnderWay, waitingInOrder, type Chat, type ChatBlocker, type ChatMessage, type ChatPause } from '../../shared/chat';
 import type { TurnChanges, TurnHandover } from '../../shared/turnFacts';
 import type {
+  AgentSessionRecord,
   GitSnapshotRecord,
   RunRecord,
   Task,
@@ -18,7 +19,6 @@ import { UserFacingError } from '../../shared/userFacingError';
 import { HostError } from '../../shared/host/errors';
 import { AgentMutationAmbiguousError, AgentRuntimeDeliveryError } from '../agent/AgentRuntimeAdapter';
 import {
-  CONCURRENT_SIDE_TURNS,
   TurnCapacityError,
   type AgentOrchestrator,
   type StartOrchestratedTurn
@@ -43,6 +43,7 @@ import {
   taskStandingRules,
   type HandoverConversation
 } from './chatPrompts';
+import { placeFor, waitingAhead, type PlaceFor } from './placeOrder';
 import { ChatDeliveryUnknown, ChatJoinRefused, ChatStartDeferred, reasonOf, type ChatTurnPort, type ChatTurnState } from './ChatService';
 
 /** What a side chat adds of its own: the Preview's rules, its defaults and the state its agent begins from. */
@@ -53,9 +54,36 @@ export interface SideChatKind {
   state?(worktree: WorktreeRecord): Promise<string>;
 }
 
+/** The words of a turn in a bot's chat. */
+export interface BotTurnWords {
+  /** The rules that a session begins with. */
+  rules: string;
+  /** The session goes on. Otherwise a new one begins with the words. */
+  goesOn: boolean;
+  prompt: string;
+  /** The words for a new session, for where the agent lost the old one. */
+  newSession(): Promise<string>;
+}
+
+/** What the turns of the bots begin with. Their records hold it, so any session can be thrown away. */
+export interface BotTurnPort {
+  /** `session`: the one of the last turn, where its agent could go on in it. */
+  words(input: { botId: string; message: ChatMessage; detail: TaskDetailSnapshot; session?: AgentSessionRecord }): Promise<BotTurnWords>;
+  /**
+   * What the app adds for the bot of a task, or nothing where it has none: with a message who wrote it and what changed
+   * since, and without one what every session of the task begins with.
+   */
+  along(input: { taskId: string; message?: ChatMessage }): Promise<string>;
+  /**
+   * What the next turn of a task may do beyond its own access, by a right that the person gave its bot. It holds for
+   * this turn alone and is written nowhere but in the turn. Nothing where it stays as it is.
+   */
+  lend(input: { taskId: string; runId: string; settings: AgentExecutionSettings }): Promise<{ settings: AgentExecutionSettings; words?: string } | undefined>;
+}
+
 export interface ChatTurnsOptions {
   store: SqliteTaskStore;
-  agents: Pick<AgentOrchestrator, 'startTurn' | 'steerRun' | 'takesNextStep' | 'interruptRun' | 'endRun' | 'chatsBeside' | 'resolveRecoveryRunForReplacement' | 'workingTurns' | 'concurrentTurns'>;
+  agents: Pick<AgentOrchestrator, 'startTurn' | 'steerRun' | 'takesNextStep' | 'interruptRun' | 'endRun' | 'chatsBeside' | 'resolveRecoveryRunForReplacement' | 'workingTurns' | 'placesFor'>;
   copies: Pick<ReadOnlySnapshotService, 'prepare'>;
   trees: Pick<ReviewSnapshotStore, 'capture' | 'pinTurn'>;
   readArtifact(artifactId: string): Promise<string>;
@@ -84,6 +112,8 @@ export interface ChatTurnsOptions {
   preview: SideChatKind;
   /** Whether this agent may find, read and ask other chats; one that only `reads` here can be without the tools. */
   chatTools(runtimeId: string, reads: boolean): Promise<boolean>;
+  /** The bots of this host, where it has any. */
+  bots?: BotTurnPort;
   /** The chat's first turn began: its agent has these words. */
   firstTurnStarted(task: Task, run: RunRecord, words: string): void;
   /** When the last turn's agent said its limit ends, and whether it has to sign in again. */
@@ -91,7 +121,7 @@ export interface ChatTurnsOptions {
 }
 
 /** What a chat that never changes files asks of its agent. */
-type ReadingChat = 'READING_CHAT' | 'PREVIEW_AGENT';
+type ReadingChat = 'READING_CHAT' | 'PREVIEW_AGENT' | 'BOT';
 
 /** How a session begins that is not the one of the chat's last turn. */
 type Beginning = 'NEW' | 'WENT_BACK' | 'BECAME_TASK' | 'BRANCHED' | 'BRANCH_ALONE';
@@ -161,10 +191,22 @@ export class ChatTurns implements ChatTurnPort {
   private async blocker(chat: Chat, review: boolean): Promise<{ blocker?: ChatBlocker }> {
     if (chat.kind === 'MAIN' && review) return { blocker: { kind: 'REVIEW' } };
     if (this.beyondLimit.has(chat.id)) return {};
-    const side = chat.kind !== 'MAIN';
-    const working = await this.options.agents.workingTurns(side);
-    const limit = side ? CONCURRENT_SIDE_TURNS : this.options.agents.concurrentTurns();
-    return working >= limit ? { blocker: { kind: 'CAPACITY', working } } : {};
+    const task = chat.kind === 'MAIN' ? await this.requireTask(chat.taskId) : undefined;
+    const place = !task ? 'SIDE' : task.botId ? 'BOT' : 'WORK';
+    const next = task && waitingInOrder(await this.options.store.listChatMessages(chat.id))[0];
+    // A bot answers the person at once. Only what the app wakes it for waits.
+    if (place === 'BOT' && !next?.wake) return {};
+    const working = await this.options.agents.workingTurns(place);
+    const free = this.options.agents.placesFor(place) - working;
+    const taken = free <= 0 || (place === 'WORK' && next?.fromBot && !await this.hasPlace(placeFor(next, task!.kind === 'TALK'), next.createdAt, chat.id));
+    return taken ? { blocker: { kind: 'CAPACITY', working } } : {};
+  }
+
+  /** Whether the work of a bot finds a free place that nobody waits for who goes first (`PLACE_ORDER`). */
+  async hasPlace(place: PlaceFor, since = new Date().toISOString(), chatId?: string): Promise<boolean> {
+    const { agents, store } = this.options;
+    const free = agents.placesFor('WORK') - await agents.workingTurns('WORK');
+    return free > 0 && waitingAhead(await store.snapshot(), { place, since, ...(chatId ? { chatId } : {}) }) < free;
   }
 
   async assertFiles(chat: Chat, message: Pick<ChatMessage, 'attachmentDraftId' | 'attachmentIds'>): Promise<void> {
@@ -193,6 +235,7 @@ export class ChatTurns implements ChatTurnPort {
         if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
         const task = await this.requireTask(chat.taskId);
         if (chat.kind !== 'MAIN') return this.startSide(task, chat, message, beyondLimit, stopped);
+        if (task.botId) return this.startBot(task, chat, message, stopped);
         return this.startMain(task, chat, message, beyondLimit, stopped);
       });
       this.beyondLimit.delete(chat.id);
@@ -210,7 +253,7 @@ export class ChatTurns implements ChatTurnPort {
   }
 
   async join(run: RunRecord, message: ChatMessage): Promise<void> {
-    const text = messageText(message.text, (message.references ?? []).map((reference) => referenceBlock(reference)));
+    const text = messageText(message.text, [...await this.fromBot(message.taskId, message), ...(message.references ?? []).map((reference) => referenceBlock(reference))]);
     try {
       await this.options.agents.steerRun(run.id, text, message.id);
     } catch (error) {
@@ -267,15 +310,14 @@ export class ChatTurns implements ChatTurnPort {
     const noProject = before.repository?.noProject === true;
     const chatTools = !noProject && await this.options.chatTools(runtimeId, talk);
     const detail = await this.options.store.getTaskDetail(task.id);
-    const session = task.currentAgentSessionId ? detail.agentSessions.find((item) => item.id === task.currentAgentSessionId) : undefined;
     const start = chat.startsFrom;
     // The task that a branch came from can be gone, and its words and its memory with it.
     const source = start && start.chatId !== chat.id ? await this.options.store.getTaskDetail(start.taskId).catch(() => undefined) : detail;
     const beginning: Beginning = !start ? 'NEW' : !source ? 'BRANCH_ALONE' : start.chatId !== chat.id ? 'BRANCHED'
       : source.agentSessions.find((item) => item.id === start.sessionId)?.worktreePath === worktree.worktreePath ? 'WENT_BACK' : 'BECAME_TASK';
-    const goesOn = session && !chat.fresh && !start && last && session.id === last.sessionId && session.runtimeId === runtimeId && session.worktreePath === worktree.worktreePath &&
-      session.worktreeId === worktree.id && !await this.options.leavesSession(session.id, settings);
-    const blocks = await this.blocks(detail, message);
+    const session = start ? undefined : await this.sessionToGoOn(detail, chat, last, worktree, settings);
+    const lent = talk ? undefined : await this.options.bots?.lend({ taskId: task.id, runId: message.runId!, settings });
+    const blocks = [...await this.blocks(detail, message), ...(lent?.words ? [lent.words] : [])];
     const words = message.text.trim() || taskGoal(task);
     const story = async (why: string): Promise<{ prompt: string; handover: TurnHandover }> => {
       // A branch goes on from the words of the chat it left.
@@ -296,7 +338,7 @@ export class ChatTurns implements ChatTurnPort {
     // A first turn has no story yet, and after /clear the agent gets the facts and no old words.
     const why = WHY[beginning];
     const copyOf = start && source && !chat.fresh ? { sessionId: start.sessionId, throughRunId: start.runId, withoutCopy: () => story(why) } : undefined;
-    const opening = goesOn ? { prompt: messageText(words, blocks) }
+    const opening = session ? { prompt: messageText(words, blocks) }
       : copyOf ? { prompt: messageText(words, [copyPlace(worktree, beginning), ...blocks, ...(beginning === 'BRANCHED' ? [await files()] : [])]), copyOf }
       : !last && !start ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks]) }
       : chat.fresh ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, this.factsOnly(task, git), await files()]) }
@@ -315,18 +357,58 @@ export class ChatTurns implements ChatTurnPort {
       ...(beyondLimit ? { beyondLimit } : {}),
       task, iteration, worktree,
       mode: talk ? 'ANALYSIS' : last ? 'FOLLOW_UP' : 'IMPLEMENTATION',
-      settings,
+      settings: lent?.settings ?? settings,
       generationKey: git.dirtyFingerprint,
       beforeGitSnapshotId: git.id,
       standingRules,
       ...(changes ? { changes } : {}),
       ...(last ? { continuedFromRunId: last.id } : {}),
       ...opening,
-      ...(goesOn ? { sessionId: session.id } : { freshSession: true, createSessionId: randomUUID() }),
+      ...(session ? { sessionId: session.id } : { freshSession: true, createSessionId: randomUUID() }),
       afterLoss: () => story('This chat goes on in a new session, because the old one was lost.')
     });
     if (!last && !start) this.options.firstTurnStarted(task, run, words);
     return run;
+  }
+
+  /** A bot thinks with the app's rules and tools in an empty folder: no file is read before its turn or compared after it. */
+  private async startBot(known: Task, asked: Chat, message: ChatMessage, stopped: () => boolean): Promise<RunRecord> {
+    const { bots, store } = this.options;
+    if (!bots) throw new UserFacingError('This host has no bots.');
+    const last = chatRuns(await store.getTaskDetail(known.id), asked.id).at(-1);
+    const chat = await this.withAbleAgent(asked, this.settings(known, asked, last, true).runtimeId, 'BOT');
+    const settings = this.settings(known, chat, last, true);
+    await this.options.assertAgent(settings.runtimeId, 'BOT');
+    const { iteration, worktree } = await this.options.prepareRepository(known);
+    const task = await store.setTaskAgent(known.id, settings.runtimeId, withoutConnection(this.settings(known, chat, last, false)));
+    const detail = await store.getTaskDetail(task.id);
+    const session = await this.sessionToGoOn(detail, chat, last, worktree, settings);
+    const { rules, goesOn, prompt, newSession } = await bots.words({ botId: task.botId!, message, detail, ...(session ? { session } : {}) });
+    if (last?.status === 'RECOVERY_REQUIRED') await this.options.agents.resolveRecoveryRunForReplacement(last.id);
+    if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
+    return this.options.agents.startTurn({
+      runId: message.runId!,
+      chatId: chat.id,
+      ...(message.wake ? {} : { beyondLimit: true }),
+      task, iteration, worktree,
+      mode: 'BOT',
+      settings,
+      standingRules: rules,
+      prompt,
+      ...(last ? { continuedFromRunId: last.id } : {}),
+      ...(session && goesOn ? { sessionId: session.id } : { freshSession: true, createSessionId: randomUUID() }),
+      afterLoss: async () => ({ prompt: await newSession() })
+    });
+  }
+
+  /** The session of the chat's last turn, where its agent can go on in it. */
+  private async sessionToGoOn(
+    detail: TaskDetailSnapshot, chat: Chat, last: RunRecord | undefined, worktree: WorktreeRecord, settings: AgentExecutionSettings
+  ): Promise<AgentSessionRecord | undefined> {
+    const session = detail.agentSessions.find((item) => item.id === detail.task.currentAgentSessionId);
+    const same = session && !chat.fresh && session.id === last?.sessionId && session.runtimeId === settings.runtimeId &&
+      session.worktreePath === worktree.worktreePath && session.worktreeId === worktree.id;
+    return same && !await this.options.leavesSession(session.id, settings) ? session : undefined;
   }
 
   private async startSide(task: Task, asked: Chat, message: ChatMessage, beyondLimit: boolean, stopped: () => boolean): Promise<RunRecord> {
@@ -416,8 +498,16 @@ export class ChatTurns implements ChatTurnPort {
     // Another agent's model means nothing to this one, so only its own last choice carries over.
     const own = last?.runtimeId === runtimeId ? withoutConnection(readOnly ? last.requestedSettings : carriedSettings(last)) : undefined;
     const ofTask = task.runtimeId === runtimeId ? task.agentSettings : undefined;
+    // An effort belongs to its model: another one can lack it, and its agent then refuses the turn.
+    const fits = (settings: AgentExecutionSettings | undefined) => {
+      if (!settings || !choice?.model || !settings.model || settings.model === choice.model) return settings;
+      const { reasoningEffort: _effort, serviceTier: _tier, ...rest } = settings;
+      return rest;
+    };
+    // What the agent may do is the task's own: its last turn can have had more, for that turn alone (`BotTurnPort.lend`).
+    const access = chat.kind === 'MAIN' && ofTask ? accessIn(ofTask) : undefined;
     return {
-      ...mergeRunSettings({ readOnly, settings: [ofTask, own, defaults, choice].filter(Boolean) as AgentExecutionSettings[] }),
+      ...mergeRunSettings({ readOnly, settings: [fits(ofTask), fits(own), access, fits(defaults), choice].filter(Boolean) as AgentExecutionSettings[] }),
       runtimeId
     };
   }
@@ -431,15 +521,20 @@ export class ChatTurns implements ChatTurnPort {
   /** What a session has to know about its task besides the words. */
   private async sessionBlocks(task: Task): Promise<string[]> {
     const source = task.remoteSource;
-    if (!source) return [];
-    const snapshot = await this.options.readArtifact(source.snapshotArtifactId)
+    const snapshot = source && await this.options.readArtifact(source.snapshotArtifactId)
       .then((text) => parseRemoteWorkSnapshot(text, source.number), () => undefined);
-    return [appBlock(buildRemoteWorkContext(source, snapshot))];
+    return [...(source ? [appBlock(buildRemoteWorkContext(source, snapshot))] : []), ...await this.fromBot(task.id)];
+  }
+
+  private async fromBot(taskId: string, message?: ChatMessage): Promise<string[]> {
+    const block = await this.options.bots?.along({ taskId, ...(message ? { message } : {}) });
+    return block ? [block] : [];
   }
 
   /** The app's blocks after a message: who else wrote it, what it points at and what it is about. */
   private async blocks(detail: TaskDetailSnapshot, message: ChatMessage): Promise<string[]> {
     return [
+      ...(message.chatId === detail.task.id ? await this.fromBot(detail.task.id, message) : []),
       ...(message.sender ? [senderBlock(message.sender, { copy: message.chatId !== detail.task.id })] : []),
       ...await Promise.all((message.references ?? []).map(async (reference) =>
         referenceBlock(reference, reference.kind === 'CHAT' ? await this.options.chatFacts(reference.chatId) : undefined))),

@@ -5,6 +5,7 @@ import type { AgentItemRecord, RunRecord } from '../../../shared/contracts';
 import {
   makeAgentItemRecord, makeChatMessage, makeChatRecords, makeInteractionRequest, makeQuestionRequest, makeRunRecord, makeTaskRecord
 } from '../../../testSupport/rendererRecords';
+import { workingStepOf } from '../../../shared/overviewRunActivity';
 import type { LiveMessage } from '../agentSession';
 import { chatThread, type ChatRecords, type ChatThread, type ChatThreadOptions } from './chatThread';
 
@@ -70,6 +71,11 @@ describe('where a message stands', () => {
     expect(placeOf(thread({ chatMessages: [waiting({ held: true })] }, { hostCauses }), 'message-2')).toBe('waits: PAUSED');
     // An old answer of the host does not hold back a message that goes to the working agent now.
     expect(placeOf(thread({ runs: [working], chatMessages: [opened, waiting()] }, { hostCauses }), 'message-2')).toBe('on its way');
+  });
+
+  it.each([[{}, true], [{ held: true }, false], [{ state: 'NOT_SENT' }, false]] as const)('never holds what the app says to a bot, also not before its turn begins (%o)', (change, works) => {
+    const view = thread({ chatMessages: [waiting({ ...change, wake: { notices: ['Look at their projects.'], taskIds: [] } })] }, { bot: { said: [] } });
+    expect([view.blocks, view.waiting, view.working]).toEqual([[], [], works]);
   });
 
   it('says why held messages are held', () => {
@@ -192,6 +198,14 @@ describe('what a working turn does now', () => {
     // Whether a lost agent works is not known, so nothing claims that it does.
     expect(now('RECOVERY_REQUIRED', [said])).toMatchObject({ failure: { cause: 'NO_ANSWER' } });
     expect(now('RECOVERY_REQUIRED', [said]).working).toBeUndefined();
+  });
+
+  it.each([
+    ['a command that runs', [command('npm test', { status: 'IN_PROGRESS', payload: { command: 'npm test' } })], 'Running npm test'],
+    ['words after a step', [command('npm test', { createdAt: at(1) }), makeAgentItemRecord({ createdAt: at(2), payload: { text: 'It is' } })], 'Writing'],
+    ['nothing after a step', [command('npm test', { payload: { command: 'npm test', status: 'completed', exitCode: 0 } })], 'Thinking']
+  ])('gives a list, which reads the stored records alone, the words of the chat: %s', (_name, items, said) => {
+    expect([words(now('RUNNING', items)), workingStepOf(run({ status: 'RUNNING' }), items).words]).toEqual([said, said]);
   });
 });
 

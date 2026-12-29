@@ -35,10 +35,17 @@ export interface ClientToolAuthority extends Omit<ClientToolSessionIdentity, 'to
   runId: string;
 }
 
+/** One call of a tool. `callId` names it within its run, so a call that comes twice is known. */
+export interface ClientToolCall {
+  runId: string;
+  callId: string;
+  arguments: unknown;
+}
+
 /** Executes one app-owned tool for the run that holds its grant. */
 export interface ClientToolHandler {
   definition: ClientToolDefinition;
-  call(input: { runId: string; arguments: unknown }): Promise<ClientToolResult>;
+  call(input: ClientToolCall): Promise<ClientToolResult>;
 }
 
 export interface ClientToolBridgeOptions {
@@ -77,7 +84,7 @@ interface StoredSessionGrant {
 
 type BridgeRequest =
   | { method: 'definitions' }
-  | { method: 'call'; name: string; arguments: unknown };
+  | { method: 'call'; name: string; callId: string; arguments: unknown };
 
 interface BridgeResponse {
   ok: boolean;
@@ -187,8 +194,8 @@ export class ClientToolBridge {
   }
 
   /** Runs one tool for an in-process caller that has already admitted the run; MCP processes use the grant endpoint. */
-  invoke(input: { tool: string; runId: string; arguments: unknown }): Promise<ClientToolResult> {
-    return this.requireHandler(input.tool).call({ runId: input.runId, arguments: input.arguments });
+  invoke({ tool, ...call }: ClientToolCall & { tool: string }): Promise<ClientToolResult> {
+    return this.requireHandler(tool).call(call);
   }
 
   shutdown(): Promise<void> {
@@ -305,7 +312,7 @@ export class ClientToolBridge {
           return writeResponse(response, 409, { ok: false, error: unavailable });
         }
         if (grant.active !== active) return writeResponse(response, 409, { ok: false, error: ended });
-        const result = await handler.call({ runId: active.authority.runId, arguments: body.arguments });
+        const result = await handler.call({ runId: active.authority.runId, callId: body.callId, arguments: body.arguments });
         if (grant.active !== active || !(await this.authorize(active.authority, set, body.name))) {
           if (grant.active === active) await this.revokeGrant(grant.id);
           return writeResponse(response, 409, { ok: false, error: ended });
@@ -395,10 +402,11 @@ function parseRequest(value: string): BridgeRequest {
   if (
     record.method === 'call' &&
     typeof record.name === 'string' &&
-    keys.every((key) => ['method', 'name', 'arguments'].includes(key)) &&
+    typeof record.callId === 'string' && record.callId.length > 0 && record.callId.length <= 200 &&
+    keys.every((key) => ['method', 'name', 'callId', 'arguments'].includes(key)) &&
     Object.prototype.hasOwnProperty.call(record, 'arguments')
   ) {
-    return { method: 'call', name: record.name, arguments: record.arguments };
+    return { method: 'call', name: record.name, callId: record.callId, arguments: record.arguments };
   }
   throw new Error('The client-tool request is invalid.');
 }

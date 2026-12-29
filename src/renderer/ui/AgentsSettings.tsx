@@ -195,11 +195,14 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const [switching, setSwitching] = useState(false);
   const active = choosing ? { ...kept, [agent.id]: choosing } : kept;
   const mine = connections.filter((connection) => connection.runtimeId === agent.id);
-  const own = connections.find((connection) => connection.id === systemConnectionId(agent.id))?.own;
+  const system = connections.find((connection) => connection.id === systemConnectionId(agent.id));
+  const own = system?.own;
   // Where nothing is chosen or connected, the first way stands ready with its step. The sign-in or the
   // key makes it the agent's source, and until then the row says that nothing is connected.
   const source = chosenSource(mine, active, agent.id);
   const chosen = source ?? sourceOptions(mine, agent)[0];
+  // Until its program was asked, nobody knows whether the person is signed in there, so nothing is offered in its place.
+  const looking = !source && system?.unread === true;
   const untouched = !source && chosen?.kind !== 'system' && chosen?.state === 'disconnected';
   // Its own login is a way only where one was found (or it is the source already); one found that
   // cannot run is offered disabled, with why under the ways.
@@ -220,7 +223,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   // Why the person's own does not run, beside the download that replaces it.
   const replaced = download ? readiness.diagnostics.find((diagnostic) => diagnostic.code === 'RUNTIME_REPLACED') : undefined;
   const state: AgentSourceState = !on ? { text: 'Off' } : missing ? { text: 'Not found' }
-    : blocked ? { text: blocked, tone: 'blocked' }
+    : blocked ? { text: blocked, tone: 'blocked' } : looking ? { text: 'Looking…' }
       : agentSourceState(untouched ? undefined : chosen, agent, download);
   const choose = async (connection: ConnectionSummary) => {
     if (connection.id === chosen?.id) return;
@@ -267,11 +270,11 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   return (
     <Row group={agent.displayName} lead={agentMark(agent)} name={agent.displayName} end={<State tone={settingTone(state.tone)}>{state.text}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
       {on && !missing && !blocked && replaced ? <Text block role="note" tone="waiting">{replaced.message}</Text> : null}
-      {on && !missing && !blocked && chosen
+      {on && !missing && !blocked && !looking && chosen
         ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />
         : null}
       {on && !missing && !blocked && heldOwn ? <Text block role="note"><FactLine facts={heldOwn} /></Text> : null}
-      {on && !missing && !blocked && (chosen?.state !== 'connected' || download) ? <Text block role="note">You use your own account, under the provider's terms.</Text> : null}
+      {on && !missing && !blocked && !looking && (chosen?.state !== 'connected' || download) ? <Text block role="note">You use your own account, under the provider's terms.</Text> : null}
       {on && sandbox ? (
         <Stack gap="items">
           <Text block role="note" tone="waiting">{sandbox.message}</Text>

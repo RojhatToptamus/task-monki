@@ -40,7 +40,7 @@ const started = page({
 
 function show(ops: OperationStubs, initial: ChatsPlace = {}, maker: Partial<ProjectMaker> = {}, known = repositories) {
   const host = testHost({ updateChat: vi.fn(async () => undefined), warmTask: vi.fn(async () => undefined), readChatWaits: async () => ({}), ...ops });
-  const calls = { onOpenTask: vi.fn(), onFind: vi.fn(), onEffect: vi.fn() };
+  const calls = { onOpenTask: vi.fn(), onProject: vi.fn(), onBotSettings: vi.fn(), onAgents: vi.fn(), onFind: vi.fn(), onEffect: vi.fn() };
   const notices: Array<{ message: string; undo?: () => void }> = [];
   const places: ChatsPlace[] = [];
   const projects: ProjectMaker = { place: async () => '~/code', choose: async () => undefined, create: vi.fn(never), ...maker };

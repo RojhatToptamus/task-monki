@@ -43,7 +43,7 @@ describe('A chat without a project', () => {
     // Two ideas have nothing in common: neither agent is told of the other's, or can read it.
     expect(s.agent.startedTurns.at(-1)!.prompt).not.toContain('list_chats');
     const tool = (name: string, input: unknown) => (s.service as unknown as { chatLinks: ChatLinks }).chatLinks.handlers()
-      .find((handler) => handler.definition.name === name)!.call({ runId: second.run.id, arguments: input });
+      .find((handler) => handler.definition.name === name)!.call({ runId: second.run.id, callId: randomUUID(), arguments: input });
     expect((await tool('list_chats', {})).text).not.toContain(first.taskId);
     await expect(tool('read_chat', { chat: first.taskId })).rejects.toThrow('No other chat');
   }, TIMEOUT);

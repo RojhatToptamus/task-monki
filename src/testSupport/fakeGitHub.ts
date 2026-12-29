@@ -6,6 +6,7 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import { git } from '../core/git/gitCli';
+import { inspectGitDiffEvidence } from '../shared/diffEvidence';
 import { writeFakeSsh } from './fakeExecutable';
 
 /** An issue or pull request the fake platform serves. */
@@ -42,11 +43,16 @@ export interface FakeGitHubItem {
    * Actions job is that job, in that run.
    */
   checks?: Array<{ name: string; bucket: 'pass' | 'fail' | 'pending' | 'skipping' | 'cancel'; state?: string; workflow?: string; link?: string; status?: true }>;
+  /** The commit that these checks ran for. Without it they stand for every head, and with it a new one has none yet, as on GitHub. */
+  checksOf?: string;
+  /** Whether these two commits change the same lines, which the fake finds with Git as it reads them. */
+  sides?: { of: string; collide: boolean };
   /** GitHub Actions job logs by job id. */
   jobLogs?: Record<string, string>;
   /** How the pull request was merged, when the fake merged it, and by whom. */
   mergedWith?: string;
   mergedBy?: string;
+  mergedAt?: string;
   /** Workflow runs whose failed jobs were asked to run again, by run id. */
   reruns?: number[];
   /** GitHub's reason for refusing a merge, such as a required check that has not run. */
@@ -179,6 +185,8 @@ const itemUrl = (item) => 'https://github.com/' + repoOf(item) + '/' + (item.kin
 // As on GitHub, a same-repository pull request follows its branch, and refs/pull/N/head follows the head.
 // A merged or closed one keeps reporting the head it ended at.
 function followHeads(state, hostRoot, execFileSync, path) {
+  // As on GitHub: two sides that change the same lines cannot merge.
+  const collides = (gitDir, base, head) => { try { execFileSync('git', ['--git-dir', gitDir, 'merge-tree', '--write-tree', base, head], { stdio: 'ignore' }); return false; } catch (error) { return error.status === 1; } };
   const revParse = (gitDir, ref) => { try { return execFileSync('git', ['--git-dir', gitDir, 'rev-parse', '--verify', '--quiet', ref], { encoding: 'utf8' }).trim(); } catch { return undefined; } };
   for (const item of state.items) {
     if (item.kind !== 'PULL_REQUEST') continue;
@@ -195,7 +203,10 @@ function followHeads(state, hostRoot, execFileSync, path) {
     } else {
       item.headRefOid = revParse(gitDir, 'refs/pull/' + item.number + '/head') ?? item.headRefOid;
     }
+    if (item.checksOf && item.checksOf !== item.headRefOid) item.checks = [];
     item.baseRefOid = revParse(gitDir, 'refs/heads/' + (item.baseRefName ?? 'main')) ?? item.baseRefOid;
+    const sides = item.baseRefOid + ' ' + item.headRefOid;
+    if (item.sides?.of !== sides) item.sides = { of: sides, collide: Boolean(item.baseRefOid && item.headRefOid) && collides(gitDir, item.baseRefOid, item.headRefOid) };
   }
 }
 // A check in GitHub's rollup, as GraphQL returns it: its status is where the run is, its conclusion how it ended.
@@ -235,9 +246,9 @@ function checkSuites(item) {
 function prView(item) {
   return {
     number: item.number, url: itemUrl(item), state: item.state ?? 'OPEN', isDraft: Boolean(item.isDraft),
-    mergedAt: item.state === 'MERGED' ? '2026-10-02T00:00:00Z' : null, reviewDecision: item.reviewDecision ?? '', statusCheckRollup: (item.checks ?? []).map(checkRun),
+    mergedAt: item.state === 'MERGED' ? item.mergedAt ?? '2026-10-02T00:00:00Z' : null, mergedBy: item.mergedBy ? { login: item.mergedBy } : null, reviewDecision: item.reviewDecision ?? '', statusCheckRollup: (item.checks ?? []).map(checkRun),
     headRefOid: item.headRefOid, headRefName: item.headRefName, baseRefName: item.baseRefName,
-    mergeable: 'MERGEABLE', mergeStateStatus: item.mergeStateStatus ?? (item.isDraft ? 'DRAFT' : 'CLEAN'), title: item.title,
+    mergeable: item.sides?.collide ? 'CONFLICTING' : 'MERGEABLE', mergeStateStatus: item.mergeStateStatus ?? (item.isDraft ? 'DRAFT' : item.sides?.collide ? 'DIRTY' : 'CLEAN'), title: item.title,
     headRepository: { name: (item.headRepository ?? repoOf(item)).split('/')[1] },
     headRepositoryOwner: { login: (item.headRepository ?? repoOf(item)).split('/')[0] },
     isCrossRepository: Boolean(item.isCrossRepository)
@@ -313,7 +324,8 @@ export interface FakeGitHub {
   /**
    * Serves the hosted repositories over Git's smart HTTP on loopback, as github.com does: every
    * request needs a token that may read the repository, and a push one that may write it.
-   * `holdPush` runs before each push is served, for looking at the machine while one is under way.
+   * `holdPush` runs before each push is served, for looking at the machine while one is under way. `gone`: whoever
+   * pushes hung up, and nothing of it is served.
    */
   serveGit(options?: FakeGitServeOptions): Promise<FakeGitServer>;
   /** The next `count` GraphQL queries whose text holds `match` fail as GitHub's do when it breaks while answering. */
@@ -323,7 +335,7 @@ export interface FakeGitHub {
 }
 
 export interface FakeGitServeOptions {
-  holdPush?: () => Promise<void>;
+  holdPush?: (gone: Promise<void>) => Promise<void>;
   /** Repositories, as `owner/name`, that anyone may read without a token, as GitHub's public ones. */
   publicRepositories?: readonly string[];
   /**
@@ -534,15 +546,22 @@ async function serveApi(statePath: string, hostRoot: string, lock: StateLock): P
       if (!token) return answer(401, { message: 'Bad credentials' });
       const [, method, owner, repo, rest] = repoRoute as unknown as [string, string, string, string, string];
       const permission: FakeGitHubPermission = /^actions\//u.test(rest) ? 'actions'
-        : /requested_reviewers|^issues\/|^collaborators\//u.test(rest) ? 'pull_requests' : 'contents';
+        : /requested_reviewers|\/files$|^issues\/|^collaborators\//u.test(rest) ? 'pull_requests' : 'contents';
       if (!fakeGitHubAccess(state, token, `${owner}/${repo}`, permission, method === 'GET' ? 'read' : 'write')) {
         return answer(403, { message: 'Resource not accessible by personal access token' });
       }
       fakePulls.followHeads(state, hostRoot, execFileSync, path);
-      const pull = /^(?:pulls|issues)\/(\d+)\/(merge|requested_reviewers|comments)$/u.exec(rest);
+      const pull = /^(?:pulls|issues)\/(\d+)\/(merge|requested_reviewers|comments|files)$/u.exec(rest);
       const item = pull && state.items.find((candidate) => candidate.kind === 'PULL_REQUEST' && candidate.owner === owner && candidate.repo === repo && candidate.number === Number(pull[1]));
       if (pull && !item) return answer(404, { message: 'Not Found' });
       const actor = token.user;
+      if (item && pull![2] === 'files' && method === 'GET') {
+        const [page, size] = [Number(url.searchParams.get('page') ?? 1), Number(url.searchParams.get('per_page') ?? 30)];
+        const files = changedInGit(path.join(hostRoot, owner, `${repo}.git`), item.baseRefOid ?? item.baseRefName ?? 'main', `refs/pull/${item.number}/head`);
+        return answer(200, files.slice((page - 1) * size, page * size).map(({ path: filename, oldPath, status, ...file }) => ({
+          filename, status: status === 'deleted' ? 'removed' : status, ...(oldPath ? { previous_filename: oldPath } : {}), changes: file.additions + file.deletions, ...file
+        })));
+      }
       // A person who may not push may not merge.
       if (item && pull![2] === 'merge' && method === 'PUT' && ['read', 'triage', 'none'].includes(item.roles?.[actor] ?? 'write')) {
         return answer(403, { message: 'Must have push access to this repository.' });
@@ -550,11 +569,13 @@ async function serveApi(statePath: string, hostRoot: string, lock: StateLock): P
       if (item && pull![2] === 'merge' && method === 'PUT') {
         if ((item.state ?? 'OPEN') !== 'OPEN') return answer(405, { message: 'Pull Request is not mergeable' });
         if (item.isDraft) return answer(405, { message: 'Pull Request is still a draft' });
+        if (item.sides?.collide) return answer(405, { message: 'Pull Request has merge conflicts' });
         if (item.mergeRefusal) return answer(405, { message: item.mergeRefusal });
         if (body.sha !== item.headRefOid) return answer(409, { message: 'Head branch was modified. Review and try the merge again.' });
         item.state = 'MERGED';
         item.mergedWith = String(body.merge_method ?? 'merge');
         item.mergedBy = actor;
+        item.mergedAt = new Date().toISOString();
         await save(state);
         return answer(200, { sha: item.headRefOid, merged: true, message: 'Pull Request successfully merged' });
       }
@@ -641,7 +662,9 @@ function unreadable(state: FakeGitHubState, token: FakeGitHubToken, repository: 
  * open pull requests of a branch, and a pull request's review feedback. A token that may not read
  * the repository's pull requests is refused as GitHub refuses it.
  */
-function graphql(state: FakeGitHubState, token: FakeGitHubToken, query: string, variables: Record<string, unknown>): unknown {
+function graphql(shared: FakeGitHubState, token: FakeGitHubToken, query: string, variables: Record<string, unknown>): unknown {
+  // Whoever asks is the viewer.
+  const state: FakeGitHubState = { ...shared, viewer: token.user };
   if (/^\s*mutation/u.test(query)) return graphqlMutation(state, token, query, variables);
   const searched = typeof variables.q === 'string' ? /\brepo:(\S+)/u.exec(variables.q)?.[1] : undefined;
   const named = searched ?? `${String(variables.owner ?? '')}/${String(variables.name ?? '')}`;
@@ -696,8 +719,8 @@ function graphql(state: FakeGitHubState, token: FakeGitHubToken, query: string, 
       defaultBranchRef: { name: 'main' },
       pullRequest: item ? {
         headRefName: item.headRefName, baseRefName: item.baseRefName ?? 'main', isCrossRepository: Boolean(item.isCrossRepository),
-        headRefOid: item.headRefOid, isDraft: Boolean(item.isDraft), mergeable: 'MERGEABLE',
-        mergeStateStatus: item.mergeStateStatus ?? (item.isDraft ? 'DRAFT' : 'CLEAN'), reviewDecision: item.reviewDecision ?? null
+        headRefOid: item.headRefOid, isDraft: Boolean(item.isDraft), mergeable: item.sides?.collide ? 'CONFLICTING' : 'MERGEABLE',
+        mergeStateStatus: item.mergeStateStatus ?? (item.isDraft ? 'DRAFT' : item.sides?.collide ? 'DIRTY' : 'CLEAN'), reviewDecision: item.reviewDecision ?? null
       } : null
     } } };
   }
@@ -839,7 +862,10 @@ async function serveGit(hostRoot: string, statePath: string, options: FakeGitSer
     }
     const gitDir = path.join(hostRoot, owner, `${repo}.git`);
     if (!(await fs.stat(gitDir).catch(() => undefined))?.isDirectory()) return answer(404, 'Repository not found.');
-    if (service === 'git-receive-pack' && route !== 'info/refs') await options.holdPush?.();
+    if (service === 'git-receive-pack' && route !== 'info/refs') {
+      await options.holdPush?.(new Promise((resolve) => { response.once('close', () => resolve()); }));
+      if (response.destroyed) return;
+    }
     record.status = await runGitBackend(request, response, hostRoot, `/${owner}/${repo}.git/${route}`, url.search.slice(1));
   }
   await new Promise<void>((resolve) => server.listen(options.port ?? 0, '127.0.0.1', resolve));
@@ -856,6 +882,16 @@ async function serveGit(hostRoot: string, statePath: string, options: FakeGitSer
       server.close(() => resolve());
     })
   };
+}
+
+/** What `to` changes since it left `from`, in a hosted repository: one entry for each file, with its lines from the first hunk on. */
+export function changedInGit(gitDir: string, from: string, to: string): Array<{ path: string; oldPath?: string; status: string; additions: number; deletions: number; patch?: string }> {
+  const diff = execFileSync('git', ['--git-dir', gitDir, 'diff', '--no-color', '--find-renames', `${from}...${to}`], { encoding: 'utf8' });
+  const parts = diff.split(/^diff --git /mu).slice(1);
+  return inspectGitDiffEvidence(diff).files.map(({ path: name, oldPath, status, additions, deletions }, index) => {
+    const lines = parts[index]!.indexOf('\n@@');
+    return { path: name, ...(status === 'renamed' && oldPath ? { oldPath } : {}), status, additions, deletions, ...(lines < 0 ? {} : { patch: parts[index]!.slice(lines + 1).trimEnd() }) };
+  });
 }
 
 /** A certificate for `host` (`github.com`, `gitlab.com`) of a fake's own, made once with the machine's openssl. */

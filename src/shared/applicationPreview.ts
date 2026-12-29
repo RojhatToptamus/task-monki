@@ -5,6 +5,9 @@ import type {
   SecretRequirement
 } from 'previewhost';
 
+/** What the person asks the Preview agent for with one press. */
+export const DRAFT_REQUEST = 'Draft a preview configuration for this project.';
+
 export interface PreviewConfigurationFile {
   name: 'preview.yaml' | 'preview.yml';
   text: string;

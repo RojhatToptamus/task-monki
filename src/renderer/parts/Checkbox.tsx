@@ -16,12 +16,14 @@ export function Checkbox({ label, note, among, checked, disabled, onChange }: { 
 }
 
 /** Any number of a few, all in view: beside each other, or with a note under each other. A long list gets a search that `finds` names. */
-export function Checkboxes<T extends string>({ label, options, chosen, finds, disabled, onChange }: {
+export function Checkboxes<T extends string>({ label, options, chosen, finds, whole, disabled, onChange }: {
   /** Its name, where no `Field` gives it. */
   label?: string;
   options: readonly { value: T; label: string; note?: string }[];
   chosen: readonly T[];
   finds?: string;
+  /** The names have to be read, so each has a line of its own. */
+  whole?: boolean;
   disabled?: boolean | undefined;
   onChange(chosen: T[]): void;
 }) {
@@ -31,7 +33,7 @@ export function Checkboxes<T extends string>({ label, options, chosen, finds, di
   const found = words ? options.filter((option) => `${option.label} ${option.note ?? ''}`.toLocaleLowerCase().includes(words)) : options;
   return <>
     {finds && options.length > SHORT_LIST ? <SearchField label={finds} value={query} disabled={disabled ?? false} onChange={setQuery} /> : null}
-    <div className="p-checks" role="group" aria-label={label} aria-labelledby={label ? undefined : field.name} data-notes={options.some((option) => option.note) || undefined}>
+    <div className="p-checks" role="group" aria-label={label} aria-labelledby={label ? undefined : field.name} data-lines={whole || options.some((option) => option.note) || undefined}>
       {found.map((option) => (
         <Checkbox key={option.value} label={option.label} note={option.note} checked={chosen.includes(option.value)} disabled={disabled}
           onChange={(checked) => onChange(checked ? [...chosen, option.value] : chosen.filter((value) => value !== option.value))} />

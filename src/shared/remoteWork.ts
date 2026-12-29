@@ -148,8 +148,28 @@ export const REMOTE_WORK_LIMITS = {
   comments: 10,
   labels: 20,
   listItems: 30,
+  /** The changed files of a pull request that are read, a hundred at a time. */
+  files: 300,
   query: 256
 } as const;
+
+/** One file of a pull request, as its platform compares it with the target. */
+export interface RemoteChangedFile {
+  path: string;
+  /** Its path before, where it was renamed. */
+  oldPath?: string;
+  status: 'added' | 'deleted' | 'renamed' | 'modified';
+  additions: number;
+  deletions: number;
+  /** The lines as Git writes them. Absent where the platform shows none: a picture, or a change that is too large for it. */
+  patch?: string;
+}
+
+export interface RemoteChange {
+  files: RemoteChangedFile[];
+  /** There are more than are read. */
+  more?: true;
+}
 
 /** The remote text a task captured, as stored in its `remote-source` artifact. */
 export interface RemoteWorkSnapshot {

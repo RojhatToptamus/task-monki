@@ -1,8 +1,10 @@
+import { BOT_TABLES_SQL } from './botTables';
+
 /** "TMKI". Registered locally to reject unrelated SQLite files. */
 export const APP_DATABASE_APPLICATION_ID = 0x544d4b49;
 
-/** A database holds this schema or is refused: no step changes an existing one. */
-export const APP_DATABASE_SCHEMA_VERSION = 2;
+/** A database holds this schema, is brought to it by the steps of `schemaSteps.ts`, or is refused. */
+export const APP_DATABASE_SCHEMA_VERSION = 3;
 
 /**
  * Every table of the application database. A connection's row holds its identity and state, the
@@ -932,4 +934,4 @@ CREATE TABLE provider_active_sources (
   connection_id TEXT NOT NULL CHECK (length(connection_id) BETWEEN 1 AND 128),
   updated_at TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
-`;
+${BOT_TABLES_SQL}`;

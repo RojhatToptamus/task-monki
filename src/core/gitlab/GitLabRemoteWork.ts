@@ -2,13 +2,14 @@ import {
   REMOTE_WORK_LIMITS,
   formatRemoteWorkNumber,
   normalizeRepositoryPath,
+  type RemoteChange,
   type RemoteRepositoryRef,
   type RemoteWorkKind,
   type RemoteWorkRef,
   type RemoteWorkSummary
 } from '../../shared/remoteWork';
 import { RemoteWorkError } from '../remote/RemoteWorkError';
-import { buildRemoteWorkSnapshot, type RemotePullRequest, type RemoteWorkReader } from '../remote/RemoteWorkReader';
+import { buildRemoteWorkSnapshot, readChangedFiles, type RemotePullRequest, type RemoteWorkReader } from '../remote/RemoteWorkReader';
 import { isGitObjectId } from '../git/gitCli';
 import { GitLabApi, gitLabProject, gitLabState } from './GitLabApi';
 
@@ -29,6 +30,15 @@ interface GitLabItem {
   target_project_id?: number;
   sha?: string;
   diff_refs?: { base_sha?: string } | null;
+}
+
+interface GitLabDiff {
+  old_path?: string;
+  new_path?: string;
+  diff?: string;
+  new_file?: boolean;
+  renamed_file?: boolean;
+  deleted_file?: boolean;
 }
 
 interface GitLabNote {
@@ -95,6 +105,24 @@ export class GitLabRemoteWork implements RemoteWorkReader {
       baseSha,
       baseIsMergeBase: true
     };
+  }
+
+  readChange(ref: RemoteWorkRef): Promise<RemoteChange> {
+    return readChangedFiles(async (page, size) => {
+      const rows = await this.api.request<unknown>({
+        repository: ref.repository, endpoint: `projects/${gitLabProject(ref.repository.path)}/merge_requests/${ref.number}/diffs?per_page=${size}&page=${page}`, subject: ref.repository.path
+      });
+      if (!Array.isArray(rows)) throw new RemoteWorkError('FAILED', 'GitLab returned an invalid list.');
+      return (rows as GitLabDiff[]).filter((file) => file.new_path).map((file) => {
+        // GitLab counts no lines. Its diff begins with the first hunk, so no line of it names a file.
+        const lines = (file.diff ?? '').split('\n');
+        return {
+          path: file.new_path!, ...(file.renamed_file && file.old_path ? { oldPath: file.old_path } : {}),
+          status: file.new_file ? 'added' : file.deleted_file ? 'deleted' : file.renamed_file ? 'renamed' : 'modified',
+          additions: lines.filter((line) => line.startsWith('+')).length, deletions: lines.filter((line) => line.startsWith('-')).length, ...(file.diff ? { patch: file.diff } : {})
+        };
+      });
+    });
   }
 
   private async snapshot(ref: RemoteWorkRef, item: GitLabItem) {

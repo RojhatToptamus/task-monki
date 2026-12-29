@@ -248,3 +248,16 @@ intentional profile or model limit.
 
 The harness does not remove Git worktrees, branches, or evidence automatically.
 Cleanup is an explicit operator action after the report has been inspected.
+
+## Measure the words of a bot
+
+`npm run check:bot-words -- --voice sonnet` plays 26 messages and events in a made-up world, through the app's own agents
+and with the words that a bot really gets (`botPrompts.ts`). Code judges each turn by its tool calls and its text. Run it
+before and after a change of those words, because one sentence can change what a small model does. It uses your own account.
+
+- `--voice` is `sonnet`, `haiku` or `luna`. A series passes with 24, 22 or 19 of 26, and without an answer in a wrong language.
+- `--only two-jobs,recall` runs some of them.
+- `--life` plays 30 turns after each other, in sessions that go on. `--then luna` gives the second half to another agent.
+- Before each turn of Codex it reads the five-hour window, and starts none above 60 percent or where it cannot be read.
+
+Every answer and call stands in `.local/bot-words/`.

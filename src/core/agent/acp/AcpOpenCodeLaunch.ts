@@ -1,9 +1,11 @@
-import { CHAT_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
+import { BOT_CLIENT_TOOLS, CHAT_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
 
 /** The OpenCode agent that Task Monki's reviews, refinements, side chats and chats without a task run in: one that Task Monki adds. */
 export const OPENCODE_READ_ONLY_MODE = 'task-monki-read-only';
 /** OpenCode's own read-only agent, in which the Preview conversation runs: it can also ask the person. */
 export const OPENCODE_PREVIEW_MODE = 'plan';
+/** The OpenCode agent that speaks for a bot, which Task Monki adds too. */
+export const OPENCODE_BOT_MODE = 'task-monki-bot';
 /** OpenCode's own agent for work, in which every other turn runs. */
 export const OPENCODE_ASKING_MODE = 'build';
 
@@ -61,6 +63,9 @@ const READ_ONLY_RULES: readonly OpenCodePermissionRule[] = [
   { action: 'read', resource: '*.env.example', effect: 'allow' }
 ];
 
+/** A bot has the app's tools for it and nothing of OpenCode. */
+const BOT_RULES: readonly OpenCodePermissionRule[] = [...rules('deny', ['*']), ...rules('allow', [`${BOT_CLIENT_TOOLS.mcpServerName}_*`])];
+
 /** The person can answer in the Preview conversation: a question, a read outside the worktree, and Task Monki's own tools. */
 const PREVIEW_RULES: readonly OpenCodePermissionRule[] = [
   ...rules('deny', ['*']),
@@ -88,6 +93,13 @@ export const OPENCODE_CONFIG = {
       ...OFFERED,
       description: 'Reads the repository for Task Monki and changes nothing.',
       permissions: READ_ONLY_RULES
+    },
+    [OPENCODE_BOT_MODE]: {
+      ...OFFERED,
+      description: 'Speaks for a bot of Task Monki.',
+      // Any words here take the place of OpenCode's own. One process speaks for every bot, so the rules of each stand in its session.
+      prompt: 'The first block of the first message holds your rules.',
+      permissions: BOT_RULES
     }
   }
 } as const;

@@ -1,6 +1,7 @@
 import type {
   CiRollupRecord,
   GitHubCheckDetailRecord,
+  GitHubCheckStatus,
   GitHubRepositoryRecord,
   MergeSnapshotRecord,
   PullRequestSnapshotRecord,
@@ -21,6 +22,22 @@ import { currentGitHostCredential, lentFor } from '../githost/GitHostLender';
  */
 export interface DeliveryTarget {
   repository: RemoteRepositoryRef;
+}
+
+/** The state of the checks at one commit of a repository. */
+export interface CommitChecks {
+  commit: string;
+  state: 'PASSED' | 'FAILED' | 'RUNNING';
+  /** The names of those that failed. */
+  failed: string[];
+}
+
+/** The checks of a commit together; nothing where it has none that count. */
+export function commitChecks(commit: string, checks: ReadonlyArray<{ name?: string | null; status: GitHubCheckStatus }>): CommitChecks | undefined {
+  const failed = checks.filter(({ status }) => status === 'failed').flatMap(({ name }) => name?.trim() || []);
+  if (checks.every(({ status }) => status === 'skipped')) return undefined;
+  const state = checks.some(({ status }) => status === 'failed') ? 'FAILED' : checks.some(({ status }) => status === 'pending') ? 'RUNNING' : 'PASSED';
+  return { commit, state, failed: [...new Set(failed)] };
 }
 
 /** The remote a delivery pushes through. */
@@ -92,6 +109,10 @@ export interface PullRequestDelivery {
   pushRefusal?(pushOutput: string): string | undefined;
   /** Whether the platform calls the repository a fork of another, where a pull request opened in it reaches no one. */
   isFork(repository: RemoteRepositoryRef): Promise<boolean>;
+  /** The checks of a commit itself, beside any pull request. Nothing where it has none. */
+  commitChecks(repository: RemoteRepositoryRef, commit: string): Promise<CommitChecks | undefined>;
+  /** How many issues are open, with this label or in all. */
+  countIssues(repository: RemoteRepositoryRef, label?: string): Promise<number>;
   preflight(task: Task, worktree: WorktreeRecord, pushRemote?: DeliveryRemote): Promise<Omit<GitHubRepositoryRecord, 'id' | 'checkedAt'>>;
   createOrFindDraftPullRequest(input: {
     worktree: WorktreeRecord;

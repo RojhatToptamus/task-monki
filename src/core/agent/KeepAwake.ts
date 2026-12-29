@@ -3,13 +3,15 @@ import type { AgentRuntimeStore } from './AgentRuntimeStore';
 import { holdsTurn } from './AgentOrchestrator';
 
 /**
- * Whether this computer has to stay awake: while a turn works on it, and the person allows it.
+ * Whether this computer has to stay awake: while a turn works on it, or work goes on by a right that the person gave a
+ * bot until a time, and the person allows it.
  *
  * It reads the committed state of each run, so every way in which a turn ends or begins to wait for
- * the person ends it too. Nothing else asks for it, and the host's end takes it away in main.
+ * the person ends it too. The host's end takes it away in main.
  */
 export class KeepAwake {
   private works = false;
+  private goesOn = false;
   private on = false;
   private stopWatching?: () => void;
 
@@ -26,9 +28,15 @@ export class KeepAwake {
     });
   }
 
+  /** Whether work can go on without the person, by a right of a bot. */
+  keepFor(goesOn: boolean): void {
+    this.goesOn = goesOn;
+    this.settle();
+  }
+
   /** Reads again whether the person allows it. */
   settle(): void {
-    const on = this.stopWatching !== undefined && this.works && this.options.allowed();
+    const on = this.stopWatching !== undefined && (this.works || this.goesOn) && this.options.allowed();
     if (on === this.on) return;
     this.on = on;
     this.options.set(on);

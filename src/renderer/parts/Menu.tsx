@@ -7,7 +7,7 @@ import { Tooltip } from './Tooltip';
 import { piece, pieces } from './piece';
 
 /** What opens a menu: its value in a row of tools or in a form, or its words as a step. With no words it is a sign. */
-const LOOKS = { chip: 'p-chip', field: 'p-select', step: 'p-button', sign: 'p-iconbutton' } as const;
+const LOOKS = { chip: 'p-chip', field: 'p-select', step: 'p-button', word: 'p-word', sign: 'p-iconbutton' } as const;
 
 export interface MenuItem {
   id?: string;
@@ -31,6 +31,8 @@ export interface MenuItem {
   current?: boolean;
   /** Another kind of step than the one above it: a line divides them. */
   separated?: boolean;
+  /** A step inside the menu, such as reading a list: the menu stays open. */
+  keepsOpen?: boolean;
   /** A submenu ("Open with"): the item opens these instead of acting. */
   items?: MenuItem[];
   onSelect?(): void;
@@ -94,7 +96,7 @@ function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOpt
       'aria-current': item.current ? true : undefined,
       textValue: item.label,
       onSelect: (event: Event) => {
-        if (!closeOnSelect) event.preventDefault();
+        if (!closeOnSelect || item.keepsOpen) event.preventDefault();
         item.onSelect?.();
       }
     };
@@ -141,13 +143,13 @@ const fading = (state: PresenceState) => ({ inert: state === 'closed' ? true : u
 
 /**
  * The one menu of steps (DESIGN.md 10), on Radix: a button and what it opens. With `trigger` the button shows its value
- * (`chip` among tools, `field` in a form) or is a step in words (`step`), and without it a sign. A menu of choices that a person
+ * (`chip` among tools, `field` in a form, `word` in a sentence) or is a step in words (`step`), and without it a sign. A menu of choices that a person
  * searches is a `Picker`.
  */
 export function Menu({ className, look = 'chip', selection = 'multiple', choices, align = 'end', side = 'top', wide = false, disabled, label, tooltip, trigger, icon, items, note, open, closeOnSelect = true, onOpenChange }: {
   /** Places the button in its row; its look is `look`. */
   className?: string;
-  look?: 'chip' | 'field' | 'step';
+  look?: 'chip' | 'field' | 'step' | 'word';
   selection?: 'single' | 'multiple';
   /** With a single selection beside other items, the choices' name ("Access"). */
   choices?: string;
@@ -162,7 +164,7 @@ export function Menu({ className, look = 'chip', selection = 'multiple', choices
   tooltip?: string;
   /** The value or the words of the button. */
   trigger?: ReactNode;
-  /** The sign, where the button has no words. */
+  /** The sign, where the button has no words, or before the words of a step. */
   icon?: IconName;
   items: MenuItem[];
   /** One quiet line under the items that explains a limit shared by several of them, or an error. */
@@ -181,7 +183,7 @@ export function Menu({ className, look = 'chip', selection = 'multiple', choices
   const drawn = LOOKS[trigger === undefined ? 'sign' : look];
   const button = <DropdownMenu.Trigger asChild>
     <button ref={(element) => { control.current = element; anchor(element); }} type="button" className={className ? `${drawn} ${className}` : drawn} aria-label={label} disabled={disabled} data-fills={look === 'field' || undefined} data-look={look === 'step' ? 'plain' : undefined}>
-      {trigger === undefined ? <><Icon name={icon ?? 'more'} /><Icon name={icon ?? 'more'} size={13} /></> : look === 'step' ? trigger
+      {trigger === undefined ? <><Icon name={icon ?? 'more'} /><Icon name={icon ?? 'more'} size={13} /></> : look === 'step' ? <>{icon ? <Icon name={icon} /> : null}{trigger}</> : look === 'word' ? trigger
         : <><span className="p-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></>}
     </button>
   </DropdownMenu.Trigger>;

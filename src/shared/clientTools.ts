@@ -6,6 +6,10 @@ export const INSPECT_DESIGN_TOOL_NAME = 'inspect_design';
 export const INSPECT_PREVIEW_TOOL_NAME = 'inspect_preview';
 export const PROPOSE_PREVIEW_CONFIGURATION_TOOL_NAME = 'propose_preview_configuration';
 
+/** What one result of a tool holds at most: so many pictures, and so many bytes of them together. The MCP server takes a response of this size with its Base64 (`MAX_BRIDGE_RESPONSE_BYTES`). */
+export const CLIENT_TOOL_MAX_IMAGES = 5;
+export const CLIENT_TOOL_MAX_IMAGES_BYTES = 12 * 1024 * 1024;
+
 /** A call to each of them: while it runs, once it is over, where it failed, and what it is about. */
 const CLIENT_TOOL_WORDS: Readonly<Record<string, { doing: string; did: string; failed: string; object: string }>> = {
   [INSPECT_DESIGN_TOOL_NAME]: { doing: 'Checking', did: 'Checked', failed: 'Could not check', object: 'the design' },

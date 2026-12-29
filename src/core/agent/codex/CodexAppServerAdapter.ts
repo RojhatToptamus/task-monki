@@ -3,7 +3,7 @@ import type { AgentUsageWindow } from '../../../shared/usageLimits';
 import { codexLimitEnd, codexUsageWindows, mergedRateLimits } from './codexUsage';
 import type { RateLimitSnapshot } from './protocol/generated/v2/RateLimitSnapshot';
 import { CODEX_PROTOCOL_RUNTIME_VERSION } from './protocol/metadata';
-import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT, withLimitEnd } from '../../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON, blockedReason, TURN_LOST_EVENT, withLimitEnd } from '../../../shared/turnFailure';
 import { newestTextPayload } from '../storedMessagePayload';
 import { agentMessageText } from '../../../shared/liveWords';
 import { createHash, randomUUID } from 'node:crypto';
@@ -170,6 +170,7 @@ import type { JsonValue } from './protocol/generated/serde_json/JsonValue';
 import type { DynamicToolSpec } from './protocol/generated/v2/DynamicToolSpec';
 import type { DynamicToolCallResponse } from './protocol/generated/v2/DynamicToolCallResponse';
 import {
+  codexTurnBlocked,
   codexTurnConnectionRefusal,
   describeAccount,
   formatFinalArtifact,
@@ -210,8 +211,10 @@ import {
   type ClientToolResult,
   type ClientToolSet
 } from '../clientTools/ClientToolContract';
+import type { ClientToolCall } from '../clientTools/ClientToolBridge';
 import {
   clientToolSetForMode,
+  BOT_CLIENT_TOOLS,
   CHAT_CLIENT_TOOLS,
   DESIGN_CLIENT_TOOLS,
   isClientToolName,
@@ -223,6 +226,8 @@ import {
   systemConnectionId,
   type OwnInstall
 } from '../../../shared/connections';
+import { BARE_THREAD, joinThreadConfig } from './codexBareThread';
+import { codexHomeOf, prepareCodexBotHome, SIGN_IN_ELSEWHERE, signInIsFile } from './codexBotHome';
 import { CodexChatNamer } from './CodexChatNamer';
 import {
   CodexConnectionSignIn,
@@ -271,11 +276,7 @@ const STREAM_OUTPUT_FLUSH_BYTES = 64 * 1024;
 const STREAM_OUTPUT_MAX_BUFFER_BYTES = 8 * 1024 * 1024;
 const STREAM_OUTPUT_MAX_FAILURES = 2;
 /** Runs one app-owned tool for an admitted Codex dynamic tool call. */
-export type CodexClientToolHandler = (input: {
-  runId: string;
-  tool: string;
-  arguments: unknown;
-}) => Promise<ClientToolResult>;
+export type CodexClientToolHandler = (input: ClientToolCall & { tool: string }) => Promise<ClientToolResult>;
 
 /** Streamed text of one provider item, by the notification that carried it. */
 interface CodexOutputSource {
@@ -308,7 +309,7 @@ class BrowserDevBoundaryViolationError extends Error {
 export interface CodexAppServerAdapterOptions
   extends Omit<
     CodexAppServerSupervisorOptions,
-    'appVersion' | 'credentialsStore' | 'readApiKey'
+    'appVersion' | 'credentialsStore' | 'readApiKey' | 'prepareHome'
   > {
   appVersion?: string;
   restartDelaysMs?: number[];
@@ -324,6 +325,8 @@ export interface CodexAppServerAdapterOptions
   connectionResolver?: AgentConnectionResolver;
   /** Whether the agents of a task's own chat get the tools between chats. */
   chatTools?(): boolean;
+  /** Where Codex has a home for the bots, one for each connection. Without it, it speaks for none. */
+  botHomes?: string;
 }
 
 /** A turn or session names a connection that is not one of Codex's. */
@@ -355,6 +358,8 @@ async function linuxSandboxDiagnostic(): Promise<AgentRuntimeDiagnostic> {
 interface CodexConnectionLane {
   parent: CodexAppServerAdapter;
   connection: AgentConnectionLaunch;
+  /** The home in which it speaks for the bots, and for nobody else. */
+  botHome?: string;
 }
 
 type CodexTaskDomainStore = Pick<
@@ -392,6 +397,8 @@ interface CodexThreadTransportInput {
   config: { [key: string]: JsonValue };
   /** The rules the thread holds apart from its messages. */
   developerInstructions?: string;
+  /** The rules stand in the place of Codex's own, and nothing of Codex beside them. */
+  bare?: boolean;
   dynamicTools: readonly DynamicToolSpec[];
   validateResponse?: (response: CodexThreadMutationResponse) => Promise<void> | void;
 }
@@ -446,7 +453,8 @@ class CodexProviderMutationDeliveryError extends Error {
 /**
  * The Codex runtime. One App Server per connection: this adapter serves the system
  * connection, the person's own `CODEX_HOME`, and keeps a lane, an adapter of its own, for each
- * connection Task Monki signs in, which runs in that connection's home. All run the same Codex
+ * connection Task Monki signs in, which runs in that connection's home. The bots have a lane of their
+ * own on each connection, in a home without anything of the person. All run the same Codex
  * (`resolveCodexRuntime`). Each lane owns its connection's sessions, runs and App Server instances.
  */
 export class CodexAppServerAdapter implements AgentRuntimeAdapter {
@@ -466,6 +474,10 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   /** A lane's connection; absent on the runtime's own adapter, the system connection's. */
   private readonly connectionLaunch?: AgentConnectionLaunch;
   private readonly parentLane?: CodexAppServerAdapter;
+  /** The person's own login is not in Codex's folder, where a home of the bots could find it. */
+  private signInElsewhere = false;
+  /** Whether this lane speaks for the bots. */
+  private readonly forBots: boolean;
   /** The runtime's own adapter's lanes, one per connection it signs in. */
   private readonly connectionLanes = new Map<string, CodexAppServerAdapter>();
   /** The runtime's own folder for read-only turns' HOME (`isolatedHomeDirectory`), until its shutdown. */
@@ -587,11 +599,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       designSkillRoot,
       appVersion,
       connectionResolver: _connectionResolver,
+      botHomes: _botHomes,
       ...supervisorOptions
     } = options;
     this.adapterOptions = { ...options };
     this.connectionLaunch = lane?.connection;
     this.parentLane = lane?.parent;
+    this.forBots = lane?.botHome !== undefined;
     this.connectionId = lane?.connection.connectionId ?? systemConnectionId(CODEX_RUNTIME_DESCRIPTOR.id);
     this.restartDelaysMs = restartDelaysMs ?? [500, 1_000, 2_000];
     this.interruptRequestTimeoutMs = interruptRequestTimeoutMs ?? 5_000;
@@ -601,9 +615,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     this.designSkillRoot = designSkillRoot;
     const connection = lane?.connection;
     // A connection's Codex runs in its own home and reads none of the person's ~/.codex.
-    const environment = connection?.home
-      ? { ...(options.environment ?? process.env), CODEX_HOME: connection.home }
-      : options.environment;
+    const hostEnvironment = options.environment ?? process.env;
+    const home = lane?.botHome ?? connection?.home;
+    const environment = home ? { ...hostEnvironment, CODEX_HOME: home } : options.environment;
     this.sensitiveValues = codexSensitiveEnvironmentValues(environment ?? process.env);
     this.externalToolSettings = normalizeCodexExternalToolSettings(options.toolSettings);
     const readKey = connection?.kind === 'openai-key' ? connection.readKey : undefined;
@@ -624,6 +638,14 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
                   }
                 }
               : {})
+          }
+        : {}),
+      ...(lane?.botHome
+        ? {
+            prepareHome: (executable: string) => prepareCodexBotHome({
+              home: lane.botHome!, executable, environment: hostEnvironment,
+              ...(readKey ? {} : { signInFrom: connection?.home ?? codexHomeOf(hostEnvironment) })
+            })
           }
         : {})
     };
@@ -700,40 +722,49 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     ) {
       throw new Error(CODEX_CONNECTION_MISMATCH_MESSAGE);
     }
-    return this.laneForConnectionId(connectionId);
+    return this.laneForConnectionId(connectionId, await this.isBotSession(sessionId));
   }
 
   /** Whether this adapter owns a stored session's records: its connection's. */
   private async ownsSession(sessionId: string): Promise<boolean> {
     const connectionId = await this.sessionConnectionId(sessionId);
-    return connectionId === undefined ? this.parentLane === undefined : connectionId === this.connectionId;
+    if (connectionId === undefined) return this.parentLane === undefined;
+    return connectionId === this.connectionId && this.forBots === await this.isBotSession(sessionId);
+  }
+
+  private async isBotSession(sessionId: string): Promise<boolean> {
+    const session = await this.taskRuntime.getAgentSession(sessionId);
+    return session !== undefined && (await this.taskStore.getTask(session.taskId))?.botId !== undefined;
   }
 
   /** What serves a connection, found through the composition's resolver (`laneForLaunch`). */
-  private async laneForConnectionId(connectionId: string): Promise<CodexAppServerAdapter> {
-    if (connectionId === systemConnectionId(this.descriptor.id)) this.assertOffered('system');
-    if (connectionId === this.connectionId) return this;
+  private async laneForConnectionId(connectionId: string, forBots = false): Promise<CodexAppServerAdapter> {
+    const system = connectionId === systemConnectionId(this.descriptor.id);
+    if (system) this.assertOffered('system');
+    if (connectionId === this.connectionId && forBots === this.forBots) return this;
     const root = this.runtimeRoot();
-    if (root !== this) return root.laneForConnectionId(connectionId);
-    const existing = this.connectionLanes.get(connectionId);
+    if (root !== this) return root.laneForConnectionId(connectionId, forBots);
+    const existing = this.connectionLanes.get(laneKey(connectionId, forBots));
     if (existing) return existing;
-    const launch = await this.adapterOptions.connectionResolver?.(connectionId);
+    const launch = system ? { connectionId, kind: 'system' as const } : await this.adapterOptions.connectionResolver?.(connectionId);
     if (!launch || launch.connectionId !== connectionId) {
       throw new CodexUnknownConnectionError();
     }
-    return this.laneForLaunch(launch);
+    return this.laneForLaunch(launch, forBots);
   }
 
   /**
    * What serves a connection Task Monki signs in, made on first use. Making it starts nothing: its
    * App Server starts on demand, or for recovery.
    */
-  private async laneForLaunch(launch: AgentConnectionLaunch): Promise<CodexAppServerAdapter> {
+  private async laneForLaunch(launch: AgentConnectionLaunch, forBots = false): Promise<CodexAppServerAdapter> {
     const root = this.runtimeRoot();
-    if (root !== this) return root.laneForLaunch(launch);
+    if (root !== this) return root.laneForLaunch(launch, forBots);
     this.assertOffered(launch.kind);
-    if (launch.kind === 'system' || launch.connectionId === this.connectionId) return this;
-    if (!launch.home) {
+    const { botHomes } = this.adapterOptions;
+    if (forBots && !botHomes) throw new Error('Codex has no home for bots here.');
+    if (!forBots && (launch.kind === 'system' || launch.connectionId === this.connectionId)) return this;
+    if (!launch.home && launch.kind !== 'system') {
       // Codex keeps a connection's threads in its home, a key connection's too.
       throw new Error('A Codex connection needs a home of its own.');
     }
@@ -741,7 +772,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (this.shuttingDown) {
       throw new Error('Codex is shutting down.');
     }
-    const existing = this.connectionLanes.get(launch.connectionId);
+    const key = laneKey(launch.connectionId, forBots);
+    const existing = this.connectionLanes.get(key);
     if (existing) return existing;
     const lane = new CodexAppServerAdapter(
       this.taskStore,
@@ -753,10 +785,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         executable: this.supervisorOptions.executable,
         toolSettings: this.externalToolSettings
       },
-      { connection: { ...launch }, parent: this }
+      {
+        connection: { ...launch }, parent: this,
+        ...(forBots ? { botHome: path.join(botHomes!, launch.connectionId.replace(/[^\w-]/gu, '-')) } : {})
+      }
     );
     this.adoptLane(lane);
-    this.connectionLanes.set(launch.connectionId, lane);
+    this.connectionLanes.set(key, lane);
     return lane;
   }
 
@@ -1111,7 +1146,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         approvalPolicy: input.approvalPolicy,
         approvalsReviewer: input.approvalsReviewer,
         config: codexThreadConfig(input.config),
-        ...(input.developerInstructions ? { developerInstructions: input.developerInstructions } : {})
+        ...(input.bare ? { baseInstructions: input.developerInstructions ?? '', environments: [] }
+          : input.developerInstructions ? { developerInstructions: input.developerInstructions } : {})
       };
       const response: CodexThreadMutationResponse = input.operation === 'thread/resume'
         ? await client.requestMutation(
@@ -1203,7 +1239,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     this.assertTurnClient(input.client, 'turn/start');
     this.pendingRunByProviderThread.set(input.threadId, input.localRunId);
     try {
-      const params: TurnStartParams & { collaborationMode?: CollaborationMode } = {
+      const params: TurnStartParams & { collaborationMode?: CollaborationMode; environments?: [] } = {
         threadId: input.threadId,
         clientUserMessageId: input.localRunId,
         input: [
@@ -1224,7 +1260,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         outputSchema: null,
         ...(input.collaborationMode
           ? { collaborationMode: input.collaborationMode }
-          : {})
+          : {}),
+        ...(this.forBots ? { environments: [] } : {})
       };
       const response = await input.client.requestMutation('turn/start', params);
       this.pendingRunByProviderTurn.set(response.turn.id, input.localRunId);
@@ -1607,6 +1644,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         approvalsReviewer: toApprovalsReviewer(settings),
         config,
         developerInstructions: session.standingRules,
+        bare: this.forBots,
         dynamicTools,
         validateResponse: (response) =>
           this.assertProviderPermissionsOrEnd({
@@ -1815,7 +1853,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
     const attachmentDelivery = prepareCodexAttachmentDelivery({
       prompt: input.prompt,
-      attachments: verifiedAttachments
+      attachments: verifiedAttachments,
+      picturesOnly: this.forBots
     });
     const requiresFirstTurnFence = !session.materialized;
     let client: CodexRpcClient;
@@ -2520,15 +2559,15 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       includeQueued: includePersistedQueuedRuns,
       runtimeId: this.descriptor.id
     });
-    // Each connection that holds an unfinished run.
-    const connectionIds = new Set<string>();
+    // A session of each lane that holds an unfinished run.
+    const lanes = new Map<string, string>();
     for (const run of runs) {
       const connectionId = await this.sessionConnectionId(run.sessionId);
-      if (connectionId !== undefined && connectionId !== this.connectionId) connectionIds.add(connectionId);
+      if (connectionId !== undefined && !await this.ownsSession(run.sessionId)) lanes.set(laneKey(connectionId, await this.isBotSession(run.sessionId)), run.sessionId);
     }
-    for (const connectionId of connectionIds) {
+    for (const sessionId of lanes.values()) {
       try {
-        const lane = await this.laneForConnectionId(connectionId);
+        const lane = await this.laneForSession(sessionId);
         const recovered = await lane.reconcileRuns(includePersistedQueuedRuns);
         result.reconciledSessionIds.push(...recovered.reconciledSessionIds);
         result.recoveryRequiredSessionIds.push(...recovered.recoveryRequiredSessionIds);
@@ -3080,8 +3119,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
    * sessions stay, to be resumed by a new lane. The system connection's Codex is the runtime's.
    */
   private async stopConnection(connectionId: string): Promise<void> {
-    const lane = this.connectionLanes.get(connectionId);
-    if (!lane) return;
+    const keys = [laneKey(connectionId, false), laneKey(connectionId, true)];
+    const lanes = keys.flatMap((key) => this.connectionLanes.get(key) ?? []);
+    if (lanes.length === 0) return;
     const snapshot = await this.taskRuntime.snapshot();
     for (const run of snapshot.runs) {
       if (
@@ -3092,8 +3132,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         throw new Error("Stop this connection's turns before stopping its Codex.");
       }
     }
-    await lane.activeSignIn?.cancel();
-    await this.retireConnectionLanes([connectionId]);
+    for (const lane of lanes) await lane.activeSignIn?.cancel();
+    await this.retireConnectionLanes(keys);
   }
 
   getProviderState(): { preflight: AgentPreflight; models: AgentModel[]; refreshedAt: string } {
@@ -3133,7 +3173,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     try {
       assertProviderPermissionProfile(
         input.settings,
-        input.worktreePath,
+        // Codex opens a bot's thread without an environment. Resuming names the folder again, and each turn takes it away.
+        this.forBots && input.operation === 'thread/start' ? undefined : input.worktreePath,
         input.expectedProfileId,
         input.response
       );
@@ -3530,6 +3571,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     const client = await this.ensureClient();
     const diagnostics: AgentRuntimeDiagnostic[] = [];
     const accountResponse = await client.request('account/read', { refreshToken: false });
+    this.signInElsewhere = Boolean(accountResponse.account) && !await signInIsFile(codexHomeOf(this.supervisorOptions.environment ?? process.env));
     const accountLabel = describeAccount(accountResponse.account);
     const authenticationRequired =
       accountResponse.requiresOpenaiAuth && !accountResponse.account;
@@ -4476,7 +4518,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     let response: DynamicToolCallResponse;
     try {
       response = successfulClientToolResponse(
-        await this.clientToolHandler!({ runId: input.run.id, tool: input.tool, arguments: input.arguments })
+        await this.clientToolHandler!({ runId: input.run.id, callId: input.callId, tool: input.tool, arguments: input.arguments })
       );
     } catch (error) {
       response = failedClientToolResponse(safeClientToolFailure(error));
@@ -6271,7 +6313,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         ? codexTurnConnectionRefusal(turn.error, this.connectionLaunch?.kind)
         : undefined;
     const limitEnd = turn.error?.codexErrorInfo === 'usageLimitExceeded' ? codexLimitEnd(codexUsageWindows(this.rateLimits)) : undefined;
-    const reason = safeTurn.error?.message && limitEnd ? withLimitEnd(safeTurn.error.message, limitEnd) : safeTurn.error?.message;
+    const said = safeTurn.error?.message;
+    const reason = codexTurnBlocked(turn.error) ? blockedReason(said) : said && limitEnd ? withLimitEnd(said, limitEnd) : said;
     const published = await this.persistEventIfRunStatus(
       createDomainEvent({
         type,
@@ -6971,6 +7014,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         approvalsReviewer: toApprovalsReviewer(settings),
         config,
         developerInstructions: session.standingRules,
+        bare: this.forBots,
         dynamicTools,
         validateResponse: (response) =>
           this.assertProviderPermissionsOrEnd({
@@ -7044,6 +7088,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   private runtimeCapabilities(): AgentRuntimeCapabilities {
     return codexCapabilities({
+      ...(!this.adapterOptions.botHomes ? { noBots: 'Codex has no home for bots here.' }
+        // An account that the app signed in keeps its sign-in in a file.
+        : this.signInElsewhere && this.connectionLanes.size === 0 ? { noBots: SIGN_IN_ELSEWHERE } : {}),
       designSkillAccess: this.designSkillPack
         ? { available: true }
         : {
@@ -7088,11 +7135,12 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return set.definitions.map(dynamicToolSpec);
   }
 
-  /** Design sessions verify in the browser, Preview sessions read and propose its configuration, and a task's own chat finds the others. */
+  /** A bot has its own tools alone. Design sessions verify in the browser, Preview sessions read and propose its configuration, and a task's own chat finds the others. */
   private async clientToolSetForSession(session: AgentSessionRecord): Promise<ClientToolSet | undefined> {
     if (session.role === 'PREVIEW') return PREVIEW_CLIENT_TOOLS;
     const task = await this.taskStore.getTask(session.taskId);
     if (session.role !== 'PRIMARY') return undefined;
+    if (task?.botId) return BOT_CLIENT_TOOLS;
     if (task?.kind === 'DESIGN') return DESIGN_CLIENT_TOOLS;
     return this.clientToolHandler && this.chatTools?.() ? CHAT_CLIENT_TOOLS : undefined;
   }
@@ -7128,14 +7176,14 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   /**
-   * The folders a restricted turn's Codex reads to run (`codexRuntimeReadRoots`): the running App
-   * Server's own Codex.
+   * The folders a restricted turn's Codex reads to run: the running App Server's own Codex
+   * (`codexRuntimeReadRoots`), and the Node that its commands find (`codexNode`).
    */
   private async runtimeReadRoots(): Promise<string[]> {
     await this.ensureClient();
     const executable = this.supervisor.currentServer?.executable;
     if (!executable) throw runtimeDeliveryError(new Error('Codex did not name the executable it runs for this turn.'));
-    return codexRuntimeReadRoots(executable);
+    return [...codexRuntimeReadRoots(executable), ...this.supervisor.nodeReadRoots];
   }
 
   private async permissionProfileConfigForSession(
@@ -7203,6 +7251,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       await this.ensureClient();
       Object.assign(config, await this.readOnlyMcpConfig(session.worktreePath));
     }
+    if (this.forBots) return joinThreadConfig(config, await this.readOnlyMcpConfig(session.worktreePath), BARE_THREAD);
     return {
       ...config,
       ...codexGitSubprocessConfig({
@@ -7643,6 +7692,11 @@ function codexRuntimeOperationId(action: string, ...identity: unknown[]): string
   return `codex:${action}:${fingerprint}`;
 }
 
+/** Under which name a runtime keeps the lane of a connection, and the one of its bots. */
+function laneKey(connectionId: string, forBots: boolean): string {
+  return forBots ? `bots:${connectionId}` : connectionId;
+}
+
 function activityLabelForClientTool(tool: string): string {
   return clientToolActivityLabel(tool) ?? 'Using a Task Monki tool';
 }
@@ -7669,14 +7723,7 @@ function successfulClientToolResponse(
     success: true,
     contentItems: [
       { type: 'inputText', text: result.text },
-      ...(result.image
-        ? [
-            {
-              type: 'inputImage' as const,
-              imageUrl: `data:${result.image.mimeType};base64,${result.image.bytes.toString('base64')}`
-            }
-          ]
-        : [])
+      ...(result.images ?? []).map(({ mimeType, bytes }) => ({ type: 'inputImage' as const, imageUrl: `data:${mimeType};base64,${bytes.toString('base64')}` }))
     ]
   };
 }
@@ -7924,13 +7971,13 @@ function postAcknowledgementPersistenceError(
 
 function assertProviderPermissionProfile(
   settings: AgentExecutionSettings,
-  worktreePath: string,
+  worktreePath: string | undefined,
   expectedProfileId: string,
   response: unknown
 ): void {
   const evidence = response as CodexPermissionProfileEvidence;
   assertCodexPermissionProfileEvidence({
-    worktreePath,
+    ...(worktreePath === undefined ? {} : { worktreePath }),
     expectedProfileId,
     response: evidence
   });

@@ -71,6 +71,14 @@ export class DatabaseVersionError extends SqlitePersistenceError {
   }
 }
 
+/** The disk has no room for what an update does to the database, which stays as it was. */
+export class DatabaseNoRoomError extends SqlitePersistenceError {
+  constructor(neededBytes: number, cause?: unknown) {
+    super(`Task Monki needs ${Math.ceil(neededBytes / 1_000_000)} MB of free space to update its data.`, { kind: 'FULL', cause });
+    this.name = 'DatabaseNoRoomError';
+  }
+}
+
 export interface DatabaseIntegrityIssue {
   kind: 'DATABASE' | 'FOREIGN_KEY';
   detail: string;

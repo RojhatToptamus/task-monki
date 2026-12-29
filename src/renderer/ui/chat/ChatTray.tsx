@@ -20,12 +20,14 @@ import { Text } from '../../parts/Text';
  * What waits, on one ground with the field: each message under its cause, and beside the cause the
  * one step that ends the wait.
  */
-export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time, afterSetup, onEdit, onSendWith, onGoOnLater, plan }: {
+export function ChatTray({ waiting, chatId, host, agent, who, agentName, chosen, time, afterSetup, onEdit, onSendWith, onGoOnLater, plan }: {
   waiting: ReadonlyArray<{ message: ChatMessage; cause: ChatWaitCause }>;
   chatId: string;
   host: ChatHost;
   /** The agent that works now, or the chosen one. */
   agent: string;
+  /** The bot that the person talks with. */
+  who?: string | undefined;
   agentName(runtimeId: string): string;
   /** The agent the next message goes to. */
   chosen: string;
@@ -48,7 +50,7 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, chosen, time
     const until = !setup && cause.kind === 'PAUSED' && cause.pause?.cause === 'LIMIT' && !passed(cause.pause.until) ? cause.pause.until : undefined;
     const { words, needsPerson } = setup ? { words: 'After the setup', needsPerson: false }
       : plan && cause.kind === 'PAUSED' ? { words: goingOnWords(plan, { time }), needsPerson: false }
-        : causeWords(cause, agentName, agent, { time, endSaid: Boolean(until && writing && onGoOnLater) });
+        : causeWords(cause, agentName, agent, { time, who, endSaid: Boolean(until && writing && onGoOnLater) });
     const first = words !== before;
     before = words;
     const step = first && writing && !setup ? stepFor(cause, { host, chatId, chosen, agentName, ...(onSendWith ? { onSendWith } : {}), act }) : undefined;

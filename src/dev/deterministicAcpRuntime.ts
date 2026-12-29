@@ -66,7 +66,8 @@ export function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeP
       modeId: 'read-only',
       policyId: 'deterministic-acp/read-only@v1',
       detail: 'The deterministic test agent answers only reviews, refinements and questions in its read-only mode and writes nothing. Task Monki also compares repository state after the turn.'
-    }
+    },
+    botSession: { modeId: 'default', proven: true }
   };
 }
 
@@ -164,6 +165,8 @@ const findSession = (sessionId) => {
   }
 };
 const ownTurns = new Map();
+// The programs with the app's own tools, as the app names them at each start of a session.
+const toolServers = new Map();
 const pendingPrompts = new Map();
 const pendingPermissions = new Map();
 const pendingQuestions = new Map();
@@ -329,6 +332,76 @@ const insideOwnedRoot = (candidate) => {
   const resolved = path.resolve(candidate);
   return resolved === ownedRoot || resolved.startsWith(ownedRoot + path.sep);
 };
+// Calls the app's tools one after the other through the session's own server, as a provider does, and writes down each answer.
+// An id that is given goes with the call as Claude Code sends it, so a call can come twice.
+async function callTools(sessionId, calls) {
+  const [server] = toolServers.get(sessionId);
+  const child = require('node:child_process').spawn(server.command, server.args, {
+    env: Object.fromEntries(server.env.map(({ name, value }) => [name, value])), stdio: ['pipe', 'pipe', 'ignore']
+  });
+  const waiting = new Map();
+  readline.createInterface({ input: child.stdout }).on('line', (line) => {
+    const answer = JSON.parse(line);
+    waiting.get(answer.id)?.(answer.result ?? { content: [{ type: 'text', text: JSON.stringify(answer.error) }] });
+  });
+  const request = (id, method, params) => new Promise((resolve) => {
+    waiting.set(id, resolve);
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\\n');
+  });
+  try {
+    await request(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'deterministic', version: '1' } });
+    await request(2, 'tools/list', {});
+    for (const [index, { name, arguments: input, id }] of calls.entries()) {
+      const toolCallId = 'deterministic-tool-' + index + '-' + Date.now();
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'mcp__' + server.name + '__' + name, kind: 'other', status: 'in_progress', rawInput: input });
+      const result = await request(3 + index, 'tools/call', { name, arguments: input, ...(id ? { _meta: { 'claudecode/toolUseId': id } } : {}) });
+      const text = result.content.map((part) => part.text ?? '(a picture)').join('\\n');
+      log('tool', { name, input, text });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: result.isError ? 'failed' : 'completed', content: [{ type: 'content', content: { type: 'text', text } }] });
+    }
+  } finally {
+    child.kill();
+  }
+}
+// Runs what is left of a session's commands, one after the other. In its reviewing mode a second model answers first, as the
+// command says ('review'), and hands on what it leaves open. All else is asked, and a refusal ends the turn only where the command says so ('ends').
+const runCommands = (sessionId, promptId) => {
+  const session = sessions.get(sessionId);
+  const [next] = session.commands ?? [];
+  if (!next) {
+    const refused = (session.refused ?? []).join(', ');
+    delete session.refused;
+    saveSession(sessionId);
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', messageId: 'deterministic-commands-' + promptId, content: { type: 'text', text: refused ? 'Done. Left out: ' + refused : 'Done.' } });
+    finish(promptId, 'end_turn');
+    return;
+  }
+  const toolCallId = 'deterministic-command-' + (++permissionCounter);
+  const toolCall = {
+    toolCallId, title: next.command ?? 'Write ' + next.path, kind: next.command ? 'execute' : 'edit', status: 'pending',
+    rawInput: next.command ? { command: next.command, ...(next.cwd ? { cwd: path.resolve(session.cwd, next.cwd) } : {}) } : { path: next.path },
+    ...(next.path ? { locations: [{ path: path.resolve(session.cwd, next.path) }] } : {})
+  };
+  update(sessionId, { sessionUpdate: 'tool_call', ...toolCall });
+  const ended = (allowed, by) => {
+    session.commands.shift();
+    if (!allowed) session.refused = [...(session.refused ?? []), next.command ?? next.path];
+    saveSession(sessionId);
+    log('command', { command: next.command ?? next.path, allowed, by, mode: session.mode });
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: allowed ? 'completed' : 'failed' });
+    if (!allowed && next.ends) {
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', messageId: 'deterministic-commands-' + promptId, content: { type: 'text', text: 'I run this command.' } });
+      return finish(promptId, 'cancelled');
+    }
+    runCommands(sessionId, promptId);
+  };
+  if (session.mode === 'auto' && next.review) return ended(next.review === 'allows', 'reviewer');
+  const requestId = 'deterministic-permission-' + toolCallId;
+  pendingPermissions.set(requestId, { sessionId, promptId, cwd: session.cwd, ended });
+  send({ jsonrpc: '2.0', id: requestId, method: 'session/request_permission', params: {
+    sessionId, toolCall, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }]
+  } });
+};
 const promptText = (message) => JSON.stringify(message.params?.prompt ?? []);
 const finish = (id, stopReason) => send({
   jsonrpc: '2.0',
@@ -439,6 +512,10 @@ input.on('line', (line) => {
       return;
     }
     const allowed = Boolean(outcome && outcome.outcome === 'selected' && outcome.optionId === 'allow');
+    if (pending.ended) {
+      pending.ended(allowed, 'answer');
+      return;
+    }
     if (allowed) fs.writeFileSync(path.join(pending.cwd, 'agent-output.txt'), 'TASK_MONKI_DETERMINISTIC_AGENT_OK\\n');
     update(pending.sessionId, {
       sessionUpdate: 'tool_call_update',
@@ -520,6 +597,7 @@ input.on('line', (line) => {
     }
     const sessionId = 'deterministic-session-' + require('node:crypto').randomUUID();
     sessions.set(sessionId, { ...(source ?? { mode: MODES[0].id, model: MODELS[0].value, effort: 'medium' }), cwd });
+    toolServers.set(sessionId, message.params?.mcpServers ?? []);
     saveSession(sessionId);
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId, ...sessionState(sessions.get(sessionId)) } });
     return;
@@ -530,6 +608,7 @@ input.on('line', (line) => {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32002, message: 'Resource not found' } });
       return;
     }
+    toolServers.set(sessionId, message.params?.mcpServers ?? []);
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId, ...sessionState(sessions.get(sessionId)) } });
     return;
   }
@@ -604,18 +683,25 @@ input.on('line', (line) => {
     // As claude-agent-acp ends a turn Claude Code refused for its sign-in or key: ACP's
     // authRequired error. A usage limit ends as an internal error with its category instead.
     // Either in any mode, so a read-only turn can meet one too.
-    if (prompt.includes('[agent-test:auth-refused]')) {
+    // An agent that takes a chat over reads such a mark in the story of the one before, and it is not about this account.
+    const own = prompt.includes('You take over this chat from') ? prompt.split('[From Task Monki')[0] : prompt;
+    if (own.includes('[agent-test:auth-refused]')) {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Authentication required' } });
       return;
     }
     // A limit that names its end, in so many seconds: [agent-test:limit-for:90].
-    const limitFor = /\\[agent-test:limit-for:(\\d+)\\]/u.exec(prompt);
+    const limitFor = /\\[agent-test:limit-for:(\\d+)\\]/u.exec(own);
     if (limitFor) {
       send({ jsonrpc: '2.0', id: message.id, error: {
         code: -32003,
         message: "You've hit your session limit.",
         data: { poolId: 'plan', meterId: 'five_hour', resetsAt: new Date(Date.now() + Number(limitFor[1]) * 1000).toISOString(), errorKind: 'rate_limit' }
       } });
+      return;
+    }
+    // Its provider refuses the content, said as Grok Build says it.
+    if (own.includes('[agent-test:blocked]')) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'Invalid params', data: { message: "Request blocked: it was blocked under the model provider's usage guidelines.", failure: 'provider' } } });
       return;
     }
     if (prompt.includes('[agent-test:usage-limit]')) {
@@ -626,8 +712,37 @@ input.on('line', (line) => {
       } });
       return;
     }
-    // A question, answered in any mode. With [agent-test:strange-line] it writes a line first that is no message.
-    if (prompt.includes('[agent-test:answer]')) {
+    // These words alone, encoded so that the person did not write them: [agent-test:says:Hello%20there].
+    const says = /\\[agent-test:says:([^\\]]+)\\]/u.exec(prompt);
+    if (says) {
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', messageId: 'deterministic-words', content: { type: 'text', text: decodeURIComponent(says[1]) } });
+      finish(message.id, 'end_turn');
+      return;
+    }
+    // Calls of the app's tools, encoded as the words above: a list of { name, arguments, id? }. Then it answers. A session
+    // without them only reads the words, as the agent of a task that gets what the person wrote to its bot.
+    const calls = /\\[agent-test:calls:([^\\]]+)\\]/u.exec(prompt);
+    if (calls && toolServers.get(sessionId)?.length) {
+      callTools(sessionId, JSON.parse(decodeURIComponent(calls[1]))).then(() => 'The deterministic answer.', (error) => 'The tools failed: ' + error.message).then((text) => {
+        update(sessionId, { sessionUpdate: 'agent_message_chunk', messageId: 'deterministic-answer-message', content: { type: 'text', text } });
+        finish(message.id, 'end_turn');
+      });
+      return;
+    }
+    // Commands to run and files to write, one after the other: a list of { command, cwd?, review? } or { path }, encoded as the
+    // words above. A later turn of the session goes on with what is left, and runs what it hears that it can run now.
+    const words = message.params.prompt.map((block) => block.text ?? '').join('\\n');
+    const commands = /\\[agent-test:commands:([^\\]]+)\\]/u.exec(words);
+    const allowedNow = /You can run this command now:\\n\\n([\\s\\S]+?)\\n\\nRun it once/u.exec(words);
+    if (commands) session.commands = JSON.parse(decodeURIComponent(commands[1]));
+    if (allowedNow) session.commands = [{ command: allowedNow[1] }, ...(session.commands ?? [])];
+    if (session.commands?.length) {
+      session.deaf = words.includes('[agent-test:deaf]') || session.deaf;
+      runCommands(sessionId, message.id);
+      return;
+    }
+    // A question, answered in any mode, as is the word with which a turn starts over that waited for its cancellation. With [agent-test:strange-line] it writes a line first that is no message.
+    if (prompt.includes('[agent-test:answer]') || (session.waited && /^Continue(?:\\n|$)/u.test(words))) {
       if (prompt.includes('[agent-test:strange-line]')) process.stdout.write('not a message\\n');
       // As several agents, it names its session by itself, and later once more.
       if (prompt.includes('[agent-test:names]')) {
@@ -920,6 +1035,8 @@ input.on('line', (line) => {
       return;
     }
     if (prompt.includes('[agent-test:cancel]')) {
+      session.deaf = prompt.includes('[agent-test:deaf]');
+      session.waited = true;
       update(sessionId, {
         sessionUpdate: 'plan',
         entries: [{ content: 'Wait for Task Monki cancellation', priority: 'high', status: 'in_progress' }]
@@ -937,6 +1054,13 @@ input.on('line', (line) => {
   }
   if (message.method === 'session/cancel') {
     const sessionId = message.params?.sessionId;
+    // [agent-test:deaf]: an agent that hears no stop.
+    if (sessions.get(sessionId)?.deaf) return;
+    for (const [requestId, pending] of pendingPermissions) {
+      if (pending.sessionId !== sessionId || !pending.ended) continue;
+      pendingPermissions.delete(requestId);
+      finish(pending.promptId, 'cancelled');
+    }
     clearTimeout(ownTurns.get(sessionId));
     const streaming = streamingPrompts.get(sessionId);
     if (streaming) {

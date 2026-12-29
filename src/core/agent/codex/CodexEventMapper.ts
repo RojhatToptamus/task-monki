@@ -48,6 +48,11 @@ export function codexTurnConnectionRefusal(
   return connectionKind === 'openai-key' ? 'KEY' : 'SIGN_IN';
 }
 
+/** Codex's own names for what its provider refuses to answer. */
+const BLOCKED: readonly unknown[] = ['cyberPolicy', 'bioPolicy', 'misalignmentPolicyViolation'];
+
+export const codexTurnBlocked = (error: TurnError | null | undefined): boolean => BLOCKED.includes(error?.codexErrorInfo);
+
 export function mapModel(model: Model): AgentModel {
   const supportsImages = model.inputModalities.some(
     (modality) => modality.toLowerCase() === 'image'

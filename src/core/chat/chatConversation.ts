@@ -44,7 +44,7 @@ export async function readChatConversation(
     by: turnAuthor(run)
   })));
   return {
-    messages: [...said.map((message) => ({ at: message.createdAt, text: words(message) })), ...answersToQuestions]
+    messages: [...said.map((message) => ({ at: message.createdAt, text: words(message), ...(message.fromBot ? { by: `${message.fromBot.name}, for the person` } : {}) })), ...answersToQuestions]
       .sort((left, right) => left.at.localeCompare(right.at)),
     answers: answers.filter((answer) => answer.text)
   };

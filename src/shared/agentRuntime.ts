@@ -191,6 +191,7 @@ export type AgentRuntimePurpose =
   | 'TASK_SIDE_QUESTION'
   | 'TASK_DESIGN'
   | 'TASK_PREVIEW'
+  | 'TASK_BOT'
   | 'TASK_COMPACTION'
   | 'PROVIDER_SUBAGENT'
   | 'PROMPT_REFINEMENT'
@@ -351,6 +352,8 @@ export interface AgentRuntimeInteractionRecord extends AgentRuntimeTypedRecordBa
   policyWarnings: string[];
   requestRawMessage: AgentProtocolMessageReference;
   decision?: AgentInteractionDecision;
+  /** The app decided it, by a right that the person gave a bot. */
+  answeredBy?: 'APP';
   responseRawMessage?: AgentProtocolMessageReference;
   resolution?: unknown;
   requestedAt: string;

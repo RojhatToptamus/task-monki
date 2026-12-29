@@ -135,6 +135,17 @@ function ways(row: ReturnType<typeof within>) {
 }
 
 describe('Settings › Agents', () => {
+  it('says nothing of a sign-in before the agent on this computer was asked, and offers none in its place', async () => {
+    const { own: _own, ...asked } = CODEX_LOGIN;
+    const host = thisComputer([{ ...asked, state: 'disconnected', unread: true }, OPENAI_KEY, CHATGPT], {});
+    render(<AgentsSettings local={host.local({ keys: host.keys })} />);
+    await cardShown('Codex');
+    expect(rowState('Codex')).toBe('Looking…');
+    expect(card('Codex').queryByRole('button', { name: 'Sign in' })).toBeNull();
+    // It can be switched off meanwhile.
+    expect(card('Codex').getByRole('switch', { name: 'Codex' })).toBeTruthy();
+  });
+
   it('checks This computer\'s connections once as it opens, and shows one row per agent with the ways it declares', async () => {
     const host = thisComputer([CLAUDE_LOGIN, ANTHROPIC_KEY, CODEX_LOGIN, OPENAI_KEY, CLAUDE, CHATGPT]);
     render(<AgentsSettings local={host.local({ keys: host.keys })} team={{ runners: [RUNNER] }} />);

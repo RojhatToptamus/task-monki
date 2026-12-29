@@ -132,6 +132,19 @@ async function readCurrentBranchRef(repositoryPath: string): Promise<string | un
   }
 }
 
+/**
+ * The branch that a project's finished work is on, whichever is checked out: the one that its clone began with, or else
+ * the one that is named as such, or else the one checked out.
+ */
+export async function defaultBranchOf(repositoryPath: string): Promise<string> {
+  const known = await readDefaultBranchRef(repositoryPath);
+  if (known) return known.slice('refs/heads/'.length);
+  const heads = (await git(repositoryPath, ['for-each-ref', '--format=%(refname)', 'refs/heads/main', 'refs/heads/master'])).split('\n').filter(Boolean);
+  const branch = heads[0] ?? await readCurrentBranchRef(repositoryPath);
+  if (!branch) throw new UserFacingError('This project has no branch to start from.');
+  return branch.slice('refs/heads/'.length);
+}
+
 /** The local branch of the one that a clone began with, where Git knows it. */
 async function readDefaultBranchRef(repositoryPath: string): Promise<string | undefined> {
   const heads = (await git(repositoryPath, ['for-each-ref', '--format=%(refname)%00%(symref)', 'refs/remotes/*/HEAD'])).split('\n').filter(Boolean)

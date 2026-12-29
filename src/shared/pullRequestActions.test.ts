@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { CHECK_LOG_LIMITS, boundCheckLog, holdsUnshippedWork } from './pullRequestActions';
+import { CHECK_LOG_LIMITS, boundCheckLog, holdsUnshippedWork, rulesHoldMerge, withLastChoice } from './pullRequestActions';
+
+it('offers the way to merge that the person chose last in the project, while the repository allows it', () => {
+  const options = { methods: ['MERGE' as const, 'SQUASH' as const], defaultMethod: 'MERGE' as const, deletesBranchOnMerge: false, canDeleteBranch: false };
+  expect(withLastChoice(options, ['MERGE', 'SQUASH'])).toEqual({ ...options, defaultMethod: 'SQUASH', chosen: 'SQUASH' });
+  for (const chosen of [[], ['SQUASH', 'REBASE'], [undefined]]) expect(withLastChoice(options, chosen)).toEqual(options);
+});
+
+it('tells a merge that the rules of the platform hold from one that a base, a check or a comment holds, on both platforms', () => {
+  const held = [{ mergeStateStatus: 'BLOCKED', mergeable: 'MERGEABLE' }, { detailed_merge_status: 'not_approved' }, { detailed_merge_status: 'locked_paths' }];
+  const free = [
+    { mergeStateStatus: 'CLEAN' }, { mergeStateStatus: 'BEHIND' }, { mergeStateStatus: 'BLOCKED', mergeable: 'CONFLICTING' }, { detailed_merge_status: 'mergeable' }, { detailed_merge_status: 'need_rebase' },
+    { detailed_merge_status: 'conflict' }, { detailed_merge_status: 'ci_still_running' }, { detailed_merge_status: 'discussions_not_resolved' }, { detailed_merge_status: 'a_reason_of_tomorrow' }, undefined
+  ];
+  expect([held.map(rulesHoldMerge), free.filter(rulesHoldMerge)]).toEqual([[true, true, true], []]);
+});
 
 describe('boundCheckLog', () => {
   it('keeps what a terminal shows at the end: a redrawn line at its last draw, and the latest lines past the bound', () => {
