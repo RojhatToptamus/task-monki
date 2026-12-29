@@ -33,11 +33,21 @@ Task Monki is a desktop app that runs coding agents on your own computer, or on 
   <img src="./.github/assets/task-monki-review-light.jpg" alt="A review in Task Monki: what the change does, its parts in reading order, and the code of each part" />
 </picture>
 
+## Let a bot lead the work
+
+Tell Monki what you want. It writes the tasks, picks an agent for each, looks at the changes, and asks you what only you can decide. Before you go, you can say until when it can push and merge. It works while the app is open. See [Bots](docs/BOTS.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/assets/task-monki-bot-dark.jpg" />
+  <img src="./.github/assets/task-monki-bot-light.jpg" alt="Monki shows a finished page, with buttons to see the file, try the page or merge it" />
+</picture>
+
+## More
+
 Task Monki reads Git and GitHub itself. What an agent reports about its own work is shown as a report.
 
 There is more when you need it:
 
-- **Bots** lead several tasks for you. Tell Monki what you want. It writes the tasks, picks an agent for each, reads the changes, and asks you what only you can decide. It works while the app is open. See [Bots](docs/BOTS.md).
 - **Chat** talks an idea through, with a project or without one. **Make it a task** turns the chat into work.
 - **Servers** run the agents on your own Linux server. They go on there when you close your laptop. See [Work on your own server](docs/INSTALL.md#work-on-your-own-server).
 - **Preview** starts the app from a task's worktree, with its services and databases. You approve the commands first. See the [Preview guide](docs/PREVIEW_GUIDE.md).
