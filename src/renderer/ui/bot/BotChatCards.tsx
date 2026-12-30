@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useEffectEvent, useId, useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { BOT_ACTS, LOOK_PICTURES, type AwayFacts, type BotAct, type BotLogEntry, type BotPage, type BotPermission, type BotQuestion, type BotWork, type BotWorkRow, type LookPicture, type ShownTask } from '../../../shared/bot';
 import { agentOf } from '../../../shared/agentWords';
 import type { ChatPause } from '../../../shared/chat';
 import type { HostClient } from '../../api/hostClient';
-import { ACT_WORDS, browserCard, isFinished, isOver, leadingAnswer, refusedCommand, resultLine, sinceThen, unseenLine, writerOf } from '../../model/bot/botChat';
+import { ACT_WORDS, browserCard, isFinished, isOver, leadingAnswer, waitsItself, refusedCommand, resultLine, sinceThen, unseenLine, writerOf } from '../../model/bot/botChat';
 import { formatClock } from '../../model/bot/botTime';
 import { stageWords } from '../../model/bot/botWords';
 import { agentsThat, type ModelChoice, otherAgentsModel, takesWork } from '../../model/chat/chatAgents';
@@ -16,6 +16,7 @@ import { selectLatestCiRollup, selectLatestGitSnapshot, selectLatestPullRequest 
 import { Button } from '../../parts/Button';
 import { Card } from '../../parts/Card';
 import { Checkbox, Checkboxes } from '../../parts/Checkbox';
+import { Ask } from '../../parts/Composer';
 import { Code, SyntaxCode } from '../../parts/Code';
 import { StoryLine, StorySteps } from '../../parts/Disclosure';
 import { Fact, Facts } from '../../parts/Facts';
@@ -35,14 +36,15 @@ import { useSyntaxLines } from '../../parts/useSyntaxLines';
 import type { ChatAgents } from '../chat/chatHost';
 import { useHeld } from '../chat/chatContext';
 import { useChatStep } from '../chat/useChatStep';
+import { quickKeys, useQuickAnswers } from '../chat/useQuickAnswers';
 import { useDownloads } from '../useDownloads';
 import { useHostTask } from '../useHostTask';
 import { MergeStep } from './MergeStep';
 
-/** So many answers have a button of their own; the rest stand behind one. */
-const ANSWERS = 3;
+/** So many answers of so few letters are buttons on the line of the question. More of them, or longer ones, are rows. */
+const BUTTONS = { answers: 3, letters: 22 };
 
-/** Something only the person can decide. The answer is one press, and the bot's own one leads. */
+/** Something only the person can decide. The answer is one press or its number, and the bot's own one leads. */
 export function QuestionCard({ question, note, later, titleOf, onAnswer, onSignIn, onLater }: {
   question: BotQuestion;
   note: string | undefined;
@@ -59,43 +61,42 @@ export function QuestionCard({ question, note, later, titleOf, onAnswer, onSignI
   const [picked, setPicked] = useState<readonly string[]>();
   const tasks = (question.about?.openTaskIds ?? []).flatMap((id) => { const title = titleOf(id); return title === undefined ? [] : [{ value: id, label: title }]; });
   const lead = leadingAnswer(question);
-  const others = answers.map((label, index) => ({ label, index })).filter(({ index }) => index !== lead);
+  const inOrder = [lead, ...answers.map((_, index) => index).filter((index) => index !== lead)].flatMap((index) => (answers[index] === undefined ? [] : [{ label: answers[index], index }]));
+  const rows = answers.length > BUTTONS.answers || answers.some((label) => label.length > BUTTONS.letters);
+  const ask = useRef<HTMLElement>(null);
   const answer = (index: number) => {
     const does = question.then?.[index];
     // The sign-in is no answer yet: the card stays until the agent is back.
     if (does?.do === 'SIGN_IN') onSignIn?.(does.agent);
     else void step.run(() => onAnswer({ index }), String(index));
   };
-  // A yes or a no has its own way to wait, and so has a card that offers to wait.
-  const ownWait = question.kind !== 'QUESTION' || question.then?.some((does) => does.do === 'WAIT');
+  useQuickAnswers(ask, picked || step.running ? 0 : inOrder.length, (at) => answer(inOrder[at]!.index));
   const failed = step.error ? <Text role="note" tone="failed" live="now">{failureMessage(step.error, 'The answer was not taken.')}</Text> : null;
   if (picked) return (
-    <Card waits sat title="Which ones should I look after?" steps={[
+    <Ask title="Which ones should I look after?" steps={[
       <Button key="main" look="main" state={step.state('picked')} disabled={!picked.length || Boolean(step.running)} onPress={() => void step.run(() => onAnswer({ index: 0, taskIds: [...picked] }), 'picked')}>{picked.length ? `Look after ${picked.length}` : 'Look after them'}</Button>,
       <Button key="back" disabled={Boolean(step.running)} onPress={() => setPicked(undefined)}>Back</Button>
     ]}>
       <Checkboxes whole label="Open tasks" finds="Find a task" disabled={Boolean(step.running)} options={tasks} chosen={picked} onChange={setPicked} />
       {failed}
-    </Card>
+    </Ask>
   );
   const command = question.about?.step?.request?.command;
   const said = noteWith(later, note);
   return (
-    <Card waits sat title={words} note={command ? null : said} steps={answers.length ? [
-      <Button key="main" look="main" state={step.state(String(lead))} disabled={Boolean(step.running)} onPress={() => answer(lead)}>{answers[lead]}</Button>,
+    <Ask ref={ask} title={words} note={command ? null : said} steps={answers.length ? [
+      ...(rows ? [] : inOrder.slice(0, 1).map(({ label, index }, at) => <Button key={index} look="main" shortcut={quickKeys(at)!} state={step.state(String(index))} disabled={Boolean(step.running)} onPress={() => answer(index)}>{label}</Button>)),
       tasks.length > 1 ? <Button key="choose" disabled={Boolean(step.running)} onPress={() => setPicked(tasks.map(({ value }) => value))}>Choose…</Button> : null,
-      ...others.slice(0, ANSWERS - 1).reverse().map(({ label, index }) => <Button key={index} state={step.state(String(index))} disabled={Boolean(step.running)} onPress={() => answer(index)}>{label}</Button>),
-      ownWait ? null : (
-        <Menu key="later" look="step" trigger="Later" label="Ask me later" side="top" items={[
-          ...others.slice(ANSWERS - 1).map(({ label, index }) => ({ id: String(index), label, onSelect: () => answer(index) })),
-          ...laterTimes(new Date()).map(({ label, at }, index) => ({ id: label, label, separated: index === 0 && others.length >= ANSWERS, onSelect: () => void step.run(() => onLater(at), 'later') }))
-        ]} />
+      ...(rows ? [] : inOrder.slice(1).map(({ label, index }, at) => <Button key={index} shortcut={quickKeys(at + 1)!} state={step.state(String(index))} disabled={Boolean(step.running)} onPress={() => answer(index)}>{label}</Button>).reverse()),
+      waitsItself(question) ? null : (
+        <Menu key="later" look="step" trigger="Later" label="Ask me later" side="top" items={laterTimes(new Date()).map(({ label, at }) => ({ id: label, label, onSelect: () => void step.run(() => onLater(at), 'later') }))} />
       )
     ] : null}>
       {command ? <><Code label="Command">{command}</Code>{said}</> : null}
       {sides?.length ? <Facts wraps>{sides.map((side) => <Fact key={side.title} label={side.title}>{side.words}</Fact>)}</Facts> : null}
+      {rows ? <List label="Answers">{inOrder.map(({ label, index }, at) => <Row key={index} whole name={label} end={quickKeys(at)} disabled={Boolean(step.running)} onPress={() => answer(index)} />)}</List> : null}
       {failed}
-    </Card>
+    </Ask>
   );
 }
 
@@ -112,14 +113,14 @@ export function BrowserCard({ question, later, onDownload, onNotNow }: { questio
   const { title, note, percent, failed } = browserCard(question, downloads?.states[DESIGN_BROWSER]);
   const error = step.error ? failureMessage(step.error, 'The download did not start.') : undefined;
   return (
-    <Card waits sat title={title} note={error || failed ? <Text role="note" tone="failed" live="now">{error ?? note}</Text> : noteWith(later, note)} steps={percent === undefined ? [
+    <Ask title={title} note={error || failed ? <Text role="note" tone="failed" live="now">{error ?? note}</Text> : noteWith(later, note)} steps={percent === undefined ? [
       <Button key="download" look="main" state={step.state('download')} disabled={Boolean(step.running)} onPress={() => void step.run(onDownload, 'download')}>{failed ? 'Try again' : 'Download'}</Button>,
       <Button key="later" state={step.state('later')} disabled={Boolean(step.running)} onPress={() => void step.run(onNotNow, 'later')}>Not now</Button>
     ] : downloads && percent < 100 ? [
       <Button key="cancel" state={step.state('cancel')} busy="Canceling…" onPress={() => void step.run(() => downloads.store.cancel(DESIGN_BROWSER), 'cancel')}>Cancel</Button>
     ] : null}>
       {percent === undefined ? null : <Progress label="Browser download progress" percent={percent} />}
-    </Card>
+    </Ask>
   );
 }
 
@@ -132,14 +133,14 @@ export function PreviewCard({ question, later, onYes, onNo }: { question: BotQue
   const starts = preview !== undefined && answer !== undefined;
   const once = answers.length - 1;
   return (
-    <Card waits sat title={words} note={noteWith(later, lines)} steps={[
+    <Ask title={words} note={noteWith(later, lines)} steps={[
       <Button key="yes" look="main" state={starts ? { busy: true, pending: true } : step.state('yes')} busy={preview ? 'Starting…' : undefined} disabled={Boolean(step.running)} onPress={() => void step.run(() => onYes(once), 'yes')}>{failed ? 'Try again' : answers[once]}</Button>,
       once > 1 && !starts && !failed ? <Button key="always" state={step.state('always')} disabled={Boolean(step.running)} onPress={() => void step.run(() => onYes(1), 'always')}>{answers[1]}</Button> : null,
       <Button key="no" state={step.state('no')} disabled={Boolean(step.running)} onPress={() => void step.run(onNo, 'no')}>{starts ? 'Cancel' : answers[0]}</Button>
     ]}>
       {failed ? <Text role="note" tone="failed" live="now" block>{failed}</Text> : null}
       {preview ? <Facts wraps>{preview.runs.map(({ name, words: runs, code, facts }, index) => <Fact key={`${name} ${index}`} label={name} note={factLine(facts) || undefined}>{code ? <Text role="code">{runs}</Text> : runs}</Fact>)}</Facts> : null}
-    </Card>
+    </Ask>
   );
 }
 
@@ -177,7 +178,7 @@ export function PermissionCard({ page, permission, later, projects, onAllow, onN
   const until = comingTime(ends);
   const turn = <T,>(all: readonly T[], one: T) => (all.includes(one) ? all.filter((other) => other !== one) : [...all, one]);
   return (
-    <Card waits sat title="What can I do while you’re away?" note={noteWith(later)} steps={[
+    <Ask title="What can I do while you’re away?" note={noteWith(later)} steps={[
       <Button key="allow" look="main" state={step.state('allow')} disabled={!acts.length || !chosen.length || Boolean(step.running)} onPress={() => void step.run(() => onAllow({ acts: [...acts], repositoryIds: [...chosen], endsAt: ends }), 'allow')}>{`Allow until ${until}`}</Button>,
       <Button key="nothing" state={step.state('nothing')} disabled={Boolean(step.running)} onPress={() => void step.run(onNothing, 'nothing')}>Nothing</Button>
     ]}>
@@ -189,7 +190,7 @@ export function PermissionCard({ page, permission, later, projects, onAllow, onN
       </Text>
       <Text block role="note">Leave the computer open and plugged in.{fullAccess ? ` ${pluralize(fullAccess, 'task')} ${fullAccess === 1 ? 'has' : 'have'} full access and ${fullAccess === 1 ? 'asks' : 'ask'} nobody.` : ''}</Text>
       {step.error ? <Text role="note" tone="failed" live="now">{failureMessage(step.error, 'Nothing was allowed.')}</Text> : null}
-    </Card>
+    </Ask>
   );
 }
 
@@ -218,12 +219,12 @@ export function VoiceCard({ pause, agents, page, runtimeId, onWait, onTalkThroug
   const signedOut = pause.cause === 'SIGNED_OUT';
   const waiting = page.work.now.filter((row) => row.stage === 'LIMIT' && row.use.agent === (pause.runtimeId ?? runtimeId)).length;
   return signedOut ? (
-    <Card waits sat title={`${agent} is signed out`} note={<Text role="note">Your message goes out as soon as you’re signed in.</Text>} steps={[
+    <Ask title={`${agent} is signed out`} note={<Text role="note">Your message goes out as soon as you’re signed in.</Text>} steps={[
       onSignIn ? <Button key="sign-in" look="main" onPress={onSignIn}>Sign in</Button> : null,
       other ? <Button key="talk" onPress={() => onTalkThrough(other)}>{talk}</Button> : null
     ]} />
   ) : (
-    <Card waits sat title={pause.until ? `${agent} is back at ${comingTime(pause.until)}` : `${agent} is at its limit`}
+    <Ask title={pause.until ? `${agent} is back at ${comingTime(pause.until)}` : `${agent} is at its limit`}
       note={waiting ? <Text role="note">{`${pluralize(waiting, 'task')} ${waiting === 1 ? 'waits' : 'wait'} for ${agent}.`}</Text> : null} steps={other ? [<Button key="talk" look="main" onPress={() => onTalkThrough(other)}>{talk}</Button>, <Button key="wait" onPress={onWait}>Wait</Button>] : null} />
   );
 }
@@ -355,12 +356,12 @@ export function SinceThen({ client, log, from, work }: { client: HostClient; log
   return (
     <Stack>
       {change.length ? (
-        <Card label="What you can still change"><List>{change.map((entry) => {
+        <List label="What you can still change">{change.map((entry) => {
           const command = refusedCommand(entry);
           return command ? <Row key={entry.seq} whole name={<>Refused <Text role="code">{command}</Text></>} note={entry.note}
             steps={<Button onPress={() => act(ops.allowRefused({ taskId: entry.taskId!, command }), 'It was not allowed.')}>Allow it</Button>} />
             : <Decision key={entry.seq} entry={entry} onChange={(to) => ops.changeBotDecision({ seq: entry.seq, to })} />;
-        })}</List></Card>
+        })}</List>
       ) : null}
       {rest.length ? <Stack gap="items">
         <StoryLine label={`${shown ? 'Hide' : 'Show'} ${count}`} open={shown} controls={id} onPress={(press) => held(press, () => setShown(!shown))}>{`${count} since ${formatClock(from)}`}</StoryLine>

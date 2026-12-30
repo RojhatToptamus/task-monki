@@ -51,14 +51,14 @@ function GuideOverview({ model }: { model: ReviewModel }) {
   const walkthrough = guide.model!;
   return (
     <Stage id="overview" label="Overview" place={guideByline(guide.author)} words={<>
-      <Quote><Text tone="soft"><GuideInlines parts={walkthrough.summary} /></Text></Quote>
+      <Quote><Text tone="quiet"><GuideInlines parts={walkthrough.summary} /></Text></Quote>
       {walkthrough.attention.length ? <GuideAttentionList items={walkthrough.attention} actions={actions} /> : null}
     </>}>
       <Section title={pluralize(walkthrough.stages.length, 'intent')} steps={<Text role="note">Viewed</Text>}><List ordered>
         {walkthrough.stages.map((stage) => {
           const { viewed, total } = stageProgress(stage, model.viewedIds);
           return (
-            <Row key={stage.section} lead={<Text role="note">{stage.section + 1}</Text>} whole name={<Text role="name" tone={viewed === total ? 'quiet' : undefined}>{stage.title}</Text>}
+            <Row key={stage.section} number={stage.section + 1} whole quiet={viewed === total} name={stage.title}
               label={`${stage.section + 1}. ${stage.title}, ${viewed} of ${total} viewed`} end={`${viewed}/${total}`} note={stage.lead.length ? <GuideInlines parts={stage.lead} /> : null} onPress={() => actions.showStage(stage.section)} />
           );
         })}
@@ -93,8 +93,8 @@ function GuideBeforeWalkthrough({ scope }: { scope: GuideScope }) {
     <Stage id="folders" label="The change by folder" place={guideByline(reviewing?.agent)} title={running ? 'Arrives with the review' : props.review?.failure ?? guide.reason ?? 'Not written yet'} words={<>
       {running ? reviewing?.activity ? <Text role="note" lines={1} title={reviewing.activity}>{reviewing.activity}</Text> : null
         // Without files, why: the capture could not be read, or holds none.
-        : model.reading ? <Bone size="short" /> : model.ordered.length === 0 && model.emptyText ? <Text tone="soft">{model.emptyText}</Text>
-          : <Line><Text tone="soft">{pluralize(model.ordered.length, 'file')} changed</Text><DiffStat additions={totals.additions} deletions={totals.deletions} /></Line>}
+        : model.reading ? <Bone size="short" /> : model.ordered.length === 0 && model.emptyText ? <Text tone="quiet">{model.emptyText}</Text>
+          : <Line><Text tone="quiet">{pluralize(model.ordered.length, 'file')} changed</Text><DiffStat additions={totals.additions} deletions={totals.deletions} /></Line>}
       {running ? reviewing?.onStop ? <Steps><Button state={reviewing.stop} onPress={reviewing.onStop}>Stop review</Button></Steps> : null
         : run ? <Steps><Button look={model.runLeads || !model.footLeads ? 'main' : 'plain'} state={run.state} busy="Starting…" held={run.disabledReason} onPress={run.onRun}>{run.label}</Button>{props.review?.failureStep ? <Button onPress={props.review.failureStep.onPress}>{props.review.failureStep.label}</Button> : null}</Steps> : null}
     </>}>

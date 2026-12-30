@@ -18,7 +18,7 @@ import type { DiffFile } from './diffEvidence';
 import { formatCommentLocation, listNames } from './formatting';
 import { normalizeReviewPath } from './reviewWorkspace';
 
-/** A discussion's summary, a comment's text and its transcript sit with the feedback contract; the Review tab reads them from here. */
+/** A discussion's summary, a comment's text and its transcript sit with the feedback contract; the Review reads them from here. */
 export { discussionCommentText, discussionSummary, discussionTranscript };
 
 /** What became of a discussion the person sent to the agent. */
@@ -34,7 +34,7 @@ interface DiscussionSent {
   answeredAt?: string;
 }
 
-/** A pull request discussion as the Review tab shows it. */
+/** A pull request discussion as the Review shows it. */
 export interface DiscussionView extends PullRequestDiscussion {
   provider: RemoteProvider;
   /** It still asks for something: an unresolved thread, or a review requesting changes. */

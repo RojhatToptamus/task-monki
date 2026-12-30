@@ -1,6 +1,6 @@
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type TaskManagerThemePreference, type TaskManagerThemePreset } from './agent';
 import { WORKFLOW_PHASES } from './collab/domain';
-import { BOARD_COLORS, TASK_LOCATIONS, type Board, type CreateBoardRequest } from './contracts';
+import { TASK_LOCATIONS, type Board, type CreateBoardRequest } from './contracts';
 import { UserFacingError } from './userFacingError';
 
 /** The longest view name, in characters. */
@@ -33,7 +33,6 @@ export interface PersonViewAnswer extends PersonPreferences {
  */
 export const DEFAULT_PERSON_APPEARANCE: PersonAppearance = { theme: 'device', themePreset: DEFAULT_TASK_MANAGER_APP_SETTINGS.themePreset };
 
-const COLORS = new Set<string>(BOARD_COLORS);
 const PHASES = new Set<string>(WORKFLOW_PHASES);
 const LOCATIONS = new Set<string>(TASK_LOCATIONS);
 
@@ -43,11 +42,11 @@ const LOCATIONS = new Set<string>(TASK_LOCATIONS);
  */
 export function parseViewFilter(value: Record<string, unknown>): CreateBoardRequest {
   for (const key of Object.keys(value)) {
+    // One that was kept with a color has it no more.
     if (!['name', 'color', 'repositoryIds', 'workflowPhases', 'locations'].includes(key)) throw new Error(`Unexpected field ${JSON.stringify(key)}.`);
   }
-  const { name, color, repositoryIds, workflowPhases, locations } = value;
-  if (typeof name !== 'string' || typeof color !== 'string' || !COLORS.has(color)
-    || !strings(repositoryIds) || !strings(workflowPhases) || !strings(locations) || !locations.every((location) => LOCATIONS.has(location))) {
+  const { name, repositoryIds, workflowPhases, locations } = value;
+  if (typeof name !== 'string' || !strings(repositoryIds) || !strings(workflowPhases) || !strings(locations) || !locations.every((location) => LOCATIONS.has(location))) {
     throw new Error('Board filter is invalid.');
   }
   const trimmed = name.trim();
@@ -62,7 +61,7 @@ export function parseViewFilter(value: Record<string, unknown>): CreateBoardRequ
   const held = TASK_LOCATIONS.filter((location) => locations.includes(location));
   // A view that names repositories holds only This computer's tasks, so it never holds Runner alone.
   if (repositories.length > 0 && held.length === 1 && held[0] === 'RUNNER') throw new Error('A board that names repositories holds no runner tasks.');
-  return { name: trimmed, color: color as Board['color'], repositoryIds: repositories, workflowPhases: phases as Board['workflowPhases'], locations: held };
+  return { name: trimmed, repositoryIds: repositories, workflowPhases: phases as Board['workflowPhases'], locations: held };
 }
 
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === 'string');

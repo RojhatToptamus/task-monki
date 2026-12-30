@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import { EMPTY_REVIEW_DRAFT, REVIEW_REQUEST_ITEM_LIMIT, type AgentExecutionSettings, type AgentRuntimeState, type TaskDetailSnapshot } from '../../shared/contracts';
@@ -53,6 +53,20 @@ function Page(props: PageProps) {
 }
 /** What the page's steps told the agent, in the task's own chat. */
 const told = (props: PageProps) => props.chat.writing.send.mock.calls.map(([message]) => message);
+
+function reviewNeedsChanges(props: PageProps) {
+  props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', projection: {
+    ...props.task!.projection,
+    agentReview: {
+      status: 'NEEDS_CHANGES', runId: 'review-1',
+      result: { schemaVersion: 'agent-review/v1', verdict: 'NEEDS_CHANGES', summary: 'Fix validation.', findings: [
+        { id: 'finding-1', severity: 'MAJOR', title: 'Invalid input accepted', explanation: 'Reject an invalid value.' }
+      ] }
+    }
+  } });
+  props.runs = [makeRunRecord({ id: 'review-1', mode: 'REVIEW', status: 'COMPLETED' })];
+  return props;
+}
 
 describe('imported task actions', () => {
   // An agent's end of a turn names the turn and not what it was for.
@@ -387,20 +401,6 @@ describe('imported task actions', () => {
     expect(props.onCreateDeliveryCommit).toHaveBeenCalledWith('task-1', { seen: 'one', message: 'Test task', leaveOut: [] }, true);
   });
 
-  function reviewNeedsChanges(props: PageProps) {
-    props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', projection: {
-      ...props.task!.projection,
-      agentReview: {
-        status: 'NEEDS_CHANGES', runId: 'review-1',
-        result: { schemaVersion: 'agent-review/v1', verdict: 'NEEDS_CHANGES', summary: 'Fix validation.', findings: [
-          { id: 'finding-1', severity: 'MAJOR', title: 'Invalid input accepted', explanation: 'Reject an invalid value.' }
-        ] }
-      }
-    } });
-    props.runs = [makeRunRecord({ id: 'review-1', mode: 'REVIEW', status: 'COMPLETED' })];
-    return props;
-  }
-
   it('says once why a review failed, in plain words, and leads to another agent', async () => {
     const raw = 'Internal error: Free usage limit reached. {"code":-32603}';
     const props = detailProps();
@@ -432,7 +432,7 @@ describe('imported task actions', () => {
       agentReview: { ...props.task!.projection.agentReview!, status: 'STALE' } } }} />);
 
     // An out-of-date review's findings are context only: nothing is left to send.
-    expect(screen.queryByRole('button', { name: /^\d+ fix/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /^\d+ fix/ })).toBeNull();
     expect(screen.queryAllByRole('button', { name: 'Request changes' }).every((button) => waits(button))).toBe(true);
     expect(screen.getByRole('article', { name: 'Major finding: Invalid input accepted' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Dismiss this finding' })).toBeNull();
@@ -450,9 +450,18 @@ describe('imported task actions', () => {
     };
     const { rerender } = render(during('RUNNING'));
     expect(within(await screen.findByRole('article', { name: 'Major finding: Invalid input accepted' })).getByText('Sent')).toBeDefined();
-    expect(screen.queryByRole('button', { name: '1 fix' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '1 fix from the review' })).toBeNull();
     rerender(during('FAILED'));
-    expect(screen.getByRole('button', { name: '1 fix' })).toBeDefined();
+    expect(screen.getByRole('region', { name: '1 fix from the review' })).toBeDefined();
+  });
+
+  it('says that a finding comes from the review, also while files wait for their commit', () => {
+    const props = reviewNeedsChanges(detailProps());
+    props.gitSnapshot = makeGitSnapshotRecord({ ...props.gitSnapshot, status: 'DIRTY', unstagedCount: 2, workingDiffFileCount: 2 });
+    render(<Page {...props} />);
+    const facts = screen.getByLabelText('Finish requirements').textContent;
+    expect(facts).toContain('The review found this one thing');
+    expect(facts).toMatch(/\d uncommitted files/u);
   });
 
   it('starts a detached review without a source run and routes findings to the first coding instruction', async () => {
@@ -512,18 +521,21 @@ describe('Overview decision slot', () => {
     expect(within(slot).queryByRole('button', { name: 'Continue work' })).toBeNull();
   });
 
-  it.each(['INTERRUPTED', 'FAILED'] as const)('keeps the result, the review and the commit of finished work after a %s question', (status) => {
+  it.each(['INTERRUPTED', 'FAILED'] as const)('keeps the changes, the review and the commit of finished work after a %s question', async (status) => {
     const props = managed('MISSING', 'REVIEW');
     props.worktree = { ...props.worktree!, status: 'PRESENT' };
     props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', currentRunId: 'question', projection: { worktree: 'PRESENT', agentRun: status, git: 'DIRTY' } });
-    const implementation = makeRunRecord({ id: 'implementation', status: 'COMPLETED', finalMessage: 'I added the parser.', startedAt: '2026-01-01T00:00:00.000Z' });
+    const implementation = makeRunRecord({ id: 'implementation', status: 'COMPLETED', finalMessage: 'I added the parser.', afterGitSnapshotId: 'finished', startedAt: '2026-01-01T00:00:00.000Z' });
     props.run = makeRunRecord({ id: 'question', mode: 'FOLLOW_UP', status, startedAt: '2026-01-02T00:00:00.000Z' });
     props.runs = [props.run, implementation];
-    props.gitSnapshot = makeGitSnapshotRecord({ status: 'DIRTY', workingDiffFileCount: 1, unstagedCount: 1 });
+    props.gitSnapshot = makeGitSnapshotRecord({ id: 'finished', diffArtifactId: 'finished-diff', status: 'DIRTY', workingDiffFileCount: 1, unstagedCount: 1 });
     props.gitSnapshots = [props.gitSnapshot];
+    props.artifacts = [{ id: 'finished-diff', taskId: 'task-1', kind: 'diff', byteCount: 120, createdAt: TEST_NOW, updatedAt: TEST_NOW }];
     props.onCreateDeliveryCommit = vi.fn();
     render(<Page {...props} />);
-    expect(screen.getByRole('heading', { name: 'Result' })).toBeTruthy();
+    // The files of the turn that finished, although a later one did not.
+    expect(await screen.findByText('1 file changed')).toBeTruthy();
+    expect(screen.getByText('output.txt')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Commit' })).toBeTruthy();
     // Only a failure leaves something to go on with; the person stopped the other one.
     expect(Boolean(screen.queryByRole('button', { name: 'Continue work' }))).toBe(status === 'FAILED');
@@ -738,8 +750,8 @@ describe('Overview decision slot', () => {
   });
 });
 
-// Catches an Overview Start that ignores the new worktree's setup, which the Agent tab's waits for, or that
-// opens the Agent tab before the start, so a refusal shows nowhere.
+// Catches an Overview Start that ignores the new worktree's setup, which the chat's waits for, or that leaves
+// the Overview before the start, so a refusal shows nowhere.
 describe('Start work', () => {
   function ready() {
     const props = detailProps();
@@ -749,7 +761,7 @@ describe('Start work', () => {
   }
   const start = () => within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Start work' }) as HTMLButtonElement;
 
-  it('waits for the new worktree\'s setup, as the Agent tab does', () => {
+  it('waits for the new worktree\'s setup, as the chat does', () => {
     const props = ready();
     props.worktree = { ...props.worktree!, setup: { environment: {}, status: 'RUNNING' } };
     render(<Page {...props} />);
@@ -779,7 +791,7 @@ describe('Start work', () => {
     expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('sends the request and its files as the first message, and opens the chat there', async () => {
+  it('sends the request and its files as the first message, and is one step whether the Overview stands there or not', async () => {
     const props = ready();
     props.worktree = undefined;
     props.task = makeTaskRecord({ ...props.task, initialAttachmentIds: ['file-1'], projection: { worktree: 'NOT_CREATED' } });
@@ -787,8 +799,8 @@ describe('Start work', () => {
     expect(screen.getAllByRole('button', { name: 'Start work' })).toHaveLength(1);
     await act(async () => { fireEvent.click(start()); });
     expect(told(props)).toEqual([expect.objectContaining({ chatId: 'task-1', text: 'Add pagination.', attachmentIds: ['file-1'] })]);
-    expect(screen.getByRole('tab', { name: 'Agent' }).getAttribute('aria-selected')).toBe('true');
-    // Before the first message stands, the chat says what was asked, with the same one step.
+    // Before the first message stands, the chat alone says what was asked, with the same one step.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the work' }));
     expect(screen.getByText('Add pagination.')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Start work' })).toHaveLength(1);
   });
@@ -826,7 +838,6 @@ describe('Start work', () => {
     props.onOpenTask = vi.fn();
     render(<Page {...props} />);
     expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Open the chat' }));
     expect(screen.getByText('This chat goes on from an answer in Round the tax')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect(props.onOpenTask).toHaveBeenCalledExactlyOnceWith('task-0');
@@ -950,7 +961,7 @@ describe('Pull request feedback', () => {
         reviewers: [{ name: 'alice', state: 'CHANGES_REQUESTED' }, { name: 'ci-review', state: 'CHANGES_REQUESTED', bot: true }] } };
       configured.onReplyToPullRequest = vi.fn(async () => ({ posted: 0, resolved: 0, requested: ['alice'], failed: [] }));
     });
-    const record = (await screen.findByRole('heading', { name: 'Pull request', level: 3 })).closest('section')!;
+    const record = (await screen.findByRole('heading', { name: 'Pull request' })).closest('section')!;
     expect(within(record).queryByRole('button', { name: 'Ask ci-review to review again' })).toBeNull();
     fireEvent.click(within(record).getByRole('button', { name: 'Ask alice to review again' }));
     await waitFor(() => expect(props.onReplyToPullRequest).toHaveBeenCalledWith('task-1', [], ['alice']));
@@ -1318,7 +1329,7 @@ it('offers no move to review after a turn that changed no file, which the host w
   expect(screen.getByRole('button', { name: 'Move to review' })).toBeTruthy();
 });
 
-it('goes from another tab to what the agent asks, with the focus on its first answer, never on Yes', () => {
+it('goes from a work that covers the chat to what the agent asks, with the focus on its first answer, never on Yes', () => {
   const props = detailProps();
   props.run = makeRunRecord({ status: 'AWAITING_APPROVAL', chatId: 'task-1', providerTurnId: 'turn-1' });
   props.runs = [props.run];
@@ -1326,8 +1337,9 @@ it('goes from another tab to what the agent asks, with the focus on its first an
   props.interactions = [makeInteractionRequest()];
   render(<Page {...props} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Expand the work' }));
   fireEvent.click(screen.getByRole('button', { name: 'Go to request' }));
-  expect(screen.getByRole('tab', { name: 'Agent', selected: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Expand the work' })).toBeTruthy();
   expect(document.activeElement).toBe(within(screen.getByRole('region', { name: 'Run this command?' })).getByRole('button', { name: 'No, because…' }));
 });
 
@@ -1335,7 +1347,6 @@ describe('from the Preview to the task agent', () => {
   it('puts the handoff into the chat\'s field beside what is written there, for the person to send', async () => {
     const props = detailProps();
     render(<Page {...props} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Half a thought' } });
     fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
     fireEvent.keyDown(await screen.findByRole('button', { name: 'More preview actions' }), { key: 'ArrowDown' });
@@ -1347,119 +1358,117 @@ describe('from the Preview to the task agent', () => {
   });
 });
 
-describe('Task title placement', () => {
-  function titlebar(): HTMLElement {
-    const slot = document.createElement('div');
-    document.body.prepend(slot);
-    return slot;
-  }
-  function selectTab(name: string) {
-    fireEvent.click(screen.getByRole('tab', { name }));
-  }
-  function pageHeading(): HTMLElement {
-    return screen.getByRole('heading', { level: 1, name: 'Test task' });
-  }
+describe('the chat and the work beside it', () => {
+  const WIDE = window.innerWidth;
+  afterEach(() => { window.innerWidth = WIDE; });
+  const work = () => screen.getByRole('complementary', { name: 'The work' });
+  const main = () => screen.getByRole('main');
+  const field = () => within(main()).getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
 
-  it('keeps the head on the Overview and gives the working tabs the title row in the top bar', () => {
-    const slot = titlebar();
-    render(<Page {...detailProps()} titlebarSlot={slot} />);
-
-    // The Overview's head states the title and the lifecycle; the top bar stays empty.
-    expect(slot.contains(pageHeading())).toBe(false);
-    expect(screen.getByRole('list', { name: 'Lifecycle' })).toBeDefined();
-    expect(within(slot).queryByRole('button', { name: /Task options/ })).toBeNull();
-
-    for (const name of ['Agent', 'Review', 'Preview']) {
-      selectTab(name);
-      // One heading, in the top bar with the task's menu; no head above the tabs.
-      expect(slot.contains(pageHeading())).toBe(true);
-      expect(within(slot).getByRole('button', { name: 'Task options for Test task' })).toBeDefined();
-      expect(screen.queryByRole('list', { name: 'Lifecycle' })).toBeNull();
-      // Opening a tab never animates the title.
-      expect(slot.firstElementChild!.hasAttribute('data-moves')).toBe(false);
-    }
-
-    selectTab('Overview');
-    expect(slot.contains(pageHeading())).toBe(false);
-    slot.remove();
-  });
-
-  it('moves the steps the head offered with the title row, except where the tab offers them itself', async () => {
-    const slot = titlebar();
-    const props = detailProps();
-    props.initialTab = 'agent';
-    render(<Page {...props} titlebarSlot={slot} />);
-
-    // Imported work before any run: reviewing it is reachable from the Agent tab's title row.
-    fireEvent.click(within(slot).getByRole('button', { name: 'Run agent review' }));
-    await waitFor(() => expect(props.drive.onReview).toHaveBeenCalledWith(undefined));
-
-    // The Review bar offers its own review step, so the title row does not repeat it.
-    selectTab('Review');
-    expect(within(slot).queryByRole('button', { name: 'Run agent review' })).toBeNull();
-    slot.remove();
-  });
-
-  it('leaves the title in the top bar when a side panel docks beside a working tab', () => {
-    const slot = titlebar();
-    const props = detailProps();
-    props.initialTab = 'agent';
-    props.run = makeRunRecord({ status: 'COMPLETED', endedAt: TEST_NOW });
-    props.runs = [props.run];
-    render(<Page {...props} titlebarSlot={slot} />);
-
-    const tabBar = screen.getByRole('tablist', { name: 'Task sections' }).parentElement!;
-    const toggle = within(tabBar).getByRole('button', { name: 'Side chat', pressed: false });
-    fireEvent.click(toggle);
-
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(slot.contains(pageHeading())).toBe(true);
-    expect(screen.getByRole('tab', { name: 'Agent', selected: true })).toBeDefined();
-    expect(screen.queryByRole('list', { name: 'Lifecycle' })).toBeNull();
-    slot.remove();
-  });
-
-  it('raises the title row into the top bar once the Overview head scrolls away, and only then animates it', () => {
-    let report: ((entries: Array<{ isIntersecting: boolean }>) => void) | undefined;
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) { report = callback; }
-      observe() {} disconnect() {}
-    });
-    const slot = titlebar();
-    render(<Page {...detailProps()} titlebarSlot={slot} />);
-    const row = () => slot.firstElementChild as HTMLElement;
-
-    // Where the page already is on opening: shown as it is, never animated.
-    act(() => report!([{ isIntersecting: true }]));
-    expect(row().hasAttribute('data-shown')).toBe(false);
-    expect(row().getAttribute('aria-hidden')).toBe('true');
-
-    act(() => report!([{ isIntersecting: false }]));
-    expect(row().hasAttribute('data-shown')).toBe(true);
-    expect(row().hasAttribute('data-moves')).toBe(true);
-    // The head keeps the page's heading; the top bar's copy is not a second one.
-    expect(slot.contains(pageHeading())).toBe(false);
-    expect(within(slot).getByRole('button', { name: 'Task options for Test task' })).toBeDefined();
-
-    act(() => report!([{ isIntersecting: true }]));
-    expect(row().hasAttribute('data-shown')).toBe(false);
-    slot.remove();
-    vi.unstubAllGlobals();
-  });
-});
-
-describe('Task sections keyboard navigation', () => {
-  it('keeps focus on the selected tab when arrowing into and out of the Agent tab', async () => {
+  it('has one heading: the page names the task, and the work does where it covers the page', () => {
     render(<Page {...detailProps()} />);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.closest('main'))).toEqual([main()]);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the work' }));
+    expect(within(work()).getByRole('heading', { level: 1, name: 'Test task' })).toBeDefined();
+    expect(within(work()).getByRole('button', { name: 'Task options for Test task' })).toBeDefined();
+  });
 
-    const overview = screen.getByRole('tab', { name: 'Overview' });
-    overview.focus();
-    // The head of the page goes with the Overview; the tabs stay, and so does the focus.
-    fireEvent.keyDown(overview, { key: 'ArrowRight' });
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Agent', selected: true })));
+  it('goes and comes back at one place, by the same keys, with the view that stood there and the words of the chat', () => {
+    render(<Page {...detailProps()} />);
+    fireEvent.change(field(), { target: { value: 'Half a thought' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the work' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show the work' }));
+    fireEvent.keyDown(document.body, { key: 'b', metaKey: true, shiftKey: true });
+    expect(screen.getByRole('tab', { name: 'Preview', selected: true })).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide the work' }));
+    expect(field().value).toBe('Half a thought');
+  });
 
+  it('opens on what is asked in a small window while the work did not begin, with the step that starts it', () => {
+    window.innerWidth = 880;
+    const props = detailProps();
+    props.task = makeTaskRecord({ ...props.task, prompt: 'Round the total once.', workflowPhase: 'BACKLOG', currentRunId: undefined });
+    props.runs = [];
+    render(<Page {...props} />);
+    expect(screen.queryByRole('button', { name: 'Hide the work' })).toBeNull();
+    expect(within(main()).getByText('Round the total once.')).toBeDefined();
+    expect(within(main()).getByRole('button', { name: 'Start work' })).toBeDefined();
+  });
+
+  it('shows the files of a request that did not run yet by name and size, and draws none that could run', () => {
+    const props = detailProps();
+    const file = { taskId: 'task-1', sha256: 'inner-name', createdAt: TEST_NOW };
+    props.attachments = [
+      { ...file, id: 'notes', ordinal: 0, displayName: 'notes.md', kind: 'text', mediaType: 'text/markdown', byteCount: 1024 * 1024 },
+      { ...file, id: 'drawing', ordinal: 1, displayName: '<unsafe>.svg', kind: 'text', mediaType: 'image/svg+xml', byteCount: 42 * 1024 }
+    ];
+    props.task = makeTaskRecord({ ...props.task, workflowPhase: 'BACKLOG', currentRunId: undefined, initialAttachmentIds: ['notes', 'drawing'] });
+    props.runs = [];
+    render(<Page {...props} />);
+    const files = within(main()).getByRole('list', { name: 'Files' });
+    for (const words of ['notes.md', '1 MB', '<unsafe>.svg', '42 KB']) expect(files.textContent).toContain(words);
+    expect(files.querySelector('img, object, iframe')).toBeNull();
+    expect(files.innerHTML).not.toContain('inner-name');
+  });
+
+  it('goes through the views by the arrow keys, and the focus stays on the one that shows', async () => {
+    render(<Page {...detailProps()} />);
+    screen.getByRole('tab', { name: 'Overview' }).focus();
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Review', selected: true })));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Overview', selected: true })));
+  });
+
+  it('lies over the chat in a small window, and leaves the chat the person is in as the window gets small', () => {
+    window.innerWidth = 880;
+    const small = render(<Page {...detailProps()} />);
+    expect(within(work()).getByRole('heading', { level: 1, name: 'Test task' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the work' }));
+    expect(within(main()).getByRole('heading', { level: 1, name: 'Test task' })).toBeDefined();
+    small.unmount();
+
+    window.innerWidth = 1152;
+    render(<Page {...detailProps()} />);
+    field().focus();
+    window.innerWidth = 880;
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(screen.queryByRole('button', { name: 'Hide the work' })).toBeNull();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('offers what can be done now in the head of the view, except where the view offers it itself', async () => {
+    const props = detailProps();
+    props.initialTab = 'preview';
+    render(<Page {...props} />);
+    // Imported work before any run can be reviewed.
+    fireEvent.click(within(work()).getByRole('button', { name: 'Run agent review' }));
+    await waitFor(() => expect(props.drive.onReview).toHaveBeenCalledWith(undefined));
+    fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+    expect(screen.queryByRole('button', { name: 'Run agent review' })).toBeNull();
+  });
+
+  it('puts a side chat in the place of the chat while a view stands there, so the question is beside what it is about', () => {
+    const props = detailProps();
+    props.initialTab = 'review';
+    props.run = makeRunRecord({ status: 'COMPLETED', endedAt: TEST_NOW });
+    props.runs = [props.run];
+    render(<Page {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Side chat' }));
+    expect(main().contains(screen.getByRole('complementary', { name: 'Side chat' }))).toBe(true);
+    expect(screen.getByRole('tab', { name: 'Review', selected: true })).toBeDefined();
+  });
+
+  it('sends the words of the field with the review\'s request, and leaves none there', async () => {
+    const props = reviewNeedsChanges(detailProps());
+    props.initialTab = 'review';
+    render(<Page {...props} />);
+    fireEvent.change(field(), { target: { value: 'Keep the old name.' } });
+    const ask = within(main()).getByRole('region', { name: '1 fix from the review' });
+    await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: 'Request changes' })); });
+    expect(told(props)).toEqual([expect.objectContaining({ text: expect.stringContaining('Keep the old name.'), reviewRequest: expect.anything() })]);
+    expect(field().value).toBe('');
   });
 });
 

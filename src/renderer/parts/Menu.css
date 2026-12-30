@@ -1,5 +1,5 @@
 /* A quiet control that shows its value in a row of tools and opens a menu. */
-.p-chip { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 260px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
+.p-chip { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 260px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: none; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
 .p-chip:first-child { margin-inline-start: calc(-8px * var(--p-hang-start)); }
 .p-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
 .p-chip:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
@@ -7,12 +7,13 @@
 .p-chip > svg { flex: none; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }
 .p-chip:is(:hover, [aria-expanded='true']):not(:disabled) > svg { color: inherit; }
 .p-chip__words { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
-.p-chip__more { flex: none; color: var(--muted); }
-.p-chip.p-chip--still:is(:hover, :active) { background-color: transparent; background-image: none; color: var(--text-soft); }
+/* One text: a space stands between the two, and the first gives way. */
+.p-chip__more { flex: none; margin-inline-start: -4px; color: var(--muted); }
+.p-chip.p-chip--still:is(:hover, :active) { background-color: transparent; background-image: none; color: var(--muted); }
 
 /* Menus: one panel, one inset, one left edge for all words, one highlight. The highlight's corner is
    the panel's corner less the inset. */
-.p-menu { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); z-index: var(--layer-menu); display: flex; flex-direction: column; width: 256px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; --from-x: min(var(--radix-popper-anchor-width, 0px) / 2, 100%); transform-origin: var(--from-x) 0; --presence-from: scale(0.97); }
+.p-menu { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); z-index: var(--layer-menu); display: flex; flex-direction: column; width: 256px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; --from-x: min(var(--radix-popper-anchor-width, 0px) / 2, 100%); transform-origin: var(--from-x) 0; --presence-from: scale(0.97); }
 /* It grows from the middle of its control, on the side where that stands. At the pointer it is there at once, as the system's is. */
 .p-menu[data-side='top'] { transform-origin: var(--from-x) 100%; }
 .p-menu[data-align='end'] { transform-origin: calc(100% - var(--from-x)) 0; }
@@ -66,15 +67,15 @@
 .p-menu__more { flex: none; margin-left: auto; color: var(--muted); }
 /* A sentence under a row's words, where a step says what it does. */
 .p-menu__copy { display: grid; flex: 1; min-width: 0; }
-.p-menu__copy > small { overflow: hidden; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; text-overflow: ellipsis; white-space: var(--p-copy-wrap, normal); }
+.p-menu__copy > small { overflow: hidden; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; text-overflow: ellipsis; white-space: var(--p-copy-wrap, normal); }
 .p-menu__copy ~ .p-menu__note { flex: none; }
 
-.p-menu__label { display: flex; align-items: center; gap: 12px; min-height: var(--h-row-dense); margin: 0; padding: 0 12px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.p-menu__label { display: flex; align-items: center; gap: 12px; min-height: var(--h-row-dense); margin: 0; padding: 0 12px; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
 .p-menu__group + .p-menu__group { margin-top: 8px; }
 /* One hairline, from edge to edge, between things of another kind. */
 .p-menu__line,
 .p-menu__group[data-apart]::before { display: block; height: 1px; margin: 8px -4px; background: var(--hair); content: ''; }
-.p-menu__foot { flex: none; margin: 0; padding: 8px 16px; border-top: 1px solid var(--hair); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.p-menu__foot { flex: none; margin: 0; padding: 8px 16px; border-top: 1px solid var(--hair); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
 /* The search of a menu: only words, on the edge of the rows' words, and a line under them. */
 .p-menu__search { flex: none; width: 100%; height: var(--h-row); padding: 0 16px; border: 0; border-bottom: 1px solid var(--hair); outline: 0; background: none; color: var(--text); font: inherit; font-variant-ligatures: none; }
 

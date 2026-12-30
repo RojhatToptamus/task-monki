@@ -8,7 +8,7 @@ export type { IconName } from './iconSet';
  * Beside words it is decoration; `label` says it where it stands for a word. With a `tone` it stands on a tint of it, before a
  * thing that waits for the person. A `mark` gives the ink of a state to the part of the sign that says something.
  */
-export function Icon({ name, size = 16, className, label, tone, mark }: { name: IconName; size?: 12 | 13 | 16 | 18; className?: string; label?: string; tone?: 'quiet' | 'waiting' | 'failed'; mark?: 'done' | 'failed' }) {
+export function Icon({ name, size = 16, className, label, tone, mark }: { name: IconName; size?: 12 | 13 | 16; className?: string; label?: string; tone?: 'quiet' | 'waiting' | 'failed'; mark?: 'done' | 'failed' }) {
   const small = size <= 13 ? (SMALL_ICONS as Partial<Record<IconName, IconDrawing>>)[name] : undefined;
   const drawing: IconDrawing = small ?? LARGE_ICONS[name];
   const grid = small ? 16 : 20;

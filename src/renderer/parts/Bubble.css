@@ -1,11 +1,11 @@
 .p-bubble { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
 .p-bubble > ul { justify-content: flex-end; margin-bottom: 8px; }
-.p-bubble__from { margin: 0 0 4px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: var(--lh-ui); }
-.p-bubble__words { --p-row-line: 0px; max-width: 85%; padding: 12px 16px; border-radius: var(--r-md); background: var(--bubble); color: var(--text); font-size: var(--t-read); line-height: var(--lh-read); overflow-wrap: anywhere; white-space: pre-wrap; }
+.p-bubble__from { margin: 0 0 4px; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); }
+.p-bubble__words { max-width: 85%; padding: 12px 16px; border-radius: var(--r-md); background: var(--bubble); color: var(--text); font-size: var(--t-read); line-height: var(--lh-read); overflow-wrap: anywhere; white-space: pre-wrap; }
 .p-bubble__said { display: grid; gap: 8px; }
 .p-bubble__said > p { margin: 0; }
 /* It keeps its line, so nothing moves when it says something, and the answer after it begins where the line ends. */
-.p-bubble__under { --p-hang: 0; display: flex; align-items: center; gap: 8px; min-height: var(--h-toolbar); margin-bottom: calc(-4px - var(--p-turn-gap, 0px)); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.p-bubble__under { --p-hang: 0; display: flex; align-items: center; gap: 8px; min-height: var(--h-toolbar); margin-bottom: calc(-4px - var(--p-turn-gap, 0px)); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
 .p-bubble__under[data-said] { margin-bottom: -4px; }
 /* What it opens is wider than its line, which stays at the edge where it was pressed. */
 .p-bubble > details { max-width: 100%; }

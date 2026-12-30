@@ -125,7 +125,7 @@ if (process.platform === 'darwin') {
 }
 const shellApi: TaskManagerShellApi = {
   windowChromePlatform: getWindowChromePlatform(),
-  syncWindowChrome: () => ipcRenderer.send(IPC_WINDOW_CHROME_CHANNEL),
+  syncWindowChrome: (colors) => ipcRenderer.send(IPC_WINDOW_CHROME_CHANNEL, colors),
   getSoftwareUpdateState: () => invokeIpc('softwareUpdate:get'),
   checkForSoftwareUpdates: () => invokeIpc('softwareUpdate:check'),
   downloadSoftwareUpdate: () => invokeIpc('softwareUpdate:download'),

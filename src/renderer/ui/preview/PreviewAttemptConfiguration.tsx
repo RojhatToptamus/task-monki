@@ -52,7 +52,7 @@ export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDi
   return (
     <Stack label="Configuration used for this run">
       <Line tools end={<Button onPress={onBack}>Back to preview.yaml</Button>}>
-        <Text role="name">Run configuration</Text>
+        <Text>Run configuration</Text>
         <Text role="note" lines={1}>{run ? `${run.time}, ${run.outcome.toLowerCase()}, read-only` : 'read-only'}</Text>
       </Line>
       <Notice>{error}</Notice>

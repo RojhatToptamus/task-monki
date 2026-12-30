@@ -1,13 +1,13 @@
-import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
 import { accessOf, findModel, usageWords, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
 import { presetRefusal, settingsForExecutionPolicyPreset } from '../../model/agentPermissions';
-import { AccessMenu } from '../AccessMenu';
 import { Menu, StillChip, type MenuItem } from '../../parts/Menu';
 import { pastedTextName } from '../../model/attachmentWords';
 import { Composer, SendControl } from '../../parts/Composer';
+import { pieces } from '../../parts/piece';
 import { Bone } from '../../parts/Skeleton';
 import { SUBMIT_SHORTCUT } from '../../parts/Tooltip';
 import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
@@ -166,9 +166,31 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   ];
   // Enter takes the command under the highlight then, and sends nothing.
   const choosing = word?.kind === '/' && !emptyMenu;
+  // One line is its rest. What it grows beyond that lies over the end of the chat, which stays where it is (Thread). It is measured as the
+  // words are drawn: a moment later the chat would have followed.
+  const line = !props.starts;
+  const grow = useCallback(() => {
+    const field = area.current;
+    const thread = field?.closest<HTMLElement>(pieces('chat'));
+    if (!field || !thread) return;
+    const rest = Number.parseFloat(getComputedStyle(field).minHeight);
+    const grown = line && rest ? Math.max(0, Math.round(field.offsetHeight - rest)) : 0;
+    if (grown) thread.style.setProperty('--p-grown', `${grown}px`);
+    else thread.style.removeProperty('--p-grown');
+  }, [line]);
+  useLayoutEffect(grow, [grow, text]);
+  // In another width its lines break elsewhere.
+  useEffect(() => {
+    const field = area.current;
+    if (!field || typeof ResizeObserver === 'undefined') return undefined;
+    const thread = field.closest<HTMLElement>(pieces('chat'));
+    const observer = new ResizeObserver(grow);
+    observer.observe(field);
+    return () => { observer.disconnect(); thread?.style.removeProperty('--p-grown'); };
+  }, [grow]);
   const problem = writing.error ?? files.overflowError ?? files.modelError ?? files.draftError;
   return (
-    <Composer message attachments={files} canAdd={Boolean(host.writing?.files) && props.offersFiles !== false} attachmentLabel="Files of this message"
+    <Composer message line={line} attachments={files} canAdd={Boolean(host.writing?.files) && props.offersFiles !== false} attachmentLabel="Files of this message"
       {...(props.onAdd ? { addButtonLabel: props.onAdd.label, onAddButtonClick: props.onAdd.onOpen } : {})} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})}
       over={word && host.suggest ? (
         <SuggestMenu ref={suggestions} id={menuId} word={word} chatId={chatId} suggest={host.suggest} onActive={setOption} onEmpty={setEmptyMenu}
@@ -196,8 +218,8 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
         {host.agentsReading && props.picksAgent !== false ? <StillChip><Bone size="short" /></StillChip> : null}
         {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(props.limits ? { limits: props.limits } : {})}
           onChange={(choice) => props.onSettings(withModel(host.agents!, settings, choice))} {...(props.withEffort === false ? {} : { onEffort: (reasoningEffort: string) => props.onSettings({ ...settings, reasoningEffort }) })}
+          access={access && { ...access, onChange: (preset) => props.onSettings({ ...settings, ...settingsForExecutionPolicyPreset(preset) }) }}
           {...(props.fills !== undefined ? { note: `This chat fills ${props.fills}% of the model’s context` } : {})} /> : null}
-        {access && access.presets.length > 1 ? <AccessMenu {...access} {...(model ? { model } : {})} onChange={(preset) => props.onSettings({ ...settings, ...settingsForExecutionPolicyPreset(preset) })} /> : null}
       </>}
       toolbarAction={<>
         {props.after}

@@ -1,9 +1,10 @@
 /* One column of what was said and done, and under it what waits, what is asked and the field, on the same two edges. */
-.p-thread { --p-thread-fade: 64px; --p-said-in: 28px; --p-thread-ground: var(--surface); --p-read: var(--t-read); --p-read-line: var(--lh-read); --p-read-ink: var(--text); --p-list-row: var(--h-row); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.p-thread { --p-thread-fade: 40px; --p-thread-way: 4px; --p-said-in: 28px; --p-thread-ground: var(--surface); --p-read: var(--t-read); --p-read-line: var(--lh-read); --p-read-ink: var(--text); --p-list-row: var(--h-row); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .p-thread__view { position: relative; display: flex; flex: 1 0 0; min-height: 0; }
 /* The scroll keeps room for its bar on both sides, so the words and the field share their edges. */
+/* What is read goes out of sight softly at its top, where no line parts it from the first line of the page. */
 /* It is one layer, so no control in it stands over the fade. What fades out at its foot cannot be read, so it is no part of a page, nor a place to bring something to. */
-.p-thread__scroll { isolation: isolate; scroll-padding-bottom: var(--p-thread-fade); flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable both-edges; }
+.p-thread__scroll { isolation: isolate; scroll-padding-bottom: var(--p-thread-fade); flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable both-edges; mask-image: linear-gradient(to bottom, transparent, black 20px); }
 .p-thread__scroll:focus { outline: none; }
 /* Drawn by the view, over the fade at its foot, so it is whole at every place. */
 :root[data-input-modality='keyboard'] .p-thread__view:has(> .p-thread__scroll:focus-visible)::before { content: ''; position: absolute; z-index: var(--layer-sticky); inset: 0; border-radius: var(--r-md); box-shadow: var(--focus-halo-inset); pointer-events: none; }
@@ -11,18 +12,28 @@
 .p-thread__scroll > .p-thread__column { width: min(var(--w-read), 100% - 14px); padding: 32px 0; color: var(--text); font-size: var(--t-read); line-height: var(--lh-read); user-select: text; }
 .p-thread[data-low] > .p-thread__view > .p-thread__scroll { display: flex; flex-direction: column; }
 .p-thread[data-low] > .p-thread__view > .p-thread__scroll > .p-thread__column { flex: none; margin-top: auto; }
-/* Out of sight of the end the words fade out above the foot, so the way back stands on plain ground. */
-.p-thread__view::after { content: ''; position: absolute; inset: auto 14px 0 0; height: var(--p-thread-fade); background: linear-gradient(to top, var(--p-thread-ground) calc(var(--p-thread-fade) - 24px), transparent); opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out); }
+/* Out of sight of the end the last line fades out, and the way back stands over it (`--p-thread-way`). Where a character sits on the
+   field, the way back stands in the middle of its row, which is free, so the words reach down to that row. */
+.p-thread__view::after { content: ''; position: absolute; inset: auto 14px 0 0; height: var(--p-thread-fade); background: linear-gradient(to top, var(--p-thread-ground), transparent); opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out); }
 .p-thread__view:has(> [data-at-end='false'])::after { opacity: 1; }
+.p-thread:has([data-row='free']) { --p-thread-fade: 24px; --p-thread-way: -36px; }
 .p-thread__foot { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 0 0 24px; }
-.p-thread__foot > .p-thread__column { --p-foot-gap: 12px; display: flex; flex-direction: column; gap: var(--p-foot-gap); min-height: 0; }
+.p-thread__foot > .p-thread__column { --p-foot-gap: 12px; display: flex; flex-direction: column; gap: var(--p-foot-gap); min-height: 0; container: p-foot / inline-size; }
 .p-thread__foot > .p-thread__column > * { flex: none; }
+/* While the field grows, line by line, the chat over it does not move: the foot goes up over its end, and the chat gets the room to be scrolled free. */
+.p-thread[style*='--p-grown'] > .p-thread__foot { margin-top: calc(-1 * var(--p-grown)); }
+.p-thread[style*='--p-grown'] > .p-thread__foot::before { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, var(--p-thread-ground) 16px); content: ''; pointer-events: none; }
+.p-thread[style*='--p-grown'] .p-thread__scroll { scroll-padding-bottom: calc(var(--p-thread-fade) + var(--p-grown)); }
+/* The room hangs under the last words and takes no place, so a short chat does not go up for it either. */
+.p-thread[style*='--p-grown'] .p-thread__scroll > .p-thread__column { position: relative; }
+.p-thread[style*='--p-grown'] .p-thread__scroll > .p-thread__column::after { position: absolute; top: 100%; width: 1px; height: var(--p-grown); content: ''; }
+/* What stands on the foot stands over its ground. */
+.p-thread[style*='--p-grown'] > .p-thread__foot > .p-thread__column { position: relative; }
+.p-thread[style*='--p-grown'] .p-thread__view::after { bottom: var(--p-grown); }
 /* In a low window what asks scrolls, so the field stays in view. */
-.p-thread__foot > .p-thread__column > [data-waits] { flex: 0 1 auto; min-height: 96px; overflow: hidden auto; scrollbar-width: none; }
+.p-thread__foot > .p-thread__column > [data-waits] { flex: 0 1 auto; min-height: 0; }
 /* Words alone stand on the edge of the words in the field. */
 .p-thread__foot > .p-thread__column > p { padding-inline: var(--p-inset); }
-/* One main step at a time: while something above the field asks, it is the card's. */
-.p-thread__foot[data-asks] { --p-send: var(--edge-raised); --p-send-ink: var(--text); }
 /* What is said under the field. Where nothing is said yet the field alone stands in the middle, so what comes under it moves nothing. */
 .p-thread__under { display: grid; gap: 4px; padding-inline: var(--p-inset); }
 .p-thread__under:empty { display: none; }
@@ -32,6 +43,8 @@
 .p-thread:has([data-far]) > .p-thread__view { opacity: 0; transition: none; }
 /* Nothing is said yet. */
 .p-thread[data-starts] { --p-over: 36vh; justify-content: center; padding-bottom: 15.6vh; }
+/* What asks there gets the room under it before any of it scrolls. */
+.p-thread[data-starts]:has([data-waits]) { padding-bottom: 0; }
 
 .p-thread__block { min-width: 0; }
 .p-thread__column > * + .p-thread__block { margin-top: 32px; }
@@ -42,7 +55,7 @@
 /* One distance between the words of all that a turn holds: a line that opens reaches over it with its ground (Disclosure). */
 .p-turn { --p-turn-gap: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--p-turn-gap); min-width: 0; }
 
-.p-turnend { --p-hang: 0; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
+.p-turnend { --p-hang: 0; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
 /* As high as its words, whose signs reach over it, so the next message is as far away as from an answer without it. */
 .p-turnend__row { --p-hang: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: var(--lh-body); }
 .p-turnend__now { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -54,7 +67,7 @@
 .p-turnend[data-alone] { height: 0; margin-top: calc(-1 * var(--p-turn-gap)); }
 
 .p-livelines { padding: 8px 12px; border-radius: var(--r-sm); background-color: var(--well); }
-.p-livelines > div { height: calc(5 * var(--lh-code)); overflow: hidden; color: var(--text-soft); font: var(--t-help)/var(--lh-code) var(--font-mono); white-space: pre; }
+.p-livelines > div { height: calc(5 * var(--lh-code)); overflow: hidden; color: var(--muted); font: var(--t-code)/var(--lh-code) var(--font-mono); white-space: pre; }
 .p-livelines[data-empty] > div { color: var(--muted); font-family: var(--font-ui); }
 
 /* Where the words of a search stand in it. */

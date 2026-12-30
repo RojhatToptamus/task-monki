@@ -22,12 +22,32 @@ const goal = (id: string, title: string, more: Partial<BotGoal> = {}): BotGoal =
 });
 const note = (id: string, text: string, more: Partial<BotNote> = {}): BotNote => ({ id, scope: 'PERSON', text, source: { kind: 'WRITTEN', at: NOW }, state: 'ACTIVE', givenTo: 0, createdAt: NOW, updatedAt: NOW, ...more });
 
-/** The page of the bot at one of its tabs. */
-async function open(tab: string, page: Parameters<typeof makeBotReading>[0], ops: Parameters<typeof renderChats>[2] = {}) {
+/** The chat of the bot with one of its views beside it. */
+async function open(view: string, page: Parameters<typeof makeBotReading>[0], ops: Parameters<typeof renderChats>[2] = {}) {
   const shown = renderChats({ bots: [makeBotReading(page)], chats }, { taskId: 'talk-1' }, ops);
-  fireEvent.click(await screen.findByRole('tab', { name: tab }));
+  // It stands open where the test before left it.
+  const door = await screen.findByRole('button', { name: /^(?:Show Goals, Memory and Agents|Hide the panel)$/u });
+  if (door.getAttribute('aria-label')?.startsWith('Show')) fireEvent.click(door);
+  fireEvent.click(await screen.findByRole('tab', { name: view }));
   return shown;
 }
+
+// The person asks about a goal while they read it, so neither takes the place of the other.
+it('opens what the bot holds beside its chat, and one key closes it and brings it back', async () => {
+  renderChats({ bots: [makeBotReading({ page: { goals: [goal('fast', 'A faster start page')] } })], chats, said: [{ id: 'said', botId: 'bot-1', afterOrder: 0, at: NOW, text: 'Good morning.' }] }, { taskId: 'talk-1' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Goals' }));
+  expect(within(screen.getByRole('tabpanel', { name: 'Goals' })).getByRole('heading', { name: 'A faster start page' })).toBeTruthy();
+  expect(await screen.findByText('Good morning.')).toBeTruthy();
+  // The words at the field led there, and the one sign at the end of the line leads back.
+  expect(screen.queryByRole('button', { name: 'Goals' })).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Memory' }));
+  const turn = () => fireEvent.keyDown(document.body, { key: 'b', ctrlKey: true, shiftKey: true });
+  turn();
+  await waitFor(() => expect(screen.queryByRole('tabpanel')).toBeNull());
+  expect(screen.getByRole('button', { name: 'Show Goals, Memory and Agents' })).toBeTruthy();
+  turn();
+  expect(await screen.findByRole('tabpanel', { name: 'Memory' })).toBeTruthy();
+});
 
 it('gives the bot only the open tasks that the person picks', async () => {
   const answerBotQuestion = vi.fn(async () => undefined);
@@ -62,7 +82,7 @@ describe('Goals', () => {
     // The one with a number that moved stands large, whatever its place in the list.
     expect(await screen.findByRole('heading', { name: 'Page opens in a second' })).toBeTruthy();
     // The other task is gone, so nobody claims that there were two.
-    fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Smaller hero image' }));
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Smaller hero image' }));
     expect(place()).toEqual({ taskId: 'hero' });
   });
 

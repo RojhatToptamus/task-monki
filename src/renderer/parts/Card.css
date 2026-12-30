@@ -1,23 +1,25 @@
-.p-card { --p-row: var(--h-row-dense); --p-row-line: 0px; --p-row-gap: 2px; --p-row-under: 4px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; padding: var(--p-inset); border-radius: var(--r-md); background: var(--p-frame, var(--light-card) var(--card)); box-shadow: var(--p-frame, var(--shadow-card)); }
+.p-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; padding: var(--p-inset); border-radius: var(--r-md); background: var(--p-frame, var(--light-card) var(--card)); box-shadow: var(--p-frame, var(--shadow-card)); }
 .p-card__head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .p-card__line { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
 .p-card__title { flex: 1; min-width: 0; margin: 0; outline: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--p-card-line, var(--lh-heading)); overflow-wrap: anywhere; }
-.p-card__note { min-width: 0; color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
-/* It is a list: its rows go from edge to edge, and its corners cut them. */
-.p-card[data-flush] { --p-row: var(--p-list-row, var(--h-row-tall)); --p-row-air: var(--p-list-air, 12px); --p-row-inset: var(--p-inset); --p-row-line: 1px; --p-row-gap: 0px; --p-row-under: 12px; --p-row-corner: 0; --p-row-name: var(--w-medium); gap: 0; padding: 0; overflow: clip; }
-.p-card[data-opens] { --p-card-line: var(--lh-ui); display: flex; flex-direction: column; gap: 8px; padding: 16px; transition: background-color var(--motion-fast) var(--ease-out); }
+.p-card__note { min-width: 0; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
+/* Its rows bring their own air, and their words stand on its inset. */
+.p-card:has(> :is(ul, ol):only-child) { padding-block: 12px; }
+/* It is a table: its rows go from edge to edge, and its corners cut them. */
+.p-card[data-flush] { gap: 0; padding: 0; overflow: clip; }
+.p-card[data-opens] { --p-card-line: var(--lh-read); display: flex; flex-direction: column; gap: 8px; padding: 16px; transition: background-color var(--motion-fast) var(--ease-out); }
 @media (hover: hover) { .p-card[data-opens]:hover { background-color: var(--card-hover); } }
-.p-card[data-opens] .p-card__title { font-size: var(--t-body); }
+.p-card[data-opens] .p-card__title { font-size: var(--t-read); font-weight: var(--w-regular); }
 /* A long state stands over the place, and neither is cut before it has a line of its own. */
 .p-card__top { display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 2px 8px; min-width: 0; min-height: var(--h-mark); }
-.p-card__place { min-width: 0; margin-right: auto; overflow: hidden; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-meta); text-overflow: ellipsis; white-space: nowrap; }
+.p-card__place { min-width: 0; margin-right: auto; overflow: hidden; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
 /* What stands last ends every card of a row on one line. */
 .p-card[data-opens] > :last-child:not(header) { margin-top: auto; }
 /* A name that is changed keeps its place: the words of the field stand on its words, and more of them make the card higher. */
 .p-card__line[data-changes] { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .p-card__line[data-changes] > * { visibility: hidden; }
 .p-card__line[data-changes] > :is(.p-card__title, .p-card__field) { grid-area: 1 / 1; }
-.p-card__line > .p-card__field { --p-control-inset: 8px; --p-control-corner: var(--r-xs); --p-control-air: 3px; --p-control-line: var(--lh-ui); --p-control-font: var(--w-medium) var(--t-body)/var(--lh-ui) var(--font-ui); position: relative; z-index: var(--layer-sticky); margin: -3px -8px; visibility: visible; }
+.p-card__line > .p-card__field { --p-control-inset: 8px; --p-control-corner: var(--r-xs); --p-control-air: 3px; --p-control-line: var(--lh-read); --p-control-font: var(--w-regular) var(--t-read)/var(--lh-read) var(--font-ui); position: relative; z-index: var(--layer-sticky); margin: -3px -8px; visibility: visible; }
 /* Its menu takes no height from the title, and shows when somebody comes to the card. */
 .p-card__line > :not(.p-card__title, .p-card__field) { position: relative; z-index: var(--layer-sticky); align-self: flex-start; margin-block: calc((var(--p-card-line, var(--lh-heading)) - var(--h-toolbar)) / 2); }
 @media (hover: hover) { .p-card[data-opens]:not(:hover, :focus-within) > * > .p-card__line > [aria-haspopup]:not([aria-expanded='true']) { opacity: 0; } }
@@ -30,7 +32,7 @@
 .p-card__open:active { background-image: linear-gradient(var(--press), var(--press)); }
 /* It asks: the mark of what waits stands before its title, and its answers are rows whose words stand on the edge of the
    title and whose ground hangs over it. */
-.p-card[data-waits] { --p-row-inset: 0px; --p-row: var(--h-row); --p-row-air: 8px; --p-control: var(--h-control); --p-step-inset: 16px; --p-step-min: 64px; }
+.p-card[data-waits] { --p-control: var(--h-control); --p-step-inset: 16px; --p-step-min: 64px; }
 /* Where it is higher than its room, what stands between its title and its steps scrolls. It keeps some lines in view, and fades where it goes on, so nobody takes a part for all of it. */
 .p-card:has(> .p-card__body) { display: flex; flex-direction: column; }
 .p-card:has(> .p-card__body) > * { flex: none; }

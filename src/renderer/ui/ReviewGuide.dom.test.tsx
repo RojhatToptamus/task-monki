@@ -359,7 +359,7 @@ describe('the Guide', () => {
     expect(element.scrollTop).toBe(0);
   });
 
-  it('opens the Review tab in the mode last read for the task, else the Guide when its walkthrough is the code shown', async () => {
+  it('opens the Review in the mode last read for the task, else the Guide when its walkthrough is the code shown', async () => {
     const first = await open(<Harness taskId="task-a" />);
     expect(modePressed('Guide')).toBe(true);
     fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));

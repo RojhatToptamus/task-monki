@@ -47,7 +47,7 @@ its state icon, number and title (a link to the platform), the branch and the
 base it merges into, then a row per gate — Checks (a summary that opens into a
 row per check, failures first; "Not reported yet" while a head's checks have
 not registered), Reviews (each reviewer's own state), Threads
-(unresolved, opening the Review tab), and Merge (no conflicts, behind or
+(unresolved, opening the Review), and Merge (no conflicts, behind or
 conflicting with the base, held by branch rules or, on GitLab, by the reason no
 other gate states, or merged and when). Merged or closed, it keeps only what
 ended it. The refresh control and the time of the last reading sit in its head;
@@ -186,13 +186,13 @@ platform, each an explicit click:
   and the dialog keeps each refusal with its reason; a reply that landed while
   resolving its thread failed stays in view, marked replied, and is not posted
   again. A reply that lands also clears what the person typed under that
-  discussion in the Review tab; a refused one keeps it. With every reply posted and no one left to ask,
+  discussion in the Review; a refused one keeps it. With every reply posted and no one left to ask,
   only Close remains; while posting cannot start, the dialog says why ("Write
   each reply first", "Choose a reply first").
   `PR_REPLIES_POSTED` records which discussions were answered: a review's answer
   is a comment of its own, so this record is what keeps Reply from offering it
   again until a later request sends that discussion to the agent anew.
-- In the Review tab, each open thread ends in a reply row, so a reply is
+- In the Review, each open thread ends in a reply row, so a reply is
   written where the thread is read and can be checked against its code first.
   Once the agent answered the thread, its note is quoted above the reply row
   for the person alone, and the reply starts as in the dialog, from "Changed in
@@ -430,14 +430,13 @@ controls, and tag characters), which both platforms hide, and comments a
 maintainer minimized are left out, and a bot's conversation comment (a
 deployment or coverage report) is not feedback; a bot's review threads are.
 Check and workflow names are stored without invisible characters too. An agent
-is sent the text the Review tab shows, never markup or attributes it hides. A
+is sent the text the Review shows, never markup or attributes it hides. A
 reviewer that is a bot is marked as one, and is never asked to review again:
 the platform ignores such a request. A thread keeps its first
 comment and its nine most recent replies. Every body is bounded, and past a
 shared budget, open discussions keep their bodies at the bound while resolved
 ones keep only their start. Past 100 discussions, open ones are kept first,
-then the most recent; a reading that left anything out says so, and the Review
-tab links to the rest on the platform. A GitLab diff note written on an earlier
+then the most recent; a reading that left anything out says so, and the Review links to the rest on the platform. A GitLab diff note written on an earlier
 head than the MR's is outdated.
 
 Local Git evidence is collected with the configured `git` executable through
@@ -1328,7 +1327,7 @@ requested changes, who it waits on and how many threads are unresolved;
 approvals are left to the review state. `Address comments` appears while an
 unresolved thread, or a review requesting changes, was not sent to the agent
 since anyone else last wrote on it: it adds those to the review request and
-opens the Review tab's request sheet. Nothing is sent until the person sends
+opens the Review's request sheet. Nothing is sent until the person sends
 it there. It leads the panel after Fix checks, Sync branch and Push
 update, and the panel lists what it would send, one row per comment that opens
 its thread in Review.
@@ -1471,7 +1470,7 @@ disables every step that acts on the branch or the platform: Sync branch, Push
 update, Pull changes, Update with <base>, Fix checks, Re-run failed, Reply on
 GitHub, Mark as ready, Merge and Create draft PR. Refresh stays available except
 while a delivery action runs, and Address comments, which only adds to the
-request in the Review tab, and Archive task stay available under any pause. A
+request in the Review, and Archive task stay available under any pause. A
 disabled action states its reason once below the actions, and Create draft also
 carries it on its title. While a delivery action runs, the reason takes the
 time's place in the record's refresh line; on the card before a pull request

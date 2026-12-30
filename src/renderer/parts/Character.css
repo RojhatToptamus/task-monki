@@ -13,18 +13,13 @@
 .p-perch[data-large] > .p-perch__seat { margin-left: 24px; }
 .p-perch__words { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: var(--h-toolbar); margin: 0 0 8px 24px; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); pointer-events: auto; }
 
+/* The ways to what belongs to it end on the edge of the field's words. */
+.p-perch__words[data-doors] { --p-hang: 0; gap: 0; margin-right: -12px; margin-left: auto; }
+
 /* Nothing stands between it and the edge, and a text that is written there shows to its end. */
 .p-sits { --p-lines-max: none; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .p-perch__words[data-title] { flex: 1; justify-content: space-between; min-height: var(--h-control); margin-right: calc(-1 * var(--p-inset)); margin-left: 16px; }
 .p-perch__words[data-title] > h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-heading); line-height: var(--lh-heading); text-overflow: ellipsis; white-space: nowrap; }
-
-/* The card comes out of the edge under it and goes back behind it: while it moves nothing of it shows below that line. */
-.p-perch ~ .p-perch__card.p-perch__card { position: relative; display: grid; flex: 0 1 auto; grid-template-rows: minmax(0, 1fr); min-height: 0; }
-/* In a low window it scrolls, so the field stays in view. */
-.p-perch__card > * { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
-.p-perch__card:has(> [data-rides]) { clip-path: inset(-64px -64px calc(-1 * var(--p-foot-gap, 0px)) -64px); }
-.p-perch__card[data-leaves] { height: 0; margin-bottom: calc(-1 * var(--p-foot-gap, 0px)); clip-path: inset(-100vh -64px 0 -64px); }
-.p-perch__card[data-leaves] > * { position: absolute; right: 0; bottom: var(--p-foot-gap, 0px); left: 0; }
 
 /* In a small place it steps back before the words of the chat do. The list says the same. */
 @container p-perch (max-width: 26em) { .p-perch__words > span { display: none; } }
@@ -36,7 +31,7 @@
 
 /* The looks beside each other, each in a place to press. */
 .p-looks { display: flex; flex-wrap: wrap; gap: 4px; margin-inline: -8px; }
-.p-look { position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: var(--r-md); color: var(--muted); font-size: var(--t-help); }
+.p-look { position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: var(--r-md); color: var(--muted); font-size: var(--t-body); }
 .p-look:has(input:checked) { background-color: var(--sel); color: var(--text); }
 @media (hover: hover) { .p-look:not(:has(input:is(:checked, :disabled))):hover { background-color: var(--hover); } }
 :root[data-input-modality='keyboard'] .p-look:focus-within { box-shadow: var(--focus-halo-inset); }

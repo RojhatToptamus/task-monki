@@ -270,7 +270,7 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
           <List>
             {affected.map((row) => (
               <Row key={row.job} name={row.job} note={`Shared with ${row.previews.join(', ')}. This step can change files they use.`}
-                end={<Text role="code" tone="soft" lines={1} title={row.directory}>{shortenPath(row.directory)}</Text>} steps={<CopyPath path={row.directory} />} />
+                end={<Text role="code" tone="quiet" lines={1} title={row.directory}>{shortenPath(row.directory)}</Text>} steps={<CopyPath path={row.directory} />} />
             ))}
           </List>
         </Section>
@@ -345,7 +345,7 @@ export function PreviewProjectFacts({ taskId, lead }: { taskId: string; lead: Re
   }, [taskId]);
   return (
     <Stack>
-      <Text tone="soft" block>{lead}</Text>
+      <Text tone="quiet" block>{lead}</Text>
       {facts?.length ? (
         <Section title="From the project files">
           <Facts wraps>{facts.map((fact, i) => <Fact key={i} label={fact.label}><FactLine facts={[fact.detail, <Text role="code" tone="quiet">{fact.source}</Text>]} /></Fact>)}</Facts>

@@ -273,7 +273,7 @@ When the review run emits a terminal event:
     - `INCONCLUSIVE` when there is output but no reliable pass/fail verdict.
   - A re-review also records `resolvedFindings` (earlier open findings the code
     now resolves, with a note) and gives each finding that is an earlier one
-    still open its `previousFindingId`; the Review tab marks findings Still open
+    still open its `previousFindingId`; the Review marks findings Still open
     or New and lists the resolved ones.
   - Checks the walkthrough against the change the review read, inside the same
     outcome, before recording either (`checkReviewWalkthrough`): each file sits
@@ -307,8 +307,8 @@ Expected UI:
     PR Status holds the Overview's Now panel.
   - Secondary/local paths: commit or mark done.
 - `NEEDS_CHANGES`
-  - The Review tab shows each finding on the code it is about.
-  - Primary path: Request changes, from the Review tab.
+  - The Review shows each finding on the code it is about.
+  - Primary path: Request changes, from the Review.
   - Secondary path: run review again or use the finish-panel Mark done anyway
     owner override.
   - Once no open Blocker or Major finding remains (each is dismissed, withdrawn
@@ -325,7 +325,7 @@ Expected UI:
   - Prefer re-run or inspect debug details.
   - A failed review says why in one sentence, read from its run as a chat reads a turn
     (`readingFailure` in `src/shared/turnFailure.ts`). The Now panel says it where it leads with the
-    review, the Agent review section where it does not, and the Review tab. Where another agent,
+    review, the Agent review section where it does not, and the Review. Where another agent,
     another model or a sign-in helps, that step stands beside Run review again. An error of the
     agent's program stays in Debug.
   - Request changes only through open findings, as for an inconclusive review.
@@ -390,10 +390,10 @@ Questions about a review go to a side chat, on Overview, Agent and Review.
 
 ### Requesting changes after review
 
-1. The Review tab's request bar says what will be sent: every open Blocker and
+1. The request on the chat's field, or in the foot of a Review that covers the chat, says what will be sent: every open Blocker and
    Major finding, the suggestions the person added, the pull request
    discussions the person added, and their own line comments, with an optional
-   note. Comments can be sent on their own, even without an actionable review.
+   note. The words in the chat's field are part of that note. Comments can be sent on their own, even without an actionable review.
    A pull request discussion (a review thread, a review's summary or a
    conversation comment, read from GitHub or GitLab with each PR refresh) is
    other people's words: it goes only when the person adds it
@@ -425,9 +425,9 @@ Expected UI while follow-up is active:
 
 - Board column: In Progress.
 - Card chip: Fixing review feedback.
-- Review tab: the diff and findings stay; the headline says Fixing review
+- Review: the diff and findings stay; the headline says Fixing review
   feedback, or the agent's pending request ("Codex asked a question") with Go to
-  request, since the Review tab has no page head to carry it.
+  request, also while the Review covers the chat.
 - What went with the request is no longer queued: its findings say Sent, the
   Feedback list has them under Sent, and the foot counts only what the person
   adds since. Once the turn ends, an open finding that the review still has is
@@ -463,10 +463,10 @@ When the follow-up completes successfully:
 3. When the follow-up answered a request, `REVIEW_REQUEST_ANSWERED` records how
    many items the agent answered and how many need the person's decision
    (`parseReviewResponse` over its reply). The answers show as a list under the
-   reply in the Agent conversation, and on the Review tab's brief until the next
+   reply in the Agent conversation, and on the Review's brief until the next
    review reads them; the next review's prompt carries the request and each
    answer, as claims to check against the code.
-4. On the Review tab each answered item of the latest request after the review
+4. In the Review each answered item of the latest request after the review
    (`latestReviewRequest`: the newest sent message carrying a request for it)
    shows its answer on its own band, in both modes: the finding, the pull
    request thread, or the person's comment, which comes back to its lines
@@ -487,7 +487,7 @@ Expected UI when the diff changed:
 
 - Board column: Review.
 - Card chip: Needs re-review.
-- Review tab: Review out of date, leading with the files that changed since the
+- Review: Review out of date, leading with the files that changed since the
   reviewed capture (All changes when nothing did; never an empty scope); the
   earlier findings stay on the code as context without Ask or Dismiss.
 - Primary next action: Run review again.

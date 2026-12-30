@@ -49,7 +49,7 @@ export function pointedSummary(pointed: PointedElement): string {
 
 /** What the task page's preview window button offers, and why it waits. */
 export interface PreviewButtons {
-  /** Anyone opens a preview that serves; it is started from the Preview tab. */
+  /** Anyone opens a preview that serves; it is started from the Preview. */
   label: 'Open preview';
   disabled: boolean;
   /**

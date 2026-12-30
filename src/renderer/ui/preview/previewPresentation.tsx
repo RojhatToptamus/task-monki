@@ -11,7 +11,7 @@ import { useNotify } from '../NotifyContext';
 import { failureMessage } from '../../model/failureMessage';
 import { Fact, Facts } from '../../parts/Facts';
 import { IconButton } from '../../parts/IconButton';
-import { FactLine, Line } from '../../parts/Line';
+import { Line } from '../../parts/Line';
 import { List } from '../../parts/List';
 import { Row } from '../../parts/Row';
 import { Section } from '../../parts/Section';
@@ -103,7 +103,7 @@ export function PreviewRunReview({ description, projectDirectory }: { descriptio
         <Section title="Folders">
           <List>
             {folders.map((source) => (
-              <Row key={source} name={isInWorktree(source, projectDirectory) ? 'Task worktree' : 'External folder'} end={<Text role="code" tone="soft" lines={1} title={source}>{shortenPath(source)}</Text>} steps={<CopyPath path={source} />} />
+              <Row key={source} name={isInWorktree(source, projectDirectory) ? 'Task worktree' : 'External folder'} end={<Text role="code" tone="quiet" lines={1} title={source}>{shortenPath(source)}</Text>} steps={<CopyPath path={source} />} />
             ))}
           </List>
         </Section>

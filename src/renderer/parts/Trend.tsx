@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties } from 'react';
-import { labelShare, trendLabels, trendPlaces, type TrendValue } from './trendShape';
+import { NAMED, trendNames, trendPlaces, type TrendValue } from './trendShape';
 
 /** A place where the number moved, and what moved it. */
 export interface TrendPoint extends TrendValue {
@@ -23,19 +23,19 @@ export function Trend({ label, values, target, points = [] }: {
   if (!values.length) return null;
   const { places, target: goal } = trendPlaces(values, target);
   const marks = points.map(({ at }) => places[values.findIndex((value) => value.at === at)]!);
-  const labels = trendLabels(places, marks, goal);
+  const names = trendNames(marks);
   // One reading is a dot: a line would say that there were others.
   const line = [...places, ...(places.length === 1 ? places : [])].map(({ x, y }, index) => `${index ? 'L' : 'M'}${x} ${y}`).join('');
   const grew = values.length > known.current;
   return (
-    <div className="p-trend" data-named={points.length ? '' : undefined} style={{ '--p-share': `${labelShare(points.length)}%` } as CSSProperties}>
+    <div className="p-trend" data-named={points.length ? '' : undefined} style={{ '--p-names': Math.min(points.length, NAMED) } as CSSProperties}>
       <svg key={values.length} viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label} data-grew={grew || undefined} style={{ '--p-trend-new': `${100 - (places.at(-2)?.x ?? 0)}%` } as CSSProperties}>
         {goal === undefined ? null : <path className="p-trend__target" d={`M0 ${goal}H100`} />}
         <path className="p-trend__line" data-one={places.length === 1 || undefined} d={line} />
       </svg>
       {points.map((point, index) => (
-        <button key={point.at} type="button" className="p-trend__point" data-last={index === points.length - 1 || undefined} data-side={labels[index]!.side} data-shown={labels[index]!.shown || undefined}
-          style={{ '--p-x': `${marks[index]!.x}%`, '--p-y': `${marks[index]!.y}%`, '--p-over': `${labels[index]!.y}%` } as CSSProperties} onClick={point.onPress}><i /><span>{point.label}</span></button>
+        <button key={point.at} type="button" className="p-trend__point" data-last={index === points.length - 1 || undefined} data-side={names[index]!.side} data-shown={names[index]!.shown || undefined}
+          style={{ '--p-x': `${marks[index]!.x}%`, '--p-y': `${marks[index]!.y}%`, '--p-name-line': names[index]!.line } as CSSProperties} onClick={point.onPress}><i /><span>{point.label}</span></button>
       ))}
     </div>
   );

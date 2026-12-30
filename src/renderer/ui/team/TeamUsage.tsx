@@ -39,7 +39,7 @@ export function TeamUsage({ team, session }: { team: TeamView; session: HubSessi
         <Table label="Usage" columns={['Person', ...['Requests', 'Input tokens', 'Output tokens', 'Spent'].map((label) => ({ label, kind: 'number' as const }))]}
           rows={rows.map((row) => ({
             key: row.personId ?? '',
-            cells: [nameOf(row.personId), COUNT.format(row.requests), <Text key="input" tone="soft" title={`${row.cachedInputTokens} from the provider's cache`}>{COUNT.format(row.inputTokens)}</Text>, COUNT.format(row.outputTokens), spent(row)]
+            cells: [nameOf(row.personId), COUNT.format(row.requests), <Text key="input" tone="quiet" title={`${row.cachedInputTokens} from the provider's cache`}>{COUNT.format(row.inputTokens)}</Text>, COUNT.format(row.outputTokens), spent(row)]
           }))} />
       </Card>
       <Text block role="note">Estimated from list prices. Your provider's bill is the record, and its spend limit caps the team.</Text>

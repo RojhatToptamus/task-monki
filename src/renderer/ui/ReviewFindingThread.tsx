@@ -108,7 +108,7 @@ export function ReviewFindingThread({
       <DiffSaid head={<>
         <Severity finding={finding} />
         {round ? <Text role="note">{round === 'STILL_OPEN' ? 'Still open' : 'New'}</Text> : null}
-        <Text role="name">{finding.title}</Text>
+        <Text>{finding.title}</Text>
         {about ? <Text role="note">{about}</Text> : null}
         {answer ? <AnswerState answer={answer} /> : sent ? <Text role="note">Sent</Text> : null}
       </>} steps={actionable ? <>
@@ -120,7 +120,7 @@ export function ReviewFindingThread({
         {onDismiss ? <Menu label="Dismiss this finding" tooltip="Dismiss" side="bottom" icon="close" items={dismissItems} disabled={Boolean(held)} /> : null}
       </> : null}>
         {location ? <Text role="code" tone="quiet">{location}</Text> : null}
-        <Text block tone="soft">{finding.explanation}</Text>
+        <Text block>{finding.explanation}</Text>
         {finding.recommendation ? <Text block>{finding.recommendation}</Text> : null}
       </DiffSaid>
       {answer ? <RequestItemAnswer answer={answer} /> : null}

@@ -120,7 +120,7 @@ profile (`ServerList`). The app starts on the same computer again. A name must b
 `isServerName` takes, also from a file that somebody changed. The page can show only a server that is
 in the list.
 
-A menu in the window's bar names the computer on every page as soon as there is a server, and so does
+A menu at the foot of the rail names the computer on every page as soon as there is a server, and so does
 the window's title. A change of the computer first writes the drafts that wait for a pause, and then
 waits up to 3 seconds for steps without an answer (`settled`). The line would cut them. If the host
 could not take the drafts, the person decides whether to leave without them. No other place keeps them.

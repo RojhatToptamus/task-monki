@@ -86,7 +86,7 @@ still to come needs no second press (`LeadReader.placeInLine`).
 
 ## Cards
 
-A question (`BotQuestion`) is one card above the field, one row in the Inbox and the reason why the bot "needs you". Its kind says what a
+A question (`BotQuestion`) is one card on the field, one row in the Inbox and the reason why the bot "needs you". Its kind says what a
 press does.
 
 | Kind | A press |

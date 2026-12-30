@@ -1,21 +1,16 @@
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
-import { applicationPreviewStatus } from './applicationPreviewStatus';
+import { applicationPreviewStatus, type ApplicationPreviewStatusView } from './applicationPreviewStatus';
 
-export type PreviewInstanceFilter = 'all' | 'active' | 'attention' | 'inactive';
+export interface ShownPreview { instance: ApplicationPreviewInstance; status: ApplicationPreviewStatusView }
 
-export function visiblePreviewInstances(
-  instances: ApplicationPreviewInstance[],
-  query: string,
-  filter: PreviewInstanceFilter
-): ApplicationPreviewInstance[] {
+/** The previews that hold what the person searches for, by what they are to them: running, in need of a look, or stopped. */
+export function previewGroups(instances: readonly ApplicationPreviewInstance[], query: string): { running: ShownPreview[]; looks: ShownPreview[]; stopped: ShownPreview[] } {
   const search = query.trim().toLocaleLowerCase();
-  return instances.filter((instance) => {
-    const state = applicationPreviewStatus(instance.status, instance.approvalPending);
-    if (filter === 'active' && !state.active) return false;
-    if (filter === 'attention' && !state.needsAttention) return false;
-    if (filter === 'inactive' && state.active) return false;
-    return [instance.title, instance.kind, instance.repositoryName, instance.branch,
-      instance.projectDirectory, instance.status.name, state.label]
-      .join(' ').toLocaleLowerCase().includes(search);
-  });
+  const groups = { running: [] as ShownPreview[], looks: [] as ShownPreview[], stopped: [] as ShownPreview[] };
+  for (const instance of instances) {
+    const status = applicationPreviewStatus(instance.status, instance.approvalPending);
+    const words = [instance.title, instance.kind, instance.repositoryName, instance.branch, instance.projectDirectory, instance.status.name, status.label];
+    if (words.join(' ').toLocaleLowerCase().includes(search)) (status.active ? groups.running : status.needsAttention ? groups.looks : groups.stopped).push({ instance, status });
+  }
+  return groups;
 }

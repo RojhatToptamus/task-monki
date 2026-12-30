@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { BotPage } from '../../../shared/bot';
 import { BOT_EXTENSION } from '../../../shared/agentExecutionSupport';
 import type { BotImport } from '../../../shared/host/operations/bots';
@@ -7,7 +7,7 @@ import { failureMessage } from '../../model/failureMessage';
 import { listNames, pluralize } from '../../model/formatting';
 import { Button } from '../../parts/Button';
 import { Card } from '../../parts/Card';
-import { Perch } from '../../parts/Character';
+import { Sits } from '../../parts/Character';
 import { Line } from '../../parts/Line';
 import { Menu } from '../../parts/Menu';
 import { Page } from '../../parts/Page';
@@ -25,7 +25,8 @@ import { BringNotes, importedFrom } from './BringNotes';
  * The first page of a bot: what it does for the person, what it works with, and one press that starts it. Each row has an answer
  * already. Where something is missing without which it cannot begin, the step for that is the main one.
  */
-export function BotFirst({ client, page, voice, agents, projects, maker, onConnect, onAgents, onStarted }: {
+export function BotFirst({ strip, client, page, voice, agents, projects, maker, onConnect, onAgents, onStarted }: {
+  strip: ReactNode;
   client: HostClient;
   page: BotPage;
   /** An agent is connected that can speak for it. */
@@ -61,8 +62,8 @@ export function BotFirst({ client, page, voice, agents, projects, maker, onConne
   if (!voice) {
     // One that is connected and cannot speak says why, or the person would connect it again.
     const why = agents?.runtimes.filter(({ preflight }) => preflight.capabilities.extensions[BOT_EXTENSION]?.maturity === 'unsupported' && takesWork(agents, preflight.runtime.id)).map(noVoiceReason).find(Boolean);
-    return <Page width="card">
-      <Perch {...perch} body={120} state="off"><Card title={`${bot.name} needs an agent`} note={why ?? 'Connect Claude or Codex to get started.'} steps={onConnect ? <Button look="main" onPress={onConnect}>Connect an agent</Button> : null} /></Perch>
+    return <Page width="card" strip={strip}>
+      <Sits {...perch} body={120} state="off"><Card title={`${bot.name} needs an agent`} note={why ?? 'Connect Claude or Codex to get started.'} steps={onConnect ? <Button look="main" onPress={onConnect}>Connect an agent</Button> : null} /></Sits>
     </Page>;
   }
   const names = agents?.runtimes.map(({ preflight }) => preflight.runtime.id).filter((id) => takesWork(agents, id)).map((id) => agentName(agents, id)) ?? [];
@@ -78,8 +79,8 @@ export function BotFirst({ client, page, voice, agents, projects, maker, onConne
     await onStarted(false);
   }, 'off');
   const busy = Boolean(step.running);
-  return <Page width="card">
-    <Perch {...perch} {...small} state="here">
+  return <Page width="card" strip={strip}>
+    <Sits {...perch} {...small} state="here">
       <Card title={bot.name} note={bot.purpose ?? 'Takes work off your hands: starts tasks, follows them through, and tells you when something needs you.'} steps={<>
         {projects.length ? <Button look="main" state={step.state('start')} disabled={busy} onPress={() => void start()}>Get started</Button>
           : <>
@@ -102,7 +103,7 @@ export function BotFirst({ client, page, voice, agents, projects, maker, onConne
         </Stack>
         {step.error ? <Text role="note" tone="failed" live="now">{failureMessage(step.error, 'That did not work.')}</Text> : null}
       </Card>
-    </Perch>
+    </Sits>
   <Presence>{picking && found ? <BringNotes found={found} projects={projects} chosen={notes} onClose={() => setPicking(false)} onChoose={(next) => { setNotes(next); setPicking(false); }} /> : null}</Presence>
   <Presence>{making !== undefined ? <NewProjectDialog maker={maker} place={making} onClose={() => setMaking(undefined)} onMade={() => setMaking(undefined)} /> : null}</Presence></Page>;
 }

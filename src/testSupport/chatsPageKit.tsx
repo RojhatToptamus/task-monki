@@ -56,11 +56,10 @@ export function renderChats(initial: Shown, at: ChatsPlace, ops: OperationStubs 
   const desk = new WritingDesk();
   function Shell() {
     const [place, setPlace] = useState(at);
-    const [bar, setBar] = useState<HTMLElement | null>(null);
     places.push(place);
-    return <NotifyProvider value={() => undefined}><header ref={setBar} />
+    return <NotifyProvider value={() => undefined}>
       <ChatsPage client={host} repositories={[repository]} projects={{ place: async () => '~/code', create: async () => repository }} agents={agents} agentsReading={false} defaultSettings={{ runtimeId: 'codex' }}
-        place={place} onPlace={setPlace} slot={bar} fallbackFocus={{ current: null }} {...calls} /></NotifyProvider>;
+        place={place} onPlace={setPlace} fallbackFocus={{ current: null }} {...calls} /></NotifyProvider>;
   }
   render(<OpenConnectionsContext.Provider value={connects}><WritingDeskProvider value={desk}><Shell /></WritingDeskProvider></OpenConnectionsContext.Provider>);
   return {

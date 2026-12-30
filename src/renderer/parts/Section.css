@@ -1,6 +1,6 @@
 /* The name of a group, as high as a step at its end, with one or without. All its words share a baseline. */
-.p-sectionhead { display: flex; align-items: baseline; gap: 12px; min-width: 0; height: var(--h-toolbar); color: var(--muted); font-size: var(--t-help); }
-.p-sectionhead > :is(h3, h4, h5) { flex: none; min-width: 0; max-width: 100%; margin: 0 auto 0 0; overflow: hidden; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-medium); line-height: var(--h-toolbar); text-overflow: ellipsis; white-space: nowrap; }
+.p-sectionhead { display: flex; align-items: baseline; gap: 12px; min-width: 0; height: var(--h-toolbar); color: var(--muted); font-size: var(--t-body); }
+.p-sectionhead > :is(h3, h4, h5) { flex: none; min-width: 0; max-width: 100%; margin: 0 auto 0 0; overflow: hidden; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--h-toolbar); text-overflow: ellipsis; white-space: nowrap; }
 .p-sectionhead > svg { align-self: center; }
 /* How many it holds stands beside its name. */
 .p-sectionhead:has(> .p-sectionhead__count) > :is(h3, h4, h5) { flex: 0 1 auto; margin-right: 0; }
@@ -10,6 +10,5 @@
 /* What the person chose in the list beside it: the name of a thing, and its sections stand apart. */
 .p-sectionhead[data-level='2'] { --p-hang: 1; align-items: center; height: auto; min-height: var(--h-toolbar); }
 .p-sectionhead[data-level='2'] > h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-heading); text-overflow: ellipsis; white-space: var(--p-heading-wrap, nowrap); }
-.p-sectionhead[data-level='2'] .p-small { font-size: inherit; line-height: inherit; }
 .p-section[data-level='2'] { gap: 24px; }
 .p-section[data-level='2'] > .p-section:not(:nth-child(2)) { margin-top: calc(var(--p-apart) - 24px); }

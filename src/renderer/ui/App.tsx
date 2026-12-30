@@ -8,7 +8,7 @@ import { engineWait } from '../model/localEngine';
 import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { NO_PLACES, step, visit, type Place, type PlaceHistory } from '../model/placeHistory';
-import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
+import { boardTasks, countInbox, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
 import { opensOnChats } from '../model/workspaceLayout';
 import { Button } from '../parts/Button';
@@ -210,7 +210,7 @@ export function App({ platform }: { platform: Platform }) {
     applyThemeToRoot(document.documentElement, previewThemePreset ?? resolveThemePreset(appearance.themePreset), appearance.theme);
   }, [appearance, previewThemePreset]);
 
-  // The window's own controls and its smallest size follow the page's zoom, which every change of size can bring.
+  // The window's own controls and its smallest size follow the page's zoom, which every change of size can bring, and its theme.
   const shell = platform.window;
   useEffect(() => {
     if (!shell) return;
@@ -219,18 +219,22 @@ export function App({ platform }: { platform: Platform }) {
       if (pendingFrame !== undefined) window.cancelAnimationFrame(pendingFrame);
       pendingFrame = window.requestAnimationFrame(() => {
         pendingFrame = undefined;
-        shell.syncWindowChrome();
+        const theme = getComputedStyle(document.documentElement);
+        shell.syncWindowChrome({ ground: theme.getPropertyValue('--surface').trim(), ink: theme.getPropertyValue('--muted').trim() });
       });
     };
     syncWindowChrome();
+    const dark = window.matchMedia?.('(prefers-color-scheme: dark)');
+    dark?.addEventListener('change', syncWindowChrome);
     window.addEventListener('resize', syncWindowChrome);
     window.visualViewport?.addEventListener('resize', syncWindowChrome);
     return () => {
+      dark?.removeEventListener('change', syncWindowChrome);
       window.removeEventListener('resize', syncWindowChrome);
       window.visualViewport?.removeEventListener('resize', syncWindowChrome);
       if (pendingFrame !== undefined) window.cancelAnimationFrame(pendingFrame);
     };
-  }, [shell]);
+  }, [shell, appearance, previewThemePreset]);
 
   // The address follows where the person is, and Back and Forward move them: the browser's
   // history is the system kept in step. A move that came from the address pushes nothing.
@@ -399,7 +403,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const { platform, view, shown, session, boards, refs } = shared;
   const notify = useNotify();
   useInputModality();
-  const [taskTitlebarSlot, setTaskTitlebarSlot] = useState<HTMLDivElement | null>(null);
   const taskDetailHeadingRef = useRef<HTMLHeadingElement>(null);
   const newTaskReturnFocusRef = useRef<HTMLElement | null>(null);
   // With nothing kept from before, whether the lists or this computer's setup comes is not known yet.
@@ -422,7 +425,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   useTeamRepositories(session?.member ? session.client : undefined, creatableTeams(session?.member?.memberships));
   const personId = session?.member?.user.id;
   const invitations = session?.member?.invitations.length ?? 0;
-  const navCounts = listCounts(listedTasks, personId, local?.bots);
+  const waiting = countInbox(listedTasks, personId, local?.bots);
 
   // The open task, by its host: a link's from the lists, which are read once more for one just
   // created that they do not list yet; one they then do not list shows nothing.
@@ -670,14 +673,11 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const runnersOfferDesigns = Boolean(platform.designCanvas ?? platform.designFrames) && Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
   const offersDesigns = Boolean(local && platform.local?.designs) || runnersOfferDesigns;
   const designsShow = view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns);
-  const newTaskLeads = !shown && isTasksView(view) && !engine;
   // The bot comes once this computer is set up.
   const setsUp = arrives && Boolean(local?.column && local.column.repositorySetupState !== 'complete');
-  // A page with a list has its own bar and its own New.
-  const listPage = !shown && (designsShow || (view === 'chats' && Boolean(local) && !engine && !setsUp));
   const rail = (
     <>
-      <RailItem {...RAIL.inbox} count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
+      <RailItem {...RAIL.inbox} count={waiting} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
       <RailItem {...RAIL.tasks} active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
       {local ? <RailItem {...RAIL.chats} active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
       {offersDesigns ? (
@@ -690,6 +690,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const railFoot = (
     <>
       {local?.railNotice}
+      {servers ? <ComputerMenu servers={servers} onSettings={() => openSettingsAt('servers')} /> : null}
       <RailItem
         {...RAIL.settings}
         count={invitations}
@@ -804,12 +805,12 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const page = openTask ? (
     localTask && engine ? ownPage(listedTasks.find((item) => item.id === openTask.taskId)?.task.title ?? 'Task', engine.content) : (
       <TaskPage key={`${openTask.hostId}:${openTask.taskId}`} hostId={openTask.hostId} taskId={openTask.taskId} onEffect={onTaskEffect}
-        headingRef={taskDetailHeadingRef} titlebarSlot={taskTitlebarSlot}
+        headingRef={taskDetailHeadingRef}
         {...(openTask.tab ? { initialTab: openTask.tab } : {})} onTab={shared.showTab}
         covered={appModalOpen || shared.newTaskOpen || Boolean(local?.busy)} />
     )
   ) : shown ? (
-    <TaskPageSkeleton tab={shown.tab} titlebarSlot={taskTitlebarSlot} />
+    <TaskPageSkeleton tab={shown.tab} />
   ) : neverRead && local?.loading && !engine && view !== 'settings' && (!isLocalView(view) || !local.open || arrives) ? (
     <Page busy><Skeleton /></Page>
   ) : designsShow ? (
@@ -821,14 +822,13 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       openLink={(url) => platform.native.openExternal?.(url)}
       creating={shared.creatingDesign}
       onCreating={shared.setCreatingDesign}
-      slot={taskTitlebarSlot}
       covered={Boolean(shared.boardEditor) || shared.taskModalOpen || shared.newTaskOpen || shared.finding || Boolean(local?.modalOpen)}
       fallbackFocusRef={refs.appRootRef}
     />
   ) : isLocalView(view) && local && engine ? (
     ownPage(view === 'chats' ? 'Chats' : view === 'designs' ? 'Designs' : 'Previews', engine.content)
   ) : (view === 'previews' || (view === 'chats' && !setsUp)) && local ? (
-    local.page(view, taskTitlebarSlot)
+    local.page(view)
   ) : (
     <MainColumn
       view={isLocalView(view) ? 'board' : view}
@@ -844,6 +844,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       items={visibleTasks}
       {...(personId ? { personId } : {})}
       {...(error ? { error } : {})}
+      newTask={<Button ref={refs.newTaskButtonRef} look={engine ? 'plain' : 'main'} icon="plus" held={newTaskWait} disabled={newTaskClosed && !newTaskWait} onPress={openNewTask}>New task</Button>}
       onSelect={selectTask}
       {...(team ? { team } : {})}
       {...(platform.runnerIdentities ? { runnerIdentities: platform.runnerIdentities } : {})}
@@ -871,12 +872,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       inert={backgroundModalOpen || shared.newTaskOpen}
       back={{ shortcut: keysName(BACK_KEYS), disabled: !canGo(-1), onClick: () => go(-1) }}
       forward={{ shortcut: keysName(FORWARD_KEYS), disabled: !canGo(1), onClick: () => go(1) }}
-      {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}
-      computer={servers ? <ComputerMenu servers={servers} onSettings={() => openSettingsAt('servers')} /> : null}
-      newTask={listPage ? undefined : (
-        // The top bar has no filled button where the page has its own main step (DESIGN.md §4).
-        <Button ref={refs.newTaskButtonRef} look={newTaskLeads ? 'main' : 'plain'} icon="plus" held={newTaskWait} disabled={newTaskClosed && !newTaskWait} onPress={openNewTask}>New task</Button>
-      )}
       rail={rail}
       railFoot={railFoot}
       overlays={overlays}

@@ -21,7 +21,7 @@ is not just an AI chat UI.
 
 ## Chats
 
-A task has one main chat, on its Agent tab and on the Chats page. Side chats and
+A task has one main chat, on its own page and on the Chats page. Side chats and
 the Preview's chat stand beside it and read a copy of the worktree. A chat can also
 start without a task: its agent reads the repository's own folder and answers.
 **Make it a task** gives that chat a branch and a worktree, and it goes on there.
@@ -212,12 +212,11 @@ process identity, or observed authentication state changes.
 
 ## Saved views
 
-All tasks is the global workflow view. A board is only a named saved filter over
+The whole board is the global workflow view. A board is only a named saved filter over
 current tasks, using zero or more repository IDs and workflow phases. Empty
 filter lists mean all repositories or all phases. Boards never store task IDs,
-own task membership, or carry workflow state. A board color is presentation
-metadata used to distinguish saved views in navigation; it does not affect the
-filter. Editing or deleting a board does not mutate any task.
+own task membership, or carry workflow state. Editing or deleting a board does
+not mutate any task.
 
 The new-task attachment flow accepts any file within its size limits, but for names
 that promise secrets. Picked, pasted, and dropped files are copied into an app-managed local
@@ -417,7 +416,7 @@ before saving the task.
 
 The selected comparison includes committed, staged, unstaged, and untracked work.
 `HEAD` at import time gives a dirty-only starting comparison. Ordinary refresh
-keeps that resolved base. Change comparison, in the Review tab's scope menu,
+keeps that resolved base. Change comparison, in the Review's scope menu,
 rebuilds evidence and makes the previous review stale. Older evidence keeps its
 original comparison.
 
@@ -425,7 +424,7 @@ Run agent review starts detached review directly before the first coding run.
 Task Monki checks Git and runtime readiness before entering Review.
 **Start work** on an imported checkout asks for an instruction and warns that coding
 changes the original files. Request changes and Fix checks supply that instruction
-through the same first message. The Review tab offers a review while the task's
+through the same first message. The Review offers a review while the task's
 latest turn is a completed one.
 The first message becomes the goal of the task. A task opened from an issue or a
 pull request keeps its own goal: its request, or the linked item.
@@ -488,7 +487,7 @@ exact failed GitHub check that blocks PR readiness. It is never advice about
 what to do next, which belongs to the Overview's Now panel. Detail stays
 collapsed only to keep a link reachable. The Overview's History shows each row
 without its evidence: the Now panel and PR Status already state the current
-evidence, and repeating it in the log reads as two facts.
+evidence, and repeating it in the log reads as two facts. It opens from one line.
 
 Main-history items should be consequence-bearing: terminal implementation or
 review outcomes, current active runs, Git state changes, delivery commits,
@@ -515,7 +514,7 @@ across surfaces.
 
 ## Workflow phases
 
-- Backlog / Ready
+- Backlog and Ready, in the lane Ready
   - Task exists and its chat has no turn yet.
 - In Progress
   - The agent works, or its last turn left nothing to review: it changed no file,
@@ -541,7 +540,7 @@ Task Monki moves a task by its own Git evidence, never by what the agent reports
   change stays there, and the Overview says "No files changed yet".
 - A message about finished work (Review, In Review, Done) moves nothing by itself.
   The first file that its turn changes moves the task to In Progress. A request
-  from the Review tab moves it as its turn starts.
+  from the Review moves it as its turn starts.
 - A message to an archived task takes it back to the phase it was archived from.
 - Side chats, the Preview's chat and agent reviews never move a task.
 
@@ -591,7 +590,7 @@ Rules:
   fresh review.
 - An agent review also writes a walkthrough of the change, intent by intent,
   which Task Monki checks against the code the review read before keeping it.
-  The Review tab reads the change in two modes: the Guide (the walkthrough,
+  The Review reads the change in two modes: the Guide (the walkthrough,
   each intent beside its code) and the Diff (the complete change). A
   walkthrough of earlier code stays as context, never as current; on someone
   else's pull request, none is written until the person asks.
@@ -645,8 +644,8 @@ Ready:
 In Progress:
 
 - Show the active implementation-side run.
-- Overview shows a compact run summary and captured local changes. The Agent tab
-  shows the main chat: what was said and done, what the agent asks, what waits, and
+- Overview shows what runs and the captured local changes. The page of the task
+  is its main chat: what was said and done, what the agent asks, what waits, and
   the field. See `docs/workflows/AGENT_PROGRESS_OVERVIEW.md`.
 - The person can always write. A message is stored first; it then joins the running
   turn, waits with a named cause, or starts the next turn (`docs/workflows/CHAT.md`).
@@ -729,11 +728,11 @@ In Review:
   the person's voice: it starts as "Changed in <head>." only when the agent
   answered Fixed and the thread's file changed since the review, otherwise
   empty, with the agent's own words quoted above it for the person alone and
-  Resolve thread unchecked. In the Review tab each open thread can be answered
+  Resolve thread unchecked. In the Review each open thread can be answered
   in place, and resolved or reopened from its head, and a reviewer can be
   asked again from the pull request's record. Nothing posts on its own or on
   an agent's behalf, and an agent's answer is never posted as the person's.
-- On the Review tab, the agent's answer to each item of the person's latest
+- In the Review, the agent's answer to each item of the person's latest
   request after the review sits on the item's own band, and the item stays
   the person's until they accept the answer: an agent's Fixed never settles
   it. Add to request sends an answered item again as the person's comment on
@@ -771,7 +770,7 @@ Archive is blocked while the task's own run or provider request is active.
 The app archives nothing of the person by itself. The one exception is work that a bot led to its end: its folder goes after
 seven days, by the same way and with the same guards as **Remove worktree**, and the task is archived after thirty. Its
 branch stays. If the person wrote into it after its end, it is theirs and nothing of it goes.
-An archived task leaves the board and the Done tab. One line, **Archived**, at the foot of
+An archived task leaves the board and the list Done. One line, **Archived**, at the foot of
 what is done opens to those tasks. A saved view that names the phase Archived shows them
 among the others.
 **Archive all** at the head of the Done column archives the finished tasks on this
@@ -909,10 +908,10 @@ Each refresh also reads what reviewers said on the pull request: review
 threads, review summaries, conversation comments and each reviewer's state.
 PR Status says who requested changes, who it waits on and how many threads are
 unresolved, and Address comments adds the unresolved ones the agent was not
-sent to the review request and opens it on the Review tab, where the threads
+sent to the review request and opens it in the Review, where the threads
 sit on their lines. People's words reach the agent only when the person sends
 them, quoted and attributed. The person answers, resolves or reopens a thread
-themselves, from the Review tab or Reply on GitHub; nothing posts on its own.
+themselves, from the Review or Reply on GitHub; nothing posts on its own.
 Whose turn it is decides what is asked of the person: once they wrote the
 latest comment, or asked again every reviewer who requested changes, the pull
 request waits on its reviewers (Waiting for review), and neither the Now panel,

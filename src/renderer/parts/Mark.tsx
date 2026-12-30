@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import type { AgentId } from '../../shared/agent';
-import type { Board } from '../../shared/contracts';
 import { castTiles, markMovement, markPose, markScore, MARK_TEMPO, MARK_TILE, type MarkMovement, type WorkingMarkState } from '../model/chat/workingMark';
 import antigravityDark from '../assets/provider-marks/antigravity-symbol-one-color-reverse.svg';
 import antigravityLight from '../assets/provider-marks/antigravity-symbol-one-color.svg';
@@ -170,10 +169,9 @@ function lightFrames(ms: number, light: readonly number[]): Keyframe[] {
   return [...frames, { offset: 1, backgroundPosition: off }];
 }
 
-/** One of four marks: the `agent` in the list of agents, the agent at `work` (with the words that carry its light), the dot of a saved view in its `color`, and the dot of a theme in its `accent`. */
-export function Mark(props: { agent: AgentId } | { work: WorkingMarkState; words?: RefObject<HTMLElement | null> } | { color: Board['color'] } | { accent: string }) {
+/** One of three marks: the `agent` in the list of agents, the agent at `work` (with the words that carry its light), and the dot of a theme in its `accent`. */
+export function Mark(props: { agent: AgentId } | { work: WorkingMarkState; words?: RefObject<HTMLElement | null> } | { accent: string }) {
   if ('agent' in props) return <ProviderMark agentId={props.agent} />;
   if ('work' in props) return <WorkingMark state={props.work} {...(props.words ? { words: props.words } : {})} />;
-  if ('accent' in props) return <span className="p-dot" style={{ '--p-dot': props.accent } as CSSProperties} aria-hidden="true" />;
-  return <span className="p-board-color" data-board-color={props.color.toLowerCase()} aria-hidden="true" />;
+  return <span className="p-dot" style={{ '--p-dot': props.accent } as CSSProperties} aria-hidden="true" />;
 }

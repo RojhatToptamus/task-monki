@@ -2,7 +2,7 @@ import { scrollTopFor } from './travel';
 import { pieces } from '../parts/piece';
 
 /**
- * Places in the Review tab's scroller: where a move lands, the rows of a line,
+ * Places in the Review's scroller: where a move lands, the rows of a line,
  * and the place being read, which a mode switch keeps.
  */
 

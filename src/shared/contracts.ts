@@ -902,17 +902,6 @@ export interface RepositoryImpact {
 }
 
 /** A saved filter over authoritative tasks; boards never own task membership. */
-export const BOARD_COLORS = [
-  'NEUTRAL',
-  'BLUE',
-  'AMBER',
-  'GREEN',
-  'ROSE',
-  'VIOLET'
-] as const;
-
-export type BoardColor = (typeof BOARD_COLORS)[number];
-
 /**
  * Where a task lives: on this computer, local and private, or on one of the team's runners,
  * read through the hub. A saved view may hold either or both.
@@ -924,7 +913,6 @@ export type TaskLocationValue = (typeof TASK_LOCATIONS)[number];
 export interface Board {
   id: string;
   name: string;
-  color: BoardColor;
   /** This computer's repositories it holds; none holds them all. Runner tasks belong to none of them. */
   repositoryIds: string[];
   workflowPhases: WorkflowPhase[];
@@ -936,7 +924,6 @@ export interface Board {
 
 export interface CreateBoardRequest {
   name: string;
-  color: BoardColor;
   repositoryIds: string[];
   workflowPhases: WorkflowPhase[];
   locations: TaskLocationValue[];

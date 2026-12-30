@@ -4,7 +4,7 @@ import { LOCAL_FACTS, type HostClient } from '../hostClient';
 import { hostStores } from './hostStore';
 
 const view = (id: string): Board => ({
-  id, name: id, color: 'NEUTRAL', repositoryIds: [], workflowPhases: [], locations: [],
+  id, name: id, repositoryIds: [], workflowPhases: [], locations: [],
   createdAt: '2026-10-31T10:00:00.000Z', updatedAt: '2026-10-31T10:00:00.000Z'
 });
 const board = (boards: Board[]): BoardSnapshot => ({ schemaVersion: TASK_STORE_SCHEMA_VERSION, repositories: [], boards, tasks: [], interactionRequests: [] });
@@ -32,7 +32,7 @@ describe('This computer\'s saved views', () => {
 
     // A read is asked, then the person saves a view; the read answers from before the save.
     const before = workspaceHost.ops.getBoardSnapshot();
-    await views.create({ name: 'saved', color: 'NEUTRAL', repositoryIds: [], workflowPhases: [], locations: [] });
+    await views.create({ name: 'saved', repositoryIds: [], workflowPhases: [], locations: [] });
     answer(1, [view('kept')]);
     await before;
     expect(await views.list()).toEqual([view('saved'), view('kept')]);

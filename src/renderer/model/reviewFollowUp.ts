@@ -165,7 +165,7 @@ export function buildReviewRequestRecord(input: ReviewRequestInput): ReviewReque
  * agent: the findings to fix and every comment, numbered in one sequence, the
  * dismissed findings as context not to act on, and the person's note. Suggestions
  * the person did not add are not mentioned. With numbered items, the agent is
- * asked to answer each one in a block the Review tab reads.
+ * asked to answer each one in a block the Review reads.
  */
 export function buildReviewRequestInstruction(input: ReviewRequestInput): string {
   const lines = [`Address the review of "${input.taskTitle}".`];

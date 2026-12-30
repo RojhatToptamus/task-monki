@@ -31,6 +31,9 @@ export function leadingAnswer({ proposal, kind, answers }: Pick<BotQuestion, 'pr
   return proposal ?? (kind === 'QUESTION' || kind === 'PERMISSION' ? 0 : answers.length - 1);
 }
 
+/** A question whose answers have a way to wait, such as Not now, offers no other one. */
+export const waitsItself = ({ kind, then }: Pick<BotQuestion, 'kind' | 'then'>): boolean => kind !== 'QUESTION' || Boolean(then?.some((does) => does.do === 'WAIT'));
+
 /** Why it is asked and what waits for it, in one line under the question. */
 export function askedNote(question: BotQuestion, titleOf: (taskId: string) => string | undefined): string | undefined {
   const waits = question.waits.flatMap((id) => titleOf(id) ?? []);

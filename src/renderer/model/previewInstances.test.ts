@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { applicationPreviewStatus } from './applicationPreviewStatus';
-import { visiblePreviewInstances } from './previewInstances';
+import { previewGroups } from './previewInstances';
 
 const serving: ApplicationPreviewInstance = {
   taskId: 'task-a', worktreeId: 'worktree-a', isCurrentWorktree: true, title: 'Stock alerts', kind: 'task', repositoryName: 'Inventory',
@@ -22,11 +22,10 @@ describe('preview instance state', () => {
     expect(applicationPreviewStatus(failed.status)).toMatchObject({
       label: 'Startup failed', note: 'Not serving', active: false, needsAttention: true
     });
-    expect(visiblePreviewInstances([serving, failed], '', 'active').map(value => value.taskId)).toEqual(['task-a']);
-    expect(visiblePreviewInstances([serving, failed], '', 'inactive').map(value => value.taskId)).toEqual(['task-b']);
-    expect(visiblePreviewInstances([serving, failed], '', 'attention')).toHaveLength(2);
-    expect(visiblePreviewInstances([serving], '  FEATURE/ALERTS  ', 'all')).toHaveLength(1);
-    expect(visiblePreviewInstances([serving], 'not-a-worktree', 'all')).toHaveLength(0);
+    const ids = (query: string) => Object.entries(previewGroups([serving, failed], query)).map(([name, shown]) => `${name}: ${shown.map(({ instance }) => instance.taskId).join(' ')}`);
+    expect(ids('')).toEqual(['running: task-a', 'looks: task-b', 'stopped: ']);
+    expect(ids('  FEATURE/ALERTS  ')).toEqual(ids(''));
+    expect(ids('not-a-worktree')).toEqual(['running: ', 'looks: ', 'stopped: ']);
   });
 
   it('prioritizes required cleanup and approval over a serving app or pending replacement', () => {

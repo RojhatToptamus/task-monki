@@ -21,6 +21,7 @@ import { State } from '../parts/State';
 import { Text } from '../parts/Text';
 import { SettingsList } from './settingsList';
 
+
 interface FirstLaunchSetupProps {
   state: RepositorySetupState;
   externalToolStatus?: ExternalToolStatusReport;

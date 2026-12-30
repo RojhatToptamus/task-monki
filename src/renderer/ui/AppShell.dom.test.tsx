@@ -49,7 +49,7 @@ describe('mounted application shell behavior', () => {
     const repository = { id: 'repository-a', path: '/tmp/a', name: 'a', displayPath: '/tmp/a', taskCount: 0, status: 'AVAILABLE' as const };
     render(
       <BoardEditorModal
-        board={{ id: 'view', name: 'Local work', color: 'NEUTRAL', repositoryIds: ['repository-a'], workflowPhases: [], locations: [], createdAt: '', updatedAt: '' }}
+        board={{ id: 'view', name: 'Local work', repositoryIds: ['repository-a'], workflowPhases: [], locations: [], createdAt: '', updatedAt: '' }}
         repositories={[repository]}
         offersLocations
         onCancel={() => undefined}

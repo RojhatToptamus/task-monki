@@ -184,7 +184,7 @@ function ProviderLifecycleEvent({ event }: { event: DomainEvent }) {
   const eventType = stringValue(payload.eventType) ?? 'provider/event';
   return (
     <Section title={providerEventTitle(eventType)} steps={<Text role="note">{new Date(event.receivedAt).toLocaleTimeString()}</Text>}>
-      {eventType === 'error' ? <StructuredData value={payload.error ?? {}} /> : <Text block tone="soft">{
+      {eventType === 'error' ? <StructuredData value={payload.error ?? {}} /> : <Text block tone="quiet">{
         eventType === 'model/rerouted' ? `${stringValue(payload.fromModel) ?? 'unknown'} → ${stringValue(payload.model) ?? 'unknown'}${payload.reason ? `, ${String(payload.reason)}` : ''}`
           : eventType === 'turn/diff/updated' ? `Provider aggregate diff updated (${Number(payload.byteCount ?? 0).toLocaleString()} bytes).`
             : eventType === 'thread/compacted' ? 'The agent runtime reported automatic context compaction.'
@@ -200,7 +200,7 @@ function PlanHistory({ plans }: { plans: AgentPlanRevisionRecord[] }) {
   if (!latest) return null;
   return (
     <Section title="Plan history" steps={<Text role="note">Revision {latest.revision} of {plans.length}</Text>}>
-      {latest.explanation ? <Text block tone="soft">{latest.explanation}</Text> : null}
+      {latest.explanation ? <Text block tone="quiet">{latest.explanation}</Text> : null}
       <PlanList steps={latest.steps} />
       {plans.length > 1 ? (
         <Disclosure label={`${plans.length - 1} earlier revisions`}>
@@ -222,7 +222,7 @@ function ProviderItem({ item }: { item: AgentItemRecord }) {
   );
 }
 
-const Said = ({ children }: { children: string }) => <Text block tone="soft">{children}</Text>;
+const Said = ({ children }: { children: string }) => <Text block tone="quiet">{children}</Text>;
 
 function ItemBody({ type, payload }: { type: AgentItemRecord['type']; payload: Record<string, unknown> }) {
   const text = (key: string) => stringValue(payload[key]);

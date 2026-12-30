@@ -73,8 +73,8 @@ export function ReviewCommitBrief({ commit, number, total }: { commit: TaskCommi
         ...(commit.author ? [commit.author] : []),
         ...(age ? [<Text key="age" role="note" title={new Date(commit.authoredAt).toLocaleString()}>{age}</Text>] : [])
       ]} /></Text>
-      <Text role="name" block>{commit.subject}</Text>
-      {commit.body ? <LongText lines={3}><Text block tone="soft">{commit.body}</Text></LongText> : null}
+      <Text block>{commit.subject}</Text>
+      {commit.body ? <LongText lines={3}><Text block>{commit.body}</Text></LongText> : null}
     </Section>
   );
 }

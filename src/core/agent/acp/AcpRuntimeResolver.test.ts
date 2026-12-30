@@ -17,6 +17,9 @@ import {
   resolveAcpRuntime
 } from './AcpRuntimeResolver';
 
+/** Each program as the app ships it, because an older one is refused. */
+const GROK_SAYS = `grok ${programs.grok.version} (d45bc0d81417, public 1.0.116) [unified]`;
+
 const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
@@ -48,7 +51,7 @@ describe('ACP runtime resolution', () => {
       path.join(directory, 'real'),
       'grok',
       [
-        'if (process.argv.includes("--version")) { console.log("grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified]"); process.exit(0); }',
+        `if (process.argv.includes("--version")) { console.log("${GROK_SAYS}"); process.exit(0); }`,
         'if (process.argv.includes("--help") && process.argv.includes("stdio")) {',
         '  console.error("Run the agent over stdio\\n\\nUsage: grok agent stdio [OPTIONS]");',
         '  process.exit(0);',
@@ -85,19 +88,19 @@ describe('ACP runtime resolution', () => {
       {
         label: 'Grok Build',
         profile: GROK_ACP_PROFILE,
-        version: 'grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified]',
+        version: GROK_SAYS,
         help: 'Run the agent over stdio\n\nUsage: grok agent stdio [OPTIONS]'
       },
       {
         label: 'Antigravity',
         profile: ANTIGRAVITY_ACP_PROFILE,
-        version: '1.6.4',
+        version: programs.antigravity.version,
         help: 'Usage: agy acp [flags]\n\nStart the Agent Client Protocol (ACP) stdio server\n\nFlags:\n  --cli_dir_name    Subdirectory under app_data_dir for CLI settings and logs'
       },
       {
         label: 'OpenCode',
         profile: OPENCODE_ACP_PROFILE,
-        version: 'opencode v2.6.7',
+        version: `opencode v${programs.opencode.version}`,
         help: 'DESCRIPTION\n  Start an Agent Client Protocol server\n\nUSAGE\n  opencode acp [flags]\n\nFLAGS\n  --login    Run auth login instead of starting the server'
       },
       {

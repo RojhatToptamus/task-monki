@@ -5,7 +5,7 @@ import type { PushYourself } from '../model/pushYourself';
 import { PullRequestRefresh } from './PullRequestRecord';
 import { Button } from '../parts/Button';
 import { Code } from '../parts/Code';
-import { Group } from '../parts/Group';
+import { Section } from '../parts/Section';
 import { ActionError, ErrorDetail } from '../parts/Notice';
 import { Steps } from '../parts/steps';
 import { Text } from '../parts/Text';
@@ -44,7 +44,7 @@ export function PrStatusCard({
   const lead = view.leadLine !== createReason ? view.leadLine : undefined;
 
   return (
-    <Group title={name} steps={view.canRefresh ? (
+    <Section title={name} steps={view.canRefresh ? (
       <PullRequestRefresh updated={view.refreshedLine ? `Updated ${view.refreshedLine}` : undefined} reason={actionState.refreshReason}
         disabled={actionState.refreshDisabled} state={refreshState} noun={remoteWorkNoun(provider, 'PULL_REQUEST')} onRefresh={onRefresh} />
     ) : undefined}>
@@ -57,6 +57,6 @@ export function PrStatusCard({
       {view.canCreateDraftPr ? (
         <Steps><Button state={createState} held={createReason} disabled={actionState.createOrPushDisabled} onPress={onCreateDraftPr}>{`Create draft ${deliveryNoun(provider)}`}</Button></Steps>
       ) : null}
-    </Group>
+    </Section>
   );
 }

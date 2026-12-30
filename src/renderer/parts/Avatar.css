@@ -9,7 +9,7 @@
   border-radius: var(--r-pill);
   background-color: var(--field);
   color: var(--muted);
-  font-size: var(--t-help);
+  font-size: var(--t-body);
   font-weight: var(--w-medium);
   line-height: 1;
   user-select: none;

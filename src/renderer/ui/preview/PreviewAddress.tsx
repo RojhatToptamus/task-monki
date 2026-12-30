@@ -7,11 +7,11 @@ import { Text } from '../../parts/Text';
 
 /**
  * Opens a serving address through the runtime, which checks it is this preview's own address.
- * A service opens at its routed host name. The browser development host has no desktop shell,
- * so it opens the checked URL itself.
+ * A service opens at its routed host name. A host on a server and the browser development host open
+ * nothing for the person, so the page opens the checked URL itself.
  */
-export async function openPreviewAddress(ops: RendererOperations, taskId: string, attemptId: string, address?: PreviewAddress): Promise<void> {
-  const result = await ops.openApplicationPreview({ taskId, attemptId, service: address?.service });
+export async function openPreviewAddress(ops: RendererOperations, preview: { taskId: string; attemptId: string; worktreeId?: string }, address?: PreviewAddress): Promise<void> {
+  const result = await ops.openApplicationPreview({ ...preview, ...(address ? { service: address.service } : {}) });
   if (!result.opened) window.open(result.url, '_blank', 'noopener,noreferrer');
 }
 
@@ -31,7 +31,7 @@ export function PreviewAddressActions({ name, address, label, onOpen }: {
   const notify = useNotify();
   return (
     <Line>
-      <Text role="code" tone="soft" lines={1} title={address.url}>{label ?? address.text}</Text>
+      <Text role="code" tone="quiet" lines={1} title={address.url}>{label ?? address.text}</Text>
       {onOpen ? <IconButton icon="outside" label={`Open ${name}`} onPress={() => onOpen(address)} /> : null}
       <IconButton copies={address.url} label={`Copy address of ${name}`} onFail={() => notify('The address could not be copied.', 'error')} />
     </Line>

@@ -40,7 +40,7 @@ export interface ChoiceGroup {
   apart?: true;
 }
 
-/** A setting that belongs to what is chosen, as one row at the foot: what it is now, and its own choices beside it. */
+/** A setting that belongs to what is chosen, as a row at the foot: what it is now, and its own choices beside it. */
 export interface ChoiceStep {
   label: string;
   now?: string;
@@ -49,8 +49,11 @@ export interface ChoiceStep {
 }
 
 const STEP = 'step:';
+const stepKey = (label: string) => `${STEP}${label}`;
 /** The way from the row to its choices may cross another row for this long. */
 const CROSSING_MS = 220;
+
+const NO_STEPS: readonly ChoiceStep[] = [];
 
 /** A longer list gets a search on top. In a shorter one, typing goes to the row. */
 export const SHORT_LIST = 12;
@@ -84,8 +87,8 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   id?: string;
   /** The rows are being read. */
   busy?: boolean;
-  step?: ChoiceStep;
-}>(function ChoiceList({ label, groups, onChoose, search, empty, driven, onActive, disabled, id: givenId, busy, step }, ref) {
+  steps?: readonly ChoiceStep[];
+}>(function ChoiceList({ label, groups, onChoose, search, empty, driven, onActive, disabled, id: givenId, busy, steps = NO_STEPS }, ref) {
   const ownId = useId();
   const id = givenId ?? ownId;
   const list = useRef<HTMLDivElement>(null);
@@ -94,7 +97,8 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   const [ownQuery, setOwnQuery] = useState('');
   const [active, setActive] = useState<string>();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  const [stepping, setStepping] = useState(false);
+  /** The row at the foot whose choices are open. */
+  const [stepping, setStepping] = useState<string>();
   const crossing = useRef<{ timer: number; to: string }>(undefined);
   const found = search?.query === undefined;
   const query = search?.query ?? ownQuery;
@@ -115,7 +119,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
     ...group.choices.filter((choice) => !choice.blocked).map((choice) => ({ key: choice.value, words: choice.label, choose: () => onChoose(choice.value) })),
     ...(group.folded ? [{ key: foldKey(group.key), words: group.folded.label, choose: () => unfold(group.key, group.folded!.choices) }] : [])
   ]);
-  if (step) rows.push({ key: STEP, words: step.label, choose: () => setStepping(true) });
+  for (const step of steps) rows.push({ key: stepKey(step.label), words: step.label, choose: () => setStepping(stepKey(step.label)) });
   const chosen = shown.flatMap((group) => group.choices).find((choice) => choice.chosen)?.value;
   const place = useRef(0);
   // Where the row that was under the highlight is gone, such as a step that brought more rows, the highlight stays at its place.
@@ -137,19 +141,22 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   useEffect(() => () => window.clearTimeout(crossing.current?.timer), []);
   const leaveStep = () => {
     stay();
-    setStepping(false);
+    setStepping(undefined);
     focus();
   };
-  /** The pointer is on a row. Another row than the step's closes the step's choices, unless the pointer only crosses it. */
+  /** The pointer is on a row. Another row than the open one of the foot closes its choices, unless the pointer only crosses it. */
   const point = (key: string) => {
-    if (stepping && key !== STEP) {
+    if (stepping && key !== stepping) {
       if (crossing.current) crossing.current.to = key;
-      else crossing.current = { to: key, timer: window.setTimeout(() => { const to = crossing.current!.to; leaveStep(); setActive(to); }, CROSSING_MS) };
+      else crossing.current = { to: key, timer: window.setTimeout(() => { const to = crossing.current!.to; leaveStep(); setActive(to); if (to.startsWith(STEP)) setStepping(to); }, CROSSING_MS) };
       return;
     }
     if (key !== at) setActive(key);
-    if (key !== STEP) stay();
-    else if (!stepping && !crossing.current) crossing.current = { to: key, timer: window.setTimeout(() => { crossing.current = undefined; setStepping(true); }, CROSSING_MS / 2) };
+    if (!key.startsWith(STEP)) stay();
+    else if (!stepping && crossing.current?.to !== key) {
+      stay();
+      crossing.current = { to: key, timer: window.setTimeout(() => { crossing.current = undefined; setStepping(key); }, CROSSING_MS / 2) };
+    }
   };
   const ask = (words: string) => {
     if (found) setOwnQuery(words);
@@ -170,7 +177,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
     const index = rows.findIndex((row) => row.key === at);
     if (event.key === 'ArrowDown') move(index + 1);
     else if (event.key === 'ArrowUp') move(index < 0 ? -1 : index - 1);
-    else if (event.key === 'ArrowRight' && at === STEP) setStepping(true);
+    else if (event.key === 'ArrowRight' && at?.startsWith(STEP)) setStepping(at);
     else if (event.key === 'Enter' || (event.key === ' ' && !searches && !driven && Date.now() - typed.current.at > TYPING_MS)) rows[index]?.choose();
     else if (searches || driven) return false;
     else if (event.key === 'Home') move(0);
@@ -224,7 +231,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
           if (!key(event) && event.key === 'Enter') event.preventDefault();
         }} />
     ) : null}
-    <div className="p-menu__body"><div ref={list} id={id} className="p-menu__scroll" role="listbox" aria-label={label} aria-busy={busy || undefined} tabIndex={searches || driven ? undefined : -1} aria-owns={step ? optionId(STEP) : undefined}
+    <div className="p-menu__body"><div ref={list} id={id} className="p-menu__scroll" role="listbox" aria-label={label} aria-busy={busy || undefined} tabIndex={searches || driven ? undefined : -1} aria-owns={steps.map((step) => optionId(stepKey(step.label))).join(' ') || undefined}
       aria-activedescendant={searches || driven ? undefined : activeId} onKeyDown={searches || driven ? undefined : key}>
       {shown.map((group, index) => (
         <div key={group.key} role="group" aria-label={group.label} className="p-menu__group" data-apart={group.apart && index > 0 ? true : undefined}>
@@ -235,7 +242,10 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
       ))}
       {shown.length ? null : busy ? <Skeleton><RowsSkeleton row="p-menu__row" rows={4} /></Skeleton> : <Empty size="sm">{empty ?? 'Nothing found'}</Empty>}
     </div></div>
-    {step ? <StepRow step={step} id={optionId(STEP)} active={at === STEP} open={stepping} onPoint={() => point(STEP)} onStay={stay} onOpen={() => { stay(); setActive(STEP); setStepping(true); }} onLeave={leaveStep} /> : null}
+    {steps.length ? <div className="p-menu__step">{steps.map((step) => {
+      const key = stepKey(step.label);
+      return <StepRow key={key} step={step} id={optionId(key)} active={at === key} open={stepping === key} onPoint={() => point(key)} onStay={stay} onOpen={() => { stay(); setActive(key); setStepping(key); }} onLeave={leaveStep} />;
+    })}</div> : null}
   </>;
 });
 
@@ -246,16 +256,14 @@ function StepRow({ step, id, active, open, onPoint, onStay, onOpen, onLeave }: {
   const choices = useRef<ChoiceListHandle>(null);
   return (
     <Popover.Root open={open} onOpenChange={(next) => (next ? onOpen() : onLeave())}>
-      <div className="p-menu__step">
-        <Popover.Anchor asChild>
+      <Popover.Anchor asChild>
           <div ref={anchor} id={id} role="option" className="p-menu__row" aria-selected={false} aria-haspopup="listbox" aria-expanded={open} aria-label={step.now ? `${step.label}: ${step.now}` : step.label}
             data-active={active || open} onPointerMove={() => { if (!open) onPoint(); else onStay(); }} onPointerDown={(event) => event.preventDefault()} onClick={onOpen}>
             <span className="p-menu__words">{step.label}</span>
             {step.now ? <span className="p-menu__note">{step.now}</span> : null}
             <Icon name="chevron-right" className="p-menu__more" size={13} />
           </div>
-        </Popover.Anchor>
-      </div>
+      </Popover.Anchor>
       <Popover.Portal container={container}>
         <Popover.Content {...piece('menu')} className="p-menu p-menu--sub" aria-label={step.label} side="right" align="end" sideOffset={4} alignOffset={-4} collisionPadding={8} onPointerMove={onStay}
           onOpenAutoFocus={(event) => { event.preventDefault(); choices.current?.focus(); }} onCloseAutoFocus={(event) => event.preventDefault()}

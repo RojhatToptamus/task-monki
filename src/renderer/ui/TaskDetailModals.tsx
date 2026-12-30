@@ -150,11 +150,11 @@ export function CreateDraftPrModal({
       action={<Button look="main" state={create.state()} busy="Creating…" submits disabled={confirmDisabled}>{`Create draft ${noun}`}</Button>}>
       {worktree ? (
         <Line>
-          <Text role="code" tone="soft" lines={1} title={worktree.branchName}>{worktree.branchName}</Text>
-          {external ? null : <Text role="code" tone="soft">{`→ ${worktree.baseRef ?? 'main'}`}</Text>}
+          <Text role="code" tone="quiet" lines={1} title={worktree.branchName}>{worktree.branchName}</Text>
+          {external ? null : <Text role="code" tone="quiet">{`→ ${worktree.baseRef ?? 'main'}`}</Text>}
         </Line>
       ) : null}
-      {commits ? <Line tools live end={<Button look="plain" disabled={busy} onPress={onShowCommit}>View files</Button>}><Text tone="soft">{commits}</Text></Line> : null}
+      {commits ? <Line tools live end={<Button look="plain" disabled={busy} onPress={onShowCommit}>View files</Button>}><Text tone="quiet">{commits}</Text></Line> : null}
       {/* The count matters only near the limit. */}
       <Field label={`${noun} title`} help={cleanTitle.length > PULL_REQUEST_TITLE_MAX_LENGTH * 0.8 ? `${cleanTitle.length} / ${PULL_REQUEST_TITLE_MAX_LENGTH}` : undefined}>
         <TextField ref={titleField} value={title} maxLength={PULL_REQUEST_TITLE_MAX_LENGTH} disabled={busy} onChange={(value) => onChange({ title: value })} />

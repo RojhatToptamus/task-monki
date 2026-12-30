@@ -97,6 +97,12 @@ export function offeredPresets(
   return presets.filter((preset) => preset.offered !== false || preset === selected);
 }
 
+/** Whether an agent with this access goes no further than its folder, or what it reads, without a word of the person. Settings that match no preset do not say so. */
+export function asksPerson(preset: AgentExecutionPolicyPreset | undefined): boolean {
+  if (!preset) return false;
+  return preset.repositoryMutation === 'DENY' || (preset.approvalsReviewer === 'user' && preset.approvalPolicy.toLocaleLowerCase() !== 'never' && (preset.repositoryMutation === 'ASK' || preset.sandbox !== 'DANGER_FULL_ACCESS'));
+}
+
 /** Why the model does not take this access, in one sentence; none where it does, or where nothing is known. `beside`: the access is named right there. */
 export function presetRefusal(
   preset: Pick<AgentExecutionPolicyPreset, 'id' | 'label'> | undefined,

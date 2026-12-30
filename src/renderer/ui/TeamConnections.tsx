@@ -262,7 +262,7 @@ function RunnerAgentRow({ agent, runner, card, steps, rows, onConfirm, onError, 
   if (card.kind === 'SOURCES' && steps) {
     const state = agentSourceState(card.connections.find((connection) => connection.id === card.chosen?.id), agent);
     return (
-      <Row group={name} lead={agentMark(agent)} name={agent.displayName} end={<State tone={settingTone(state.tone)}>{state.text}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
+      <Row group={name} sign={agentMark(agent)} name={agent.displayName} note={<State tone={settingTone(state.tone)}>{state.text}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
         <RunnerSources agent={agent} runner={runner} card={card} steps={steps} onConfirm={onConfirm} onError={onError} />
         {children}
       </Row>
@@ -270,15 +270,15 @@ function RunnerAgentRow({ agent, runner, card, steps, rows, onConfirm, onError, 
   }
   if (card.kind === 'TEAM') {
     return (
-      <Row group={name} lead={agentMark(agent)} name={agent.displayName} end={<State>{RUNNER_CONNECTION_WORDS.teamAccount}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
+      <Row group={name} sign={agentMark(agent)} name={agent.displayName} note={<State>{RUNNER_CONNECTION_WORDS.teamAccount}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
         <Text block role="note">{RUNNER_CONNECTION_WORDS.teamAccountOnly}</Text>
         {children}
       </Row>
     );
   }
   return (
-    <Row group={name} lead={agentMark(agent)} name={agent.displayName}
-      end={card.kind === 'UNREAD' ? <State tone="failed">{RUNNER_CONNECTION_WORDS.unread}</State>
+    <Row group={name} sign={agentMark(agent)} name={agent.displayName}
+      note={card.kind === 'UNREAD' ? <State tone="failed">{RUNNER_CONNECTION_WORDS.unread}</State>
         : card.kind === 'CHECKING' ? <State><Skeleton><Bone size="short" /></Skeleton></State>
           : <State>{RUNNER_CONNECTION_WORDS.teamAccount}</State>}
       steps={card.kind === 'UNREAD' && steps ? <Button onPress={() => void steps.reads.store.refresh({ check: true })}>Try again</Button> : null} />
@@ -395,7 +395,7 @@ function TeamKey({ agent, runner, connection, steps, ops, keys, onConfirm, onErr
   return (
     <Section label={RUNNER_CONNECTION_WORDS.teamAccount}>
       <SourceArea key={connection.id} agent={agent} connection={connection} steps={keySteps}
-        lead={<Text role="name">{RUNNER_CONNECTION_WORDS.teamAccount}</Text>} onConfirm={onConfirm} />
+        lead={<Text>{RUNNER_CONNECTION_WORDS.teamAccount}</Text>} onConfirm={onConfirm} />
     </Section>
   );
 }

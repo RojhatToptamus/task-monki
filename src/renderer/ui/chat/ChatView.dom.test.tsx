@@ -184,7 +184,7 @@ describe('the messages that wait above the field', () => {
 
   it('wait for the agent that works, also once another one is chosen for them', () => {
     show(working({ chats: [{ ...mainChat(task), settings: { runtimeId: 'claude-agent-acp', model: 'opus' } }], chatMessages: [opened, later] }));
-    expect(screen.getByRole('button', { name: 'Model: Opus in Claude' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Model: Opus in Claude/u })).toBeTruthy();
     expect(screen.getByText('When Codex is done')).toBeTruthy();
   });
 
@@ -440,6 +440,21 @@ describe('what a turn did', () => {
     fireEvent.contextMenu(screen.getByText('It rounds per line now.'));
     await click('Branch into a new task', 'menuitem');
     expect(writing.versions.branch).toHaveBeenCalledExactlyOnceWith('run-1');
+  });
+});
+
+describe('where a chat opens', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is the first words of what is asked before the work starts, and the end of what was said after that', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(3_000);
+    const { read } = show(makeChatRecords({}), { empty: <p>Round the total once.</p> });
+    const thread = screen.getByRole('region', { name: 'Chat' });
+    expect(thread.scrollTop).toBe(0);
+    expect(screen.getByRole('button', { name: 'Go to the end' })).toBeTruthy();
+    read(answered());
+    expect(thread.scrollTop).toBe(3_000);
   });
 });
 

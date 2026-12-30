@@ -17,7 +17,7 @@ import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
 import { Empty } from '../parts/Empty';
 import { Frame, FrameView } from '../parts/Frame';
-import { Pane } from '../parts/Pane';
+import { Pane, type SheetName } from '../parts/Pane';
 import { State } from '../parts/State';
 import { ActionError, Notice } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
@@ -63,6 +63,10 @@ export interface DesignCanvasProps {
   setupRequired?: boolean;
   /** The conversation beside the canvas already states why an update failed. */
   conversationVisible?: boolean;
+  /** The name of the Design, while the canvas covers the page that says it. */
+  name?: SheetName;
+  /** What changes its sheet, at the end of its head. */
+  sheetSteps?: ReactNode;
   onShowCanvas?(request: DesignCanvasShowRequest): void | Promise<void>;
   onHideCanvas?(request: DesignCanvasHideRequest): void;
   onPictureCanvas?(designId: string): Promise<string | undefined>;
@@ -91,6 +95,8 @@ export function DesignCanvas({
   setup,
   setupRequired = false,
   conversationVisible = false,
+  name,
+  sheetSteps,
   onShowCanvas,
   onHideCanvas,
   onPictureCanvas,
@@ -276,7 +282,7 @@ export function DesignCanvas({
   ];
 
   return (
-    <Pane label="Design canvas" fills={!setupVisible} title={setupVisible ? 'Preview setup' : undefined}
+    <Pane label="Design canvas" fills={!setupVisible} name={name} title={setupVisible ? 'Preview setup' : undefined}
       {...(setupVisible ? {} : { views: <>
         {versions.length ? <Segmented label="Design versions" value={coming || project.revisions.length === 0 ? COMING : selectedRevision?.id} disabled={previewInProgress || operation !== undefined}
           onChange={(id) => void canvas.run(() => onSelectRevision(id), 'select')} options={versions} /> : null}
@@ -294,6 +300,7 @@ export function DesignCanvas({
             {...(generationId && routeId && !previewInProgress && onOpen && operation === undefined
               ? { onOpen: () => void canvas.run(() => onOpen(project.task.id, generationId, routeId), 'open') } : {})} />
         )}
+        {sheetSteps}
       </>}>
       {setupVisible ? setup : <Frame label="Preview" device={device} note={note}>{page}</Frame>}
       <ActionError error={canvas.error} place="edge" />

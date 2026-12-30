@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, smallestWindowSize } from './windowChrome';
+import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, getTitleBarOverlay, smallestWindowSize } from './windowChrome';
 
 const SCREENS = [
   ['a 14-inch laptop', 1512, 982, 1.25],
@@ -30,10 +30,19 @@ describe('the first window', () => {
 });
 
 describe('the window buttons on macOS', () => {
-  it.each([1, 1.25, 1.5, 1.8, 2.16, 3])('stay on the signs of the title bar and clear of the corner at %s', (zoom) => {
+  it.each([1, 1.25, 1.5, 1.8, 2.16, 3])('stay on the line of Back and Forward, clear of the corner, and over the rail at %s', (zoom) => {
     const { x, y } = getMacTrafficLightPosition(zoom);
-    expect(Math.abs(y + 7 - 22 * zoom)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(y + 7 - 26 * zoom)).toBeLessThanOrEqual(0.5);
     expect(x).toBeGreaterThanOrEqual(10);
-    if (zoom >= 1.8) expect(Math.abs(x + 30 - 28 * zoom)).toBeLessThanOrEqual(0.5);
+    if (zoom >= 1.25) expect(Math.abs(x + 30 - 36 * zoom)).toBeLessThanOrEqual(0.5);
+  });
+});
+
+describe('the window buttons on Windows and Linux', () => {
+  it('stand on the ground of the page, and take no other words from it for a color', () => {
+    expect(getTitleBarOverlay(1.25, { ground: '#F8F8F9', ink: '#5E5E61' })).toEqual({ height: 55, color: '#F8F8F9', symbolColor: '#5E5E61' });
+    // Before the page says its theme, and where it says none, the system chooses.
+    expect(getTitleBarOverlay(1)).toEqual({ height: 44 });
+    expect(getTitleBarOverlay(1, { ground: '', ink: 'var(--muted)' })).toEqual({ height: 44 });
   });
 });

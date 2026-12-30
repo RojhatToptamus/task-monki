@@ -5,7 +5,6 @@ import { Button } from '../../parts/Button';
 import { Code } from '../../parts/Code';
 import { DiffStat } from '../../parts/Diff';
 import { Opened, OpenLine } from '../../parts/Disclosure';
-import { Icon } from '../../parts/Icon';
 import { IconButton } from '../../parts/IconButton';
 import { Line } from '../../parts/Line';
 import { Link } from '../../parts/Link';
@@ -262,8 +261,8 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
             label={`${pluralize(changes.files, 'file')} changed, ${changes.additions} lines added, ${changes.deletions} removed`}>{pluralize(changes.files, 'file')}</OpenLine>
         ) : null}
       </> : null}>
-      {words?.detail && failure?.cause !== 'STOPPED' ? <Text block tone="soft">{words.detail}</Text> : null}
-      {mark?.detail ? <Text block tone="soft">{mark.detail}</Text> : null}
+      {words?.detail && failure?.cause !== 'STOPPED' ? <Text block tone="quiet">{words.detail}</Text> : null}
+      {mark?.detail ? <Text block tone="quiet">{mark.detail}</Text> : null}
       {working ? <Opened id={outputId} open={shown === 'output'}><LiveLines text={working.output ?? ''} /></Opened> : null}
       {changes ? <Opened id={filesId} open={shown === 'files'}><TurnDiff run={run} /></Opened> : null}
     </LastRow>

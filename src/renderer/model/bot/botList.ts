@@ -5,9 +5,16 @@ import { botWords, stageWords, type Reach } from './botWords';
 /** One task under its bot. */
 export interface WorkLine {
   row: BotWorkRow;
+  /** All that it does now, for a person who hears the row. */
   words: string;
-  /** The one thing in the list that stands before a title: the person is needed, or something failed. */
-  sign?: 'needs-you' | 'failed';
+  /** The one word at its end. */
+  word?: string;
+  /** What is read before the row is opened: a question, or why it waits. */
+  note?: string;
+  /** Only the person can answer it, or it failed. */
+  sign?: 'you' | 'failed';
+  /** The person has the next step, also where nobody asks. */
+  waits?: true;
   /** What starts when this one ends. */
   then: readonly BotWorkRow[];
   /** It waits for the one above it, whose line was opened. */
@@ -46,6 +53,11 @@ export interface BotListView {
   hostOf?(repositoryId: string): string | undefined;
 }
 
+const ASKS: ReadonlySet<BotWorkRow['stage']> = new Set(['ASKS', 'NEEDS_APPROVAL', 'OUT']);
+const FAILS: ReadonlySet<BotWorkRow['stage']> = new Set(['FAILED', 'CHECKS_FAILED']);
+const WAITS_FOR: ReadonlySet<BotWorkRow['stage']> = new Set(['LIMIT', 'HELD', 'STUCK', 'WAITS_FOR_TASK']);
+const GOES_ON: ReadonlySet<BotWorkRow['stage']> = new Set(['WORKS', 'REVIEWS']);
+
 /** Another bot's rows that show beside those that need the person. */
 const MORE_THAN_NEEDED = 4;
 
@@ -68,12 +80,17 @@ export function botSections(bots: readonly BotSummary[], view: BotListView): Bot
     const whole = isOpen || view.shown.has(`more:${bot.id}`) || rows.some(({ taskId }) => taskId === view.open);
     const most = whole ? rows.length : needs.length + MORE_THAN_NEEDED;
     const answered = ({ taskId }: BotWorkRow) => view.asked?.taskId === taskId && view.asked.answered;
-    const line = (row: BotWorkRow, inner?: true): WorkLine => ({
-      row, then: inner ? [] : chain.get(row.taskId) ?? [], ...(inner ? { inner } : {}),
-      ...(needs.includes(row) && !answered(row) ? { sign: row.stage === 'FAILED' ? 'failed' as const : 'needs-you' as const } : {}),
-      words: answered(row) ? 'Answered' : needs.includes(row) && row.asks && (view.asked?.taskId === row.taskId || row.stage !== 'NEEDS_APPROVAL') ? (view.asked?.taskId === row.taskId ? 'Needs your answer' : row.asks)
-        : stageWords(row, { bot: bot.name, now: view.now, restsUntil: until, host: view.hostOf?.(row.repositoryId) })
-    });
+    const line = (row: BotWorkRow, inner?: true): WorkLine => {
+      const waits = needs.includes(row) && !answered(row);
+      const words = answered(row) ? 'Answered' : waits && row.asks && (view.asked?.taskId === row.taskId || row.stage !== 'NEEDS_APPROVAL') ? (view.asked?.taskId === row.taskId ? 'Needs your answer' : row.asks)
+        : stageWords(row, { bot: bot.name, now: view.now, restsUntil: until, host: view.hostOf?.(row.repositoryId) });
+      const sign = !waits ? undefined : FAILS.has(row.stage) ? 'failed' as const : row.asks || ASKS.has(row.stage) ? 'you' as const : undefined;
+      return {
+        row, then: inner ? [] : chain.get(row.taskId) ?? [], ...(inner ? { inner } : {}), words, ...(sign ? { sign } : {}), ...(waits ? { waits } : {}),
+        // The sign says that it failed. Why something waits is read under its name, and work that goes on is one word.
+        ...(sign === 'failed' && words === 'Failed' ? {} : sign || WAITS_FOR.has(row.stage) || row.collides ? { note: words } : { word: GOES_ON.has(row.stage) && !row.answers && !row.idle ? 'Working' : words })
+      };
+    };
     return {
       ...sections, more: Math.max(0, rows.length - most), done: today,
       lines: rows.slice(0, most).flatMap((row) => [
@@ -103,7 +120,7 @@ export function sectionIds(sections: readonly BotSection[]): string[] {
 
 /** What needs the person under one bot: its tasks, or the bot itself with a question of its own. */
 export function waitingIds({ bot, strong, lines }: BotSection): string[] {
-  return strong && !bot.work.needs.length ? [bot.taskId] : lines.filter(({ sign }) => sign).map(({ row }) => row.taskId);
+  return strong && !bot.work.needs.length ? [bot.taskId] : lines.filter(({ waits }) => waits).map(({ row }) => row.taskId);
 }
 
 /** Every task that stands under a bot, and so nowhere else in the list, and what a bot only asked agents. */

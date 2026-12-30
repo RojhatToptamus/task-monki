@@ -6,14 +6,14 @@ import { usePresenceProps } from './presence';
 
 /**
  * A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, under the
- * window's `bar` what a step there opens, and at the `end` of a thread the way back to it, which is there while it is `shown`. One that belongs to `words` that a person
+ * window's `bar` what a step there opens, under the bar of its page at the `start` a list to choose from, and at the `end` of a thread the way back to it, which is there while it is `shown`. One that belongs to `words` that a person
  * selected stands beside them, at its `place`, and takes neither the selection nor the focus. With `onClose` it has a head with its `title`, and it goes with Escape or a press
  * beside it. It grows from its `opener`, which has the keys again when it closes.
  */
 export function Float({ id, label, at, place, title, opener, shown = true, onClose, onKeyDown: keys, children }: {
   id?: string;
   label: string;
-  at: 'top' | 'foot' | 'bar' | 'end' | 'words';
+  at: 'top' | 'foot' | 'bar' | 'start' | 'end' | 'words';
   /** Where it stands in its page, for `words`. */
   place?: { left: number; top: number };
   title?: string;
@@ -30,7 +30,7 @@ export function Float({ id, label, at, place, title, opener, shown = true, onClo
   useLayoutEffect(() => {
     const from = opener?.current?.getBoundingClientRect();
     const own = box.current;
-    if (from && own) own.style.transformOrigin = `${from.left + from.width / 2 - own.getBoundingClientRect().right + own.offsetWidth}px ${at === 'bar' ? '0%' : '100%'}`;
+    if (from && own) own.style.transformOrigin = `${from.left + from.width / 2 - own.getBoundingClientRect().right + own.offsetWidth}px ${at === 'foot' ? '100%' : '0%'}`;
   }, [opener, at]);
   const closes = Boolean(onClose);
   useEffect(() => {

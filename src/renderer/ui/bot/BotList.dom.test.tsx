@@ -29,13 +29,13 @@ describe('the bots over the chats', () => {
     await screen.findByRole('region', { name: 'Monki' });
     expect(said()).toEqual([
       'Monki. 1 needs you, 2 working', 'Date range. Needs you: How should refunds show up?', 'Export orders. Codex, running npm test', '2 wait for Export orders', 'Landing page. Opus, reading Hero.tsx', 'Order numbers. Waits for Codex',
-      '1 done today', 'Pricing page wording'
+      'Pricing page wording'
     ]);
     const bot = within(screen.getByRole('region', { name: 'Monki' }));
     // What waits for a task, also behind another one, is one line under it.
     fireEvent.click(bot.getByRole('button', { name: '2 wait for Export orders' }));
     expect(said().slice(3, 6)).toEqual(['2 wait for Export orders', 'Monthly export. After Email the export', 'Email the export. After Export orders']);
-    fireEvent.click(bot.getByRole('button', { name: '1 done today' }));
+    fireEvent.click(bot.getByRole('button', { name: /^Done today/u }));
     expect(said()).toContain('Smaller pictures. Merged');
   });
 
@@ -52,6 +52,18 @@ describe('the bots over the chats', () => {
     await waitFor(() => expect(said()).toContain('CSV or XLSX?. 3 of 3 answered'));
     await update({ bots: [makeBotReading({ work: { asked } })] });
     await waitFor(() => expect(said().filter((words) => /CSV|^csv|^page|^mail|done/u.test(words))).toEqual([]));
+  });
+
+  // A sign on good news, or on work that goes on, takes the meaning from the one on a question.
+  it('give a sign only to what the person alone can answer and to what failed, and a word to all else', async () => {
+    const needs = [
+      makeWorkRow('range', 'Date range', { stage: 'ASKS', running: undefined, asks: 'How should refunds show up?' }), makeWorkRow('page', 'Landing page', { stage: 'CAN_MERGE', running: undefined }),
+      makeWorkRow('mail', 'Email the export', { stage: 'CHECKS_FAILED', running: undefined })
+    ];
+    renderChats({ bots: [makeBotReading({ work: { needs, now: [makeWorkRow('csv', 'Export orders')] }, presence: 'asks' })], chats }, { taskId: 'own' });
+    await screen.findByRole('region', { name: 'Monki' });
+    const shown = rows().slice(1, 5).map((row) => [row.textContent, within(row).queryByRole('img')?.getAttribute('aria-label')]);
+    expect(shown).toEqual([['Date rangeHow should refunds show up?', 'Needs you'], ['Landing pageReady to merge', undefined], ['Email the exportChecks failed', 'Failed'], ['Export ordersWorking', undefined]]);
   });
 
   it('say since when an agent gives no sign', async () => {
@@ -136,8 +148,8 @@ describe('the bots over the chats', () => {
     const many = Array.from({ length: 7 }, (_, index) => makeWorkRow(`task-${index}`, `Task ${index}`));
     renderChats({ bots: [makeBotReading({ work: { ...work, now: many, next: [] } })], chats: [chatEntry('own', 'Pricing page wording')] }, { taskId: 'own' });
     const bot = within(await screen.findByRole('region', { name: 'Monki' }));
-    expect(said()).toHaveLength(1 + 1 + 4 + 2 + 1);
+    expect(said()).toHaveLength(1 + 1 + 4 + 1 + 1);
     fireEvent.click(bot.getByRole('button', { name: '3 more' }));
-    expect(said()).toHaveLength(1 + 1 + 7 + 1 + 1);
+    expect(said()).toHaveLength(1 + 1 + 7 + 1);
   });
 });

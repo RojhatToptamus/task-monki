@@ -20,21 +20,13 @@
   }
 }
 
-/* The dot of a saved view, in its color. */
-.p-board-color { display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: var(--r-pill); }
-.p-board-color[data-board-color='neutral'] { background: var(--id-1); }
-.p-board-color[data-board-color='blue'] { background: var(--id-2); }
-.p-board-color[data-board-color='amber'] { background: var(--id-3); }
-.p-board-color[data-board-color='green'] { background: var(--id-4); }
-.p-board-color[data-board-color='rose'] { background: var(--id-5); }
-.p-board-color[data-board-color='violet'] { background: var(--id-6); }
 .p-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--p-dot); }
 
 /* The mark of work: three tiles whose fourth place is free. Its light runs through the words beside it. */
 .p-mark { position: relative; display: inline-block; flex: none; width: 18px; height: 18px; color: var(--text); transition: color var(--motion-fast) var(--ease-out); }
 .p-mark > i { position: absolute; display: block; background: currentColor; will-change: translate, scale, opacity; }
 .p-mark[data-state='waiting'] { color: var(--waiting); }
-.p-lit { background: linear-gradient(90deg, transparent, var(--text) 50%, transparent) -84px 0 / 84px 100% no-repeat var(--text-soft); background-clip: text; -webkit-text-fill-color: transparent; }
+.p-lit { background: linear-gradient(90deg, transparent, var(--text) 50%, transparent) -84px 0 / 84px 100% no-repeat var(--muted); background-clip: text; -webkit-text-fill-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .p-lit { background: none; -webkit-text-fill-color: currentcolor; }
 }

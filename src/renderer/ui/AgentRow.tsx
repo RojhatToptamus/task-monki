@@ -234,7 +234,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
   const tone = blocked ? blocked.tone : keyless ? 'waiting' : failure ? 'blocked' : view.tone;
   // The line is a live region: a sign-in finishing in the browser, a code, an error, read out as they come.
   const line = (
-    <Text id={lineId} role="note" tone={tone ? settingTone(tone) : 'soft'}>
+    <Text id={lineId} role="note" tone={tone ? settingTone(tone) : 'quiet'}>
       {lineText.length ? <FactLine facts={lineText} /> : null}
       {view.command ? <> <Text role="code">{view.command}</Text></> : null}
       {view.percent === undefined ? null : <Progress label={`${agent.displayName} download progress`} percent={view.percent} />}

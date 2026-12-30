@@ -2,7 +2,7 @@ import type { EffectiveReviewFinding } from '../../shared/agentReviewFindings';
 import type { ReviewComment } from '../../shared/reviewDraft';
 import { diffLineCode, parseHunkHeader, type DiffBlock, type DiffFile, type DiffLine } from './diffEvidence';
 
-/** A finding as the Review tab shows it: the review's finding with the person's and reviewer's decisions applied. */
+/** A finding as the Review shows it: the review's finding with the person's and reviewer's decisions applied. */
 export type ReviewFindingView = EffectiveReviewFinding;
 
 /** Where each finding sits in the diff: after a line, at the top of its file, or in General. */
@@ -343,7 +343,7 @@ export function filesChangedSinceReview(reviewed: readonly DiffFile[], current: 
 }
 
 /**
- * The rows of one diff block as the Review tab draws them. A hunk header
+ * The rows of one diff block as the Review draws them. A hunk header
  * becomes a quiet gap row that says how many unchanged lines it skips and keeps
  * the enclosing symbol Git reports; changed and context lines keep their index
  * so findings and comments can anchor to them.

@@ -29,20 +29,20 @@ export const THEMES = ['Graphite', 'Umber', 'Nocturne', 'Blueprint'];
 /* Six seeds per theme per mode. This is the whole authored surface. */
 export const SEEDS = {
   Graphite: {
-    light: { surface: '#FBFBFC', ink: '#161617', accent: '#3B5BDB', added: '#1A8F5E', removed: '#CF4640', skill: '#8B6FD1' },
-    dark: { surface: '#070709', ink: '#EDEDEF', accent: '#6680EA', added: '#3BA776', removed: '#E5615A', skill: '#A68CE0' }
+    light: { surface: '#FBFBFC', ink: '#161617', accent: '#3B5BDB', added: '#1A8F5E', removed: '#CF4640' },
+    dark: { surface: '#070709', ink: '#EDEDEF', accent: '#6680EA', added: '#3BA776', removed: '#E5615A' }
   },
   Umber: {
-    light: { surface: '#FBF8F5', ink: '#1B1917', accent: '#A9663A', added: '#1E8258', removed: '#C24A3F', skill: '#8A5AC0' },
-    dark: { surface: '#0D0A09', ink: '#F2F0ED', accent: '#E0A96D', added: '#4FA57C', removed: '#E0655B', skill: '#C79FE8' }
+    light: { surface: '#FBF8F5', ink: '#1B1917', accent: '#A9663A', added: '#1E8258', removed: '#C24A3F' },
+    dark: { surface: '#0D0A09', ink: '#F2F0ED', accent: '#E0A96D', added: '#4FA57C', removed: '#E0655B' }
   },
   Nocturne: {
-    light: { surface: '#F5F8FE', ink: '#10141C', accent: '#3457B2', added: '#17845A', removed: '#C34A44', skill: '#7C61C9' },
-    dark: { surface: '#0A0C11', ink: '#E8EBF0', accent: '#7AA2F7', added: '#56B98A', removed: '#E4726C', skill: '#A48CE8' }
+    light: { surface: '#F5F8FE', ink: '#10141C', accent: '#3457B2', added: '#17845A', removed: '#C34A44' },
+    dark: { surface: '#0A0C11', ink: '#E8EBF0', accent: '#7AA2F7', added: '#56B98A', removed: '#E4726C' }
   },
   Blueprint: {
-    light: { surface: '#e9edf7', ink: '#111a30', accent: '#0c2fa1', added: '#277c4c', removed: '#a52f27', skill: '#8b36ab' },
-    dark: { surface: '#0b101d', ink: '#dee3ed', accent: '#5678e6', added: '#65c387', removed: '#e56e61', skill: '#d192e7' }
+    light: { surface: '#e9edf7', ink: '#111a30', accent: '#0c2fa1', added: '#277c4c', removed: '#a52f27' },
+    dark: { surface: '#0b101d', ink: '#dee3ed', accent: '#5678e6', added: '#65c387', removed: '#e56e61' }
   }
 };
 
@@ -52,11 +52,10 @@ export const SECTIONS = [
   ['controls', ['--field', '--field-hover', '--field-focus', '--field-disabled', '--control', '--control-hover', '--focus-ring', '--field-focus-ring', '--control-edge', '--control-knob', '--control-on']],
   ['row and control states', ['--hover', '--sel', '--press']],
   ['lines — interior divider, control edge, focused control edge, object edge, structural seam', ['--hair', '--field-edge', '--field-edge-focus', '--edge-raised', '--edge']],
-  ['ink', ['--text', '--text-soft', '--muted', '--faint', '--placeholder', '--text-disabled']],
+  ['ink', ['--text', '--muted', '--faint', '--placeholder', '--text-disabled']],
   ['primary action', ['--primary', '--primary-hover', '--primary-press', '--primary-disabled', '--on-primary']],
   ['accent — the interactive and "working" hue', ['--accent', '--accent-ink', '--accent-soft']],
   ['status', ['--waiting', '--waiting-ink', '--waiting-bg', '--blocked', '--blocked-ink', '--blocked-bg', '--blocked-bg-hover', '--verified', '--verified-ink', '--verified-bg', '--idle', '--idle-bg', '--diff-added-bg', '--diff-removed-bg', '--scrim']],
-  ['categorical — derived from the skill seed, graphic use only', ['--id-1', '--id-2', '--id-3', '--id-4', '--id-5', '--id-6']],
   ['syntax — fixed hues, lightness solved on the code planes and the diff tints', SYNTAX_TOKENS],
   ['elevation', ['--light-card', '--shadow-card', '--shadow-control', '--shadow-pop', '--shadow-modal']]
 ];
@@ -116,8 +115,7 @@ export function buildJson(variants) {
   for (const name of Object.keys(variants)) {
     for (const mode of ['light', 'dark']) {
       for (const r of variants[name][mode].measured.results) {
-        const key = r.token.indexOf('--id-') === 0 ? '--id-*' : r.token;
-        if (!worst[key] || r.ratio < worst[key]) worst[key] = Number(r.ratio.toFixed(2));
+        if (!worst[r.token] || r.ratio < worst[r.token]) worst[r.token] = Number(r.ratio.toFixed(2));
       }
     }
   }

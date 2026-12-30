@@ -56,7 +56,7 @@ export function GitHostRow({ provider, links }: { provider: RemoteProvider; link
             invalid={tone === 'blocked'} describedBy={lineId} state={steps.state('CONNECT')} disabled={Boolean(pending) && pending !== 'CONNECT'}
             fieldRef={next} onSave={(token) => steps.run(() => links.connect(provider, token), 'CONNECT')} />
         ) } : {})}>
-          <Text id={lineId} role="note" tone={tone ? settingTone(tone) : 'soft'}>
+          <Text id={lineId} role="note" tone={tone ? settingTone(tone) : 'quiet'}>
             {line?.map((part, index) => (typeof part === 'string' ? part : 'code' in part ? <Text key={index} role="code">{part.code}</Text>
               : <Link key={index} href={part.url}>{part.text}</Link>))}
           </Text>

@@ -25,7 +25,7 @@ import { Stack } from '../../parts/Stack';
 import { Text } from '../../parts/Text';
 import { Turn, TurnEnd } from '../../parts/Thread';
 import { AnswerMenu, Part, PersonMessage } from '../chat/ChatTurnView';
-import { useChatContext, useHeld } from '../chat/chatContext';
+import { useHeld } from '../chat/chatContext';
 import { useChatStep } from '../chat/useChatStep';
 import { useClock } from '../chat/useClock';
 import { HostContext } from '../hostContext';

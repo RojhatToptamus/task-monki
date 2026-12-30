@@ -5,13 +5,11 @@ import type {
   AgentUserInputRequest,
   InteractionRequestRecord
 } from '../../shared/contracts';
-import { attachmentKindWords, type TaskAttachmentRecord } from '../../shared/attachments';
 import { displayPlatformText, type RemoteWorkSnapshot } from '../../shared/remoteWork';
 import type { RemoteSourceView } from '../model/remoteWork';
 import type { Tone } from '../model/viewTypes';
 import { displayApprovalCommand, isWithinWorktree } from '../model/approvalCommand';
 import { inboxInteractionDecisions } from '../model/inboxDecisions';
-import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { abbreviateHomePath } from '../model/repositories';
 import { inkOf } from './ink';
 import { Button } from '../parts/Button';
@@ -19,13 +17,11 @@ import { Card } from '../parts/Card';
 import { Code } from '../parts/Code';
 import { Line } from '../parts/Line';
 import { Link } from '../parts/Link';
-import { List } from '../parts/List';
 import { LongText } from '../parts/LongText';
 import { Menu } from '../parts/Menu';
 import { ActionError, ErrorDetail } from '../parts/Notice';
 import { Prose } from '../parts/Prose';
 import { Quote } from '../parts/Quote';
-import { Row } from '../parts/Row';
 import { Section } from '../parts/Section';
 import { Stack } from '../parts/Stack';
 import { Text } from '../parts/Text';
@@ -95,7 +91,7 @@ export function stepsOf({ primary, secondary = [], overrides = [] }: StepChoices
 export function StepFacts({ facts, label, live }: { facts: readonly SlotFact[]; label?: string; live?: boolean }) {
   return facts.length ? <>
     <Line wraps list {...(label ? { label } : {})}>
-      {facts.map((fact) => <Text key={fact.text} role="note" tone={fact.tone === 'info' ? 'soft' : inkOf(fact.tone)} live={live}>{fact.text}</Text>)}
+      {facts.map((fact) => <Text key={fact.text} role="note" tone={fact.tone === 'info' ? 'quiet' : inkOf(fact.tone)} live={live}>{fact.text}</Text>)}
     </Line>
     {facts.map((fact) => (fact.detail ? <ErrorDetail key={fact.text} text={fact.detail} /> : null))}
   </> : null;
@@ -133,7 +129,7 @@ export function StepCard({ title, facts = [], factsLabel, live = false, detail, 
     <NowCard title={title} steps={steps}
       note={facts.length || detail || meta ? <Stack gap="items">
         <StepFacts facts={facts} live={live} {...(factsLabel ? { label: factsLabel } : {})} />
-        {detail ? <Text block tone="soft">{detail}</Text> : null}
+        {detail ? <Text block tone="quiet">{detail}</Text> : null}
         {meta ? <Text role="note">{meta}</Text> : null}
       </Stack> : undefined}>
       {reported ? <Quote from={reported.source} lines={5}>{reported.text}</Quote> : null}
@@ -145,7 +141,7 @@ export function StepCard({ title, facts = [], factsLabel, live = false, detail, 
 
 /**
  * A pending agent request. A plain command is answerable here exactly as in the
- * Inbox (the same decision model, the same order as the Agent tab); anything
+ * Inbox (the same decision model, the same order as the chat); anything
  * else is answered in the conversation, where the full request is shown.
  */
 export function InteractionDecision({
@@ -194,8 +190,8 @@ export function InteractionDecision({
             : 'Review in conversation'}</Button>
       ]}>
       {subject ? <Code id={SUBJECT_ID}>{subject}</Code> : null}
-      {outsideDirectory ? <Text block tone="soft">Runs in <Text role="code" title={outsideDirectory}>{abbreviateHomePath(outsideDirectory)}</Text></Text> : null}
-      {responding ? <Text block tone="soft">Answered. Waiting for the agent to confirm.</Text>
+      {outsideDirectory ? <Text block tone="quiet">Runs in <Text role="code" title={outsideDirectory}>{abbreviateHomePath(outsideDirectory)}</Text></Text> : null}
+      {responding ? <Text block tone="quiet">Answered. Waiting for the agent to confirm.</Text>
         : interaction.policyWarnings.map((warning) => <Text key={warning} block tone="waiting">{warning}</Text>)}
       {responding ? null : <ActionError error={answer.error} />}
     </NowCard>
@@ -224,32 +220,22 @@ export function interactionHeadline(interaction: InteractionRequestRecord, agent
   }
 }
 
-/** The request as written: prose first, collapsed past a few lines. */
-export function OverviewRequest({ prompt, attachments, source, sourceTitle, snapshot, linked = true }: {
-  prompt: string;
-  attachments: TaskAttachmentRecord[];
-  /** The issue or pull request the task was opened from: its link, then its text as captured. */
-  source?: RemoteSourceView;
+/** The issue or pull request that a task was opened from: its link, then its text as it was read then. What the person wrote themselves stands in the chat. */
+export function OverviewRequest({ source, sourceTitle, snapshot, linked }: {
+  source: RemoteSourceView;
   /** Its title, only when the task's own title differs. */
-  sourceTitle?: string;
-  snapshot?: RemoteWorkSnapshot;
+  sourceTitle?: string | undefined;
+  snapshot?: RemoteWorkSnapshot | undefined;
   /** False where another surface already links the source. */
-  linked?: boolean;
+  linked: boolean;
 }) {
-  const quoted = source ? snapshot?.body.trim() : undefined;
+  const quoted = snapshot?.body.trim();
   return (
     <Section title="Request">
       <Stack gap="items">
-        {source && linked ? <Line wraps><Link href={source.url}>{source.reference}</Link>{sourceTitle ? <Text tone="soft">{sourceTitle}</Text> : null}</Line> : null}
+        {linked ? <Line wraps><Link href={source.url}>{source.reference}</Link>{sourceTitle ? <Text tone="quiet">{sourceTitle}</Text> : null}</Line> : null}
         {/* The platform's text, quoted and attributed: other people wrote it. It is markdown there, and here too. */}
-        {quoted ? <Quote from={snapshot?.author ?? source?.providerName}><LongText><Prose text={displayPlatformText(quoted)} /></LongText></Quote> : null}
-        {prompt ? <LongText><Text block>{prompt}</Text></LongText> : null}
-        {attachments.length > 0 ? (
-          <List label="Task attachments">
-            {attachments.map((attachment) => <Row key={attachment.id} name={attachment.displayName}
-              end={<><Text role="note">{attachmentKindWords(attachment)}</Text><Text role="note">{formatAttachmentBytes(attachment.byteCount)}</Text></>} />)}
-          </List>
-        ) : null}
+        {quoted ? <Quote from={snapshot?.author ?? source.providerName}><LongText><Prose text={displayPlatformText(quoted)} /></LongText></Quote> : null}
       </Stack>
     </Section>
   );

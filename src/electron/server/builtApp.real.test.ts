@@ -89,8 +89,8 @@ it.skipIf(!process.env.TASK_MONKI_BUILT_APP || !SSHD)('opens an address of a ser
     await page.until('the task', (_app, title: string) => document.querySelector(`button[aria-label="Open ${title}"]`) !== null, TASK);
     expect(await said(byItself), 'without a press').toBe('');
 
-    await page.press(`Open ${TASK}`);
-    await page.press('Preview', 'tab');
+    // The list of previews has the same step at every size of the window.
+    await page.press('Previews');
     const pressed = await said(() => page.press('Open app'));
     expect(pressed, 'the app\'s own Open').toContain(`Port ${port} is in use on this computer.`);
     expect(await said(byItself), 'a second address for one press').toBe('');

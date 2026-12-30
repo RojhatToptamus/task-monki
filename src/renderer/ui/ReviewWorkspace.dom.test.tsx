@@ -909,7 +909,8 @@ describe('ReviewWorkspace commits and files', () => {
     scope.focus();
     fireEvent.keyDown(scope, { key: 'ArrowDown' });
     const menu = await screen.findByRole('menu', { name: 'Changes to show' });
-    expect(within(menu).getAllByRole('menuitemradio').map((item) => item.getAttribute('aria-label'))).toEqual(['All changes', 'Raise the limit', 'Rename the limiter']);
+    // The versions, then the order of the files.
+    expect(within(menu).getAllByRole('menuitemradio').map((item) => item.getAttribute('aria-label'))).toEqual(['All changes', 'Raise the limit', 'Rename the limiter', 'By importance', 'By path']);
     fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Raise the limit' }));
 
     // The commit's own message stands where the brief does, over its own files; nothing is marked viewed or written on history.

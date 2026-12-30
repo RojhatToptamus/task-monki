@@ -5,7 +5,7 @@ import {
   type SaveAgentProfileRequest
 } from '../../shared/agentProfiles';
 import { AGENT_PROFILE_STARTERS } from '../model/agentProfileStarters';
-import { SettingsList } from './settingsList';
+
 import { Card } from '../parts/Card';
 import { Line } from '../parts/Line';
 import { Row } from '../parts/Row';
@@ -18,6 +18,7 @@ import { useAction } from '../parts/useAction';
 import { Select } from '../parts/Select';
 import { Notice } from '../parts/Notice';
 import { Empty } from '../parts/Empty';
+import { SettingsList } from './settingsList';
 
 export interface AgentProfilesSettingsActions {
   onSaveAgentProfile(input: SaveAgentProfileRequest): Promise<void>;

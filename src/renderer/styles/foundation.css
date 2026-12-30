@@ -1,25 +1,23 @@
 :root {
-  /* Type — the five sizes in DESIGN.md 8.2. A component never sets a size
+  /* Type — the four sizes of words in DESIGN.md 8.2, and the one of code. A component never sets a size
      that is not one of these. */
   --t-title: 28px;
   --t-heading: 18px;
   /* What people read at length: messages, answers and the field they are written in. */
   --t-read: 15px;
   --t-body: 13px;
-  --t-help: 12px;
+  --t-code: 12px;
 
-  /* Weights — 600 for the title of a page alone, 500 for headings and names, 400 for everything else. */
+  /* Weights — 600 for the title of a page alone, 500 for headings and for the words on a button, 400 for everything else. */
   --w-title: 600;
   --w-medium: 500;
   --w-regular: 400;
 
   /* Line boxes in whole pixels: a single-line control, a row or code never lands
      on a fraction. Long reading text alone uses the --lh-prose factor. */
-  --lh-meta: 16px;
-  --lh-ui: 18px;
   --lh-body: 20px;
   --lh-read: 24px;
-  /* Code and output at --t-help. */
+  /* Code and output at --t-code. */
   --lh-code: 18px;
   --lh-heading: 24px;
   --lh-title: 36px;
@@ -147,7 +145,7 @@
 
 /* Headings and emphasis take the medium weight unless a component sets one;
    the browser's bold is outside the two weights the interface uses. */
-.app-shell :where(h1, h2, h3, h4, h5, h6, strong, b, th) {
+.app-shell :where(h1, h2, h3, h4, h5, h6, strong, b) {
   font-weight: var(--w-medium);
 }
 

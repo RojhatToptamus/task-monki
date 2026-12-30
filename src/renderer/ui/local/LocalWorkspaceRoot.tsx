@@ -171,7 +171,7 @@ export interface LocalParts {
   rail: { showDesigns(): void };
   railNotice: ReactNode;
   /** The page of one of its own views but Designs, which the app's own page shows. */
-  page(view: Exclude<LocalView, 'designs'>, slot?: HTMLElement | null): ReactNode;
+  page(view: Exclude<LocalView, 'designs'>): ReactNode;
   /** The chat and the Design that its own pages have open, and the way back to one of them (`Place`), while it is still there. */
   open?: { chat: ChatsPlace; designId?: string; has(place: Place): boolean; show(place: Place): void };
   /** What Find looks through beside its host, and where a thing that it found opens; absent until its workspace has loaded. */
@@ -260,7 +260,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const [externalToolStatus, setExternalToolStatus] = useState<ExternalToolStatusReport>();
   const [runtimeCatalog, setRuntimeCatalog] = useState<AgentRuntimeCatalog>();
   const [runtimesReading, setRuntimesReading] = useState(true);
-  const [previewsPageState, setPreviewsPageState] = useState<PreviewsPageState>({ query: '', filter: 'all' });
+  const [previewsPageState, setPreviewsPageState] = useState<PreviewsPageState>({ query: '' });
   const previewsScrollPosition = useRef(0);
   const saveAgentDraftText = useCallback((key: string, { text, references }: KeptWords) => ops.updateChat({ ...draftChat(key), draft: text, draftReferences: references ?? [] }), [ops]);
   const saveReviewDraft = useCallback((taskId: string, draft: TaskReviewDraft) => ops.saveTaskReviewDraft({ taskId, draft }), [ops]);
@@ -623,7 +623,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       throw caught;
     }
   };
-  // A repository Design's setup talks with the Preview agent as a task's Preview tab does.
+  // A repository Design's setup talks with the Preview agent as a task's Preview does.
   useEffect(() => { if (runtimeCatalog) keepModelNames(withConnectionModels(runtimeCatalog.models, connectionCatalogs)); }, [runtimeCatalog, connectionCatalogs]);
   const designAgents = useMemo(() => localChatAgents({ catalog: runtimeCatalog, connections, connectionCatalogs, activeConnections, discover: discoverAgentRuntimeModels, usual: defaultTaskSettings }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -995,9 +995,9 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <ProgramDownloadNotices store={downloadsStore(host)} runtimes={runtimeCatalog?.runtimes ?? []} />
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
-    page: (view, slot) => (view === 'chats' ? (
+    page: (view) => (view === 'chats' ? (
       <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} projects={projects} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={goInChats}
-          onOpenTask={(taskId, tab) => nav.showTask(taskId, { tab: tab ?? 'agent' })} onFind={nav.find} slot={slot} fallbackFocus={nav.root} onProject={() => nav.showSettings('repositories')} onAgents={() => nav.showSettings('agents')} onBotSettings={() => nav.showSettings('bots')}
+          onOpenTask={(taskId, tab) => nav.showTask(taskId, { tab: tab ?? 'agent' })} onFind={nav.find} fallbackFocus={nav.root} onProject={() => nav.showSettings('repositories')} onAgents={() => nav.showSettings('agents')} onBotSettings={() => nav.showSettings('bots')}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
             else if (effect.kind === 'closed') setChatsPlace({});

@@ -419,7 +419,9 @@ and the folder of task worktrees. The new database has no record of them.
 A saved view keeps the task locations it shows (`Board.locations`) in its payload
 only; repositories and phases keep their join tables. `board:create` and
 `board:update` require the field, and startup refuses a stored view that names an
-unknown location.
+unknown location. The column `boards.color` stays from the time when a view had a
+color, because a step only adds. A new view leaves it empty, and a view that was stored
+with a color opens and loses it as it is saved again.
 
 `provider_connections` has one row per connection: its kind, runtime, state
 (`connecting` is never stored: it belongs to the sign-in's process), the account

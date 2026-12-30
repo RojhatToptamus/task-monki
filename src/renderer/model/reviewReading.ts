@@ -12,7 +12,7 @@ import {
 } from './reviewWorkspace';
 
 /**
- * What one mode of the Review tab reads: its files, where its feedback sits, and
+ * What one mode of the Review reads: its files, where its feedback sits, and
  * the order its keys go. The Diff reads its captured files; the Guide, the
  * walkthrough's (the code the review read).
  */

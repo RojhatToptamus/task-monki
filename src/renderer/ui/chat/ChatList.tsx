@@ -1,10 +1,9 @@
-import { memo, useEffect, useMemo, useRef, useState, type ComponentProps, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { chatGroups, heldGroups, mayRename, needsWords, NEEDS_YOU, PINNED, rowWord, type ChatGroup, type ChatOrder, type ChatRow } from '../../model/chat/chatList';
 import type { ListView } from '../../model/workspaceLayout';
 import { IconButton } from '../../parts/IconButton';
 import { Button } from '../../parts/Button';
 import { ContextMenu, Menu, type MenuItem } from '../../parts/Menu';
-import { Icon } from '../../parts/Icon';
 import { List } from '../../parts/List';
 import { Presence } from '../../parts/presence';
 import { Notice } from '../../parts/Notice';
@@ -12,7 +11,6 @@ import { Row } from '../../parts/Row';
 import { SearchField } from '../../parts/SearchField';
 import { SideGroup, SideList } from '../../parts/SideList';
 import { Bone, Skeleton } from '../../parts/Skeleton';
-import { State } from '../../parts/State';
 import { Text } from '../../parts/Text';
 import { IS_MAC } from '../../parts/shortcut';
 import { heldSections, sectionIds, type BotSection } from '../../model/bot/botList';
@@ -56,8 +54,10 @@ export interface ListPlaceState {
  * Every chat, or every Design: those that need the person, the pinned ones, and the rest. While the
  * pointer or the keys are on the list no row changes its place, except by the person's own step.
  */
-export function ChatList({ steps, host, words, open, sideChatId, view, onView, at, lead, error, note }: {
+export function ChatList({ steps, tools, host, words, open, sideChatId, view, onView, at, lead, error, note }: {
   steps: ListSteps;
+  /** New and Find, on the line of the window's buttons. */
+  tools: ReactNode;
   host: ListHost;
   words: ListWords;
   open: string | undefined;
@@ -209,19 +209,19 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
     onBlur: () => setKeys(false)
   };
   const atPointer = <Presence>{menu ? <ContextMenu label={`Steps for ${menu.rows.length === 1 ? menu.rows[0]!.title : `${menu.rows.length} ${words.many}`}`} position={menu} items={steps.items(menu.rows, at.onRenaming)} onClose={() => setMenu(undefined)} /> : null}</Presence>;
-  if (at.archive) return <><Archived root={root} on={on} rows={archived} open={open} host={host} words={words} events={events} onBack={() => at.onArchive(false)} />{atPointer}</>;
+  if (at.archive) return <><Archived root={root} tools={tools} on={on} rows={archived} open={open} host={host} words={words} events={events} onBack={() => at.onArchive(false)} />{atPointer}</>;
   return (
-    <SideList ref={root} label={title(words.many)} on={on} scroller={drag.scroller} busy={!steps.rows && !error}
+    <SideList ref={root} label={title(words.many)} tools={tools} on={on} scroller={drag.scroller} busy={!steps.rows && !error}
       foot={chosen.length > 1 ? (
         <List><Row name={<Text live>{chosen.length} chosen</Text>} steps={<>
           <Menu label={`Steps for ${chosen.length} ${words.many}`} tooltip="More" side="top" align="end" onOpenChange={setRowMenu} items={steps.items(chosen, at.onRenaming)} />
           <IconButton icon="close" label="Choose none" onPress={() => at.onChosen(new Set())} />
         </>} /></List>
-      ) : archived.length ? <List><Row name="Archived" onPress={() => at.onArchive(true)} /></List> : null}>
+      ) : archived.length ? <List><Row name="Archived" opens={false} onPress={() => at.onArchive(true)} /></List> : null}>
       {error ? <Notice action={<Button onPress={() => void host.refresh()}>Try again</Button>}>{error}</Notice> : null}
       {note ? <List><Row whole name={<Text role="note">{note}</Text>} /></List> : null}
       {steps.rows || error ? null : <Skeleton><List>{[0, 1, 2, 3, 4, 5].map((index) => <Row key={index} name={<Bone size={index % 2 ? 'short' : 'medium'} />} />)}</List></Skeleton>}
-      {lead && steps.rows ? <BotRows sections={sections} open={open} stop={tab} now={lead.now} shown={lead.shown} models={lead.models} events={botEvents} /> : null}
+      {lead && steps.rows ? <BotRows sections={sections} open={open} stop={tab} shown={lead.shown} models={lead.models} events={botEvents} /> : null}
       {steps.rows && !live.length && !sections.length && !error ? <Empty size="sm">No {words.many} yet</Empty> : null}
       {groups.map((group) => {
         const folded = view.folded.includes(group.label);
@@ -245,8 +245,9 @@ export function ChatList({ steps, host, words, open, sideChatId, view, onView, a
 }
 
 /** Those put away, with a search in their names and words. Opening one shows it; writing in it brings it back. */
-function Archived({ root, on, rows, open, host, words, events, onBack }: {
+function Archived({ root, tools, on, rows, open, host, words, events, onBack }: {
   root: RefObject<HTMLElement | null>;
+  tools: ReactNode;
   on: ComponentProps<typeof SideList>['on'];
   rows: readonly ChatRow[];
   open: string | undefined;
@@ -260,8 +261,8 @@ function Archived({ root, on, rows, open, host, words, events, onBack }: {
   // Until the first answer the rows stand as they are, so typing never empties the list for a moment.
   const shown = useMemo(() => (query.trim() && found?.query ? rows.filter((row) => found.found.includes(row.id)) : rows), [found, query, rows]);
   return (
-    <SideList ref={root} label={title(words.many)} on={on} foot={null} head={<>
-      <List><Row lead={<Icon name="chevron-left" size={13} />} name="Archived" press={{ autoFocus: true }} onPress={onBack} /></List>
+    <SideList ref={root} label={title(words.many)} tools={tools} on={on} foot={null} head={<>
+      <List><Row name="Archived" opens press={{ autoFocus: true }} onPress={onBack} /></List>
       <SearchField label={`Search archived ${words.many}`} value={query} onChange={setQuery} />
     </>}>
       {shown.length ? (
@@ -301,20 +302,18 @@ const Place = memo(function Place({ row, open, sideChatId, asks, stop, chosen, r
 }) {
   const [near, setNear] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [long, setLong] = useState(false);
   const needs = asks && row.needs !== 'FAILED' ? needsWords(row) ?? rowWord(row, false)?.text ?? 'Answered' : undefined;
   const word = needs ? undefined : rowWord(row, open);
+  // One sign for one thing: only the person can answer, or it failed.
+  const asked = row.state === 'NEEDS_PERSON' && row.needs !== 'HELD' && row.needs !== 'FAILED';
+  const failed = row.needs === 'FAILED';
   const items = near || menu ? events.items(row.id) : [];
   const sides = row.sides.filter((side) => side.state !== 'QUIET' || side.unread || side.chatId === sideChatId);
-  const come = (event: { currentTarget: HTMLElement }) => {
-    setNear(true);
-    const name = event.currentTarget.querySelector<HTMLElement>(pieces('list-name'));
-    setLong(Boolean(name && name.scrollWidth > name.clientWidth));
-  };
+  const come = () => setNear(true);
   return <>
-    <Row name={word?.tone === 'new' ? <Text>{row.title}</Text> : row.title} tip={long ? row.title : undefined} chosen={chosen} lifted={dragged} current={open}
-      note={needs ? <Text role="note" lines={1} {...(row.state === 'NEEDS_PERSON' ? { tone: 'waiting' } : {})}>{needs}</Text> : null}
-      end={word && !items.length ? <State {...(word.tone === 'blocked' ? { tone: 'failed' } : word.tone === 'waiting' || word.tone === 'new' ? { tone: word.tone === 'new' ? 'soft' : 'waiting' } : {})}>{word.text}</State> : null}
+    <Row name={row.title} quiet={!open && !asked && !failed && word?.tone !== 'new'} needs={asked ? 'you' : failed ? 'failed' : undefined} chosen={chosen} lifted={dragged} current={open}
+      note={needs ? <Text role="note" lines={1}>{needs}</Text> : null}
+      end={word && !items.length && !asked && !failed ? word.text : null}
       steps={items.length ? (
         <Menu label={`Steps for ${row.title}`} side="bottom" align="start" items={items} onOpenChange={(shown) => { setMenu(shown); events.menu(shown); }} />
       ) : null}
@@ -323,9 +322,8 @@ const Place = memo(function Place({ row, open, sideChatId, asks, stop, chosen, r
       on={{ onPointerEnter: come, onPointerLeave: () => setNear(false), onFocus: come, onBlur: () => setNear(false), onContextMenu: (event) => events.context(row.id, event) }}
       onPress={(_press, event) => events.press(row.id, event)} />
     {sides.map((side) => (
-      <Row key={side.chatId} inner name={side.title} current={side.chatId === sideChatId} and={piece('list-row')} press={{ tabIndex: -1 }} onPress={() => events.side(row.id, side.chatId)}
-        end={side.state === 'QUIET' ? side.unread ? <State tone="soft">New</State> : null
-          : <State {...(side.state === 'NEEDS_PERSON' ? { tone: 'waiting' } : {})}>{side.state === 'NEEDS_PERSON' ? 'Asks' : side.state === 'WAITING' ? 'Waiting' : 'Working'}</State>} />
+      <Row key={side.chatId} quiet={side.state === 'QUIET' && !side.unread} needs={side.state === 'NEEDS_PERSON' ? 'you' : undefined} name={side.title} current={side.chatId === sideChatId} and={piece('list-row')} press={{ tabIndex: -1 }} onPress={() => events.side(row.id, side.chatId)}
+        end={side.state === 'NEEDS_PERSON' ? null : side.state === 'QUIET' ? side.unread ? 'New' : 'Side chat' : side.state === 'WAITING' ? 'Waiting' : 'Working'} />
     ))}
   </>;
 });

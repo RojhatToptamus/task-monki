@@ -94,9 +94,10 @@ describe('a turn of a bot', () => {
       expect(thread().scrollTop).toBe(1_500);
       thread().scrollTop = 830;
       fireEvent.scroll(thread());
-      fireEvent.click(screen.getByRole('tab', { name: 'Goals' }));
+      const inList = (name: string) => [...document.querySelectorAll<HTMLElement>('nav [data-row]')].find((row) => row.textContent?.startsWith(name))!;
+      fireEvent.click(inList('Export orders'));
       await waitFor(() => expect(screen.queryByText('Answer 5')).toBeNull());
-      fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+      fireEvent.click(inList('Monki'));
       await screen.findByText('Answer 5');
       expect(thread().scrollTop).toBe(830);
     } finally {
@@ -212,7 +213,7 @@ describe('a turn of a bot', () => {
     } };
     const decided: BotLogEntry = { seq: 1, botId: 'bot-1', at: '2026-07-19T12:02:30.000Z', kind: 'DECIDED', words: 'Free from 25 Euro on', or: ['Free from 40 Euro on'], runId: 'woken' };
     const { update } = renderChats({ bots: [makeBotReading({})], chats, talks, log: [decided] }, { taskId: 'talk-1' });
-    expect(within(await screen.findByRole('region', { name: 'What you can still change' })).getByText('Free from 25 Euro on')).toBeTruthy();
+    expect(within(await screen.findByRole('list', { name: 'What you can still change' })).getByText('Free from 25 Euro on')).toBeTruthy();
     // A changed decision is a message of the person, and the others can be changed as before.
     const other: BotLogEntry = { ...decided, seq: 2, words: 'Dates in UTC', or: ['Local time'], changed: { to: 'Local time', at: '2026-07-19T12:04:00.000Z' } };
     await update({ log: [other, decided], talks: { 'talk-1': {
@@ -220,7 +221,7 @@ describe('a turn of a bot', () => {
       chatMessages: [...talks['talk-1'].chatMessages, wrote('m3', 'changed', 'Local time instead of “Dates in UTC”.', 3)]
     } } });
     expect(await screen.findByText('Done.')).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'What you can still change' })).getAllByRole('button')).toHaveLength(1);
+    expect(within(screen.getByRole('list', { name: 'What you can still change' })).getAllByRole('button')).toHaveLength(1);
   });
 
   it('says what it remembered or forgot, and takes it back where it still stands so', async () => {
@@ -282,6 +283,17 @@ describe('what a bot asks', () => {
     await update({ bots: [makeBotReading({ work: { now: [row] } })] });
     await act(async () => taken());
     expect(screen.queryByRole('region', { name: question.words })).toBeNull();
+  });
+
+  // A long answer in a button is cut or breaks, and a hand on the keys goes to none of them.
+  it('gives long answers a row and a key each, the bot’s own first', async () => {
+    const answerBotQuestion = vi.fn(async () => undefined);
+    const long = { ...question, answers: ['Leave them out of the export for good', 'Show them as negative amounts', 'Make a second file'], proposal: 1 };
+    renderChats({ bots: [makeBotReading({ page: { questions: [long] } })], chats }, { taskId: 'talk-1' }, { answerBotQuestion });
+    const answers = within(await screen.findByRole('list', { name: 'Answers' })).getAllByRole('button').map((row) => row.textContent);
+    expect(answers).toEqual(['Show them as negative amountsCtrl+1', 'Leave them out of the export for goodCtrl+2', 'Make a second fileCtrl+3']);
+    fireEvent.keyDown(document.body, { key: '2', ctrlKey: true });
+    await waitFor(() => expect(answerBotQuestion).toHaveBeenCalledWith({ id: 'question-1', index: 0 }));
   });
 
   it('opens the sign-in of the agent that a task waits for, and stays until that agent is back', async () => {

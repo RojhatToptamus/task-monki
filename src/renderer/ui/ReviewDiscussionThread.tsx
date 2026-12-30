@@ -106,7 +106,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
     return (
       <DiffBand ref={rootRef} and={and} label={name} folded onFocus={onFocus} onPress={() => { setOpened(true); keepKeys(); }}
         end={<>{state ?? verdict ? <Text role="note">{state ?? verdict}</Text> : null}{openLink}</>}>
-        <Text role="note" strong>{author}</Text><Text role="note" lines={1}>{discussionSummary(discussion)}</Text>
+        <Text role="note">{author}</Text><Text role="note" lines={1}>{discussionSummary(discussion)}</Text>
       </DiffBand>
     );
   }
@@ -120,7 +120,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
   return (
     <DiffBand ref={rootRef} and={and} label={name} current={focused} onFocus={onFocus}>
       <DiffSaid who={{ name: first?.author }} head={<>
-        <Text role="name" lines={1}>{author}</Text>
+        <Text lines={1}>{author}</Text>
         {verdict ? <Text role="note">{verdict}</Text> : null}
         <CommentAge comment={first} />
         {about ? <Text role="note">{about}</Text> : null}
@@ -151,7 +151,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
         <Text role="note"><Link opens={false} onPress={() => { setRepliesOpen(true); keepKeys(); }}>{hiddenReplies} more {hiddenReplies === 1 ? 'reply' : 'replies'}</Link></Text>
       ) : null}
       {shownReplies.map((comment, index) => (
-        <DiffSaid key={`${comment.createdAt ?? ''}:${index}`} who={{ name: comment.author }} head={<><Text role="name" lines={1}>{comment.author ?? 'Unknown'}</Text><CommentAge comment={comment} /></>}>
+        <DiffSaid key={`${comment.createdAt ?? ''}:${index}`} who={{ name: comment.author }} head={<><Text lines={1}>{comment.author ?? 'Unknown'}</Text><CommentAge comment={comment} /></>}>
           <CommentBody comment={comment} platform={platform} replaced={replaced} />
         </DiffSaid>
       ))}

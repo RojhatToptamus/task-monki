@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AttachmentContent, AttachmentDraftSnapshot } from '../../../shared/attachments';
 import { CLAUDE_ID, claudeState, makeModel } from '../../../testSupport/agentCatalog';
@@ -61,6 +61,23 @@ describe('sending by keyboard', () => {
     await press('ArrowUp');
     expect(field().value).toBe('Something else');
   });
+});
+
+// An access that asks nobody is never out of sight, and one that asks needs no word.
+it('names an access that goes further than asking on its one button, where it is changed too', async () => {
+  const settings = { runtimeId: 'codex', model: 'gpt-5.5', sandbox: 'DANGER_FULL_ACCESS', networkAccess: true, approvalPolicy: 'never', approvalsReviewer: 'user' } as const;
+  const onSettings = vi.fn();
+  renderField({ withAccess: true, settings, onSettings });
+  const button = () => screen.getByRole('button', { name: /^Model: /u });
+  expect(button().textContent).toContain('full access');
+  fireEvent.click(button());
+  fireEvent.click(await screen.findByRole('option', { name: 'Access: Full access' }));
+  fireEvent.click(await screen.findByRole('option', { name: /^Ask me/u }));
+  expect(onSettings).toHaveBeenCalledWith(expect.objectContaining({ sandbox: 'WORKSPACE_WRITE', approvalPolicy: 'on-request', approvalsReviewer: 'user' }));
+  cleanup();
+  renderField({ withAccess: true, settings: { ...settings, sandbox: 'WORKSPACE_WRITE', networkAccess: false, approvalPolicy: 'on-request' } });
+  expect(button().textContent).not.toContain('sk me');
+  expect(button().getAttribute('aria-label')).toContain('access Ask me');
 });
 
 it('sends nothing with an access that the model does not offer, and says so before the person writes', async () => {

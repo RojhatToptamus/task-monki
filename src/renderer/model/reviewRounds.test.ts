@@ -17,7 +17,7 @@ const round = (messageId: string, answeredAt?: string) => ({
 const decision = (messageId: string, item: number, kind: 'ACCEPT' | 'REOPEN'): ReviewRequestItemDecision =>
   ({ id: `${messageId}:${item}:${kind}`, reviewRunId: 'review-1', messageId, item, kind, createdAt: '2026-10-10T11:00:00.000Z' });
 
-describe('the round the Review tab shows answers for', () => {
+describe('the round the Review shows answers for', () => {
   it('is the latest request sent after the gate\'s review, once its reply finished, with the items the person accepted there', () => {
     // A request that did not reach the agent, is held, or was left behind by going back was never a round, however late.
     const messages = [

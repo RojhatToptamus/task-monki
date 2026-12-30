@@ -211,14 +211,12 @@ export async function seedTaskMonkiDevelopmentData(
     }
     await store.createBoard({
       name: 'Secondary repository',
-      color: 'VIOLET',
       repositoryIds: [ctx.secondaryRepositoryId],
       workflowPhases: [],
       locations: ['LOCAL']
     });
     await store.createBoard({
       name: 'Review across repositories',
-      color: 'BLUE',
       repositoryIds: [],
       workflowPhases: ['REVIEW', 'IN_REVIEW'],
       locations: []
@@ -664,23 +662,54 @@ async function seedScenario(
   }
 }
 
+/** A request that a person has to be able to read to its end before the work starts. */
+const LONG_REQUEST = [
+  'Give each person a page where they see what a month costs them.',
+  '',
+  'Today the numbers stand in three places, and nobody can add them up. The page has to answer one question at a glance: is this month more or less than the last one?',
+  '',
+  ...['The page', 'The table', 'The file to keep', 'What stays as it is'].flatMap((part) => [
+    `## ${part}`,
+    '',
+    ...Array.from({ length: 11 }, (_, index) => `${index + 1}. ${part}, point ${index + 1}: it works with no entry, with one entry and with a thousand entries.`),
+    ''
+  ]),
+  'Look at the three files before you begin. The picture shows the page that people know today.'
+].join('\n');
+
+const REQUEST_PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+async function stageRequestFiles(ctx: SeedContext): Promise<{ attachmentDraftId: string }> {
+  const draft = await ctx.store.createAttachmentDraft();
+  for (const [displayName, declaredMediaType, bytes] of [
+    ['page-today.png', 'image/png', Buffer.from(REQUEST_PICTURE, 'base64')],
+    ['costs-november.csv', 'text/csv', Buffer.from('day,entry,amount\n2026-11-02,Hosting,41.00\n2026-11-09,Mail,12.50\n')],
+    ['questions-from-support.md', 'text/markdown', Buffer.from('# What people ask\n\n- Why is this month higher?\n- Where is the bill?\n')]
+  ] as const) {
+    await ctx.store.stageTaskAttachment({ draftId: draft.id, clientToken: randomUUID(), displayName, declaredMediaType, bytes: new Uint8Array(bytes) });
+  }
+  return { attachmentDraftId: draft.id };
+}
+
 async function createSeedTask(
   ctx: SeedContext,
   definition: DevSeedScenarioDefinition,
   completionPolicy: CompletionPolicy = 'LOCAL_ACCEPTANCE'
 ): Promise<Task> {
+  const longRequest = definition.slug === 'board-backlog';
   return ctx.store.createTask({
+    ...(longRequest ? await stageRequestFiles(ctx) : {}),
     ...(['board-ready', 'agent-running', 'review-not-run'].includes(definition.slug)
       ? { agentProfile: ctx.agentProfile } : {}),
     title: `[seed:${definition.slug}] ${definition.title}`,
-    prompt: [
+    prompt: longRequest ? LONG_REQUEST : [
       `Seed scenario: ${definition.slug}`,
       definition.description,
       '',
       'This task exists so agents can verify UI and workflow states without inventing local state.'
     ].join('\n'),
     repositoryId:
-      definition.slug === 'board-backlog' ? ctx.secondaryRepositoryId : ctx.repositoryId,
+      longRequest ? ctx.secondaryRepositoryId : ctx.repositoryId,
     completionPolicy,
     agentSettings: DEFAULT_AGENT_SETTINGS
   });
@@ -1386,7 +1415,10 @@ function deliveryPrOptions(slug: string, headSha: string): RecordPrOptions {
     case 'delivery-review-waiting':
       return { pullRequestStatus: 'OPEN_READY', headSha, reviewStatus: 'REQUESTED' };
     case 'delivery-changes-requested':
-      return { pullRequestStatus: 'OPEN_READY', headSha, reviewStatus: 'CHANGES_REQUESTED' };
+      return { pullRequestStatus: 'OPEN_READY', headSha, reviewStatus: 'CHANGES_REQUESTED', comments: [
+        { author: 'alice', line: 1, body: 'This line says what changed, and not why. Can you say why?' },
+        { author: 'bob', line: 1, body: 'Please also keep the old name for one more release.' }
+      ] };
     case 'delivery-ready-to-merge':
       return {
         pullRequestStatus: 'OPEN_READY',
@@ -1782,6 +1814,8 @@ export interface RecordPrOptions {
   reviewStatus?: ReviewStatus;
   mergeStatus?: MergeStatus;
   mergedAt?: string | null;
+  /** Threads that nobody resolved, on a line of the scenario's file. */
+  comments?: ReadonlyArray<{ author: string; line: number; body: string }>;
 }
 
 export async function recordPr(
@@ -1865,7 +1899,15 @@ export async function recordPr(
       headSha,
       status: options.mergeStatus ?? 'NOT_MERGED',
       mergedAt: options.mergedAt
-    }
+    },
+    ...(options.comments ? { feedback: {
+      schema: 'task-monki/pull-request-feedback/v1', provider: 'GITHUB', number, headSha, capturedAt: new Date().toISOString(), viewer: 'seed-owner', truncated: false,
+      reviewers: [{ name: options.comments[0]!.author, state: 'CHANGES_REQUESTED' }],
+      discussions: options.comments.map(({ author, line, body }, index) => ({
+        id: `PRRT_seed_${number}_${index}`, kind: 'THREAD', path: `scenarios/${/^\[seed:([^\]]+)\]/u.exec(state.task.title)?.[1]}.txt`, side: 'NEW', line, resolvable: true, resolved: false, outdated: false,
+        comments: [{ author, body, createdAt: new Date().toISOString(), truncated: false }], commentCount: 1
+      }))
+    } } : {})
   });
 }
 

@@ -382,10 +382,10 @@ const UUID_FILE_SEGMENT_PATTERN = new RegExp(`^${UUID_FILE_SEGMENT}$`, 'u');
 function validateBoardInput(
   input: CreateBoardRequest,
   repositories: readonly Repository[]
-): Pick<Board, 'name' | 'color' | 'repositoryIds' | 'workflowPhases' | 'locations'> {
+): Pick<Board, 'name' | 'repositoryIds' | 'workflowPhases' | 'locations'> {
   // The one check of a view's filter, which a signed-in person's views pass too.
-  const { name, color, repositoryIds, workflowPhases, locations } = input;
-  const view = parseViewFilter({ name, color, repositoryIds, workflowPhases, locations });
+  const { name, repositoryIds, workflowPhases, locations } = input;
+  const view = parseViewFilter({ name, repositoryIds, workflowPhases, locations });
   const knownRepositoryIds = new Set(
     repositories
       .filter((repository) => isListedRepository(repository))
@@ -1301,11 +1301,8 @@ export class SqliteTaskStore {
         throw new Error('Board not found.');
       }
       const values = validateBoardInput(input, this.state.repositories);
-      const board: Board = {
-        ...existing,
-        ...values,
-        updatedAt: new Date().toISOString()
-      };
+      // Only what a view holds now, so what an earlier version kept with it goes.
+      const board: Board = { id: existing.id, ...values, createdAt: existing.createdAt, updatedAt: new Date().toISOString() };
       this.state = {
         ...this.state,
         boards: this.state.boards.map((candidate) =>
@@ -7249,7 +7246,7 @@ function validatePersistedDesignRelationships(state: StoreState, withRuntime: bo
 }
 
 /**
- * A Design's Preview conversation, kept apart from its Design turns like a task's Preview tab.
+ * A Design's Preview conversation, kept apart from its Design turns like a task's Preview.
  * Only its most recent turns are projected, matching the Design detail's bounded history.
  */
 function projectDesignPreviewConversation(state: StoreState, designId: string): ConversationRecords {

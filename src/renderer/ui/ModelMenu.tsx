@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import type { AgentExecutionSettings, AgentModel } from '../../shared/contracts';
+import type { AgentExecutionPolicyPreset, AgentExecutionSettings, AgentModel } from '../../shared/contracts';
 import { keptReasoningEffort } from '../model/agentExecutionSettings';
+import { asksPerson, offeredPresets, presetRefusal } from '../model/agentPermissions';
 import { effortWords, findModel, modelGroups, modelLabel, modelNameOf, modelWords, MODELS_SHOWN, type AgentCatalog, type ModelChoice, type ModelLimits } from '../model/chat/chatAgents';
 import type { Choice, ChoiceGroup } from '../parts/choiceList';
 import { Picker, PickerControl } from '../parts/picker';
@@ -21,10 +22,11 @@ const NONE = 'none';
 const reads = (id: string) => id.startsWith('read:');
 
 /**
- * The one control for an agent, its model and its effort. Each agent shows its first models in its own
- * order, what is chosen and what the person used last; the others stand behind one row.
+ * The one control for an agent, its model, its effort and what it may do. Each agent shows its first models in its own
+ * order, what is chosen and what the person used last; the others stand behind one row. The control names an access that
+ * goes further than asking the person, because that must never be out of sight.
  */
-export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onChange, onEffort, defaultEffort, limits, none, onNone, marks, disabled = false, open, onOpenChange, side = 'top', note, onReading }: {
+export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onChange, onEffort, defaultEffort, access, limits, none, onNone, marks, disabled = false, open, onOpenChange, side = 'top', note, onReading }: {
   label?: string;
   /** A chip in a row of tools, a field beside its name, or a word of a sentence. */
   look?: 'chip' | 'field' | 'word';
@@ -37,6 +39,8 @@ export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onCha
   onChange(choice: ModelChoice, model: AgentModel | undefined, effort: string | undefined): void;
   /** Absent where the page offers no effort. */
   onEffort?(effort: string): void;
+  /** What the agent may do: the same few names for every agent, from the least to the most. Absent where the page offers no choice of it. */
+  access?: { presets: readonly AgentExecutionPolicyPreset[]; /** None where the settings match no preset. */ selected: AgentExecutionPolicyPreset | undefined; onChange(preset: AgentExecutionPolicyPreset): void } | undefined;
   /** The effort without a choice, where it is not the model's own. */
   defaultEffort?(model: AgentModel): string | undefined;
   limits?: ModelLimits;
@@ -142,15 +146,28 @@ export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onCha
     return onChange(row.choice, row.model, keptReasoningEffort(row.model, value.reasoningEffort, chosen && usual(chosen)));
   };
   const shows = (!value.model && none) || words.shown;
-  const spoken = `${label}: ${shows === words.shown ? words.spoken : shows}${effort ? `, effort ${effort}` : ''}`;
+  const offered = access ? offeredPresets(access.presets, access.selected) : [];
+  const allowed = access ? access.selected?.label ?? 'Own access' : undefined;
+  const further = access && !asksPerson(access.selected) ? allowed!.toLocaleLowerCase() : undefined;
+  // A long name of a model is cut before the access is.
+  const spoken = `${label}: ${shows === words.shown ? words.spoken : shows}${effort ? `, effort ${effort}` : ''}${allowed ? `, access ${allowed}` : ''}`;
   return (
     <Picker label={label} open={shown} onOpenChange={show} side={side} width={look === 'field' ? 'field' : 'wide'} groups={listed} onChoose={choose} keepsOpen={reads} search={{ placeholder: 'Find a model' }} empty="No agent can do this"
-      trigger={<PickerControl look={look} label={spoken} value={shows} more={effort} blocked={Boolean(blocked)} aria-expanded={shown} aria-busy={(reading && !reading.failed) || undefined}
+      trigger={<PickerControl look={look} label={spoken} value={further ? `${shows},` : shows} more={further ?? (access ? undefined : effort)} blocked={Boolean(blocked)} aria-expanded={shown} aria-busy={(reading && !reading.failed) || undefined}
         disabled={disabled || agents.runtimes.length === 0} />}
       {...(blocked || note ? { tooltip: blocked || note } : {})}
-      {...(efforts.length > 1 ? { step: {
-        label: 'Effort', now: effort ?? 'Default', onChoose: onEffort!,
-        choices: efforts.map((item) => ({ value: item, label: effortWords(item)!, chosen: item === effortNow }))
-      } } : {})} />
+      steps={[
+        ...(efforts.length > 1 ? [{
+          label: 'Effort', now: effort ?? 'Default', onChoose: onEffort!,
+          choices: efforts.map((item) => ({ value: item, label: effortWords(item)!, chosen: item === effortNow }))
+        }] : []),
+        ...(offered.length > 1 ? [{
+          label: 'Access', now: allowed!, onChoose: (id: string) => access!.onChange(offered.find((preset) => preset.id === id)!),
+          choices: offered.map((preset) => {
+            const refused = preset !== access!.selected && presetRefusal(preset, chosen);
+            return { value: preset.id, label: preset.label, detail: preset.description, chosen: preset === access!.selected, ...(refused ? { blocked: 'Not with this model' } : {}) };
+          })
+        }] : [])
+      ]} />
   );
 }

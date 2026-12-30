@@ -24,16 +24,16 @@ import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
 
-/** A request sent from the Review tab, as it reads in the chat: item by item, then the note. */
+/** A request sent from the Review, as it reads in the chat: item by item, then the note. */
 export function ReviewRequestItems({ request }: { request: ReviewRequestRecord }) {
   return (
     <Stack gap="items">
-      <Text role="name" block>Requested changes</Text>
+      <Text block>Requested changes</Text>
       <List ordered>
         {request.items.map((item) => (
           <RoundItem key={item.number} item={item}
-            lead={item.kind === 'FINDING' ? <Severity finding={{ severity: item.severity }} />
-              : <Text role="note" strong>{item.kind === 'DISCUSSION' ? item.author ?? remoteProviderName(item.provider) : 'Comment'}</Text>} />
+            end={item.kind === 'FINDING' ? <Severity finding={{ severity: item.severity }} />
+              : <Text role="note">{item.kind === 'DISCUSSION' ? item.author ?? remoteProviderName(item.provider) : 'Comment'}</Text>} />
         ))}
       </List>
       {request.note ? <PersonWords>{request.note}</PersonWords> : null}
@@ -50,7 +50,7 @@ export function ReviewAnswers({ request, answers, accepted, onShowItem }: {
   answers: readonly ReviewResponseAnswer[];
   /** Items whose answer the person accepted. */
   accepted?: ReadonlySet<number>;
-  /** Shows the item where it is in the diff, on the Review tab. */
+  /** Shows the item where it is in the diff, in the Review. */
   onShowItem?(item: ReviewRequestItem): void;
 }) {
   const byItem = new Map(answers.map((answer) => [answer.item, answer]));
@@ -61,7 +61,7 @@ export function ReviewAnswers({ request, answers, accepted, onShowItem }: {
         const settled = Boolean(answer && accepted?.has(item.number));
         return (
           <RoundItem key={item.number} item={item} note={answer?.note} {...(onShowItem ? { onShow: onShowItem } : {})}
-            lead={<Text role="note" strong tone={settled || !answer ? 'quiet' : OUTCOME_TONES[answer.outcome]}>{settled ? 'Accepted' : answer ? REVIEW_OUTCOME_LABELS[answer.outcome] : 'No answer'}</Text>} />
+            end={<Text role="note" tone={settled || !answer ? 'quiet' : OUTCOME_TONES[answer.outcome]}>{settled ? 'Accepted' : answer ? REVIEW_OUTCOME_LABELS[answer.outcome] : 'No answer'}</Text>} />
         );
       })}
     </List>
@@ -71,9 +71,9 @@ export function ReviewAnswers({ request, answers, accepted, onShowItem }: {
 const OUTCOME_TONES: Partial<Record<ReviewResponseOutcome, TextTone>> = { FIXED: 'done', NEEDS_DECISION: 'waiting' };
 
 /** One item: its number, what it says, where it is, and the answer. */
-function RoundItem({ item, lead, note, onShow }: {
+function RoundItem({ item, end, note, onShow }: {
   item: ReviewRequestItem;
-  lead: ReactNode;
+  end: ReactNode;
   note?: string | undefined;
   onShow?(item: ReviewRequestItem): void;
 }) {
@@ -83,7 +83,7 @@ function RoundItem({ item, lead, note, onShow }: {
   // What the person quoted from an earlier round stands under their words.
   const quoted = item.kind === 'COMMENT' ? saidParts(words).filter((part) => part.quoted && part.text !== own) : [];
   return (
-    <Row whole lead={<Text role="note">{item.number}</Text>} name={<>{lead} {item.kind === 'COMMENT' ? own : words}</>} note={location || note || quoted.length ? (
+    <Row whole number={item.number} name={item.kind === 'COMMENT' ? own : words} end={end} note={location || note || quoted.length ? (
       <Stack gap="lines">
         {quoted.map((part, index) => <Quote key={index}>{part.text}</Quote>)}
         {location ? <Text role="code" tone="quiet">{onShow && item.path ? <Link onPress={() => onShow(item)}>{location}</Link> : location}</Text> : null}

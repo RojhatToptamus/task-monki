@@ -13,7 +13,7 @@ import { settledLabel, Severity } from './Severity';
 import { SUBMIT_SHORTCUT } from '../parts/Tooltip';
 import { ActionError } from '../parts/Notice';
 import { type ActionState } from '../parts/useAction';
-import { Composer } from '../parts/Composer';
+import { Ask, Composer } from '../parts/Composer';
 import { Code } from '../parts/Code';
 import { Disclosure } from '../parts/Disclosure';
 import { Float } from '../parts/Float';
@@ -68,7 +68,7 @@ function count(value: number, one: string, many: string): string {
 }
 
 /**
- * The foot of the Review tab: the message to the agent, and in its tools what the request holds and the tab's one decision. It
+ * The foot of the Review: the message to the agent, and in its tools what the request holds and the tab's one decision. It
  * is always here while a decision is possible, so it never appears under the reader; it changes its words. With something queued
  * the decision is Request changes; with nothing, it is the step that finishes the task.
  */
@@ -90,7 +90,7 @@ export function ReviewOutcome(props: ReviewOutcomeProps & { sheetId: string; sum
       {/* The foot's step says why it failed above it, until it runs again. */}
       <ActionError error={step?.state?.error} />
       <Composer
-        line={!queued}
+        line
         hint={step?.disabledReason}
         toolbarStart={queued ? (
           <Button ref={props.summaryRef} icon="chevron-up" opens={props.sheetOpen} controls={props.sheetId} onPress={() => props.onSheetOpenChange(!props.sheetOpen)}>{requestSummary(plan, comments)}</Button>
@@ -107,6 +107,24 @@ export function ReviewOutcome(props: ReviewOutcomeProps & { sheetId: string; sum
         }} />
       </Composer>
     </Stack>
+  );
+}
+
+/**
+ * The same request where the chat stands beside the Review: on the field that it goes through. What the person wrote in the field
+ * goes with it as their note. With nothing queued there is nothing to ask.
+ */
+export function ReviewAsk(props: ReviewOutcomeProps & { sheetId: string; summaryRef: RefObject<HTMLButtonElement | null> }) {
+  const { plan, comments, request } = props;
+  if (!plan.queued || !request) return null;
+  const held = requestSummary(plan, comments);
+  return (
+    <Ask title={plan.send.length && !plan.discussions.length && !comments.length ? `${held} from the review` : held}
+      note={request.state?.error ? <ActionError error={request.state.error} /> : props.note.trim() && held !== 'Note' ? 'With your note' : undefined}
+      steps={<>
+        <Button look="main" state={request.state} held={request.disabledReason} onPress={request.onSubmit}>{requestVerb(plan, comments)}</Button>
+        <IconButton ref={props.summaryRef} icon="chevron-up" label="What it holds" opens={props.sheetOpen} controls={props.sheetId} onPress={() => props.onSheetOpenChange(!props.sheetOpen)} />
+      </>} />
   );
 }
 
@@ -133,14 +151,14 @@ export function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; sum
   const platformName = platform ? remoteProviderName(platform.provider) : '';
   const instruction = request?.instruction() ?? '';
   let position = 0;
-  const number = () => <Text role="note">{(position += 1)}</Text>;
+  const number = () => (position += 1);
   const place = (location: string | undefined) => (location ? { note: <Text role="code" tone="quiet">{location}</Text> } : {});
   return (
     <Float id={props.id} at="foot" label={requestVerb(plan, comments)} title={requestVerb(plan, comments)} opener={summaryRef} onClose={() => onSheetOpenChange(false)}>
       {plan.send.length ? (
         <Section title="To fix"><List>
           {plan.send.map((finding) => (
-            <Row key={finding.id} lead={number()} name={<><Severity finding={finding} /> {finding.title}</>} {...place(formatFindingLocation(finding))} label={finding.title} onPress={() => props.onShowFinding(finding.id)}
+            <Row key={finding.id} number={number()} name={finding.title} end={<Severity finding={finding} />} {...place(formatFindingLocation(finding))} label={finding.title} onPress={() => props.onShowFinding(finding.id)}
               steps={<IconButton icon="close" label={isBlockingFinding(finding) ? `Dismiss ${finding.title}` : `Take ${finding.title} out of the request`} onPress={() => (isBlockingFinding(finding) ? props.onDismissFinding(finding.id) : props.onIncludeFinding(finding.id, false))} />} />
           ))}
         </List></Section>
@@ -148,7 +166,7 @@ export function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; sum
       {plan.discussions.length ? (
         <Section title={`From ${platformName}`}><List>
           {plan.discussions.map((discussion) => (
-            <Row key={discussion.id} lead={number()} name={<><Text role="note" strong>{discussionAuthor(discussion) ?? 'Unknown'}</Text> {discussionSummary(discussion)}</>} {...place(formatDiscussionLocation(discussion))} label={discussionSummary(discussion)} onPress={() => props.onShowDiscussion(discussion.id)}
+            <Row key={discussion.id} number={number()} name={discussionSummary(discussion)} end={discussionAuthor(discussion) ?? 'Unknown'} {...place(formatDiscussionLocation(discussion))} label={discussionSummary(discussion)} onPress={() => props.onShowDiscussion(discussion.id)}
               steps={<IconButton icon="close" label={`Take the comment by ${discussionAuthor(discussion) ?? 'unknown'} out of the request`} onPress={() => props.onIncludeDiscussion(discussion.id, false)} />} />
           ))}
         </List></Section>
@@ -156,7 +174,7 @@ export function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; sum
       {comments.length ? (
         <Section title="Your comments"><List>
           {comments.map((comment) => (
-            <Row key={comment.id} lead={number()} name={comment.text} {...place(formatCommentLocation(comment))} label={comment.text} onPress={() => props.onShowComment(comment.id)}
+            <Row key={comment.id} number={number()} name={comment.text} {...place(formatCommentLocation(comment))} label={comment.text} onPress={() => props.onShowComment(comment.id)}
               steps={<IconButton icon="close" label="Delete comment" onPress={() => props.onDeleteComment(comment.id)} />} />
           ))}
         </List></Section>
@@ -164,12 +182,12 @@ export function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; sum
       {leftOut.length || plan.discussionsLeftOut.length ? (
         <Section title="Left out"><List>
           {plan.discussionsLeftOut.map((discussion) => (
-            <Row key={discussion.id} name={<><Text role="note" strong>{discussionAuthor(discussion) ?? 'Unknown'}</Text> {discussionSummary(discussion)}</>} {...place(formatDiscussionLocation(discussion))} label={discussionSummary(discussion)} onPress={() => props.onShowDiscussion(discussion.id)}
+            <Row key={discussion.id} name={discussionSummary(discussion)} end={discussionAuthor(discussion) ?? 'Unknown'} {...place(formatDiscussionLocation(discussion))} label={discussionSummary(discussion)} onPress={() => props.onShowDiscussion(discussion.id)}
               steps={<Button onPress={() => props.onIncludeDiscussion(discussion.id, true)}>Add</Button>} />
           ))}
           {leftOut.map((finding) => (
-            <Row key={finding.id} name={<><Severity finding={finding} quiet={finding.state !== 'OPEN'} /> {finding.title}</>} label={finding.title} onPress={() => props.onShowFinding(finding.id)}
-              end={<State>{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</State>}
+            <Row key={finding.id} quiet={finding.state !== 'OPEN'} name={finding.title} label={finding.title} onPress={() => props.onShowFinding(finding.id)}
+              end={<><Severity finding={finding} quiet={finding.state !== 'OPEN'} /><State>{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</State></>}
               {...(finding.state === 'OPEN' ? { steps: <Button onPress={() => props.onIncludeFinding(finding.id, true)}>Add</Button> } : {})} />
           ))}
         </List></Section>

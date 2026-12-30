@@ -15,7 +15,7 @@ export function severityLabel(finding: Pick<ReviewFindingView, 'severity'>): str
 
 /** How grave a finding is, as a word in ink: a blocker and a major one must be fixed. `quiet` where it is settled. */
 export function Severity({ finding, quiet }: { finding: Pick<ReviewFindingView, 'severity'>; quiet?: boolean }) {
-  return <Text role="note" strong tone={!quiet && isBlockingFinding(finding) ? 'failed' : 'quiet'}>{severityLabel(finding)}</Text>;
+  return <Text role="note" tone={!quiet && isBlockingFinding(finding) ? 'failed' : 'quiet'}>{severityLabel(finding)}</Text>;
 }
 
 /** How a dismissed finding reads: its reason, and its note when it has one. */

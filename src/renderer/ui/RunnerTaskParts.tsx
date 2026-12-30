@@ -19,7 +19,7 @@ export function RunnerTag({ name, state }: { name: string; state?: string }) {
 }
 
 /**
- * The place of the field on the Agent tab for someone who does not drive: who drives, and the steps open to them. Asking
+ * The place of the field on the chat for someone who does not drive: who drives, and the steps open to them. Asking
  * stays quiet beside the wheel, which is the main step while nobody drives.
  */
 export function RunnerDriveBar({ who, steps }: {

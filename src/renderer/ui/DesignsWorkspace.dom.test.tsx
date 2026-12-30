@@ -28,6 +28,8 @@ import { waits } from '../test/rank';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  // Wide enough for the chat, its canvas and the files.
+  vi.stubGlobal('innerWidth', 1_600);
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('reduced-motion'),
     addEventListener() {},
@@ -36,6 +38,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -1557,6 +1560,24 @@ describe('mounted Design workspace', () => {
     expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBeNull();
   });
 
+  it('puts the canvas away and brings it back at one place, and gives the whole window to the canvas or the chat where both have no room', () => {
+    const { unmount } = render(<DesignsWorkspace {...workspaceProps({})} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the canvas' }));
+    expect(screen.queryByRole('complementary', { name: 'Design canvas' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show the canvas' }));
+    fireEvent.keyDown(document.body, { key: 'b', metaKey: true, shiftKey: true });
+    expect(screen.getByRole('complementary', { name: 'Design canvas' })).toBeTruthy();
+    unmount();
+
+    vi.stubGlobal('innerWidth', 700);
+    render(<DesignsWorkspace {...workspaceProps({})} />);
+    expect(screen.queryByRole('complementary', { name: 'Design canvas' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the canvas' }));
+    // It covers the chat, so it says the name of the Design.
+    expect(within(screen.getByRole('complementary', { name: 'Design canvas' })).getByRole('heading', { level: 1, name: 'Quiet portfolio' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Collapse the canvas' })).toBeNull();
+  });
+
   it('shows the desktop-only canvas notice in a browser build', () => {
     render(
       <DesignsWorkspace
@@ -1564,7 +1585,7 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the canvas' }));
     expect(screen.getByText(/^Canvas is available in the desktop app\./u)).toBeTruthy();
     expect(screen.queryByLabelText('Quiet portfolio preview')).toBeNull();
   });
@@ -1647,7 +1668,6 @@ describe('mounted Design workspace', () => {
       requestId: expect.any(Number)
     });
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Chat and canvas' }));
     onHideCanvas.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Preview setup' }));
     expect(within(screen.getByRole('complementary', { name: 'Design canvas' }))
@@ -1662,7 +1682,7 @@ describe('mounted Design workspace', () => {
     expect(screen.getByLabelText('Quiet portfolio preview')).toBeTruthy();
     expect(onShowCanvas).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the canvas' }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview setup' }));
     expect(screen.getByRole('group', { name: 'Preview configuration' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back to preview' }));
@@ -1708,7 +1728,6 @@ describe('mounted Design workspace', () => {
         kind: 'text', mediaType: 'text/plain', byteCount: 16,
         bytes: new TextEncoder().encode('First direction.').buffer })
     })} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Chat and canvas' }));
     expect(onShowCanvas).toHaveBeenCalled();
     const chip = screen.getByRole('button', { name: 'first-direction.txt' });
     chip.focus();
@@ -1742,7 +1761,7 @@ describe('mounted Design workspace', () => {
     const turn = project.conversation[0]!.turn;
     const props = workspaceProps({ onShowCanvas, onHideCanvas, project, onUpdateProject: vi.fn() });
     const view = render(<DesignsWorkspace {...props} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the canvas' }));
     onHideCanvas.mockClear();
     expect(onShowCanvas).toHaveBeenCalledTimes(1);
 
@@ -1812,7 +1831,6 @@ describe('mounted Design workspace', () => {
     })} />);
 
     expect(screen.getAllByText(/The final candidate was not verified\./u).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('radio', { name: 'Chat and canvas' }));
     fireEvent.click(screen.getByRole('button', { name: 'Retry update' }));
 
     await waitFor(() => expect(onSubmitRefinement).toHaveBeenCalledWith(
@@ -1965,7 +1983,7 @@ describe('mounted Design workspace', () => {
         {...workspaceProps({ project, onShowCanvas, onOpenCanvas })}
       />
     );
-    fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the canvas' }));
 
     expect(onShowCanvas).toHaveBeenCalledWith(expect.objectContaining({
       generationId: 'candidate-1',
@@ -1981,9 +1999,9 @@ describe('mounted Design workspace', () => {
   });
 });
 
-/** The window's bar as the page around the workspace draws it: what is open, its own steps, and its end. */
-const bar: DesignsWorkspaceProps['bar'] = ({ name, more, end }) => (
-  <header><h1>{name}</h1>{more?.length ? <Menu label="More" trigger="More" items={[...more]} /> : null}{end}</header>
+/** The first line as the page around the workspace draws it: what is open, its own steps, and its end. */
+const strip: DesignsWorkspaceProps['strip'] = ({ name, more, end, door }) => (
+  <header><h1>{name}</h1>{more?.length ? <Menu label="More" trigger="More" items={[...more]} /> : null}{end}{door}</header>
 );
 
 const NO_CHAT: ConversationRecords = { runs: [], items: [], chats: [], messages: [], interactions: [], sessions: [], plans: [] };
@@ -2016,7 +2034,7 @@ function workspaceProps(
 ): DesignsWorkspaceProps {
   const project = designProject();
   return {
-    bar,
+    strip,
     creating: false,
     onCreating: vi.fn(),
     hasDesigns: true,

@@ -84,7 +84,7 @@ export function ApplicationConfiguration({ draft, previous, view, onView, onChan
         {changed || view === 'Changes' ? <Button pressed={view === 'Changes'} onPress={() => toggle('Changes')}>Changes</Button> : null}
         <Button pressed={view === 'YAML'} onPress={() => toggle('YAML')}>YAML</Button>
       </>}>
-        <Text role="name">{draft.original?.name ?? 'preview.yaml'}</Text>
+        <Text>{draft.original?.name ?? 'preview.yaml'}</Text>
         {state ? <Text role="note">{state}</Text> : null}
       </Line>
       {view === 'YAML' ? (

@@ -20,7 +20,7 @@ export function TurnDiff({ run }: { run: RunRecord }) {
     );
     return () => { current = false; };
   }, [host, run.id, after]);
-  if (read.error) return <Text block tone="soft">{read.error}</Text>;
+  if (read.error) return <Text block tone="quiet">{read.error}</Text>;
   return <Stack gap="items">{read.files?.map((file, index) => <ChangedFile key={file.path} file={file} first={index === 0} />)}</Stack>;
 }
 

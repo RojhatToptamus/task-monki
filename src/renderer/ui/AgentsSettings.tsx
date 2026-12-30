@@ -268,7 +268,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
     {...(heldOwn ? { held: { connectionId: systemConnectionId(agent.id), reason: heldOwn.join(' ') } } : {})} />;
   const id = agentRowId(agent.id);
   return (
-    <Row group={agent.displayName} lead={agentMark(agent)} name={agent.displayName} end={<State tone={settingTone(state.tone)}>{state.text}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
+    <Row group={agent.displayName} sign={agentMark(agent)} name={agent.displayName} note={<State tone={settingTone(state.tone)}>{state.text}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
       {on && !missing && !blocked && replaced ? <Text block role="note" tone="waiting">{replaced.message}</Text> : null}
       {on && !missing && !blocked && !looking && chosen
         ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />

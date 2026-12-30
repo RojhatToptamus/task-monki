@@ -212,7 +212,7 @@ export interface ChatMessage extends MessageAttachments {
   references?: ChatReference[];
   /** What a side question is about, asked from a finding, lines, a file or a discussion. */
   subject?: AskSubject;
-  /** A follow-up from the Review tab: the request item by item, which the agent answers by number. */
+  /** A follow-up from the Review: the request item by item, which the agent answers by number. */
   reviewRequest?: ReviewRequestRecord;
   /** The message of an older version of the chat, set aside when the person went back to `at`. */
   setAside?: { version: string };

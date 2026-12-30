@@ -224,7 +224,7 @@ function OwnRemark({ about, answer, steps, children }: { about?: string; answer?
   const { viewer } = useReviewBands();
   return (
     <DiffSaid who={{ name: viewer }} steps={steps} head={<>
-      <Text role="name">You</Text>
+      <Text>You</Text>
       {about ? <Text role="note">{about}</Text> : null}
       {answer ? <AnswerState answer={answer} /> : null}
     </>}>{children}</DiffSaid>

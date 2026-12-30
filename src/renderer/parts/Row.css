@@ -1,96 +1,66 @@
+/* One row for every list: 36 high with one line, 44 with a control or a character, 60 with a second line. Its words begin on the
+   edge of the place, and its ground hangs over it (List.css). What it says about itself ends on the other edge. */
 .p-row { --p-select-width: min(320px, 40cqw); --p-select: var(--control); --p-select-hover: var(--control-hover); --p-select-shadow: var(--shadow-control); min-width: 0; }
-.p-row + .p-row { border-top: var(--p-row-line) solid var(--hair); }
-/* The grounds of two that can be pressed do not touch. */
-.p-row:has(.p-row__line > :is(button, a, .p-row__field)) + .p-row:has(.p-row__line > :is(button, a, .p-row__field)) { margin-top: var(--p-row-gap); }
-.p-row__line { --p-hang: 1; position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; padding-right: var(--p-row-inset); border-radius: var(--p-row-corner); }
-.p-row__press { display: flex; flex: 1; align-items: var(--p-row-align); gap: 12px; min-width: 96px; min-height: var(--p-row); padding: var(--p-row-air) 0 var(--p-row-air) var(--p-row-inset); border-radius: inherit; color: inherit; font: inherit; text-align: start; text-decoration: none; }
-/* A sign stands in the middle of the first line, on the edges of the row by its drawing. A small one takes the place of
-   a full one, so the words after either start on one line. */
-.p-row__press > svg { flex: none; height: var(--lh-body); }
-/* A sign with a tone of its own keeps it. */
-:where(.p-row__press > svg) { color: var(--muted); }
-@media (hover: hover) { :where(:is(button, a).p-row__press:hover > svg) { color: var(--text); } }
-.p-row__press > svg:first-child { translate: calc(-1 * var(--air)); }
-.p-row__press > svg[width='13']:first-child { margin-inline-end: 3px; }
-/* A letter in place of a sign takes its room and stands on the line of the name. */
-.p-row__press > :first-child:not(svg, .p-row__words) { --p-note-box: var(--t-body); --lh-note: var(--lh-body); flex: none; min-width: 16px; }
+/* Two grounds never touch. */
+.p-row + .p-row { margin-top: 4px; }
+.p-row__line { --p-hang: 0; position: relative; display: flex; align-items: center; min-width: 0; border-radius: var(--r-sm); }
+.p-row__press { display: grid; flex: 1; grid-template-columns: minmax(40%, 1fr) minmax(0, auto); column-gap: 12px; align-items: center; min-width: 96px; padding: 6px 12px; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: start; text-decoration: none; }
+.p-row__press:has(> .p-row__note) { padding-block: 8px; }
+.p-row__press:has(> .p-row__number) { grid-template-columns: auto minmax(40%, 1fr) minmax(0, auto); }
 /* The whole line is the press. */
 :is(button, a).p-row__press::after { position: absolute; inset: 0; border-radius: inherit; content: ''; }
-/* In a dense row they take no more room than its words. */
-.p-row__steps { position: relative; z-index: var(--layer-sticky); display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; padding-block: clamp(0px, calc((var(--p-row) - var(--h-toolbar)) / 2), 4px); pointer-events: none; }
-.p-row__steps :is(button, a, input, label, select) { pointer-events: auto; }
-/* In a narrow place a control gives way, and the name stays whole. */
-.p-row__steps > input { flex: none; width: min(240px, 34cqw); }
-.p-row__steps > [data-lines] { max-width: 160px; }
-/* A time ends the line, and what stands before it keeps its column. */
-.p-row__steps > span:last-child { min-width: 28px; text-align: end; }
-.p-row__words { display: grid; flex: 1 1 auto; min-width: 0; }
-.p-row__words:has(+ .p-row__end[data-gives]) { flex: var(--p-row-words, 1 0 auto); max-width: var(--p-row-most, 70%); }
-.p-row__name { min-width: 0; overflow: hidden; color: var(--p-row-ink); font-size: var(--p-row-size, var(--t-body)); font-weight: var(--p-row-name); line-height: var(--p-row-high, var(--lh-body)); text-overflow: ellipsis; white-space: nowrap; }
+.p-row__name { min-width: 0; overflow: hidden; color: var(--text); font: var(--w-regular) var(--t-read)/var(--lh-read) var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
 .p-row__name[data-code] > span { font-family: var(--font-mono); }
-.p-row__note { min-width: 0; color: var(--muted); font-size: var(--p-row-note, var(--t-help)); line-height: var(--lh-ui); overflow-wrap: anywhere; }
-.p-row__end { display: inline-flex; flex: none; align-items: center; white-space: nowrap; gap: 8px; min-height: var(--lh-body); margin-left: auto; }
-.p-row__end[data-gives] { flex: 0 100 auto; min-width: 0; }
+.p-row__number { min-width: 16px; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-read); font-variant-numeric: tabular-nums; }
+.p-row__note { grid-column: 1 / -1; grid-row: 2; min-width: 0; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.p-row__press:has(> .p-row__number) > .p-row__note { grid-column: 2 / -1; }
 /* A line of numbers is small there, and the numbers after it end on one line. */
-.p-row__end { --p-trend-width: 92px; --p-trend-high: 20px; --p-trend-value: 56px; --p-trend-side: end; }
-@media (hover: hover) { :is(button, a).p-row__press:hover .p-row__name { color: var(--text); } }
-@media (hover: hover) { .p-row:not([data-current]) .p-row__line:has(> :is(button, a).p-row__press:hover) { background-color: var(--hover); } }
+.p-row__end { --p-trend-width: 92px; --p-trend-high: 20px; --p-trend-value: 56px; --p-trend-side: end; display: flex; grid-column: -2 / -1; grid-row: 1; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; min-height: var(--lh-read); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p-row__end > * { flex: none; }
+/* Words give way there, and never go over the name. */
+.p-row__end > :is(.p-row__word, [data-role]) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.p-row__end > .p-row__word { display: var(--p-row-word, block); }
+.p-row__needs--you { color: var(--waiting-ink); }
+.p-row__needs--failed { color: var(--blocked-ink); }
+.p-row[data-quiet]:not([data-current]) .p-row__name { color: var(--muted); }
+@media (hover: hover) {
+  .p-row:not([data-current]) > .p-row__line:has(> :is(button, a).p-row__press:not(:disabled)):hover { background-color: var(--hover); }
+  .p-row[data-quiet] > .p-row__line:has(> :is(button, a).p-row__press):hover .p-row__name { color: var(--text); }
+}
 .p-row__line:has(> :is(button, a).p-row__press:active) { background-image: linear-gradient(var(--press), var(--press)); }
-.p-row[data-current] .p-row__line { background-color: var(--sel); }
-.p-row[data-current] .p-row__name { color: var(--text); }
+.p-row[data-current] > .p-row__line { background-color: var(--sel); }
 :root[data-input-modality='keyboard'] .p-row__press:focus { box-shadow: none; }
 :root[data-input-modality='keyboard'] .p-row__press:focus::after { box-shadow: var(--focus-halo-inset); }
-.p-row__press > svg.p-row__chevron { --air: 24%; translate: var(--air); transition: transform var(--motion-small) var(--ease-out); }
-.p-row__press[aria-expanded='true'] > .p-row__chevron { transform: rotate(180deg); }
-.p-row__under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: var(--p-row-under) var(--p-row-inset) calc(2 * var(--p-row-under)); }
-/* What stands under it is on its inset already. */
-.p-row__under > * { --p-row-inset: 0px; }
-/* Without an inset its words stand on the line of the place, and its ground hangs over that line. */
-.p-row__line:has(> :is(button, a).p-row__press) { --p-row-over: max(0px, 12px - 100 * var(--p-row-inset)); margin-inline: calc(-1 * var(--p-row-over)); padding-inline: var(--p-row-over) calc(var(--p-row-inset) + var(--p-row-over)); }
+.p-row__press:disabled :is(.p-row__name, .p-row__note, .p-row__end) { color: var(--text-disabled); }
+.p-row__chevron { transition: transform var(--motion-small) var(--ease-out); }
+.p-row__press[aria-expanded='true'] .p-row__chevron { transform: rotate(180deg); }
+/* The whole name shows beside the row, and only where it is cut. */
+.p-row__tip { position: absolute; z-index: var(--layer-base); inset: 0; }
+/* Its steps stand on its press. */
+.p-row__steps { position: relative; z-index: var(--layer-sticky); display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; padding: 4px 12px 4px 0; pointer-events: none; }
+.p-row__steps:empty { display: none; }
+.p-row__steps :is(button, a, input, label, select) { pointer-events: auto; }
+.p-row__steps > input { flex: none; width: min(240px, 34cqw); }
+.p-row__steps > [data-lines] { max-width: 160px; }
+/* All of a name that has to be read, with its signs and steps on its first line. */
+.p-row[data-whole] > .p-row__line,
+.p-row[data-whole] > .p-row__line > .p-row__press { align-items: start; }
+.p-row[data-whole] > .p-row__line > .p-row__press > .p-row__name { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+/* What it opens stands under its name. */
+.p-row__under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px 12px 24px; }
 /* A form can stand under a row, and in a form a select is a field. */
 .p-row__under { --p-select: var(--field); --p-select-hover: var(--field-hover); --p-select-shadow: inset 0 0 0 1px var(--field-edge); }
-/* A row of nothing but words takes a second line where its place says so (--p-row-lines), before they are cut. */
-.p-row__press > .p-row__words:first-child > .p-row__name:not([data-code]) { display: var(--p-row-box, block); white-space: var(--p-row-wrap, nowrap); -webkit-box-orient: vertical; -webkit-line-clamp: var(--p-row-lines, none); }
-/* All of a name that has to be read, with its signs and steps on its first line. */
-.p-row[data-whole] > .p-row__line > .p-row__press > .p-row__words > .p-row__name { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
-.p-row[data-whole] > .p-row__line,
-.p-row[data-whole] > .p-row__line > .p-row__press { align-items: flex-start; }
-.p-row[data-whole] > .p-row__line > .p-row__steps { padding-top: max(0px, calc(var(--p-row-air) + (var(--lh-body) - var(--h-toolbar)) / 2)); }
-/* A number that leads is as wide as the others, so the names start on one line. */
-.p-row__press > [data-role]:first-child { font-variant-numeric: tabular-nums; }
-/* Where its rows are read, the menu of one comes with the pointer or the focus (--p-row-more). */
-@media (hover: hover) { .p-row:not(:hover, :focus-within) > .p-row__line > .p-row__steps > [aria-haspopup='menu']:not([aria-expanded='true']) { opacity: var(--p-row-more, 1); } }
-/* While the pointer is on the steps of a row, a list that is worked with keeps the row's ground. */
-@media (hover: hover) { .p-row:not([data-current]) > .p-row__line:has(> :is(button, a).p-row__press:not(:disabled) ~ .p-row__steps:hover) { background-color: var(--p-row-held, transparent); } }
-.p-row[data-inner] { --p-row-ink: var(--muted); }
-.p-row[data-inner] > .p-row__line > .p-row__press { padding-left: calc(var(--p-row-inset) + 16px); }
-.p-row__press:disabled :is(.p-row__name, .p-row__note) { color: var(--text-disabled); }
-.p-row__name:has(> .p-row__tip) { position: relative; }
-.p-row__tip { position: absolute; z-index: var(--layer-sticky); inset: 0; }
 /* In a long list a row that is out of sight costs no layout (--p-row-away). */
-.p-row { content-visibility: var(--p-row-away, visible); contain-intrinsic-size: auto var(--p-row); }
-/* A name that is changed keeps the place and the edge of the row. */
-.p-row__field { --p-control: var(--p-row); --p-control-inset: var(--p-row-field-inset, var(--p-row-inset)); --p-control-corner: var(--p-row-field-corner, var(--p-row-corner)); --p-control-font: var(--p-row-field-font, var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui)); flex: 1; min-width: 0; margin-right: calc(-1 * var(--p-row-inset)); margin-left: var(--p-row-field-hang, 0px); }
-/* The sign stands in the margin, in the middle of the first line, so every name begins on one edge. */
-.p-row__flag { position: absolute; top: calc(var(--p-row-air) + var(--p-row-lift, 0px)); left: 4px; display: flex; align-items: center; height: var(--p-row-high, var(--lh-body)); }
-.p-row[data-flagged] { --p-row-name: var(--w-medium); --p-row-ink: var(--text); }
-.p-row[data-strong] .p-row__note { color: var(--text); }
+.p-row { content-visibility: var(--p-row-away, visible); contain-intrinsic-size: auto 36px; }
+/* A name that is changed keeps its place: the words of the field stand on its words. */
+.p-row__field { --p-control: var(--h-control); --p-control-inset: 12px; --p-control-corner: var(--r-sm); --p-control-font: var(--w-regular) var(--t-read)/var(--lh-read) var(--font-ui); flex: 1; min-width: 0; }
 .p-row[data-arrives] { animation: p-row-arrives var(--motion-move) var(--ease-out); }
 .p-row[data-arrives] > .p-row__line { animation: p-row-seen var(--motion-ride) var(--ease-in-out); }
 @keyframes p-row-arrives { from { opacity: 0; } }
 @keyframes p-row-seen { from, 60% { background-color: var(--sel); } }
-/* Under somebody who works for the person (SideLead): every row of work has the ink, a line of words alone is lower, that it
-   opens shows when it did or when somebody comes to it, and in a narrow list the times go before a title is cut. */
-@container p-sidelead (min-width: 0) {
-  .p-row[data-inner] { --p-row-ink: var(--text); }
-  .p-row:not(:has(.p-row__note)) { --p-row: var(--h-row-dense); }
-  .p-row:not(:has(.p-row__note)) > .p-row__line { padding-right: 4px; }
-  .p-row__press:not(:hover, :focus-visible, [aria-expanded='true']) > .p-row__chevron { width: 0; margin: 0 0 0 -12px; opacity: 0; }
-}
-@container p-sidelead (max-width: 224px) { .p-row__end { display: none; } }
 /* In a narrow list that asks, several answers stand under the words. */
 @container p-asks (max-width: 620px) {
   .p-row__line:has(> .p-row__steps > button ~ button) { flex-wrap: wrap; row-gap: 0; }
-  .p-row__press:has(+ .p-row__steps > button ~ button) { flex-basis: 100%; padding-right: var(--p-row-inset); padding-bottom: 8px; }
-  .p-row__press + .p-row__steps:has(> button ~ button) { flex-basis: 100%; padding: 0 0 var(--p-row-air); }
+  .p-row__press:has(+ .p-row__steps > button ~ button) { flex-basis: 100%; }
+  .p-row__press + .p-row__steps:has(> button ~ button) { flex-basis: 100%; padding-top: 0; }
 }

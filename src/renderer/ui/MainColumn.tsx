@@ -8,9 +8,9 @@ import type {
 } from '../../shared/contracts';
 import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
-import { Bone, Skeleton } from '../parts/Skeleton';
+import { Skeleton } from '../parts/Skeleton';
 import { tasksHead, tasksTabId } from './TasksHead';
-import { InboxSkeleton, inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
+import { InboxSkeleton, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
 import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
 import type { TeamSettingsProps } from './team/TeamSettings';
 import type { LocalBots } from '../model/bot/botInbox';
@@ -59,6 +59,8 @@ interface MainColumnProps {
   /** The signed-in person, whose runner tasks' requests and agent wait on them. */
   personId?: string;
   error?: string;
+  /** The main step of the lists of tasks. */
+  newTask: ReactNode;
   onSelect(target: TaskTarget, trigger?: HTMLElement): void;
   local?: LocalColumnProps;
   /** The team's hub, where the app offers one: Settings' Team, or Account and each team. */
@@ -93,6 +95,7 @@ export function MainColumn({
   items,
   personId,
   error,
+  newTask,
   onSelect,
   local,
   team,
@@ -148,8 +151,7 @@ export function MainColumn({
   }
   if (!isTasksView(view)) {
     return (
-      <Page title="Inbox" width="work" status={status} notice={notice} busy={reading}
-        subtitle={waitContent ? undefined : reading ? <Bone size="short" /> : inboxSubtitle(items, personId, local?.bots)}>
+      <Page title="Inbox" width="column" status={status} notice={notice} busy={reading}>
         {waitContent ?? (reading ? <InboxSkeleton /> : (
           <TaskInbox
             items={items}
@@ -171,7 +173,7 @@ export function MainColumn({
       {...(cards ? { local: cards } : {})} onSelect={onSelect} />
   ) : <TaskCardGrid items={items} taskTitles={taskTitles} view={view} whole={whole} reading={reading} {...(cards ? { local: cards } : {})} onSelect={onSelect} />;
   return (
-    <Page {...tasksHead({ view, board, boards, onShowTasksView, onShowBoard, onNewBoard, onEditBoard })} status={status} notice={notice} busy={reading}
+    <Page {...tasksHead({ view, board, boards, onShowTasksView, onShowBoard, onNewBoard, onEditBoard, newTask })} status={status} notice={notice} busy={reading}
       panel={{ id: 'tasks-view-panel', tab: tasksTabId(view, board) }}>
       {waitContent ?? (reading ? <Skeleton>{lists}</Skeleton> : lists)}
     </Page>

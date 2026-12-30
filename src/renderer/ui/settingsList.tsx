@@ -4,7 +4,7 @@ import { List } from '../parts/List';
 import { RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import type { TextTone } from '../parts/Text';
 
-/** Settings are rows of one raised card (DESIGN.md §10). */
+/** What a person sets is a thing that they handle: the rows of one group lie on one raised card (DESIGN.md §10). */
 export const SettingsList = ({ label, children }: { label?: string; children: ReactNode }) => <Card><List {...(label ? { label } : {})}>{children}</List></Card>;
 
 /** The rows of a list while it is read for the first time. */

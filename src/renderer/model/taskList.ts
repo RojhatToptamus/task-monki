@@ -10,7 +10,6 @@ import {
   BOARD_COLUMNS,
   buildTaskCardVM,
   columnTasks,
-  computeNavCounts,
   isTaskWorkInFlight,
   stateRestatesColumn,
   tasksForView,
@@ -198,16 +197,44 @@ export function listedAttention(item: ListedTask, personId: string | undefined):
 }
 
 /** What the bots of this computer ask in the Inbox themselves, and their tasks that ask nothing there. */
-export interface InboxOfBots { waits: readonly unknown[]; quiet: ReadonlySet<string> }
+export interface InboxOfBots<Wait = unknown> { waits: readonly Wait[]; quiet: ReadonlySet<string> }
 
-/** The rail's and the Inbox's counts over both locations: what waits on the person, wherever. */
-export function listCounts(items: readonly ListedTask[], personId: string | undefined, bots?: InboxOfBots) {
-  const counts = computeNavCounts(locals(items));
-  if (bots) return { ...counts, inbox: listInbox(items, personId, bots).length + bots.waits.length };
-  return { ...counts, inbox: counts.inbox + runners(items).filter((item) => listedAttention(item, personId)).length };
-}
+/** How many things wait on the person, in both locations: the number of the Inbox in the rail. */
+export const countInbox = (items: readonly ListedTask[], personId: string | undefined, bots?: InboxOfBots): number => listInbox(items, personId, bots).length + (bots?.waits.length ?? 0);
 
 /** The tasks waiting on the person, this computer's first as the app orders them, then the runners'. */
 export function listInbox(items: readonly ListedTask[], personId: string | undefined, bots?: InboxOfBots): ListedTask[] {
   return items.filter((item) => item.location === 'LOCAL' ? isAttentionTask(item.task) && !bots?.quiet.has(item.id) : Boolean(listedAttention(item, personId)));
+}
+
+/** One thing in the Inbox: what a bot asks, or a task. */
+export type InboxEntry<Wait> = { key: string; wait: Wait; item?: undefined } | { key: string; item: ListedTask; wait?: undefined };
+
+/** What the first card leads with, and what stands under it in rows. */
+export interface InboxOrder<Wait> {
+  lead: InboxEntry<Wait>;
+  groups: ReadonlyArray<{ name: string; entries: ReadonlyArray<InboxEntry<Wait>> }>;
+}
+
+/**
+ * One thing leads the Inbox: the first that asks, or else the first of the rest. What led it (`led`) goes on to lead while it
+ * waits, so nothing takes its place under the hands of the person. The others stand by what they want: an answer, a look, or the last step.
+ */
+export function inboxOrder<Wait extends { key: string; question?: unknown }>(
+  items: readonly ListedTask[], personId: string | undefined, bots: InboxOfBots<Wait> | undefined, led?: string
+): InboxOrder<Wait> | undefined {
+  const asks: InboxEntry<Wait>[] = [];
+  const looks: InboxEntry<Wait>[] = [];
+  const ends: InboxEntry<Wait>[] = [];
+  for (const wait of bots?.waits ?? []) (wait.question ? asks : ends).push({ key: wait.key, wait });
+  for (const item of listInbox(items, personId, bots)) {
+    const { kind } = listedAttention(item, personId)!;
+    (kind === 'finish' ? ends : kind === 'approval' || kind === 'question' || kind === 'request' ? asks : looks).push({ key: item.id, item });
+  }
+  const all = [...asks, ...looks, ...ends];
+  const lead = all.find(({ key }) => key === led) ?? all[0];
+  if (!lead) return undefined;
+  const groups = [{ name: 'Also waiting for you', entries: asks }, { name: 'To look at', entries: looks }, { name: 'To finish', entries: ends }]
+    .map(({ name, entries }) => ({ name, entries: entries.filter((entry) => entry !== lead) })).filter(({ entries }) => entries.length);
+  return { lead, groups };
 }

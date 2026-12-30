@@ -115,8 +115,8 @@ export function MergePullRequestModal({
       action={<Button look="main" state={merge.state()} busy="Merging…" others={Object.values(words).map(({ action }) => action)} submits disabled={!method || Boolean(held && !moved)}>{moved === 'CONFLICTS' ? 'Bring together' : method ? words[method].action : 'Merge'}</Button>}>
       {several ? several.list : <Line>
         {reading ? <Skeleton><Bone size="short" /></Skeleton> : null}
-        {options?.head ? <Text role="code" tone="soft" lines={1} title={options.head}>{options.head}</Text> : null}
-        {options?.base ? <Text role="code" tone="soft">{options.head ? `→ ${options.base}` : options.base}</Text> : null}
+        {options?.head ? <Text role="code" tone="quiet" lines={1} title={options.head}>{options.head}</Text> : null}
+        {options?.base ? <Text role="code" tone="quiet">{options.head ? `→ ${options.base}` : options.base}</Text> : null}
         <Text role="code" tone="quiet" title={headSha}>{headSha.slice(0, 7)}</Text>
       </Line>}
       {/* Every choice the platform may allow holds the dialog's size, whatever it then allows. */}
@@ -125,7 +125,7 @@ export function MergePullRequestModal({
         {ownBranch ? <Checkbox label="Delete branch" checked={false} onChange={() => undefined} /> : null}
       </Stack>}>
         <Stack>
-          {held ? <Text block tone="soft" live>{held}{moved ? `. ${BRINGS_BASE[moved]}` : url ? <> <Link href={url}>Open on {platform}</Link></> : null}</Text> : null}
+          {held ? <Text block tone="quiet" live>{held}{moved ? `. ${BRINGS_BASE[moved]}` : url ? <> <Link href={url}>Open on {platform}</Link></> : null}</Text> : null}
           {options && !held && options.methods.length > 1 ? (
             <Segmented label="Merge method" value={method} onChange={setMethod} disabled={busy} options={options.methods.map((value) => ({ value, label: words[value].segment }))} />
           ) : null}
@@ -232,7 +232,7 @@ export function ReplyToReviewersModal({
         {shown.map((draft) => {
           const state = replies[draft.discussionId]!;
           const failure = failed.find((candidate) => candidate.discussionId === draft.discussionId);
-          const about = <><Text role="name">{draft.author ? `@${draft.author}` : 'Comment'}</Text>{draft.location ? <> <Text role="code" tone="quiet">{draft.location}</Text></> : null}</>;
+          const about = <><Text>{draft.author ? `@${draft.author}` : 'Comment'}</Text>{draft.location ? <> <Text role="code" tone="quiet">{draft.location}</Text></> : null}</>;
           if (posted.has(draft.discussionId)) {
             return failure?.replied ? (
               <Stack key={draft.discussionId} gap="items">

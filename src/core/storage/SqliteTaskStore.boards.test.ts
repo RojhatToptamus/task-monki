@@ -35,14 +35,12 @@ describe('SqliteTaskStore boards', () => {
 
     const board = await store.createBoard({
       name: ' Review work ',
-      color: 'BLUE',
       repositoryIds: [repository.id],
       workflowPhases: ['REVIEW', 'IN_REVIEW'],
       locations: ['RUNNER', 'LOCAL', 'RUNNER']
     });
     expect(board).toMatchObject({
       name: 'Review work',
-      color: 'BLUE',
       repositoryIds: [repository.id],
       workflowPhases: ['REVIEW', 'IN_REVIEW'],
       // Each location once, in the app's order.
@@ -54,12 +52,11 @@ describe('SqliteTaskStore boards', () => {
     const updated = await store.updateBoard({
       boardId: board.id,
       name: 'Ready work',
-      color: 'ROSE',
       repositoryIds: [],
       workflowPhases: ['READY'],
       locations: ['RUNNER']
     });
-    expect(updated).toMatchObject({ name: 'Ready work', color: 'ROSE', repositoryIds: [], locations: ['RUNNER'] });
+    expect(updated).toMatchObject({ name: 'Ready work', repositoryIds: [], locations: ['RUNNER'] });
     await closeStore(store);
 
     const reloaded = await createStore(dir);
@@ -77,7 +74,6 @@ describe('SqliteTaskStore boards', () => {
     await expect(
       store.createBoard({
         name: 'Unknown repository',
-        color: 'NEUTRAL',
         repositoryIds: ['missing'],
         workflowPhases: [],
         locations: []
@@ -88,7 +84,7 @@ describe('SqliteTaskStore boards', () => {
   it('refuses a saved view whose locations are missing or not a location', async () => {
     const dir = await testDirectory('task-monki-board-location-');
     const store = await createStore(dir);
-    const base = { name: 'Runner work', color: 'NEUTRAL' as const, repositoryIds: [], workflowPhases: [] };
+    const base = { name: 'Runner work', repositoryIds: [], workflowPhases: [] };
     // A request without locations, and one naming an unknown place.
     await expect(store.createBoard(base as unknown as CreateBoardRequest)).rejects.toThrow('Board filter is invalid.');
     await expect(store.createBoard({ ...base, locations: ['CLOUD'] } as unknown as CreateBoardRequest)).rejects.toThrow('Board filter is invalid.');
@@ -99,24 +95,24 @@ describe('SqliteTaskStore boards', () => {
     await closeStore(store);
   });
 
-  it('rejects saved-view colors outside the fixed palette', async () => {
+  it('opens a view that an earlier version stored with a color, and keeps the view without it', async () => {
     const dir = await testDirectory('task-monki-board-color-');
     const store = await createStore(dir);
-    const invalidInput = {
-      name: 'Invalid color',
-      color: 'ORANGE',
-      repositoryIds: [],
-      workflowPhases: [],
-      locations: []
-    } as unknown as CreateBoardRequest;
-
-    await expect(store.createBoard(invalidInput)).rejects.toThrow('Board filter is invalid.');
+    const { id } = await store.createBoard({ name: 'Mine', repositoryIds: [], workflowPhases: [], locations: ['LOCAL'] });
+    await closeStore(store);
+    const earlier = new DatabaseSync(path.join(dir, 'storage', 'task-monki.sqlite3'));
+    earlier.exec(`UPDATE boards SET color = 'ROSE', payload_json = json_set(payload_json, '$.color', 'ROSE');`);
+    earlier.close();
+    const reopened = await createStore(dir);
+    expect((await reopened.snapshot()).boards).toMatchObject([{ id, name: 'Mine', locations: ['LOCAL'] }]);
+    expect(await reopened.updateBoard({ boardId: id, name: 'Ours', repositoryIds: [], workflowPhases: [], locations: [] })).not.toHaveProperty('color');
+    await closeStore(reopened);
   });
 
   it.each(['["CLOUD"]', '["RUNNER","RUNNER"]', '["RUNNER","LOCAL"]'])('refuses stored locations the store would not have written: %s', async (stored) => {
     const dir = await testDirectory('task-monki-board-order-');
     const store = await createStore(dir);
-    await store.createBoard({ name: 'Both', color: 'GREEN', repositoryIds: [], workflowPhases: [], locations: ['LOCAL', 'RUNNER'] });
+    await store.createBoard({ name: 'Both', repositoryIds: [], workflowPhases: [], locations: ['LOCAL', 'RUNNER'] });
     await closeStore(store);
     const tampered = new DatabaseSync(path.join(dir, 'storage', 'task-monki.sqlite3'));
     tampered.exec(`UPDATE boards SET payload_json = json_set(payload_json, '$.locations', json('${stored}'));`);

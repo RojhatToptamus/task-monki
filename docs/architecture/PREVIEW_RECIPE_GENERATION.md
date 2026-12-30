@@ -1,6 +1,6 @@
 # Preview agent
 
-The Preview agent works in a chat of the task's Preview tab. It reads a copy of the
+The Preview agent works in a chat of the task's Preview. It reads a copy of the
 task's worktree, the configuration file, the runs and their logs, answers questions
 about the preview, explains failures, and proposes `preview.yaml` changes. Its app-owned tools
 only inspect and propose: the person reviews, saves, and separately approves

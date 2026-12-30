@@ -1,7 +1,3 @@
-.p-list { min-width: 0; margin: 0; padding: 0; list-style: none; }
-/* Steps and items in their order stand close together, whatever holds them. */
-ol.p-list { --p-row: var(--h-row-dense); --p-row-air: 4px; --p-row-inset: 0px; --p-row-line: 0px; --p-row-gap: 0px; --p-row-name: var(--w-regular); }
-/* Sentences on the page itself. What stands under one belongs to it, and the next one begins after the room of a line. The words of
-   one that is changed stay where they were, so its field hangs over the line, and its other steps come with the pointer or the focus. */
-.p-list[data-reads] { --p-row: var(--h-row); --p-row-air: 8px; --p-row-line: 0px; --p-row-gap: 2px; --p-row-under: 4px; --p-row-size: var(--t-read); --p-row-high: var(--lh-read); --p-row-field-inset: 12px; --p-row-field-hang: -12px; --p-row-field-corner: var(--r-sm); --p-row-field-font: var(--w-regular) var(--t-read)/var(--lh-read) var(--font-ui); --p-row-more: 0; }
+/* The words of its rows stand on the edge of the place, and their grounds hang over it (--p-list-hang). */
+.p-list { min-width: 0; margin: 0 var(--p-list-hang, -12px); padding: 0; list-style: none; }
 .p-list[data-asks] { container: p-asks / inline-size; }

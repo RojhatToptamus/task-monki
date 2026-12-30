@@ -15,24 +15,26 @@ import { State } from '../parts/State';
 import { Text } from '../parts/Text';
 import { TextField } from '../parts/TextField';
 import { useAction } from '../parts/useAction';
+import { RailChoice } from '../parts/Window';
 import { useNotify } from './NotifyContext';
 import { SettingsList } from './settingsList';
+
 
 const THIS_COMPUTER = 'This computer';
 
 /** The person's servers, where the platform has them. */
 export const ServersContext = createContext<Servers | undefined>(undefined);
 
-/** Which computer shows, in the window's bar: what the person sees must always say it. With no server there is only one. */
+/** Which computer shows, at the foot of the rail: what the person sees must always say it. With no server there is only one. */
 export function ComputerMenu({ servers, onSettings }: { servers: Servers; onSettings(): void }) {
   const { names, shown } = servers;
   if (!names.length) return null;
   const name = shown ?? THIS_COMPUTER;
   return (
-    <Menu label={`Computer: ${name}`} trigger={name} side="bottom" selection="single" choices="Computer" items={[
+    <RailChoice chosen={name}><Menu label={`Computer: ${name}`} icon="desktop" side="top" align="start" selection="single" choices="Computer" items={[
       ...[undefined, ...names].map((server) => ({ id: server ?? '', label: server ?? THIS_COMPUTER, pressed: server === shown, onSelect: () => { if (server !== shown) void servers.show(server); } })),
       { id: 'settings', label: 'Manage servers', separated: true, onSelect: onSettings }
-    ]} />
+    ]} /></RailChoice>
   );
 }
 

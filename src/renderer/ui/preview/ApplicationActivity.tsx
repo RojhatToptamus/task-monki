@@ -88,9 +88,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
       ) : null}
       {unlisted.length ? (
         <Section title="Kept data">
-          <Card>
-            <List>{unlisted.map((resource) => <Row key={resource.name} name={resource.name} end={serviceTypeLabel(resource.type)} />)}</List>
-          </Card>
+          <List>{unlisted.map((resource) => <Row key={resource.name} name={resource.name} end={serviceTypeLabel(resource.type)} />)}</List>
         </Section>
       ) : null}
       <Section title="Runs">
