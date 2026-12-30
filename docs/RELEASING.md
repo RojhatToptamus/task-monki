@@ -144,7 +144,7 @@ It does not create a tag, commit, branch, GitHub Release, or public asset.
 
 Accept the dry run only when:
 
-- the source and repository quality gates pass;
+- the source check passes, with a green CI run on the same commit;
 - macOS reports one accepted Apple submission ID;
 - the DMG and mounted app pass signing, timestamp, Hardened Runtime, stapler,
   Gatekeeper, entitlement, architecture, and packaged-runtime checks;
@@ -163,7 +163,7 @@ expires after seven days.
 2. Update release notes and run the local checks.
 3. Merge the release preparation to `main`.
 4. Wait until CI is green on the intended commit. The workflow rejects a tag
-   without a green CI run on its exact commit.
+   without a green CI run on its exact commit, and does not repeat the tests.
 5. Create and push the matching tag.
 
 For example, for version `0.6.0`, with the notes in `notes.md`:

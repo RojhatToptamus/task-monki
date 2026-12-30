@@ -201,51 +201,51 @@
     }
   },
   "antigravity": {
-    "version": "1.6.5",
+    "version": "1.6.6",
     "files": {
       "darwin-arm64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/darwin-arm/cli_mac_arm64.tar.gz",
-        "integrity": "sha512-+Nbqj+mkvJxA2sDYjdZ41FZ6JwGLclQoJ9K2/QC+R3E2gPPbdYPbGruhNXdxRZkfbrlU72YXXB9xXvTnZNWqfA==",
-        "size": 113919856,
-        "unpackedSize": 314654720,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032/darwin-arm/cli_mac_arm64.tar.gz",
+        "integrity": "sha512-ZkFxo5SXTK0/4GjMe7OziFr+Lk+vO7ZfHzwpa50tdkqYTXY8XXkgrRB+vTCkn5/lh2EiK40NW8nDgxXy62mvTA==",
+        "size": 114308573,
+        "unpackedSize": 315709440,
         "entry": "antigravity",
         "flat": true
       },
       "darwin-x64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/darwin-x64/cli_mac_x64.tar.gz",
-        "integrity": "sha512-hMU5vkvyy0AyzRtb4NiCTCTfKVGs5GQpWM4Zc6Uhz4PlZtlx1gHct1QHFd4ho/AOsefwMANRyZlzz4Dz0fmlrQ==",
-        "size": 122410412,
-        "unpackedSize": 330311680,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032/darwin-x64/cli_mac_x64.tar.gz",
+        "integrity": "sha512-iPX9MvNy7D4t/2hCLhNIty5kVUbGM+U4KNQrJ0Hr3Y5tTRa9jikHkJM3w/Y0Wqm5ba3IQLR5aGf31fKS6eZR6g==",
+        "size": 122829226,
+        "unpackedSize": 331509760,
         "entry": "antigravity",
         "flat": true
       },
       "linux-arm64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/linux-arm/cli_linux_arm64.tar.gz",
-        "integrity": "sha512-6RMyYv8CskdInspoPZEjNAM4dcyG5ZMA/Koje4RpbXtm3jRaaavewB+hWn/Uh2q71NhzR/BqgSj/iR6JxmSYTg==",
-        "size": 122522488,
-        "unpackedSize": 354119680,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032/linux-arm/cli_linux_arm64.tar.gz",
+        "integrity": "sha512-ytvCCpQEPn/X0MVEG9uY+FRRcej5qk9s1oZWJ44S1qmxhTko4m4zQTO9bw7PJaqnRiLy92lg7pLzCMNC5kjpAA==",
+        "size": 122913570,
+        "unpackedSize": 355235840,
         "entry": "antigravity",
         "flat": true
       },
       "linux-x64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/linux-x64/cli_linux_x64.tar.gz",
-        "integrity": "sha512-O5dJ+4PhsQsiqhaESUZ9QXshah2sWV1XRFP4bH+AIsRgBDgfnVv4iYtE3Vu8bLrMmrw8SzONvK+wL0li82ux+A==",
-        "size": 133610803,
-        "unpackedSize": 376832000,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032/linux-x64/cli_linux_x64.tar.gz",
+        "integrity": "sha512-wJS8JvKOX+GAitncaDYssePTuqAt28dDHaha7naiQIh1Vss09BKBDMlThRsy5cuWZwE3ldV0sbz7tjfIn0nJag==",
+        "size": 134035597,
+        "unpackedSize": 378081280,
         "entry": "antigravity",
         "flat": true
       },
       "win32-arm64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/windows-arm/cli_windows_arm64.exe",
-        "integrity": "sha512-BUotFWg8l0wBFeKliPq4A/ZP7E9g9xKytrfylCF4dLAtjUXOtLfGGVWUmv69ONupztPD1bI50kAsvGZitzfgWQ==",
-        "size": 310714208,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032/windows-arm/cli_windows_arm64.exe",
+        "integrity": "sha512-bBz4/wzDBM9w2rl0NidaW2HPix1MrKipQ3gCeMiXYzxCvymxlDW1hqDc2CHKlB2WP7tcjZaricupJwR8FOs7SA==",
+        "size": 311770320,
         "unpackedSize": 0,
         "entry": "agy.exe"
       },
       "win32-x64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/windows-x64/cli_windows_x64.exe",
-        "integrity": "sha512-TRGepEeqiklpPHMSbfYeOzO9mbVcBTX3RYGPUOnpVuo+LZ4vcw6RlMJaeIkkAXFbqC08Ur8TsT+aCjQfxn5+sw==",
-        "size": 334714944,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032/windows-x64/cli_windows_x64.exe",
+        "integrity": "sha512-1SMHXrTTLXcSNYbt5/ItHYBpd/lpzpRrEyM0Y6GCrCSoUw4cXjIBkvtdsYRYcKKSRU7KF4iwlWVv0y169QJvGw==",
+        "size": 335930880,
         "unpackedSize": 0,
         "entry": "agy.exe"
       }
