@@ -15,9 +15,9 @@ concurrency:
 
 jobs:
   validate_source:
-    name: Validate source, test, and build
+    name: Validate source
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
@@ -113,8 +113,8 @@ jobs:
           done
           echo "The release commit must be on main or $release_branch." >&2
           exit 1
-      - name: Require a green CI run on the tagged commit
-        if: github.event_name == 'push'
+      # CI runs every check and test. This workflow does not repeat them.
+      - name: Require a green CI run on this commit
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,16 +147,6 @@ jobs:
             exit "$status"
           fi
           rm -f "$error_file"
-      - name: Install dependencies
-        run: npm ci
-      - name: Keep test files in memory
-        # The stores write through to the disk on each commit, and this disk stops for seconds at a time.
-        run: |
-          mkdir /tmp/tests
-          sudo mount -t tmpfs -o mode=1777 tmpfs /tmp/tests
-          echo "TMPDIR=/tmp/tests" >> "$GITHUB_ENV"
-      - name: Run repository quality gates
-        run: npm run verify
 
   build_macos:
     name: Build, sign, and notarize macOS

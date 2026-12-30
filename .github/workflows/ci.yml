@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request makes the run before it pointless.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   # What gives the same answer on every system.
   code:
@@ -31,6 +36,33 @@ jobs:
       - name: Run focused tests of the screens and the shared contracts
         run: npm run test:focused -- src/renderer src/shared
       - run: npm run test:renderer:dom
+
+  # The slowest tests, on four machines at once.
+  integration:
+    name: Integration tests ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.23.2'
+          cache: npm
+      - run: npm ci
+      - name: Prepare Electron runtime
+        run: npm run prepare:electron-runtime
+      - name: Keep test files in memory
+        # The stores write through to the disk on each commit, and this disk stops for seconds at a time.
+        run: |
+          mkdir /tmp/tests
+          sudo mount -t tmpfs -o mode=1777 tmpfs /tmp/tests
+          echo "TMPDIR=/tmp/tests" >> "$GITHUB_ENV"
+      - run: npm run test:integration -- --shard=${{ matrix.part }}/4
 
   # What can differ between systems: files, paths, processes, Git, storage and the package.
   verify:
@@ -72,9 +104,6 @@ jobs:
           echo "TMPDIR=/tmp/tests" >> "$GITHUB_ENV"
       - name: Run focused tests
         run: npm run test:focused -- src/core src/dev src/electron src/host src/testSupport scripts
-      - name: Run integration tests
-        if: runner.os == 'Linux'
-        run: npm run test:integration
       - name: Run macOS preview integration tests
         if: runner.os == 'macOS'
         run: >-
