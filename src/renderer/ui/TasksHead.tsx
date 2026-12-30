@@ -17,7 +17,7 @@ export function tasksHead({ board, projects, boards, onShowBoard, onNewBoard, on
   onEditBoard?: ((board: Board) => void) | undefined;
   newTask: ReactNode;
 }) {
-  const all = projects.length ? 'All projects' : 'All tasks';
+  const all = projects.length ? 'All projects' : 'All';
   const saved = board && boards.some(({ id }) => id === board.id) ? board : undefined;
   const choice = (view: Board, separated = false): MenuItem => ({ id: view.id, label: view.name, pressed: view.id === board?.id, separated, onSelect: () => onShowBoard?.(view.id) });
   const items: MenuItem[] = [

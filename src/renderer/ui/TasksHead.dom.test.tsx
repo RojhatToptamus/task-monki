@@ -28,7 +28,7 @@ it('narrows the board to a project or a saved view, and back to everything', () 
 it('names no project where there is one, and changes the saved view that shows', () => {
   const { menu, onEditBoard } = open(view, [project('shop')], [view]);
   expect(menu.queryByText('shop')).toBeNull();
-  expect(menu.getByText('All tasks')).toBeTruthy();
+  expect(menu.getByText('All')).toBeTruthy();
   fireEvent.click(menu.getByText('Edit this view…'));
   expect(onEditBoard).toHaveBeenCalledExactlyOnceWith(view);
 });
