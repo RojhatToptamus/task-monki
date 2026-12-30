@@ -169,7 +169,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
         ? last.cause ? `Last run ${last.time}, ${last.cause}` : `Last run ${last.time}`
         : 'No runs';
   const open = (address: PreviewAddress) => {
-    if (serving) void openPreviewAddress(ops, taskId, serving.id, address).catch((cause) => notify(message(cause), 'error'));
+    if (serving) void openPreviewAddress(ops, { taskId, attemptId: serving.id }, address).catch((cause) => notify(message(cause), 'error'));
   };
   // A runner's app opens in this client's window, as on its Preview; why it cannot is said beside it.
   const windowReason = previewWindow?.disabled ? previewWindow.reason : undefined;
@@ -477,7 +477,7 @@ export function ApplicationPreviewPanel({
     else if (status?.candidate) await ops.cancelApplicationPreview({ taskId, attemptId: status.candidate.id });
   }
   const openAddress = (address: PreviewAddress) => {
-    if (serving) void run(() => openPreviewAddress(ops, taskId, serving.id, address));
+    if (serving) void run(() => openPreviewAddress(ops, { taskId, attemptId: serving.id }, address));
   };
   /** The worktree steps are the checkout's owner's; without one, the block says why and offers none. */
   const worktreeSteps: Partial<Record<PreviewPrimaryAction, unknown>> = {
@@ -570,7 +570,7 @@ export function ApplicationPreviewPanel({
         state.current?.focus();
       });
     },
-    open: () => (onOpenApp ? onOpenApp() : void run(() => openPreviewAddress(ops, taskId, serving!.id, primaryAddress))),
+    open: () => (onOpenApp ? onOpenApp() : void run(() => openPreviewAddress(ops, { taskId, attemptId: serving!.id }, primaryAddress))),
     start: () => void start(),
     cancel: () => void run(cancel),
     stop: () => void stop(),

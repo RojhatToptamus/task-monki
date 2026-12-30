@@ -1,5 +1,5 @@
 /* One column of what was said and done, and under it what waits, what is asked and the field, on the same two edges. */
-.p-thread { --p-thread-fade: 64px; --p-said-in: 28px; --p-thread-ground: var(--surface); --p-read: var(--t-read); --p-read-line: var(--lh-read); --p-read-ink: var(--text); --p-list-row: var(--h-row); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.p-thread { --p-thread-fade: 40px; --p-thread-way: 4px; --p-said-in: 28px; --p-thread-ground: var(--surface); --p-read: var(--t-read); --p-read-line: var(--lh-read); --p-read-ink: var(--text); --p-list-row: var(--h-row); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .p-thread__view { position: relative; display: flex; flex: 1 0 0; min-height: 0; }
 /* The scroll keeps room for its bar on both sides, so the words and the field share their edges. */
 /* What is read goes out of sight softly at its top, where no line parts it from the first line of the page. */
@@ -12,9 +12,11 @@
 .p-thread__scroll > .p-thread__column { width: min(var(--w-read), 100% - 14px); padding: 32px 0; color: var(--text); font-size: var(--t-read); line-height: var(--lh-read); user-select: text; }
 .p-thread[data-low] > .p-thread__view > .p-thread__scroll { display: flex; flex-direction: column; }
 .p-thread[data-low] > .p-thread__view > .p-thread__scroll > .p-thread__column { flex: none; margin-top: auto; }
-/* Out of sight of the end the words fade out above the foot, so the way back stands on plain ground. */
-.p-thread__view::after { content: ''; position: absolute; inset: auto 14px 0 0; height: var(--p-thread-fade); background: linear-gradient(to top, var(--p-thread-ground) calc(var(--p-thread-fade) - 24px), transparent); opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out); }
+/* Out of sight of the end the last line fades out, and the way back stands over it (`--p-thread-way`). Where a character sits on the
+   field, the way back stands in the middle of its row, which is free, so the words reach down to that row. */
+.p-thread__view::after { content: ''; position: absolute; inset: auto 14px 0 0; height: var(--p-thread-fade); background: linear-gradient(to top, var(--p-thread-ground), transparent); opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out); }
 .p-thread__view:has(> [data-at-end='false'])::after { opacity: 1; }
+.p-thread:has([data-row='free']) { --p-thread-fade: 24px; --p-thread-way: -36px; }
 .p-thread__foot { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 0 0 24px; }
 .p-thread__foot > .p-thread__column { --p-foot-gap: 12px; display: flex; flex-direction: column; gap: var(--p-foot-gap); min-height: 0; container: p-foot / inline-size; }
 .p-thread__foot > .p-thread__column > * { flex: none; }

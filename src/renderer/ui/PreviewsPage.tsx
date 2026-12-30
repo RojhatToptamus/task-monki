@@ -12,6 +12,7 @@ import { Stack } from '../parts/Stack';
 import { State } from '../parts/State';
 import { Text } from '../parts/Text';
 import { inkOf } from './ink';
+import { openPreviewAddress } from './preview/PreviewAddress';
 import { expected, message } from './preview/previewPresentation';
 import { useHost } from './hostContext';
 import { useKept } from './kept';
@@ -98,7 +99,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
     setOpeningId(instance.worktreeId);
     setActionError(undefined);
     try {
-      await ops.openApplicationPreview({ taskId: instance.taskId, worktreeId: instance.worktreeId, attemptId: instance.status.active.id });
+      await openPreviewAddress(ops, { taskId: instance.taskId, worktreeId: instance.worktreeId, attemptId: instance.status.active.id });
     } catch (error) {
       setActionError({ worktreeId: instance.worktreeId, message: message(error) });
     } finally {

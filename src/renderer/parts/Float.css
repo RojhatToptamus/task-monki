@@ -1,7 +1,7 @@
 .p-float { --p-control: var(--h-toolbar); position: absolute; z-index: var(--layer-sticky); min-width: 0; border-radius: var(--r-md); background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
 .p-float[data-at='top'] { top: 8px; right: 16px; display: flex; align-items: center; gap: 2px; width: min(360px, 100% - 32px); height: var(--h-bar); padding: 0 4px 0 12px; }
 .p-float[data-at='foot'] { right: 16px; bottom: 8px; z-index: var(--layer-menu); display: grid; gap: 12px; width: min(600px, 100% - 32px); max-height: min(520px, 54vh); padding: 16px; overflow-y: auto; }
-.p-float[data-at='end'] { bottom: calc(12px + var(--p-grown, 0px)); left: 50%; border-radius: var(--r-sm); transform: translateX(-50%); }
+.p-float[data-at='end'] { z-index: calc(var(--layer-sticky) + 1); bottom: calc(var(--p-thread-way, 12px) + var(--p-grown, 0px)); left: 50%; border-radius: var(--r-sm); transform: translateX(-50%); }
 .p-float[data-at='words'] { z-index: var(--layer-menu); padding: 2px; border-radius: var(--r); --p-step-ink: var(--text); }
 .p-float[data-titled] { --presence-from: scale(0.97); right: var(--p-gutter); gap: 0; width: min(600px, 100% - 2 * var(--p-gutter)); grid-template-rows: auto minmax(0, 1fr); padding: 0; overflow: hidden; }
 .p-float[data-titled][data-at='start'] { top: 4px; right: auto; left: 8px; z-index: var(--layer-menu); display: grid; width: min(340px, 100% - 16px); max-height: calc(100% - 16px); }

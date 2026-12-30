@@ -293,7 +293,7 @@ export class Perch extends Component<PerchProps, PerchState, Stand | null> {
     const { kind, body: size, state, running = 0, still, label, title, words, step, doors, handle } = this.props;
     const { drawn } = this.state;
     return (
-      <div ref={this.edge} className="p-perch" {...piece('perch')} data-empty={!kind && !words && !doors ? '' : undefined} data-large={size > LARGE || undefined} style={{ '--p-body': `${size}px`, '--p-drawn': drawn / size } as CSSProperties}>
+      <div ref={this.edge} className="p-perch" {...piece('perch')} data-empty={!kind && !words && !doors ? '' : undefined} data-large={size > LARGE || undefined} data-row={(kind || doors) && !title && !words && size <= LARGE ? 'free' : undefined} style={{ '--p-body': `${size}px`, '--p-drawn': drawn / size } as CSSProperties}>
         <Said>{label}</Said>
         <div ref={this.seat} className="p-perch__seat">{kind ? <div className="p-perch__body"><Character key={drawn} live={!still} sits kind={kind} body={drawn} state={state} running={running} {...(handle ? { handle } : {})} /></div> : null}</div>
         {title ? <div className="p-perch__words p-low" data-title=""><h2>{title}</h2>{step}</div> : words ? <div className="p-perch__words p-low" role="status"><span>{words}</span>{step}</div> : doors ? <div className="p-perch__words p-quiet" data-doors="">{doors}</div> : null}

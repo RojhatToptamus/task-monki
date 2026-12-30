@@ -154,98 +154,98 @@
     }
   },
   "grok": {
-    "version": "2.0.25",
+    "version": "2.0.31",
     "files": {
       "darwin-arm64": {
-        "url": "https://x.ai/cli/unified/agent-host-2.0.25-macos-aarch64.zst",
-        "integrity": "sha512-HO1lqyaQub7BZbUP4plUR2xT3JWPDKZmKgiRPotU9OXcA6CE1T8rFi8OhIjtH7/VwWBRs57DMRjpfbgDDUhQxQ==",
-        "size": 150388150,
-        "unpackedSize": 328801296,
+        "url": "https://x.ai/cli/unified/agent-host-2.0.31-macos-aarch64.zst",
+        "integrity": "sha512-mTHDA+nRX9SXzT9JK0WSbZOLTlcQnoB9xl+Cou5qMddRC0RHU5+PGQ/uYs01cqgBQSGFt0hcvC9qIDTqE+7xzQ==",
+        "size": 157800028,
+        "unpackedSize": 359693392,
         "entry": "grok"
       },
       "darwin-x64": {
-        "url": "https://x.ai/cli/unified/agent-host-2.0.25-macos-x86_64.zst",
-        "integrity": "sha512-yPJJIy7+d42RkFyBUZC2mF6WxUWH93CNq9rObT352ZUtgG2V8voxkS303FvkT5BVXUS42t1D/iQBkSgiXlM/JA==",
-        "size": 159161991,
-        "unpackedSize": 341545744,
+        "url": "https://x.ai/cli/unified/agent-host-2.0.31-macos-x86_64.zst",
+        "integrity": "sha512-f7vZ3sgRg697ip2k+o+QLtyST0GIdXDlsyO9k9CNeUCiT+dDwkqueEMmQwke9bqtsG4xapRPboSgby63YvFAiA==",
+        "size": 167258409,
+        "unpackedSize": 373172176,
         "entry": "grok"
       },
       "linux-arm64": {
-        "url": "https://x.ai/cli/unified/agent-host-2.0.25-linux-aarch64.zst",
-        "integrity": "sha512-Uv6etpGpRZy0/08gGfCEK1iAHD3EIPvIsCSfvdmiIRI4I8MPzlcHQOUQGmR7/EZjReHg32Gn4frJ5h7NCODQ+g==",
-        "size": 159623297,
-        "unpackedSize": 305945920,
+        "url": "https://x.ai/cli/unified/agent-host-2.0.31-linux-aarch64.zst",
+        "integrity": "sha512-FvoQFnTfZQIP4MFcskeJWbDN6i+zYEt8gnoky/slnrnX8u/hR/lmNBh+XrPhMpbVKrtukjl1WIENGCJ6PdD+Dg==",
+        "size": 166009755,
+        "unpackedSize": 330345392,
         "entry": "grok"
       },
       "linux-x64": {
-        "url": "https://x.ai/cli/unified/agent-host-2.0.25-linux-x86_64.zst",
-        "integrity": "sha512-CUx6WnQMhOcs8M0k+h2gDFZtc9ekQgIu9dT+JpxmbZW9NHzHnvZOhfpTFES9R/4w9ckuRwKBhDeyV/BYfpc1OQ==",
-        "size": 165408425,
-        "unpackedSize": 339821208,
+        "url": "https://x.ai/cli/unified/agent-host-2.0.31-linux-x86_64.zst",
+        "integrity": "sha512-7agqY7XRPvJjhCejJU9cOlxf27F0WfO4oT77zFKjewcfsjC749y5T0HBJhKC/PHod3Ml3po7r2lT2fhbxglmqA==",
+        "size": 172834610,
+        "unpackedSize": 367875576,
         "entry": "grok"
       },
       "win32-arm64": {
-        "url": "https://x.ai/cli/unified/agent-host-2.0.25-windows-aarch64.exe.zst",
-        "integrity": "sha512-6hfPqJNouzM13QevAlz9MQXxQ/cmdJxw7Av/oTT4/sGfPJqTGT4w4baRjiJVSBzV+yOvEyGXOfnz7XzK0QxKgA==",
-        "size": 145313563,
-        "unpackedSize": 272300688,
+        "url": "https://x.ai/cli/unified/agent-host-2.0.31-windows-aarch64.exe.zst",
+        "integrity": "sha512-9IHiB9JV/b5cLMz4hasN/u37NZ5bNos+Nqk9Til+9tjZ3OIzneM3bvFoRujj2vgjvDuoGGxCGMdORZtKXINxfw==",
+        "size": 152318513,
+        "unpackedSize": 292977808,
         "entry": "grok.exe"
       },
       "win32-x64": {
-        "url": "https://x.ai/cli/unified/agent-host-2.0.25-windows-x86_64.exe.zst",
-        "integrity": "sha512-QldSmzxfvhYV9WKbRU0SEF3KLSfgtktFleKWG8TtbZd3j4oDi5FzmVpuZh7slSsYDTV934lSK+hqIJbuVCLNIw==",
-        "size": 153447133,
-        "unpackedSize": 308365456,
+        "url": "https://x.ai/cli/unified/agent-host-2.0.31-windows-x86_64.exe.zst",
+        "integrity": "sha512-i77ZejVME7rLyJrTeTOWnVqDorLXBK6rZaxTTFd/Tnydx0jhufth1DHRSTwYOMaakNE7XXhTbnut5MFnFywsXA==",
+        "size": 160624109,
+        "unpackedSize": 332534928,
         "entry": "grok.exe"
       }
     }
   },
   "antigravity": {
-    "version": "1.6.4",
+    "version": "1.6.5",
     "files": {
       "darwin-arm64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/darwin-arm/cli_mac_arm64.tar.gz",
-        "integrity": "sha512-4lD9+7cgNJnmbxUWZoN4pCaVzkUAgIz8K+1XFXnA9WfWb9eRjGB4ICFoVkLPSsHMs3H4eF5bPGm26pe2tDwx6Q==",
-        "size": 113847356,
-        "unpackedSize": 315473920,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/darwin-arm/cli_mac_arm64.tar.gz",
+        "integrity": "sha512-+Nbqj+mkvJxA2sDYjdZ41FZ6JwGLclQoJ9K2/QC+R3E2gPPbdYPbGruhNXdxRZkfbrlU72YXXB9xXvTnZNWqfA==",
+        "size": 113919856,
+        "unpackedSize": 314654720,
         "entry": "antigravity",
         "flat": true
       },
       "darwin-x64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/darwin-x64/cli_mac_x64.tar.gz",
-        "integrity": "sha512-ci7vLLEQwxHtoOoWHMhyNNh1kfUsOvPIf08cZAcf1MvPJzrE9GcPBtLxffwt+qSTwOzPO2ctWOl0U9pO3caNPg==",
-        "size": 122288085,
-        "unpackedSize": 331038720,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/darwin-x64/cli_mac_x64.tar.gz",
+        "integrity": "sha512-hMU5vkvyy0AyzRtb4NiCTCTfKVGs5GQpWM4Zc6Uhz4PlZtlx1gHct1QHFd4ho/AOsefwMANRyZlzz4Dz0fmlrQ==",
+        "size": 122410412,
+        "unpackedSize": 330311680,
         "entry": "antigravity",
         "flat": true
       },
       "linux-arm64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-arm/cli_linux_arm64.tar.gz",
-        "integrity": "sha512-TMymTdfriq/MBRM1D01/O0bHHCpxdR7KMpoMSStMWf5ifZ50F4bcug+wLHAUN0c5LrE4BXPOBilpCGiv7kCSZQ==",
-        "size": 122308845,
-        "unpackedSize": 354908160,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/linux-arm/cli_linux_arm64.tar.gz",
+        "integrity": "sha512-6RMyYv8CskdInspoPZEjNAM4dcyG5ZMA/Koje4RpbXtm3jRaaavewB+hWn/Uh2q71NhzR/BqgSj/iR6JxmSYTg==",
+        "size": 122522488,
+        "unpackedSize": 354119680,
         "entry": "antigravity",
         "flat": true
       },
       "linux-x64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz",
-        "integrity": "sha512-7FhEwxMM14uczbEOyb9vbslgkztMw+/nwjxqgLRjVZHSpLPMnY4lxa/gtgrd3KNFLL6mcRK63kLwkkCtXh0ycg==",
-        "size": 133361554,
-        "unpackedSize": 377487360,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/linux-x64/cli_linux_x64.tar.gz",
+        "integrity": "sha512-O5dJ+4PhsQsiqhaESUZ9QXshah2sWV1XRFP4bH+AIsRgBDgfnVv4iYtE3Vu8bLrMmrw8SzONvK+wL0li82ux+A==",
+        "size": 133610803,
+        "unpackedSize": 376832000,
         "entry": "antigravity",
         "flat": true
       },
       "win32-arm64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/windows-arm/cli_windows_arm64.exe",
-        "integrity": "sha512-NB9kBH3AHWMf8COvn3OZiYEs1Hb51RN+HphqKGFUMI9X/fKYsF/mWdtvtdkswM3o73IttoO84PwaLF+PBaarLQ==",
-        "size": 311477064,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/windows-arm/cli_windows_arm64.exe",
+        "integrity": "sha512-BUotFWg8l0wBFeKliPq4A/ZP7E9g9xKytrfylCF4dLAtjUXOtLfGGVWUmv69ONupztPD1bI50kAsvGZitzfgWQ==",
+        "size": 310714208,
         "unpackedSize": 0,
         "entry": "agy.exe"
       },
       "win32-x64": {
-        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/windows-x64/cli_windows_x64.exe",
-        "integrity": "sha512-I6Y6yB6sU7VbYvQWOLaEo4yAqWGodZmecaFCeebjOFgiZKJwwfoJhxAGUig5w6+N0eIqmA8U5uZyjJD87RS7LA==",
-        "size": 335365632,
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/windows-x64/cli_windows_x64.exe",
+        "integrity": "sha512-TRGepEeqiklpPHMSbfYeOzO9mbVcBTX3RYGPUOnpVuo+LZ4vcw6RlMJaeIkkAXFbqC08Ur8TsT+aCjQfxn5+sw==",
+        "size": 334714944,
         "unpackedSize": 0,
         "entry": "agy.exe"
       }
