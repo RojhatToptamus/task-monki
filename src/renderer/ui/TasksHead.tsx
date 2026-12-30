@@ -1,35 +1,58 @@
 import type { ReactNode } from 'react';
 import type { Board } from '../../shared/contracts';
-import { Menu, type MenuItem } from '../parts/Menu';
+import type { TasksView } from '../model/taskView';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
+import { Tabs } from '../parts/Tabs';
+
+/** The Tasks page's built-in views, in tab order. Saved views follow them. */
+const TASKS_VIEWS: Array<{ view: TasksView; label: string }> = [
+  { view: 'board', label: 'All' },
+  { view: 'active', label: 'Running' },
+  { view: 'review', label: 'In review' },
+  { view: 'done', label: 'Done' }
+];
+
+export function tasksTabId(view: TasksView, board?: Board): string {
+  return board ? `tasks-view-board-${board.id}` : `tasks-view-${view}`;
+}
 
 /**
- * The head of the Tasks page: its title with New task, and beside the title what the board is narrowed to. Its menu has the
- * projects, then the saved views, and the way to make one or change the one that shows.
+ * The head of the Tasks page: its title with New task, and its views as tabs. The built-in ones come first, saved ones follow, and the last control
+ * adds one.
  */
-export function tasksHead({ board, projects, boards, onShowBoard, onNewBoard, onEditBoard, newTask }: {
-  /** What shows, where that is not everything: a project or a saved view. */
+export function tasksHead({
+  view,
+  board,
+  boards,
+  onShowTasksView,
+  onShowBoard,
+  onNewBoard,
+  onEditBoard,
+  newTask
+}: {
+  view: TasksView;
   board?: Board | undefined;
-  /** Each project as a view of its own, where there is more than one. */
-  projects: readonly Board[];
-  boards: readonly Board[];
-  onShowBoard?: ((boardId: string | undefined) => void) | undefined;
+  boards: Board[];
+  onShowTasksView(view: TasksView): void;
+  onShowBoard?: ((boardId: string) => void) | undefined;
   onNewBoard?: (() => void) | undefined;
   onEditBoard?: ((board: Board) => void) | undefined;
   newTask: ReactNode;
 }) {
-  const all = projects.length ? 'All projects' : 'All';
-  const saved = board && boards.some(({ id }) => id === board.id) ? board : undefined;
-  const choice = (view: Board, separated = false): MenuItem => ({ id: view.id, label: view.name, pressed: view.id === board?.id, separated, onSelect: () => onShowBoard?.(view.id) });
-  const items: MenuItem[] = [
-    { id: 'all', label: all, pressed: !board, onSelect: () => onShowBoard?.(undefined) },
-    ...projects.map((project) => choice(project)),
-    ...boards.map((view, index) => choice(view, index === 0)),
-    ...(saved && onEditBoard ? [{ id: 'edit', label: 'Edit this view…', separated: true, onSelect: () => onEditBoard(saved) }] : []),
-    ...(onNewBoard ? [{ id: 'new', label: 'New view…', separated: !(saved && onEditBoard), onSelect: onNewBoard }] : [])
-  ];
   return {
     title: 'Tasks',
-    beside: items.length > 1 ? <Menu look="chip" align="start" side="bottom" selection="single" label="Tasks to show" trigger={board?.name ?? all} items={items} /> : null,
-    actions: newTask
+    actions: <>{board && onEditBoard ? <Button onPress={() => onEditBoard(board)}>Edit view</Button> : null}{newTask}</>,
+    tabs: <>
+      <Tabs label="Task views" value={board ? tasksTabId('board', board) : tasksTabId(view)} onChange={(id) => {
+        const saved = boards.find((candidate) => tasksTabId('board', candidate) === id);
+        if (saved) onShowBoard?.(saved.id);
+        else onShowTasksView(TASKS_VIEWS.find((item) => tasksTabId(item.view) === id)!.view);
+      }} options={[
+        ...TASKS_VIEWS.map((item) => ({ value: tasksTabId(item.view), label: item.label })),
+        ...boards.map((saved) => ({ value: tasksTabId('board', saved), label: saved.name }))
+      ].map((option) => ({ ...option, id: option.value, panelId: 'tasks-view-panel' }))} />
+      {onNewBoard ? <IconButton icon="plus" label="New view" onPress={onNewBoard} /> : null}
+    </>
   };
 }

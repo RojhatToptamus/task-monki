@@ -25,7 +25,7 @@ export function ThemePreview({ preset, mode }: { preset: string; mode: 'light' |
       <Window inert={false} back={held} forward={held}
         rail={Object.entries(pages).map(([page, item]) => <RailItem key={page} {...item} active={page === 'tasks'} onClick={nothing} />)}
         railFoot={<RailItem {...settings} active={false} onClick={nothing} />}>
-        <Page {...tasksHead({ projects: [], boards: [], newTask: <Button look="main" icon="plus">New task</Button> })}>
+        <Page {...tasksHead({ view: 'review', boards: [], onShowTasksView: nothing, newTask: <Button look="main" icon="plus">New task</Button> })}>
           <Columns kind="grid">{CARDS.map((card) => <TaskCard key={card.id} vm={card} onSelect={nothing} />)}</Columns>
         </Page>
       </Window>

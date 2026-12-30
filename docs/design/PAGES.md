@@ -12,8 +12,9 @@ its number. The progress of its checks shows only when the state does not
 say it. The whole card opens the task. While its name is changed, a field with the same words
 stands exactly on it, there and in the title of the page, and nothing around it moves.
 
-**Tasks** is one board of four lanes. Beside its title stands what it is narrowed to: everything, one project or a
-saved view. The same menu makes a view and changes the one that shows. New task stands at the end of that line.
+**Tasks** has its views as tabs under its title: **All** is the board of four lanes, and **Running**, **In review** and
+**Done** are lists of cards. The saved views follow them, and the last step makes a new one. **Edit view** and **New task**
+stand at the end of the line of the title. The rail leads back to the view that showed last.
 
 **The Inbox** leads with one card, the first thing that asks: the question of a bot with its answers, or an agent's
 command with No and Yes. If nothing asks, the first of the rest leads. What leads stays in its place while it waits,

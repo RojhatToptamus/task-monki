@@ -174,6 +174,25 @@ it('goes back and forward through the places seen: a page, a task over it, and a
   expect(waits(step('Forward'))).toBe(true);
 });
 
+it('goes through the lists and the saved views of Tasks with Back, and the rail leads to the one that showed last', async () => {
+  const mine = { id: 'mine', name: 'Only mine', repositoryIds: [], workflowPhases: [], locations: [], createdAt: TEST_NOW, updatedAt: TEST_NOW };
+  renderApp(localTestPlatform(localHost({ getBoardSnapshot: async () => ({ ...board, boards: [mine] }) })));
+  const shows = (name: string) => waitFor(() => expect(screen.getByRole('tab', { name, selected: true })).toBeTruthy());
+  fireEvent.click(await screen.findByRole('button', { name: 'Tasks' }));
+  await shows('All');
+  fireEvent.click(screen.getByRole('tab', { name: 'In review' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Only mine' }));
+  await shows('Only mine');
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  await shows('In review');
+  fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
+  await shows('Only mine');
+  fireEvent.click(screen.getByRole('button', { name: 'Previews' }));
+  await waitFor(() => expect(screen.queryByRole('tab', { name: 'Only mine' })).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
+  await shows('Only mine');
+});
+
 it('says that a review ended, but not where the person sees its result', async () => {
   const reviewed = (status: 'RUNNING' | 'PASSED') => ({ ...task, projection: { ...task.projection, agentReview: { status, effectiveStatus: status } } });
   let shown = reviewed('RUNNING');

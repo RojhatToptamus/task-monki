@@ -9,15 +9,13 @@ import { StepSide } from './steps';
  * page puts there. What is happening to the page (This computer starting) stands on the title's line, so nothing below it
  * moves, and shows only once the wait passes the pending delay (§6.3, §6.5).
  */
-export function PageHead({ title, titleRef, field, onRename, beside, subtitle, status, actions, children }: {
+export function PageHead({ title, titleRef, field, onRename, subtitle, status, actions, children }: {
   title: ReactNode;
   titleRef?: Ref<HTMLHeadingElement>;
   /** Lies over the title while it is changed, so nothing under it moves. */
   field?: ReactNode;
   /** A second press on the title changes it. */
   onRename?: (() => void) | undefined;
-  /** The choice of what the page shows. */
-  beside?: ReactNode;
   subtitle?: ReactNode;
   status?: string | undefined;
   actions?: ReactNode;
@@ -31,7 +29,6 @@ export function PageHead({ title, titleRef, field, onRename, beside, subtitle, s
           <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined} onDoubleClick={onRename}>{title}</h1>
           {field ? <div className="p-pagehead__field">{field}</div> : null}
         </div>
-        {beside ? <div className="p-pagehead__beside">{beside}</div> : null}
         {status ? <Pending><span className="p-pagehead__note" role="status">{status}</span></Pending> : null}
         {actions ? <div className="p-pagehead__actions p-quiet">{actions}</div> : null}
       </div>
@@ -84,7 +81,7 @@ function give<T>(ref: Ref<T> | undefined, element: T | null): (() => void) | und
  * says what the person chose there. With a `label` it is a part of another page, such as the preview of a task: its bar is its
  * head, and stands over its tabs. With `titleScrolls` only its tabs stay while a person reads. What `fills` it, as a chat does, scrolls itself.
  */
-export function Page({ ref, id, label, strip, title, titleRef, field, onRename, beside, subtitle, about, status, actions, tabs, panel, bar, notice, side, foot, width, titleScrolls, headed, fills, busy, keeps, scroller, over, onKeyDown, children }: {
+export function Page({ ref, id, label, strip, title, titleRef, field, onRename, subtitle, about, status, actions, tabs, panel, bar, notice, side, foot, width, titleScrolls, headed, fills, busy, keeps, scroller, over, onKeyDown, children }: {
   ref?: Ref<HTMLElement>;
   /** Of its content, for the switch that changes it. */
   id?: string;
@@ -97,8 +94,6 @@ export function Page({ ref, id, label, strip, title, titleRef, field, onRename, 
   field?: ReactNode;
   /** A second press on the title changes it. */
   onRename?: (() => void) | undefined;
-  /** After its title, the choice of what it shows. */
-  beside?: ReactNode;
   subtitle?: ReactNode;
   /** Under its title, what the page is about: where the work stands, a link. */
   about?: ReactNode;
@@ -154,7 +149,7 @@ export function Page({ ref, id, label, strip, title, titleRef, field, onRename, 
       {side}
       <div ref={main} className="p-page__main">
         {strip ? <div className="p-page__strip">{strip}</div> : null}
-        {title ? <PageHead title={title} {...(titleRef ? { titleRef } : {})} field={field} onRename={onRename} beside={beside} subtitle={subtitle} status={status} actions={actions}>{about ? <div className="p-page__about">{about}</div> : null}</PageHead> : null}
+        {title ? <PageHead title={title} {...(titleRef ? { titleRef } : {})} field={field} onRename={onRename} subtitle={subtitle} status={status} actions={actions}>{about ? <div className="p-page__about">{about}</div> : null}</PageHead> : null}
         {label ? head : null}
         {tabs ? <div className="p-page__tabs p-quiet">{tabs}</div> : null}
         {label ? null : head}

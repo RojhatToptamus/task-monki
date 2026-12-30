@@ -637,8 +637,7 @@ Choose one and do not mix them.
    stands on a sheet beside it, which opens and closes at the end of the first line and can take the whole page.
 
 A page has one head: its title, at most one line of facts under it, and its steps at the end of the
-title's line. What a collection is narrowed to is one menu
-beside its title (`beside`). A tab never says what a group or a lane says already. No path of links stands over a page,
+title's line. The views of a collection are tabs under the title. No path of links stands over a page,
 because the rail says where the person is.
 
 ### 11.2 The shell
@@ -658,7 +657,7 @@ because the rail says where the person is.
 - **What is true for every page stands at the foot of the rail**: Settings, an update, and which computer
   shows, with its name.
 - **Back and Forward stand at one place on every page.** They lead through what the person saw: a page, a
-  project or a saved view of the board, a task with the view that they left, a chat, a Design. One that is gone is skipped.
+  list or a saved view of Tasks, a task with the view that they left, a chat, a Design. One that is gone is skipped.
 - Projects are managed in Settings. Where one is chosen, a new one can be made, and nothing else.
 - An edge between two panels is a handle, also for the keys.
 - **One thing scrolls.** The head and the field for a message stay.

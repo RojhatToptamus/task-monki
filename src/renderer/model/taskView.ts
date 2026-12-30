@@ -1,13 +1,13 @@
 import { effectiveReviewGateStatus, openReviewFindings } from '../../shared/agentReviewFindings';
 import { GUARDED_TRANSITION_REASON } from '../../shared/contracts';
 import { deliveryProvider } from './deliveryWords';
-import type { Board, AgentReviewFinding, AgentReviewGateStatus, BoardDeliveryFacts, BoardTaskSummary, DomainEvent, Repository, RunRecord, Task, WorkflowPhase } from '../../shared/contracts';
+import type { AgentReviewFinding, AgentReviewGateStatus, BoardDeliveryFacts, BoardTaskSummary, DomainEvent, Repository, RunRecord, Task, WorkflowPhase } from '../../shared/contracts';
 import {
   completionPolicyRequiresMerge,
   formatRemoteWorkNumber,
   remoteWorkLabel
 } from '../../shared/contracts';
-import { describeAttentionStatus, describeOutOfStep, describeTaskAttention } from './taskAttention';
+import { describeAttentionStatus, describeOutOfStep, describeTaskAttention, isInFlightTask } from './taskAttention';
 import { humanizeEnum } from './formatting';
 import { hasPullRequest, isClosedPhase, isMerged, isReviewPhase } from './taskPhase';
 import type { Tone } from './viewTypes';
@@ -34,7 +34,7 @@ export interface TaskCardVM {
   stateInFlight: boolean;
   showState: boolean;
   archived: boolean;
-  /** In the lane Review, the open findings by severity: "1 blocker, 2 major". */
+  /** In the lane Review and the list In review, the open findings by severity: "1 blocker, 2 major". */
   findings?: string | undefined;
   pullRequest?: TaskCardPullRequest;
 }
@@ -527,12 +527,12 @@ export function shouldShowInboxRepository(
   );
 }
 
-export type NavView = 'inbox' | 'board' | 'settings';
+export type NavView = 'inbox' | 'board' | 'active' | 'review' | 'done' | 'settings';
 /** The pages of This computer's own workspace, beside the lists and Settings. */
 export type LocalView = 'designs' | 'previews' | 'chats';
 export type AppView = NavView | LocalView;
 
-const APP_VIEWS: readonly AppView[] = ['inbox', 'board', 'settings', 'designs', 'previews', 'chats'];
+const APP_VIEWS: readonly AppView[] = ['inbox', 'board', 'active', 'review', 'done', 'settings', 'designs', 'previews', 'chats'];
 
 /** A view an address names, where it is one of the app's. */
 export function appViewOf(value: string | undefined): AppView | undefined {
@@ -542,6 +542,32 @@ export function appViewOf(value: string | undefined): AppView | undefined {
 export function isLocalView(view: AppView): view is LocalView {
   return view === 'designs' || view === 'previews' || view === 'chats';
 }
+/** The Tasks page's built-in views: the board and three filtered lists. Saved views are boards. */
+export type TasksView = 'board' | 'active' | 'review' | 'done';
+
+export function isTasksView(view: string): view is TasksView {
+  return view === 'board' || view === 'active' || view === 'review' || view === 'done';
+}
+
+/** Tasks for a card-grid view (active / review / done). */
+export function tasksForView(
+  tasks: TaskCardSource[],
+  view: NavView
+): TaskCardSource[] {
+  const sorted = (list: TaskCardSource[]) =>
+    [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  switch (view) {
+    case 'active':
+      return sorted(tasks.filter((task) => isInFlightTask(task) && !isReviewQueueTask(task)));
+    case 'review':
+      return sorted(tasks.filter(isReviewQueueTask));
+    case 'done':
+      return sorted(tasks.filter((task) => isClosedPhase(task.workflowPhase)));
+    default:
+      return sorted(tasks);
+  }
+}
+
 export interface BoardColumnDef {
   key: string;
   label: string;
@@ -596,16 +622,6 @@ function cardReviewStatus(task: TaskCardSource): AgentReviewGateStatus {
 
 function reviewHasResult(review: ReturnType<typeof taskCardReview>): boolean {
   return 'hasResult' in review ? review.hasResult : Boolean(review.result);
-}
-
-const PROJECT_VIEW = 'project:';
-
-/** Each project as a view of the board, where there is more than one. */
-export function projectViews(repositories: readonly Repository[]): Board[] {
-  const projects = repositories.filter((repository) => !repository.noProject);
-  return projects.length > 1 ? projects.map(({ id, name, createdAt, updatedAt }) => ({
-    id: `${PROJECT_VIEW}${id}`, name, repositoryIds: [id], workflowPhases: [], locations: [], createdAt, updatedAt
-  })) : [];
 }
 
 const FINDING_SEVERITY_LABELS: Array<{

@@ -9,8 +9,8 @@ import type {
 import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
 import { Skeleton } from '../parts/Skeleton';
-import { tasksHead } from './TasksHead';
-import { InboxSkeleton, TaskBoard, TaskInbox, type TaskTarget } from './TaskLists';
+import { tasksHead, tasksTabId } from './TasksHead';
+import { InboxSkeleton, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
 import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
 import type { TeamSettingsProps } from './team/TeamSettings';
 import type { LocalBots } from '../model/bot/botInbox';
@@ -18,7 +18,7 @@ import type { RunnerIdentities } from '../api/runnerConnections';
 import { FirstLaunchSetup } from './FirstLaunchSetup';
 import { Page } from '../parts/Page';
 import { EmptyBoard } from './team/EmptyBoard';
-import type { NavView } from '../model/taskView';
+import { isTasksView, type NavView, type TasksView } from '../model/taskView';
 import { Notice } from '../parts/Notice';
 
 /**
@@ -48,11 +48,9 @@ export interface LocalColumnProps {
 interface MainColumnProps {
   view: NavView;
   board?: Board;
-  /** Each project as a view of its own, where there is more than one. */
-  projects: readonly Board[];
-  boards: readonly Board[];
-  /** Without an id, everything. */
-  onShowBoard?(boardId: string | undefined): void;
+  boards: Board[];
+  onShowTasksView(view: TasksView): void;
+  onShowBoard?(boardId: string): void;
   /** Saved views are this computer's: it adds and edits them. */
   onNewBoard?(): void;
   onEditBoard?(board: Board): void;
@@ -89,8 +87,8 @@ export type ListsWait = { content: ReactNode } | { status: string } | { notice: 
 export function MainColumn({
   view,
   board,
-  projects,
   boards,
+  onShowTasksView,
   onShowBoard,
   onNewBoard,
   onEditBoard,
@@ -151,7 +149,7 @@ export function MainColumn({
       />
     );
   }
-  if (view === 'inbox') {
+  if (!isTasksView(view)) {
     return (
       <Page title="Inbox" width="column" status={status} notice={notice} busy={reading}>
         {waitContent ?? (reading ? <InboxSkeleton /> : (
@@ -167,15 +165,16 @@ export function MainColumn({
       </Page>
     );
   }
-  // While its tasks are read, the board stands as its skeleton (DESIGN.md §6.6).
-  const lists = (
+  // The view's own lists; while they are read, the same lists stand as their skeleton (DESIGN.md §6.6).
+  const lists = view === 'board' ? (
     <TaskBoard items={items} {...(board ? { board } : {})} taskTitles={taskTitles} whole={whole} reading={reading} {...(local?.bots ? { waitsAfter: local.bots.after } : {})}
-      // A view with no task filters them out; only the whole board is a team's first run.
+      // A saved view with no task filters them out; only the whole board is a team's first run.
       {...(!board && onSetUpTeam ? { empty: <EmptyBoard {...(team?.session ? { session: team.session } : {})} onSetUp={onSetUpTeam} /> } : {})}
       {...(cards ? { local: cards } : {})} onSelect={onSelect} />
-  );
+  ) : <TaskCardGrid items={items} taskTitles={taskTitles} view={view} whole={whole} reading={reading} {...(cards ? { local: cards } : {})} onSelect={onSelect} />;
   return (
-    <Page {...tasksHead({ board, projects, boards, onShowBoard, onNewBoard, onEditBoard, newTask })} status={status} notice={notice} busy={reading}>
+    <Page {...tasksHead({ view, board, boards, onShowTasksView, onShowBoard, onNewBoard, onEditBoard, newTask })} status={status} notice={notice} busy={reading}
+      panel={{ id: 'tasks-view-panel', tab: tasksTabId(view, board) }}>
       {waitContent ?? (reading ? <Skeleton>{lists}</Skeleton> : lists)}
     </Page>
   );

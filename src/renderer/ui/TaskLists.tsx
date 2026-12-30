@@ -2,8 +2,32 @@ import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type
 import type { AgentInteractionDecision, Board, InteractionRequestRecord, Repository } from '../../shared/contracts';
 import { resolveBoardNavigationTarget } from '../model/boardKeyboardNavigation';
 import { inboxInteractionDecisions } from '../model/inboxDecisions';
-import { archivable, listColumn, listedAttention, listedCardVM, inboxOrder, listInbox, type InboxEntry, listMixesLocations, partArchived, runnerPlace, type ListedCardVM, type ListedTask, type RunnerPlaceVM } from '../model/taskList';
-import { BOARD_COLUMNS, selectTaskCardRepositoryIdentity, shouldShowInboxRepository, tasksSpanMultipleRepositories, type BoardColumnDef, type TaskCardSource, type TaskCardVM } from '../model/taskView';
+import {
+  archivable,
+  listColumn,
+  listedAttention,
+  listedCardVM,
+  inboxOrder,
+  listInbox,
+  type InboxEntry,
+  listMixesLocations,
+  listView,
+  partArchived,
+  runnerPlace,
+  type ListedCardVM,
+  type ListedTask,
+  type RunnerPlaceVM
+} from '../model/taskList';
+import {
+  BOARD_COLUMNS,
+  selectTaskCardRepositoryIdentity,
+  shouldShowInboxRepository,
+  tasksSpanMultipleRepositories,
+  type BoardColumnDef,
+  type NavView,
+  type TaskCardSource,
+  type TaskCardVM
+} from '../model/taskView';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { RunnerTag } from './RunnerTaskParts';
@@ -180,6 +204,48 @@ function taskCards(items: readonly ListedTask[], vmOf: (item: ListedTask) => Tas
 
 /** A card while its task is not read: its title and one fact as bones. */
 const CardSkeleton = () => <Card reading title={<Bone />} onOpen={() => undefined}><Text role="note"><Bone size="short" /></Text></Card>;
+
+/** Running, In review or Done: the view's tasks of both locations as cards. */
+export function TaskCardGrid({
+  items,
+  taskTitles,
+  view,
+  whole = true,
+  reading = false,
+  local,
+  onSelect
+}: {
+  items: readonly ListedTask[];
+  taskTitles: ReadonlyMap<string, string>;
+  view: NavView;
+  /** Its tasks are not read yet: the grid holds card bones (DESIGN.md §6.6). */
+  reading?: boolean;
+  /** It holds every task it lists: off while This computer's are missing, when nothing says it is empty. */
+  whole?: boolean;
+  local?: LocalListActions;
+  onSelect(target: TaskTarget, trigger?: HTMLElement): void;
+}) {
+  const parted = partArchived(items);
+  const shown = listView(parted.items, view);
+  const archived = view === 'done' ? listView(parted.archived, view) : [];
+  const showRepo = spansRepositories([...shown, ...archived]);
+  const repositoriesById = new Map((local?.repositories ?? NO_REPOSITORIES).map((repository) => [repository.id, repository]));
+  const mixed = listMixesLocations([...shown, ...archived]);
+  const vmOf = (item: ListedTask) => listedCardVM(item, {
+    taskTitles,
+    columnKey: view === 'active' ? 'progress' : view,
+    mixed,
+    ...repositoryIdentity(item, repositoriesById, showRepo)
+  });
+  return (<>
+    {reading || shown.length ? (
+      <Columns kind="grid">
+        {reading ? <><CardSkeleton /><CardSkeleton /></> : taskCards(shown, vmOf, onSelect, local)}
+      </Columns>
+    ) : whole ? <Empty>Nothing here right now.</Empty> : null}
+    {archived.length ? <ArchivedTasks count={archived.length}>{() => <Columns kind="grid">{taskCards(archived, (item) => ({ ...vmOf(item), showState: false }), onSelect, local)}</Columns>}</ArchivedTasks> : null}
+  </>);
+}
 
 /**
  * One task as a card. A task on this computer carries its menu; a runner task's actions go through

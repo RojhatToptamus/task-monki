@@ -12,6 +12,7 @@ import {
   cardPullRequestForTask,
   selectTaskCardRepositoryIdentity,
   shouldShowInboxRepository,
+  tasksForView,
   tasksSpanMultipleRepositories
 } from './taskView';
 import { finishRequirementsForTask, getFinishEvidenceState } from './taskFinish';
@@ -129,6 +130,7 @@ describe('task card view model', () => {
 
     expect(vm.stateLabel).toBe('Run failed');
     expect(vm.stateTone).toBe('error');
+    expect(tasksForView([task], 'review')).toHaveLength(0);
     expect(columnTasks([task], reviewColumn)).toHaveLength(0);
     expect(columnTasks([task], progressColumn)).toHaveLength(1);
     // The banner names the state in the board card's word; its actions say what to do.
@@ -204,6 +206,7 @@ describe('task card view model', () => {
     const progressColumn = BOARD_COLUMNS.find((column) => column.key === 'progress')!;
 
     expect(vm.stateLabel).toBe('Reviewing');
+    expect(tasksForView([task], 'review')).toHaveLength(1);
     expect(columnTasks([task], reviewColumn)).toHaveLength(1);
     expect(columnTasks([task], progressColumn)).toHaveLength(0);
   });
@@ -384,6 +387,7 @@ describe('task card view model', () => {
 
     expect(vm.stateLabel).toBe('Fixing review feedback');
     expect(vm.stateTone).toBe('info');
+    expect(tasksForView([task], 'review')).toHaveLength(0);
     expect(columnTasks([task], reviewColumn)).toHaveLength(0);
     expect(columnTasks([task], progressColumn)).toHaveLength(1);
   });

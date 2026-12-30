@@ -216,8 +216,7 @@ The whole board is the global workflow view. A board is only a named saved filte
 current tasks, using zero or more repository IDs and workflow phases. Empty
 filter lists mean all repositories or all phases. Boards never store task IDs,
 own task membership, or carry workflow state. Editing or deleting a board does
-not mutate any task. The board can also be narrowed to one project, which is such a
-filter without a record.
+not mutate any task.
 
 The new-task attachment flow accepts any file within its size limits, but for names
 that promise secrets. Picked, pasted, and dropped files are copied into an app-managed local
@@ -771,7 +770,7 @@ Archive is blocked while the task's own run or provider request is active.
 The app archives nothing of the person by itself. The one exception is work that a bot led to its end: its folder goes after
 seven days, by the same way and with the same guards as **Remove worktree**, and the task is archived after thirty. Its
 branch stays. If the person wrote into it after its end, it is theirs and nothing of it goes.
-An archived task leaves the lanes of the board. One line, **Archived**, at the foot of
+An archived task leaves the board and the list Done. One line, **Archived**, at the foot of
 what is done opens to those tasks. A saved view that names the phase Archived shows them
 among the others.
 **Archive all** at the head of the Done column archives the finished tasks on this

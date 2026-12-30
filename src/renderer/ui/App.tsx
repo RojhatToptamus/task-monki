@@ -9,7 +9,7 @@ import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { NO_PLACES, step, visit, type Place, type PlaceHistory } from '../model/placeHistory';
 import { boardTasks, countInbox, selectBoardItems } from '../model/taskList';
-import { appViewOf, isLocalView, projectViews, type AppView } from '../model/taskView';
+import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
 import { opensOnChats } from '../model/workspaceLayout';
 import { Button } from '../parts/Button';
 import { Window } from '../parts/Window';
@@ -169,7 +169,7 @@ export function App({ platform }: { platform: Platform }) {
   const appRootRef = useRef<HTMLDivElement>(null);
   const taskNavigationReturnFocusRef = useRef<HTMLElement | null>(null);
   const taskNavigationReturnIdRef = useRef<string | undefined>(undefined);
-  const lastBoardRef = useRef<string>(undefined);
+  const lastTasksViewRef = useRef<{ view: TasksView; boardId?: string }>({ view: 'board' });
 
   // The person's account with the team's hub and, while signed in, the app's one session with it:
   // the lists, a runner task's page and New task's Runner all read it.
@@ -267,7 +267,7 @@ export function App({ platform }: { platform: Platform }) {
       setShown(task);
     };
     const showView = (next: AppView) => {
-      if (next === 'board') lastBoardRef.current = undefined;
+      if (isTasksView(next)) lastTasksViewRef.current = { view: next };
       setView(next);
       setShown(undefined);
       setCreatingDesign(false);
@@ -313,7 +313,7 @@ export function App({ platform }: { platform: Platform }) {
   const shared: AppViewShared = {
     platform, view, shown, history, settingsSection, selectedBoardId, views, viewsAtHub: Boolean(signedInStores), boards, reloadViews, boardEditor, newTaskOpen, newTaskTextDraft, taskModalOpen, finding, creatingDesign,
     settingsRequests, appearance, session, teamOffered: offersTeam(hub, account), runnerCreation,
-    refs: { newTaskButtonRef, appRootRef, taskNavigationReturnFocusRef, taskNavigationReturnIdRef, lastBoardRef },
+    refs: { newTaskButtonRef, appRootRef, taskNavigationReturnFocusRef, taskNavigationReturnIdRef, lastTasksViewRef },
     setShown, setHistory, setSettingsSection, setSelectedBoardId, setView, setBoardEditor, setNewTaskOpen, setNewTaskTextDraft, setTaskModalOpen, setFinding, setCreatingDesign,
     setSettingsRequests, setPreviewThemePreset, changeAppearance, showTask, showView, showTab
   };
@@ -376,8 +376,7 @@ interface AppViewShared {
     appRootRef: RefObject<HTMLDivElement | null>;
     taskNavigationReturnFocusRef: RefObject<HTMLElement | null>;
     taskNavigationReturnIdRef: RefObject<string | undefined>;
-    /** What the board was narrowed to last. */
-    lastBoardRef: RefObject<string | undefined>;
+    lastTasksViewRef: RefObject<{ view: TasksView; boardId?: string }>;
   };
   setShown(task: ShownTask | undefined): void;
   setHistory(update: PlaceHistory | ((current: PlaceHistory) => PlaceHistory)): void;
@@ -417,10 +416,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     () => boardTasks({ ...(local ? { local: local.tasks } : {}), ...(session ? { directory: session.tasks } : {}) }),
     [local?.tasks, session]
   );
-  const repositories = local?.column?.repositories;
-  const projects = useMemo(() => projectViews(repositories ?? []), [repositories]);
-  const narrowed = [...boards, ...projects];
-  const selectedBoard = narrowed.find((board) => board.id === shared.selectedBoardId);
+  const selectedBoard = boards.find((board) => board.id === shared.selectedBoardId);
   const visibleTasks = useMemo(
     () => selectBoardItems(listedTasks, view === 'board' ? selectedBoard : undefined),
     [listedTasks, selectedBoard, view]
@@ -489,16 +485,16 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     });
   };
   const showBoard = (boardId: string) => {
-    refs.lastBoardRef.current = boardId;
+    refs.lastTasksViewRef.current = { view: 'board', boardId };
     shared.setSelectedBoardId(boardId);
     shared.setView('board');
     setShown(undefined);
   };
-  // The rail's Tasks item returns to what the person last chose there.
+  // The rail's Tasks item returns to the view the user last chose there.
   const showTasks = () => {
-    const last = refs.lastBoardRef.current;
-    if (last && narrowed.some(({ id }) => id === last)) showBoard(last);
-    else shared.showView('board');
+    const last = refs.lastTasksViewRef.current;
+    if (last.boardId && boards.some((board) => board.id === last.boardId)) showBoard(last.boardId);
+    else shared.showView(last.view);
   };
   const openSettingsAt = (section?: SettingsSection) => {
     shared.showView('settings');
@@ -526,7 +522,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const { setHistory } = shared;
   useEffect(() => { if (placeNow) setHistory((history) => visit(history, JSON.parse(placeNow) as Place)); }, [placeNow, setHistory]);
   const there = (seen: Place) => (seen.task ? listedTasks.some((item) => item.id === seen.task!.taskId) || Boolean(session?.tasks.some((task) => task.taskId === seen.task!.taskId))
-    : seen.boardId ? narrowed.some((board) => board.id === seen.boardId) : isLocalView(seen.view) ? Boolean(local) && (local?.open?.has(seen) ?? true) : true);
+    : seen.boardId ? boards.some((board) => board.id === seen.boardId) : isLocalView(seen.view) ? Boolean(local) && (local?.open?.has(seen) ?? true) : true);
   const canGo = (by: -1 | 1) => Boolean(step(shared.history, by, there));
   const go = (by: -1 | 1) => {
     const next = step(shared.history, by, there);
@@ -682,7 +678,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const rail = (
     <>
       <RailItem {...RAIL.inbox} count={waiting} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
-      <RailItem {...RAIL.tasks} active={Boolean(openTask) || view === 'board'} onClick={showTasks} />
+      <RailItem {...RAIL.tasks} active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
       {local ? <RailItem {...RAIL.chats} active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
       {offersDesigns ? (
         <RailItem {...RAIL.designs} active={showsView && view === 'designs'}
@@ -837,9 +833,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     <MainColumn
       view={isLocalView(view) ? 'board' : view}
       board={selectedBoard}
-      projects={projects}
       boards={boards}
-      onShowBoard={(id) => (id ? showBoard(id) : shared.showView('board'))}
+      onShowTasksView={shared.showView}
+      onShowBoard={showBoard}
       {...(storesWait || !shared.views ? {} : {
         onNewBoard: () => shared.setBoardEditor('new'),
         // The view as kept, with any repositories it names that This computer does not know.

@@ -38,7 +38,6 @@ What fills the window's sheet: its name, its tabs, one bar of tools, what is wro
 | `titleRef` | `Ref<HTMLHeadingElement>` |  |
 | `field` | `ReactNode` | Lies over the title while it is changed. |
 | `onRename` | `(() => void) \| undefined` | A second press on the title changes it. |
-| `beside` | `ReactNode` | After its title, the choice of what it shows. |
 | `subtitle` | `ReactNode` |  |
 | `about` | `ReactNode` | Under its title, what the page is about: where the work stands, a link. |
 | `status` | `string \| undefined` |  |

@@ -12,7 +12,9 @@ import {
   columnTasks,
   isTaskWorkInFlight,
   stateRestatesColumn,
+  tasksForView,
   type BoardColumnDef,
+  type NavView,
   type TaskCardOptions,
   type TaskCardSource,
   type TaskCardVM
@@ -85,6 +87,19 @@ export function archivable(done: readonly ListedTask[]): { ids: string[]; workin
   const finished = locals(done).filter((task) => task.workflowPhase !== 'ARCHIVED');
   const free = finished.filter((task) => !isTaskWorkInFlight(task));
   return { ids: free.map((task) => task.id), working: finished.length - free.length };
+}
+
+/** Running, In review and Done: a runner task by its phase, as its board column has it. */
+const VIEW_COLUMN: Partial<Record<NavView, BoardColumnDef['key']>> = { active: 'progress', review: 'review', done: 'done' };
+
+export function listView(items: readonly ListedTask[], view: NavView): ListedTask[] {
+  const local = tasksForView(locals(items), view);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const column = BOARD_COLUMNS.find((candidate) => candidate.key === VIEW_COLUMN[view]);
+  return [
+    ...local.map((task) => byId.get(task.id)!),
+    ...runners(items).filter((item) => !column || column.phases.includes(runnerPhase(item.task)))
+  ];
 }
 
 /** A saved view's tasks: its locations, then its repositories (this computer's) and phases. */
