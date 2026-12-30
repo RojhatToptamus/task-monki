@@ -7,9 +7,9 @@ import { Progress } from './progress';
 import { Tooltip } from './Tooltip';
 
 /**
- * The app's frame, the same on every platform: the window's top bar with Back,
- * Forward, a task's title row and New task, the rail, and the page beside it, with the app's own
- * dialogs over all of it. What each place offers is its own; the frame is not.
+ * The app's frame, the same on every platform: the corner with the window's own buttons, Back and Forward, the rail under it,
+ * and the page beside both up to the edges of the window, with the app's own dialogs over all of it. It has no bar: what is
+ * open says its name in the page (`Page`). What each place offers is its own; the frame is not.
  */
 export function Window(props: {
   rootRef?: Ref<HTMLDivElement>;
@@ -19,11 +19,6 @@ export function Window(props: {
   inert: boolean;
   back: { shortcut?: string; disabled: boolean; onClick(): void };
   forward: { shortcut?: string; disabled: boolean; onClick(): void };
-  /** Where a page puts what stands in the bar: its `TitleRow`, or the `ListBar` of a page with a list. */
-  titlebarSlot?: Ref<HTMLDivElement>;
-  /** Which computer shows, where there is more than one. It stands in the bar on every page. */
-  computer?: ReactNode;
-  newTask?: ReactNode;
   rail: ReactNode;
   /** At the foot of the rail. */
   railFoot?: ReactNode;
@@ -33,56 +28,17 @@ export function Window(props: {
   return (
     <div ref={props.rootRef} className="p-window app-shell" {...piece('app')} tabIndex={-1} data-window-chrome={props.windowChrome}>
       <div className="p-body" inert={props.inert ? true : undefined} aria-hidden={props.inert ? true : undefined}>
-        <header className="p-titlebar p-low">
-          {props.windowChrome === 'macos' ? <div className="p-titlebar__traffic-spacer" aria-hidden="true" /> : null}
-          <div className="p-titlebar__nav">
-            <IconButton icon="back" label="Back" {...(props.back.shortcut ? { shortcut: props.back.shortcut } : {})} disabled={props.back.disabled} onPress={props.back.onClick} />
-            <IconButton icon="forward" label="Forward" {...(props.forward.shortcut ? { shortcut: props.forward.shortcut } : {})} disabled={props.forward.disabled} onPress={props.forward.onClick} />
-          </div>
-          {props.titlebarSlot ? <div ref={props.titlebarSlot} className="p-titlebar__slot" /> : <div className="p-titlebar__spacer" />}
-          {props.computer}
-          {props.newTask}
+        <header className="p-corner">
+          <IconButton icon="back" label="Back" {...(props.back.shortcut ? { shortcut: props.back.shortcut } : {})} disabled={props.back.disabled} onPress={props.back.onClick} />
+          <IconButton icon="forward" label="Forward" {...(props.forward.shortcut ? { shortcut: props.forward.shortcut } : {})} disabled={props.forward.disabled} onPress={props.forward.onClick} />
         </header>
-        <div className="p-canvas__content">
-          <nav id="app-navigation" aria-label="Primary" className="p-rail">
-            {props.rail}
-            {props.railFoot ? <div className="p-rail__foot">{props.railFoot}</div> : null}
-          </nav>
-          {props.children}
-        </div>
+        <nav id="app-navigation" aria-label="Primary" className="p-rail">
+          {props.rail}
+          {props.railFoot ? <div className="p-rail__foot">{props.railFoot}</div> : null}
+        </nav>
+        {props.children}
       </div>
       {props.overlays}
-    </div>
-  );
-}
-
-/**
- * A page's title in the window's bar, where the page has no room for one, with its `menu`, a word about its `place` and its
- * `steps`. One that only `echoes` the title of the page stands there once that one is out of sight, and `moves` as it comes
- * while a person scrolls.
- */
-export function TitleRow({ title, titleRef, field, onRename, echoes, shown = true, moves, menu, place, steps }: {
-  title: string;
-  titleRef?: Ref<HTMLHeadingElement>;
-  /** Stands in the place of the title while it is changed. */
-  field?: ReactNode;
-  /** A second press on the title changes it. */
-  onRename?: (() => void) | undefined;
-  echoes?: boolean;
-  shown?: boolean;
-  moves?: boolean;
-  menu?: ReactNode;
-  place?: ReactNode;
-  steps?: ReactNode;
-}) {
-  return (
-    <div className="p-titlerow" data-shown={shown || undefined} data-moves={moves || undefined} inert={shown ? undefined : true} aria-hidden={shown ? undefined : true}>
-      {field ? <div className="p-titlerow__field">{field}</div>
-        : echoes ? <span className="p-titlerow__name" aria-hidden="true" title={title} onDoubleClick={onRename}>{title}</span>
-          : <h1 ref={titleRef} className="p-titlerow__name" tabIndex={titleRef ? -1 : undefined} title={title} onDoubleClick={onRename}>{title}</h1>}
-      {menu}
-      {place ? <span className="p-titlerow__place">{place}</span> : null}
-      {steps}
     </div>
   );
 }
@@ -106,7 +62,7 @@ export function RailItem({ icon, label, tooltip = label, note, current, dot, fai
   onPress?(): void;
 }) {
   const noteId = useId();
-  const drawing = <><Icon name={icon} size={18} />{dot ? <span className="p-rail__dot" aria-hidden="true" /> : null}</>;
+  const drawing = <><Icon name={icon} />{dot ? <span className="p-rail__dot" aria-hidden="true" /> : null}</>;
   return (
     <Tooltip label={tooltip} side="right">
       {progress === undefined ? (
@@ -122,4 +78,9 @@ export function RailItem({ icon, label, tooltip = label, note, current, dot, fai
       )}
     </Tooltip>
   );
+}
+
+/** A choice at the foot of the rail that counts for every page, such as the computer: a `Menu` with a sign, and under it what is chosen, which must always be read. */
+export function RailChoice({ chosen, children }: { chosen: string; children: ReactNode }) {
+  return <div className="p-rail__choice">{children}<span aria-hidden="true" title={chosen}>{chosen}</span></div>;
 }

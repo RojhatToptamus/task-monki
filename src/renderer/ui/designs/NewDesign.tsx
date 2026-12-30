@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { CustomAgentProfile } from '../../../shared/agentProfiles';
 import type { ClipboardAttachmentImage, AttachmentDraftSnapshot, DiscardTaskAttachmentDraftRequest, StageTaskAttachmentBatchRequest } from '../../../shared/attachments';
 import { isWorkRepository, type AgentExecutionSettings, type AgentModel, type AgentRuntimeState, type CreateDesignRequest, type DesignRepositoryInspection, type Repository } from '../../../shared/contracts';
@@ -25,6 +25,7 @@ import { useDownloads } from '../useDownloads';
 import { failureMessage } from '../../model/failureMessage';
 import { FieldError } from '../../parts/Field';
 import { FactLine, Line } from '../../parts/Line';
+import { Page } from '../../parts/Page';
 import { Progress } from '../../parts/progress';
 import { Text } from '../../parts/Text';
 import { Thread } from '../../parts/Thread';
@@ -80,9 +81,10 @@ const DRAFT = 'task-monki.new-design.draft';
  * runner, shown only where there is a choice) and what it starts from (Blank or a repository) are
  * chips in its toolbar, as the model is; a runner chooses its own agent and model and takes no files.
  */
-export function NewDesign({ head, local, runners }: {
-  /** The workspace's head: the history toggle, the title and Close, held while it sends. */
-  head(busy: boolean): ReactNode;
+export function NewDesign({ ref, strip, local, runners }: {
+  ref?: Ref<HTMLElement>;
+  /** The first line of its page: its name and Close, held while it sends. */
+  strip(busy: boolean): ReactNode;
   local?: LocalDesignPlace;
   runners?: RunnerDesignPlaces;
 }) {
@@ -257,7 +259,7 @@ export function NewDesign({ head, local, runners }: {
   ) : null;
 
   return (
-    <Thread starts over={head(submitting)} foot={(
+    <Page {...(ref ? { ref } : {})} fills strip={strip(submitting)}><Thread starts foot={(
       <ChatField starts host={host} chatId={NEW} place={written} about={JSON.stringify([place, repositoryId, teamRow?.repository.id, base?.sha, agentProfileId, runtimeId, model?.id, reasoningEffort])} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})} held={agentsReading || Boolean(browser)}
         settings={{ runtimeId, ...(model ? { model: model.model, modelProvider: model.modelProvider } : {}), reasoningEffort } as AgentExecutionSettings & { runtimeId: string }}
         // The field's own reason says why no agent can make a Design.
@@ -278,7 +280,7 @@ export function NewDesign({ head, local, runners }: {
     )} under={error || (browser && downloads) ? <>
       <FieldError>{error}</FieldError>
       {browser && downloads ? <BrowserDownload download={browser} store={downloads.store} /> : null}
-    </> : null} />
+    </> : null} /></Page>
   );
 }
 

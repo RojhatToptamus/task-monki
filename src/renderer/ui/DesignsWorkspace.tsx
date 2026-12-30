@@ -1,16 +1,7 @@
 import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
-import { type IconName } from '../parts/Icon';
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
-import {
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type SetStateAction
-} from 'react';
+import { Fragment, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type SetStateAction } from 'react';
 import type {
   AgentInteractionDecision,
   AgentExecutionSettings,
@@ -55,12 +46,14 @@ import { Skeleton } from '../parts/Skeleton';
 import { Columns } from '../parts/Columns';
 import { Empty } from '../parts/Empty';
 import { Frame } from '../parts/Frame';
-import { Line } from '../parts/Line';
 import { Notice } from '../parts/Notice';
 import { Page } from '../parts/Page';
-import { Pane } from '../parts/Pane';
+import { DockedPane, Pane, resizeSheet, type SheetLayout } from '../parts/Pane';
+import { Presence } from '../parts/presence';
+import { shortcut } from '../parts/shortcut';
+import { ExpandToggle } from './ExpandToggle';
+import { isWorkShortcut } from './TaskHead';
 import type { ListFrame } from './chat/listFrame';
-import { Segmented } from '../parts/Segmented';
 import {
   focusedPanelWidth,
   persistDesignLayout,
@@ -74,8 +67,8 @@ export interface DesignsWorkspaceProps {
   onInspectRepository?(repositoryId: string): Promise<import('../../shared/contracts').DesignRepositoryInspection>;
 
   agentProfiles?: readonly CustomAgentProfile[];
-  /** The window's bar over the page, whose first part is the list's. */
-  bar: ListFrame['bar'];
+  /** The first line of the page. */
+  strip: ListFrame['strip'];
   /** New Design stands in place of the open one. */
   creating: boolean;
   onCreating(creating: boolean): void;
@@ -172,7 +165,7 @@ export function DesignsWorkspace({
   repositories = [],
   onInspectRepository,
   agentProfiles = [],
-  bar,
+  strip,
   creating,
   onCreating,
   hasDesigns,
@@ -256,11 +249,52 @@ export function DesignsWorkspace({
   };
   const projectModelDiscoveryRef = useRef<string | undefined>(undefined);
   const activeDesignId = project?.design.id ?? selectedDesignId;
-  const filesWidth = filesOpen ? 300 : 0;
-  const contentLayout = designWorkspaceLayout(workspaceWidth - filesWidth);
-  const renderedLayout = contentLayout.availableModes.includes(layout) ? layout : filesOpen ? 'canvas' : 'chat';
-  const maxConversationWidth = Math.max(320, contentLayout.mainWidth - 485);
-  const renderedConversationWidth = Math.min(conversationWidth, maxConversationWidth);
+  const contentLayout = designWorkspaceLayout(workspaceWidth);
+  const renderedLayout = contentLayout.availableModes.includes(layout) ? layout : 'chat';
+  const canvasShows = renderedLayout !== 'chat';
+  const covers = renderedLayout === 'canvas' || (filesOpen && !contentLayout.splitAvailable);
+  const maxConversationWidth = Math.max(CHAT_LEAST, contentLayout.mainWidth - CANVAS_LEAST);
+  // The person chose how wide the chat is. The sheet beside it has the rest, or the width of a list of files while it holds only those.
+  const chatWidth = Math.min(conversationWidth, maxConversationWidth);
+  const filesAlone = filesOpen && (!canvasShows || (covers ? contentLayout.mainWidth : contentLayout.mainWidth - chatWidth) < CANVAS_LEAST + FILES_WIDTH);
+  const sheet: SheetLayout = {
+    docked: contentLayout.splitAvailable, room: contentLayout.mainWidth,
+    ...(filesOpen && !canvasShows ? { width: FILES_WIDTH, minWidth: FILES_WIDTH, maxWidth: FILES_WIDTH, usual: FILES_WIDTH, setWidth: () => undefined } : {
+      width: contentLayout.mainWidth - chatWidth, minWidth: CANVAS_LEAST, maxWidth: contentLayout.mainWidth - CHAT_LEAST, usual: contentLayout.mainWidth - 380,
+      setWidth: (width) => {
+        setConversationWidth(contentLayout.mainWidth - width);
+        persistFocusedPanelWidth('design-conversation', contentLayout.mainWidth - width);
+      }
+    })
+  };
+  const chooseLayout = (next: DesignWorkspaceLayoutMode) => {
+    setLayout(next);
+    persistDesignLayout(next);
+  };
+  // One step at one place shows the canvas and puts it away, so the focus goes over to its other half.
+  const canvasSheet = useRef<HTMLDivElement>(null);
+  const door = useRef<HTMLButtonElement>(null);
+  const shut = useRef<HTMLButtonElement>(null);
+  const pressed = useRef(false);
+  const toggleCanvas = () => {
+    pressed.current = true;
+    chooseLayout(canvasShows ? 'chat' : contentLayout.splitAvailable ? 'split' : 'canvas');
+  };
+  useLayoutEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    (canvasShows ? shut : door).current?.focus({ preventScroll: true });
+  }, [canvasShows]);
+  const onCanvasKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || !project || !isWorkShortcut(event)) return;
+    event.preventDefault();
+    toggleCanvas();
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => onCanvasKey(event);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
   const projectRuntime = project
     ? runtimes.find(
         (runtime) => runtime.preflight.runtime.id === project.task.runtimeId
@@ -329,13 +363,16 @@ export function DesignsWorkspace({
   useLayoutEffect(() => {
     const workspace = workspaceRef.current;
     if (!workspace) return;
-    const update = () => {
-      setWorkspaceWidth(workspace.getBoundingClientRect().width);
-    };
+    // From where the page begins to the edge of the window, whatever stands beside the chat now.
+    const update = () => setWorkspaceWidth(window.innerWidth - workspace.getBoundingClientRect().left - SHEET_AIR);
     update();
     const observer = new ResizeObserver(update);
     observer.observe(workspace);
-    return () => observer.disconnect();
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
   }, []);
 
   // Only where the page may create: This computer's form, or a runner's.
@@ -344,7 +381,7 @@ export function DesignsWorkspace({
   // The page stands as its skeleton while it is read, and says so.
   const reading = !showCreate && !error && loading && !project;
 
-  const bare = (said: ReactNode, notice?: ReactNode) => <Page ref={workspaceRef} notice={notice}>{bar({ name: '' })}{said}</Page>;
+  const bare = (said: ReactNode, notice?: ReactNode) => <Page ref={workspaceRef} notice={notice} strip={strip({ name: '' })}>{said}</Page>;
   if (showCreate) {
     const done = () => onCreating(false);
     // A composer shown for an empty list stays while it sends: a Design listed meanwhile, such as
@@ -356,9 +393,8 @@ export function DesignsWorkspace({
       done();
     };
     return (
-      <Page ref={workspaceRef} fills>
-        <NewDesign
-          head={(busy) => bar({ name: 'New Design', end: hasDesigns ? (
+        <NewDesign ref={workspaceRef}
+          strip={(busy) => strip({ name: 'New Design', end: hasDesigns ? (
             <IconButton icon="close" label="Close new Design" disabled={busy} onPress={done} />
           ) : null })}
           {...(onCreateDesign ? { local: {
@@ -370,23 +406,34 @@ export function DesignsWorkspace({
           } } : {})}
           {...(runnerDesigns ? { runners: { ...runnerDesigns, onCreate: (input, shows) => sent(() => runnerDesigns.onCreate(input, shows)) } } : {})}
         />
-      </Page>
     );
   }
   if (stranded) return bare(null, <Notice action={stranded.action ? <Button onPress={stranded.action.onClick}>{stranded.action.label}</Button> : null}>Its runner was removed, so this Design cannot continue.</Notice>);
   if (error) return bare(null, <Notice action={onRetryLoad ? <Button onPress={onRetryLoad}>Try again</Button> : null}>{error}</Notice>);
   if (reading) {
     return (
-      <Page ref={workspaceRef} fills busy>
-        {bar({ name: '', end: activeDesignId ? <DesignLayouts layout={renderedLayout} available={contentLayout.availableModes} filesOpen={filesOpen} /> : null })}
-        <Skeleton>{activeDesignId ? <DesignContentSkeleton layout={renderedLayout} width={renderedConversationWidth} /> : null}</Skeleton>
-      </Page>
+      <Fragment>
+        <Page ref={workspaceRef} fills busy strip={strip({ name: '' })}>
+          <Skeleton>{activeDesignId ? <ChatSkeleton placeholder="Describe the next change" /> : null}</Skeleton>
+        </Page>
+        {activeDesignId && canvasShows ? (
+          <DockedPane layout={sheet} covers={covers} label="the canvas">
+            <Pane label="Design canvas" fills views={<></>} steps={<DesignCanvasViewTools device="desktop" />}><Skeleton><Frame label="Preview" device="desktop" /></Skeleton></Pane>
+          </DockedPane>
+        ) : null}
+      </Fragment>
     );
   }
   if (!project) return bare(<Empty>Choose a Design from the list, or make a new one.</Empty>);
-  return (
-    <Page ref={workspaceRef} fills>
-      {bar({
+  const references = project.references.filter((reference) => reference.state === 'ACTIVE').length;
+  const files = <Button opens={filesOpen} controls="design-files-drawer" onPress={() => setFilesOpen((open) => !open)}>{references ? `References ${references}` : 'References'}</Button>;
+  const sheetSteps = <>
+    {covers ? files : null}
+    {contentLayout.splitAvailable ? <ExpandToggle expanded={covers} subject="the canvas" onToggle={(animate) => resizeSheet(canvasSheet.current, () => chooseLayout(covers ? 'split' : 'canvas'), animate)} /> : null}
+    <CanvasDoor ref={shut} open onPress={toggleCanvas} />
+  </>;
+  return <>
+    <Page ref={workspaceRef} fills strip={strip({
         name: project.design.title, ...(isWorkRepository(project.repository) ? { repository: project.repository.name } : {}),
         more: [
           ...(onOpenDesignLocation ? [{ id: 'folder', label: 'Open in Finder', disabled: project.currentWorktree?.status !== 'PRESENT', onSelect: () => {
@@ -397,67 +444,53 @@ export function DesignsWorkspace({
             if (revision) void onDuplicateDesign(project.design.id, revision.id).catch(() => undefined);
           } }
         ],
-        end: <>
-          {headerExtra}
-          <DesignLayouts layout={renderedLayout} available={contentLayout.availableModes} filesOpen={filesOpen}
-            references={project.references.filter((reference) => reference.state === 'ACTIVE').length}
-            onLayout={(next) => {
-              setLayout(next);
-              persistDesignLayout(next);
-            }}
-            onFiles={() => setFilesOpen((open) => !open)} />
-        </>
-      })}
-      <Columns kind="panes">
-        <Columns kind={renderedLayout === 'split' ? {
-          label: 'Resize Design conversation', width: renderedConversationWidth, min: 320, max: maxConversationWidth, usual: 380,
-          onWidth: (width) => {
-            setConversationWidth(width);
-            persistFocusedPanelWidth('design-conversation', width);
-          }
-        } : 'panes'}>
-          {renderedLayout !== 'canvas' ? (
-            <DesignChat
-              key={project.design.id}
-              project={project}
-              place={place}
-              model={projectModel}
-              refineUnavailableReason={refineUnavailableReason}
-              held={agentsReading}
-              onSubmit={(id, message, referenceIds, attachmentDraftId) =>
-                onSubmitRefinement(
-                  project.design.id,
-                  id,
-                  message,
-                  referenceIds,
-                  attachmentDraftId
-                )
-              }
-              onStageAttachmentBatch={onStageAttachmentBatch}
-              onDiscardAttachmentDraft={(draftId) =>
-                onDiscardAttachmentDraft({ draftId })
-              }
-              onReadClipboardImage={onReadClipboardImage}
-              onReadAttachment={onReadAttachment}
-              onPreviewOpenChange={setAttachmentPreviewOpen}
-              onReadDraftAttachment={(attachmentId) =>
-                onReadDesignDraftAttachment(project.design.id, attachmentId)
-              }
-              onStop={(turnId) => onStopTurn(project.design.id, turnId)}
-              onLoadEarlier={() => onLoadEarlier(project.design.id)}
-              onRespond={onRespondToInteraction}
-              onRestore={(revisionId) =>
-                onRestoreRevision(project.design.id, revisionId)
-              }
-              onDuplicate={(revisionId) =>
-                onDuplicateDesign(project.design.id, revisionId)
-              }
-              onOpenReferences={() => setFilesOpen(true)}
-              {...(onReadTurnDiff ? { onReadTurnDiff: (runId) => onReadTurnDiff(project.design.id, runId) } : {})}
-              {...(onSeen ? { onSeen: () => onSeen(project.design.id) } : {})}
-            />
-          ) : null}
-          {renderedLayout !== 'chat' ? (
+        end: <>{headerExtra}{files}</>,
+        ...(canvasShows ? {} : { door: <CanvasDoor ref={door} open={false} onPress={toggleCanvas} /> })
+      })}>
+      <DesignChat
+        key={project.design.id}
+        project={project}
+        place={place}
+        model={projectModel}
+        refineUnavailableReason={refineUnavailableReason}
+        held={agentsReading}
+        onSubmit={(id, message, referenceIds, attachmentDraftId) =>
+          onSubmitRefinement(
+            project.design.id,
+            id,
+            message,
+            referenceIds,
+            attachmentDraftId
+          )
+        }
+        onStageAttachmentBatch={onStageAttachmentBatch}
+        onDiscardAttachmentDraft={(draftId) =>
+          onDiscardAttachmentDraft({ draftId })
+        }
+        onReadClipboardImage={onReadClipboardImage}
+        onReadAttachment={onReadAttachment}
+        onPreviewOpenChange={setAttachmentPreviewOpen}
+        onReadDraftAttachment={(attachmentId) =>
+          onReadDesignDraftAttachment(project.design.id, attachmentId)
+        }
+        onStop={(turnId) => onStopTurn(project.design.id, turnId)}
+        onLoadEarlier={() => onLoadEarlier(project.design.id)}
+        onRespond={onRespondToInteraction}
+        onRestore={(revisionId) =>
+          onRestoreRevision(project.design.id, revisionId)
+        }
+        onDuplicate={(revisionId) =>
+          onDuplicateDesign(project.design.id, revisionId)
+        }
+        onOpenReferences={() => setFilesOpen(true)}
+        {...(onReadTurnDiff ? { onReadTurnDiff: (runId) => onReadTurnDiff(project.design.id, runId) } : {})}
+        {...(onSeen ? { onSeen: () => onSeen(project.design.id) } : {})}
+      />
+    </Page>
+    <Presence>{canvasShows || filesOpen ? (
+      <DockedPane ref={canvasSheet} layout={sheet} covers={covers} label="the canvas">
+        <Columns kind="panes">
+          {filesAlone ? null : (
             <DesignCanvas
               key={`canvas:${project.design.id}`}
               project={project}
@@ -466,7 +499,9 @@ export function DesignsWorkspace({
                   {...(onOpenDesignLocation ? { onOpenLocation: () => project.currentWorktree ? onOpenDesignLocation(project.design.id, project.currentWorktree.id) : Promise.resolve() } : {})}
                   onModalOpenChange={setPreviewSetupModalOpen} />
               ) : undefined}
-              conversationVisible={renderedLayout === 'split'}
+              conversationVisible={!covers}
+              {...(covers ? { name: { title: project.design.title } } : {})}
+              sheetSteps={sheetSteps}
               setupRequired={Boolean(project.repositorySetup?.blocker) || (project.revisions.length === 0 && project.turns.some((turn) => !turn.runId && !turn.outcome))}
               desktopAvailable={desktopCanvasAvailable}
               {...(frame ? { frame } : {})}
@@ -495,70 +530,46 @@ export function DesignsWorkspace({
               }
               onOpen={onOpenCanvas}
             />
+          )}
+          {filesOpen ? (
+            <DesignFilesDrawer
+              project={project}
+              models={models}
+              selectedReferenceIds={selectedReferenceIds}
+              onSelectionChange={setSelectedReferenceIds}
+              onClose={() => setFilesOpen(false)}
+              onPreviewOpenChange={setAttachmentPreviewOpen}
+              onStageAttachmentBatch={onStageAttachmentBatch}
+              onDiscardAttachmentDraft={onDiscardAttachmentDraft}
+              onReadClipboardImage={onReadClipboardImage}
+              onAddReferences={async (draftId) => {
+                const referenceIds = await onAddReferences(project.design.id, draftId);
+                setSelectedReferenceIds((current) => [
+                  ...current,
+                  ...referenceIds.filter((referenceId) => !current.includes(referenceId))
+                ]);
+              }}
+              onRemoveReference={(referenceId) =>
+                onRemoveReference(project.design.id, referenceId)
+              }
+              onImportReferenceAsset={(referenceId) =>
+                onImportReferenceAsset(project.design.id, referenceId)
+              }
+            />
           ) : null}
         </Columns>
-        {filesOpen ? (
-          <DesignFilesDrawer
-            project={project}
-            models={models}
-            selectedReferenceIds={selectedReferenceIds}
-            onSelectionChange={setSelectedReferenceIds}
-            onClose={() => setFilesOpen(false)}
-            onPreviewOpenChange={setAttachmentPreviewOpen}
-            onStageAttachmentBatch={onStageAttachmentBatch}
-            onDiscardAttachmentDraft={onDiscardAttachmentDraft}
-            onReadClipboardImage={onReadClipboardImage}
-            onAddReferences={async (draftId) => {
-              const referenceIds = await onAddReferences(project.design.id, draftId);
-              setSelectedReferenceIds((current) => [
-                ...current,
-                ...referenceIds.filter((referenceId) => !current.includes(referenceId))
-              ]);
-            }}
-            onRemoveReference={(referenceId) =>
-              onRemoveReference(project.design.id, referenceId)
-            }
-            onImportReferenceAsset={(referenceId) =>
-              onImportReferenceAsset(project.design.id, referenceId)
-            }
-          />
-        ) : null}
-      </Columns>
-    </Page>
-  );
+      </DockedPane>
+    ) : null}</Presence>
+  </>;
 }
 
-/** A Design's panes while it is read, in its own split: its conversation and composer, and its canvas's frame. */
-function DesignContentSkeleton({ layout, width }: { layout: DesignWorkspaceLayoutMode; width: number }) {
-  return (
-    <Columns kind="panes">
-      <Columns kind={layout === 'split' ? { label: 'Resize Design conversation', width, min: width, max: width, usual: width, onWidth: () => undefined } : 'panes'}>
-        {layout !== 'canvas' ? <Pane label="Design conversation" fills><ChatSkeleton placeholder="Describe the next change" /></Pane> : null}
-        {layout !== 'chat' ? (
-          <Pane label="Design canvas" fills views={<></>} steps={<DesignCanvasViewTools device="desktop" />}><Frame label="Preview" device="desktop" /></Pane>
-        ) : null}
-      </Columns>
-    </Columns>
-  );
+/** Shows the canvas beside the chat and puts it away, at one place of the window: the end of its first line. */
+function CanvasDoor({ ref, open, onPress }: { ref: Ref<HTMLButtonElement>; open: boolean; onPress(): void }) {
+  return <IconButton ref={ref} icon="panel" label={open ? 'Hide the canvas' : 'Show the canvas'} shortcut={shortcut('B', { shift: true })} opens={open} onPress={onPress} />;
 }
 
-/** What only a Design has at the end of the bar: how its chat and its canvas share the sheet, and its references. Without steps they stand and wait. */
-function DesignLayouts({ layout, available, filesOpen, references, onLayout, onFiles }: {
-  layout: DesignWorkspaceLayoutMode;
-  available: readonly DesignWorkspaceLayoutMode[];
-  filesOpen: boolean;
-  references?: number;
-  onLayout?(layout: DesignWorkspaceLayoutMode): void;
-  onFiles?(): void;
-}) {
-  return (
-    <Line>
-      <Segmented label="Design layout" value={layout} disabled={!onLayout} onChange={(option) => onLayout?.(option)} options={available.map((option) => ({ value: option, ...LAYOUTS[option] }))} />
-      <Button opens={filesOpen} controls="design-files-drawer" disabled={!onFiles} onPress={onFiles}>{references ? `References ${references}` : 'References'}</Button>
-    </Line>
-  );
-}
-
-const LAYOUTS: Record<DesignWorkspaceLayoutMode, { icon: IconName; label: string }> = {
-  chat: { icon: 'chats', label: 'Chat only' }, split: { icon: 'side-by-side', label: 'Chat and canvas' }, canvas: { icon: 'designs', label: 'Canvas only' }
-};
+/** The ground at the edge of the window. */
+const SHEET_AIR = 8;
+const CHAT_LEAST = 320;
+const CANVAS_LEAST = 460;
+const FILES_WIDTH = 300;

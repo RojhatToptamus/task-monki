@@ -8,9 +8,9 @@ import type {
 } from '../../shared/contracts';
 import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
-import { Bone, Skeleton } from '../parts/Skeleton';
-import { tasksHead, tasksTabId } from './TasksHead';
-import { InboxSkeleton, inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
+import { Skeleton } from '../parts/Skeleton';
+import { tasksHead } from './TasksHead';
+import { InboxSkeleton, TaskBoard, TaskInbox, type TaskTarget } from './TaskLists';
 import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
 import type { TeamSettingsProps } from './team/TeamSettings';
 import type { LocalBots } from '../model/bot/botInbox';
@@ -18,7 +18,7 @@ import type { RunnerIdentities } from '../api/runnerConnections';
 import { FirstLaunchSetup } from './FirstLaunchSetup';
 import { Page } from '../parts/Page';
 import { EmptyBoard } from './team/EmptyBoard';
-import { isTasksView, type NavView, type TasksView } from '../model/taskView';
+import type { NavView } from '../model/taskView';
 import { Notice } from '../parts/Notice';
 
 /**
@@ -48,9 +48,11 @@ export interface LocalColumnProps {
 interface MainColumnProps {
   view: NavView;
   board?: Board;
-  boards: Board[];
-  onShowTasksView(view: TasksView): void;
-  onShowBoard?(boardId: string): void;
+  /** Each project as a view of its own, where there is more than one. */
+  projects: readonly Board[];
+  boards: readonly Board[];
+  /** Without an id, everything. */
+  onShowBoard?(boardId: string | undefined): void;
   /** Saved views are this computer's: it adds and edits them. */
   onNewBoard?(): void;
   onEditBoard?(board: Board): void;
@@ -59,6 +61,8 @@ interface MainColumnProps {
   /** The signed-in person, whose runner tasks' requests and agent wait on them. */
   personId?: string;
   error?: string;
+  /** The main step of the lists of tasks. */
+  newTask: ReactNode;
   onSelect(target: TaskTarget, trigger?: HTMLElement): void;
   local?: LocalColumnProps;
   /** The team's hub, where the app offers one: Settings' Team, or Account and each team. */
@@ -85,14 +89,15 @@ export type ListsWait = { content: ReactNode } | { status: string } | { notice: 
 export function MainColumn({
   view,
   board,
+  projects,
   boards,
-  onShowTasksView,
   onShowBoard,
   onNewBoard,
   onEditBoard,
   items,
   personId,
   error,
+  newTask,
   onSelect,
   local,
   team,
@@ -146,10 +151,9 @@ export function MainColumn({
       />
     );
   }
-  if (!isTasksView(view)) {
+  if (view === 'inbox') {
     return (
-      <Page title="Inbox" width="work" status={status} notice={notice} busy={reading}
-        subtitle={waitContent ? undefined : reading ? <Bone size="short" /> : inboxSubtitle(items, personId, local?.bots)}>
+      <Page title="Inbox" width="column" status={status} notice={notice} busy={reading}>
         {waitContent ?? (reading ? <InboxSkeleton /> : (
           <TaskInbox
             items={items}
@@ -163,16 +167,15 @@ export function MainColumn({
       </Page>
     );
   }
-  // The view's own lists; while they are read, the same lists stand as their skeleton (DESIGN.md §6.6).
-  const lists = view === 'board' ? (
+  // While its tasks are read, the board stands as its skeleton (DESIGN.md §6.6).
+  const lists = (
     <TaskBoard items={items} {...(board ? { board } : {})} taskTitles={taskTitles} whole={whole} reading={reading} {...(local?.bots ? { waitsAfter: local.bots.after } : {})}
-      // A saved view with no task filters them out; only the whole board is a team's first run.
+      // A view with no task filters them out; only the whole board is a team's first run.
       {...(!board && onSetUpTeam ? { empty: <EmptyBoard {...(team?.session ? { session: team.session } : {})} onSetUp={onSetUpTeam} /> } : {})}
       {...(cards ? { local: cards } : {})} onSelect={onSelect} />
-  ) : <TaskCardGrid items={items} taskTitles={taskTitles} view={view} whole={whole} reading={reading} {...(cards ? { local: cards } : {})} onSelect={onSelect} />;
+  );
   return (
-    <Page {...tasksHead({ view, board, boards, onShowTasksView, onShowBoard, onNewBoard, onEditBoard })} status={status} notice={notice} busy={reading}
-      panel={{ id: 'tasks-view-panel', tab: tasksTabId(view, board) }}>
+    <Page {...tasksHead({ board, projects, boards, onShowBoard, onNewBoard, onEditBoard, newTask })} status={status} notice={notice} busy={reading}>
       {waitContent ?? (reading ? <Skeleton>{lists}</Skeleton> : lists)}
     </Page>
   );

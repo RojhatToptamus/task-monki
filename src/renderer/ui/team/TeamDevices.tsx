@@ -29,7 +29,7 @@ export function TeamDevices({ devices, change }: {
       <Card>
         <Table label="Signed-in devices" columns={['Device', 'Signed in', { label: 'Actions', kind: 'steps' }]} rows={orderedDevices(devices).map((device) => ({
           key: device.id, note: device.current ? ownDeviceWord(device.userAgent) : undefined,
-          cells: [deviceLabel(device.userAgent), <Text key="time" tone="soft" title={new Date(device.createdAt).toLocaleString()}>{clockOrDay(device.createdAt)?.text}</Text>, device.current ? null : (
+          cells: [deviceLabel(device.userAgent), <Text key="time" tone="quiet" title={new Date(device.createdAt).toLocaleString()}>{clockOrDay(device.createdAt)?.text}</Text>, device.current ? null : (
             <Menu key="menu" label={`Actions for ${deviceLabel(device.userAgent)}`} tooltip="More actions" side="bottom"
               items={[{ label: 'Sign out', danger: true, onSelect: () => signOut(device) }]} />
           )]

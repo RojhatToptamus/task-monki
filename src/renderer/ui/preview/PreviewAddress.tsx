@@ -31,7 +31,7 @@ export function PreviewAddressActions({ name, address, label, onOpen }: {
   const notify = useNotify();
   return (
     <Line>
-      <Text role="code" tone="soft" lines={1} title={address.url}>{label ?? address.text}</Text>
+      <Text role="code" tone="quiet" lines={1} title={address.url}>{label ?? address.text}</Text>
       {onOpen ? <IconButton icon="outside" label={`Open ${name}`} onPress={() => onOpen(address)} /> : null}
       <IconButton copies={address.url} label={`Copy address of ${name}`} onFail={() => notify('The address could not be copied.', 'error')} />
     </Line>

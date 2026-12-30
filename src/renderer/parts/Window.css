@@ -1,40 +1,26 @@
-/* The window: the title bar and the rail share the ground and read as one frame around the page, so nothing parts them.
+/* The window is the ground. On it lie the corner, the rail and the list, and each page is a sheet with the ground around it (DESIGN.md
+   §11.2). One line goes across the top of all of them, and moves the window: the corner reaches into the page (`--p-strip-start`), and so
+   do the buttons of Windows and Linux (`--p-buttons`). Those have one opaque color, so there the sheet goes up to its corner.
    Positioned, so what stands unseen deep in a page that scrolls is cut here and never makes the document longer. */
-.p-window { --p-titlebar-h: 44px; --p-rail-w: 56px; position: relative; height: 100vh; overflow: hidden; background-color: var(--ground); color: var(--text); font-family: var(--font-ui); }
-.p-body { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; }
+.p-window { --p-air: 8px; --p-air-end: 8px; --p-line: 36px; --p-top: calc(2 * var(--p-air) + var(--p-line)); --p-rail-w: 72px; --p-corner-end: 65px; --p-strip-start: calc(var(--p-corner-end) - var(--p-rail-w) + 16px); --p-buttons: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))); position: relative; height: 100vh; overflow: hidden; background-color: var(--ground); color: var(--text); font-family: var(--font-ui); }
+.p-window:is([data-window-chrome='windows'], [data-window-chrome='linux']) { --p-air: 0px; --p-air-end: 0px; --p-line: 44px; --p-sheet-corner: 0px; }
+/* macOS draws its buttons first, and Back's ground begins where they end. */
+.p-window[data-window-chrome='macos'] { --p-lights: max(68px, calc(env(titlebar-area-x, 0px) - 10px)); --p-corner-end: calc(var(--p-lights) + 68px); }
+.p-body { position: relative; display: flex; width: 100%; height: 100%; overflow: hidden; }
+/* Over a list or a panel that lies over the page, at the same place on every page. */
+.p-corner { position: absolute; z-index: calc(var(--layer-overlay) + 1); top: 0; left: 0; display: flex; align-items: center; justify-content: end; gap: 2px; width: var(--p-corner-end); height: var(--p-top); user-select: none; -webkit-app-region: drag; }
 
-.p-titlebar { --titlebar-end: max(8px, calc(8px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))); position: relative; display: flex; flex: none; align-items: center; gap: 8px; height: var(--p-titlebar-h); padding: 0 var(--titlebar-end) 0 10px; user-select: none; -webkit-app-region: drag; }
-.p-titlebar :is(button, input, textarea, a) { -webkit-app-region: no-drag; }
-/* Back's sign stands on the line of the page's words, or its ground begins where the window's buttons end. */
-.p-titlebar__traffic-spacer { flex: 0 0 max(54px, calc(env(titlebar-area-x, 0px) - 18px)); height: 100%; pointer-events: none; }
-.p-titlebar__nav { display: inline-flex; align-items: center; gap: 2px; }
-.p-titlebar__slot { display: flex; flex: 1; min-width: 0; }
-.p-titlebar__spacer { flex: 1; }
-/* The title gives way before what stands after it. It rises in as the title of the page scrolls away, and leaves faster than it came. */
-.p-titlerow { --p-hang: 0; display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: 8px; }
-.p-titlerow > * { flex: none; }
-.p-titlerow > .p-titlerow__name { flex: 0 1 auto; min-width: 0; max-width: 48vw; margin: 0; overflow: hidden; outline: 0; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); line-height: var(--lh-ui); text-overflow: ellipsis; white-space: nowrap; }
-.p-titlerow > .p-titlerow__field { --p-control: var(--h-toolbar); --p-control-inset: 8px; --p-control-corner: var(--r-xs); flex: 0 1 auto; width: min(320px, 48vw); min-width: 0; margin-left: -8px; }
-.p-titlerow__place { margin-left: 8px; }
-.p-titlerow:not([data-shown]) { opacity: 0; transform: translateY(6px); }
-.p-titlerow[data-moves] { transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
-.p-titlerow[data-moves][data-shown] { transition-duration: var(--motion-standard); }
+/* A sheet. A hairline keeps its corners clear where the step to the ground is small. */
+.p-body > :not(.p-rail, .p-corner) { flex: 1; min-width: 0; margin: var(--p-air) var(--p-air-end) 8px 0; border-radius: var(--r-md) var(--p-sheet-corner, var(--r-md)) var(--p-sheet-corner, var(--r-md)) var(--r-md); background-color: var(--surface); box-shadow: 0 0 0 1px var(--hair); overflow: hidden; }
 
-/* A page is one sheet, inset from the edges of the window (DESIGN.md 11.2). A hairline keeps its corner clear where the step
-   to the ground is small. */
-.p-canvas__content { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
-.p-canvas__content > :not(.p-rail) { flex: 1; min-width: 0; margin: 0 8px 8px 0; border-radius: var(--r-md); background-color: var(--surface); box-shadow: 0 0 0 1px var(--hair); overflow: hidden; }
-
-/* Under a panel that covers it, the page leaves the order of the keys. */
-.p-canvas__content:has(> [data-expanded]:not([data-expand-motion])) > :not(.p-rail, [data-expanded]) { visibility: hidden; }
-
-/* Its first place stands at the top of the clipped frame. */
-.p-rail { --p-halo: var(--focus-halo-inset); --icon-line: 1; --icon-mark: var(--waiting); display: flex; flex: 0 0 var(--p-rail-w); flex-direction: column; align-items: center; gap: 4px; width: var(--p-rail-w); padding-bottom: 8px; }
-.p-rail__foot { display: grid; gap: 4px; margin-top: auto; }
+/* Its first place stands on the line of a page's title. */
+.p-rail { --p-halo: var(--focus-halo-inset); --icon-mark: var(--waiting); display: flex; flex: 0 0 var(--p-rail-w); flex-direction: column; align-items: center; gap: 4px; width: var(--p-rail-w); padding: calc(var(--p-air) + var(--p-line) + 8px) 0 12px; }
+.p-rail__foot { display: grid; justify-items: center; gap: 4px; margin-top: auto; }
 .p-rail__item { position: relative; display: grid; flex: none; place-items: center; width: var(--h-control); height: var(--h-control); border-radius: var(--r); background: none; color: var(--muted); }
 @media (hover: hover) { button.p-rail__item:hover:not([aria-current]) { background-color: var(--hover); color: var(--text); } }
 button.p-rail__item:active { background-image: linear-gradient(var(--press), var(--press)); color: var(--text); }
 .p-rail__item[aria-current] { background-color: var(--sel); color: var(--text); }
 .p-rail__item[data-failed] { color: var(--blocked-ink); }
 .p-rail__dot { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--accent); box-shadow: 0 0 0 2px var(--ground); }
-@media (max-resolution: 1.2dppx) { .p-rail { --icon-line: 1.1; } }
+.p-rail__choice { --p-control: var(--h-control); display: grid; justify-items: center; width: var(--p-rail-w); padding: 0 6px 4px; }
+.p-rail__choice > span { display: -webkit-box; max-width: 100%; overflow: hidden; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); text-align: center; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

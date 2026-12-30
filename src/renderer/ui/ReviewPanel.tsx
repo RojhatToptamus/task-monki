@@ -9,7 +9,7 @@ import { effectiveReviewFindings, type EffectiveReviewFinding } from '../../shar
 import type { ReviewActivityViewModel } from '../model/reviewActivity';
 import { FINDING_LEVELS } from '../model/findings';
 import { formatTaskActivityTimestamp } from './TaskActivityPanel';
-import { reviewedCode, reviewedCodeText, type ReviewedCode } from '../model/reviewedCode';
+import { reviewedCode, type ReviewedCode } from '../model/reviewedCode';
 import type { Tone } from '../model/viewTypes';
 import { useClock } from './chat/useClock';
 import { inkOf } from './ink';
@@ -17,7 +17,7 @@ import { Button } from '../parts/Button';
 import { Notice } from '../parts/Notice';
 import { State } from '../parts/State';
 import { Code } from '../parts/Code';
-import { Group } from '../parts/Group';
+import { Section } from '../parts/Section';
 import { Line } from '../parts/Line';
 import { Quote } from '../parts/Quote';
 import { Stack } from '../parts/Stack';
@@ -72,7 +72,7 @@ export function ReviewPanel({
   failure?: string;
   /** The reviewing runtime's name, so its summary is never read as Task Monki's verdict. */
   reviewerName?: string;
-  /** Opens the Review tab, where the findings sit on the code. */
+  /** Opens the Review, where the findings sit on the code. */
   onOpenReview?(): void;
   /**
    * Said in place of a running review's live state while its runner is away: the review is
@@ -89,26 +89,33 @@ export function ReviewPanel({
   if (effectiveStatus === 'RUNNING') {
     const held = actionBusy ? 'Review action is in progress.' : reviewPending ? 'Review is starting.' : reviewRun ? undefined : 'No running review is available.';
     return (
-      <Group title="Agent review" steps={away ? <Text role="note">{away}</Text> : <>
+      <Section title="Agent review" steps={away ? <Text role="note">{away}</Text> : <>
         {reviewRun ? <Elapsed since={reviewRun.startedAt} /> : null}
         {onStopReview ? <Button held={held} disabled={Boolean(held)} onPress={() => { if (reviewRun) onStopReview(reviewRun.id); }}>Stop</Button> : null}
       </>}>
         {code ? <Text role="note">Reads <ReviewedCodeLabel code={code} /></Text> : null}
-        <Quote from={reviewerName}><Text tone="soft" live>{reviewActivity?.label ?? 'Reading the changes.'}</Text></Quote>
-      </Group>
+        <Quote from={reviewerName}><Text tone="quiet" live>{reviewActivity?.label ?? 'Reading the changes.'}</Text></Quote>
+      </Section>
     );
   }
   // Where the Now panel names the failure, this section does not say it again.
   const body = effectiveStatus === 'FAILED' && !showVerdict ? undefined : reviewBody(reviewGate, reviewRun, failure);
   const findings = effectiveReviewFindings(reviewGate.result, reviewGate.findingDecisions ?? []);
+  // The next step says what was found already, so one line is left: who read which code, and when.
+  if (!showVerdict && effectiveStatus === 'NEEDS_CHANGES' && findings.length > 0) {
+    return (
+      <Section title={<>{reviewerName} reviewed {code ? <ReviewedCodeLabel code={code} /> : 'the changes'}, {formatReviewTime(reviewRun?.endedAt ?? reviewGate.updatedAt)}</>}
+        steps={onOpenReview ? <Button onPress={onOpenReview}>Open review</Button> : undefined}>{null}</Section>
+    );
+  }
   return (
-    <Group title="Agent review" steps={<>
+    <Section title="Agent review" steps={<>
       {showVerdict ? <State tone={inkOf(ui.tone)}>{ui.label}</State> : null}
       {onOpenReview && findings.length > 0 ? <Button onPress={onOpenReview}>Open review</Button> : null}
     </>}>
       <Stack gap="items">
         {body?.source === 'reviewer' ? <Quote from={reviewerName} lines={5}>{body.text}</Quote>
-          : body ? <Text block tone="soft">{body.text}</Text> : null}
+          : body ? <Text block tone="quiet">{body.text}</Text> : null}
         {effectiveStatus !== 'NOT_RUN' ? (
           // When the review ran; the gate's own time moves when it goes out of date or back.
           <Text role="note">Reviewed {code ? <><ReviewedCodeLabel code={code} />, </> : null}{formatReviewTime(reviewRun?.endedAt ?? reviewGate.updatedAt)}</Text>
@@ -125,7 +132,7 @@ export function ReviewPanel({
             />
           ) : null}
       </Stack>
-    </Group>
+    </Section>
   );
 }
 
@@ -180,7 +187,7 @@ function SeverityDistribution({ findings, earlier }: { findings: EffectiveReview
       <Text>
         {earlier ? 'Earlier: ' : null}
         {counts.length === 0 ? 'No open findings' : counts.map((level, index) => (
-          <Fragment key={level.severity}>{index > 0 ? ', ' : null}<Text tone={earlier ? 'soft' : level.severity === 'BLOCKER' || level.severity === 'MAJOR' ? 'failed' : 'soft'}>{level.count} {level.label.toLowerCase()}</Text></Fragment>
+          <Fragment key={level.severity}>{index > 0 ? ', ' : null}<Text tone={earlier ? 'quiet' : level.severity === 'BLOCKER' || level.severity === 'MAJOR' ? 'failed' : 'quiet'}>{level.count} {level.label.toLowerCase()}</Text></Fragment>
         ))}
       </Text>
       {closed > 0 ? <Text role="note">{closed} closed</Text> : null}
@@ -193,7 +200,7 @@ function Elapsed({ since }: { since: string }) {
 }
 
 /** The same absolute time the History beside it uses. */
-function formatReviewTime(value: string | undefined): string {
+export function formatReviewTime(value: string | undefined): string {
   return value ? formatTaskActivityTimestamp(value).label : 'at an unknown time';
 }
 

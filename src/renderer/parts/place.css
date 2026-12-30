@@ -1,21 +1,10 @@
 /* What a place decides (DESIGN.md §10). A part that holds others says here how high the rows and the controls in it are,
    and whether a plain step has a ground. The parts read these and have no option for them. */
 :root {
-  --p-row: var(--h-row-tall);
-  --p-row-inset: 0px;
-  --p-row-air: 4px;
   --p-output: var(--well);
-  --p-row-line: 1px;
-  --p-row-gap: 0px;
-  --p-row-under: 12px;
-  --p-row-align: center;
-  --p-row-corner: var(--r-sm);
-  --p-row-name: var(--w-regular);
-  --p-row-ink: var(--text);
   --p-control: var(--h-control);
   --p-control-inset: 12px;
   --p-control-corner: var(--r-sm);
-  --p-segment: var(--t-body);
   --p-sign: block;
   --p-sign-small: none;
   --p-step: var(--control);
@@ -31,19 +20,15 @@
   --p-hang: 0;
   --p-hang-start: 0;
   --p-words: center;
-  --p-note-box: var(--t-help);
-  --lh-note: var(--lh-ui);
   --p-state-inset: 0px;
-  --p-state-weight: var(--w-regular);
 }
 /* Below, the names that are no part's are places of the pages that still draw for themselves. Each goes with its page. */
 
-/* A chat, a table and a row with more than words: a plain step keeps its ground, one step lower and as light as the words beside it. */
+/* A chat, a table and a row with more than words: a plain step keeps its ground, one step lower. */
 .p-low,
 .p-page__bar .p-steps {
   --p-hang: 0;
   --p-control: var(--h-toolbar);
-  --p-segment: var(--t-help);
   --p-step: var(--control);
   --p-step-hover: var(--control-hover);
   --p-step-shadow: var(--shadow-control);
@@ -53,7 +38,7 @@
   --p-step-inset: 12px;
   --p-step-min: 0px;
   --p-step-hang: 0px;
-  --p-step-weight: var(--w-regular);
+  --p-step-weight: var(--w-medium);
   --p-words: center;
 }
 /* A head, a bar, the tools of a field and a notice: a plain step has no ground there. The last control stands on the end
@@ -62,13 +47,12 @@
 :is(.p-panelhead) {
   --p-hang: 1;
   --p-control: var(--h-toolbar);
-  --p-segment: var(--t-help);
   --p-step: transparent;
   --p-step-hover: var(--hover);
   --p-step-shadow: 0 0 transparent;
   --p-step-held: transparent;
   --p-step-held-shadow: 0 0 transparent;
-  --p-step-ink: var(--text-soft);
+  --p-step-ink: var(--muted);
   --p-step-inset: 12px;
   --p-step-min: 0px;
   --p-step-hang: 12px;
@@ -92,15 +76,12 @@
 /* A box over the page with a search in it is the field itself, and has its own way to close. */
 .p-float[data-at='top'] { --p-field: transparent; --p-field-hover: transparent; --p-field-focus: transparent; --p-search-start: -2px; --p-search-grow: 1; --p-search-clear: none; }
 
-/* Small words beside larger ones share their baseline (DESIGN.md §9.2): their box has the font of the larger ones, and only
-   the words in it are small. A place where such words stand on one line says so. */
-.p-small { font-size: var(--t-help); line-height: 1; }
-:is(.p-line, .p-page__bar, .p-page__about, .p-said__head, .p-page__foot, .p-row__end, .p-steps, .p-table) { --p-note-box: var(--t-body); --lh-note: var(--lh-body); }
+/* Code beside words shares their baseline (DESIGN.md §9.2): its box has the font of the words, and only the code in it is smaller. */
+.p-small { font-size: var(--t-code); line-height: 1; }
 /* A card that opens, a table and a bar: a state is seen from afar there, so it has a ground. */
 .p-states {
   --p-state-ground: 100%;
   --p-state-inset: 8px;
-  --p-state-weight: var(--w-medium);
 }
 /* A composer in a form is one field among others: their ground and their lines, and its tools on a line of their own. */
 .p-field {

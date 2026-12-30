@@ -51,7 +51,7 @@ export function useBotList(client: HostClient, { agents, agentsReading, open, on
     const bot = bots.find(({ work }) => work.needs.some((row) => row.taskId === taskId && row.asks !== undefined && row.stage !== 'NEEDS_APPROVAL'));
     if (!bot) return false;
     if (open === bot.taskId && asked?.taskId === taskId) {
-      document.querySelector<HTMLElement>(`${pieces('request')} [data-look="main"]`)?.focus();
+      document.querySelector<HTMLElement>(`${pieces('request')} :is([data-look="main"], ul button)`)?.focus();
       return true;
     }
     onOpen(bot.taskId);

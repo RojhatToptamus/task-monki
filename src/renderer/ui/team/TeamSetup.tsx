@@ -7,6 +7,7 @@ import { Section } from '../../parts/Section';
 import { Text } from '../../parts/Text';
 import { SettingsList } from '../settingsList';
 
+
 /**
  * A team's setup, at the top of its section for its owners and admins until every row is done:
  * GitHub, a runner, what pays for AI turns and someone else in the team. Each row states its fact,

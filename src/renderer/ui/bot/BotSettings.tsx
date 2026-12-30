@@ -111,7 +111,7 @@ function Other({ bot, names, open, onOpen, projects, ...props }: BotSettingsProp
   const ids = read?.page.bot.repositoryIds;
   const where = !read ? undefined : ids ? listNames(projects.filter(({ id }) => ids.includes(id)).map(({ name }) => name)) || 'No project' : 'All projects';
   return (
-    <Row name={bot.name} lead={bot.character === 'none' ? undefined : <Character kind={bot.character} body={32} state={bot.state === 'OFF' ? 'off' : 'here'} />} note={bot.damaged ? 'Its record is damaged, so it is off' : where} end={bot.state === 'OFF' && !bot.damaged ? 'Off' : undefined} opens={open} onPress={onOpen}>
+    <Row name={bot.name} sign={bot.character === 'none' ? undefined : <Character kind={bot.character} body={32} state={bot.state === 'OFF' ? 'off' : 'here'} />} note={bot.damaged ? 'Its record is damaged, so it is off' : where} end={bot.state === 'OFF' && !bot.damaged ? 'Off' : undefined} opens={open} onPress={onOpen}>
       {!read ? <Skeleton /> : <Stack gap="items">
         {bot.damaged ? null : <>
           <Purpose key={read.page.bot.purpose} purpose={read.page.bot.purpose ?? ''} onSave={(purpose) => act(client.ops.updateBot({ botId: bot.id, purpose }), 'It was not saved.')} />

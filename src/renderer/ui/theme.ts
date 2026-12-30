@@ -16,7 +16,6 @@ export interface ThemeSeed {
   accent: string;
   added: string;
   removed: string;
-  skill: string;
 }
 
 interface GeneratedThemeVariant {

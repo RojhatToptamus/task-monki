@@ -27,7 +27,6 @@ describe('task activity model', () => {
     });
 
     expect(view.items).toEqual([]);
-    expect(view.hiddenCount).toBe(0);
   });
 
   it('uses one canonical ledger while Overview and Debug apply different visibility policies', () => {
@@ -53,7 +52,7 @@ describe('task activity model', () => {
     ];
 
     const ledger = buildTaskActivityLedger({ provider: 'GITHUB', task: taskFixture(), events });
-    const overview = projectOverviewTaskActivity(ledger, { limit: 10 });
+    const overview = projectOverviewTaskActivity(ledger);
     const debug = projectDebugTaskActivity(ledger);
 
     expect(ledger.map((item) => item.title)).toEqual(['Task created', 'Checks failed']);
@@ -133,7 +132,7 @@ describe('task activity model', () => {
       })
     ];
 
-    const view = buildOverviewTaskActivityViewModel({ provider: 'GITHUB', task: taskFixture(), events, limit: 10 });
+    const view = buildOverviewTaskActivityViewModel({ provider: 'GITHUB', task: taskFixture(), events });
 
     expect(view.items.map((item) => item.title)).toEqual([
       'Draft PR available',
@@ -153,8 +152,7 @@ describe('task activity model', () => {
         ciEvent('PENDING', { pendingCount: 2 }),
         ciEvent('FAILING', { failingCount: 1, passingCount: 1 }),
         ciEvent('PASSING', { passingCount: 2 })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items.map((item) => item.title)).toEqual([
@@ -176,7 +174,7 @@ describe('task activity model', () => {
         event('AGENT_RUN_COMPLETED', {})
       ]
     });
-    const overview = projectOverviewTaskActivity(ledger, { limit: 10 });
+    const overview = projectOverviewTaskActivity(ledger);
     const debug = projectDebugTaskActivity(ledger);
 
     expect(debug.items.map((item) => item.title)).toEqual([
@@ -208,8 +206,7 @@ describe('task activity model', () => {
             }
           ]
         })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items[0]).toMatchObject({
@@ -258,8 +255,7 @@ describe('task activity model', () => {
             }
           ]
         })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items.map((item) => item.title)).toEqual(['Checks failed']);
@@ -300,8 +296,7 @@ describe('task activity model', () => {
           status: 'CHANGES_REQUESTED',
           feedback: { reviewers: [{ name: 'alice', state: 'CHANGES_REQUESTED' }, { name: 'bob', state: 'APPROVED' }] }
         })
-      ],
-      limit: 10
+      ]
     });
 
     // A reviewer asked, not the platform: the platform is the actor, the reviewer is named.
@@ -320,8 +315,7 @@ describe('task activity model', () => {
       events: [
         event('AGENT_RUN_STARTED', { mode: 'SIDE_QUESTION' }, { runId: 'ask-run' }),
         event('AGENT_RUN_COMPLETED', {}, { runId: 'ask-run' })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items).toEqual([]);
@@ -378,8 +372,7 @@ describe('task activity model', () => {
           { runId: 'review-run' }
         )
       ],
-      runs: [run({ id: 'review-run', mode: 'REVIEW' })],
-      limit: 10
+      runs: [run({ id: 'review-run', mode: 'REVIEW' })]
     });
 
     expect(view.items[0]).toMatchObject({
@@ -420,8 +413,7 @@ describe('task activity model', () => {
           dirtyFingerprint: 'clean-1',
           workingDiffFileCount: 0
         })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items.map((item) => item.title)).toEqual([
@@ -442,8 +434,7 @@ describe('task activity model', () => {
         conflicted('agent-resolved'),
         event('GIT_SNAPSHOT_CAPTURED', { status: 'COMMITTED_UNPUSHED', dirtyFingerprint: 'merged', aheadCount: 2 }),
         conflicted('next-conflict')
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items.map((item) => item.title).filter((title) => title === 'Git conflicts detected')).toHaveLength(2);
@@ -466,8 +457,7 @@ describe('task activity model', () => {
           committedDiffFileCount: 1,
           aheadCount: 0
         })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items.map((item) => item.title)).toEqual(['Branch pushed']);
@@ -497,8 +487,7 @@ describe('task activity model', () => {
           status: 'MERGED',
           mergedAt: timeAt(5)
         })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items.map((item) => item.title)).toEqual([
@@ -521,8 +510,7 @@ describe('task activity model', () => {
         run({ id: 'source', mode: 'IMPLEMENTATION', status: sourceStatus }),
         run({ id: 'next', mode: 'FOLLOW_UP', status: 'RUNNING', continuedFromRunId: 'source' })
       ],
-      events: [event('AGENT_RUN_STARTED', { mode: 'FOLLOW_UP' }, { runId: 'next' })],
-      limit: 10
+      events: [event('AGENT_RUN_STARTED', { mode: 'FOLLOW_UP' }, { runId: 'next' })]
     }).items.map((item) => item.title);
 
     expect(started('FAILED')).toEqual(['Continuing unfinished work']);
@@ -543,8 +531,7 @@ describe('task activity model', () => {
         event('IMPLEMENTATION_OUTCOME_READY', { turnChanged: true }, { runId: 'edit' }),
         event('AGENT_RUN_COMPLETED', {}, { runId: 'question' }),
         event('IMPLEMENTATION_OUTCOME_READY', { turnChanged: false }, { runId: 'question' })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items.map((item) => item.title)).toEqual([
@@ -558,8 +545,7 @@ describe('task activity model', () => {
       provider: 'GITHUB',
       task: taskFixture(),
       runs: [run({ id: 'completed-run', mode: 'IMPLEMENTATION', status: 'COMPLETED' })],
-      events: [event('AGENT_RUN_STARTED', { mode: 'IMPLEMENTATION' }, { runId: 'completed-run' })],
-      limit: 10
+      events: [event('AGENT_RUN_STARTED', { mode: 'IMPLEMENTATION' }, { runId: 'completed-run' })]
     });
 
     expect(view.items).toEqual([]);
@@ -583,15 +569,13 @@ describe('task activity model', () => {
           status: 'MERGED',
           mergedAt: timeAt(3)
         })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items.map((item) => item.title)).toEqual(['PR merged']);
-    expect(view.hiddenCount).toBe(0);
   });
 
-  it('shows the latest bounded window in chronological order', () => {
+  it('shows what happened in order', () => {
     const view = buildOverviewTaskActivityViewModel({
       provider: 'GITHUB',
       task: taskFixture(),
@@ -599,15 +583,14 @@ describe('task activity model', () => {
         event('WORKTREE_CREATED', { branchName: 'task/demo' }),
         event('AGENT_RUN_STARTED', { mode: 'IMPLEMENTATION' }, { runId: 'active-run' }),
         event('BRANCH_PUBLISHED', { remoteRef: 'origin/task/demo', headSha: 'abc123456789' })
-      ],
-      limit: 2
+      ]
     });
 
     expect(view.items.map((item) => item.title)).toEqual([
+      'Worktree ready',
       'Implementation started',
       'Branch pushed'
     ]);
-    expect(view.hiddenCount).toBe(1);
   });
 
   it('names the platform the caller delivers on, before any merge request is recorded', () => {
@@ -665,8 +648,7 @@ describe('task activity model', () => {
       events: [
         event('BRANCH_UPDATE_REQUESTED', { from: 'BASE', ref: 'main', sha: 'a'.repeat(40) }),
         event('BRANCH_UPDATE_REQUESTED', { from: 'PULL_REQUEST', ref: 'feature', sha: 'b'.repeat(40) })
-      ],
-      limit: 10
+      ]
     });
 
     expect(view.items).toMatchObject([

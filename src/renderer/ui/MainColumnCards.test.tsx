@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { InteractionRequestRecord } from '../../shared/contracts';
 import { makeRawMessage, makeTaskRecord } from '../../testSupport/rendererRecords';
 import { boardTasks } from '../model/taskList';
-import { InboxRow, TaskBoard, TaskCard } from './TaskLists';
+import { InboxTask, TaskBoard, TaskCard } from './TaskLists';
 import type { TaskCardVM } from '../model/taskView';
 import { ranksIn } from '../test/rank';
 
@@ -61,11 +61,11 @@ describe('TaskCard', () => {
   });
 });
 
-describe('InboxRow', () => {
+describe('InboxTask', () => {
   it('says why the task waits in the board card word and opens the task from the whole row', () => {
     const task = attentionTask();
     const html = renderToStaticMarkup(
-      <InboxRow
+      <InboxTask
         item={boardTasks({ local: [task] })[0]!}
         onSelect={() => {}}
         onRespondToInteraction={async () => {}}
@@ -82,7 +82,7 @@ describe('InboxRow', () => {
 
   it('shows repository identity when the Inbox selector requests it', () => {
     const html = renderToStaticMarkup(
-      <InboxRow
+      <InboxTask
         item={boardTasks({ local: [attentionTask()] })[0]!}
         place="Missing project"
         onSelect={() => {}}
@@ -93,9 +93,9 @@ describe('InboxRow', () => {
     expect(html).toContain('Missing project');
   });
 
-  it('shows the command beside an inline approval, in the Agent tab order', () => {
+  it('shows the command beside an inline approval, in the order of the chat', () => {
     const html = renderToStaticMarkup(
-      <InboxRow
+      <InboxTask
         item={boardTasks({ local: [attentionTask()] })[0]!}
         interaction={approvalInteraction()}
         onSelect={() => {}}
@@ -113,7 +113,7 @@ describe('InboxRow', () => {
 
   it('quotes what the agent asks when it waits for answers', () => {
     const html = renderToStaticMarkup(
-      <InboxRow
+      <InboxTask
         item={boardTasks({ local: [{ ...attentionTask(), projection: { ...attentionTask().projection, agentRun: 'AWAITING_USER_INPUT' } }] })[0]!}
         interaction={userInputInteraction()}
         onSelect={() => {}}

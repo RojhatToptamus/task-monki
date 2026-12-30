@@ -19,4 +19,4 @@
 
 /* The choices of a select in a form: one height, so the dialog stands still while they are read. */
 /* What tells two choices apart, such as a folder, stays on one line (--p-copy-wrap). */
-.p-choices { --p-copy-wrap: nowrap; --p-choice: var(--h-row-tall); display: flex; flex-direction: column; height: 280px; overflow: hidden; border-radius: var(--r-md); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
+.p-choices { --p-copy-wrap: nowrap; --p-choice: var(--h-row-tall); display: flex; flex-direction: column; height: 280px; overflow: hidden; border-radius: var(--r-md); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }

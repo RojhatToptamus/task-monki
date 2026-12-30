@@ -5,7 +5,7 @@ import type { PullRequestRecordCheckRow, PullRequestRecordView, RecordTone } fro
 import { PullRequestStateIcon } from './PullRequestIcon';
 import { Code } from '../parts/Code';
 import { Fact, Facts } from '../parts/Facts';
-import { Group } from '../parts/Group';
+import { Section } from '../parts/Section';
 import { Icon } from '../parts/Icon';
 import { IconButton } from '../parts/IconButton';
 import { Line } from '../parts/Line';
@@ -68,11 +68,11 @@ export function PullRequestRecord({ view, refresh, updated, onOpenThreads, onAsk
   const noun = remoteWorkNoun(view.provider, 'PULL_REQUEST');
   const rows = view.checks?.rows ?? [];
   return (
-    <Group title={remoteWorkLabel(view.provider, 'PULL_REQUEST')}
+    <Section title={remoteWorkLabel(view.provider, 'PULL_REQUEST')}
       steps={refresh ? <PullRequestRefresh {...refresh} noun={noun} /> : updated ? <Text role="note">{updated}</Text> : undefined}>
       <ActionError error={refresh?.state?.error} />
       <List>
-        <Row lead={<PullRequestStateIcon state={view.state} />} name={<><Text tone="quiet">{view.label}</Text> <Text role="name">{view.title}</Text></>}
+        <Row sign={<PullRequestStateIcon state={view.state} />} name={<><Text tone="quiet">{view.label}</Text> <Text>{view.title}</Text></>}
           {...(view.url ? { href: view.url, label: `${[view.label, view.title].filter(Boolean).join(' ')}, ${view.state}, opens on ${remoteProviderName(view.provider)}` } : {})}
           note={view.head || view.base ? <Line>
             {view.head ? <Text role="code" tone="quiet" lines={1} title={view.head}>{view.head}</Text> : null}
@@ -111,7 +111,7 @@ export function PullRequestRecord({ view, refresh, updated, onOpenThreads, onAsk
         ) : null}
         {view.merge ? <Fact label="Merge"><Word tone={view.merge.tone}>{view.merge.word}</Word></Fact> : null}
       </Facts>
-    </Group>
+    </Section>
   );
 }
 
@@ -134,12 +134,12 @@ const checkRowKey = (check: PullRequestRecordCheckRow) => `${check.name}-${check
 
 /** One check: its mark, its name, its state in words, how long it ran, and the platform's page for it. In a list the mark carries the tone. */
 function CheckRow({ check }: { check: PullRequestRecordCheckRow }) {
-  return <Row lead={signOf(check)} name={nameOf(check)} {...pageOf(check)}
-    end={<><Text role="note">{CHECKS[check.status].word}</Text>{check.duration ? <Text role="note">{check.duration}</Text> : null}</>} />;
+  return <Row name={nameOf(check)} {...pageOf(check)}
+    end={<>{check.duration ? <Text role="note">{check.duration}</Text> : null}<Text role="note">{CHECKS[check.status].word}</Text></>} sign={signOf(check)} />;
 }
 
 /**
- * The checks a failed step names, each with the end of its log on request:
+ * The checks a failed step is about, each with the end of its log on request. One alone is named by the step already:
  * the shortest way from a red check to what failed. The log is read from the
  * platform when first opened, once per head.
  */
@@ -157,7 +157,7 @@ export function FailingChecks({ rows, logs, onLoadLogs }: {
         // A log is the check's by its page when it has one.
         const log = logs?.logs.find((candidate) => (candidate.link ?? candidate.name) === key);
         return (
-          <Row key={checkRowKey(check)} lead={signOf(check)} name={nameOf(check)} label={`${check.name} log`} opens={open === key}
+          <Row key={checkRowKey(check)} {...(rows.length > 1 ? { sign: signOf(check), name: nameOf(check) } : { name: 'Its log' })} label={`${check.name} log`} opens={open === key}
             {...(check.duration ? { end: check.duration } : {})} {...pageOf(check)}
             onPress={() => {
               const next = open === key ? undefined : key;
@@ -196,10 +196,12 @@ export function AskedComments({ discussions, onShow }: {
       {shown.map((discussion) => {
         // A place is a file and line; a review's own words have none.
         const file = discussion.path?.split('/').at(-1);
+        const place = file && `${file}${discussion.line ? `:${discussion.line}` : ''}`;
         return (
-          <Row key={discussion.id} lead={<Icon name="comment" size={13} />} onPress={() => onShow(discussion.id)}
-            name={<><Text role="name">{discussionAuthor(discussion) ?? 'Unknown'}</Text> <Text tone="soft">{discussionSummary(discussion)}</Text></>}
-            end={file ? <Text role="code" title={discussion.path}>{`${file}${discussion.line ? `:${discussion.line}` : ''}`}</Text> : undefined} />
+          <Row key={discussion.id} onPress={() => onShow(discussion.id)}
+            name={discussions.length > 1 ? <><Text>{discussionAuthor(discussion) ?? 'Unknown'}</Text> <Text tone="quiet">{discussionSummary(discussion)}</Text></> : 'The whole thread'}
+            label={[discussionAuthor(discussion) ?? 'Unknown', discussionSummary(discussion), place].filter(Boolean).join(' ')}
+            note={place ? <Text role="code" title={discussion.path}>{place}</Text> : undefined} />
         );
       })}
     </List>

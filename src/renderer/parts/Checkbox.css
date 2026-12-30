@@ -16,7 +16,7 @@ input[type='radio']:not(.p-visually-hidden):checked:disabled { box-shadow: inset
 .p-check.p-check > input[type='checkbox'] { margin-block: calc((var(--lh-body) - 16px) / 2); }
 .p-check.p-check > input[type='radio'] { margin: calc((var(--lh-body) - 14px) / 2) 1px; }
 .p-check > span { min-width: 0; overflow-wrap: anywhere; }
-.p-check small { display: block; color: var(--muted); font-size: var(--t-help); }
+.p-check small { display: block; color: var(--muted); font-size: var(--t-body); }
 .p-check[data-disabled] { color: var(--text-disabled); }
 /* As large as every sign beside it. */
 .p-checksign { display: grid; flex: none; place-items: center; width: var(--p-control); height: var(--p-control); border-radius: var(--p-control-corner); }

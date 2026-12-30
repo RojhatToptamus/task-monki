@@ -336,8 +336,7 @@ describe('NewTaskPanel', () => {
     expect(discoverAgentRuntimeModels).not.toHaveBeenCalled();
     // With no choice in its head, the dialog is named by its visible title.
     expect(html).toMatch(/<h2[^>]*>New task<\/h2>/u);
-    expect(html).toContain('aria-label="Access: Approve for me"');
-    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain(', access Approve for me"');
     expect(html).toMatch(/role="combobox"[^>]*aria-label="Project"/u);
     expect(html).not.toContain('type="radio"');
     expect(html).not.toContain('role="radiogroup"');
@@ -367,11 +366,11 @@ describe('NewTaskPanel', () => {
         prompt: 'Preserved description'
       }
     });
-    expect(preservedDraftHtml).toContain('value="Preserved title"');
+    expect(preservedDraftHtml).toContain('named Preserved title');
     expect(preservedDraftHtml).toContain('>Preserved description</textarea>');
 
     const fullAccessHtml = renderPanel({ defaultPresetId: 'full-access' });
-    expect(fullAccessHtml).toContain('aria-label="Access: Full access"');
+    expect(fullAccessHtml).toContain(', access Full access"');
 
     const fallbackHtml = renderPanel({
       repositoryId: 'repository-disconnected',

@@ -1,5 +1,4 @@
 import { isValidElement, useContext, useId, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
-import { List } from './List';
 import { Mark } from './Mark';
 import { piece } from './piece';
 import { Level } from './Section';
@@ -9,11 +8,11 @@ import { Table } from './Table';
 /**
  * A raised object: what a person acts on, or sets something in. Its steps stand under its text, the main one first, on the
  * side that its place gives. With `onOpen` it opens as a whole: over its title stands where it belongs and its state, and its
- * menu shows with the pointer or the focus. A card that holds only a list or a table is that list. One that `waits` asks the
+ * menu shows with the pointer or the focus. A card that holds only a table is that table. One that `waits` asks the
  * person something: its title says what, beside the mark of what waits. In a low window what stands between its title and
  * its steps scrolls, so both stay in view.
  */
-export function Card({ ref, id: named, title, titleRef, field, urgent, waits, sat, live, place, state, menu, note, steps, label, reading, pressRef, press, onOpen, children }: {
+export function Card({ ref, id: named, title, titleRef, field, urgent, waits, live, place, state, menu, note, steps, label, reading, pressRef, press, onOpen, children }: {
   ref?: Ref<HTMLElement>;
   id?: string;
   title?: ReactNode;
@@ -25,8 +24,6 @@ export function Card({ ref, id: named, title, titleRef, field, urgent, waits, sa
   urgent?: boolean;
   /** It waits for an answer. */
   waits?: boolean;
-  /** Who asks sits on it, and stands for the mark. */
-  sat?: boolean;
   /** A screen reader says it as it comes. */
   live?: boolean;
   /** Where it belongs, in quiet words over its title. */
@@ -49,13 +46,13 @@ export function Card({ ref, id: named, title, titleRef, field, urgent, waits, sa
 }) {
   const id = useId();
   const Heading = `h${useContext(Level)}` as const;
-  const flush = isValidElement(children) && (children.type === List || children.type === Table);
+  const flush = isValidElement(children) && children.type === Table;
   return (
     <section ref={ref} id={named} role={urgent ? 'alert' : live ? 'status' : undefined} {...(waits ? piece('request') : {})} data-waits={waits || undefined} className={onOpen ? 'p-card p-states' : 'p-card'} data-flush={flush || undefined} data-opens={onOpen ? '' : undefined} data-reading={reading || undefined} aria-hidden={reading || undefined} {...(label || !title ? { 'aria-label': label } : { 'aria-labelledby': id })}>
       {onOpen && !reading ? <button type="button" ref={pressRef} className="p-card__open" {...(label ? { 'aria-label': `Open ${label}` } : { 'aria-labelledby': id })} {...press} onClick={(event) => onOpen(event.currentTarget)} /> : null}
       {place || state ? <div className="p-card__top">{place ? <span className="p-card__place">{place}</span> : null}{state}</div> : null}
       {title || note ? <header className="p-card__head">
-        {title ? <div className="p-card__line p-quiet" data-changes={field ? '' : undefined}><Heading ref={titleRef} id={id} className="p-card__title" tabIndex={titleRef ? -1 : undefined}>{waits && !sat ? <><Mark work="waiting" /><span>{title}</span></> : title}</Heading>{field ? <div className="p-card__field">{field}</div> : null}{menu}</div> : null}
+        {title ? <div className="p-card__line p-quiet" data-changes={field ? '' : undefined}><Heading ref={titleRef} id={id} className="p-card__title" tabIndex={titleRef ? -1 : undefined}>{waits ? <><Mark work="waiting" /><span>{title}</span></> : title}</Heading>{field ? <div className="p-card__field">{field}</div> : null}{menu}</div> : null}
         {note ? <div className="p-card__note" data-words="">{note}</div> : null}
       </header> : null}
       {waits && steps && children ? <div className="p-card__body">{children}</div> : children}

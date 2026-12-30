@@ -32,7 +32,6 @@ import { SideChat } from '../chat/SideChat';
 import { Card } from '../../parts/Card';
 import { Code } from '../../parts/Code';
 import { Columns } from '../../parts/Columns';
-import { Group } from '../../parts/Group';
 import { FactLine, Line } from '../../parts/Line';
 import { Page } from '../../parts/Page';
 import { FloatingPane } from '../../parts/Pane';
@@ -130,7 +129,7 @@ export function worktreeAvailability(worktree: WorktreeRecord | undefined, pendi
 
 /**
  * The Overview's Preview section: the state and since when, then the serving addresses. Without a
- * serving run, the line says how the last run ended. The section link opens the Preview tab.
+ * serving run, the line says how the last run ended. The section link opens the Preview.
  */
 export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: previewWindow }: {
   taskId: string;
@@ -172,7 +171,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
   const open = (address: PreviewAddress) => {
     if (serving) void openPreviewAddress(ops, taskId, serving.id, address).catch((cause) => notify(message(cause), 'error'));
   };
-  // A runner's app opens in this client's window, as on its Preview tab; why it cannot is said beside it.
+  // A runner's app opens in this client's window, as on its Preview; why it cannot is said beside it.
   const windowReason = previewWindow?.disabled ? previewWindow.reason : undefined;
   const windowSteps = previewWindow && serving ? (
     <Steps>
@@ -183,7 +182,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
     </Steps>
   ) : null;
   return (
-    <Group title="Preview" steps={<Button onPress={onOpen}>Open preview</Button>}>
+    <Section title="Preview" steps={<Button onPress={onOpen}>Open preview</Button>}>
       <Line wraps>
         <Text>{error ? 'Unavailable' : applicationPreviewStatus(status, !!snapshot?.approval, reachable).label}</Text>
         {line ? <Text role="note">{line}</Text> : null}
@@ -196,7 +195,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
         </Facts>
       ) : null}
       {!previewWindow && services.length > 3 ? <Text role="note">{services.length - 3} more in Preview</Text> : null}
-    </Group>
+    </Section>
   );
 }
 
@@ -819,7 +818,7 @@ export function ApplicationPreviewPanel({
       </StepReasons.Provider>
     ) : undefined}>
       <Line wraps>
-        <Text role="name" lines={1} title={projectName}>{projectName ?? 'Application'}</Text>
+        <Text lines={1} title={projectName}>{projectName ?? 'Application'}</Text>
         {!chipShown ? null : row.chip ? <State ref={state} live tone={inkOf(row.chip.tone)}>{row.chip.label}</State> : <Bone size="short" />}
         {controls && opensAddresses && row.url && serving && primaryAddress ? (
           <PreviewAddressActions name={primary ?? 'the application'} address={primaryAddress} label={primary} onOpen={openAddress} />

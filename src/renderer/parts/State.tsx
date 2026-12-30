@@ -47,7 +47,7 @@ export function State({ ref, id, tone = 'quiet', sign, moving, live, title, chil
   children: ReactNode;
 }) {
   const kind = sign ? SIGNS[tone] : undefined;
-  return <span ref={ref} id={id} title={title} className="p-state" {...piece('state')} data-tone={tone} {...(live ? { role: 'status', tabIndex: -1 } : {})}>{kind ? <StatusGlyph kind={kind} /> : null}<span className={moving ? 'p-state__word p-shimmer' : 'p-state__word'}><span className="p-small">{children}</span></span></span>;
+  return <span ref={ref} id={id} title={title} className="p-state" {...piece('state')} data-tone={tone} {...(live ? { role: 'status', tabIndex: -1 } : {})}>{kind ? <StatusGlyph kind={kind} /> : null}<span className={moving ? 'p-state__word p-shimmer' : 'p-state__word'}>{children}</span></span>;
 }
 
 /** One stage on the way of a thing: behind it, where it stands, or still to come. */
@@ -68,7 +68,7 @@ export function Stages({ label, stages }: { label: string; stages: readonly Stag
         <li key={stage.key} data-state={stage.state} aria-current={stage.state === 'current' ? 'step' : undefined} title={stage.said}>
           {index ? <Icon name="chevron-right" size={13} /> : null}
           {stage.glyph ? <StatusGlyph kind={stage.glyph} /> : null}
-          <span className="p-small">{stage.label}</span>
+          {stage.label}
           {stage.said && stage.said !== stage.label ? <span {...unseen}>, {stage.said}</span> : null}
         </li>
       ))}

@@ -26,7 +26,7 @@ function Page({ detail = makeChatRecords(), host = testChatHost(), chatId = 'sid
             <button type="button">Page action</button>
             {open && floating ? <FloatingPane>{panel}</FloatingPane> : null}
           </main>
-          {open && !floating ? <DockedPane width={380} maxWidth={560} onWidthChange={() => undefined} label="Side chat">{panel}</DockedPane> : null}
+          {open && !floating ? <DockedPane layout={{ docked: true, room: 936, width: 380, minWidth: 320, maxWidth: 560, usual: 360, setWidth: () => undefined }} label="Side chat">{panel}</DockedPane> : null}
         </div>
       );
     }}</ChatPageHost>

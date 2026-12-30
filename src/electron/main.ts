@@ -50,7 +50,8 @@ import { serverPort } from './server/ports';
 import { GitHubSteps } from './server/gitHubSteps';
 import { ServerList } from './server/serverList';
 import { SleepBlocker } from './sleepBlocker';
-import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlayHeight, smallestWindowSize } from './windowChrome';
+import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlay, smallestWindowSize } from './windowChrome';
+import type { WindowChromeColors } from '../shared/shell';
 import { shouldCreateWindowOnActivate } from './windowLifecycle';
 import { SoftwareUpdateController } from './SoftwareUpdateController';
 import {
@@ -204,6 +205,9 @@ if (!ownsSingleInstanceLock) {
   });
 }
 
+/** What the page last said of its theme, for the native window controls. */
+let chromeColors: WindowChromeColors | undefined;
+
 /** Keeps the native window controls in the renderer's titlebar, and the smallest window, at the page's zoom. */
 function syncWindowChrome(window: BrowserWindow): void {
   if (window.isDestroyed()) {
@@ -215,7 +219,7 @@ function syncWindowChrome(window: BrowserWindow): void {
   if (process.platform === 'darwin') {
     window.setWindowButtonPosition(getMacTrafficLightPosition(zoomFactor));
   } else {
-    window.setTitleBarOverlay({ height: getTitleBarOverlayHeight(zoomFactor) });
+    window.setTitleBarOverlay(getTitleBarOverlay(zoomFactor, chromeColors));
   }
 }
 
@@ -457,7 +461,7 @@ function installIpcHandlers(): void {
   installConnectionKeyHandlers();
   installGitHostHandlers();
   ipcMain.on(IPC_SERVERS_CHANNEL, (event: IpcMainEvent) => { event.returnValue = { names: servers.names, ...(servers.shown ? { shown: servers.shown } : {}) }; });
-  ipcMain.on(IPC_WINDOW_CHROME_CHANNEL, (event: IpcMainEvent) => {
+  ipcMain.on(IPC_WINDOW_CHROME_CHANNEL, (event: IpcMainEvent, colors?: WindowChromeColors) => {
     const window = mainWindow;
     const trustPolicy = rendererTrustPolicy;
     if (
@@ -468,6 +472,7 @@ function installIpcHandlers(): void {
     ) {
       return;
     }
+    chromeColors = colors;
     syncWindowChrome(window);
   });
   // Of this computer, whichever computer the page shows.

@@ -6,12 +6,10 @@ import {
   buildTaskCardVM,
   canRequestReviewChanges,
   columnTasks,
-  computeNavCounts,
   describeRunFailureBanner,
   describeTaskCompletionEvidence,
   describeTaskStatus,
   cardPullRequestForTask,
-  reviewFindingCountLabel,
   selectTaskCardRepositoryIdentity,
   shouldShowInboxRepository,
   tasksSpanMultipleRepositories
@@ -131,7 +129,6 @@ describe('task card view model', () => {
 
     expect(vm.stateLabel).toBe('Run failed');
     expect(vm.stateTone).toBe('error');
-    expect(computeNavCounts([task]).review).toBe(0);
     expect(columnTasks([task], reviewColumn)).toHaveLength(0);
     expect(columnTasks([task], progressColumn)).toHaveLength(1);
     // The banner names the state in the board card's word; its actions say what to do.
@@ -207,7 +204,6 @@ describe('task card view model', () => {
     const progressColumn = BOARD_COLUMNS.find((column) => column.key === 'progress')!;
 
     expect(vm.stateLabel).toBe('Reviewing');
-    expect(computeNavCounts([task]).review).toBe(1);
     expect(columnTasks([task], reviewColumn)).toHaveLength(1);
     expect(columnTasks([task], progressColumn)).toHaveLength(0);
   });
@@ -388,7 +384,6 @@ describe('task card view model', () => {
 
     expect(vm.stateLabel).toBe('Fixing review feedback');
     expect(vm.stateTone).toBe('info');
-    expect(computeNavCounts([task]).review).toBe(0);
     expect(columnTasks([task], reviewColumn)).toHaveLength(0);
     expect(columnTasks([task], progressColumn)).toHaveLength(1);
   });
@@ -443,6 +438,7 @@ describe('task card view model', () => {
 
   it('summarizes review findings by severity for the review queue', () => {
     const withFindings = createTask({
+      workflowPhase: 'REVIEW',
       projection: {
         ...createInitialProjection(now),
         agentReview: {
@@ -461,8 +457,9 @@ describe('task card view model', () => {
         }
       }
     });
-    expect(reviewFindingCountLabel(withFindings)).toBe('1 blocker, 2 major');
-    expect(reviewFindingCountLabel(createTask())).toBeUndefined();
+    expect(buildTaskCardVM(withFindings, { columnKey: 'review' }).findings).toBe('1 blocker, 2 major');
+    // In another lane the count is not what the person works by.
+    expect(buildTaskCardVM(withFindings, { columnKey: 'in-progress' }).findings).toBeUndefined();
   });
 
   it('detects when a task set spans more than one repository', () => {

@@ -146,8 +146,8 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
     />
   );
   const remarks = [
-    ...findings.map((finding) => <Row key={finding.id} lead={<Severity finding={finding} />} name={finding.title} onPress={() => actions.showFinding(finding.id)} />),
-    ...discussions.map((discussion) => <Row key={discussion.id} lead={<Text role="note">{discussionAuthor(discussion) ?? 'Unknown'}</Text>} name={discussionSummary(discussion)} onPress={() => actions.showDiscussion(discussion.id)} />)
+    ...findings.map((finding) => <Row key={finding.id} name={finding.title} end={<Severity finding={finding} />} onPress={() => actions.showFinding(finding.id)} />),
+    ...discussions.map((discussion) => <Row key={discussion.id} name={discussionSummary(discussion)} end={discussionAuthor(discussion) ?? 'Unknown'} onPress={() => actions.showDiscussion(discussion.id)} />)
   ];
   const status = fileStatusLabel(file)?.toLowerCase();
   return (

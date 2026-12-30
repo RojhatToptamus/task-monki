@@ -11,7 +11,7 @@ import { piece } from './piece';
  * A control that opens the one list of choices under it. The panel keeps its width while the person
  * searches, Escape clears the search and then closes, and the focus returns to the control.
  */
-export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, onChoose, search, empty, busy, keepsOpen, side = 'bottom', align, width, step, onHighlight }: {
+export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, onChoose, search, empty, busy, keepsOpen, side = 'bottom', align, width, steps, onHighlight }: {
   label: string;
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -31,8 +31,8 @@ export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, on
   align?: 'start' | 'end';
   /** `field`: under a field, as wide as it, its words on the field's words, and eight rows at most. `wide`: for names of any length. */
   width?: 'field' | 'wide';
-  /** A setting that belongs to the choice, as one row under the list. */
-  step?: ChoiceStep;
+  /** The settings that belong to the choice, each as one row under the list. */
+  steps?: readonly ChoiceStep[];
   /** The choice under the highlight, for a control that shows it before it is chosen. */
   onHighlight?(value: string | undefined): void;
 }) {
@@ -63,7 +63,7 @@ export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, on
             onEscapeKeyDown={(event) => { event.preventDefault(); if (!list.current?.clear()) close(); }}
             // The surface around the control has its own Escape.
             onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}>
-            <ChoiceList ref={list} label={label} groups={groups} {...(step ? { step: { ...step, onChoose: (value: string) => { step.onChoose(value); close(); } } } : {})} {...(search ? { search } : {})} {...(empty !== undefined ? { empty } : {})} {...(busy ? { busy } : {})} {...(onHighlight ? { onActive: (_id: string | undefined, value: string | undefined) => onHighlight(value) } : {})}
+            <ChoiceList ref={list} label={label} groups={groups} {...(steps?.length ? { steps: steps.map((step) => ({ ...step, onChoose: (value: string) => { step.onChoose(value); close(); } })) } : {})} {...(search ? { search } : {})} {...(empty !== undefined ? { empty } : {})} {...(busy ? { busy } : {})} {...(onHighlight ? { onActive: (_id: string | undefined, value: string | undefined) => onHighlight(value) } : {})}
               onChoose={(value) => { onChoose(value); if (!keepsOpen?.(value)) close(); }} />
           </Popover.Content>
         </Popover.Portal>

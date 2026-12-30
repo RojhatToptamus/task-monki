@@ -4,11 +4,11 @@ How Task Monki's themes are authored and derived, and the floors every token is
 held to. Read this only to change a theme or add a token; building UI needs
 `DESIGN.md` and the tokens, never these internals.
 
-## A theme is six seeds
+## A theme is five seeds
 
 There are four themes: Graphite (the default), Umber, Nocturne and Blueprint.
-Each is six values per mode: `surface`, `ink`, `accent`, `added`, `removed` and
-`skill`. Every other token is **derived** from them, by the same rules in every
+Each is five values per mode: `surface`, `ink`, `accent`, `added` and `removed`.
+Every other token is **derived** from them, by the same rules in every
 theme. Consequences:
 
 - A theme differs from another in hue and colour, never in structure. If a theme
@@ -82,9 +82,9 @@ no rim of its own.
 
 Every ink is **solved per theme** against every plane it can land on, the ones that
 lie over a host included, each over the side list, the sheet, a card and a menu.
-Floors: `--text` 7:1, `--text-soft` and `--muted` 4.5:1, every status `-ink`
+Floors: `--text` 7:1, `--muted` 4.5:1, every status `-ink`
 4.5:1, `--text-disabled` 3.5:1, `--faint` and `--idle` 3:1 (they label, they do
-not carry prose). `--text` and `--text-soft` are also solved over a control.
+not carry prose). `--text` and `--muted` are also solved over a control.
 
 A status `-ink` is also solved over its own `-bg` on each of these planes.
 
@@ -121,21 +121,6 @@ brown.
 
 The waiting hue is the same in every theme, so "needs you" reads alike everywhere.
 Radii, spacing, motion and layer indices do not depend on the theme either.
-
-## Categorical hues
-
-Categorical hues identify a thing (a repo, an agent, a saved view). They carry no
-state and are **derived, not seeded**; the `skill` seed is the only authored value
-behind them:
-
-> `--id-N` = `skill` converted to OKLCH, then hue-rotated by `(N − 2) × 60°`, with
-> L and C clamped into the per-mode band — dark `L 0.72–0.80`, `C 0.075–0.135`;
-> light `L 0.46–0.54`, `C 0.085–0.150` — and chroma reduced until the result is
-> in sRGB gamut. `--id-2` keeps the `skill` hue (zero rotation); the same
-> lightness, chroma, and gamut constraints still apply.
-
-Six evenly spaced hues at one lightness and one chroma read as one family, and no
-single category shouts.
 
 ## Syntax inks
 

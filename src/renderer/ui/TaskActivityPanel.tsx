@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
 import type { DomainEvent } from '../../shared/contracts';
 import type {
   TaskActivityEvidence,
@@ -6,14 +6,14 @@ import type {
   TaskActivityViewModel
 } from '../model/taskActivity';
 import { summarizeEvent } from '../model/eventSummary';
-import { Button } from '../parts/Button';
-import { Disclosure } from '../parts/Disclosure';
+import { Disclosure, Opened, OpenLine } from '../parts/Disclosure';
 import { Empty } from '../parts/Empty';
 import { Fact, Facts } from '../parts/Facts';
 import { Group } from '../parts/Group';
 import { Link } from '../parts/Link';
 import { List } from '../parts/List';
 import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
 import { Stack } from '../parts/Stack';
 import { Text } from '../parts/Text';
 
@@ -23,10 +23,8 @@ interface TaskActivityPanelProps {
   view: TaskActivityViewModel;
   variant: 'overview' | 'debug';
   rawEvents?: DomainEvent[];
-  /** The Overview shows every entry, not the latest alone. */
-  whole?: boolean;
-  /** Given while there is more, or less, to show. */
-  onToggleWhole?: (() => void) | undefined;
+  /** Before the entries of the Overview: the way of the task through the lanes. */
+  over?: ReactNode;
   /** Names the person an entry was, where the page knows people: a Runner task's, "You" for the reader. */
   nameOf?: PersonNamer;
 }
@@ -37,14 +35,13 @@ export function TaskActivityPanel({
   view,
   variant,
   rawEvents = [],
-  whole = false,
-  onToggleWhole,
+  over,
   nameOf
 }: TaskActivityPanelProps) {
   return (
     <PersonNames.Provider value={nameOf}>
       {variant === 'overview'
-        ? <OverviewTaskActivity view={view} whole={whole} onToggleWhole={onToggleWhole} />
+        ? <OverviewTaskActivity view={view} over={over} />
         : <DebugTaskActivity view={view} rawEvents={rawEvents} />}
     </PersonNames.Provider>
   );
@@ -59,32 +56,31 @@ function Actor({ item }: { item: TaskActivityItem }) {
 /** One entry: what happened, who recorded it, and when. */
 function Entry({ item, when, children }: { item: TaskActivityItem; when: 'time' | 'label'; children?: ReactNode }) {
   const timestamp = formatTaskActivityTimestamp(item.at);
-  return <Row name={item.title} note={<Actor item={item} />} end={<Text role="note" title={timestamp.full}>{timestamp[when]}</Text>}>{children}</Row>;
+  return <Row whole name={item.title} note={<Actor item={item} />} end={<Text role="note" title={timestamp.full}>{timestamp[when]}</Text>}>{children}</Row>;
 }
 
 /**
- * The Overview's History: the latest consequential entries, or all of them, in order, each as
- * what happened, when, and who recorded it, with the date stated once per day.
- * The evidence behind each entry, and the raw audit, stay in the full ledger in
- * Debug, so the Overview never repeats what its step card already says.
+ * The Overview's History, one line until the person opens it: where the task stands on its way, and what happened in order, each
+ * with when and who recorded it, and the date once per day. The evidence behind each entry, and the raw audit, stay in the full
+ * ledger in Debug.
  */
-function OverviewTaskActivity({ view, whole, onToggleWhole }: {
-  view: TaskActivityViewModel;
-  whole: boolean;
-  onToggleWhole?: (() => void) | undefined;
-}) {
+function OverviewTaskActivity({ view, over }: { view: TaskActivityViewModel; over?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
   if (!view.items.length) return null;
   return (
-    <Group title="History" steps={onToggleWhole ? <Button opens={whole} onPress={onToggleWhole}>{whole ? 'Show less' : 'Full history'}</Button> : undefined}>
-      <Stack gap="items">
+    <Section label="History">
+      <OpenLine open={open} controls={id} onPress={() => setOpen(!open)}>History</OpenLine>
+      <Opened id={id} open={open}><Stack gap="items">
+        {over}
         {daysOf(view.items).map((day) => (
           <Stack key={day.key} gap="lines">
             <Text role="note">{day.label}</Text>
             <List ordered label={day.label}>{day.items.map((item) => <Entry key={item.id} item={item} when="time" />)}</List>
           </Stack>
         ))}
-      </Stack>
-    </Group>
+      </Stack></Opened>
+    </Section>
   );
 }
 

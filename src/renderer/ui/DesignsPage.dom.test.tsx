@@ -33,7 +33,6 @@ function show(first: DesignListItem[]) {
   function Page() {
     const [designs, setDesigns] = useState(first);
     const [selected, setSelected] = useState(first[0]!.id);
-    const [bar, setBar] = useState<HTMLElement | null>(null);
     const [creating, setCreating] = useState(false);
     const local: LocalDesigns = {
       host,
@@ -44,15 +43,14 @@ function show(first: DesignListItem[]) {
       }
     };
     return <NotifyProvider value={(message, _tone, action) => { notices.push({ message, ...(action ? { undo: action.onSelect } : {}) }); }}>
-      <header ref={setBar} />
-      <DesignsPage thisComputer local={local} openLink={vi.fn()} creating={creating} onCreating={setCreating} covered={false} slot={bar} fallbackFocusRef={{ current: null }} />
+      <DesignsPage thisComputer local={local} openLink={vi.fn()} creating={creating} onCreating={setCreating} covered={false} fallbackFocusRef={{ current: null }} />
     </NotifyProvider>;
   }
   render(<Page />);
   return { ops, notices, open };
 }
 
-const groups = () => screen.queryAllByRole('region').map((group) =>
+const groups = () => within(screen.getByRole('navigation')).queryAllByRole('region').map((group) =>
   `${group.getAttribute('aria-label')}: ${[...group.querySelectorAll('[data-row]')].map((row) => row.textContent).join(', ')}`);
 const row = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-row]')].find((candidate) => candidate.textContent!.startsWith(name))!;
 const step = async (name: string, item: string) => {

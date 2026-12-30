@@ -11,7 +11,7 @@ import type { ActionState } from './useAction';
  * `held` says why it waits: it keeps the focus and its place for the keyboard, and does nothing. `disabled` is for the moment
  * in which another step runs, and `state` with its `busy` words for its own.
  */
-export function Button({ look = 'plain', icon, label, others, shortcut, state, busy, held, disabled = false, pressed, opens, controls, href, submits, describedBy, ref, onPress, children }: {
+export function Button({ look = 'plain', icon, label, others, shortcut, state, busy, held, disabled = false, pressed, opens, controls, href, submits, describedBy, and, ref, onPress, children }: {
   look?: 'main' | 'plain' | 'danger';
   icon?: IconName;
   /** Its name for a screen reader, where its words alone do not say what they are about. */
@@ -34,6 +34,8 @@ export function Button({ look = 'plain', icon, label, others, shortcut, state, b
   submits?: boolean;
   /** The id of what it is about, where its words do not say it. */
   describedBy?: string | undefined;
+  /** The marks by which its page finds it again. */
+  and?: Readonly<Record<`data-${string}`, string>>;
   ref?: Ref<HTMLElement>;
   onPress?(event: MouseEvent<HTMLButtonElement>): void;
   children: string;
@@ -47,12 +49,14 @@ export function Button({ look = 'plain', icon, label, others, shortcut, state, b
     return () => say?.(id, undefined);
   }, [say, id, waits, held]);
   const words = <>
-    {icon ? <Icon name={icon} /> : null}
+    {icon && icon !== 'chevron-down' ? <Icon name={icon} /> : null}
     {busy || others ? <StackedLabel shown={busy && state?.pending ? busy : children} labels={[...new Set([children, ...(busy ? [busy] : []), ...(others ?? [])])]} centred /> : children}
+    {/* A list opens after the words that say what it is. */}
+    {icon === 'chevron-down' ? <Icon name={icon} size={13} /> : null}
   </>;
   if (href) return <a ref={ref as Ref<HTMLAnchorElement>} className="p-button" data-look={look} href={href} target="_blank" rel="noreferrer" aria-label={label}>{words}</a>;
   const button = (
-    <button ref={ref as Ref<HTMLButtonElement>} type={submits ? 'submit' : 'button'} className="p-button" data-look={look} disabled={disabled && !runs && !waits} aria-disabled={waits || undefined} aria-busy={runs || undefined}
+    <button {...and} ref={ref as Ref<HTMLButtonElement>} type={submits ? 'submit' : 'button'} className="p-button" data-look={look} disabled={disabled && !runs && !waits} aria-disabled={waits || undefined} aria-busy={runs || undefined}
       aria-label={label} aria-keyshortcuts={shortcut ? spokenKeys(shortcut) : undefined} aria-pressed={pressed} aria-expanded={opens} aria-controls={controls} aria-describedby={[describedBy, waits ? id : ''].filter(Boolean).join(' ') || undefined}
       onClick={(event) => { if (waits || runs) event.preventDefault(); else onPress?.(event); }}>
       {words}

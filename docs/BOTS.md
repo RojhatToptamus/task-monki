@@ -25,8 +25,8 @@ At first, the bot starts tasks, and asks before it pushes, merges, or runs a pre
 
 - **Access for agents**, in **Settings › Bots**, says who approves the commands of its agents: you, or a second agent for you.
 - **Without asking**, in the same place, lets it run previews, or push and open pull requests, until you change it.
-- **Going away…**, in the chat of the bot, lets it approve commands, run previews, push, and merge. You choose the projects and
-  the end, at most 72 hours ahead. The line in the title bar lists what is allowed, and **End now** takes it back.
+- **Going away…**, on the first line of the bot's chat, lets it approve commands, run previews, push, and merge. You choose the projects and
+  the end, at most 72 hours ahead. The line over the chat lists what is allowed, and **End now** takes it back.
 
 A permission also ends when the app or the computer was away for more than ten minutes. A bot has no tool for a release, a tag, a
 forced push, or a deletion. The [security policy](../SECURITY.md#what-a-bots-agents-may-run) says what the agents of a bot can run

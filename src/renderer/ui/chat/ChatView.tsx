@@ -91,6 +91,8 @@ export interface ChatViewProps {
   cameFrom?: { title: string; onOpen?(): void };
   /** Above the field, such as the subject of a side question or the preview's proposal. */
   above?: ReactNode;
+  /** What only the person can settle (`Ask`), on the field. What an agent of this chat waits for comes before it. */
+  asks?: ReactNode;
   before?: ReactNode;
   /** Stands in the field's place for someone who does not write here. */
   foot?: ReactNode;
@@ -208,7 +210,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const freshKey = useNewLine(newFrom, arrived, Boolean(thread.working));
   const { scroller, content, atEnd, toEnd, move, hold } = useThreadScroll({
     ...(props.earlier && !props.earlier.loading && !props.earlier.failed ? { onNearTop: props.earlier.onLoad } : {}),
-    arrived, newFrom, empty, place: props.bot?.place
+    arrived, newFrom, empty, asked: begins && !props.bot, place: props.bot?.place
   });
   const [finding, setFinding] = useState<{ words: string }>();
   const field = useRef<ChatFieldHandle>(null);
@@ -475,7 +477,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   return (
     <ChatContext.Provider value={context}>
       <MarkdownFiles.Provider value={host.openFile}>
-        <Thread label={props.label} scroller={scroller} column={content} low={Boolean(props.bot)} starts={empty} atEnd={atEnd} onToEnd={toEnd} asks={thread.requests.length > 0} onKeyDown={onKeyDown}
+        <Thread label={props.label} scroller={scroller} column={content} low={Boolean(props.bot)} starts={empty} atEnd={atEnd} onToEnd={toEnd} onKeyDown={onKeyDown}
           over={<>
             {finding ? <ChatFind key={finding.words} first={finding.words} thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
             {writing ? <ReplyStep scroller={scroller} onReply={onReply} /> : null}
@@ -486,7 +488,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
             ) : null}
             {main && chat.conflicts ? <ConflictNotices conflicts={chat.conflicts} onOpen={host.openChat} /> : null}
             {props.above}
-            {thread.requests.length ? (
+            {/* One thing at a time: what an agent of this chat waits for comes before what stands there already. */}
+            <ComposerStack asks={thread.requests.length ? (
               <RequestCard requests={thread.requests} sessions={detail.agentSessions} {...(host.away ? { unavailable: host.away } : {})}
                 {...(writing ? {} : { readOnly: host.answersWith ?? 'Someone else answers this' })}
                 onRespond={async (request, decision, reason) => {
@@ -496,8 +499,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                   if (reason) void place.tell(reason, ({ id, text }) => writing!.send({ chatId, id, text }));
                   field.current?.focus();
                 }} />
-            ) : null}
-            <ComposerStack waiting={<>
+            ) : props.asks} waiting={<>
               {back && going?.messageId === back.id ? <GoingBackStrip going={going.preview} restore={revising!.restore} onRestore={(restore) => place.revise({ ...revising!, restore })} />
                 : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} who={props.bot?.name} agentName={nameOf} time={time} afterSetup={asksForSetup} onEdit={edit} chosen={settings.runtimeId} {...(host.goesOnByItself ? { onGoOnLater: goOnAtLimitEnd } : {})} {...(plan ? { plan } : {})} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
               {slow && onWay.length && !props.bot ? <KeptMessages kept={onWay} words="Sending" /> : null}

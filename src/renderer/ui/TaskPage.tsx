@@ -21,9 +21,8 @@ interface TaskPageProps {
   taskId: string;
   /** What an action asks of the root the page is shown in: the one way out of the page. */
   onEffect(effect: TaskPageEffect): void | Promise<void>;
-  /** Where the window's frame puts the page's title row and its heading; the tab the page opens on. */
+  /** Its heading, for the focus; the tab the page opens on. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
-  titlebarSlot?: HTMLElement | null;
   initialTab?: DetailTab;
   /** Which of its tabs shows now. */
   onTab?(tab: DetailTab): void;
@@ -42,7 +41,7 @@ export function TaskPage(props: TaskPageProps) {
   // This computer's own task, or one a runner shares with its team, reached through the hub session.
   const own = local && props.hostId === local.host.facts.hostId ? local.host : undefined;
   const client: HostClient | undefined = own ?? scope?.session.host(props.hostId);
-  if (!client) return <TaskPageSkeleton tab={props.initialTab} titlebarSlot={props.titlebarSlot} />;
+  if (!client) return <TaskPageSkeleton tab={props.initialTab} />;
   return (
     <HostContext.Provider value={client}>
       <HostTaskPage {...props} client={client} scope={own ? undefined : scope} />
@@ -95,7 +94,7 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
   const listed = local?.listed(taskId);
   const reading = shared ? !team : !read.error && !records;
 
-  if (reading) return <TaskPageSkeleton tab={props.initialTab} listed={listed} titlebarSlot={props.titlebarSlot} onTab={props.onTab} />;
+  if (reading) return <TaskPageSkeleton tab={props.initialTab} task={listed?.task} onTab={props.onTab} />;
   if (!shared && !records) {
     return (
       <Page title={listed?.task.title ?? 'Task'} subtitle="The task could not be loaded." notice={<Notice>{read.error}</Notice>} />
@@ -103,7 +102,6 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
   }
   const common = {
     ...actions,
-    titlebarSlot: props.titlebarSlot,
     headingRef: heading,
     ...(props.initialTab ? { initialTab: props.initialTab } : {}),
     ...(props.onTab ? { onTab: props.onTab } : {}),

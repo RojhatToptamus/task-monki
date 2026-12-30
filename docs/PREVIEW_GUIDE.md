@@ -154,7 +154,7 @@ Do not use production databases for local preview verification.
 
 ## Failure and recovery
 
-If the task folder is missing, the Preview tab shows **Checkout missing**
+If the task folder is missing, the Preview shows **Checkout missing**
 with the recorded commit and branch, and **Restore worktree** is its only action.
 Restoration checks the branch out again at that commit; uncommitted files,
 including a preview configuration file in that folder, cannot be recovered. The

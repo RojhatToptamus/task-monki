@@ -14,9 +14,8 @@ describe('Activity Timeline timestamp formatting', () => {
     });
   });
 
-  it('keeps evidence in the full ledger, collapsed, and out of the Overview History', () => {
+  it('keeps evidence in the full ledger, collapsed', () => {
     const view: TaskActivityViewModel = {
-      hiddenCount: 0,
       totalCount: 1,
       items: [
         {
@@ -44,21 +43,13 @@ describe('Activity Timeline timestamp formatting', () => {
     expect(ledger).toContain('1 failed check blocks PR readiness.');
     expect(ledger).toContain('CI / lint-and-test');
     expect(ledger).not.toContain('<summary>Details</summary>');
-
-    // The Overview says what happened, who and when; its Now panel owns the evidence.
-    const overview = renderToStaticMarkup(<TaskActivityPanel variant="overview" view={view} />);
-    expect(overview).toContain('Checks failed');
-    expect(overview).not.toContain('<details');
-    expect(overview).not.toContain('blocks PR readiness');
   });
 
-  it('shows the latest Overview history in order with a way to the full ledger', () => {
+  it('shows the Overview history as one line until the person opens it', () => {
     const html = renderToStaticMarkup(
       <TaskActivityPanel
         variant="overview"
-        onToggleWhole={() => {}}
         view={{
-          hiddenCount: 2,
           totalCount: 4,
           items: [
             {
@@ -82,21 +73,17 @@ describe('Activity Timeline timestamp formatting', () => {
       />
     );
 
-    expect(html).toMatch(/<h3[^>]*>(?:<[^>]+>)*History</u);
-    // Every bounded entry is visible, oldest first; nothing hides behind a disclosure.
-    expect(html.indexOf('Worktree ready')).toBeLessThan(html.indexOf('Review completed'));
-    // Entries on the same day share one date line.
-    const day = formatTaskActivityTimestamp('2026-07-02T10:05:00.000Z').day;
-    expect(html.split(`>${day}</span>`)).toHaveLength(2);
-    expect(html).not.toContain('<details');
-    expect(html).toContain('Full history');
+    // One line, which opens to everything.
+    expect(html).toContain('History');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('Worktree ready');
   });
 
   it('omits the Overview activity surface when there are no items', () => {
     const html = renderToStaticMarkup(
       <TaskActivityPanel
         variant="overview"
-        view={{ hiddenCount: 0, totalCount: 0, items: [] }}
+        view={{ totalCount: 0, items: [] }}
       />
     );
 
@@ -108,7 +95,6 @@ describe('Activity Timeline timestamp formatting', () => {
       <TaskActivityPanel
         variant="debug"
         view={{
-          hiddenCount: 0,
           totalCount: 1,
           items: [
             {

@@ -33,7 +33,7 @@ describe('buildReviewRequestInstruction', () => {
     expect(text).toContain('- [Minor] f2 title (intentional: Covered by the auth tests)');
     expect(text).toContain('Keep the public signature.');
     expect(text).not.toContain('f2 explanation');
-    // The agent answers each numbered item in a block the Review tab reads.
+    // The agent answers each numbered item in a block the Review reads.
     expect(text).toContain('End your reply with a task-monki-review-response block that answers every numbered item above');
 
     expect(buildReviewRequestRecord({ ...input, comments: [...input.comments], findings: [...input.findings], dismissed: [] })).toEqual({

@@ -47,12 +47,10 @@ function show(ops: OperationStubs, initial: ChatsPlace = {}, maker: Partial<Proj
   const desk = new WritingDesk();
   function Page() {
     const [place, setPlace] = useState(initial);
-    const [bar, setBar] = useState<HTMLElement | null>(null);
     places.push(place);
     return <NotifyProvider value={(message, _tone, action) => { notices.push({ message, ...(action ? { undo: action.onSelect } : {}) }); }}>
-      <header ref={setBar} />
       <ChatsPage client={host} repositories={known} projects={projects} agents={chatAgents()} agentsReading={false} defaultSettings={{ runtimeId: 'codex', model: 'gpt-5.5' }} place={place} onPlace={setPlace}
-        slot={bar} fallbackFocus={{ current: null }} {...calls} />
+        fallbackFocus={{ current: null }} {...calls} />
     </NotifyProvider>;
   }
   render(<WritingDeskProvider value={desk}><Page /></WritingDeskProvider>);
@@ -137,7 +135,7 @@ describe('the list of chats', () => {
     fireEvent.pointerEnter(screen.getByRole('navigation', { name: 'Chats' }));
     listChats.mockResolvedValue([{ ...entries[2]!, state: 'NEEDS_PERSON', needs: 'QUESTION' }, entries[0]!, { ...entries[1]!, state: 'QUIET', unread: true }]);
     act(() => host.emit({ type: 'chat.updated', scope: { kind: 'TASK', taskId: 'a' }, payload: { chatId: 'a' }, at: TEST_NOW }));
-    await waitFor(() => expect(row('Lint').textContent).toBe('LintAsks'));
+    await waitFor(() => expect(within(row('Lint')).getByRole('img', { name: 'Needs you' })).toBeTruthy());
     expect(groups()).toEqual(before);
     fireEvent.pointerLeave(screen.getByRole('navigation', { name: 'Chats' }));
     expect(groups()[0]).toBe('Needs you: Lint');
@@ -148,8 +146,10 @@ describe('the list of chats', () => {
     await list().findByText('Needs you');
     const name = row('Lint').querySelector(pieces('list-name'))!;
     Object.defineProperty(name, 'scrollWidth', { value: 1 });
+    expect(row('Lint').querySelector('[data-state]')).toBeNull();
     fireEvent.pointerEnter(name);
-    expect(name.children).toHaveLength(1);
+    // What offers it lies on the row, and nothing of the row is replaced.
+    expect(row('Lint').querySelector('[data-state]')).toBeTruthy();
     expect(row('Lint').querySelector(pieces('list-name'))).toBe(name);
   });
 
@@ -162,6 +162,17 @@ describe('the list of chats', () => {
     expect(savedListView('chats').closed).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Show the list of chats' }));
     expect(away()).toBe(false);
+  });
+
+  // Two places that say one name are one too many, and none leaves the person without it.
+  it('says the name of the open chat while no list shows it, and for a screen reader always', async () => {
+    show({ listChats: async () => entries, getTaskDetail: async () => started }, { taskId: entries[0]!.taskId });
+    await list().findByText('Needs you');
+    const name = () => screen.getByRole('heading', { level: 1, name: entries[0]!.title });
+    const seen = () => !name().matches(pieces('unseen'));
+    expect(seen()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the list of chats' }));
+    expect(seen()).toBe(true);
   });
 
   it('groups by repository, folds a group, and keeps both', async () => {

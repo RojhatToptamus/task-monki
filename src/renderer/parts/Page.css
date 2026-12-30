@@ -1,5 +1,5 @@
 /* The head of a page: its title on the page's text edge, and what it can do at the end of the line. */
-.p-pagehead { position: relative; flex: none; padding: var(--p-wide) var(--p-gutter-end) calc(var(--p-wide) / 2) var(--p-gutter); }
+.p-pagehead { position: relative; flex: none; padding: 8px var(--p-gutter-end) calc(var(--p-wide) / 2) var(--p-gutter); }
 .p-pagehead__line { display: flex; align-items: flex-start; gap: 16px; }
 .p-pagehead h1 { min-width: 0; margin: 0; outline: 0; color: var(--text); font-size: var(--t-title); font-weight: var(--w-title); line-height: var(--lh-title); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .p-pagehead__name { min-width: 0; }
@@ -8,12 +8,29 @@
 .p-pagehead__name[data-changes] > * { grid-area: 1 / 1; }
 .p-pagehead__name[data-changes] > h1 { visibility: hidden; }
 .p-pagehead__field { --p-control-inset: 8px; --p-control-air: 2px; --p-control-line: var(--lh-title); --p-control-font: var(--w-title) var(--t-title)/var(--lh-title) var(--font-ui); --p-control-width: 100%; min-width: 0; margin: -2px -8px; letter-spacing: -0.02em; }
-.p-pagehead__note { margin: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); font-variant-numeric: tabular-nums; }
-.p-pagehead__line > .p-pagehead__note { margin-top: calc((var(--lh-title) - var(--lh-ui)) / 2); }
+.p-pagehead__beside { display: flex; align-items: center; height: var(--lh-title); margin-left: -8px; }
+.p-pagehead__note { margin: 0; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); font-variant-numeric: tabular-nums; }
+.p-pagehead__line > .p-pagehead__note { margin-top: calc((var(--lh-title) - var(--lh-body)) / 2); }
+/* As high as the line of the title. */
+.p-pagehead__line > .p-pagehead__actions { --p-control: var(--h-control); }
 .p-pagehead__actions { --p-hang: 1; display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
 
 .p-page { display: flex; flex: 1; min-width: 0; min-height: 0; background-color: var(--surface); }
 .p-page__main { --p-gutter-end: var(--p-gutter); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+/* Its first line moves the window, and nothing that scrolls passes under the corner (Window.css). A page with nothing to say there keeps it free. */
+.p-page__strip { display: flex; flex: none; align-items: center; height: var(--p-line); --p-tab: var(--p-line); padding: 0 max(var(--p-gutter), calc(var(--p-strip-end, var(--p-buttons)) + 16px)) 0 max(var(--p-gutter), var(--p-strip-start)); }
+.p-page:not([data-within]) > .p-page__main:not(:has(> .p-page__strip)) { margin-top: var(--p-line); }
+.p-page:not([data-within])::before, .p-page__strip { user-select: none; -webkit-app-region: drag; }
+.p-page:not([data-within])::before { position: absolute; top: 0; right: 0; left: 0; height: var(--p-line); content: ''; }
+.p-page__strip :is(button, input, textarea, a) { -webkit-app-region: no-drag; }
+/* The title gives way before what stands after it. */
+.p-titlerow { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; }
+.p-titlerow > * { flex: none; }
+.p-titlerow > .p-titlerow__name { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; outline: 0; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
+.p-titlerow > .p-titlerow__field { --p-control: var(--h-toolbar); --p-control-inset: 8px; --p-control-corner: var(--r-xs); flex: 0 1 320px; min-width: 0; margin-left: -8px; }
+.p-titlerow > .p-titlerow__place { flex: 0 10 auto; min-width: 0; max-width: 160px; overflow: hidden; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
+.p-titlerow__steps { anchor-name: --p-line-steps; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.p-titlerow__door { --p-edge: calc(var(--p-strip-end, var(--p-buttons)) + 16px); margin-right: calc(var(--p-edge) - max(var(--p-gutter), var(--p-edge))); }
 .p-page__tabs { display: flex; flex: none; align-items: center; gap: 12px; min-width: 0; padding: 0 var(--p-gutter); box-shadow: inset 0 -1px 0 var(--hair); }
 .p-page__bar { display: flex; flex: none; align-items: center; gap: 16px; min-height: var(--h-bar); padding: 0 var(--p-gutter); border-bottom: 1px solid var(--hair); }
 .p-page__body { --p-gutter-end: calc(var(--p-gutter) - var(--scrollbar)); flex: 1; min-height: 0; padding: var(--p-page-inset, var(--p-first) var(--p-gutter-end) var(--p-apart) var(--p-gutter)); overflow-y: var(--p-page-scroll, auto); scrollbar-gutter: stable; }
@@ -21,6 +38,7 @@
 .p-page__notice:empty { display: none; }
 .p-page__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--p-apart); container-type: inline-size; }
 .p-page__body[data-width='read'] > .p-page__content { max-width: var(--w-read); margin-inline: auto; }
+.p-page__body[data-width='column'] > .p-page__content { max-width: var(--w-read); }
 .p-page__body[data-width='form'] > .p-page__content { max-width: 880px; }
 .p-page__body[data-width='work'] > .p-page__content { max-width: 1040px; }
 .p-page__body[data-width='card'] > .p-page__content { align-content: center; gap: 0; max-width: 560px; min-height: 100%; margin-inline: auto; }
@@ -28,8 +46,12 @@
 .p-page:not([data-within]) > .p-page__main > .p-page__body > .p-page__content:has(> [data-empty]:only-child) { --p-empty-side: center; --p-empty-high: calc(100vh - 320px); --p-empty-size: var(--t-heading); --p-empty-line: var(--lh-heading); max-width: none; }
 /* With nothing between them, the content stands near the name. */
 .p-pagehead + .p-page__notice:empty + .p-page__body { padding-top: 8px; }
-/* The name of the list beside it and of what was chosen there stand on one line. */
-.p-page[data-under] > .p-page__main > .p-page__body { padding-top: calc(var(--p-wide) + var(--lh-title) - var(--h-toolbar)); }
+/* A list with a name lies on the ground, and what was chosen there is the sheet. */
+.p-page.p-page[data-under] { background: none; box-shadow: none; overflow: visible; }
+.p-page[data-under] > .p-page__main { border-radius: inherit; background-color: var(--surface); box-shadow: 0 0 0 1px var(--hair); overflow: hidden; }
+.p-page[data-under] > .p-page__main:not(:has(> .p-page__strip)) { margin-top: 0; padding-top: var(--p-line); }
+/* The name of the list and of what was chosen there stand on one line. */
+.p-page[data-under] > .p-page__main > .p-page__body { padding-top: calc(8px + var(--lh-title) - var(--h-toolbar)); }
 /* It ends on the line of a chat's field beside it. */
 .p-page__foot { --p-tools-pad: 8px 16px 16px var(--p-inset); --p-tools-in: 12px; flex: none; padding: calc(var(--p-first) / 2) var(--p-gutter); border-top: 1px solid var(--hair); }
 /* In another page its bar is its head: only its tabs have a line under them, and what fills it has a height to fill. */
@@ -39,7 +61,8 @@
 .p-page__about { --p-line-gap: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; min-width: 0; margin-top: 8px; }
 /* The title leaves with what is read. The line under the tabs goes on over the room of the scrollbar, where nothing in the scroller can draw. */
 .p-page[data-title-scrolls] > .p-page__main { --p-gutter-end: calc(var(--p-gutter) - var(--scrollbar)); overflow-y: auto; scrollbar-gutter: stable; }
-.p-page[data-title-scrolls] > .p-page__main > .p-page__tabs { position: sticky; top: 0; z-index: var(--layer-sticky); padding-right: var(--p-gutter-end); background-color: var(--surface); anchor-name: --p-page-tabs; }
+.p-page[data-title-scrolls] > .p-page__main > .p-page__strip { position: sticky; top: 0; z-index: var(--layer-sticky); background-color: var(--surface); }
+.p-page[data-title-scrolls] > .p-page__main > .p-page__tabs { position: sticky; top: var(--p-line); z-index: var(--layer-sticky); padding-right: var(--p-gutter-end); background-color: var(--surface); anchor-name: --p-page-tabs; }
 .p-page[data-title-scrolls] > .p-page__main > .p-page__body { flex: none; overflow: visible; }
 .p-page[data-title-scrolls]::after { position: absolute; bottom: anchor(bottom); left: anchor(right); width: var(--scrollbar); height: 1px; background-color: var(--hair); content: ''; position-anchor: --p-page-tabs; }
 /* What fills it scrolls itself. */
@@ -54,6 +77,6 @@
 /* A page of its own holds what lies over it, and an expanded panel covers it, from its left edge on (Pane.css). */
 .p-page:not([data-within]) { position: relative; outline: 0; anchor-name: --p-page; }
 /* Covered by a panel, it leaves the order of the keys. */
-.p-page:has(> [data-expanded]:not([data-expand-motion])) > .p-page__main { visibility: hidden; }
+.p-page:is(:has(> [data-expanded]:not([data-expand-motion])), :has(~ [data-expanded]:not([data-expand-motion]))) > .p-page__main { visibility: hidden; }
 /* What fills it stands from top to bottom in it. */
 .p-page[data-fills]:not([data-within]) > .p-page__main > .p-page__body > .p-page__content { flex-direction: column; }

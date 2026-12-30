@@ -1,6 +1,5 @@
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
 import { AgentProfileSelect } from './AgentProfileSelect';
-import { AccessMenu } from './AccessMenu';
 import {
   useCallback,
   useEffect,
@@ -9,8 +8,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject
 } from 'react';
+import { Link } from '../parts/Link';
+import { Stack } from '../parts/Stack';
 import { TextField } from '../parts/TextField';
 import { StepReasons, saidHere } from '../parts/steps';
 import { Button } from '../parts/Button';
@@ -90,7 +92,7 @@ import { runnerTaskBlock, type RunnerPlace } from '../model/runnerTask';
 import { emptyRepositoriesNote, type EmptyStep } from '../model/teamRepositories';
 import type { RemoteRefinePromptInput } from '../../shared/host/operations/remoteInputs';
 import { NewProjectDialog, type ProjectMaker } from './NewProjectDialog';
-import { TASK_DESCRIPTION_PLACEHOLDER, TaskPlaceField, TaskRepositoryField } from './team/RunnerTaskFields';
+import { TASK_DESCRIPTION_PLACEHOLDER, TaskPlaceWords } from './team/RunnerTaskFields';
 import { creatableTeams, useTeamRepositories } from './team/useTeamRepositories';
 import { useRunnerHub } from './team/useRunnerHub';
 import { useRunnerCatalog } from './team/useRunnerCatalog';
@@ -104,7 +106,7 @@ import { useHubAccount } from './team/useHubAccount';
 import { usageWords } from '../model/chat/chatAgents';
 import { Field, FieldError } from '../parts/Field';
 import { Notice } from '../parts/Notice';
-import { TaskBaseChip, useTaskBase } from './TaskBase';
+import { TaskBaseWord, useTaskBase } from './TaskBase';
 
 /** Where a new task starts: a description, an issue, a pull request, or a local checkout. */
 type TaskSource = 'new' | 'issue' | 'pull' | 'checkout';
@@ -264,6 +266,8 @@ export function NewTaskPanel({
 }: NewTaskPanelProps) {
   const [agentProfileId, setAgentProfileId] = useState(initialTextDraft?.agentProfileId);
   const [title, setTitle] = useState(initialTextDraft?.title ?? '');
+  // The person writes the name in a field of its own, which stays until the dialog goes, so the steps under it do not move away.
+  const [naming, setNaming] = useState(false);
   const [prompt, setPrompt] = useState(initialTextDraft?.prompt ?? '');
   const [source, setSource] = useState<TaskSource>('new');
   // Whether This computer takes tasks here, decided as the panel opens: nothing the app learns
@@ -449,7 +453,8 @@ export function NewTaskPanel({
   const expandable = source === 'new' && repositories.length > 0 && fieldsShown;
   const expanded = expandedPreference && source === 'new';
   const panelRef = useRef<HTMLFormElement>(null);
-  const titleInputRef = useRef<HTMLInputElement>(null);
+  /** What should happen is the first thing that a person writes. */
+  const promptRef = useRef<HTMLTextAreaElement>(null);
   const startsRef = useRef(false);
   const createsOnlyRef = useRef(false);
   const submittingRef = useRef(false);
@@ -776,11 +781,11 @@ export function NewTaskPanel({
   }, DIALOG_MOTION);
 
   // The fields come once the repositories are known: opened before that, the dialog gave its first
-  // control the focus, and the title takes it as the fields appear, unless the person is already
+  // control the focus, and the description takes it as the fields appear, unless the person is already
   // writing in a field.
   useLayoutEffect(() => {
     const active = document.activeElement;
-    if (fieldsShown && !(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) titleInputRef.current?.focus();
+    if (fieldsShown && !(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) promptRef.current?.focus();
   }, [fieldsShown]);
 
   const submit = async () => {
@@ -1198,10 +1203,10 @@ export function NewTaskPanel({
   </>;
   const proposalShown = currentProposal ? (
     <Card title="Refined description" steps={[<Button key="accept" look="main" onPress={acceptProposal}>Accept</Button>, <Button key="revert" onPress={revertProposal}>Revert</Button>]}>
-      <LongText><Text block tone="soft">{currentProposal.prompt}</Text></LongText>
+      <LongText><Text block>{currentProposal.prompt}</Text></LongText>
     </Card>
   ) : null;
-  // The model and access chips: in the description's toolbar for new work, in
+  // The chip of the agent with its access: in the description's toolbar for new work, in
   // their own row for imported work, which has no description.
   const runChips = <>
     {agentsReading || (onRunner && !runnerCatalogSettled) ? <Bone size="short" /> : onRunner && models.length === 0 ? null : <ModelMenu
@@ -1223,14 +1228,8 @@ export function NewTaskPanel({
         setReasoningEffort(effort ?? '');
       }}
       onEffort={setReasoningEffort}
+      access={permissionPresets.length ? { presets: permissionPresets, selected: permissionPreset, onChange: (preset) => setPermissionPresetId(preset.id) } : undefined}
     />}
-    {permissionPresets.length ? <AccessMenu
-      presets={permissionPresets}
-      selected={permissionPreset}
-      {...(selectedModel ? { model: selectedModel } : {})}
-      disabled={composerLocked}
-      onChange={(preset) => setPermissionPresetId(preset.id)}
-    /> : null}
   </>;
   // It stands in the place of this dialog, which comes back with all that was written.
   if (projects && projectPlace !== undefined) return (
@@ -1239,6 +1238,22 @@ export function NewTaskPanel({
       setChosenRow(undefined);
       forgetChoices();
     }} />
+  );
+  const issueTitle = (
+    <Field label="Title" end={remoteSelected && effectiveRemoteTitle !== remoteSelected.title
+      ? <Button disabled={locked} onPress={() => setRemoteTitle(undefined)}>Use issue title</Button> : null}>
+      <TextField value={effectiveRemoteTitle} onChange={setRemoteTitle} disabled={locked} />
+    </Field>
+  );
+  // New work gets its name from its first words. The words that say so open a field for another one.
+  const name = source !== 'new' || naming ? null
+    : <Link word disabled={locked} onPress={() => setNaming(true)}>{title.trim() ? `named ${title.trim()}` : 'named automatically'}</Link>;
+  // One list, This computer's and the teams' merged. Where it runs follows the project.
+  const placeWords = (
+    <TaskPlaceWords rows={shownRows} {...(runnerHub.teams ? { teams: runnerHub.teams } : {})}
+      rowKey={rowKey} disabled={locked || !rowsSettled} onRowChange={changeRow} onNewProject={newProject} base={existingChosen || !base.shown ? null : <TaskBaseWord base={base} disabled={locked} />} baseProblem={base.problem}
+      {...(!onRunner ? {} : { sharedWith: (runnerRow && runnerHub.teams?.get(runnerRow.organizationId)) ?? (teamsSettled ? undefined : <Bone size="short" />) })}
+      name={name} places={places} place={chosenPlace} placeHeld={placeHeld} onPlaceChange={changePlace} />
   );
   return (
     <Dialog
@@ -1254,7 +1269,7 @@ export function NewTaskPanel({
       top
       busy={isSubmitting}
       panelRef={panelRef}
-      initialFocusRef={titleInputRef}
+      initialFocusRef={promptRef}
       fallbackReturnFocusRef={fallbackReturnFocusRef}
       returnFocus={returnFocusRef?.current}
       shouldReturnFocus={() => returnFocusAfterCloseRef.current}
@@ -1345,11 +1360,7 @@ export function NewTaskPanel({
       </Empty> : emptyNote && !fieldsShown ? <Empty>{emptyNote.words}</Empty> : <>
         {runnerProblem && hubSession ? <Notice id="runner-task-problem"
           action={<Button onPress={retryRunner}>Retry</Button>}>{runnerProblem}</Notice> : null}
-        {/* One list, This computer's and the teams' merged; where it runs follows the repository. */}
-        <TaskRepositoryField rows={shownRows} {...(runnerHub.teams ? { teams: runnerHub.teams } : {})}
-          rowKey={rowKey} disabled={locked || !rowsSettled} onRowChange={changeRow} onNewProject={newProject} base={existingChosen ? null : <TaskBaseChip base={base} disabled={locked} />} baseProblem={base.problem}
-          {...(!onRunner ? {} : { sharedWith: (runnerRow && runnerHub.teams?.get(runnerRow.organizationId)) ?? (teamsSettled ? undefined : <Bone size="short" />) })} />
-        <TaskPlaceField places={places} placeKey={chosenPlace} held={placeHeld} disabled={locked || places.length === 0} onPlaceChange={changePlace} />
+        {source === 'new' ? null : placeWords}
         {remoteFields}
         {pullTitle}
         {importing ? (
@@ -1373,12 +1384,8 @@ export function NewTaskPanel({
           />
         ) : null}
         {source === 'new' || (source === 'issue' && remoteSelected && !remoteSelected.existingTaskId) ? <>
-          <Field label="Title" end={source === 'issue' && remoteSelected && effectiveRemoteTitle !== remoteSelected.title
-            ? <Button disabled={locked} onPress={() => setRemoteTitle(undefined)}>Use issue title</Button> : null}>
-            <TextField ref={titleInputRef} value={source === 'issue' ? effectiveRemoteTitle : title} placeholder={source === 'issue' ? undefined : 'Named automatically'}
-              onChange={source === 'issue' ? setRemoteTitle : updateTitle} disabled={locked} />
-          </Field>
-          <Field label={source === 'issue' ? 'Instructions' : 'Description'} end={source === 'new' && (onRunner || onRefinePrompt) ? refineActions : null}>
+          {source === 'issue' ? issueTitle : null}
+          <Words label={source === 'issue' ? 'Instructions' : undefined}>
             <Composer
               // A runner takes no files yet; files attached on This computer still show, to be removed.
               attachments={onRunner && attachments.items.length === 0 ? undefined : attachments}
@@ -1386,8 +1393,9 @@ export function NewTaskPanel({
               note={usage}
               toolbarStart={runChips}
               attachmentLabel="Task attachments"
-              toolbarAction={onRunner ? undefined :
-                <AgentProfileSelect
+              toolbarAction={<>
+                {source === 'new' && (onRunner || onRefinePrompt) ? refineActions : null}
+                {onRunner ? null : <AgentProfileSelect
                   profiles={agentProfiles}
                   value={agentProfileId}
                   disabled={locked}
@@ -1395,8 +1403,8 @@ export function NewTaskPanel({
                     setAgentProfileId(profileId);
                     onTextDraftChange?.({ title, prompt, agentProfileId: profileId });
                   }}
-                />
-              }
+                />}
+              </>}
               bindDropTarget={false}
               removeDisabled={locked}
               hint={
@@ -1404,15 +1412,16 @@ export function NewTaskPanel({
                   : isReadingClipboardImage ? 'Reading clipboard image…' : undefined
               }
             >
-              <TextField lines={source === 'issue' ? 3 : 13} value={source === 'issue' ? issuePrompt : prompt} onChange={source === 'issue' ? setIssuePrompt : updatePrompt}
+              <TextField ref={promptRef} reads {...(source === 'new' ? { label: 'Description' } : {})} lines={source === 'issue' ? 3 : 8} value={source === 'issue' ? issuePrompt : prompt} onChange={source === 'issue' ? setIssuePrompt : updatePrompt}
                 onPaste={pasteAttachments} placeholder={source === 'issue' ? 'Anything the issue leaves out' : TASK_DESCRIPTION_PLACEHOLDER} disabled={locked || isRefining} />
             </Composer>
             {runnerModelsNote}
             <FieldError>{attachmentOverflowError}</FieldError>
             <FieldError>{selectedModelRejectsImages && !onRunner ? attachmentModelError : null}</FieldError>
             <FieldError>{selectedRuntimeRejectsAttachments && !onRunner ? 'This agent takes no files. Remove them or choose another agent.' : null}</FieldError>
-          </Field>
+          </Words>
           {source === 'new' ? proposalShown : null}
+          {source === 'new' ? <>{placeWords}{naming ? <TextField label="Title" value={title} placeholder="Named automatically" starts disabled={locked} onChange={updateTitle} /> : null}</> : null}
         </> : null}
       </>}
 
@@ -1443,6 +1452,11 @@ export function NewTaskPanel({
       ) : null}
     </Dialog>
   );
+}
+
+/** The words of a new task need no name over them, because their field says what it is for. */
+function Words({ label, children }: { label: string | undefined; children: ReactNode }) {
+  return label ? <Field label={label}>{children}</Field> : <Stack gap="lines">{children}</Stack>;
 }
 
 export function refinementInputFingerprint(input: {

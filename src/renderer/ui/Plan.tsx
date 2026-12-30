@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import type { AgentPlanStep } from '../../shared/agent';
-import { Card } from '../parts/Card';
 import { Icon, type IconName } from '../parts/Icon';
 import { List } from '../parts/List';
 import { Row } from '../parts/Row';
 import { State } from '../parts/State';
-import { Text } from '../parts/Text';
 
 export type PlanStepStatus = AgentPlanStep['status'];
 
@@ -58,8 +56,8 @@ export function PlanList({
       {steps.map((step, index) => {
         const mark = marker?.index === index ? marker.kind : undefined;
         const word = planStepStatusLabel(step, mark);
-        return <Row key={`${step.status}:${step.step}:${index}`} whole lead={<Icon name={mark ? MARKER_MARKS[mark] : STEP_MARKS[step.status]} size={13} {...(mark ? {} : { label: word })} />}
-          name={<Text {...(mark ? {} : step.status === 'IN_PROGRESS' ? { role: 'name' } : { tone: step.status === 'COMPLETED' ? 'quiet' : 'soft' })}>{step.step}</Text>}
+        return <Row key={`${step.status}:${step.step}:${index}`} whole sign={<Icon name={mark ? MARKER_MARKS[mark] : STEP_MARKS[step.status]} size={13} {...(mark ? {} : { label: word })} />}
+          quiet={!mark && step.status !== 'IN_PROGRESS'} name={step.step}
           end={mark ? <State tone={mark === 'failed' ? 'failed' : 'waiting'}>{word}</State> : null} />;
       })}
     </List>
@@ -80,7 +78,7 @@ export function PlanCard({ steps: reported, marker, live = false }: {
   const steps = live ? reported : reported.map((step) => (step.status === 'IN_PROGRESS' ? { ...step, status: 'PENDING' as const } : step));
   const done = steps.filter((step) => step.status === 'COMPLETED').length;
   const open = userOpen ?? (live || Boolean(marker));
-  return <Card><List><Row name="Plan" end={`${done} of ${steps.length} done`} opens={open} onPress={() => setUserOpen(!open)}><PlanList steps={steps} marker={marker} /></Row></List></Card>;
+  return <List><Row name="Plan" end={`${done} of ${steps.length} done`} opens={open} onPress={() => setUserOpen(!open)}><PlanList steps={steps} marker={marker} /></Row></List>;
 }
 
 function planStepStatusLabel(step: PlanListStep, marker?: PlanStepMarker): string {

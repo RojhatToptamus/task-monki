@@ -56,7 +56,7 @@ export function GuideStageSection({ scope, stage, count }: { scope: GuideScope; 
       steps: model.props.onAskAboutStage ? <IconButton icon="side-chat" label="Ask about this intent" onPress={() => actions.askAboutStage(stage.section)} /> : null,
       line: <GuideStageLine model={model} stage={stage} count={count} block={wordsRef} />
     })}
-      words={single ? <><Quote><Text tone="soft"><GuideInlines parts={guide.model!.summary} /></Text></Quote>{told}</> : <>
+      words={single ? <><Quote><Text tone="quiet"><GuideInlines parts={guide.model!.summary} /></Text></Quote>{told}</> : <>
         <Line tools><StageMenu model={model} stage={stage} count={count} /><Only when="over"><FilesMenu model={model} stage={stage} /></Only></Line>
         {told}
       </>}>

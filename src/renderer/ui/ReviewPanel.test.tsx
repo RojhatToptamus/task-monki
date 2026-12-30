@@ -83,7 +83,7 @@ describe('ReviewPanel', () => {
     // Without the snapshot it read, the worktree's changes now are not claimed for it.
     expect(words(html)).toContain('Reviewed feedfac, ');
     expect(html).not.toContain('fingerprint-old');
-    // The Overview names what the earlier review found; the findings live in the Review tab.
+    // The Overview names what the earlier review found; the findings live in the Review.
     expect(html).toContain('Earlier: ');
     expect(html).toContain('1 blocker');
     expect(html).not.toContain('Request can hang');

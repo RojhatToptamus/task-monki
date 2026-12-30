@@ -72,7 +72,6 @@ export interface TaskActivityEvidenceRow {
 
 export interface TaskActivityViewModel {
   items: TaskActivityItem[];
-  hiddenCount: number;
   totalCount: number;
 }
 
@@ -93,7 +92,6 @@ interface PlatformWords {
 
 export interface OverviewTaskActivityInput extends TaskActivityInput {
   task: Task;
-  limit?: number;
 }
 
 interface BuiltTaskActivityItem extends TaskActivityItem {
@@ -125,7 +123,6 @@ interface TaskActivityBuildState {
   lastGithubFailureSignature?: string;
 }
 
-const DEFAULT_LIMIT = 5;
 const TERMINAL_RUN_EVENT_TYPES = new Set<DomainEvent['type']>([
   'AGENT_RUN_COMPLETED',
   'AGENT_RUN_FAILED',
@@ -151,25 +148,14 @@ export function buildTaskActivityLedger(input: TaskActivityInput): TaskActivityI
 export function buildOverviewTaskActivityViewModel(
   input: OverviewTaskActivityInput
 ): TaskActivityViewModel {
-  return projectOverviewTaskActivity(buildTaskActivityLedger(input), { limit: input.limit });
+  return projectOverviewTaskActivity(buildTaskActivityLedger(input));
 }
 
 export function projectOverviewTaskActivity(
-  ledger: TaskActivityItem[],
-  options: { limit?: number } = {}
+  ledger: TaskActivityItem[]
 ): TaskActivityViewModel {
   const items = collapseAdjacentOverviewDuplicates(ledger.filter(isOverviewActivityItem));
-  if (items.length === 0) {
-    return emptyView();
-  }
-
-  const limit = Math.max(1, options.limit ?? DEFAULT_LIMIT);
-  const visible = items.slice(-limit);
-  return {
-    items: visible,
-    hiddenCount: Math.max(0, items.length - visible.length),
-    totalCount: items.length
-  };
+  return { items, totalCount: items.length };
 }
 
 function collapseAdjacentOverviewDuplicates(items: TaskActivityItem[]): TaskActivityItem[] {
@@ -201,7 +187,6 @@ function isDuplicateOverviewActivity(a: TaskActivityItem, b: TaskActivityItem): 
 export function projectDebugTaskActivity(ledger: TaskActivityItem[]): TaskActivityViewModel {
   return {
     items: ledger,
-    hiddenCount: 0,
     totalCount: ledger.length
   };
 }
@@ -1429,7 +1414,7 @@ function isOverviewActivityItem(item: TaskActivityItem): boolean {
 }
 
 function emptyView(): TaskActivityViewModel {
-  return { items: [], hiddenCount: 0, totalCount: 0 };
+  return { items: [], totalCount: 0 };
 }
 
 function stripOrder(item: BuiltTaskActivityItem): TaskActivityItem {

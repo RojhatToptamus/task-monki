@@ -19,6 +19,7 @@ import { Section } from '../../parts/Section';
 import { State } from '../../parts/State';
 import { SettingsList } from '../settingsList';
 
+
 /**
  * Opens one of the hub's pages: on the desktop in the system browser, in the browser app in place.
  * Connect GitHub names the team the installation is connected to.

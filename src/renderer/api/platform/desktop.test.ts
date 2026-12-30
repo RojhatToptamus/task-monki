@@ -37,7 +37,7 @@ describe('the page of a server', () => {
   });
 
   it('keeps its views apart from this computer\'s and from another server\'s', () => {
-    const view = { id: 'v', name: 'Mine', color: 'NEUTRAL', repositoryIds: [], workflowPhases: [], locations: [], createdAt: '2026-10-31T10:00:00.000Z', updatedAt: '2026-10-31T10:00:00.000Z' };
+    const view = { id: 'v', name: 'Mine', repositoryIds: [], workflowPhases: [], locations: [], createdAt: '2026-10-31T10:00:00.000Z', updatedAt: '2026-10-31T10:00:00.000Z' };
     const kept = new Map([['task-monki.preferences.this-computer@my-server', JSON.stringify({ appearance: { theme: 'dark', themePreset: 'graphite' }, views: [view], revision: 0 })]]);
     const appearance = { read: vi.fn(), write: vi.fn() };
     expect(open({ name: 'my-server', appearance, gitHub }, kept).views!.known!()?.map(({ name }) => name)).toEqual(['Mine']);

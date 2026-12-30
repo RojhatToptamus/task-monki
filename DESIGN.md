@@ -78,11 +78,12 @@ themselves (`place.css`). The table says what the places give.
 |---|---|---|---|---|
 | Head of a page | | 36 | 16 | 28 title |
 | Tabs, the bar under them, the head of a panel | `--h-bar` 44 | 28 | 16 | 13 |
-| Name of a group | `--h-toolbar` 28 | 28 | 13 | 13, medium |
-| Row on a card: a list, a table | `--h-row-tall` 56, about 64 with two lines | 36 | 16 | 13, and 12 for facts |
-| Row of content: a list of places, the head of a table or a file | `--h-row` 40 | 28 | 13 | 12 to 13 |
-| Dense row: a menu, an index | `--h-row-dense` 32 | 28 | 13 | 12 to 13 |
-| Line of code, and code that is folded | `--lh-code` 18; 28 | a mark in the gutter | 12 | 12 mono |
+| Name of a group | `--h-toolbar` 28 | 28 | 13 | 13, `--muted` |
+| Row of a list, everywhere (§10) | 36, 44 with a control or a character, 60 with a second line | 36, and 28 beside a page | 16 | 15, and 13 for what stands beside the name |
+| Row of a table | `--h-row-tall` 56 | 36 | 16 | 13 |
+| Head of a table or a file | `--h-row` 40 | 28 | 13 | 13 |
+| Row of a menu | `--h-row-dense` 32 | 28 | 13 | 13 |
+| Line of code, and code that is folded | `--lh-code` 18; 28 | a mark in the gutter | 12 | 12, code |
 | Place of a decision: a form, a dialog, a card with steps | | `--h-control` 36 | 16 | 13 |
 
 - A control is 36 high where a person decides and 28 among tools, never lower. One row has one height.
@@ -98,8 +99,8 @@ A thing stands where its effect is, and a fact stands where its owner is.
 
 | Thing | Where it goes | Never |
 |---|---|---|
-| The title of a page | the head of the page. Where the page needs the room, the top bar of the window | in two places at once |
-| The one main action | where the eye ends: the right end of a dialog, or the card that asks | between secondary actions |
+| The title of a page | the head of the page. Where the page needs the room, its first line. Where a list beside it says the name, there alone | in two places at once |
+| The one main action | where the eye ends: beside the title of its page, the right end of a dialog, or the card that asks | between secondary actions |
 | An action on one thing | on that thing: its row, its head or its menu | in a bar away from it |
 | An action on a line of code | in the gutter | in a column that pushes the code |
 | A link to another view | the right end of its section's name | inside a text |
@@ -115,10 +116,12 @@ A thing stands where its effect is, and a fact stands where its owner is.
   main action stands last.
 - **The steps of a card stand under its text.** On a page they begin at the left, with the main one
   first. In a chat and in a dialog they end at the right, with the main one last.
-- **A list beside a page stands in the sheet of the page.** Its row says no state that the open page
-  says.
-- **One button opens and closes a panel**, at one place. When a panel opens, nothing in the bar moves.
-- **What waits for the person stands directly above the field that answers it.**
+- **A list stands beside its page, on the ground.** Its row says no state that the
+  open page says.
+- **One button opens and closes a panel**, at one place. When a panel opens, no step moves.
+- **What asks lies on the field that answers it** (`Ask`): the two are one raised body, with one hairline between them.
+  The question leads, its reason stands under it, then what it is about. Up to three short answers are buttons on that
+  line. More of them, or longer ones, are rows with their keys. The approval of a command and a right keep every word.
 - **A reader at the end of a chat stays at the end**, however fast words come. Their first step up leaves
   it, and then nothing that comes moves what they read.
 - **What the title carries moves with the title.** A fact that the page itself says stays there.
@@ -231,7 +234,8 @@ Every page reads a state from the same selector. If two pages disagree, repair t
 
 ### 6.6 State and progress
 
-- **In a list, a state is a word**, never a color or a dot alone.
+- **In a list, a state is a word** in `--muted`. One thing has a sign: that only the person can answer, or
+  that it failed. Good news and work that goes on are only words, so the sign keeps its meaning.
 - **One tone for one thing, on one element.** The badge has it or the word has it, never the border too.
   The waiting tone says that the person owes a step, the red one that something failed, and the accent
   that work runs. Everything else is neutral.
@@ -270,8 +274,8 @@ light and its shadow.
 
 | Token | What it is | Its shadow |
 |---|---|---|
-| `--ground` | the window: the top bar and the rail | |
-| `--panel` | a list beside a page, folded code | |
+| `--ground` | the window: the corner, the rail, and a list beside a page | |
+| `--panel` | a list in a page, folded code | |
 | `--well` | code, and what a program wrote | |
 | `--surface` | the sheet and the panel beside it | |
 | `--reference` | facts beside the work | |
@@ -284,8 +288,14 @@ light and its shadow.
 whatever lies under it. Never cover other content with one of them.
 
 - **What a person presses is raised, and what they fill in is flat.**
-- **Not everything is an object.** A list that is the page, a side list, code and a row have no light and
-  no shadow.
+- **What a person works on, decides, presses or picks up is an object**: a task on the board, a question with its
+  answers, the next step of a task, the file that is read, a page that runs, a field.
+- **What a person reads or opens is flat, and what they set is an object.** A list of files, of chats, of places and of
+  what is past has no light and no shadow. A group of settings lies on one raised card.
+- **Each page has at least one object, and one leads.** Of five questions that wait, the first is the object and the
+  others are rows.
+- **Cover the words** of a page, in dark and in light. The planes alone show what belongs together and what one can
+  press. A new page is never less solid than the one that it replaces.
 - An object takes `--light-card` as its background image, the quiet light on its upper part in dark
   mode. A plane that shows another page takes none, because on a large plane the light shows as a stripe.
 
@@ -307,9 +317,10 @@ A thing that nobody can press does not answer the pointer. A rule for the pointe
 
 ### 7.4 Ink
 
-`--text` for what is read first, `--text-soft` for the words after it, `--muted` for facts, help and
-placeholders, `--faint` for signs that nobody reads. No small text is lighter than `--muted`. A hue that
-sets words is its `-ink` form.
+Words have two inks. What leads has `--text`, and all that stands beside it `--muted`: facts, help,
+placeholders, what was read. What a program wrote is read, so it has `--text`. `--faint` is for signs
+that nobody reads. A hue that sets words is its `-ink` form, and it says that the person is needed or that
+something failed.
 
 ### 7.5 Lines, shadows and focus
 
@@ -330,18 +341,13 @@ At rest an object, a control and a field have no line. Their plane and their sha
 
 ### 7.6 Accent and state
 
-`--primary` is the strongest neutral and belongs to the one main action. `--accent` is for links, focus
-and work that runs. `--waiting` needs the person, `--blocked` failed, `--verified` succeeded, and
+`--primary` is the strongest neutral and belongs to the one main action. `--accent` is for focus
+and work that runs. A link has the ink of its words and a line under it. `--waiting` needs the person, `--blocked` failed, `--verified` succeeded, and
 `--idle` is neutral. Each has `-ink` for words and `-bg` for a ground.
 
 A hue on the edge of a control says something about its value: it is wrong, or it is about to change.
 
-### 7.7 Hues that name a thing
-
-`--id-1` to `--id-6` tell things apart, such as saved views. They are for a dot or a bar, never for
-words. They carry no state, and a hue of a state never names a thing.
-
-### 7.8 Before you add contrast
+### 7.7 Before you add contrast
 
 Name the question that the person asks at that moment. One treatment answers one question.
 
@@ -354,7 +360,7 @@ Name the question that the person asks at that moment. One treatment answers one
 | Did it work? | one tone on one element | a tint on three |
 | What is on top? | its plane and its shadow | a lighter outline |
 
-### 7.9 Color of code
+### 7.8 Color of code
 
 `--syn-*` gives code three hues and one quiet ink, the same in every theme: structure, values, names,
 and comments. Other words of the code are `--text`. The hues are far from the hues of a state.
@@ -367,8 +373,8 @@ and comments. Other words of the code are `--text`. The hues are far from the hu
 
 `--font-ui` for the interface and `--font-mono` for strings that a person copies or compares: paths,
 branches, commits, commands. A name, a count, a time and a value of a setting are never mono. Both faces
-come with the app. The weights are 400 and 500, and 600 for the title of a page alone. Size and ink make the
-order, not weight.
+come with the app. Size and ink make the order, not weight: words are 400, a heading and the words on a
+button 500, and the title of a page 600. Two names beside each other never differ in weight.
 
 ### 8.2 Scale
 
@@ -377,10 +383,11 @@ order, not weight.
 | `--t-title` | 28 on 36 | the title of a page |
 | `--t-heading` | 18 on 24, medium | a heading in a page, a card, a dialog or a text |
 | `--t-read` | 15 on 24 | what people read at length, and the field for it |
-| `--t-body` | 13 on 20 | everything else. A name is medium, and the name of a group is `--muted` too |
-| `--t-help` | 12 on 18, `--muted` | help, notes and facts |
+| `--t-body` | 13 on 20 | everything else |
+| `--t-code` | 12 on 18, mono | code alone, which looks as large as words of 13 |
 
-- Things of different rank differ by a whole step, or they share a size and differ in their ink.
+- Things of different rank differ by a whole step, or they share a size and differ in their ink. One pixel
+  is no step.
 - Line boxes are whole pixels (`--lh-*`). Only text of many lines takes `--lh-prose`.
 - Numbers in a column, or numbers that change, have digits of one width.
 - Times follow the clock of the system, with the date where the time alone can mean another day.
@@ -395,7 +402,7 @@ other set, no emoji and no drawing in a page.
 
 - **Each sign shows a real thing with its own outline.** They share the line, the softness of the
   corners and the height. No trick repeats from sign to sign.
-- The large drawing has a grid of 20 and serves 16 and 18. An object reaches from 3 to 17. A frame is 15
+- The large drawing has a grid of 20 and serves 16. An object reaches from 3 to 17. A frame is 15
   by 14 with corners of 3. A page is 11 wide with corners of 2.3. A round thing goes a little past the
   height.
 - The small drawing has a grid of 16 and serves 12 and 13. An object reaches from 2.5 to 13.5.
@@ -404,9 +411,10 @@ other set, no emoji and no drawing in a page.
 - Only Stop, dots and the marks in two rings of a state are solid. Never a letter, a sparkle, a robot or
   a gradient. A pen is a Design, so Edit has no pen.
 - `iconSet.test.ts` measures each drawing.
-- The sizes are 13, 16 and 18, and 12 in a mark of 16. One line at every size (`--icon-line`).
-- Beside words a sign has the ink of the words. Alone it is `--text-soft`, and `--text` under the
-  pointer. A color says something, or it is absent.
+- A sign is 16 where it stands alone and 13 beside words, and 12 in a mark of 16. One line at every size
+  (`--icon-line`).
+- Beside words a sign has the ink of the words. Alone it is `--muted`, and `--text` under the pointer or
+  while it is on. A color says something, or it is absent.
 - A sign alone has a name for a screen reader and a `Tooltip`. If words beside it say the same, drop it.
 
 **An agent has its name and no sign.** Only the list where a person looks for the company of an agent
@@ -426,8 +434,8 @@ far apart as what does not, so space alone shows the groups.
 
 | Between | Space |
 |---|---|
-| Rows and buttons whose grounds can show beside each other | 2 to 4 |
-| A sign and the words of its button; of its row | 8; 12 |
+| Rows and buttons whose grounds can show beside each other | 4 |
+| A sign and the words of its button | 8 |
 | Things in a card | 8 to 12, and 16 between its parts |
 | Cards; lanes; fields of a form | 16; 24; 24 |
 | The head of a page and its first thing; sections of a page | 24; 48 |
@@ -457,11 +465,14 @@ Each corner has one job:
 | Thing | Size |
 |---|---|
 | Window | opens at 1152 by 720, never under 880 by 576. The first zoom is the step at which a full window shows about 1440 by 810 |
-| Top bar and rail | 44 high; 56 wide |
-| Sheet | 8 from the right and the bottom of the window |
+| First line of the window, and the rail | 44 high; 72 wide |
+| Page | 8 of the ground around it, and between it and a panel. Its title begins at 52 from the top of the window |
 | Gutter of a page | 48, and 32 in a window under 1280. The room of a scroll bar is part of it |
 | List beside a page | 288, from 240 to 420; in Settings 232, and 176 in a small window |
-| Panel beside a page | 360, from 320 to 560. The page keeps at least 560, or the panel floats |
+| Panel beside a page | 0.4 of the room, from 320 to 560. The page keeps at least 560, or the panel floats |
+| Work beside the chat of a task | a little more than half of the page, from 440. The chat keeps at least 440, or the work covers it |
+| Canvas beside the chat of a Design | what the chat leaves, from 460. The chat has 380, from 320 |
+| Column of the Inbox and of Previews | 640 |
 | Dialog | 440 a question, 640 a form, 880 a file, 520 Find |
 | Menu | 256, 288 with choices, 400 for commands and files, and as wide as the field under a field |
 | Text of a page of settings | 880 |
@@ -473,7 +484,8 @@ Each corner has one job:
 - **What has a ground stands on a line by its edge, everything else by its ink**: words by their
   letters, a sign by its drawing. The ground that shows under the pointer hangs over the line
   (`--p-hang`).
-- **In one column all grounds share an edge, and all words share another.**
+- **In one column all grounds share an edge, and all words share another.** In a list no sign, no picture
+  and no indent stands before a name. What a row says about itself ends on the other edge.
 - **A thing has one inset, the same at both ends**: 32 around a dialog, 24 in a card, a field for a
   message and a notice (`--p-inset`), 16 in a panel and a small card, 12 in a control and a row.
 - **Words after a sign begin on one line.** A sign of 13 takes the place of one of 16.
@@ -535,11 +547,23 @@ at once. A control is as wide as its widest value.
   behind one row.
 - Escape clears the search, then closes. The focus goes back to the control.
 
-**Lists and tables.** One raised card holds a list of settings or things that are compared. Its rows are
-56 high, with a `--hair` between them. In a table the name takes the room that the facts leave, and
-numbers stand under each other by their last digit. A list of cards is almost always a list of rows.
+**Lists.** There is one row, the same in every list (`Row`). A list is no box: its rows stand on the page, or on the
+card of a group of settings, and no line parts them.
 
-**Settings.** One setting is one row: its name, one line under it, and its control at the end. The line
+- The name leads. At the end stands one thing: a word, a number, a step, or a sign. The mark of a company and a
+  character stand there too.
+- A second line stands only where a person needs it before they open the row: a question, or why it waits.
+- What was read, what is over and what goes on by itself steps back to `--muted`. So the few rows that are new, or
+  that need the person, lead a list of any length.
+- The whole name shows beside the row, never over it, and only where it is cut.
+- What belongs to a group stands under its name. Past things are a group that is folded, not a row.
+
+**Tables.** One raised card holds things that are compared. Its rows are 56 high, with a `--hair` between them.
+The name takes the room that the facts leave, and numbers stand under each other by their last digit. A list of
+cards is almost always a list of rows.
+
+**Settings.** The settings of one group lie on one card (`SettingsList`). One setting is one row: its name, one line
+under it, and its control at the end. The line
 also says why the control cannot work.
 
 **What opens.** `Disclosure` opens what stands under its line, with an arrow before its words. A row
@@ -569,19 +593,22 @@ the first bar of a table, waits until it is one. A table shows all its columns: 
 lines, and the columns stand still while rows come.
 Words that a person selects in an answer have one step beside them, Reply. It writes them into the field as a
 quote, under what stands there.
-A card that asks has the still mark of waiting before its title, and fills only the step that accepts.
+A card on a page that asks has the still mark of waiting before its title. What asks at a field has none, because its
+place says it. Either fills only the step that accepts.
 
 **The field for a message** takes words in every state. Enter sends and Shift+Enter makes a line. Its
-button is an arrow, or a square while the agent works and nothing is written. Its menus never cover its
+button is an arrow, or a square while the agent works and nothing is written. It has one line and grows by lines, with
+its tools beside the last one. The chat does not move for it: the field lies over its end, and the chat can be
+scrolled free. In a narrow place the tools stand under the words. One button has the agent, its model, its effort
+and its access. It names an access that goes further than asking the person, and that name is never cut. Its menus never cover its
 words. The keys show no halo there, because a person writes in it all the time. Its ground stays calm under
 the pointer. In a new chat and a new Design it stands at the same place and takes the focus as the page
 shows, but never from a dialog or from words written elsewhere. What is said under it begins with its
 words. Every field keeps its words and files through a move to another page and through a failure.
 
-**Lists of chats and Designs.** A row is one line: the name, and one word for its state. A second line
-stands only where the person is needed, and under a bot, where it says who does what. A bot stands over the
-groups with the work it leads, first what needs the person. No row moves while the pointer or the keys are on
-the list.
+**Lists of chats and Designs.** A bot stands over the groups with the work it leads, first what needs the
+person. No row moves while the pointer or the keys are on the list. In the narrowest list a name comes before
+the word for its state.
 
 **Choices in a sentence.** A page that is read says its settings as sentences. What can be changed is a word
 there, over a dotted line (`look="word"`), and opens its menu. The sentence stays right with every
@@ -605,23 +632,33 @@ Choose one and do not mix them.
 1. **A list and its detail.** The normal page for a collection. The list has its own scroll and keeps
    its choice.
 2. **One sheet.** One subject with its own head: a task, a run, a document.
-3. **Settings.** The places in a list beside one column of cards with rows.
-4. **A workspace.** One thing to work on in the middle, its tools over it, and panels beside it that
-   open and close.
+3. **Settings.** The places in a list beside one column of rows.
+4. **A chat and what it is about.** The chat is the page. The work of a task, the canvas of a Design or what a bot holds
+   stands on a sheet beside it, which opens and closes at the end of the first line and can take the whole page.
 
 A page has one head: its title, at most one line of facts under it, and its steps at the end of the
-title's line. The views of a collection are tabs under the title. No path of links stands over a page,
+title's line. What a collection is narrowed to is one menu
+beside its title (`beside`). A tab never says what a group or a lane says already. No path of links stands over a page,
 because the rail says where the person is.
 
 ### 11.2 The shell
 
-- **The window is the ground.** The top bar and the rail share it, and each page is one sheet on it.
-- **The rail has signs only** and never opens. A dot says that something waits, and the tooltip says how
-  many.
-- **The top bar has a title only if the page shows none**: the page fills its sheet, or its head scrolled
-  away.
+- **The window is the ground, and it has no bar.** Its corner has the window's own buttons, then Back and Forward.
+  Under it stands the rail, and beside that the list of a page, both on the ground.
+- **A page is a sheet with the ground around it.** What opens beside it is a sheet of its own.
+- **One line at the top moves the window.** Only names and steps stand on it, across the corner, the list, the page
+  and a panel. Nothing that scrolls passes under the corner, and no step stands under the buttons of Windows and
+  Linux. Those buttons have one opaque color, the one of the page, so there the last sheet goes up to its corner.
+- **The first line of a page has the name of what is open only where nothing else shows it**: its list is
+  closed, or its content takes the room of a head. A sheet that covers the page has that name in its place. With more than one project it always
+  says where an open chat works. Its steps and its menu stand at
+  the end, and keep their places when the list opens and closes.
+- **The step that shows and hides a list stands after Forward**, whether the list is open or not. What the
+  list is worked with, New and Find, stands at the end of the list's own first line.
+- **What is true for every page stands at the foot of the rail**: Settings, an update, and which computer
+  shows, with its name.
 - **Back and Forward stand at one place on every page.** They lead through what the person saw: a page, a
-  saved view, a task on the tab that they left, a chat, a Design. One that is gone is skipped.
+  project or a saved view of the board, a task with the view that they left, a chat, a Design. One that is gone is skipped.
 - Projects are managed in Settings. Where one is chosen, a new one can be made, and nothing else.
 - An edge between two panels is a handle, also for the keys.
 - **One thing scrolls.** The head and the field for a message stay.
@@ -760,10 +797,10 @@ not set.
 | Element | Ground | Words | Edge or shadow |
 |---|---|---|---|
 | Object: a card, a list on a card, a field for a message | `--card`, `--light-card`; pointed at `--card-hover` | `--text` | `--shadow-card` |
-| Facts beside the work | `--reference` | `--text-soft` | |
+| Facts beside the work | `--reference` | `--muted` | |
 | What floats | `--overlay`, `--light-card` | `--text` | `--shadow-pop` |
 | Dialog | `--dialog` | `--text` | `--shadow-modal` |
-| Row | pointed at `--hover`, chosen `--sel`, pressed `--press` | `--text`; its second line `--muted` | `--hair` between rows |
+| Row | pointed at `--hover`, chosen `--sel`, pressed `--press` | `--text`, or `--muted` where it steps back; its second line `--muted` | |
 | Main button | `--primary`, `--primary-hover`, `--primary-press`, `--primary-disabled` | `--on-primary` | |
 | Plain button with a ground, a select in a list of settings, the chosen segment | `--control`, `--control-hover` | `--text` | `--shadow-control` |
 | Plain button without a ground, a button with a sign | pointed at `--hover` | `--muted`, then `--text` | |
@@ -777,7 +814,7 @@ not set.
 | Mark of a state that stands alone | the hue of its tone | | |
 | Line of a diff | `--diff-added-bg`, `--diff-removed-bg` | the inks of code | |
 | Code and output | `--well` | `--text`, `--syn-*` | |
-| Quote | | `--text-soft` | 2px `--edge-raised` at the left |
+| Quote | | `--muted` | 2px `--edge-raised` at the left |
 | Bone | `--field` | | |
 | Chosen words | `--sel` | | |
 

@@ -7,11 +7,11 @@ evidence. Provider messages, plans, and tool reports remain telemetry.
 
 ## Surfaces
 
-The task header shows the board's four lanes as the task's lifecycle track
-(Ready › In progress › Review › Done) with the repository and branch. The task's
-own stage is emphasized and carries a glyph when it needs the user or has
-failed, spinning only while an agent run or review is working; its status word
-is stated once, by the Overview.
+The page of a task is its main chat. The Overview, the Review and the Preview stand on a sheet beside it
+(`TaskWork`), or over it where the window has no room for both. The board's four lanes stand at the start of the
+Overview's History as the task's lifecycle track (Ready › In progress › Review › Done). The task's own stage is
+emphasized and carries a glyph when it needs the user or has failed. Its status word is stated once, by the
+Overview.
 
 Overview leads with the Now panel: the step the task needs now. Its owner
 follows the UI priority in `docs/PRODUCT_WORKFLOW.md`: a pending agent request,
@@ -28,28 +28,26 @@ that title; a running review also offers Stop review. A run that
 still waits on a request that is no longer open says so rather than reading as
 ordinary waiting.
 
-Below the panel, flat sections follow the lifecycle: the request as written
-(omitted when it only repeats the title), the result of a completed run — what
-the agent reported, attributed to it, above the files Task Monki captured or "No
-file changes" (a turn that changed no file beside earlier changes says so) — then
-the agent review once one exists, and PR Status when a pull
-request exists and does not hold the panel. Before a pull request exists,
-Create draft PR is one of the finishing actions while finishing holds the
-panel, and a PR Status section offers it otherwise. A fixed record column holds
-Details (agent, model, effort, permissions, network, base, branch), Preview when
-a worktree exists, and History: each entry's event, source and time, with its
-evidence in the full ledger.
+While the chat is in view, the panel does not repeat what the agent asks there, and offers no step that only leads to
+the chat.
 
-The Agent tab shows the task's main chat (`ChatView`), the same chat as on the Chats
-page. Before the first message it shows what the task asks for, with **Start work**.
+Below the panel, flat sections follow the lifecycle: the files that Task Monki captured after a completed run, or "No
+file changes" (a turn that changed no file beside earlier changes says so), then the agent review once one exists, and
+PR Status when a pull request exists and does not hold the panel. Before a pull request exists, Create draft PR is one
+of the finishing actions while finishing holds the panel, and a PR Status section offers it otherwise. The record
+follows: the pull request, Preview when a worktree exists, the text of the issue or the pull request that the task came
+from, **How it works** (agent, model, effort, access, branch, base, and who leads or drives) and History: each entry's
+event, source and time, with its evidence in the full ledger. What was asked and what the agent reported stand in the
+chat.
+
+The chat of a task (`ChatView`) is the same as on the Chats page. Before the first message it shows what the task asks for, with **Start work**, unless the Overview beside it has that step.
 One thread holds the person's messages, the agent's prose, one line for each group
 of finished steps, plans, and answered questions. Each turn ends with one row: what
 happens now, how the turn failed with the step that helps, or Copy and Branch; and
 on its right the files that Git counts, which open that turn's diff. The dock below
 holds the agent's request, the waiting messages with their causes, and the field.
 
-Overview and Debug keep the title in the page head. The working tabs give the height
-to the chat, the diff and the preview, and their title stands in the window's bar.
+The title stands on the first line of the page, or on the first line of the work while that covers the chat.
 
 The main chat, side chats, the Preview's chat, the Chats page and a Design's
 conversation use the same parts (`src/renderer/ui/chat`). A Design keeps its own
@@ -85,7 +83,7 @@ never spins; the turn's last row carries the motion. A
 terminal run marks a stale active step unfinished, stopped, or failed, in words
 on that step only, without changing provider steps. No plan data means no
 synthetic checklist. Agent reviews are not part of a chat; the Overview and the
-Review tab show them. Why a turn failed comes from `src/shared/turnFailure.ts`:
+Review show them. Why a turn failed comes from `src/shared/turnFailure.ts`:
 known causes have Task Monki's words, and any other shows the agent's own. A run that only
 reads, such as a review, shows no words of the agent's program (`readingFailure`).
 Tool disclosures show bounded command, output, and error excerpts. Full protocol
@@ -95,8 +93,8 @@ not the historical provider record.
 
 Changes come from Git, independently of agent prose. A turn's own count and diff
 compare the files before and after it (`RunRecord.changes`, trees in the private
-store of snapshots). The Overview's Result uses the turn's post-run
-`GitSnapshotRecord` against the task's base and opens it on the Review tab. Provider
+store of snapshots). The Overview's list of files uses the turn's post-run
+`GitSnapshotRecord` against the task's base and opens it in the Review. Provider
 completion and claims about tests do not become verified Task Monki outcomes.
 
 The thread follows new words while the reader is at its end and keeps their place
@@ -105,7 +103,7 @@ turn that ended since the person looked. A page that holds only the newest turns
 reads earlier ones as the reader nears the top.
 
 Run identifiers and terminal diagnostics stay in Debug. The task's request and its
-attachments stay in Overview's Request section.
+attachments stay in the first message of its chat.
 
 ## Ownership
 

@@ -84,12 +84,12 @@ function RequestRow(props: TaskRequestsProps & { request: TeamRequest; shows: bo
   const tone = status.tone === 'neutral' ? undefined : TONES[status.tone as keyof typeof TONES];
   return (
     <DiffSaid ref={props.shows ? showRow : undefined} who={{ name: request.authorName }} head={<>
-      <Text role="name" lines={1}>{request.mine ? 'You' : personName(request.authorName)}</Text>
+      <Text lines={1}>{request.mine ? 'You' : personName(request.authorName)}</Text>
       <Text role="note">{request.authorRemoved ? 'Left the team' : runTime(new Date(request.createdAt).toISOString())}</Text>
       {/* A decision on its way says so where the state stands, its steps held. */}
       {pending ? <State tone="info">Sending…</State> : <State {...(tone ? { tone } : {})}>{status.label}</State>}
     </>}>
-      <Text block tone="soft">{request.text}</Text>
+      <Text block>{request.text}</Text>
       {request.context ? <Text role="note">{pointedName(request.context)}</Text> : null}
       {request.reply ? <Quote from={request.replyBy ? personName(request.replyBy) : undefined}>{request.reply}</Quote> : null}
       {action ? <RequestDecision place="row" request={request} action={action} delivery={props.delivery} pending={pending}
@@ -199,11 +199,11 @@ export function PointedContext(props: { pointed: PointedElement; onDismiss(): vo
         <Stack gap="items">
           {pointed.text ? <Text role="note" block>{pointed.text}</Text> : null}
           {errors ? <Stack gap="lines">
-            <Text role="note" strong>Console errors</Text>
+            <Text role="note">Console errors</Text>
             <Code label="Console errors">{pointed.consoleErrors.map((entry) => entry.message).join('\n')}</Code>
           </Stack> : null}
           {failed ? <Stack gap="lines">
-            <Text role="note" strong>Failed requests</Text>
+            <Text role="note">Failed requests</Text>
             <Code label="Failed requests">{pointed.failedRequests.map((entry) => `${entry.method} ${entry.url} ${entry.status || 'no response'}`).join('\n')}</Code>
           </Stack> : null}
         </Stack>

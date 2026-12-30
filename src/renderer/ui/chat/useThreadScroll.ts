@@ -57,6 +57,8 @@ export function useThreadScroll(options: {
   arrived: number;
   /** Nothing is said yet, so there is nothing to scroll. */
   empty?: boolean;
+  /** Only what was asked stands there, which is read from its first words before the work starts. */
+  asked?: boolean;
   /** The thread comes back to it, and leaves it there as it goes. */
   place?: ReadingPlace | undefined;
 }): {
@@ -132,7 +134,11 @@ export function useThreadScroll(options: {
     pinned.current = true;
     placed.current = undefined;
     view.scrollTop = view.scrollHeight;
-    const { place } = options;
+    const { place, asked } = options;
+    if (asked && view.scrollHeight > view.clientHeight) {
+      view.scrollTop = 0;
+      pinned.current = false;
+    }
     const left = place?.current;
     const read = left && turnIn(inner, left.run)?.closest<HTMLElement>(pieces('chat-block'));
     if (left && read) {
@@ -182,7 +188,7 @@ export function useThreadScroll(options: {
     };
     // A chat's view is made for one chat, with its first words.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options.empty]);
+  }, [options.empty, options.asked]);
 
   // Who comes back reads from where the new part begins. If all of it shows at the end, that is where they stay.
   // Once for each time: later the view is the reader's, and a turn that ends before their eyes moves nothing.

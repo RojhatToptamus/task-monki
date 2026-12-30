@@ -16,8 +16,7 @@ import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
 import { useHost } from '../hostContext';
 import { useAction, type Action } from '../../parts/useAction';
-import { IS_MAC, shortcut } from '../../parts/shortcut';
-import { Card } from '../../parts/Card';
+import { Ask } from '../../parts/Composer';
 import { Code } from '../../parts/Code';
 import { Disclosure } from '../../parts/Disclosure';
 import { Fact, Facts } from '../../parts/Facts';
@@ -29,9 +28,7 @@ import { Select } from '../../parts/Select';
 import { Stack } from '../../parts/Stack';
 import { Steps } from '../../parts/steps';
 import { Text } from '../../parts/Text';
-import { pieces } from '../../parts/piece';
-
-const QUICK_KEYS = 9;
+import { quickKeys, useQuickAnswers } from './useQuickAnswers';
 
 type Respond = (decision: AgentInteractionDecision, reason?: string) => Promise<void>;
 
@@ -76,7 +73,7 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
   const parts = { request, worktreePath, answer, respond, enabled: waits && held === undefined };
   const warnings = request.type === 'USER_INPUT' ? [] : request.policyWarnings;
   return (
-    <Card waits ref={card} title={requestTitle(request, worktreePath)} id="action-required">
+    <Ask ref={card} title={requestTitle(request, worktreePath)} id="action-required">
       {request.type === 'COMMAND_APPROVAL' ? <Command {...parts} warnings={warnings} />
         : request.type === 'FILE_CHANGE_APPROVAL' ? <FileChange {...parts} warnings={warnings} />
           : request.type === 'PERMISSION_APPROVAL' ? <Access {...parts} warnings={warnings} />
@@ -86,8 +83,8 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
       {held && request.status === 'PENDING' ? <Text block role="note">{held}</Text>
         : request.status === 'RESPONDING' ? <Text block role="note">Answered. The agent has not confirmed it yet.</Text>
           : more ? <Text block role="note">{more} more after this</Text> : null}
-      <Notice detail={error}>{error ? 'The answer was not sent. Try again.' : null}</Notice>
-    </Card>
+      {error ? <Notice detail={error}>The answer was not sent. Try again.</Notice> : null}
+    </Ask>
   );
 }
 
@@ -260,7 +257,7 @@ function FileChange({ request: record, worktreePath, warnings, ...parts }: PartP
 /** The files to change, each with its lines; those of a single one stand open. */
 function Edits({ changes, worktreePath }: { changes: ReadonlyArray<{ path: string; diff: string }>; worktreePath: string | undefined }) {
   return <>{changes.map((change, index) => (
-    <Disclosure key={`${index}:${change.path}`} open={changes.length === 1} label={<Text role="code" tone="soft">{withoutWorktreePath(change.path, worktreePath)}</Text>}>
+    <Disclosure key={`${index}:${change.path}`} open={changes.length === 1} label={<Text role="code" tone="quiet">{withoutWorktreePath(change.path, worktreePath)}</Text>}>
       <Code label={`Changes in ${withoutWorktreePath(change.path, worktreePath)}`}>{change.diff}</Code>
     </Disclosure>
   ))}</>;
@@ -380,25 +377,12 @@ function Questions({ request: record, answer, enabled, respond, card, agentDecid
   const quick = only?.options?.length && !only.allowsMultiple ? only.options : undefined;
   const reply = (answers: Record<string, string[]>) => respond({ interactionType: 'USER_INPUT', action: 'ANSWER', answers });
   const choose = (label: string) => void answer.run(() => reply({ [only!.id]: [label] }), label);
-  useEffect(() => {
-    if (!quick || !enabled) return undefined;
-    const onKey = (event: KeyboardEvent) => {
-      const index = Number(event.key) - 1;
-      if (!(IS_MAC ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey || !quick[index] || index >= QUICK_KEYS) return;
-      // The card of the chat the person is in, where two chats stand side by side.
-      const chat = card.current?.closest(pieces('chat'));
-      if (chat && document.activeElement !== document.body && !chat.contains(document.activeElement)) return;
-      event.preventDefault();
-      choose(quick[index]!.label);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  });
+  useQuickAnswers(card, quick && enabled ? quick.length : 0, (index) => choose(quick![index]!.label));
   if (!record.allowedActions.includes('ANSWER')) return null;
   if (quick) {
     return <List label="Answers">
       {quick.map((option, index) => <Row key={option.label} whole name={option.label} note={option.description} disabled={!enabled} onPress={() => choose(option.label)}
-        label={[option.label, option.description].filter(Boolean).join(' ')} {...(index < QUICK_KEYS ? { end: shortcut(String(index + 1)) } : {})} />)}
+        label={[option.label, option.description].filter(Boolean).join(' ')} end={quickKeys(index)} />)}
       {agentDecides && only!.isOther ? <Row name="Decide for me" disabled={!enabled} onPress={() => choose('Decide for me')} /> : null}
     </List>;
   }

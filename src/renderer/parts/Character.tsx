@@ -163,12 +163,12 @@ function onGround(changed: () => void): () => void {
 
 const CLEAR = 'rgba(0, 0, 0, 0)';
 
-/** What a perch stands on: the card under it, or the field, with what waits over the field. */
+/** What a perch stands on: the card under it, or the field, with what asks or waits over the field. */
 function surfaceUnder(perch: Element): HTMLElement | null {
   const under = perch.nextElementSibling;
   if (!(under instanceof HTMLElement)) return null;
   const field = under.querySelector<HTMLElement>(pieces('chat-field'));
-  return field && getComputedStyle(under).backgroundColor !== CLEAR ? under : field ?? (under.firstElementChild as HTMLElement | null);
+  return getComputedStyle(under).backgroundColor !== CLEAR ? under : field ?? (under.firstElementChild as HTMLElement | null);
 }
 
 /** The color that is seen under a character: of the field or the card that it sits on, or of all layers behind its row. */
@@ -214,32 +214,24 @@ interface PerchProps {
   /** Beside it, what the person has to know now, and the one step for it. */
   words?: ReactNode;
   step?: ReactNode;
+  /** Ways from here to what belongs to it. They stand at the end of the edge while nothing else has to be known. */
+  doors?: ReactNode;
   /** Its name as the heading of what it stands on, with the step at the end of the line. */
   title?: string;
   handle?: Ref<CharacterHandle> | undefined;
-  /** The card that it sits on, which comes out of the edge below and goes back into it. One with another `key` is another card. */
-  children?: ReactNode;
+  /** What lies under it now: where another one comes or goes, the edge goes with it. */
+  on?: string | undefined;
 }
-interface PerchState { card: ReactElement | undefined; leaves: ReactElement | undefined; /** The width of the body as it is drawn: the larger one while it moves between two sizes. */ drawn: number }
-
-const keyOf = (card: ReactNode) => (isValidElement(card) ? card.key ?? 'card' : undefined);
+interface PerchState { /** The width of the body as it is drawn: the larger one while it moves between two sizes. */ drawn: number }
 
 /**
  * The upper edge of a field or a card, and the character on it. It belongs to the edge: whatever moves the edge carries it, in the
  * same frame. A class, because only `getSnapshotBeforeUpdate` sees where everything stood before the page changed.
  */
 export class Perch extends Component<PerchProps, PerchState, Stand | null> {
-  state: PerchState = { card: undefined, leaves: undefined, drawn: this.props.body };
+  state: PerchState = { drawn: this.props.body };
   private readonly edge = createRef<HTMLDivElement>();
   private readonly seat = createRef<HTMLDivElement>();
-  private readonly slot = createRef<HTMLDivElement>();
-  private readonly gone = createRef<HTMLDivElement>();
-
-  static getDerivedStateFromProps({ children }: PerchProps, known: PerchState): Partial<PerchState> | null {
-    const card = isValidElement(children) ? children : undefined;
-    if (card === known.card) return null;
-    return { card, ...(card ? { leaves: undefined } : known.card ? { leaves: known.card } : {}) };
-  }
 
   componentDidMount(): void {
     const from = stood.get(this.props.id);
@@ -248,7 +240,7 @@ export class Perch extends Component<PerchProps, PerchState, Stand | null> {
   }
 
   getSnapshotBeforeUpdate(before: PerchProps): Stand | null {
-    return before.body !== this.props.body || keyOf(before.children) !== keyOf(this.props.children) ? this.stand() : null;
+    return before.body !== this.props.body || before.on !== this.props.on ? this.stand() : null;
   }
 
   componentDidUpdate(before: PerchProps, _state: PerchState, from: Stand | null): void {
@@ -287,36 +279,31 @@ export class Perch extends Component<PerchProps, PerchState, Stand | null> {
     if (far) edge.dataset.far = '';
     playRide(edge, { x, y, scale, origin: `${to.x - edge.getBoundingClientRect().left}px 100%` }, motion, { then: () => {
       delete edge.dataset.far;
-      this.setState({ drawn: size, leaves: undefined });
+      this.setState({ drawn: size });
     } });
-    if (far) {
-      if (surface && from.surface) playExpandMotion(surface, from.surface, { ...motion, scale: true });
-      return;
-    }
-    if (this.slot.current) playRide(this.slot.current.firstElementChild as HTMLElement, { y }, motion);
-    if (this.gone.current) playRide(this.gone.current.firstElementChild as HTMLElement, { y: -y }, motion, { away: true });
+    // What it stands on grows or folds with it, so a question comes out from behind the field.
+    if (surface && from.surface) playExpandMotion(surface, from.surface, { ...motion, scale: true });
+    if (far) return;
     // Who reads at the end stays there, and the words go with the edge. Who reads further up sees nothing move.
     const read = edge.closest(pieces('chat'))?.querySelector('[data-at-end="true"]')?.firstElementChild;
     if (read) playRide(read as HTMLElement, { y }, motion);
   }
 
   render(): ReactNode {
-    const { kind, body: size, state, running = 0, still, label, title, words, step, handle } = this.props;
-    const { card, leaves, drawn } = this.state;
-    return <>
-      <div ref={this.edge} className="p-perch" {...piece('perch')} data-empty={!kind && !words ? '' : undefined} data-large={size > LARGE || undefined} style={{ '--p-body': `${size}px`, '--p-drawn': drawn / size } as CSSProperties}>
+    const { kind, body: size, state, running = 0, still, label, title, words, step, doors, handle } = this.props;
+    const { drawn } = this.state;
+    return (
+      <div ref={this.edge} className="p-perch" {...piece('perch')} data-empty={!kind && !words && !doors ? '' : undefined} data-large={size > LARGE || undefined} style={{ '--p-body': `${size}px`, '--p-drawn': drawn / size } as CSSProperties}>
         <Said>{label}</Said>
         <div ref={this.seat} className="p-perch__seat">{kind ? <div className="p-perch__body"><Character key={drawn} live={!still} sits kind={kind} body={drawn} state={state} running={running} {...(handle ? { handle } : {})} /></div> : null}</div>
-        {title ? <div className="p-perch__words p-low" data-title=""><h2>{title}</h2>{step}</div> : words ? <div className="p-perch__words p-low" role="status"><span>{words}</span>{step}</div> : null}
+        {title ? <div className="p-perch__words p-low" data-title=""><h2>{title}</h2>{step}</div> : words ? <div className="p-perch__words p-low" role="status"><span>{words}</span>{step}</div> : doors ? <div className="p-perch__words p-quiet" data-doors="">{doors}</div> : null}
       </div>
-      {card ? <div ref={this.slot} className="p-perch__card">{card}</div> : null}
-      {leaves ? <div ref={this.gone} className="p-perch__card" data-leaves="" inert aria-hidden="true">{leaves}</div> : null}
-    </>;
+    );
   }
 }
 
 /** A card or a list with its character on it, for as long as the page stands. */
-export function Sits({ children, ...perch }: Omit<PerchProps, 'children' | 'handle'> & { children: ReactNode }) {
+export function Sits({ children, ...perch }: Omit<PerchProps, 'handle' | 'on'> & { children: ReactNode }) {
   return <div className="p-sits"><Perch {...perch} />{children}</div>;
 }
 

@@ -13,7 +13,7 @@ vi.mock('../character/damla/damla', () => ({
 vi.stubGlobal('OffscreenCanvas', class { getContext() { return { fillRect() {}, getImageData: () => ({ data: [25, 25, 27, 255] }) }; } });
 HTMLCanvasElement.prototype.getContext = (() => ({ drawImage() {} })) as never;
 
-const { Character, Perch } = await import('./Character');
+const { Character, Perch, Sits } = await import('./Character');
 const { Card } = await import('./Card');
 
 beforeEach(() => { made.length = 0; });
@@ -24,7 +24,7 @@ it('has one that moves, with a drop for each agent that works, while those in li
   const page = (running: number) => <>
     <Character kind="main" body={32} state="here" />
     <Character kind="factory" body={32} state="here" />
-    <Perch id="monki" kind="main" body={32} state="asks" running={running} label="Monki asks you something"><Card key="refunds" title="How should refunds show up?" /></Perch>
+    <Perch id="monki" kind="main" body={32} state="asks" running={running} label="Monki asks you something" on="refunds" />
   </>;
   const { rerender } = render(page(2));
   expect(live()).toMatchObject([{ kind: 'main', states: ['asks'], drops: [2] }]);
@@ -46,14 +46,11 @@ it('goes on with its last picture on the next page, whose canvas is never empty'
   }
 });
 
-it('leaves its words and its card where the person wants no character, and keeps a card that goes away from the keys', () => {
-  const page = (card: boolean) => <Perch id="nobody" body={32} state="here" label="Issues is here" words="Your message is waiting">{card ? <Card key="limit" title="Claude is back at 21:00" /> : null}</Perch>;
-  const { rerender, container } = render(page(true));
+it('leaves its words and what it stands on where the person wants no character', () => {
+  const { container } = render(<Sits id="nobody" body={32} state="here" label="Issues is here" words="Your message is waiting"><Card title="Claude is back at 21:00" /></Sits>);
   expect(container.querySelector('canvas')).toBeNull();
   expect(screen.getByText('Your message is waiting')).toBeTruthy();
-  // Without motion, as here, nothing of it stays.
-  rerender(page(false));
-  expect(screen.queryByText('Claude is back at 21:00')).toBeNull();
+  expect(screen.getByText('Claude is back at 21:00')).toBeTruthy();
 });
 
 it('says a state in words once it lasts, and none that is over in a moment', () => {

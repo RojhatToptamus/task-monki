@@ -1,23 +1,23 @@
 /* A line drawn from numbers. Its place says how large it is: a page gives it its width, a row a small room at its end. */
 .p-trend { --p-trend-name: 0px; position: relative; width: var(--p-trend-width, 100%); height: var(--p-trend-high, 96px); min-width: 0; }
-/* The names of its points stand over it. */
-.p-trend[data-named] { --p-trend-name: 28px; height: calc(var(--p-trend-high, 72px) + var(--p-trend-name)); }
+/* The names of its points stand over it, one in a line. */
+.p-trend[data-named] { --p-trend-name: calc(var(--p-names) * var(--lh-body) + 8px); height: calc(var(--p-trend-high, 72px) + var(--p-trend-name)); }
 .p-trend > svg { position: absolute; inset: var(--p-trend-name) 0 0; display: block; width: 100%; height: calc(100% - var(--p-trend-name)); overflow: visible; }
 .p-trend path { fill: none; vector-effect: non-scaling-stroke; }
-.p-trend__line { stroke: var(--text-soft); stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+.p-trend__line { stroke: var(--muted); stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
 .p-trend__line[data-one] { stroke: var(--text); stroke-width: 8px; }
 .p-trend__target { stroke: var(--muted); stroke-width: 1.5px; stroke-dasharray: 0.1 6; stroke-linecap: round; }
 .p-trend > svg[data-grew] { animation: p-trend-grows var(--motion-slow) var(--ease-in-out); }
 @keyframes p-trend-grows { from { clip-path: inset(-8px var(--p-trend-new) -8px -8px); } to { clip-path: inset(-8px); } }
 /* The press is larger than the mark, and its name belongs to it. */
-.p-trend__point { --p-halo: none; --p-halo-line: 0; position: absolute; top: var(--p-trend-name); left: 0; width: 100%; height: calc(100% - var(--p-trend-name)); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); pointer-events: none; }
+.p-trend__point { --p-halo: none; --p-halo-line: 0; position: absolute; top: var(--p-trend-name); left: 0; width: 100%; height: calc(100% - var(--p-trend-name)); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); pointer-events: none; }
 .p-trend__point > i { position: absolute; top: var(--p-y); left: var(--p-x); width: var(--h-toolbar); height: var(--h-toolbar); translate: -50% -50%; border-radius: var(--r-pill); pointer-events: auto; }
-.p-trend__point > i::before { position: absolute; inset: 9px; border-radius: var(--r-pill); background-color: var(--surface); box-shadow: inset 0 0 0 1.5px var(--text-soft); content: ''; }
+.p-trend__point > i::before { position: absolute; inset: 9px; border-radius: var(--r-pill); background-color: var(--surface); box-shadow: inset 0 0 0 1.5px var(--muted); content: ''; }
 .p-trend__point[data-last] > i::before { background-color: var(--text); box-shadow: none; }
 .p-trend__point[data-last] { color: var(--text); }
-.p-trend__point > span { position: absolute; bottom: calc(100% - var(--p-over) + 8px); left: calc(var(--p-x) - 5px); max-width: var(--p-share); overflow: hidden; pointer-events: auto; text-overflow: ellipsis; white-space: nowrap; }
-.p-trend__point[data-side='end'] > span { right: calc(100% - var(--p-x) - 5px); left: auto; }
-/* Of two that would meet the newer one is named. The other says its name to whoever comes to it. */
+.p-trend__point > span { position: absolute; bottom: calc(100% + 8px + var(--p-name-line) * var(--lh-body)); left: calc(var(--p-x) - 5px); max-width: calc(100% - var(--p-x) + 5px); overflow: hidden; pointer-events: auto; text-overflow: ellipsis; white-space: nowrap; }
+.p-trend__point[data-side='end'] > span { right: calc(100% - var(--p-x) - 5px); left: auto; max-width: calc(var(--p-x) + 5px); }
+/* The older ones say their names to whoever comes to them. */
 .p-trend__point:not([data-shown], :hover, :focus-visible) > span { visibility: hidden; }
 .p-trend__point:not([data-shown]):is(:hover, :focus-visible) { z-index: var(--layer-sticky); }
 .p-trend__point:not([data-shown]):is(:hover, :focus-visible) > span { background-color: var(--surface); }

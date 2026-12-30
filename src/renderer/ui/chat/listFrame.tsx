@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { chatGroups, mayRename, type ChatRow } from '../../model/chat/chatList';
 import { LIST_WIDTH, persistListView, savedListView, type ListPlace, type ListView } from '../../model/workspaceLayout';
 import { IconButton } from '../../parts/IconButton';
 import { Menu, type MenuItem } from '../../parts/Menu';
-import { changeWithMotion } from '../../parts/expandMotion';
-import { DockedList, FloatingList, ListBar } from '../../parts/SideList';
+import { changeWithMotion, playRide } from '../../parts/expandMotion';
+import { TitleRow } from '../../parts/Page';
+import { DockedList, FloatingList, ListStep } from '../../parts/SideList';
 import { Presence } from '../../parts/presence';
 import { keysName, keysPressed, type Keys } from '../../parts/shortcut';
 import { sectionIds, waitingIds } from '../../model/bot/botList';
@@ -37,17 +37,17 @@ export function writeInNew(): void {
 export interface ListFrame {
   /** The list, beside the page or over it. */
   list: ReactNode;
-  /** The window's bar over the page: the list's own tools, what is open with its steps, and `end`. Where nothing is open, `name` is only said. */
-  bar(shown: { name: string; /** It is not open, but its name shows. */ shows?: true; repository?: string; more?: readonly MenuItem[]; end?: ReactNode }): ReactNode;
+  /** The first line of the page: the name of what is open while no list shows it, its steps with `end`, its menu, and the `door` to its panel. Where nothing is open, `name` is only said. */
+  strip(shown: { name: string; /** It is not open, but its name shows. */ shows?: true; repository?: string; more?: readonly MenuItem[]; end?: ReactNode; door?: ReactNode }): ReactNode;
   /** A menu, a dialog or the list itself lies over the page, which a part of the window's own cannot. */
   covers: boolean;
 }
 
 /**
  * A page with a list beside it, the same for chats and Designs: the list's rows and steps come from
- * the page, its width, its keys and the bar over it from here.
+ * the page, its width, its keys and the first line of the page from here.
  */
-export function useListFrame({ place, rows, lead, error, note, host, words, open, sideChatId, squeezed = false, slot }: {
+export function useListFrame({ place, rows, lead, error, note, host, words, open, sideChatId, squeezed = false, places = true }: {
   place: ListPlace;
   rows: readonly ChatRow[] | undefined;
   /** Who stands over the groups. */
@@ -60,8 +60,8 @@ export function useListFrame({ place, rows, lead, error, note, host, words, open
   sideChatId?: string;
   /** Another panel takes the list's place. */
   squeezed?: boolean;
-  /** The place in the window's bar that the page fills, after Forward. */
-  slot?: HTMLElement | null | undefined;
+  /** There is more than one project, so the first line says which one is open. */
+  places?: boolean;
 }): ListFrame {
   const [view, setView] = useState<ListView>(() => savedListView(place));
   const change = useCallback((next: Partial<ListView>) => setView((known) => {
@@ -84,13 +84,16 @@ export function useListFrame({ place, rows, lead, error, note, host, words, open
   useEffect(() => { setFloating(false); }, [open, sideChatId, floats]);
   useEffect(() => { setRenamingTitle(false); }, [open]);
   const docked = useRef<HTMLDivElement>(null);
-  const head = useRef<HTMLDivElement>(null);
   const turn = () => {
     if (floats) setFloating((known) => !known);
-    // The page's sheet slides over the list, or off it, and its words are laid out once. The name in the bar goes with it.
-    else changeWithMotion(head.current, () => {
-      changeWithMotion(docked.current?.nextElementSibling as HTMLElement | null, () => change({ closed: !view.closed }), { ...SLIDE, scale: true, centered: true });
-    }, SLIDE);
+    else {
+      // The page slides over the list, or off it, and its words are laid out once and stay in its middle.
+      const page = docked.current?.nextElementSibling as HTMLElement | null;
+      changeWithMotion(page, () => change({ closed: !view.closed }), { ...SLIDE, scale: true, centered: true });
+      // Its first line belongs to the window: against that movement it stands still, and its steps stay in sight.
+      const line = page?.querySelector<HTMLElement>(pieces('title-row'));
+      if (line) playRide(line, { x: view.closed ? width / 2 : -width / 2, y: 0 }, SLIDE);
+    }
   };
   const renameTitle = useCallback(() => setRenamingTitle(true), []);
   const live = steps.rows?.filter((row) => !row.archived && !lead?.led.has(row.id)) ?? [];
@@ -136,10 +139,19 @@ export function useListFrame({ place, rows, lead, error, note, host, words, open
 
   const list = (
     <ChatList steps={steps} host={host} words={words} open={open} {...(sideChatId ? { sideChatId } : {})} view={view} onView={change} {...(lead ? { lead } : {})} {...(error ? { error } : {})} {...(note ? { note } : {})}
+      tools={<>
+        {begin && host.beginBot ? (
+          <Menu label="New" tooltip="New" icon="plus" side="bottom" align="start" onOpenChange={setMenu} items={[
+            { id: 'chat', label: `New ${words.one}`, shortcut: keysName(LIST_KEYS.begin), onSelect: begin }, { id: 'bot', label: 'New bot', onSelect: host.beginBot }
+          ]} />
+        ) : begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={begin} /> : null}
+        {host.find ? <IconButton icon="search" label="Find" shortcut={keysName(LIST_KEYS.find)} onPress={host.find} /> : null}
+      </>}
       at={{ chosen, onChosen: setChosen, renaming, onRenaming: setRenaming, archive, onArchive: setArchive, onMenu: setMenu }} />
   );
   return {
     list: <>
+      <ListStep><IconButton ref={toggle} icon="list" label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} shortcut={keysName(LIST_KEYS.toggle)} opens={shown} onPress={turn} /></ListStep>
       {floats ? (
         <Presence>{shown ? <OverPage width={width} opener={toggle} onClose={() => setFloating(false)}>{list}</OverPage> : null}</Presence>
       ) : (
@@ -147,26 +159,16 @@ export function useListFrame({ place, rows, lead, error, note, host, words, open
       )}
     </>,
     covers: menu || steps.asks || (floats && shown),
-    bar: ({ name, shows, repository, more = [], end }) => {
+    strip: ({ name, shows, repository, more = [], end, door }) => {
       // The list knows both before the page has read what is open.
       const within = openRow?.repository ?? repository;
       const items = openRow ? steps.items([openRow], renameTitle) : [];
       const own = [...items.filter((item) => !item.danger), ...more.map((item, index) => (index ? item : { ...item, separated: true })), ...items.filter((item) => item.danger)];
       return <>
         {steps.dialog}
-        {slot ? createPortal(
-          <ListBar ref={head} width={width} beside={shown && !floats} name={openRow?.title ?? name} said={!open && !shows} place={within} {...(mayRename(openRow) ? { onRename: renameTitle } : {})} steps={end}
-            tools={<>
-              <IconButton ref={toggle} icon="list" label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} shortcut={keysName(LIST_KEYS.toggle)} opens={shown} onPress={turn} />
-              {begin && host.beginBot ? (
-                <Menu label="New" tooltip="New" icon="plus" side="bottom" align="start" onOpenChange={setMenu} items={[
-                  { id: 'chat', label: `New ${words.one}`, shortcut: keysName(LIST_KEYS.begin), onSelect: begin }, { id: 'bot', label: 'New bot', onSelect: host.beginBot }
-                ]} />
-              ) : begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={begin} /> : null}
-              {host.find ? <IconButton icon="search" label="Find" shortcut={keysName(LIST_KEYS.find)} onPress={host.find} /> : null}
-            </>}
-            field={renamingTitle && openRow ? <NameField name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} /> : null}
-            menu={own.length ? <Menu label="More" tooltip="More" side="bottom" align="start" items={own} onOpenChange={setMenu} /> : null} />, slot) : null}
+        <TitleRow title={openRow?.title ?? name} said={!renamingTitle && ((shown && !floats) || (!open && !shows))} place={places ? within : undefined} {...(mayRename(openRow) ? { onRename: renameTitle } : {})} steps={end} door={door}
+          field={renamingTitle && openRow ? <NameField name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} /> : null}
+          menu={own.length ? <Menu label="More" tooltip="More" side="bottom" items={own} onOpenChange={setMenu} /> : null} />
       </>;
     }
   };

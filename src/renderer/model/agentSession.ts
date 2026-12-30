@@ -30,7 +30,7 @@ export interface LiveMessage extends LiveWords {
 export type SessionTurnState = 'active' | 'completed' | 'stopped' | 'failed' | 'interrupted';
 
 export type SessionTurnOpener =
-  /** A follow-up sent from the Review tab carries its request item by item. */
+  /** A follow-up sent from the Review carries its request item by item. */
   | { kind: 'prompt'; key: string; text: string; at: string; reviewRequest?: ReviewRequestRecord; from?: string }
   /** A turn asked for without words: retried or continued, by `from` where a person did it elsewhere. */
   | { kind: 'marker'; key: string; label: string; at: string; from?: string };

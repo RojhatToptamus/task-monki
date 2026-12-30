@@ -6,25 +6,9 @@ import { Field } from '../parts/Field';
 import { Group } from '../parts/Group';
 import { Icon } from '../parts/Icon';
 import { FactLine } from '../parts/Line';
-import { Swatches } from '../parts/Swatches';
 import { Text } from '../parts/Text';
 import { Button } from '../parts/Button';
-import {
-  BOARD_COLORS,
-  type Board,
-  type BoardColor,
-  type CreateBoardRequest,
-  type DeleteTaskResult,
-  type GitSnapshotRecord,
-  type Repository,
-  type RepositoryImpact,
-  type Task,
-  type TaskLocationValue,
-  type WorkflowPhase,
-  type WorktreePreparationCreateInspection,
-  type WorktreePreparationRecoveryInspection,
-  type WorktreeRecord
-} from '../../shared/contracts';
+import { type Board, type CreateBoardRequest, type DeleteTaskResult, type GitSnapshotRecord, type Repository, type RepositoryImpact, type Task, type TaskLocationValue, type WorkflowPhase, type WorktreePreparationCreateInspection, type WorktreePreparationRecoveryInspection, type WorktreeRecord } from '../../shared/contracts';
 import { ignoredFilesNamed } from '../../shared/finishedWork';
 import { baseOptions } from '../model/worktreeBase';
 import type { RepositoryOption } from '../model/repositories';
@@ -47,15 +31,6 @@ const BOARD_PHASE_OPTIONS: ReadonlyArray<{ phases: WorkflowPhase[]; label: strin
   { phases: ['CANCELED'], label: 'Canceled' },
   { phases: ['ARCHIVED'], label: 'Archived' }
 ];
-
-const BOARD_COLOR_LABELS: Record<BoardColor, string> = {
-  NEUTRAL: 'Marker 1',
-  BLUE: 'Marker 2',
-  AMBER: 'Marker 3',
-  GREEN: 'Marker 4',
-  ROSE: 'Marker 5',
-  VIOLET: 'Marker 6'
-};
 
 const LOCATION_OPTIONS: ReadonlyArray<{ value: TaskLocationValue; label: string }> = [
   { value: 'LOCAL', label: 'This computer' },
@@ -81,7 +56,6 @@ export function BoardEditorModal({
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
   const [name, setName] = useState(board?.name ?? '');
-  const [color, setColor] = useState<BoardColor>(board?.color ?? 'NEUTRAL');
   // A signed-in person's view may name another computer's repositories: the filter
   // offers This computer's, and keeps the others as they are.
   const [elsewhere] = useState(() => board?.repositoryIds.filter((id) => !repositories.some((repository) => repository.id === id)) ?? []);
@@ -105,7 +79,7 @@ export function BoardEditorModal({
   const submit = () => {
     void action.run(async () => {
       if (!name.trim()) throw new Error('Enter a name for this saved view.');
-      await onSave({ name, color, repositoryIds: runnersOnly ? [] : [...repositoryIds, ...elsewhere], workflowPhases, locations });
+      await onSave({ name, repositoryIds: runnersOnly ? [] : [...repositoryIds, ...elsewhere], workflowPhases, locations });
     }, 'save');
   };
 
@@ -115,9 +89,6 @@ export function BoardEditorModal({
       action={<Button look="main" state={action.state('save')} busy="Saving…" submits disabled={busy}>Save view</Button>}>
       <Field label="Name"><TextField value={name} maxLength={80} disabled={busy} onChange={setName} /></Field>
 
-      <Field label="Marker">
-        <Swatches value={color} disabled={busy} onChange={setColor} options={BOARD_COLORS.map((option) => ({ value: option, label: BOARD_COLOR_LABELS[option] }))} />
-      </Field>
       {showLocations ? (
         <Field label="Locations" end={<Narrowed all="Both locations" chosen={locations.length} clear="Use both" disabled={busy} onClear={() => setLocations([])} />}>
           <Checkboxes options={LOCATION_OPTIONS} chosen={locations} disabled={busy} onChange={setLocations} />
@@ -212,7 +183,7 @@ export function PrepareWorktreeModal({
           options={baseOptions(inspection.bases, (base) => base.refName ?? '')} />
       </Field>
 
-      <Text block tone="soft">The agent works in its own copy of this branch. Uncommitted changes are not copied.</Text>
+      <Text block tone="quiet">The agent works in its own copy of this branch. Uncommitted changes are not copied.</Text>
 
       <Disclosure label="Git details">
         <Group label="Git details"><Facts wraps><Fact label="Commit"><Text role="code">{selectedBase?.sha ?? 'Unavailable'}</Text></Fact></Facts></Group>
@@ -252,7 +223,7 @@ export function RecoverWorktreeModal({
       detail={<FactLine facts={[taskTitle, <><Icon name="worktree" size={13} /> {inspection.repositoryName}</>]} />} {...(error ? { step: { error: new Error(error) } } : {})}
       fallbackReturnFocusRef={fallbackReturnFocusRef} returnFocus={returnFocus} initialFocusRef={confirmRef}
       action={<Button ref={confirmRef} look="main" state={{ busy, pending }} busy={busyTitle} submits>{title}</Button>}>
-      <Text block tone="soft">{inspection.worktree.damaged ? DAMAGED_CHECKOUT_KEEPS : retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}</Text>
+      <Text block tone="quiet">{inspection.worktree.damaged ? DAMAGED_CHECKOUT_KEEPS : retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}</Text>
       <Group label="Worktree"><Facts><Fact label={inspection.worktree.damaged ? 'Recorded commit' : 'Commit'}><Text role="code" title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>{(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}</Text></Fact></Facts></Group>
 
       <Disclosure label="Git details">

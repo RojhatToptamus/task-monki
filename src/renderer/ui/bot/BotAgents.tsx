@@ -104,20 +104,20 @@ export function BotAgents({ client, page, agents, names }: { client: HostClient;
     <Section title="Who does what" steps={<Menu look="step" side="bottom" label="Add rule" trigger="Add rule" icon="plus" items={[
       ...free.map((kind) => ({ id: kind, label: kind, onSelect: () => save({ kind }) })), { id: 'other', label: 'Another kind…', separated: free.length > 0, onSelect: () => setNaming('new') }
     ]} />}>
-      <List reads label="Who does what">
+      <List label="Who does what">
         {rules.map((rule) => (naming === rule ? nameField(rule) : (
-          <Row key={rule.id} ref={back.at(rule.id)} whole name={<Text role="read" tone="soft">{words(rule).map((part, index, all) => (
+          <Row key={rule.id} ref={back.at(rule.id)} whole name={<Text role="read" tone="quiet">{words(rule).map((part, index, all) => (
             part.changes === 'KIND' ? <Menu key={index} look="word" align="start" side="bottom" selection="single" label="Kind of work" trigger={part.text} items={kindItems(rule)} />
               : part.changes === 'PROJECTS' ? <Menu key={index} look="word" align="start" side="bottom" closeOnSelect={false} label="Projects" trigger={part.text} items={projectItems(rule)} />
                 : agentPart(rule, part, index, all)
           ))}</Text>} steps={<Menu label={`Steps for the rule about ${rule.kind}`} side="bottom" items={more(rule)} note={sourceLine(rule.source, bot.name)} />} />
         )))}
         {naming === 'new' ? nameField() : null}
-        <Row ref={back.at('new')} whole name={<Text role="read" tone="soft">For everything else {rest ? words(rest).map((part, index, all) => (index < all.findIndex(({ changes }) => changes === 'AGENT') ? null : agentPart(rest, part, index, all))) : <><Ended mark=",">{who(undefined)}</Ended> and says why.</>}</Text>} />
+        <Row ref={back.at('new')} whole name={<Text role="read" tone="quiet">For everything else {rest ? words(rest).map((part, index, all) => (index < all.findIndex(({ changes }) => changes === 'AGENT') ? null : agentPart(rest, part, index, all))) : <><Ended mark=",">{who(undefined)}</Ended> and says why.</>}</Text>} />
       </List>
     </Section>
     <Section title="Your agents">
-      {facts ? <List reads label="Your agents">{facts.map((agent) => {
+      {facts ? <List label="Your agents">{facts.map((agent) => {
         const left = agentLeft(agent, now);
         return <Row key={agent.agent} name={agent.name} end={left ? <>{left.percent === undefined ? null : <Meter label={`Left of the limit of ${agent.name}`} percent={left.percent} />}<Text role="note">{left.words}</Text></> : undefined}
           steps={!left && connect ? <Button label={`Sign in to ${agent.name}`} onPress={() => connect(agent.agent)}>Sign in</Button> : undefined} />;

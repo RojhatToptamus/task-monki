@@ -86,7 +86,9 @@ const COLLECTIONS: readonly CollectionCodec[] = [
     values: (r) => ({
       id: field(r, 'id'),
       name: field(r, 'name'),
-      color: field(r, 'color'),
+      // The column stays from the time when a view had a color: a step of the schema only adds.
+      // A view that still says one matches it until it is saved again. Nothing else reads it.
+      color: field(r, 'color') ?? '',
       payload_json: json(r),
       created_at: field(r, 'createdAt'),
       updated_at: field(r, 'updatedAt')

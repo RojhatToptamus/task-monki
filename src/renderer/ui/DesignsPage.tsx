@@ -41,7 +41,7 @@ export interface LocalDesigns {
 }
 
 /** What the page around the workspace knows: the list beside it, and whether New Design stands. */
-type Framed = Pick<DesignsWorkspaceProps, 'bar' | 'creating' | 'onCreating' | 'hasDesigns'>;
+type Framed = Pick<DesignsWorkspaceProps, 'strip' | 'creating' | 'onCreating' | 'hasDesigns'>;
 
 const WORDS: ListWords = {
   One: 'Design', one: 'Design', many: 'Designs',
@@ -60,7 +60,7 @@ type LinkRequest = { designId: string; host: string; url: string };
  * acted on through that runner's client at the hub, by the person's rights, its preview in a
  * sandboxed frame on its preview origin.
  */
-export function DesignsPage({ thisComputer, local, session, frames, openLink, creating, onCreating: setCreating, covered, slot, fallbackFocusRef }: {
+export function DesignsPage({ thisComputer, local, session, frames, openLink, creating, onCreating: setCreating, covered, fallbackFocusRef }: {
   /** The page has This computer, whose Designs (`local`) come once its workspace is ready. */
   thisComputer: boolean;
   local?: LocalDesigns;
@@ -71,7 +71,6 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, cr
   creating: boolean;
   onCreating(creating: boolean): void;
   covered: boolean;
-  slot?: HTMLElement | null | undefined;
   fallbackFocusRef: RefObject<HTMLElement | null>;
 }) {
   const [runnerDesignId, setRunnerDesignId] = useState<string | undefined>(() => frames?.designId);
@@ -161,7 +160,7 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, cr
   };
   const notHere = () => Promise.reject(new Error('Its computer does not take this step from here.'));
   const list = useListFrame({
-    place: 'designs', rows, ...(local?.list.error ? { error: local.list.error } : {}), words: WORDS, open: creating ? undefined : shownId, slot,
+    place: 'designs', rows, ...(local?.list.error ? { error: local.list.error } : {}), words: WORDS, open: creating ? undefined : shownId,
     host: {
       open: (designId) => { if (designId) select(designId); else setCreating(true); },
       ...(offersNew ? { begin: () => setCreating(true) } : {}),
@@ -182,7 +181,7 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, cr
     }
   });
   const shared: SharedWorkspace = {
-    bar: list.bar,
+    strip: list.strip,
     creating,
     onCreating: setCreating,
     hasDesigns: designs.length > 0,

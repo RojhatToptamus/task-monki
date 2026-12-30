@@ -1,29 +1,13 @@
 import { effectiveReviewGateStatus, openReviewFindings } from '../../shared/agentReviewFindings';
 import { GUARDED_TRANSITION_REASON } from '../../shared/contracts';
 import { deliveryProvider } from './deliveryWords';
-import type {
-  AgentReviewFinding,
-  AgentReviewGateStatus,
-  BoardDeliveryFacts,
-  BoardTaskSummary,
-  DomainEvent,
-  Repository,
-  RunRecord,
-  Task,
-  WorkflowPhase
-} from '../../shared/contracts';
+import type { Board, AgentReviewFinding, AgentReviewGateStatus, BoardDeliveryFacts, BoardTaskSummary, DomainEvent, Repository, RunRecord, Task, WorkflowPhase } from '../../shared/contracts';
 import {
   completionPolicyRequiresMerge,
   formatRemoteWorkNumber,
   remoteWorkLabel
 } from '../../shared/contracts';
-import {
-  describeAttentionStatus,
-  describeOutOfStep,
-  describeTaskAttention,
-  isAttentionTask,
-  isInFlightTask
-} from './taskAttention';
+import { describeAttentionStatus, describeOutOfStep, describeTaskAttention } from './taskAttention';
 import { humanizeEnum } from './formatting';
 import { hasPullRequest, isClosedPhase, isMerged, isReviewPhase } from './taskPhase';
 import type { Tone } from './viewTypes';
@@ -50,9 +34,9 @@ export interface TaskCardVM {
   stateInFlight: boolean;
   showState: boolean;
   archived: boolean;
+  /** In the lane Review, the open findings by severity: "1 blocker, 2 major". */
+  findings?: string | undefined;
   pullRequest?: TaskCardPullRequest;
-  /** Review findings by severity, e.g. "1 blocker, 2 major"; the Review queue's triage signal. */
-  findings?: string;
 }
 
 export interface RunFailureBannerViewModel {
@@ -191,11 +175,6 @@ export interface TaskCardOptions {
    * pill that only restates its column (e.g. "Ready" inside Backlog / Ready).
    */
   columnKey?: string;
-  /**
-   * Show the review finding-count triage line ("1 blocker · 2 major") — used by
-   * the Review queue where that count is the signal engineers scan for.
-   */
-  showReviewCount?: boolean;
   repositoryName?: string;
   /** Titles of other tasks, so a fork names the task it came from. */
   taskTitles?: ReadonlyMap<string, string>;
@@ -463,38 +442,11 @@ const CARD_NOTE_STATED_BY: Record<string, string[]> = {
   'changes requested': ['Changes requested']
 };
 
-const FINDING_SEVERITY_LABELS: Array<{
-  severity: AgentReviewFinding['severity'];
-  singular: string;
-}> = [
-  { severity: 'BLOCKER', singular: 'blocker' },
-  { severity: 'MAJOR', singular: 'major' },
-  { severity: 'MINOR', singular: 'minor' },
-  { severity: 'NIT', singular: 'nit' }
-];
-
-/**
- * The triage signal an engineer scans a review queue for: a compact count of
- * findings by severity, e.g. "1 blocker, 2 major".
- * Returns undefined when there is no recorded review result with findings.
- */
-export function reviewFindingCountLabel(task: TaskCardSource): string | undefined {
-  const counts = reviewFindingCounts(task);
-  if (Object.values(counts).every((count) => !count)) {
-    return undefined;
-  }
-  const parts = FINDING_SEVERITY_LABELS.map(({ severity, singular }) => {
-    const count = counts[severity] ?? 0;
-    return count > 0 ? `${count} ${singular}` : undefined;
-  }).filter((part): part is string => Boolean(part));
-  return parts.length > 0 ? parts.join(', ') : undefined;
-}
-
 export function buildTaskCardVM(
   task: TaskCardSource,
   options: TaskCardOptions = {}
 ): TaskCardVM {
-  const { showRepo = true, columnKey, showReviewCount = false } = options;
+  const { showRepo = true, columnKey } = options;
   const state = describeTaskStatus(task);
   return {
     id: task.id,
@@ -510,7 +462,8 @@ export function buildTaskCardVM(
     showState: !stateRestatesColumn(state.label, columnKey),
     archived: task.workflowPhase === 'ARCHIVED',
     pullRequest: cardPullRequestForTask(task, state.label),
-    findings: showReviewCount ? reviewFindingCountLabel(task) : undefined
+    // What the person opens first is decided by it.
+    ...(columnKey === 'review' ? { findings: reviewFindingCountLabel(task) } : {})
   };
 }
 
@@ -574,12 +527,12 @@ export function shouldShowInboxRepository(
   );
 }
 
-export type NavView = 'inbox' | 'board' | 'active' | 'review' | 'done' | 'settings';
+export type NavView = 'inbox' | 'board' | 'settings';
 /** The pages of This computer's own workspace, beside the lists and Settings. */
 export type LocalView = 'designs' | 'previews' | 'chats';
 export type AppView = NavView | LocalView;
 
-const APP_VIEWS: readonly AppView[] = ['inbox', 'board', 'active', 'review', 'done', 'settings', 'designs', 'previews', 'chats'];
+const APP_VIEWS: readonly AppView[] = ['inbox', 'board', 'settings', 'designs', 'previews', 'chats'];
 
 /** A view an address names, where it is one of the app's. */
 export function appViewOf(value: string | undefined): AppView | undefined {
@@ -589,48 +542,6 @@ export function appViewOf(value: string | undefined): AppView | undefined {
 export function isLocalView(view: AppView): view is LocalView {
   return view === 'designs' || view === 'previews' || view === 'chats';
 }
-/** The Tasks page's built-in views: the board and three filtered lists. Saved views are boards. */
-export type TasksView = 'board' | 'active' | 'review' | 'done';
-
-export function isTasksView(view: string): view is TasksView {
-  return view === 'board' || view === 'active' || view === 'review' || view === 'done';
-}
-
-export interface NavCounts {
-  inbox: number;
-  active: number;
-  review: number;
-  done: number;
-}
-
-export function computeNavCounts(tasks: TaskCardSource[]): NavCounts {
-  return {
-    inbox: tasks.filter(isAttentionTask).length,
-    active: tasks.filter(isInFlightTask).length,
-    review: tasks.filter(isReviewQueueTask).length,
-    done: tasks.filter((task) => isClosedPhase(task.workflowPhase)).length
-  };
-}
-
-/** Tasks for a card-grid view (active / review / done). */
-export function tasksForView(
-  tasks: TaskCardSource[],
-  view: NavView
-): TaskCardSource[] {
-  const sorted = (list: TaskCardSource[]) =>
-    [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  switch (view) {
-    case 'active':
-      return sorted(tasks.filter((task) => isInFlightTask(task) && !isReviewQueueTask(task)));
-    case 'review':
-      return sorted(tasks.filter(isReviewQueueTask));
-    case 'done':
-      return sorted(tasks.filter((task) => isClosedPhase(task.workflowPhase)));
-    default:
-      return sorted(tasks);
-  }
-}
-
 export interface BoardColumnDef {
   key: string;
   label: string;
@@ -640,7 +551,7 @@ export interface BoardColumnDef {
 
 /** Kanban columns mirroring the artifact's COLS, mapped to real phases. */
 export const BOARD_COLUMNS: BoardColumnDef[] = [
-  { key: 'ready', label: 'Backlog / Ready', tone: 'neutral', phases: ['BACKLOG', 'READY'] },
+  { key: 'ready', label: 'Ready', tone: 'neutral', phases: ['BACKLOG', 'READY'] },
   { key: 'progress', label: 'In progress', tone: 'info', phases: ['IN_PROGRESS', 'BLOCKED'] },
   { key: 'review', label: 'Review', tone: 'action', phases: ['REVIEW', 'IN_REVIEW'] },
   { key: 'done', label: 'Done', tone: 'success', phases: ['DONE', 'CANCELED', 'ARCHIVED'] }
@@ -685,6 +596,43 @@ function cardReviewStatus(task: TaskCardSource): AgentReviewGateStatus {
 
 function reviewHasResult(review: ReturnType<typeof taskCardReview>): boolean {
   return 'hasResult' in review ? review.hasResult : Boolean(review.result);
+}
+
+const PROJECT_VIEW = 'project:';
+
+/** Each project as a view of the board, where there is more than one. */
+export function projectViews(repositories: readonly Repository[]): Board[] {
+  const projects = repositories.filter((repository) => !repository.noProject);
+  return projects.length > 1 ? projects.map(({ id, name, createdAt, updatedAt }) => ({
+    id: `${PROJECT_VIEW}${id}`, name, repositoryIds: [id], workflowPhases: [], locations: [], createdAt, updatedAt
+  })) : [];
+}
+
+const FINDING_SEVERITY_LABELS: Array<{
+  severity: AgentReviewFinding['severity'];
+  singular: string;
+}> = [
+  { severity: 'BLOCKER', singular: 'blocker' },
+  { severity: 'MAJOR', singular: 'major' },
+  { severity: 'MINOR', singular: 'minor' },
+  { severity: 'NIT', singular: 'nit' }
+];
+
+/**
+ * The triage signal an engineer scans a review queue for: a compact count of
+ * findings by severity, e.g. "1 blocker, 2 major".
+ * Returns undefined when there is no recorded review result with findings.
+ */
+function reviewFindingCountLabel(task: TaskCardSource): string | undefined {
+  const counts = reviewFindingCounts(task);
+  if (Object.values(counts).every((count) => !count)) {
+    return undefined;
+  }
+  const parts = FINDING_SEVERITY_LABELS.map(({ severity, singular }) => {
+    const count = counts[severity] ?? 0;
+    return count > 0 ? `${count} ${singular}` : undefined;
+  }).filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(', ') : undefined;
 }
 
 function reviewFindingCounts(

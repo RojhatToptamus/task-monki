@@ -18,16 +18,21 @@
 /* The tools: how the words go at the left, what stands beside the button at the right. */
 .p-composer__toolbar { --p-hang: 0; display: flex; align-items: center; gap: var(--p-tools-gap, 8px); min-width: 0; padding: var(--p-tools-pad, 8px 12px 12px calc(var(--p-inset) - 8px)); border-top: 1px solid var(--p-tools-line, transparent); }
 /* The hint takes only the room that the others leave, so it is the first to be cut. */
-.p-composer__hint { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-help); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.p-composer__hint { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-body); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 /* The words of the first tool stand under the words of the field. */
 .p-composer__toolbar { --p-step-in: var(--p-tools-in, 4px); }
 .p-composer:is([data-line], :not(:has(> .p-composer__toolbar))) { --p-composer-under: 16px; }
-.p-composer[data-line] { --p-tools-pad: 0 12px 0 0; flex-direction: row; align-items: center; }
-.p-composer.p-composer[data-line] textarea { flex: 1; width: auto; min-width: 0; }
-.p-composer[data-line] > .p-composer__toolbar { flex: none; max-width: 70%; }
+/* On one line with its words: it is as high as they are, and its tools stay beside the last of them. */
+.p-composer[data-line] { --p-tools-pad: 0 10px 10px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.p-composer[data-line] > :not(textarea, .p-composer__toolbar) { grid-column: 1 / -1; }
+.p-composer[data-line] > .p-composer__toolbar { min-height: calc(var(--h-control) + 11px); max-width: min(60cqi, 420px); }
+@container p-foot (max-width: 440px) {
+  .p-composer[data-line] { --p-composer-under: 4px; --p-tools-pad: 0 12px 12px calc(var(--p-inset) - 8px); grid-template-columns: minmax(0, 1fr); }
+  .p-composer[data-line] > .p-composer__toolbar { max-width: none; }
+}
 .p-composer__toolbar > button { flex-shrink: 0; }
 .p-composer__toolbar > .p-composer__hint + * { margin-left: 4px; }
-.p-composer__note { margin: 0; padding: 0 var(--p-composer-inset, var(--p-inset)) 16px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.p-composer__note { margin: 0; padding: 0 var(--p-composer-inset, var(--p-inset)) 16px; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 
 /* A menu of suggestions stands clear of the whole field, wide enough for the whole name of a command or a file. */
 .p-composer__over.p-composer__over { position: absolute; z-index: var(--layer-menu); bottom: calc(100% + 8px); left: 0; width: min(400px, 100%); max-height: min(420px, var(--p-over, 100vh)); }
@@ -35,9 +40,30 @@
 
 /* What waits lies on the ground of a field, and the field on top of it. */
 .p-composer-stack { min-width: 0; border-radius: var(--r-md); }
-.p-composer-stack__waiting { --p-row: var(--h-row-dense); --p-row-inset: var(--p-inset); --p-row-line: 0px; --p-row-corner: 0; }
+.p-composer-stack__waiting { --p-list-hang: 12px; }
 .p-composer-stack:has(> .p-composer-stack__waiting:not(:empty)) { background-color: var(--field); box-shadow: inset 0 0 0 1px var(--hair); }
 .p-composer-stack__waiting:not(:empty) { padding: 8px 0; }
+
+/* What asks and the field that answers it are one body: one ground, one light and one edge, and a hairline between them. While it asks, only
+   its own main step is filled. In a low window it gives way, and the field stays in view. */
+.p-composer-stack[data-asks][data-asks] { --p-send: var(--edge-raised); --p-send-ink: var(--text); display: flex; flex-direction: column; background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
+.p-composer-stack[data-asks] > * { flex: none; }
+.p-composer-stack[data-asks] > .p-composer-stack__waiting:not(:empty) { border-top: 1px solid var(--hair); }
+.p-composer-stack[data-asks] > .p-composer.p-composer { border-radius: 0 0 var(--r-md) var(--r-md); background: var(--card); box-shadow: 0 -1px 0 var(--hair); }
+/* A person reads first and then decides: the answers stand farther from the words than the words from each other. */
+.p-composer-stack[data-asks] .p-ask { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 16px; min-width: 0; min-height: calc-size(max-content, min(size, 96px)); padding: 12px 12px 12px var(--p-inset); overflow: hidden auto; scrollbar-width: none; }
+.p-ask-slot { display: contents; }
+.p-ask__words { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
+.p-ask__title { min-width: 0; margin: 0; color: var(--text); font-size: var(--t-read); font-weight: var(--w-medium); line-height: var(--lh-read); overflow-wrap: anywhere; text-wrap: pretty; }
+.p-ask__note { max-width: 64ch; min-width: 0; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
+.p-ask__steps { min-width: 0; margin-left: auto; }
+/* With more than words it takes its lines one after the other, on the edges of the field. */
+.p-composer-stack[data-asks] .p-ask[data-about] { flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding: 16px var(--p-inset) 12px; --p-steps-out: calc(12px - var(--p-inset)); }
+.p-ask[data-about] > * { flex: none; }
+.p-ask[data-about] > .p-ask__words { max-width: none; }
+.p-ask > .p-ask__about { display: grid; flex: 0 1 auto; grid-template-columns: minmax(0, 1fr); gap: 12px; min-height: calc-size(max-content, min(size, 72px)); margin: -4px calc(-1 * var(--p-inset)); padding: 4px var(--p-inset); overflow: hidden auto; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, black var(--p-menu-above), black calc(100% - var(--p-menu-below)), transparent); animation: p-menu-above linear both, p-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
+/* Its answers are rows whose words stand on the edge of the question, and whose ground hangs over it. */
+.p-ask ul { --p-list-hang: -12px; }
 
 .p-composer.p-composer--paused { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .p-composer.p-composer--paused textarea { min-height: var(--h-row-tall); height: var(--h-row-tall); max-height: var(--h-row-tall); padding: 16px var(--p-inset); overflow: hidden; resize: none; color: var(--text-disabled); }
@@ -74,8 +100,8 @@
   border: 1px dashed var(--edge);
   border-radius: var(--r-2xs);
   background-color: var(--surface);
-  color: var(--text-soft);
-  font-size: var(--t-help);
+  color: var(--muted);
+  font-size: var(--t-body);
   font-weight: var(--w-medium);
   pointer-events: none;
 }

@@ -61,7 +61,7 @@ function turnAnswers(turn: SessionTurn): ReviewResponseAnswer[] {
 }
 
 /**
- * Every request sent from the Review tab, with the agent's answers once its turn
+ * Every request sent from the Review, with the agent's answers once its turn
  * finished. A turn still running has none yet; a finished one is read once per
  * change to its run, through `cache`.
  */
@@ -144,7 +144,7 @@ export interface BandAnswer {
   accepted: boolean;
 }
 
-/** Why the person's decisions on the Review tab wait, and the element that says so, which each held control names. */
+/** Why the person's decisions in the Review wait, and the element that says so, which each held control names. */
 export interface ReviewHold {
   reason: string;
   id: string;

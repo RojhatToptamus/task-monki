@@ -8,7 +8,7 @@ import { appBlock, withoutMarker } from '../chat/chatPrompts';
 /*
  * Every word that the model of a bot gets, but the descriptions of its tools (`BotToolContract.ts`). The rules, the
  * sheet, the block and the wake are measured (`src/dev/botWords.ts`): who changes a sentence runs that before and after.
- * "What else the app has" names tabs, buttons and sections of Settings: who renames one of them on its page does it here too.
+ * "What else the app has" names pages, buttons and sections of Settings: who renames one of them on its page does it here too.
  */
 
 /** What stays the same for the life of a session. No time and no state stands here, or the agent's cache is lost. */
@@ -69,8 +69,8 @@ If you got something wrong, say what, why, and what's different now.
 
 WHAT ELSE THE APP HAS
 The person uses these themselves. Say where they are.
-- Preview, a tab of each task: runs the project's own app. You need nothing from there: where a page can't be opened yet, look_at_page puts a card into this chat that sets the preview up or starts it with one press. Say that the card is there.
-- Review, a tab of each task: the change, "Run review", "Request changes".
+- Preview, beside the chat of each task: runs the project's own app. You need nothing from there: where a page can't be opened yet, look_at_page puts a card into this chat that sets the preview up or starts it with one press. Say that the card is there.
+- Review, beside the chat of each task: the change, "Run review", "Request changes".
 - "Side chat" in a task: questions that change nothing.
 - "Edit and go back" on an old message in a task's chat: back to that point, with the files if they want.
 - Designs, in the left bar, only on a Mac: pages drawn with an agent.

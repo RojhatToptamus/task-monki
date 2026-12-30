@@ -15,7 +15,7 @@ export function ChatSkeleton({ placeholder, starts = false, above }: { placehold
   return (
     <Thread inert starts={starts} foot={<>
       {above}
-      <Composer toolbarStart={<StillChip><Bone size="short" /></StillChip>} toolbarAction={<SendControl state="send" label="Send" disabled onSend={() => undefined} />}>
+      <Composer line={!starts} toolbarStart={<StillChip><Bone size="short" /></StillChip>} toolbarAction={<SendControl state="send" label="Send" disabled onSend={() => undefined} />}>
         <TextField lines={1} value="" disabled placeholder={placeholder} label="" />
       </Composer>
     </>}>

@@ -12,11 +12,11 @@
 .p-samesize { display: grid; }
 .p-samesize > * { grid-area: 1 / 1; min-width: 0; }
 .p-samesize > .p-samesize__holds { visibility: hidden; }
-.p-rowbones { display: flex; align-items: center; min-height: var(--h-row-tall); padding-block: var(--p-row-air); }
+.p-rowbones { display: flex; align-items: center; min-height: calc(var(--lh-read) + var(--lh-body) + 16px); }
 /* A column's part that is still read (data-reading) may end anywhere, so what stands under it in the
    column comes with it. */
 /* On the diff's own line box, under a file's head. */
-.p-codeskeleton { display: grid; padding: 8px 12px; font-size: var(--t-help); line-height: var(--lh-body); }
+.p-codeskeleton { display: grid; padding: 8px 12px; font-size: var(--t-code); line-height: var(--lh-body); }
 .p-codeskeleton > :first-child { margin-bottom: 16px; }
 .p-bonelines { grid-column: 1 / -1; display: grid; flex: 1 1 auto; min-width: 0; }
 .p-wait { animation: p-wait 0.01ms var(--motion-wait) backwards; }

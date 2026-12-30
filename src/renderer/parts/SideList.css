@@ -1,10 +1,12 @@
-.p-sidelist { --p-row: var(--h-row); --p-row-inset: 12px; --p-row-air: 8px; --p-row-line: 0px; --p-row-ink: var(--text-soft); --p-row-gap: 2px; --p-row-held: var(--hover); --p-row-words: 1 1 0; --p-row-most: none; --p-control: var(--h-toolbar); --p-sign: none; --p-sign-small: block; display: flex; flex: 0 0 calc(var(--p-gutter) + 184px); flex-direction: column; gap: 16px; min-width: 0; padding: var(--p-wide) 16px 24px calc(var(--p-gutter) - 12px); overflow-y: auto; scrollbar-width: none; background-color: var(--panel); }
-.p-sidelist[data-wide] { --p-row: var(--h-row-dense); --p-row-air: 4px; flex-basis: calc(var(--p-gutter) + 248px); gap: 12px; padding-block: 12px; }
+.p-sidelist { --p-list-hang: 0px; --p-control: var(--h-toolbar); --p-sign: none; --p-sign-small: block; display: flex; flex: 0 0 calc(var(--p-gutter) + 184px); flex-direction: column; gap: 16px; min-width: 0; padding: calc(var(--p-line) + 8px) 16px 24px calc(var(--p-gutter) - 12px); overflow-y: auto; scrollbar-width: none; background-color: var(--p-list-ground, var(--panel)); }
+.p-sidelist[data-wide] { flex-basis: calc(var(--p-gutter) + 248px); gap: 12px; padding-block: 12px; }
 @container (max-width: 1036px) { .p-sidelist[data-wide] { flex-basis: calc(var(--p-gutter) + 208px); } }
 /* In a small window the page beside it needs the room more: its places are short words. */
 @media (max-width: 640px) { .p-sidelist:not([data-wide]) { flex-basis: 176px; } }
 /* Another kind of places stands apart. */
 .p-sidelist > ul + ul { margin-top: 8px; }
+/* With a name it lies on the ground beside its sheet (Page). */
+.p-sidelist:has(> .p-sidelist__title) { --p-list-ground: transparent; }
 /* Its states are one short word, so there the name gives way. The first thing in it stands on the line of the page: the words of a title, or the ground of a search. */
 .p-sidelist:not(:has(> .p-sidelist__title)) { padding-left: var(--p-gutter); }
 .p-sidelist__title { margin: 0; padding: 0 12px; color: var(--text); font: var(--w-title) var(--t-title)/var(--lh-title) var(--font-ui); letter-spacing: -0.02em; }
@@ -18,38 +20,35 @@
 /* The list clips it. */
 .p-sidegroup__head { --p-halo: var(--focus-halo-inset); display: flex; align-items: center; padding-right: 4px; }
 .p-sidegroup__head > h3 { flex: 1; min-width: 0; margin: 0; font: inherit; }
-.p-sidegroup__head > h3 > * { display: flex; align-items: center; gap: 4px; max-width: 100%; height: var(--h-toolbar); padding: 0 8px 0 var(--p-row-inset); border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-help); }
+.p-sidegroup__head > h3 > * { display: flex; align-items: center; gap: 4px; max-width: 100%; height: var(--h-toolbar); padding: 0 8px 0 12px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-body); }
 .p-sidegroup__head > h3 > * > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-sidegroup__head > h3 .p-sidegroup__count { flex: none; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .p-sidegroup__head > h3 > button:hover { color: var(--text); }
 /* The sign that it folds is there when it does, or when somebody comes to it. */
 .p-sidegroup__head > h3 > button:not(:hover, :focus-visible, [aria-expanded='false']) > svg { opacity: 0; }
 
-/* Both stand in one sheet, and one edge goes around them: only their planes part them (DESIGN.md §11). Three times its name,
-   because every child of the window's body is a sheet of its own (Window). */
-.p-listsheet.p-listsheet.p-listsheet { position: relative; flex: 0 0 var(--w-list); margin-right: 0; border-radius: var(--r-md) 0 0 var(--r-md); background-color: var(--panel); }
-.p-listsheet > .p-sidelist { width: 100%; height: 100%; gap: 8px; padding: 12px; background: none; }
-.p-listsheet:not([data-closed], [data-floating]) { clip-path: inset(-1px 0 -1px -1px); }
-.p-listsheet:not([data-closed], [data-floating]) + * { border-radius: 0 var(--r-md) var(--r-md) 0; clip-path: inset(-1px -1px -1px 0); }
+/* The list lies on the ground of the window, beside the sheet of its page. Three times its name, because every other child of the
+   window's body is a sheet (Window). */
+.p-listsheet.p-listsheet.p-listsheet { position: relative; flex: 0 0 var(--w-list); margin: 0; border-radius: 0; background: none; box-shadow: none; }
+.p-listsheet > .p-sidelist { --p-list-hang: 0px; --p-list-ground: transparent; width: 100%; height: 100%; gap: 8px; padding: 0 12px 12px; background: none; }
 .p-listsheet + [data-expand-motion] { position: relative; z-index: var(--layer-overlay); }
 .p-listsheet.p-listsheet.p-listsheet:is([data-closed], [data-floating]) { position: absolute; top: 0; bottom: 0; left: var(--p-rail-w); width: var(--w-list); }
 .p-listsheet[data-closed] { visibility: hidden; transition: visibility 0s var(--motion-move); }
-.p-listsheet.p-listsheet.p-listsheet[data-floating] { --presence-from: translateX(-8%); z-index: var(--layer-overlay); width: calc(var(--w-list) + 8px); border-radius: var(--r-md); background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
+.p-listsheet.p-listsheet.p-listsheet[data-floating] { --p-tools-line: calc(var(--p-top) - var(--p-air)); --presence-from: translateX(-8%); z-index: var(--layer-overlay); top: var(--p-air); bottom: 8px; border-radius: var(--r-md); background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
+.p-sidelist__tools { display: flex; flex: none; align-items: center; justify-content: end; gap: 2px; height: var(--p-tools-line, var(--p-top)); margin: 0 -12px; padding: 0 12px; user-select: none; -webkit-app-region: drag; }
+.p-sidelist__tools button { -webkit-app-region: no-drag; }
+.p-liststep.p-liststep { position: absolute; z-index: calc(var(--layer-overlay) + 1); top: 0; left: max(calc(var(--p-corner-end) + 8px), calc(var(--p-rail-w) + 8px)); display: flex; flex: none; align-items: center; height: var(--p-top); margin: 0; border-radius: 0; background: none; box-shadow: none; }
+/* Where the page begins under the corner, its first words stand after this step too. Beside a list the page begins behind it. */
+:has(> .p-liststep) { --p-strip-start: calc(max(var(--p-corner-end) + 8px, var(--p-rail-w) + 8px) + var(--h-toolbar) - var(--p-rail-w) + 16px); }
+:has(> .p-listsheet:not([data-closed], [data-floating])) { --p-strip-start: 0px; }
 .p-listsheet__resize { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; min-width: 8px; height: auto; margin: 0; }
 .p-listsheet__resize span { background: transparent; }
 .p-listsheet__resize::before { left: 6px; }
 
-.p-listbar { --p-hang: 0; display: flex; flex: 1; align-items: center; gap: 2px; min-width: 0; margin-left: 4px; }
-.p-listbar__page { display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; margin-left: 16px; }
-.p-listbar__page[data-beside] { position: absolute; top: 0; right: var(--titlebar-end); bottom: 0; left: calc(var(--p-rail-w) + var(--w-list)); margin-left: 16px; }
-.p-listbar__name { min-width: 0; max-width: 48vw; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); line-height: var(--lh-ui); text-overflow: ellipsis; white-space: nowrap; }
-.p-listbar__field { --p-control: var(--h-toolbar); --p-control-inset: 8px; --p-control-corner: var(--r-xs); flex: 0 1 320px; min-width: 0; margin-left: -8px; }
-.p-listbar__place { flex: none; max-width: 160px; padding-left: 4px; overflow: hidden; color: var(--muted); font-size: var(--t-body); text-overflow: ellipsis; white-space: nowrap; }
-.p-listbar__steps { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
-
-/* Who works for the person leads the list. Its rows have two lines and end with a time, which leaves a narrow list before a title is cut. */
-.p-listsheet { --p-row-size: var(--t-read); --p-row-high: var(--lh-read); }
-.p-sidelead { --p-row-ink: var(--text); --p-row-note: var(--t-body); --p-row-high: var(--lh-body); --p-row-air: 4px; --p-row-gap: 2px; container: p-sidelead / inline-size; }
-.p-sidelead + .p-sidelead { margin-top: 16px; }
-.p-sidelead ~ .p-sidegroup { --p-row-ink: var(--muted); }
+/* In the narrowest list a name comes before the word for its state. */
+.p-listsheet { container: p-listsheet / inline-size; }
+@container p-listsheet (max-width: 250px) { .p-sidelist { --p-row-word: none; } }
+/* Who works for the person leads the list. */
+.p-sidelead + .p-sidelead { margin-top: 24px; }
+.p-sidelead > .p-sidegroup { margin-top: 16px; }
 .p-sidelead + .p-sidegroup { margin-top: 32px; }

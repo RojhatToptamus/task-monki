@@ -9,7 +9,6 @@ import { failureMessage } from '../../model/failureMessage';
 import { Button } from '../../parts/Button';
 import { Dialog } from '../../parts/Dialog';
 import { Empty } from '../../parts/Empty';
-import { Line } from '../../parts/Line';
 import { Ended, Link } from '../../parts/Link';
 import { List } from '../../parts/List';
 import { Menu } from '../../parts/Menu';
@@ -82,7 +81,7 @@ export function BotMemory({ client, page, names, open: first }: {
   return <>
     {notes.length || writes ? groups.map((group, index) => (
       <Section key={group.repositoryId ?? 'person'} title={group.title} steps={index === 0 ? <>{more}{add}</> : undefined}>
-        <List reads label={group.title}>
+        <List label={group.title}>
           {index === 0 ? writes : null}
           {group.notes.map((note) => (open === note.id ? (
             <OpenNote key={note.id} note={note} bot={bot} projects={projects} onSave={save} onForget={() => forget(note)} onClose={close} />

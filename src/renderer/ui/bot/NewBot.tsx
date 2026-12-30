@@ -122,7 +122,7 @@ function Purpose({ client, step, bots, projects, draft, change, onMade }: {
       <Sits id={made ?? perchOf(step)} kind={look === 'none' ? undefined : look as CharacterKind} body={small ? 64 : 104} state="here" label={name}>
         <Composer><TextField label="Purpose" value={purpose} onChange={(words) => change({ purpose: { ...draft.purpose, [step]: words } })} lines={3} maxLength={1_000} disabled={Boolean(adding.running)} /></Composer>
       </Sits>
-      <Text role="read" tone="soft">
+      <Text role="read" tone="quiet">
         It’s called <Ended mark=","><Link word onPress={() => setRenames(true)}>{name}</Link></Ended> works in <Ended mark={every ? ',' : '.'}><Menu look="word" align="start" side="bottom" closeOnSelect={false} label="Projects" trigger={where} items={[
           ...(hosted ? [] : [{ id: 'all', label: 'All projects', pressed: chosen === 'ALL', onSelect: () => put('projects', chosen === 'ALL' ? able.slice(0, 1).map(({ id }) => id) : 'ALL') }]),
           ...able.map((project, index) => ({ id: project.id, label: project.name, pressed: chosen !== 'ALL' && ids.includes(project.id), separated: index === 0 && !hosted, onSelect: () => {

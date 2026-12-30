@@ -212,7 +212,6 @@ export const ACHROMATIC = 0.002;
 /* Ink targets: contrast floors, solved per theme against every plane. */
 export const INK_FLOORS = {
   '--text': 7,
-  '--text-soft': 4.5,
   '--muted': 4.5,
   '--placeholder': 4.5,
   '--text-disabled': 3.5,
@@ -222,7 +221,6 @@ export const INK_FLOORS = {
   '--waiting-ink': 4.5,
   '--blocked-ink': 4.5,
   '--verified-ink': 4.5,
-  '--id-*': 3,
   '--syn-*': 4.5
 };
 
@@ -318,8 +316,8 @@ function hueDistance(a, b) {
  * under its floor. An ink is never picked to "look right" and never left
  * unverified. */
 const INK_TARGETS = {
-  dark: { textSoft: 74, muted: 59, faint: 47, disabled: 52, idle: 48.5 },
-  light: { textSoft: 30, muted: 45, faint: 56, disabled: 52, idle: 55 }
+  dark: { muted: 59, faint: 47, disabled: 52, idle: 48.5 },
+  light: { muted: 45, faint: 56, disabled: 52, idle: 55 }
 };
 
 /** Verify at a designed L*, then push away from the planes only as far as the
@@ -352,7 +350,6 @@ export function deriveVariant(seeds, mode) {
   const accentSeed = rgbToOklch(hexToRgb(seeds.accent));
   const addedSeed = rgbToOklch(hexToRgb(seeds.added));
   const removedSeed = rgbToOklch(hexToRgb(seeds.removed));
-  const skillSeed = rgbToOklch(hexToRgb(seeds.skill));
 
   const surfaceChroma = rgbToOklch(seedSurface);
   const anchor = lstar(seedSurface);
@@ -384,10 +381,9 @@ export function deriveVariant(seeds, mode) {
   /* ---- ink ---- */
   const inkOk = rgbToOklch(seedInk);
   const T = INK_TARGETS[mode];
-  /* A control carries its label and its value, never quiet words. */
+  /* A control carries its label and its value, and beside them a quiet word. */
   const text = solveInk(inkOk, [...planes, ...controls], INK_FLOORS['--text'], mode, lstar(seedInk));
-  const textSoft = solveInk({ C: inkOk.C * 0.85, h: inkOk.h }, [...planes, ...controls], INK_FLOORS['--text-soft'], mode, T.textSoft);
-  const muted = solveInk({ C: inkOk.C * 0.8, h: inkOk.h }, planes, INK_FLOORS['--muted'], mode, T.muted);
+  const muted = solveInk({ C: inkOk.C * 0.8, h: inkOk.h }, [...planes, ...controls], INK_FLOORS['--muted'], mode, T.muted);
   const textDisabled = solveInk({ C: inkOk.C * 0.8, h: inkOk.h }, planes, INK_FLOORS['--text-disabled'], mode, T.disabled);
   const faint = solveInk({ C: inkOk.C * 0.8, h: inkOk.h }, planes, INK_FLOORS['--faint'], mode, T.faint);
 
@@ -480,14 +476,6 @@ export function deriveVariant(seeds, mode) {
     ? atLstar({ C: surfaceChroma.C, h: surfaceChroma.h }, Math.max(anchor - 0.8, anchor * 0.6))
     : overlay;
 
-  /* ---- categorical hues: skill, rotated, one L and one C ---- */
-  const idBand = dark ? { L: [0.72, 0.8], C: [0.075, 0.135] } : { L: [0.46, 0.54], C: [0.085, 0.15] };
-  const idL = clamp(skillSeed.L, idBand.L[0], idBand.L[1]);
-  const idC = clamp(skillSeed.C, idBand.C[0], idBand.C[1]);
-  const ids = [1, 2, 3, 4, 5, 6].map((n) =>
-    oklch({ L: idL, C: idC, h: (skillSeed.h + (n - 2) * 60 + 360) % 360 })
-  );
-
   /* ---- lines, rings, shadows ---- */
   const inkAlpha = (a) => rgba(seedInk, a);
   const shadowInk = dark
@@ -557,7 +545,6 @@ export function deriveVariant(seeds, mode) {
 
     /* ink */
     '--text': rgbToHex(text),
-    '--text-soft': rgbToHex(textSoft),
     '--muted': rgbToHex(muted),
     '--faint': rgbToHex(faint),
     '--placeholder': 'var(--muted)',
@@ -603,7 +590,6 @@ export function deriveVariant(seeds, mode) {
     '--syn-attribute': 'var(--syn-keyword)',
 
     /* categorical */
-    ...Object.fromEntries(ids.map((rgb, i) => [`--id-${i + 1}`, rgbToHex(rgb)])),
 
     /* elevation: each value is whole (see ELEVATION) */
     '--light-card': dark ? `linear-gradient(${inkAlpha(OBJECT_LIGHT.alpha)}, transparent min(100%, ${OBJECT_LIGHT.reach}))` : 'none',
@@ -679,7 +665,6 @@ export function measureVariant(tokens) {
 
   const results = [
     check('--text', 7),
-    check('--text-soft', 4.5),
     check('--muted', 4.5),
     check('--placeholder', 4.5),
     check('--text-disabled', 3.5),
@@ -691,7 +676,6 @@ export function measureVariant(tokens) {
     check('--verified-ink', 4.5),
     fieldEdgeFocus,
     checkEdge('--focus-ring', PLANE_TOKENS, FOCUS_RING_FLOOR),
-    ...[1, 2, 3, 4, 5, 6].map((n) => check(`--id-${n}`, 3)),
     ...['--control-edge', '--control-on'].flatMap((track) =>
       ['--control-knob', '--surface', '--card', '--overlay'].map((beside) => {
         const ratio = contrast(resolve(track), resolve(beside));

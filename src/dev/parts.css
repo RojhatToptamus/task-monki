@@ -3,6 +3,6 @@
 .example + .example { border-top: 1px solid var(--hair); }
 .example__words { position: sticky; top: 0; }
 .example__state { display: inline-grid; justify-items: center; gap: 6px; }
-.example__state > small { color: var(--faint); font-size: var(--t-help); }
+.example__state > small { color: var(--faint); font-size: var(--t-body); }
 .example__stage { flex-direction: row; contain: layout paint; border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--edge); }
 .example__stage > .p-window { flex: 1; height: 100%; }

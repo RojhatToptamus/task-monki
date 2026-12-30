@@ -65,7 +65,7 @@ import type { WalkthroughView } from './useWalkthrough';
 import { pieces } from '../parts/piece';
 
 /**
- * The Review tab's state and data, held once for the bar, the navigator, the
+ * The Review's state and data, held once for the bar, the navigator, the
  * code and the foot. What the parts can do is `ReviewActions`: stable for the
  * tab's life, so a row given one renders again only when its own inputs change.
  */
@@ -159,6 +159,10 @@ export interface ReviewWorkspaceProps {
   walkthrough?: { state: ReviewWalkthroughState; view: WalkthroughView; author: string };
   /** A file shown full screen takes the whole page; the page hides its own chrome meanwhile. */
   onFullScreenChange?(fullScreen: boolean): void;
+  /** It has no room for the list of files beside the code. */
+  narrow?: boolean;
+  /** The chat stands beside it, so the request lies on its field: the place for it, once it is there. Without it the request stands in the foot. */
+  asksAt?: HTMLElement | null;
   /** Another surface asked to see the request, such as the Overview's Request changes; cleared once it opens. */
   requestSheetPending?: boolean;
   onRequestSheetOpened?(): void;
@@ -254,7 +258,7 @@ export interface ReviewBandsState {
   canDecideAnswers: boolean;
 }
 
-/** Everything the Review tab's parts can do. Each one keeps its identity for the tab's life. */
+/** Everything the Review's parts can do. Each one keeps its identity for the tab's life. */
 export interface ReviewActions {
   /** The scroller both modes move, for a part that keeps its own place in it. */
   scroller(): HTMLElement | null;
@@ -369,18 +373,18 @@ export const ReviewBandsProvider = ReviewBandsContext.Provider;
 
 export function useReviewActions(): ReviewActions {
   const actions = useContext(ReviewActionsContext);
-  if (!actions) throw new Error('A Review part rendered outside the Review tab.');
+  if (!actions) throw new Error('A Review part rendered outside the Review.');
   return actions;
 }
 
-/** The Review tab's actions, or none where its rows show a change read-only elsewhere. */
+/** The Review's actions, or none where its rows show a change read-only elsewhere. */
 export function useOptionalReviewActions(): ReviewActions | null {
   return useContext(ReviewActionsContext);
 }
 
 export function useReviewBands(): ReviewBandsState {
   const state = useContext(ReviewBandsContext);
-  if (!state) throw new Error('A Review band rendered outside the Review tab.');
+  if (!state) throw new Error('A Review band rendered outside the Review.');
   return state;
 }
 

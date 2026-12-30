@@ -85,7 +85,7 @@ export function previewProposalActions(source: PreviewProposalSource, proposal: 
 
 /**
  * The proposal's actions where the page shows it: read from the page's host while that part
- * shows, as a task's Preview tab does, and not before; none without a `source`.
+ * shows, as a task's Preview does, and not before; none without a `source`.
  */
 export function usePreviewProposalActions(source: PreviewProposalSource | undefined, taskId: string): PreviewProposalActions | undefined {
   const proposal = usePreviewProposal(useHost(), source ? taskId : undefined);

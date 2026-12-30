@@ -13,7 +13,7 @@ export interface ReviewChangesView {
 }
 
 /**
- * Reads under way, by source, then task, review and capture: the task page and the Review tab
+ * Reads under way, by source, then task, review and capture: the task page and the Review
  * read the same changes once, and the desktop's store and a hub never share a read.
  */
 const readingBySource = new WeakMap<ReviewData, Map<string, Promise<ReviewChangesResult | undefined>>>();

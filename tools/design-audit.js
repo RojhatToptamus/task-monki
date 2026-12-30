@@ -16,7 +16,7 @@
 (() => {
   const typeSizes = new Set(['28px', '18px', '15px', '13px', '12px']);
   const controlHeights = new Set([16, 18, 20, 24, 28, 32, 36, 40, 56]);
-  const iconSizes = new Set([12, 13, 16, 18]);
+  const iconSizes = new Set([12, 13, 16]);
   const separator = /\s[·•—]\s/;
 
   const describe = (el) => {

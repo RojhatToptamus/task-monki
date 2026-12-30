@@ -1,29 +1,32 @@
-import { Children, useId, type ButtonHTMLAttributes, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { Children, useId, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Icon } from './Icon';
 import { piece } from './piece';
-import { Text } from './Text';
 import { Tooltip } from './Tooltip';
 
 /**
- * One thing of a list: a sign, its name, a line under it, and at its end a state, a time or controls. It opens a place
- * (`onPress`, `href`), or with `opens` what stands under it, and then it ends in a chevron that turns. The whole line is its
- * press, and its steps stand on it. Its name is one line, and `whole` where a person has to read all of it.
+ * One thing of a list, the same in every list. Its name leads. At its end stands what it says about itself: a word, a number, a
+ * step, or the sign that it `needs` somebody. A `note` stands under it only where a person needs that before they open the row. It
+ * opens a place (`onPress`, `href`), or with `opens` what stands under it, and then it ends in a chevron that turns. The whole
+ * line is its press, and its steps stand on it. Its name is one line, and `whole` where a person has to read all of it.
  */
-export function Row({ ref, lead, flag, name, code, whole, tip, note, end, steps, label, current, chosen, lifted, arrives, strong, inner, disabled, opens, href, group, and, press, on, field, fieldEnd, onPress, children }: {
+export function Row({ ref, number, name, code, whole, quiet, note, end, sign, needs, steps, label, current, chosen, lifted, arrives, disabled, opens, href, group, and, press, on, field, fieldEnd, onPress, children }: {
   ref?: Ref<HTMLLIElement>;
-  lead?: ReactNode;
-  /** Of all rows this one is for the person: a sign in the margin before its name, which moves nothing, and its words lead the others. */
-  flag?: ReactNode;
+  /** Its place in a list whose order counts. */
+  number?: number;
   name: ReactNode;
   /** The name is a path or a branch. */
   code?: boolean;
   /** Its name goes on in the next line. */
   whole?: boolean;
-  /** The whole name, where it is cut. */
-  tip?: string | undefined;
+  /** Its name steps back: it was read, or it is over. */
+  quiet?: boolean;
   note?: ReactNode;
-  /** What is read at its end. A long state gives way to the name, and a path to what stands there. */
+  /** What is read at its end. */
   end?: ReactNode;
+  /** Who stands behind it: the mark of a company, or a character. */
+  sign?: ReactNode;
+  /** Only the person can answer it, or it failed. */
+  needs?: 'you' | 'failed' | undefined;
   /** What is pressed at its end, beside the row's own press. */
   steps?: ReactNode;
   label?: string;
@@ -34,10 +37,6 @@ export function Row({ ref, lead, flag, name, code, whole, tip, note, end, steps,
   lifted?: boolean;
   /** It just came into the list, and for a moment it has the ground of a chosen one. */
   arrives?: boolean;
-  /** Its line under the name is for the person, and has the ink. */
-  strong?: boolean;
-  /** It belongs to the one above it. */
-  inner?: boolean;
   disabled?: boolean;
   opens?: boolean;
   href?: string;
@@ -56,16 +55,28 @@ export function Row({ ref, lead, flag, name, code, whole, tip, note, end, steps,
   onPress?(press: HTMLElement, event: MouseEvent<HTMLButtonElement>): void;
   children?: ReactNode;
 }) {
+  const words = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState<string>();
+  // A name that is cut shows as a whole beside its row, never over it.
+  const near = () => {
+    const box = words.current;
+    setCut(box && !whole && box.scrollWidth > box.clientWidth ? box.textContent ?? undefined : undefined);
+  };
   const content = <>
-    {flag ? <span className="p-row__flag">{flag}</span> : null}
-    {lead}
-    <span className="p-row__words">
-      {/* The tooltip lies on the name and does not wrap it: a press on an element that is replaced is no click. */}
-      <span className="p-row__name" {...piece('list-name')} data-code={code || undefined}>{code ? <span className="p-small">{name}</span> : name}{tip ? <Tooltip label={tip} side="right"><span className="p-row__tip" /></Tooltip> : null}</span>
-      {note ? <span className="p-row__note" data-words="">{note}</span> : null}
-    </span>
-    {end ? <span className="p-row__end" data-gives={typeof end === 'string' || code ? undefined : ''}>{typeof end === 'string' ? <Text role="note">{end}</Text> : end}</span> : null}
-    {opens === undefined ? null : <Icon name="chevron-down" size={13} className="p-row__chevron" />}
+    {number === undefined ? null : <span className="p-row__number">{number}</span>}
+    <span ref={words} className="p-row__name" data-words="" {...piece('list-name')} data-code={code || undefined}>{code ? <span className="p-small">{name}</span> : name}</span>
+    {/* It is heard before what stands at the end. */}
+    {note ? <span className="p-row__note" data-words="">{note}</span> : null}
+    {end || sign || needs || opens !== undefined ? (
+      <span className="p-row__end">
+        {typeof end === 'string' ? <span className="p-row__word">{end}</span> : end}
+        {needs ? <Icon name={needs === 'you' ? 'needs-you' : 'failed'} label={needs === 'you' ? 'Needs you' : 'Failed'} className={`p-row__needs p-row__needs--${needs}`} /> : null}
+        {sign}
+        {opens === undefined ? null : <Icon name="chevron-down" size={13} className="p-row__chevron" />}
+      </span>
+    ) : null}
+    {/* The tooltip lies on the row and does not wrap it: a press on an element that is replaced is no click. */}
+    {cut ? <Tooltip label={cut} side="right"><span className="p-row__tip" /></Tooltip> : null}
   </>;
   const underId = useId();
   const under = opens !== false && Children.toArray(children).length > 0;
@@ -79,5 +90,6 @@ export function Row({ ref, lead, flag, name, code, whole, tip, note, end, steps,
     </div>
     {under ? <div id={underId} className="p-row__under">{children}</div> : null}
   </>;
-  return <li ref={ref} className="p-row" data-current={current || chosen || lifted || undefined} data-whole={whole || undefined} data-inner={inner || undefined} data-flagged={flag ? '' : undefined} data-arrives={arrives || undefined} data-strong={strong || flag ? '' : undefined} {...on}>{group ? <div role="group" aria-label={group}>{all}</div> : all}</li>;
+  return <li ref={ref} className="p-row" data-current={current || chosen || lifted || undefined} data-whole={whole || undefined} data-quiet={quiet || undefined} data-arrives={arrives || undefined} {...on}
+    onPointerEnter={(event) => { near(); on?.onPointerEnter?.(event); }} onFocus={(event) => { near(); on?.onFocus?.(event); }}>{group ? <div role="group" aria-label={group}>{all}</div> : all}</li>;
 }

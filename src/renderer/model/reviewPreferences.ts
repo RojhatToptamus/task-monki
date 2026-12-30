@@ -2,7 +2,7 @@ import type { ReviewMode } from './reviewNavigation';
 import type { ReviewFileOrder } from './reviewOrder';
 
 /**
- * Review tab conveniences kept in local storage: the file order the person
+ * Review conveniences kept in local storage: the file order the person
  * prefers, the files they marked viewed, whether the brief is folded for a
  * task's current round, and the mode they last read a task's review in. Losing
  * any of them only resets the view.

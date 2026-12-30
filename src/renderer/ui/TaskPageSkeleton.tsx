@@ -1,15 +1,13 @@
-import { createPortal } from 'react-dom';
 import type { BoardTaskSummary } from '../../shared/contracts';
-import { describeTaskLifecycle } from '../model/taskLifecycle';
 import { ChatSkeleton } from './ChatSkeleton';
 import { IconButton } from '../parts/IconButton';
 import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
-import { taskPanel, TaskPlace, TaskStages, TaskTabs, type DetailTab } from './TaskHead';
+import { opensOn, TaskWork, WorkDoor, type DetailTab } from './TaskHead';
 import { Card } from '../parts/Card';
-import { Columns } from '../parts/Columns';
-import { Group } from '../parts/Group';
-import { Page } from '../parts/Page';
-import { TitleRow } from '../parts/Window';
+import { Page, TitleRow } from '../parts/Page';
+import { useWorkLayout } from '../parts/Pane';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
 
 /** What the lists already say of a task, while its page reads the rest. */
 export interface ListedTaskFacts {
@@ -18,46 +16,45 @@ export interface ListedTaskFacts {
 }
 
 /**
- * The Overview while the task is read: the lines that stand first in each column. How far they go
+ * The Overview while the task is read: the lines that stand first in it. How far they go
  * is not known yet, so no panel is drawn around them; the panels come with their content.
  */
 export function OverviewSkeleton() {
   return (
     <Skeleton open>
-      <Columns kind="aside">
+      <Stack gap="sections">
         <Card title={<Bone size="medium" />} note={<Bone size="long" />} />
-        <Group title={<Bone size="short" />}><RowsSkeleton /></Group>
-      </Columns>
+        <Section title={<Bone size="short" />}><RowsSkeleton /></Section>
+      </Stack>
     </Skeleton>
   );
 }
 
 /**
- * A task's page while its task is read for the first time (DESIGN.md §6.6): its own head and tabs,
- * with what the lists already say of the task, then the first lines of the tab it opens on. Another
- * tab can be chosen meanwhile.
+ * A task's page while its task is read for the first time (DESIGN.md §6.6): its name, its chat, and the view that stands beside
+ * it, with the first lines of both. Another view can be chosen meanwhile.
  */
-export function TaskPageSkeleton({ tab = 'overview', listed, titlebarSlot, onTab }: {
-  /** The tab the page opens on. */
+export function TaskPageSkeleton({ tab: chosen, task, title = task?.title, requests, onTab }: {
+  /** The view the page opens on. */
   tab?: DetailTab | undefined;
-  listed?: ListedTaskFacts | undefined;
-  /** Where the page's title stands on a working tab, as on the page. */
-  titlebarSlot?: HTMLElement | null | undefined;
+  /** What is known of the task before it is read. */
+  task?: Pick<BoardTaskSummary, 'title' | 'workflowPhase' | 'currentRunId'> | undefined;
+  title?: string | undefined;
+  requests?: boolean;
   onTab?: ((tab: DetailTab) => void) | undefined;
 }) {
-  const reading = tab === 'overview' || tab === 'debug';
+  const layout = useWorkLayout();
+  const tab = chosen ?? opensOn(task, layout);
+  const open = (next: DetailTab) => onTab?.(next);
   return <>
-    {!reading && titlebarSlot && listed ? createPortal(<TitleRow title={listed.task.title} />, titlebarSlot) : null}
-    <Page busy {...(reading ? {
-      titleScrolls: true, title: listed?.task.title ?? <Bone size="long" />,
-      // The menu keeps its place, so a long title breaks where it will.
-      actions: <IconButton icon="more" label="Task options" disabled />,
-      about: listed ? <>
-        <TaskStages steps={describeTaskLifecycle(listed.task)} />
-        {listed.repository ? <TaskPlace icon="worktree" name={listed.repository} /> : null}
-      </> : <Bone size="long" />
-    } : { fills: true })} tabs={<TaskTabs tab={tab} onSelect={(next) => onTab?.(next)} />} panel={taskPanel(tab)}>
-      {reading ? <OverviewSkeleton /> : <Skeleton>{tab === 'agent' ? <ChatSkeleton placeholder="Write a message" /> : null}</Skeleton>}
+    <Page busy fills strip={<TitleRow title={title ?? ''} menu={<IconButton icon="more" label="Task options" disabled />}
+      door={tab === 'agent' ? <WorkDoor open={false} onPress={() => open('overview')} /> : null} />}>
+      <Skeleton><ChatSkeleton placeholder="Write a message" /></Skeleton>
     </Page>
+    {tab === 'agent' ? null : (
+      <TaskWork view={tab} {...(requests ? { requests } : {})} layout={layout} name={{ title: title ?? '' }} onView={open} onClose={() => open('agent')}>
+        {tab === 'overview' || tab === 'debug' ? <OverviewSkeleton /> : null}
+      </TaskWork>
+    )}
   </>;
 }

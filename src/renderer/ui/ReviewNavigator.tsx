@@ -29,18 +29,20 @@ export interface ReviewRailState { rail: ReviewRail; query: string }
  * The list beside the Diff: its switch on top, then the files in reading order under a filter, or every finding, comment and
  * discussion by what happens to it.
  */
-export function ReviewNavigator({ model, state: { rail, query }, onState, filterRef }: {
+export function ReviewNavigator({ model, state: { rail, query }, onState, filterRef, onWent }: {
   model: ReviewModel;
   state: ReviewRailState;
   onState(next: Partial<ReviewRailState>): void;
   /** The filter's field, which / puts the caret in. */
   filterRef: RefObject<HTMLInputElement | null>;
+  /** The person chose what to see. */
+  onWent?(): void;
 }) {
   const { actions, props } = model;
   const comments = props.draft.comments;
   const { notes } = model;
   const panelId = useId();
-  const openFile = useCallback((fileId: string) => actions.showFile(fileId, { open: true }), [actions]);
+  const openFile = useCallback((fileId: string) => { onWent?.(); actions.showFile(fileId, { open: true }); }, [actions, onWent]);
   const viewedCount = model.ordered.filter(({ file }) => model.viewedIds.has(file.id)).length;
   const fileCount = model.ordered.filter((entry) => !entry.leftOut).length;
   const feedbackCount = (props.findingsSendable ? props.plan.send.length + props.plan.sent.length + props.plan.suggestions.length : model.openFindings.length) +
@@ -82,9 +84,9 @@ export function ReviewNavigator({ model, state: { rail, query }, onState, filter
           resolved={props.resolvedFindings ?? []}
           focusedFindingId={model.focusedFindingId}
           focusedDiscussionId={model.focusedDiscussionId}
-          onShowFinding={actions.showFinding}
-          onShowComment={actions.showComment}
-          onShowDiscussion={actions.showDiscussion}
+          onShowFinding={(id) => { onWent?.(); actions.showFinding(id); }}
+          onShowComment={(id) => { onWent?.(); actions.showComment(id); }}
+          onShowDiscussion={(id) => { onWent?.(); actions.showDiscussion(id); }}
         />
       ) : matches.length ? <>
         {inChange.length ? <List>{inChange.map(fileRow)}</List> : null}

@@ -29,7 +29,6 @@ function boardFixture(overrides: Partial<Board> = {}): Board {
   return {
     id: 'board-1',
     name: 'Review A',
-    color: 'NEUTRAL',
     repositoryIds: [],
     workflowPhases: [],
     locations: [],

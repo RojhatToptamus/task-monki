@@ -43,15 +43,15 @@ export function sideChats(detail: Pick<ChatRecords, 'chats'>) {
  * A chat beside the page: it reads and answers with the memory of the main chat and never changes
  * files, so nobody waits for anybody. A task can have several; the head's menu goes between them.
  */
-export function SideChat({ detail, host, chatId, kind = 'SIDE', title, bare = false, onChat, onClose, docked, returnFocusRef, focusToken, subject, onSubjectChange, subjectNames, answerStep, above, empty }: {
+export function SideChat({ detail, host, chatId, kind = 'SIDE', title, covers = false, onChat, onClose, docked, returnFocusRef, focusToken, subject, onSubjectChange, subjectNames, answerStep, above, empty }: {
   detail: ChatRecords;
   host: ChatHost;
   chatId: string;
   kind?: 'SIDE' | 'PREVIEW';
   /** The name of the one chat of its kind, which has no others beside it. */
   title?: string;
-  /** The bar over the page names, lists and closes it, so it has no head. */
-  bare?: boolean;
+  /** It stands in the place of the chat, which comes back as it closes. */
+  covers?: boolean;
   /** Shows another side chat; without an id, a new one. */
   onChat?(chatId?: string): void;
   onClose(): void;
@@ -88,15 +88,15 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, bare = fa
     if (!sheet.expanded) returnFocusRef?.current?.focus({ preventScroll: true });
   };
   return (
-    <Pane fills ref={root} label={title ?? 'Side chat'} onKeyDown={onKeyDown} {...(bare ? {} : { title: onChat && others.length ? (
+    <Pane fills ref={root} label={title ?? 'Side chat'} onKeyDown={onKeyDown} title={onChat && others.length ? (
       <Menu look="chip" align="start" selection="single" label="Side chats" trigger={name} items={sideChatItems({ detail, host, chatId, onChat, act })} />
-    ) : name, steps: <>
+    ) : name} steps={<>
       {sheet.available ? <ExpandToggle expanded={sheet.expanded} onToggle={(animate) => sheet.setExpanded(!sheet.expanded, animate)} subject="side chat" /> : null}
-      <IconButton icon="close" label={`Close ${title ?? 'the side chat'}`} onPress={() => {
+      <IconButton icon="close" label={covers ? 'Back to the chat' : `Close ${title ?? 'the side chat'}`} onPress={() => {
         onClose();
         returnFocusRef?.current?.focus({ preventScroll: true });
       }} />
-    </> })}>
+    </>}>
       <ChatView detail={detail} chatId={chatId} begins={kind} host={host} label={name} handle={view} seen autoFocus={!docked || Boolean(focusToken)}
         {...(subject ? { subject } : {})} onSubjectSent={() => onSubjectChange?.(undefined)} {...(answerStep ? { answerStep } : {})} {...(empty ? { empty } : {})}
         above={above} {...(subject && subjectNames ? { field: { top: (

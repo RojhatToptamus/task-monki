@@ -1,4 +1,4 @@
-/* Syntax colour (DESIGN.md §7.9): a run of code takes its kind's ink, from
+/* Syntax colour (DESIGN.md §7.8): a run of code takes its kind's ink, from
    SyntaxCode; the text between runs keeps the line's own ink. Comments stay upright. */
 .p-syn-keyword { color: var(--syn-keyword); }
 .p-syn-string { color: var(--syn-string); }
@@ -10,12 +10,12 @@
 .p-syn-attribute { color: var(--syn-attribute); }
 
 .p-code { display: flex; align-items: center; min-width: 0; border-radius: var(--r-sm); background-color: var(--p-output); }
-.p-code__text { flex: 1; min-width: 0; max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: inherit; color: var(--text-soft); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.p-code__text { flex: 1; min-width: 0; max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: inherit; color: var(--text); font: var(--w-regular) var(--t-code)/var(--lh-code) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 .p-code__text[data-fixed] { height: 236px; }
 .p-code[data-copies] { --p-hang: 0; gap: 8px; padding: 4px 4px 4px 0; }
 .p-code[data-copies] > .p-code__text { padding-block: 0; }
 /* Part of what is read: it shows to its end, and the button stands on its first line, beside the code and never over it. */
-.p-code__text[data-whole] { max-height: none; color: var(--text); font-size: var(--t-help); line-height: var(--lh-code); overflow-wrap: normal; white-space: pre; }
+.p-code__text[data-whole] { max-height: none; color: var(--text); font-size: var(--t-code); line-height: var(--lh-code); overflow-wrap: normal; white-space: pre; }
 .p-code[data-copies]:has(> [data-whole]) > :last-child { align-self: flex-start; }
 .p-code[data-copies] > .p-code__text[data-whole] { padding-block: 5px; }
 
@@ -30,17 +30,17 @@
 .p-log__name { min-width: 0; overflow: hidden; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
 .p-log__head > button { margin-left: auto; }
 .p-log__room { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.p-log__stream { flex: 1; min-height: 0; padding: 8px 12px 12px; overflow: auto; outline: 0; color: var(--text-soft); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.p-log__stream { flex: 1; min-height: 0; padding: 8px 12px 12px; overflow: auto; outline: 0; color: var(--text); font: var(--w-regular) var(--t-code)/var(--lh-code) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 :root[data-input-modality='keyboard'] .p-log__stream:focus { box-shadow: var(--focus-halo-inset); }
 .p-log__line { min-height: var(--lh-code); }
 .p-log__stream[data-lanes] > .p-log__line { display: grid; grid-template-columns: var(--p-lane) minmax(0, 1fr); gap: 0 12px; }
 .p-log__lane { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .p-log__words { min-width: 0; }
 /* What happened to a program, between its lines. */
-.p-log__mark { display: flex; align-items: center; gap: 12px; margin: 4px 0; color: var(--muted); font: var(--w-regular) var(--t-help)/var(--lh-ui) var(--font-ui); white-space: normal; }
+.p-log__mark { display: flex; align-items: center; gap: 12px; margin: 4px 0; color: var(--muted); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); white-space: normal; }
 .p-log__mark::before, .p-log__mark::after { flex: 1; height: 1px; background-color: var(--hair); content: ''; }
 .p-log__mark > span { max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.p-log__mark b { color: var(--text-soft); font-weight: var(--w-medium); }
+.p-log__mark b { color: var(--muted); font-weight: var(--w-regular); }
 .p-log__mark b[data-state='failed'] { color: var(--blocked-ink); }
 .p-log__mark b:is([data-state='ready'], [data-state='succeeded']) { color: var(--verified-ink); }
 .p-log__stream mark { border-radius: var(--r-2xs); background-color: var(--sel); color: var(--text); }

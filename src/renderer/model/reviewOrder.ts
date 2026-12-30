@@ -3,7 +3,7 @@ import type { DiffFile } from './diffEvidence';
 import type { ReviewFindingView } from './reviewWorkspace';
 
 /**
- * The order the Review tab reads files in. Files shown last get the least
+ * The order the Review reads files in. Files shown last get the least
  * attention (a defect in the last file had 64% lower odds of being found), so
  * the default puts what matters first: files with an open Blocker or Major, then
  * code, each test right after the code it covers, then styles and markup,

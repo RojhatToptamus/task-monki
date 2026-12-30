@@ -33,7 +33,27 @@ type RefinePromptInput = Parameters<
 // Where each repository's task last ran is the person's, kept in local storage: each test starts with none.
 beforeEach(() => window.localStorage.clear());
 
+/** New work is named by the last words of its sentence, which open the field for the name. */
+const nameField = () => {
+  const words = screen.queryByRole('button', { name: /^named /u });
+  if (words) fireEvent.click(words);
+  return screen.getByRole<HTMLInputElement>('textbox', { name: 'Title' });
+};
+
 describe('mounted NewTaskPanel prompt refinement', () => {
+  it('says in its sentence what the task will be called, and opens a field for another name with one press', async () => {
+    const onCreate = vi.fn(async () => undefined);
+    renderPanel({ onCreate, onImport: vi.fn(), initialTextDraft: { title: '', prompt: 'Round the total.' } });
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'named automatically' }));
+    const field = screen.getByRole('textbox', { name: 'Title' });
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: 'Totals' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'Totals', prompt: 'Round the total.' }), { start: false }));
+  });
+
+
   it('keeps the selected creation profile in the draft and submits it with the task', async () => {
     const profile = { id: '83bf4f11-9ef5-40b1-b0a5-bfbfef05fed8', name: 'Frontend', description: '', instructions: 'Use the established UI.' };
     const onCreate = vi.fn(() => new Promise<void>(() => undefined));
@@ -67,9 +87,9 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Model: / }));
     fireEvent.click(await screen.findByRole('option', { name: 'Effort: High' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Medium' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Model: GPT in Codex, effort Medium' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Model: GPT in Codex, effort Medium/u }));
     fireEvent.click(await screen.findByRole('option', { name: 'Opus in Codex' }));
-    expect(await screen.findByRole('button', { name: 'Model: Opus in Codex, effort Medium' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Model: Opus in Codex, effort Medium/u })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ agentSettings: expect.objectContaining({ model: 'opus', reasoningEffort: 'medium' }) }), { start: false });
@@ -111,6 +131,8 @@ describe('mounted NewTaskPanel prompt refinement', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('old at bbbbbbbbbbbb is no longer available. Choose another base.');
     // One branch is nothing to choose from.
     expect(screen.queryByRole('button', { name: /^Base branch/u })).toBeNull();
+    // With one branch there is nothing to choose, and the sentence says it all the same.
+    expect(screen.getByRole('combobox', { name: 'Project' }).closest('p')!.textContent).toMatch(/^In .+ from main, named Sync badge\.$/u);
     expect(onCreate).not.toHaveBeenCalled();
   });
 
@@ -310,7 +332,7 @@ describe('mounted existing-work import', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect((screen.getByRole('combobox', { name: 'Filter by branch or folder' }) as HTMLInputElement).value).toBe('');
     fireEvent.click(screen.getByRole('radio', { name: 'New work' }));
-    expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('Sync badge');
+    expect(nameField().value).toBe('Sync badge');
     expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('add a sync badge');
     fireEvent.click(screen.getByRole('radio', { name: 'Checkout', checked: false }));
     await screen.findByRole('option', { name: 'fix/slow-list at /tmp/two', selected: true });
@@ -516,7 +538,8 @@ describe('mounted New task on a team\'s runners', () => {
       repositories: [], onCreate: undefined,
       runner: { hub: { state: () => state, subscribe: () => () => undefined } as unknown as HubAccount, session, creation: runnerTaskCreation(() => false), onGoToSettings: vi.fn(), onCreated: vi.fn() }
     });
-    for (const name of ['Runs on', 'Title', 'Description']) expect(screen.getByLabelText(name)).toBeTruthy();
+    for (const name of ['Runs on', 'Description']) expect(screen.getByLabelText(name)).toBeTruthy();
+    expect(nameField()).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Round the tax' } });
     expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('Round the tax');
     expect(waits(screen.getByRole('button', { name: 'Create task' }))).toBe(true);
@@ -532,12 +555,12 @@ describe('mounted New task on This computer\'s connections', () => {
     const openConnections = vi.fn();
     const onCreate = vi.fn(async () => undefined);
     render(<OpenConnectionsContext.Provider value={openConnections}>{panel({ connections: [chatgpt, codexLogin], onCreate })}</OpenConnectionsContext.Provider>);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Sync badge' } });
+    fireEvent.change(nameField(), { target: { value: 'Sync' } });
     expect(screen.getByText('Connect an AI account to start.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create task in project' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Connect an agent' }));
     expect(openConnections).toHaveBeenCalledExactlyOnceWith('codex');
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Title' }).value).toBe('Sync badge');
+    expect(nameField().value).toBe('Sync');
     expect(onCreate).not.toHaveBeenCalled();
   });
 
@@ -598,7 +621,7 @@ describe('mounted New task on This computer\'s connections', () => {
       defaultAgentSettings: { runtimeId: 'codex', model: 'test-model' },
       onCreate
     });
-    expect(screen.getByRole('button', { name: 'Model: Test model in Codex, effort Low' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Model: Test model in Codex, effort Low/u })).toBeTruthy();
     expect(screen.queryByText(/Sign in to Codex/u)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create task in project' }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());

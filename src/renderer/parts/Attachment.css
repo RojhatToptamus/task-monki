@@ -23,7 +23,7 @@
   border-radius: var(--r-sm);
   background: var(--press);
   font-size: var(--t-body);
-  line-height: var(--lh-ui);
+  line-height: var(--lh-body);
 }
 
 .p-attachment:has(> .p-attachment__remove) { padding-right: 32px; }
@@ -38,7 +38,7 @@
 }
 
 .p-attachment__name { color: var(--text); font-weight: var(--w-regular); user-select: text; }
-.p-attachment__meta { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.p-attachment__meta { color: var(--muted); font-variant-numeric: tabular-nums; }
 /* What the file is here, then its size, each its own fact. */
 .p-attachment__label { margin-right: 8px; }
 
@@ -71,7 +71,7 @@
   padding: 0;
   border: 0;
   background: none;
-  line-height: var(--lh-ui);
+  line-height: var(--lh-body);
   text-align: start;
 }
 
@@ -80,11 +80,11 @@
 .p-attachment-preview { display: grid; align-content: safe center; height: 65vh; margin-bottom: 24px; overflow: auto; user-select: text; }
 .p-attachment-preview > :not(img) { align-self: start; }
 .p-attachment-preview__image { display: block; max-width: 100%; max-height: 65vh; margin: auto; object-fit: contain; }
-.p-attachment-preview__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-help); }
+.p-attachment-preview__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-body); }
 
 /* Where files are chosen or dropped: as high as a row, and a dragged file changes its ground and its edge as in a field. */
-.p-addfiles { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-row); padding: 0 12px; border: 1px dashed var(--edge); border-radius: var(--r-sm); color: var(--text-soft); font-size: var(--t-body); }
-.p-addfiles > small { margin-left: auto; color: var(--muted); font-size: var(--t-help); }
+.p-addfiles { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-row); padding: 0 12px; border: 1px dashed var(--edge); border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-body); }
+.p-addfiles > small { margin-left: auto; color: var(--muted); font-size: var(--t-body); }
 @media (hover: hover) { .p-addfiles:not(:disabled):hover { background-color: var(--hover); color: var(--text); } }
 .p-addfiles:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 .p-addfiles[data-dragging] { border-color: var(--accent); background-color: var(--field-focus); }

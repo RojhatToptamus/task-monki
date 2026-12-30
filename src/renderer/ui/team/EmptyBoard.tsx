@@ -7,7 +7,7 @@ import { Empty } from '../../parts/Empty';
 
 /**
  * The board with no task in any lane: one fact (DESIGN.md 5, empty surfaces). New task is the
- * title bar's. An owner or admin of a team the operator set up, while its setup has a row left,
+ * head's. An owner or admin of a team the operator set up, while its setup has a row left,
  * reads that instead, with its one step: the team's section.
  */
 export function EmptyBoard({ session, onSetUp }: {

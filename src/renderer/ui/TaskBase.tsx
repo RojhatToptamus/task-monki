@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { WorktreeBaseOption } from '../../shared/contracts';
 import { baseOptions, movedBaseWords } from '../model/worktreeBase';
-import { Icon } from '../parts/Icon';
 import { Picker, PickerControl } from '../parts/picker';
 import { optionGroups } from '../parts/Select';
+import { Text } from '../parts/Text';
 
 /** The commit that a detached checkout stands on has no name to choose it by. */
 const DETACHED = 'HEAD';
@@ -62,15 +62,16 @@ export function useTaskBase(repositoryId: string | undefined, read: ((repository
   };
 }
 
-/** The base beside the repository that it belongs to. With one branch there is nothing to choose. */
-export function TaskBaseChip({ base, disabled }: { base: TaskBase; disabled: boolean }) {
+/** The base after the repository that it belongs to. With one branch it only says it. */
+export function TaskBaseWord({ base, disabled }: { base: TaskBase; disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const { bases, shown } = base;
-  if (!shown || (bases.length < 2 && !base.chosen)) return null;
+  if (!shown) return null;
+  if (bases.length < 2 && !base.chosen) return <Text>{shown.displayName}</Text>;
   return (
-    <Picker label="Base branch" open={open} onOpenChange={setOpen} width="wide" align="end" search={{ placeholder: 'Find' }} tooltip="Base branch"
+    <Picker label="Base branch" open={open} onOpenChange={setOpen} width="wide" search={{ placeholder: 'Find' }} tooltip="Base branch"
       groups={optionGroups(baseOptions(bases, keyOf), keyOf(shown))}
       onChoose={(key) => { const next = bases.find((option) => keyOf(option) === key); if (next) base.choose(next); }}
-      trigger={<PickerControl look="chip" label={`Base branch: ${shown.displayName}`} value={shown.displayName} lead={<Icon name="branch" size={13} />} aria-expanded={open} disabled={disabled} />} />
+      trigger={<PickerControl look="word" label={`Base branch: ${shown.displayName}`} value={shown.displayName} aria-expanded={open} disabled={disabled} />} />
   );
 }

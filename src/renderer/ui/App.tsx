@@ -8,8 +8,8 @@ import { engineWait } from '../model/localEngine';
 import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { NO_PLACES, step, visit, type Place, type PlaceHistory } from '../model/placeHistory';
-import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
-import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
+import { boardTasks, countInbox, selectBoardItems } from '../model/taskList';
+import { appViewOf, isLocalView, projectViews, type AppView } from '../model/taskView';
 import { opensOnChats } from '../model/workspaceLayout';
 import { Button } from '../parts/Button';
 import { Window } from '../parts/Window';
@@ -169,7 +169,7 @@ export function App({ platform }: { platform: Platform }) {
   const appRootRef = useRef<HTMLDivElement>(null);
   const taskNavigationReturnFocusRef = useRef<HTMLElement | null>(null);
   const taskNavigationReturnIdRef = useRef<string | undefined>(undefined);
-  const lastTasksViewRef = useRef<{ view: TasksView; boardId?: string }>({ view: 'board' });
+  const lastBoardRef = useRef<string>(undefined);
 
   // The person's account with the team's hub and, while signed in, the app's one session with it:
   // the lists, a runner task's page and New task's Runner all read it.
@@ -210,7 +210,7 @@ export function App({ platform }: { platform: Platform }) {
     applyThemeToRoot(document.documentElement, previewThemePreset ?? resolveThemePreset(appearance.themePreset), appearance.theme);
   }, [appearance, previewThemePreset]);
 
-  // The window's own controls and its smallest size follow the page's zoom, which every change of size can bring.
+  // The window's own controls and its smallest size follow the page's zoom, which every change of size can bring, and its theme.
   const shell = platform.window;
   useEffect(() => {
     if (!shell) return;
@@ -219,18 +219,22 @@ export function App({ platform }: { platform: Platform }) {
       if (pendingFrame !== undefined) window.cancelAnimationFrame(pendingFrame);
       pendingFrame = window.requestAnimationFrame(() => {
         pendingFrame = undefined;
-        shell.syncWindowChrome();
+        const theme = getComputedStyle(document.documentElement);
+        shell.syncWindowChrome({ ground: theme.getPropertyValue('--surface').trim(), ink: theme.getPropertyValue('--muted').trim() });
       });
     };
     syncWindowChrome();
+    const dark = window.matchMedia?.('(prefers-color-scheme: dark)');
+    dark?.addEventListener('change', syncWindowChrome);
     window.addEventListener('resize', syncWindowChrome);
     window.visualViewport?.addEventListener('resize', syncWindowChrome);
     return () => {
+      dark?.removeEventListener('change', syncWindowChrome);
       window.removeEventListener('resize', syncWindowChrome);
       window.visualViewport?.removeEventListener('resize', syncWindowChrome);
       if (pendingFrame !== undefined) window.cancelAnimationFrame(pendingFrame);
     };
-  }, [shell]);
+  }, [shell, appearance, previewThemePreset]);
 
   // The address follows where the person is, and Back and Forward move them: the browser's
   // history is the system kept in step. A move that came from the address pushes nothing.
@@ -263,7 +267,7 @@ export function App({ platform }: { platform: Platform }) {
       setShown(task);
     };
     const showView = (next: AppView) => {
-      if (isTasksView(next)) lastTasksViewRef.current = { view: next };
+      if (next === 'board') lastBoardRef.current = undefined;
       setView(next);
       setShown(undefined);
       setCreatingDesign(false);
@@ -309,7 +313,7 @@ export function App({ platform }: { platform: Platform }) {
   const shared: AppViewShared = {
     platform, view, shown, history, settingsSection, selectedBoardId, views, viewsAtHub: Boolean(signedInStores), boards, reloadViews, boardEditor, newTaskOpen, newTaskTextDraft, taskModalOpen, finding, creatingDesign,
     settingsRequests, appearance, session, teamOffered: offersTeam(hub, account), runnerCreation,
-    refs: { newTaskButtonRef, appRootRef, taskNavigationReturnFocusRef, taskNavigationReturnIdRef, lastTasksViewRef },
+    refs: { newTaskButtonRef, appRootRef, taskNavigationReturnFocusRef, taskNavigationReturnIdRef, lastBoardRef },
     setShown, setHistory, setSettingsSection, setSelectedBoardId, setView, setBoardEditor, setNewTaskOpen, setNewTaskTextDraft, setTaskModalOpen, setFinding, setCreatingDesign,
     setSettingsRequests, setPreviewThemePreset, changeAppearance, showTask, showView, showTab
   };
@@ -372,7 +376,8 @@ interface AppViewShared {
     appRootRef: RefObject<HTMLDivElement | null>;
     taskNavigationReturnFocusRef: RefObject<HTMLElement | null>;
     taskNavigationReturnIdRef: RefObject<string | undefined>;
-    lastTasksViewRef: RefObject<{ view: TasksView; boardId?: string }>;
+    /** What the board was narrowed to last. */
+    lastBoardRef: RefObject<string | undefined>;
   };
   setShown(task: ShownTask | undefined): void;
   setHistory(update: PlaceHistory | ((current: PlaceHistory) => PlaceHistory)): void;
@@ -399,7 +404,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const { platform, view, shown, session, boards, refs } = shared;
   const notify = useNotify();
   useInputModality();
-  const [taskTitlebarSlot, setTaskTitlebarSlot] = useState<HTMLDivElement | null>(null);
   const taskDetailHeadingRef = useRef<HTMLHeadingElement>(null);
   const newTaskReturnFocusRef = useRef<HTMLElement | null>(null);
   // With nothing kept from before, whether the lists or this computer's setup comes is not known yet.
@@ -413,7 +417,10 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     () => boardTasks({ ...(local ? { local: local.tasks } : {}), ...(session ? { directory: session.tasks } : {}) }),
     [local?.tasks, session]
   );
-  const selectedBoard = boards.find((board) => board.id === shared.selectedBoardId);
+  const repositories = local?.column?.repositories;
+  const projects = useMemo(() => projectViews(repositories ?? []), [repositories]);
+  const narrowed = [...boards, ...projects];
+  const selectedBoard = narrowed.find((board) => board.id === shared.selectedBoardId);
   const visibleTasks = useMemo(
     () => selectBoardItems(listedTasks, view === 'board' ? selectedBoard : undefined),
     [listedTasks, selectedBoard, view]
@@ -422,7 +429,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   useTeamRepositories(session?.member ? session.client : undefined, creatableTeams(session?.member?.memberships));
   const personId = session?.member?.user.id;
   const invitations = session?.member?.invitations.length ?? 0;
-  const navCounts = listCounts(listedTasks, personId, local?.bots);
+  const waiting = countInbox(listedTasks, personId, local?.bots);
 
   // The open task, by its host: a link's from the lists, which are read once more for one just
   // created that they do not list yet; one they then do not list shows nothing.
@@ -482,16 +489,16 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     });
   };
   const showBoard = (boardId: string) => {
-    refs.lastTasksViewRef.current = { view: 'board', boardId };
+    refs.lastBoardRef.current = boardId;
     shared.setSelectedBoardId(boardId);
     shared.setView('board');
     setShown(undefined);
   };
-  // The rail's Tasks item returns to the view the user last chose there.
+  // The rail's Tasks item returns to what the person last chose there.
   const showTasks = () => {
-    const last = refs.lastTasksViewRef.current;
-    if (last.boardId && boards.some((board) => board.id === last.boardId)) showBoard(last.boardId);
-    else shared.showView(last.view);
+    const last = refs.lastBoardRef.current;
+    if (last && narrowed.some(({ id }) => id === last)) showBoard(last);
+    else shared.showView('board');
   };
   const openSettingsAt = (section?: SettingsSection) => {
     shared.showView('settings');
@@ -519,7 +526,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const { setHistory } = shared;
   useEffect(() => { if (placeNow) setHistory((history) => visit(history, JSON.parse(placeNow) as Place)); }, [placeNow, setHistory]);
   const there = (seen: Place) => (seen.task ? listedTasks.some((item) => item.id === seen.task!.taskId) || Boolean(session?.tasks.some((task) => task.taskId === seen.task!.taskId))
-    : seen.boardId ? boards.some((board) => board.id === seen.boardId) : isLocalView(seen.view) ? Boolean(local) && (local?.open?.has(seen) ?? true) : true);
+    : seen.boardId ? narrowed.some((board) => board.id === seen.boardId) : isLocalView(seen.view) ? Boolean(local) && (local?.open?.has(seen) ?? true) : true);
   const canGo = (by: -1 | 1) => Boolean(step(shared.history, by, there));
   const go = (by: -1 | 1) => {
     const next = step(shared.history, by, there);
@@ -670,15 +677,12 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const runnersOfferDesigns = Boolean(platform.designCanvas ?? platform.designFrames) && Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
   const offersDesigns = Boolean(local && platform.local?.designs) || runnersOfferDesigns;
   const designsShow = view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns);
-  const newTaskLeads = !shown && isTasksView(view) && !engine;
   // The bot comes once this computer is set up.
   const setsUp = arrives && Boolean(local?.column && local.column.repositorySetupState !== 'complete');
-  // A page with a list has its own bar and its own New.
-  const listPage = !shown && (designsShow || (view === 'chats' && Boolean(local) && !engine && !setsUp));
   const rail = (
     <>
-      <RailItem {...RAIL.inbox} count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
-      <RailItem {...RAIL.tasks} active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
+      <RailItem {...RAIL.inbox} count={waiting} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
+      <RailItem {...RAIL.tasks} active={Boolean(openTask) || view === 'board'} onClick={showTasks} />
       {local ? <RailItem {...RAIL.chats} active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
       {offersDesigns ? (
         <RailItem {...RAIL.designs} active={showsView && view === 'designs'}
@@ -690,6 +694,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const railFoot = (
     <>
       {local?.railNotice}
+      {servers ? <ComputerMenu servers={servers} onSettings={() => openSettingsAt('servers')} /> : null}
       <RailItem
         {...RAIL.settings}
         count={invitations}
@@ -804,12 +809,12 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const page = openTask ? (
     localTask && engine ? ownPage(listedTasks.find((item) => item.id === openTask.taskId)?.task.title ?? 'Task', engine.content) : (
       <TaskPage key={`${openTask.hostId}:${openTask.taskId}`} hostId={openTask.hostId} taskId={openTask.taskId} onEffect={onTaskEffect}
-        headingRef={taskDetailHeadingRef} titlebarSlot={taskTitlebarSlot}
+        headingRef={taskDetailHeadingRef}
         {...(openTask.tab ? { initialTab: openTask.tab } : {})} onTab={shared.showTab}
         covered={appModalOpen || shared.newTaskOpen || Boolean(local?.busy)} />
     )
   ) : shown ? (
-    <TaskPageSkeleton tab={shown.tab} titlebarSlot={taskTitlebarSlot} />
+    <TaskPageSkeleton tab={shown.tab} />
   ) : neverRead && local?.loading && !engine && view !== 'settings' && (!isLocalView(view) || !local.open || arrives) ? (
     <Page busy><Skeleton /></Page>
   ) : designsShow ? (
@@ -821,21 +826,20 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       openLink={(url) => platform.native.openExternal?.(url)}
       creating={shared.creatingDesign}
       onCreating={shared.setCreatingDesign}
-      slot={taskTitlebarSlot}
       covered={Boolean(shared.boardEditor) || shared.taskModalOpen || shared.newTaskOpen || shared.finding || Boolean(local?.modalOpen)}
       fallbackFocusRef={refs.appRootRef}
     />
   ) : isLocalView(view) && local && engine ? (
     ownPage(view === 'chats' ? 'Chats' : view === 'designs' ? 'Designs' : 'Previews', engine.content)
   ) : (view === 'previews' || (view === 'chats' && !setsUp)) && local ? (
-    local.page(view, taskTitlebarSlot)
+    local.page(view)
   ) : (
     <MainColumn
       view={isLocalView(view) ? 'board' : view}
       board={selectedBoard}
+      projects={projects}
       boards={boards}
-      onShowTasksView={shared.showView}
-      onShowBoard={showBoard}
+      onShowBoard={(id) => (id ? showBoard(id) : shared.showView('board'))}
       {...(storesWait || !shared.views ? {} : {
         onNewBoard: () => shared.setBoardEditor('new'),
         // The view as kept, with any repositories it names that This computer does not know.
@@ -844,6 +848,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       items={visibleTasks}
       {...(personId ? { personId } : {})}
       {...(error ? { error } : {})}
+      newTask={<Button ref={refs.newTaskButtonRef} look={engine ? 'plain' : 'main'} icon="plus" held={newTaskWait} disabled={newTaskClosed && !newTaskWait} onPress={openNewTask}>New task</Button>}
       onSelect={selectTask}
       {...(team ? { team } : {})}
       {...(platform.runnerIdentities ? { runnerIdentities: platform.runnerIdentities } : {})}
@@ -871,12 +876,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       inert={backgroundModalOpen || shared.newTaskOpen}
       back={{ shortcut: keysName(BACK_KEYS), disabled: !canGo(-1), onClick: () => go(-1) }}
       forward={{ shortcut: keysName(FORWARD_KEYS), disabled: !canGo(1), onClick: () => go(1) }}
-      {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}
-      computer={servers ? <ComputerMenu servers={servers} onSettings={() => openSettingsAt('servers')} /> : null}
-      newTask={listPage ? undefined : (
-        // The top bar has no filled button where the page has its own main step (DESIGN.md §4).
-        <Button ref={refs.newTaskButtonRef} look={newTaskLeads ? 'main' : 'plain'} icon="plus" held={newTaskWait} disabled={newTaskClosed && !newTaskWait} onPress={openNewTask}>New task</Button>
-      )}
       rail={rail}
       railFoot={railFoot}
       overlays={overlays}

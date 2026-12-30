@@ -13,10 +13,10 @@ import { displayApprovalCommand } from './approvalCommand';
  * warning, network host, extra paths or provider-native choices. Everything
  * else — file changes that need their diff, permission profiles, warnings,
  * typed input and forms — opens the task, where the full request is shown.
- * Labels and order match the Agent tab so one decision has one name.
+ * Labels and order match the chat so one decision has one name.
  */
 export interface InboxInteractionDecisions {
-  /** The command the decision applies to, exactly as the Agent tab shows it. */
+  /** The command the decision applies to, exactly as the chat shows it. */
   subject?: string;
   /** What the agent asks, when it waits for answers; the answers are given in the task. */
   question?: { text: string; more: number };

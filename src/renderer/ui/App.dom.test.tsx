@@ -83,7 +83,7 @@ const menuOf = async (name: string) => {
 };
 const nextFrame = () => act(async () => { await new Promise((resolve) => window.requestAnimationFrame(resolve)); });
 
-it('reads the proposal a task\'s Preview conversation left from its host as its Preview tab shows, and again when the host says it changed', async () => {
+it('reads the proposal a task\'s Preview conversation left from its host as its Preview shows, and again when the host says it changed', async () => {
   const draft = { id: 'draft-1', yaml: 'name: billing\ntype: static\ndirectory: .\n' } as PreviewRecipeGenerationDraft;
   // The proposal the conversation left while no page showed the task stays with the host.
   const getPreviewRecipeGeneration = vi.fn(async () => ({ taskId: task.id, status: 'READY' as const, draft }));
@@ -369,7 +369,6 @@ it('says in the window\'s bar which computer shows, and writes the last words be
   renderApp({ ...localTestPlatform(localHost({ updateChat, getAgentRuntimeCatalog: async () => ({ runtimes: [runtime], models: [model], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }) })), servers });
   fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
   await screen.findByText('Worktree ready');
-  fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'The last words' } });
 
   const menu = await menuOf('Computer: This computer');
@@ -391,7 +390,6 @@ it('asks before it leaves words that the server could not take, and stays with t
   renderApp({ ...localTestPlatform(host), local: { host }, servers: { names: ['my-server'], shown: 'my-server', add: vi.fn(async () => undefined), show, ...removes } });
   fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
   await screen.findByText('Worktree ready');
-  fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'The last words' } });
   const leave = async () => {
     fireEvent.click((await menuOf('Computer: my-server')).getByRole('menuitemradio', { name: 'This computer' }));
@@ -567,7 +565,8 @@ it('keeps a task New task created on This computer open on its page, though its 
   const newTask = await screen.findByRole('button', { name: 'New task' });
   await waitFor(() => expect(waits(newTask)).toBe(false));
   fireEvent.click(newTask);
-  fireEvent.change(await screen.findByRole('textbox', { name: /title/iu }), { target: { value: created.title } });
+  fireEvent.click(await screen.findByRole('button', { name: 'named automatically' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: created.title } });
   fireEvent.change(screen.getByRole('textbox', { name: /description|prompt/iu }), { target: { value: 'Tidy them.' } });
   const create = await screen.findByRole('button', { name: 'Create task in billing' });
   expect(waits(create)).toBe(true);
@@ -624,6 +623,8 @@ it('makes the worktree on the chosen base before the first message, and sends no
   // The work never starts from another base than the chosen one.
   steps.length = 0;
   prepared = () => Promise.reject(new Error('disk full'));
+  // The page of the made task shows, and New task stands on the page of the tasks.
+  fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
   await start();
   expect(await screen.findByText('disk full')).toBeTruthy();
   expect(steps).toEqual(['create', 'prepare refs/heads/release']);
@@ -656,10 +657,11 @@ it('opens New task on Implementation\'s agent while it is off, holding Create wi
   const newTask = await screen.findByRole('button', { name: 'New task' });
   await waitFor(() => expect(waits(newTask)).toBe(false));
   fireEvent.click(newTask);
-  fireEvent.change(await screen.findByRole('textbox', { name: /title/iu }), { target: { value: 'Tidy the receipts' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'named automatically' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Tidy the receipts' } });
   fireEvent.change(screen.getByRole('textbox', { name: /description|prompt/iu }), { target: { value: 'Tidy them.' } });
   const create = await screen.findByRole('button', { name: 'Create task in billing' }) as HTMLButtonElement;
-  const model = await screen.findByRole('button', { name: 'Model: Codex' });
+  const model = await screen.findByRole('button', { name: /^Model: Codex/u });
   expect(waits(create)).toBe(true);
   expect(document.getElementById(create.getAttribute('aria-describedby')!)?.textContent).toBe('Codex is off');
 

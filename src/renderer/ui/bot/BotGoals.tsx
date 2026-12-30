@@ -53,20 +53,22 @@ export function BotGoals({ client, page, names, onOpen }: {
   const coming = comingUp(promises, now);
   return <>
     {large ? (
-      <Section title={<Words>{large.title}</Words>} steps={<>{steps(large)}{create}</>}>
+      <Section title={<Words>{large.title}</Words>} steps={steps(large)}>
         <Large goal={large} bot={bot.name} work={goalWork(large, work)} now={now} titleOf={titleOf} onOpen={onOpen} onContinue={() => goOn(large)} />
         <Idea client={client} goal={large} />
       </Section>
     ) : coming.length ? <Section title="No goals yet" steps={create}>{null}</Section> : null}
     {goals.length > 1 ? (
-      <List reads label="Other goals">{goals.filter((goal) => goal !== large).map((goal) => (
-        <Row key={goal.id} ref={idea === goal.id ? showRow : undefined} whole name={<Words>{goal.title}</Words>} label={goal.title} note={goal.values.length || goal.state !== 'ACTIVE' ? undefined : goalStands(goal, bot.name, now)} onPress={() => setChosen(goal.id)}
-          end={goal.values.length > 1 ? <><Trend label={numbers(goal, now)} values={goal.values} /><Text role="body">{goalShort(goal)}</Text></> : goalShort(goal) ? <Text role="body" tone="quiet">{goalShort(goal)}</Text> : undefined}
-          steps={goal.proposal && goal.state === 'ACTIVE' ? <Button others={['Hide idea']} opens={idea === goal.id} onPress={() => setIdea(idea === goal.id ? undefined : goal.id)}>{idea === goal.id ? 'Hide idea' : 'See idea'}</Button> : goal.state === 'PAUSED' ? <Button label={`Continue ${goal.title}`} onPress={() => goOn(goal)}>Continue</Button> : undefined}>
-          {idea === goal.id ? <Idea client={client} goal={goal} /> : null}
-        </Row>
-      ))}</List>
-    ) : null}
+      <Section label="More goals"><Section title="Other goals" steps={create}>
+        <List label="Other goals">{goals.filter((goal) => goal !== large).map((goal) => (
+          <Row key={goal.id} ref={idea === goal.id ? showRow : undefined} whole name={<Words>{goal.title}</Words>} label={goal.title} note={goal.values.length || goal.state !== 'ACTIVE' ? undefined : goalStands(goal, bot.name, now)} onPress={() => setChosen(goal.id)}
+            end={goal.values.length > 1 ? <><Trend label={numbers(goal, now)} values={goal.values} /><Text role="body">{goalShort(goal)}</Text></> : goalShort(goal) ? <Text role="body" tone="quiet">{goalShort(goal)}</Text> : undefined}
+            steps={goal.proposal && goal.state === 'ACTIVE' ? <Button others={['Hide idea']} opens={idea === goal.id} onPress={() => setIdea(idea === goal.id ? undefined : goal.id)}>{idea === goal.id ? 'Hide idea' : 'See idea'}</Button> : goal.state === 'PAUSED' ? <Button label={`Continue ${goal.title}`} onPress={() => goOn(goal)}>Continue</Button> : undefined}>
+            {idea === goal.id ? <Idea client={client} goal={goal} /> : null}
+          </Row>
+        ))}</List>
+      </Section></Section>
+    ) : goals.length ? <Line>{create}</Line> : null}
     {coming.length ? <Coming coming={coming} onRemove={(id) => act(ops.dropBotPromise({ id }), 'It was not removed.')} /> : null}
     {!goals.length && !coming.length ? <Empty action={create}>No goals yet</Empty> : null}
     <Presence>{edited ? <GoalDialog client={client} bot={bot} projects={names.projects} {...(edited === 'new' ? {} : { goal: edited })} onClose={() => setEdited(undefined)} onSaved={(goal) => { setChosen(goal.id); setEdited(undefined); }} /> : null}</Presence>
@@ -125,7 +127,7 @@ function Idea({ client, goal }: { client: HostClient; goal: BotGoal }) {
   if (!proposal || goal.state !== 'ACTIVE') return null;
   const answer = (start: boolean) => act(client.ops.answerBotProposal({ goalId: goal.id, proposalId: proposal.id, start }), 'The answer was not taken.');
   return <Stack gap="items">
-    <Stack gap="lines"><Text role="name">{proposal.title}</Text><Text role="read" tone="soft">{proposal.brief}</Text></Stack>
+    <Stack gap="lines"><Text>{proposal.title}</Text><Text role="read" tone="quiet">{proposal.brief}</Text></Stack>
     <Line><Button look="main" onPress={() => answer(true)}>Start</Button><Button onPress={() => answer(false)}>Not this one</Button></Line>
   </Stack>;
 }
@@ -140,7 +142,7 @@ function Coming({ coming, onRemove }: { coming: ReturnType<typeof comingUp>; onR
   return (
     <Stack gap="items">
       <Line wraps>{open ? <Text role="note">Coming up</Text> : <><Text role="note">{next!.when}</Text><Text>{next!.words}</Text></>}<Link opens={open} controls={id} onPress={() => setOpen(!open)}>{open ? 'Less' : 'All that’s coming up'}</Link></Line>
-      {open ? <List id={id} reads label="Coming up">{coming.map(({ id: promise, when, words, every }) => (
+      {open ? <List id={id} label="Coming up">{coming.map(({ id: promise, when, words, every }) => (
         <Row key={promise} whole name={words} note={every ? `${when}, ${every}` : when} steps={<Button label={`Remove: ${words}`} onPress={() => onRemove(promise)}>Remove</Button>} />
       ))}</List> : null}
     </Stack>

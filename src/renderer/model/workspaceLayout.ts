@@ -4,9 +4,10 @@ import type { ChatOrder } from './chat/chatList';
 export type ListPlace = 'chats' | 'designs';
 export type FocusedPanel =
   | 'task-side-panel'
+  | 'task-work'
   | 'design-conversation'
   | 'preview-agent';
-const PANELS: readonly string[] = ['task-side-panel', 'design-conversation', 'preview-agent'] satisfies FocusedPanel[];
+const PANELS: readonly string[] = ['task-side-panel', 'task-work', 'design-conversation', 'preview-agent'] satisfies FocusedPanel[];
 export type SavedDesignLayout = 'chat' | 'split' | 'canvas';
 
 /** How the person keeps a list: what its rest is grouped by, the groups that are folded, its width, and whether it is closed. */

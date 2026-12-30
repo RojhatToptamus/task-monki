@@ -42,9 +42,9 @@ export function CommitDialog({ pending, before, onCommit, onCancel, fallbackRetu
   const submit = () => {
     if (!step.held) void commit.run(() => onCommit({ seen: pending.seen, message, leaveOut }));
   };
-  const fileRow = (file: PendingCommitFile, under = '') => (
-    <Row key={file.path} code inner={Boolean(under)} end={<><FileWord file={file} /><DiffStat additions={file.additions} deletions={file.deletions} /></>}
-      name={<Checkbox checked={goesIn(file)} disabled={busy} onChange={(checked) => choose([file], checked)} label={<FileName path={file.path} from={file.previousPath} under={under} />} />} />
+  const fileRow = (file: PendingCommitFile) => (
+    <Row key={file.path} code end={<><FileWord file={file} /><DiffStat additions={file.additions} deletions={file.deletions} /></>}
+      name={<Checkbox checked={goesIn(file)} disabled={busy} onChange={(checked) => choose([file], checked)} label={<FileName path={file.path} from={file.previousPath} />} />} />
   );
   const rows = (line: CommitLine) => {
     if ('file' in line) return [fileRow(line.file)];
@@ -56,7 +56,7 @@ export function CommitDialog({ pending, before, onCommit, onCancel, fallbackRetu
       <Row key={folder} code end={<Text role="note" tone="quiet">New</Text>}
         steps={<Link opens={shown} onPress={() => setOpen((known) => new Set(shown ? [...known].filter((name) => name !== folder) : [...known, folder]))}>{count}</Link>}
         name={<Checkbox checked={inside === files.length} disabled={busy} onChange={(all) => choose(files, all)} label={<FileName path={folder} />} />} />,
-      ...(shown ? files.map((file) => fileRow(file, folder)) : [])
+      ...(shown ? files.map(fileRow) : [])
     ];
   };
   return (

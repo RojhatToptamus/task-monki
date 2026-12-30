@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react';
-import { persistOpensOnChats } from '../../model/workspaceLayout';
+import { LIST_WIDTH, persistOpensOnChats } from '../../model/workspaceLayout';
 import type { AgentExecutionSettings, Repository } from '../../../shared/contracts';
 import { taskGoal } from '../../../shared/promptTemplates';
 import type { HostClient } from '../../api/hostClient';
 import { NO_PROJECT, chatRow, keepRows, type ChatRow } from '../../model/chat/chatList';
 import { useBotList } from '../bot/useBotList';
+import { useBotBeside } from '../bot/BotPanel';
 import { BotPage } from '../bot/BotChat';
 import { useBotOnTask, type Leader } from '../bot/BotOnTask';
 import { taskDetailRecords } from '../../model/taskDetailRecords';
@@ -14,7 +15,7 @@ import { LiveOutputContext } from '../liveOutputContext';
 import { IconButton } from '../../parts/IconButton';
 import { Button } from '../../parts/Button';
 import { Presence } from '../../parts/presence';
-import { DockedPane, FloatingPane, useTaskSidePanelLayout } from '../../parts/Pane';
+import { DockedPane, FloatingPane, useTaskSidePanelLayout, type SheetLayout } from '../../parts/Pane';
 import { shortcut } from '../../parts/shortcut';
 import { useAction } from '../../parts/useAction';
 import { useHostTask } from '../useHostTask';
@@ -73,7 +74,7 @@ export interface ChatsPlace {
  * Every chat of This computer in one place: the list beside the rail, the chat in its sheet and a
  * side chat in a second one. A chat of a task is the same one that the task's page shows.
  */
-export function ChatsPage({ client, repositories, projects, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onProject, onAgents, onBotSettings, onFind, onEffect, slot, fallbackFocus }: {
+export function ChatsPage({ client, repositories, projects, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onProject, onAgents, onBotSettings, onFind, onEffect, fallbackFocus }: {
   client: HostClient;
   /** Undefined until they are read. */
   repositories: readonly Repository[] | undefined;
@@ -90,7 +91,6 @@ export function ChatsPage({ client, repositories, projects, agents, agentsReadin
   onBotSettings(): void;
   onFind(): void;
   onEffect(effect: TaskPageEffect): void | Promise<void>;
-  slot?: HTMLElement | null | undefined;
   fallbackFocus: RefObject<HTMLElement | null>;
 }) {
   const { value: entries, error, refresh } = useChatList(client);
@@ -115,8 +115,10 @@ export function ChatsPage({ client, repositories, projects, agents, agentsReadin
     } else if (place.taskId && !bot && talks.has(place.taskId)) go({});
   }, [place, readBots, main, toField, bot, talks]);
   const names = useMemo(() => ({ tasks: entries ?? [], projects: (repositories ?? []).filter((repository) => !repository.noProject && repository.status === 'AVAILABLE') }), [entries, repositories]);
-  const layout = useTaskSidePanelLayout(560);
   const width = useWindowWidth();
+  // Where the list stays beside a panel, the panel leaves it its room.
+  const layout = useTaskSidePanelLayout(560 + (width >= LIST_AND_SIDE ? LIST_WIDTH.usual : 0));
+  const beside = useBotBeside(bot?.state === 'ON' ? bot.id : undefined, { docked: layout.docked, led: Boolean(place.shows?.note) });
   // What the board shows of a task changes with its chat.
   const changed = async (work: Promise<unknown>) => {
     await work;
@@ -125,7 +127,8 @@ export function ChatsPage({ client, repositories, projects, agents, agentsReadin
   const { ops } = client;
   const frame = useListFrame({
     place: 'chats', rows, lead: bots.lead, ...(error ? { error } : {}), words: WORDS, open: bot?.taskId ?? place.taskId, ...(place.sideChatId ? { sideChatId: place.sideChatId } : {}),
-    squeezed: Boolean(place.sideChatId && layout.docked) && width < LIST_AND_SIDE, slot,
+    squeezed: Boolean((place.sideChatId || beside.view) && layout.docked) && width < LIST_AND_SIDE,
+    places: (repositories?.filter((repository) => !repository.noProject).length ?? 0) > 1,
     host: {
       open: (taskId, sideChatId) => (taskId && !sideChatId && bots.opens(taskId)) || onPlace({ ...(taskId ? { taskId } : {}), ...(sideChatId ? { sideChatId } : {}) }),
       begin: () => onPlace({}),
@@ -147,37 +150,35 @@ export function ChatsPage({ client, repositories, projects, agents, agentsReadin
   return <HostContext.Provider value={client}>
     {frame.list}
     {bot ? (
-      <BotPage key={bot.id} client={client} bot={bot} shows={place.shows} bar={frame.bar} names={names} maker={projects} agents={agents} agentsReading={agentsReading} focusToken={bots.focusToken} onAsked={bots.onAsked}
+      <BotPage key={bot.id} client={client} bot={bot} beside={beside} layout={layout} shows={place.shows} strip={frame.strip} names={names} maker={projects} agents={agents} agentsReading={agentsReading} focusToken={bots.focusToken} onAsked={bots.onAsked}
         onOpen={(taskId) => onPlace({ taskId })} onOpenTask={onOpenTask} onProject={onProject} onAgents={onAgents} onFind={onFind} onNewBot={() => onPlace({ newBot: ASK })} onSettings={onBotSettings} onEffect={onEffect} fallbackFocus={fallbackFocus} />
     ) : place.main ? (
-      <Page fills busy>{frame.bar({ name: '' })}<Skeleton /></Page>
+      <Page fills busy strip={frame.strip({ name: '' })}><Skeleton /></Page>
     ) : place.newBot ? (
-      <Page width="form" headed>
-        {frame.bar({ name: 'New bot', shows: true })}
+      <Page width="form" headed strip={frame.strip({ name: 'New bot', shows: true })}>
         <NewBot client={client} step={place.newBot === ASK ? undefined : place.newBot} bots={bots.all} repositories={lastProjectFirst(repositories ?? [], client.facts)} onStep={(step) => onPlace({ newBot: step ?? ASK })} onMade={(taskId) => onPlace({ taskId })} />
       </Page>
     ) : place.taskId ? (
-      <OpenChat key={place.taskId} client={client} taskId={place.taskId} leader={bots.leaderOf(place.taskId)} bar={frame.bar} repositoryName={nameOf} projects={projects} place={place} onPlace={onPlace} layout={layout}
+      <OpenChat key={place.taskId} client={client} taskId={place.taskId} leader={bots.leaderOf(place.taskId)} strip={frame.strip} repositoryName={nameOf} projects={projects} place={place} onPlace={onPlace} layout={layout}
         onOpenTask={onOpenTask} onEffect={onEffect} fallbackFocus={fallbackFocus} />
     ) : (
-      <Page fills>
-        {frame.bar({ name: 'New chat' })}
+      <Page fills strip={frame.strip({ name: 'New chat' })}>
         <NewChat client={client} repositories={repositories} projects={projects} agents={agents} agentsReading={agentsReading} defaultSettings={defaultSettings} onStarted={(taskId) => onPlace({ taskId })} />
       </Page>
     )}
   </HostContext.Provider>;
 }
 
-function OpenChat({ client, taskId, leader, bar, repositoryName, projects, place, onPlace, layout, onOpenTask, onEffect, fallbackFocus }: {
+function OpenChat({ client, taskId, leader, strip, repositoryName, projects, place, onPlace, layout, onOpenTask, onEffect, fallbackFocus }: {
   client: HostClient;
   taskId: string;
   leader: Leader | undefined;
-  bar: ListFrame['bar'];
+  strip: ListFrame['strip'];
   repositoryName(id: string): string | undefined;
   projects: ProjectMaker;
   place: ChatsPlace;
   onPlace(place: ChatsPlace): void;
-  layout: ReturnType<typeof useTaskSidePanelLayout>;
+  layout: SheetLayout;
   onOpenTask(taskId: string): void;
   onEffect(effect: TaskPageEffect): void | Promise<void>;
   fallbackFocus: RefObject<HTMLElement | null>;
@@ -224,14 +225,14 @@ function OpenChat({ client, taskId, leader, bar, repositoryName, projects, place
     return () => document.removeEventListener('keydown', onKey);
   }, []);
   const side = place.sideChatId && chat && detail ? (
-    <SideChat bare detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
+    <SideChat detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
       answerStep={(answer) => <Button onPress={() => chat.place(taskId).append(quotedAnswer(answer))}>Add to my message</Button>} />
   ) : null;
   const led = useBotOnTask(client, taskId, leader, talk !== false, detail);
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>
-    <Page fills busy={!detail && !read.error}>
-      {bar({
+    <Page fills busy={!detail && !read.error}
+      strip={strip({
         name: task?.title ?? '', ...(task ? { repository: noProject ? NO_PROJECT : repositoryName(task.repositoryId) ?? '' } : {}),
         more: started && task && detail ? [
           { id: 'clear', label: 'Start the next message fresh', onSelect: () => act(chat?.update({ chatId: taskId, fresh: true })) },
@@ -251,7 +252,7 @@ function OpenChat({ client, taskId, leader, bar, repositoryName, projects, place
             <IconButton ref={sideToggle} icon="side-chat" label="Side chat" shortcut={shortcut('B', { shift: true })} opens={Boolean(place.sideChatId)} onPress={toggleSide} />
           ) : null}
         </> : null
-      })}
+      })}>
       {chat && detail && task ? (
         <ChatView detail={detail} chatId={taskId} host={chat} label={`Chat: ${task.title}`} seen autoFocus onSideChat={() => openSide(sides[0]?.id)}
           {...(origin ? { cameFrom: { title: origin.title, onOpen: () => onPlace({ taskId: origin.chatId }) } } : {})}
@@ -271,7 +272,7 @@ function OpenChat({ client, taskId, leader, bar, repositoryName, projects, place
       <Presence key={String(layout.docked)}>{side && !layout.docked ? <FloatingPane>{side}</FloatingPane> : null}</Presence>
     </Page>
     <Presence key={String(layout.docked)}>{side && layout.docked ? (
-      <DockedPane width={layout.width} maxWidth={layout.maxWidth} onWidthChange={layout.setWidth} label="Side chat">{side}</DockedPane>
+      <DockedPane layout={layout} label="Side chat">{side}</DockedPane>
     ) : null}</Presence>
   </LiveOutputContext.Provider>;
 }

@@ -1,5 +1,5 @@
 /**
- * A task's commits, read one at a time in the Review tab: the branch's own
+ * A task's commits, read one at a time in the Review: the branch's own
  * history (its first parents) from the base a capture compares against to the
  * head it captured, oldest first.
  */

@@ -1,7 +1,7 @@
 /* The path, the code and the words about it start on one line, which the numbers and the marks stand before. */
 .p-diff { --p-diff-code: 102px; min-width: 0; overflow: clip; border: 1px solid var(--edge-raised); border-radius: var(--r-sm); }
-.p-diff__head { --p-hang: 0; display: flex; align-items: center; gap: 12px; min-height: var(--h-row); padding: 0 12px 0 var(--p-diff-code); background-color: var(--surface); font-size: var(--t-help); }
-.p-diff__path { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-family: var(--font-mono); font-size: var(--t-help); line-height: var(--lh-code); text-overflow: ellipsis; white-space: nowrap; }
+.p-diff__head { --p-hang: 0; display: flex; align-items: center; gap: 12px; min-height: var(--h-row); padding: 0 12px 0 var(--p-diff-code); background-color: var(--surface); font-size: var(--t-body); }
+.p-diff__path { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-family: var(--font-mono); font-size: var(--t-code); line-height: var(--lh-code); text-overflow: ellipsis; white-space: nowrap; }
 .p-diff__path > span { color: var(--muted); }
 /* The whole head is the press, and its sign stands before the path. */
 .p-diff__head:has(> .p-diff__press) { position: relative; }
@@ -13,7 +13,7 @@
 @media (hover: hover) { .p-diff__press:hover::after { background-color: var(--hover); } .p-diff__press:hover > svg { color: var(--text); } }
 .p-diff__press:active::after { background-image: linear-gradient(var(--press), var(--press)); }
 :root[data-input-modality='keyboard'] .p-diff__press:focus::after { box-shadow: var(--focus-halo-inset); }
-.p-diff__lines { overflow-x: auto; padding: 4px 0 8px; background-color: var(--well); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); user-select: text; }
+.p-diff__lines { overflow-x: auto; padding: 4px 0 8px; background-color: var(--well); font: var(--w-regular) var(--t-code)/var(--lh-code) var(--font-mono); user-select: text; }
 .p-diff__line { display: grid; grid-template-columns: 40px 40px 22px minmax(max-content, 1fr); padding-right: 12px; min-width: max-content; white-space: pre; }
 .p-diff__line > span { color: var(--muted); user-select: none; }
 .p-diff__line > span:nth-child(-n + 2) { padding-right: 8px; text-align: end; }
@@ -24,25 +24,28 @@
 .p-diff__line[data-kind='deletion'] { background-color: var(--diff-removed-bg); }
 .p-diff__line[data-kind='deletion'] > span { color: var(--blocked-ink); }
 .p-diff__gap { height: 8px; }
-.p-diff__none { margin: 0; padding: 0 12px 8px var(--p-diff-code); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.p-diff__none { margin: 0; padding: 0 12px 8px var(--p-diff-code); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
 .p-diff__band { padding: 12px 12px 12px var(--p-diff-code); background-color: var(--card); }
 
 /* Lines added and removed, as large as the words beside them say (--p-stat). */
 /* Small numbers in the line of the words beside them, so they share its base line. */
 .p-diffstat { display: inline-block; flex: none; color: var(--muted); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.p-diffstat > span { font-size: var(--p-stat, var(--t-help)); }
+.p-diffstat > span { font-size: var(--p-stat, var(--t-body)); }
 .p-diffstat > span + span { margin-left: 8px; }
 .p-diffstat__added { color: var(--verified-ink); }
 .p-diffstat__removed { color: var(--blocked-ink); }
 
 .p-files { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 /* The code, what is said about it and the path start after the number and the sign. The edge is a border, so the grounds of the lines end at it. */
-.p-file { --p-code: calc(var(--p-numbers, 44px) + 18px); position: relative; flex: none; min-width: 0; border: 1px solid var(--edge-raised); border-radius: var(--r-sm); overflow: clip; }
+/* The file that is read is an object on the sheet, and what is said about it lies one plane lower in it. */
+.p-file { --p-code: calc(var(--p-numbers, 44px) + 18px); --p-file: var(--card); --p-said: var(--surface); position: relative; flex: none; min-width: 0; border-radius: var(--r); background-color: var(--p-file); box-shadow: var(--shadow-card); overflow: clip; }
+/* Without a file around it, what is said is the object. */
+.p-file:not(:has(> .p-file__head)) { --p-said: var(--card); }
 .p-file[hidden] { display: none; }
-.p-file__head { position: sticky; top: var(--review-sticky-top, 0px); z-index: var(--layer-sticky); display: flex; align-items: center; gap: 8px; height: var(--h-row); padding: 0 12px; border-bottom: 1px solid var(--hair); background-color: var(--surface); font-size: var(--t-help); line-height: var(--lh-ui); }
+.p-file__head { position: sticky; top: var(--review-sticky-top, 0px); z-index: var(--layer-sticky); display: flex; align-items: center; gap: 8px; height: var(--h-row); padding: 0 12px; border-bottom: 1px solid var(--hair); background-color: var(--p-file); font-size: var(--t-body); line-height: var(--lh-body); }
 .p-file:not([data-open]) > .p-file__head { position: static; border-bottom: 0; }
 /* It takes the whole page: its head is the first line there. */
-.p-file[data-expanded] { flex: 1 0 auto; border: 0; border-radius: 0; }
+.p-file[data-expanded] { --p-file: var(--surface); --p-said: var(--card); flex: 1 0 auto; border-radius: 0; box-shadow: none; }
 .p-file[data-expanded] > .p-file__head { height: var(--h-row-tall); padding: 0 16px; }
 .p-file[data-expand-motion] { position: relative; z-index: var(--layer-overlay); }
 /* The chevron, the sign and the path, which begins where the code does. */
@@ -60,16 +63,16 @@
 .p-file__from > code { font-family: var(--font-mono); }
 .p-file__notes { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
 /* Closed, what is said about it stays as rows. */
-.p-file__rest { --p-row: var(--h-row-dense); --p-row-inset: 12px; --p-row-gap: 0px; --p-row-corner: 0; --p-row-ink: var(--text-soft); padding-left: calc(var(--p-code) - 12px); border-top: 1px solid var(--hair); }
+.p-file__rest { --p-list-hang: 0px; padding-left: calc(var(--p-code) - 12px); border-top: 1px solid var(--hair); }
 
 .p-lines + .p-lines { border-top: 1px solid var(--hair); }
-.p-lines__name { padding: 8px 12px 8px var(--p-code); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
-.p-lines__words { display: flex; align-items: center; gap: 12px; height: var(--h-toolbar); padding: 0 12px 0 var(--p-code); color: var(--text-soft); font-size: var(--t-help); font-weight: var(--w-medium); white-space: nowrap; }
+.p-lines__name { padding: 8px 12px 8px var(--p-code); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
+.p-lines__words { display: flex; align-items: center; gap: 12px; height: var(--h-toolbar); padding: 0 12px 0 var(--p-code); color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
 .p-lines__words > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .p-lines__words > code { flex: 0 10 auto; min-width: 0; overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-weight: var(--w-regular); text-overflow: ellipsis; }
 
 /* A change is seen across the whole line, and its sign says it without the color. Long code goes on in the next line. */
-.p-codeline { display: grid; grid-template-columns: var(--p-numbers, 44px) 18px minmax(0, 1fr); color: var(--text); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); transition: box-shadow var(--motion-fast) var(--ease-out); }
+.p-codeline { display: grid; grid-template-columns: var(--p-numbers, 44px) 18px minmax(0, 1fr); color: var(--text); font: var(--w-regular) var(--t-code)/var(--lh-code) var(--font-mono); transition: box-shadow var(--motion-fast) var(--ease-out); }
 .p-codeline > code { min-width: 0; padding-right: 16px; color: inherit; font: inherit; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 .p-codeline__number { position: relative; padding-right: 8px; color: var(--muted); text-align: end; user-select: none; transition: background-color var(--motion-fast) var(--ease-out); }
 .p-codeline__sign { color: var(--muted); text-align: center; user-select: none; }
@@ -86,7 +89,7 @@
 .p-codeline__number:hover .p-codeline__comment { background-color: var(--accent); color: var(--on-primary); }
 .p-codeline__comment:active { background-image: linear-gradient(var(--press), var(--press)); }
 
-.p-gap { display: flex; align-items: center; height: var(--h-toolbar); background-color: var(--panel); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); white-space: nowrap; }
+.p-gap { display: flex; align-items: center; height: var(--h-toolbar); background-color: var(--panel); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); white-space: nowrap; }
 .p-gap__steps { --p-hang: 0; display: grid; flex: none; grid-template-columns: repeat(2, var(--h-toolbar)); gap: 2px; box-sizing: border-box; width: calc(var(--p-code) - 8px); padding-left: 4px; }
 .p-gap__steps > :only-child { grid-column: 2; }
 .p-gap__words { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; height: 100%; padding: 0 12px 0 8px; color: inherit; font: inherit; text-align: start; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
@@ -99,7 +102,7 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 :root[data-input-modality='keyboard'] .p-gap__words:focus { box-shadow: var(--focus-halo-inset); }
 
 /* No box in the file: a ground across it and a hairline where it meets the code. Its words are at most 720 wide. */
-.p-band { --p-band-end: max(12px, round(down, 100% - var(--p-code) - 720px, 64px)); position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px var(--p-band-end) 12px var(--p-code); border-block: 1px solid var(--hair); outline: none; background-color: var(--card); color: var(--text); font-size: var(--t-body); }
+.p-band { --p-band-end: max(12px, round(down, 100% - var(--p-code) - 720px, 64px)); position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px var(--p-band-end) 12px var(--p-code); border-block: 1px solid var(--hair); outline: none; background-color: var(--p-said, var(--card)); color: var(--text); font-size: var(--t-body); }
 /* Two of them share one line, and the edges of the file are lines already. */
 .p-band + .p-band, .p-file__head + .p-near > .p-band:first-child, .p-file > .p-band:first-child { border-top: 0; }
 .p-file > .p-band:last-child, .p-near:last-child > .p-band:last-child,
@@ -130,9 +133,9 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 .p-said__steps { display: inline-flex; align-self: flex-start; align-items: center; gap: 4px; margin-left: auto; }
 
 .p-suggestion { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 4px 0; }
-.p-suggestion > figcaption { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
-.p-suggestion > div { padding-block: 4px; border-radius: var(--r-xs); background-color: var(--well); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); overflow-x: auto; }
-.p-suggestion > div > div { display: grid; grid-template-columns: 20px max-content; width: max-content; min-width: 100%; color: var(--text-soft); }
+.p-suggestion > figcaption { color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
+.p-suggestion > div { padding-block: 4px; border-radius: var(--r-xs); background-color: var(--well); font: var(--w-regular) var(--t-code)/var(--lh-code) var(--font-mono); overflow-x: auto; }
+.p-suggestion > div > div { display: grid; grid-template-columns: 20px max-content; width: max-content; min-width: 100%; color: var(--muted); }
 .p-suggestion > div > div > span { text-align: center; user-select: none; }
 .p-suggestion > div > div > code { padding-right: 12px; color: inherit; font: inherit; white-space: pre; }
 .p-suggestion [data-kind='addition'] { background-color: var(--diff-added-bg); }
@@ -142,14 +145,14 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 
 /* The lines of one hunk, where no file is around them. Each row has both numbers and the mark of its change, so code stays in one column and a change never depends on its tint. */
 .p-difflines { display: grid; width: max-content; min-width: 100%; }
-.p-diffline { display: grid; grid-template-columns: 42px 42px 18px max-content; align-items: stretch; box-sizing: border-box; width: 100%; min-width: 100%; color: var(--text); font: var(--t-help)/var(--lh-body) var(--font-mono); }
-.p-diffline__num { background-color: var(--well); box-shadow: inset -1px 0 var(--hair); padding-right: 8px; color: var(--muted); font-size: var(--t-help); text-align: right; user-select: none; }
+.p-diffline { display: grid; grid-template-columns: 42px 42px 18px max-content; align-items: stretch; box-sizing: border-box; width: 100%; min-width: 100%; color: var(--text); font: var(--t-code)/var(--lh-body) var(--font-mono); }
+.p-diffline__num { background-color: var(--well); box-shadow: inset -1px 0 var(--hair); padding-right: 8px; color: var(--muted); font-size: var(--t-code); text-align: right; user-select: none; }
 .p-diffline__marker { color: var(--muted); text-align: center; user-select: none; }
 .p-diffline__change { user-select: none; }
 .p-diffline--addition .p-diffline__marker { color: var(--verified-ink); }
 .p-diffline--deletion .p-diffline__marker { color: var(--blocked-ink); }
 .p-diffline code { min-width: max-content; padding-right: 24px; color: inherit; white-space: pre; }
-.p-diffhunk { background-color: var(--field); box-sizing: border-box; width: 100%; min-width: 100%; padding: 4px 16px; color: var(--muted); font: var(--t-help)/var(--lh-ui) var(--font-mono); white-space: pre; }
+.p-diffhunk { background-color: var(--field); box-sizing: border-box; width: 100%; min-width: 100%; padding: 4px 16px; color: var(--muted); font: var(--t-code)/var(--lh-code) var(--font-mono); white-space: pre; }
 .p-diffline--addition { background: var(--diff-added-bg); }
 .p-diffline--addition .p-diffline__num { color: var(--verified-ink); }
 .p-diffline--deletion { background: var(--diff-removed-bg); }
@@ -157,7 +160,7 @@ button.p-gap__words:active { background-image: linear-gradient(var(--press), var
 .p-diffline:is(.p-diffline--hunk, .p-diffline--meta), .p-diffline:is(.p-diffline--hunk, .p-diffline--meta) code,
 .p-diffline--meta .p-diffline__num { background-color: var(--field); }
 .p-diffline--annotated.p-diffline--selected .p-diffline__num { background-color: var(--sel); }
-.p-diffline--hunk code { color: var(--muted); font-weight: var(--w-medium); }
+.p-diffline--hunk code { color: var(--muted); font-weight: var(--w-regular); }
 .p-diffline--meta code,
 .p-diffline--meta .p-diffline__num { color: var(--muted); }
 @media (max-width: 720px) {
