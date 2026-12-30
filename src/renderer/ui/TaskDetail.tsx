@@ -2920,11 +2920,10 @@ export function NextActionPanel({
   // The agent review states its own verdict in its section; these facts are
   // what Git and GitHub say. None repeats the title, and as a section beside
   // PR Status, which already states Git and GitHub, there are none.
-  // Run agent review, when it leads, already says there is no review. One line of facts at most:
-  // an unresolved one first.
+  // Run agent review, when it leads, already says there is no review. One fact at most, an unresolved
+  // one first. Where the title is a finding, its line says so, and only an unresolved fact stands beside it.
   const statesReview = showReviewFact && model.primary?.id !== 'run-review';
   const facts: SlotFact[] = reason ? [{ text: reason }] : placement === 'section' && !statesFacts ? [] : [
-    ...(about ? [{ text: about }] : []),
     ...requirements
       .filter((requirement) => statesReview || requirement.label !== 'Review')
       .map((requirement) => ({
@@ -2932,7 +2931,8 @@ export function NextActionPanel({
         tone: requirement.unresolved ? requirement.tone : undefined
       })),
     ...extraFacts
-  ].filter((fact) => fact.text !== title).sort((a, b) => Number(Boolean(b.tone)) - Number(Boolean(a.tone))).slice(0, 1);
+  ].filter((fact) => fact.text !== title && (!about || fact.tone)).sort((a, b) => Number(Boolean(b.tone)) - Number(Boolean(a.tone))).slice(0, 1);
+  if (about && !reason && (placement !== 'section' || statesFacts)) facts.unshift({ text: about });
   const choices = {
     primary: model.primary ? toAction(model.primary) : undefined,
     // Ways forward first; marking done despite open evidence is the override, under More.

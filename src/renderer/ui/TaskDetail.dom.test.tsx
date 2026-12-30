@@ -455,6 +455,15 @@ describe('imported task actions', () => {
     expect(screen.getByRole('region', { name: '1 fix from the review' })).toBeDefined();
   });
 
+  it('says that a finding comes from the review, also while files wait for their commit', () => {
+    const props = reviewNeedsChanges(detailProps());
+    props.gitSnapshot = makeGitSnapshotRecord({ ...props.gitSnapshot, status: 'DIRTY', unstagedCount: 2, workingDiffFileCount: 2 });
+    render(<Page {...props} />);
+    const facts = screen.getByLabelText('Finish requirements').textContent;
+    expect(facts).toContain('The review found this one thing');
+    expect(facts).toMatch(/\d uncommitted files/u);
+  });
+
   it('starts a detached review without a source run and routes findings to the first coding instruction', async () => {
     const props = detailProps();
     props.task!.workflowPhase = 'REVIEW';

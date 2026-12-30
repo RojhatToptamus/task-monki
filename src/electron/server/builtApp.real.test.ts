@@ -140,6 +140,8 @@ async function openPage(devTools: string) {
     waiting.set(++last, resolve);
     socket.send(JSON.stringify({ id: last, method, params }));
   });
+  // Wide at every zoom, whatever screen the computer has: the work of a task stands beside its chat then.
+  await send('Emulation.setDeviceMetricsOverride', { width: 2600, height: 1500, deviceScaleFactor: 0, mobile: false });
   const run = async <A extends unknown[], T>(read: InPage<A, T>, ...args: A): Promise<T> => {
     const { result, exceptionDetails } = await send('Runtime.evaluate', { expression: `(${String(read)})({ host: window.taskMonkiHost, desktop: window.taskMonkiDesktop }, ...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? 'The page failed.');
